@@ -312,6 +312,10 @@ impl Api {
     }
 
     /// Sends a message. `idempotency_key` makes a retried send arrive once.
+    /// Sends a message. The body's `nonce` already makes a retry safe; an
+    /// `idempotency_key` equal to it is refused by the server (it takes the
+    /// header first, then sees the nonce as a duplicate), so the web and
+    /// this client send the nonce only.
     pub async fn send_message(
         &self,
         channel: &str,

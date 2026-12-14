@@ -1,0 +1,80 @@
+//! Dates and times in the person's language (the web's `dayjs` formats).
+
+use chrono::{DateTime, Local, TimeZone, Utc};
+use zrzur_markdown::TimestampStyle;
+
+fn chrono_locale() -> chrono::Locale {
+    use chrono::Locale as L;
+    match zrzur_i18n::locale().code() {
+        "ar" => L::ar_SA,
+        "de" => L::de_DE,
+        "fr" => L::fr_FR,
+        "es" => L::es_ES,
+        "ru" => L::ru_RU,
+        "zh-Hans" => L::zh_CN,
+        _ => L::en_US,
+    }
+}
+
+fn local(unix: i64) -> DateTime<Local> {
+    Local.timestamp_opt(unix, 0).single().unwrap_or_else(|| Utc::now().with_timezone(&Local))
+}
+
+fn fmt(t: DateTime<Local>, pattern: &str) -> String {
+    t.format_localized(pattern, chrono_locale()).to_string()
+}
+
+/// A `<t:…>` timestamp in a message.
+pub fn timestamp(unix: i64, style: TimestampStyle) -> String {
+    let t = local(unix);
+    match style {
+        TimestampStyle::ShortTime => fmt(t, "%H:%M"),
+        TimestampStyle::LongTime => fmt(t, "%H:%M:%S"),
+        TimestampStyle::ShortDate => fmt(t, "%x"),
+        TimestampStyle::LongDate => fmt(t, "%e %B %Y"),
+        TimestampStyle::ShortDateTime | TimestampStyle::ShortDateShortTime => fmt(t, "%e %B %Y %H:%M"),
+        TimestampStyle::LongDateTime => fmt(t, "%A, %e %B %Y %H:%M"),
+        TimestampStyle::ShortDateLongTime => fmt(t, "%x %H:%M:%S"),
+        TimestampStyle::Relative => relative(unix),
+    }
+}
+
+/// "5 minutes ago" style, through the shared catalogue.
+pub fn relative(unix: i64) -> String {
+    let secs = Utc::now().timestamp() - unix;
+    let mins = secs.abs() / 60;
+    if mins < 1 {
+        return zrzur_i18n::t("just now").into_owned();
+    }
+    let t = local(unix);
+    if mins < 60 * 24 { fmt(t, "%H:%M") } else { fmt(t, "%e %B %Y") }
+}
+
+/// Milliseconds since 1970 from a ULID (message and object ids).
+pub fn ulid_ms(id: &str) -> i64 {
+    const ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    id.bytes().take(10).fold(0i64, |acc, c| {
+        let v = ALPHABET.iter().position(|a| *a == c.to_ascii_uppercase()).unwrap_or(0) as i64;
+        acc * 32 + v
+    })
+}
+
+/// Time shown next to a message: today "14:05", else the date and time.
+pub fn message_time(id: &str) -> String {
+    let t = local(ulid_ms(id) / 1000);
+    if t.date_naive() == Local::now().date_naive() { fmt(t, "%H:%M") } else { fmt(t, "%x %H:%M") }
+}
+
+/// Short time on grouped messages (shown on hover).
+pub fn short_time(id: &str) -> String {
+    fmt(local(ulid_ms(id) / 1000), "%H:%M")
+}
+
+/// The date between two days of messages.
+pub fn day_label(id: &str) -> String {
+    fmt(local(ulid_ms(id) / 1000), "%e %B %Y").trim().to_owned()
+}
+
+pub fn same_day(a: &str, b: &str) -> bool {
+    local(ulid_ms(a) / 1000).date_naive() == local(ulid_ms(b) / 1000).date_naive()
+}

@@ -1,0 +1,40 @@
+[package]
+name = "zrzur-desktop"
+description = "Zrzur for desktop, native (GPUI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "zrzur"
+path = "src/main.rs"
+
+[dependencies]
+zrzur-core = { path = "../../crates/zrzur-core" }
+zrzur-i18n = { path = "../../crates/zrzur-i18n" }
+zrzur-cache = { path = "../../crates/zrzur-cache" }
+zrzur-markdown = { path = "../../crates/zrzur-markdown" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "unstable-locales"] }
+zrzur-bidi = { path = "../../crates/zrzur-bidi" }
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+gpui-component = "=1.0.0"
+gpui-kit-assets = "=1.0.0"
+gpui-base = "=1.0.0"
+rustls = { workspace = true }
+raw-window-handle = "0.6"
+anyhow = { workspace = true }
+log = { workspace = true }
+env_logger = "0.11"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+futures = "0.3"
+reqwest = { workspace = true }
+dirs = { workspace = true }
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native-sync-persistent", "crypto-rust"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
