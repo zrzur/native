@@ -261,6 +261,60 @@ impl Api {
         self.send_raw(Method::DELETE, path, None, &Extra::default()).await.map(|_| ())
     }
 
+    /// Uploads one file to the file server (autumn) and returns its id.
+    ///
+    /// `files_base` is the instance's `features.autumn.url`
+    /// ([`crate::routes::InstanceConfig::files_url`]); `tag` is the bucket:
+    /// `avatars`, `backgrounds`, `icons`, `banners`, `attachments`, `emojis`.
+    /// Sent like the web: `POST {files}/{tag}`, multipart field `file`,
+    /// `X-Session-Token`. A 429 is waited out and retried up to three times.
+    pub async fn upload(
+        &self,
+        files_base: &str,
+        tag: &str,
+        filename: &str,
+        bytes: &[u8],
+        content_type: &str,
+    ) -> Result<String> {
+        let url = format!("{}/{}", files_base.trim_end_matches('/'), seg(tag));
+        let boundary = multipart_boundary();
+        let body = multipart_body(&boundary, filename, content_type, bytes);
+        let mut attempts = 0;
+        loop {
+            let mut req = self
+                .http
+                .post(&url)
+                .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+                .body(body.clone());
+            if let Some(token) = &self.token {
+                req = req.header("X-Session-Token", &**token);
+            }
+            let res = req.send().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            let status = res.status();
+            let bytes = res.bytes().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            if status == StatusCode::TOO_MANY_REQUESTS && attempts < 3 {
+                attempts += 1;
+                let wait = serde_json::from_slice::<serde_json::Value>(&bytes)
+                    .ok()
+                    .and_then(|v| v.get("retry_after").and_then(|r| r.as_u64()))
+                    .unwrap_or(1000);
+                tokio::time::sleep(Duration::from_millis(wait.min(60_000))).await;
+                continue;
+            }
+            if !status.is_success() {
+                return Err(error_of(status, &bytes));
+            }
+            let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| {
+                ApiError::Decode(format!("upload: {e}; body: {}", String::from_utf8_lossy(&bytes).chars().take(300).collect::<String>()))
+            })?;
+            return v
+                .get("id")
+                .and_then(|i| i.as_str())
+                .map(str::to_owned)
+                .ok_or_else(|| ApiError::Decode(format!("upload: no id in {v}")));
+        }
+    }
+
     /// For routes that answer 204 with no body.
     pub async fn send_empty(
         &self,
@@ -284,6 +338,34 @@ fn error_of(status: StatusCode, body: &[u8]) -> ApiError {
             body: String::from_utf8_lossy(body).chars().take(300).collect(),
         },
     }
+}
+
+/// A boundary that cannot occur by chance in the file.
+fn multipart_boundary() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("----ZrzurNativeBoundary{nanos:032x}")
+}
+
+/// A `multipart/form-data` body with one file part named `file`, as a
+/// browser's `FormData.append("file", blob, name)` sends it. Quotes and line
+/// breaks in the file name are escaped the way browsers do (`%22`, `%0D`, `%0A`).
+pub fn multipart_body(boundary: &str, filename: &str, content_type: &str, bytes: &[u8]) -> Vec<u8> {
+    let name = filename.replace('"', "%22").replace('\r', "%0D").replace('\n', "%0A");
+    let content_type = if content_type.is_empty() || content_type.contains(['\r', '\n']) {
+        "application/octet-stream"
+    } else {
+        content_type
+    };
+    let mut out = Vec::with_capacity(bytes.len() + 256);
+    out.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    out.extend_from_slice(format!("Content-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n").as_bytes());
+    out.extend_from_slice(format!("Content-Type: {content_type}\r\n\r\n").as_bytes());
+    out.extend_from_slice(bytes);
+    out.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    out
 }
 
 /// Percent-encodes one path segment (emoji in reaction routes, usernames).
@@ -315,6 +397,18 @@ mod tests {
     fn segments_are_encoded() {
         assert_eq!(seg("😀"), "%F0%9F%98%80");
         assert_eq!(seg("01ABC"), "01ABC");
+    }
+
+    #[test]
+    fn multipart_body_has_one_file_part() {
+        let body = multipart_body("B", "a\"b\r\n.png", "image/png", &[0, 1, 2]);
+        let mut want = b"--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a%22b%0D%0A.png\"\r\nContent-Type: image/png\r\n\r\n".to_vec();
+        want.extend_from_slice(&[0, 1, 2]);
+        want.extend_from_slice(b"\r\n--B--\r\n");
+        assert_eq!(body, want);
+        let body = multipart_body("B", "x", "", b"");
+        assert!(String::from_utf8_lossy(&body).contains("Content-Type: application/octet-stream\r\n"));
+        assert!(multipart_boundary().len() > 30);
     }
 
     #[test]

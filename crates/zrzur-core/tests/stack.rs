@@ -194,3 +194,155 @@ async fn whole_flow_against_the_stack() {
     alice.logout().await.expect("logout");
     bob.logout().await.expect("logout");
 }
+
+/// A valid 2x2 RGBA PNG built by hand (stored deflate, real CRCs), so the
+/// file server's image check passes without an image crate.
+fn tiny_png() -> Vec<u8> {
+    fn crc32(data: &[u8]) -> u32 {
+        let mut c = 0xFFFF_FFFFu32;
+        for &b in data {
+            c ^= b as u32;
+            for _ in 0..8 {
+                c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            }
+        }
+        !c
+    }
+    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let mut body = kind.to_vec();
+        body.extend_from_slice(data);
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&crc32(&body).to_be_bytes());
+    }
+    let (w, h) = (2u32, 2u32);
+    // each row: filter byte 0 (none), then w RGBA pixels
+    let row = [&[0u8][..], &[0x2E, 0x8B, 0x57, 0xFF].repeat(w as usize)].concat();
+    let raw = row.repeat(h as usize);
+    let (mut a, mut b) = (1u32, 0u32);
+    for &x in &raw {
+        a = (a + x as u32) % 65521;
+        b = (b + a) % 65521;
+    }
+    let mut z = vec![0x78, 0x01, 0x01];
+    z.extend_from_slice(&(raw.len() as u16).to_le_bytes());
+    z.extend_from_slice(&(!(raw.len() as u16)).to_le_bytes());
+    z.extend_from_slice(&raw);
+    z.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    let mut ihdr = Vec::new();
+    ihdr.extend_from_slice(&w.to_be_bytes());
+    ihdr.extend_from_slice(&h.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    chunk(&mut png, b"IHDR", &ihdr);
+    chunk(&mut png, b"IDAT", &z);
+    chunk(&mut png, b"IEND", &[]);
+    png
+}
+
+#[tokio::test]
+async fn settings_routes() {
+    use zrzur_core::routes::Override;
+    use zrzur_types::permissions::ChannelPermission;
+
+    let Some((base, mail)) = stack() else {
+        eprintln!("ZRZUR_STACK not set: skipped");
+        return;
+    };
+    let config = Api::new(&base).config().await.expect("config");
+    let files = config.files_url().expect("file server url");
+    let (alice, _alice_user, alice_password) = new_account(&base, &mail).await;
+    let (bob, bob_user, _) = new_account(&base, &mail).await;
+
+    // Avatar: upload to the file server, then set it on the profile
+    let file_id = alice.upload(&files, "avatars", "avatar.png", &tiny_png(), "image/png").await.expect("upload avatar");
+    eprintln!("uploaded avatar {file_id}");
+    let edit: v0::DataEditUser = serde_json::from_value(json!({ "avatar": file_id })).unwrap();
+    let me = alice.edit_me(&edit).await.expect("edit_me avatar");
+    assert_eq!(me.avatar.as_ref().map(|f| f.id.as_str()), Some(file_id.as_str()));
+
+    // Username (needs the password)
+    let new_name = format!("nat{}", random(8));
+    let renamed = alice.change_username(&new_name, &alice_password).await.expect("change username");
+    assert_eq!(renamed.username, new_name);
+
+    // Server, role: create, edit, permissions, ranks, delete
+    let create: v0::DataCreateServer = serde_json::from_value(json!({ "name": "Native settings" })).unwrap();
+    let created = alice.create_server(&create).await.expect("create server");
+    let server = created.server.id.clone();
+    let channel = created.channels.first().expect("default channel").id().to_owned();
+
+    let role: v0::DataCreateRole = serde_json::from_value(json!({ "name": "Helpers" })).unwrap();
+    let role = alice.create_role(&server, &role).await.expect("create role");
+    let edit: v0::DataEditRole = serde_json::from_value(json!({ "name": "Helpers+", "colour": "#2e8b57", "hoist": true })).unwrap();
+    let edited = alice.edit_role(&server, &role.id, &edit).await.expect("edit role");
+    assert_eq!(edited.name, "Helpers+");
+    let send = ChannelPermission::SendMessage as u64;
+    let s = alice.set_role_permissions(&server, &role.id, Override { allow: send, deny: 0 }).await.expect("role permissions");
+    assert_eq!(s.roles.get(&role.id).map(|r| r.permissions.a), Some(send as i64));
+    let s = alice.set_default_permissions(&server, created.server.default_permissions as u64).await.expect("default permissions");
+    assert_eq!(s.default_permissions, created.server.default_permissions);
+    alice.edit_role_ranks(&server, std::slice::from_ref(&role.id)).await.expect("role ranks");
+    assert_eq!(alice.role(&server, &role.id).await.expect("fetch role").name, "Helpers+");
+
+    // Channel overrides
+    alice
+        .set_channel_role_permissions(&channel, &role.id, Override { allow: send, deny: 0 })
+        .await
+        .expect("channel role permissions");
+    let default = v0::DataDefaultChannelPermissions::Field { permissions: Override { allow: 0, deny: 0 } };
+    alice.set_channel_default_permissions(&channel, &default).await.expect("channel default permissions");
+    alice.delete_role(&server, &role.id).await.expect("delete role");
+
+    // Members: Bob joins, is found by name, banned, listed, unbanned
+    let invite = alice.create_invite(&channel).await.expect("invite");
+    let code = serde_json::to_value(&invite).unwrap()["_id"].as_str().unwrap().to_owned();
+    bob.join_invite(&code).await.expect("join");
+    let found = alice.query_members(&server, &bob_user.username[..6]).await.expect("query members");
+    assert!(found.users.iter().any(|u| u.id == bob_user.id), "query finds bob");
+    let ban: v0::DataBanCreate = serde_json::from_value(json!({ "reason": "settings test" })).unwrap();
+    alice.ban(&server, &bob_user.id, &ban).await.expect("ban");
+    let bans = alice.bans(&server).await.expect("bans");
+    assert!(bans.users.iter().any(|u| u.id == bob_user.id));
+    alice.unban(&server, &bob_user.id).await.expect("unban");
+    assert!(alice.bans(&server).await.expect("bans").users.is_empty());
+
+    // Messages: pin list, clear reactions
+    let send: v0::DataMessageSend = serde_json::from_value(json!({ "content": "pin me" })).unwrap();
+    let msg = alice.send_message(&channel, &send, None).await.expect("send");
+    alice.pin(&channel, &msg.id).await.expect("pin");
+    let pinned = match alice.pinned_messages(&channel, false).await.expect("pinned") {
+        v0::BulkMessageResponse::JustMessages(m) => m,
+        v0::BulkMessageResponse::MessagesAndUsers { messages, .. } => messages,
+    };
+    assert!(pinned.iter().any(|m| m.id == msg.id), "pinned list has the message");
+    alice.react(&channel, &msg.id, "👍").await.expect("react");
+    alice.clear_reactions(&channel, &msg.id).await.expect("clear reactions");
+
+    // Webhooks: off on some instances; then the server says so
+    match alice.channel_webhooks(&channel).await {
+        Ok(list) => eprintln!("webhooks: {}", list.len()),
+        Err(e) => eprintln!("webhooks unavailable here: {e}"),
+    }
+
+    // Account security: sessions, MFA status and methods, recovery codes
+    let sessions = alice.sessions().await.expect("sessions");
+    assert!(!sessions.is_empty());
+    let status = alice.mfa_status().await.expect("mfa status");
+    assert!(!status.totp_mfa);
+    let methods = alice.mfa_methods().await.expect("mfa methods");
+    eprintln!("mfa methods {methods:?}, {} sessions", sessions.len());
+    let mfa: v0::MFAResponse = serde_json::from_value(json!({ "password": alice_password })).unwrap();
+    let ticket = alice.mfa_ticket(&mfa).await.expect("mfa ticket");
+    let codes = alice.generate_recovery_codes(&ticket.token).await.expect("recovery codes");
+    assert!(!codes.is_empty());
+    let ticket = alice.mfa_ticket(&mfa).await.expect("mfa ticket");
+    let secret = alice.totp_generate_secret(&ticket.token).await.expect("totp secret");
+    assert!(!secret.secret.is_empty());
+
+    // Clean up: delete the server, sign both out
+    let ticket = alice.mfa_ticket(&mfa).await.expect("mfa ticket");
+    alice.delete_server(&server, &ticket.token).await.expect("delete server");
+    alice.logout().await.expect("logout");
+    bob.logout().await.expect("logout");
+}

@@ -314,6 +314,16 @@ impl Store {
         }
     }
 
+    /// A page of a server's member list (`GET /servers/:id/members`).
+    pub fn apply_members(&mut self, page: crate::models::AllMemberResponse) {
+        for user in page.users {
+            self.upsert_user(user);
+        }
+        for member in page.members {
+            self.members.insert((member.id.server.clone(), member.id.user.clone()), member);
+        }
+    }
+
     pub fn upsert_user(&mut self, user: User) {
         self.users.insert(user.id.clone(), user);
     }

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use zrzur_types::models as v0;
+pub use zrzur_types::permissions::{DataPermissionsValue, Override};
 
 use crate::api::{Api, Extra, Result, query, seg, to_json};
 
@@ -99,6 +100,20 @@ pub struct VoiceNode {
 #[derive(Serialize)]
 struct Empty {}
 
+/// Answer of [`Api::query_members`] (the backend's type is route-local).
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct MemberQuery {
+    #[serde(default)]
+    pub members: Vec<v0::Member>,
+    #[serde(default)]
+    pub users: Vec<v0::User>,
+}
+
+/// `X-MFA-Ticket` for sensitive account routes.
+fn with_ticket(ticket: &str) -> Extra {
+    Extra { mfa_ticket: Some(ticket.into()), ..Default::default() }
+}
+
 impl Api {
     // ---------------------------------------------------------------- root
 
@@ -181,6 +196,57 @@ impl Api {
             .map(|_| ())
     }
 
+    /// `POST /auth/account/disable`: disables the account (signs out everywhere).
+    pub async fn disable_account(&self, ticket: &str) -> Result<()> {
+        self.send_raw(Method::POST, "/auth/account/disable", None, &with_ticket(ticket)).await.map(|_| ())
+    }
+
+    /// `POST /auth/account/delete`: starts deletion; the server mails a
+    /// confirmation link whose token goes to [`Api::confirm_account_deletion`].
+    pub async fn delete_account(&self, ticket: &str) -> Result<()> {
+        self.send_raw(Method::POST, "/auth/account/delete", None, &with_ticket(ticket)).await.map(|_| ())
+    }
+
+    /// `PUT /auth/account/delete` with the token from the confirmation mail.
+    pub async fn confirm_account_deletion(&self, token: &str) -> Result<()> {
+        let data = v0::DataAccountDeletion { token: token.into() };
+        self.send_empty(Method::PUT, "/auth/account/delete", Some(to_json(&data)?)).await
+    }
+
+    // ----------------------------------------------------------------- mfa
+
+    /// `GET /auth/mfa/`: which second factors are on.
+    pub async fn mfa_status(&self) -> Result<v0::MultiFactorStatus> {
+        self.get("/auth/mfa/").await
+    }
+
+    /// `GET /auth/mfa/methods`: what [`Api::mfa_ticket`] accepts for this account.
+    pub async fn mfa_methods(&self) -> Result<Vec<v0::MFAMethod>> {
+        self.get("/auth/mfa/methods").await
+    }
+
+    /// `PATCH /auth/mfa/recovery`: new recovery codes, shown once. (The
+    /// server stores them hashed; `POST /auth/mfa/recovery` always fails.)
+    pub async fn generate_recovery_codes(&self, ticket: &str) -> Result<Vec<String>> {
+        self.request(Method::PATCH, "/auth/mfa/recovery", None, &with_ticket(ticket)).await
+    }
+
+    /// `POST /auth/mfa/totp`: a new authenticator secret (not yet active).
+    pub async fn totp_generate_secret(&self, ticket: &str) -> Result<v0::ResponseTotpSecret> {
+        self.request(Method::POST, "/auth/mfa/totp", None, &with_ticket(ticket)).await
+    }
+
+    /// `PUT /auth/mfa/totp` with `{ totp_code }`: turns the secret on.
+    pub async fn totp_enable(&self, code: &str) -> Result<()> {
+        let data = v0::MFAResponse::Totp { totp_code: code.into() };
+        self.send_empty(Method::PUT, "/auth/mfa/totp", Some(to_json(&data)?)).await
+    }
+
+    /// `DELETE /auth/mfa/totp`.
+    pub async fn totp_disable(&self, ticket: &str) -> Result<()> {
+        self.send_raw(Method::DELETE, "/auth/mfa/totp", None, &with_ticket(ticket)).await.map(|_| ())
+    }
+
     pub async fn onboard_hello(&self) -> Result<Value> {
         self.get("/onboard/hello").await
     }
@@ -205,6 +271,11 @@ impl Api {
 
     pub async fn edit_me(&self, data: &v0::DataEditUser) -> Result<v0::User> {
         self.patch("/users/@me", data).await
+    }
+
+    /// `PATCH /users/@me/username`: needs the current password.
+    pub async fn change_username(&self, username: &str, password: &str) -> Result<v0::User> {
+        self.patch("/users/@me/username", &json!({ "username": username, "password": password })).await
     }
 
     pub async fn mutual(&self, id: &str) -> Result<v0::MutualResponse> {
@@ -301,7 +372,86 @@ impl Api {
         self.post(&format!("/channels/{}/invites", seg(channel)), &Empty {}).await
     }
 
+    /// `PUT /channels/{c}/permissions/{role}`: a role's override in a server channel.
+    pub async fn set_channel_role_permissions(
+        &self,
+        channel: &str,
+        role: &str,
+        permissions: Override,
+    ) -> Result<v0::Channel> {
+        let data = v0::DataSetRolePermissions { permissions };
+        self.put(&format!("/channels/{}/permissions/{}", seg(channel), seg(role)), &data).await
+    }
+
+    /// `PUT /channels/{c}/permissions/default`: `Field` (allow/deny) for a
+    /// server channel, `Value` for a group.
+    pub async fn set_channel_default_permissions(
+        &self,
+        channel: &str,
+        data: &v0::DataDefaultChannelPermissions,
+    ) -> Result<v0::Channel> {
+        self.put(&format!("/channels/{}/permissions/default", seg(channel)), data).await
+    }
+
+    /// `PUT /channels/{c}/permissions/members/{user}`: one member's override.
+    pub async fn set_channel_member_permissions(
+        &self,
+        channel: &str,
+        user: &str,
+        permissions: Override,
+    ) -> Result<v0::Channel> {
+        let data = v0::DataSetRolePermissions { permissions };
+        self.put(&format!("/channels/{}/permissions/members/{}", seg(channel), seg(user)), &data).await
+    }
+
+    /// `POST /channels/{c}/permissions/sync`: copy the category's permissions.
+    pub async fn sync_channel_permissions(&self, channel: &str) -> Result<v0::Channel> {
+        self.post(&format!("/channels/{}/permissions/sync", seg(channel)), &Empty {}).await
+    }
+
+    // ------------------------------------------------------------ webhooks
+
+    pub async fn channel_webhooks(&self, channel: &str) -> Result<Vec<v0::Webhook>> {
+        self.get(&format!("/channels/{}/webhooks", seg(channel))).await
+    }
+
+    pub async fn create_webhook(&self, channel: &str, data: &v0::CreateWebhookBody) -> Result<v0::Webhook> {
+        self.post(&format!("/channels/{}/webhooks", seg(channel)), data).await
+    }
+
+    /// Webhooks of every channel of the server you may manage (no tokens).
+    pub async fn server_webhooks(&self, server: &str) -> Result<Vec<v0::Webhook>> {
+        self.get(&format!("/servers/{}/webhooks", seg(server))).await
+    }
+
+    pub async fn webhook(&self, id: &str) -> Result<v0::Webhook> {
+        self.get(&format!("/webhooks/{}", seg(id))).await
+    }
+
+    pub async fn edit_webhook(&self, id: &str, data: &v0::DataEditWebhook) -> Result<v0::Webhook> {
+        self.patch(&format!("/webhooks/{}", seg(id)), data).await
+    }
+
+    pub async fn delete_webhook(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/webhooks/{}", seg(id))).await
+    }
+
     // ------------------------------------------------------------ messages
+
+    /// Pinned messages of a channel: the search route with `pinned: true`
+    /// (the backend has no separate list route).
+    pub async fn pinned_messages(&self, channel: &str, include_users: bool) -> Result<v0::BulkMessageResponse> {
+        self.post(
+            &format!("/channels/{}/search", seg(channel)),
+            &json!({ "pinned": true, "limit": 100, "include_users": include_users }),
+        )
+        .await
+    }
+
+    /// `DELETE /channels/{c}/messages/{m}/reactions`: removes every reaction.
+    pub async fn clear_reactions(&self, channel: &str, id: &str) -> Result<()> {
+        self.delete(&format!("/channels/{}/messages/{}/reactions", seg(channel), seg(id))).await
+    }
 
     pub async fn messages(&self, channel: &str, opts: &v0::OptionsQueryMessages) -> Result<v0::BulkMessageResponse> {
         self.get(&format!("/channels/{}/messages{}", seg(channel), query(opts))).await
@@ -435,6 +585,47 @@ impl Api {
 
     pub async fn create_role(&self, server: &str, data: &v0::DataCreateRole) -> Result<v0::NewRoleResponse> {
         self.post(&format!("/servers/{}/roles", seg(server)), data).await
+    }
+
+    pub async fn role(&self, server: &str, role: &str) -> Result<v0::Role> {
+        self.get(&format!("/servers/{}/roles/{}", seg(server), seg(role))).await
+    }
+
+    pub async fn edit_role(&self, server: &str, role: &str, data: &v0::DataEditRole) -> Result<v0::Role> {
+        self.patch(&format!("/servers/{}/roles/{}", seg(server), seg(role)), data).await
+    }
+
+    pub async fn delete_role(&self, server: &str, role: &str) -> Result<()> {
+        self.delete(&format!("/servers/{}/roles/{}", seg(server), seg(role))).await
+    }
+
+    /// `PATCH /servers/{s}/roles/ranks`: every role id, highest first.
+    pub async fn edit_role_ranks(&self, server: &str, ranks: &[String]) -> Result<v0::Server> {
+        let data = v0::DataEditRoleRanks { ranks: ranks.to_vec() };
+        self.patch(&format!("/servers/{}/roles/ranks", seg(server)), &data).await
+    }
+
+    /// `PUT /servers/{s}/permissions/{role}` with `{ permissions: { a, d } }`.
+    pub async fn set_role_permissions(&self, server: &str, role: &str, permissions: Override) -> Result<v0::Server> {
+        let data = v0::DataSetServerRolePermission { permissions };
+        self.put(&format!("/servers/{}/permissions/{}", seg(server), seg(role)), &data).await
+    }
+
+    /// `PUT /servers/{s}/permissions/default` with `{ permissions: n }`.
+    pub async fn set_default_permissions(&self, server: &str, permissions: u64) -> Result<v0::Server> {
+        let data = DataPermissionsValue { permissions };
+        self.put(&format!("/servers/{}/permissions/default", seg(server)), &data).await
+    }
+
+    pub async fn bans(&self, server: &str) -> Result<v0::BanListResult> {
+        self.get(&format!("/servers/{}/bans", seg(server))).await
+    }
+
+    /// `GET /servers/{s}/members_experimental_query`: members whose name
+    /// matches (at most 32 characters); the server marks it unstable.
+    pub async fn query_members(&self, server: &str, text: &str) -> Result<MemberQuery> {
+        let q = query(&[("query", text), ("experimental_api", "true")]);
+        self.get(&format!("/servers/{}/members_experimental_query{q}", seg(server))).await
     }
 
     pub async fn server_invites(&self, server: &str) -> Result<Vec<v0::Invite>> {
