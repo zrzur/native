@@ -206,6 +206,29 @@ impl Store {
         self.users.values().filter(|u| u.relationship == RelationshipStatus::Incoming).collect()
     }
 
+    /// A server's sidebar: channels outside categories first (no title),
+    /// then each category in order, as the web's `ServerSidebar` shows them.
+    /// Channels that do not exist (yet) are left out.
+    pub fn server_layout(&self, server: &Server) -> Vec<(Option<(String, String)>, Vec<String>)> {
+        let categories = server.categories.clone().unwrap_or_default();
+        let in_category: HashSet<&String> = categories.iter().flat_map(|c| c.channels.iter()).collect();
+        let mut out = Vec::new();
+        let loose: Vec<String> = server
+            .channels
+            .iter()
+            .filter(|c| !in_category.contains(c) && self.channels.contains_key(*c))
+            .cloned()
+            .collect();
+        if !loose.is_empty() {
+            out.push((None, loose));
+        }
+        for cat in categories {
+            let list: Vec<String> = cat.channels.into_iter().filter(|c| self.channels.contains_key(c)).collect();
+            out.push((Some((cat.id, cat.title)), list));
+        }
+        out
+    }
+
     pub fn is_unread(&self, channel: &str) -> bool {
         let Some(c) = self.channels.get(channel) else { return false };
         let Some(last) = last_message_id(c) else { return false };
