@@ -6,6 +6,7 @@ members = [
     "crates/zrzur-i18n",
     "crates/zrzur-bidi",
     "crates/zrzur-markdown",
+    "apps/desktop",
 ]
 
 [workspace.package]

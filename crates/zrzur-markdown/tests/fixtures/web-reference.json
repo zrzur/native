@@ -1,0 +1,1002 @@
+[
+ [
+  "__u__ **b**",
+  "(p (u \"u\") \" \" (b \"b\"))"
+ ],
+ [
+  "__*ui*__",
+  "(p (u (i \"ui\")))"
+ ],
+ [
+  "__**ub**__",
+  "(p (u (b \"ub\")))"
+ ],
+ [
+  "___x___",
+  "(p (i (u \"x\")))"
+ ],
+ [
+  "normal\n-# small\n-# smaller\nnormal again",
+  "(p \"normal\") (sub \"small\" (br) \"smaller\") (p \"normal again\")"
+ ],
+ [
+  "-# **bold** small",
+  "(sub (b \"bold\") \" small\")"
+ ],
+ [
+  "a -# b",
+  "(p \"a -# b\")"
+ ],
+ [
+  "-#nospace",
+  "(p \"-#nospace\")"
+ ],
+ [
+  "before\n>>> one\ntwo\nthree",
+  "(p \"before\") (quote (p \"one\" (br) \"two\" (br) \"three\"))"
+ ],
+ [
+  "> one\nafter",
+  "(quote (p \"one\")) (p \"after\")"
+ ],
+ [
+  "```\ncode\n```\nbefore\n>>> quoted",
+  "(pre \"\" \"code\") (p \"before\") (quote (p \"quoted\"))"
+ ],
+ [
+  "```\n>>> not a quote\n```",
+  "(pre \"\" \">>> not a quote\\n\")"
+ ],
+ [
+  "```diff\n- red\n+ green\n```",
+  "(pre \"diff\" \"- red\\n+ green\")"
+ ],
+ [
+  "+ plus",
+  "(p \"​+ plus\")"
+ ],
+ [
+  "```ansi\n\u001b[1;31mred\u001b[0m plain\n```",
+  "(pre \"ansi\" \"\\u001b[1;31mred\\u001b[0m plain\")"
+ ],
+ [
+  "```fix\nyellow\n```",
+  "(pre \"fix\" \"yellow\")"
+ ],
+ [
+  "<b>not bold</b> after",
+  "(p \"​<b>not bold</b> after\")"
+ ],
+ [
+  "first\n\n\nsecond",
+  "(p \"first\") (p (br)) (p (br)) (p \"second\")"
+ ],
+ [
+  "hi @here and @everyone",
+  "(p \"hi \" (@here) \" and \" (@everyone))"
+ ],
+ [
+  "old @online",
+  "(p \"old \" (@here))"
+ ],
+ [
+  "<@01FD58YK5W7QRV5H3D64KTQYX3> <%01FD58YK5W7QRV5H3D64KTQYX3>",
+  "(p (@user 01FD58YK5W7QRV5H3D64KTQYX3) \" \" (@role 01FD58YK5W7QRV5H3D64KTQYX3))"
+ ],
+ [
+  "hello <@01FD58YK5W7QRV5H3D64KTQYX3>!",
+  "(p \"hello \" (@user 01FD58YK5W7QRV5H3D64KTQYX3) \"!\")"
+ ],
+ [
+  "**<@01FD58YK5W7QRV5H3D64KTQYX3>**",
+  "(p (b (@user 01FD58YK5W7QRV5H3D64KTQYX3)))"
+ ],
+ [
+  "`<@01FD58YK5W7QRV5H3D64KTQYX3>`",
+  "(p (code \"<@01FD58YK5W7QRV5H3D64KTQYX3>\"))"
+ ],
+ [
+  "<#01FD58YK5W7QRV5H3D64KTQYX3> is the channel",
+  "(p (#channel 01FD58YK5W7QRV5H3D64KTQYX3) \" is the channel\")"
+ ],
+ [
+  "<@01fd58yk5w7qrv5h3d64ktqyx3>",
+  "(p \"<@01fd58yk5w7qrv5h3d64ktqyx3>\")"
+ ],
+ [
+  "try </ping:01HZX5Q8J9K2M3N4P5R6S7T8V9> now",
+  "(p \"try \" (/cmd \"ping\" 01HZX5Q8J9K2M3N4P5R6S7T8V9) \" now\")"
+ ],
+ [
+  "</emoji add:01HZX5Q8J9K2M3N4P5R6S7T8V9>",
+  "(p (/cmd \"emoji add\" 01HZX5Q8J9K2M3N4P5R6S7T8V9))"
+ ],
+ [
+  "</a b c:01HZX5Q8J9K2M3N4P5R6S7T8V9>",
+  "(p (/cmd \"a b c\" 01HZX5Q8J9K2M3N4P5R6S7T8V9))"
+ ],
+ [
+  "</مساعدة:01HZX5Q8J9K2M3N4P5R6S7T8V9>",
+  "(p (/cmd \"مساعدة\" 01HZX5Q8J9K2M3N4P5R6S7T8V9))"
+ ],
+ [
+  "</div>",
+  "(p \"​</div>\")"
+ ],
+ [
+  "</ping:notanid>",
+  "(p \"</ping:notanid>\")"
+ ],
+ [
+  "</a b c d:01HZX5Q8J9K2M3N4P5R6S7T8V9>",
+  "(p \"</a b c d:01HZX5Q8J9K2M3N4P5R6S7T8V9>\")"
+ ],
+ [
+  "</Ping:01HZX5Q8J9K2M3N4P5R6S7T8V9>",
+  "(p \"</Ping:01HZX5Q8J9K2M3N4P5R6S7T8V9>\")"
+ ],
+ [
+  "<t:1625923268>",
+  "(p (t 1625923268 f))"
+ ],
+ [
+  "<t:1625923268:R> ago",
+  "(p (t 1625923268 R) \" ago\")"
+ ],
+ [
+  "<t:1625923268:x>",
+  "(p (t 1625923268 f))"
+ ],
+ [
+  "<t:99999999999999999:R>",
+  "(p \"<t:99999999999999999:R>\")"
+ ],
+ [
+  "<t:9000000000000>",
+  "(p \"<t:9000000000000>\")"
+ ],
+ [
+  "at <t:0:t> and <t:1:F>",
+  "(p \"at \" (t 0 t) \" and \" (t 1 F))"
+ ],
+ [
+  "😀",
+  "(p (emoji \"😀\"))"
+ ],
+ [
+  "hi 😀 there",
+  "(p \"hi \" (emoji \"😀\") \" there\")"
+ ],
+ [
+  "👍🏽👨‍👩‍👧🇺🇸",
+  "(p (emoji \"👍🏽\") (emoji \"👨‍👩‍👧\") (emoji \"🇺🇸\"))"
+ ],
+ [
+  "❤️ ❤",
+  "(p (emoji \"❤️\") \" \" (emoji \"❤\"))"
+ ],
+ [
+  "1️⃣ 2",
+  "(p (emoji \"1️⃣\") \" 2\")"
+ ],
+ [
+  "©",
+  "(p (emoji \"©\"))"
+ ],
+ [
+  "😀",
+  "(p (emoji \"😀\"))"
+ ],
+ [
+  ":01FD58YK5W7QRV5H3D64KTQYX3:",
+  "(p (:emoji 01FD58YK5W7QRV5H3D64KTQYX3))"
+ ],
+ [
+  "a:01FD58YK5W7QRV5H3D64KTQYX3:b",
+  "(p \"a\" (:emoji 01FD58YK5W7QRV5H3D64KTQYX3) \"b\")"
+ ],
+ [
+  "**😀**",
+  "(p (b (emoji \"😀\")))"
+ ],
+ [
+  "||secret||",
+  "(p (spoiler \"secret\"))"
+ ],
+ [
+  "a ||b|| c",
+  "(p \"a \" (spoiler \"b\") \" c\")"
+ ],
+ [
+  "||a **b** c||",
+  "(p (spoiler \"a \" (b \"b\") \" c\"))"
+ ],
+ [
+  "||<@01FD58YK5W7QRV5H3D64KTQYX3>||",
+  "(p (spoiler (@user 01FD58YK5W7QRV5H3D64KTQYX3)))"
+ ],
+ [
+  "x || y || z || w",
+  "(p \"x \" (spoiler \" y \") \" z  w z \")"
+ ],
+ [
+  "||https://example.com||",
+  "(p (spoiler (a \"https://example.com\" \"https://example.com\") \" \"))"
+ ],
+ [
+  "||||",
+  "(p (spoiler))"
+ ],
+ [
+  "||one||\n||two||",
+  "(p (spoiler \"one\") (br) (spoiler \"two\"))"
+ ],
+ [
+  "https://example.com",
+  "(p (a \"https://example.com\" \"https://example.com\"))"
+ ],
+ [
+  "see https://example.com/a and more",
+  "(p \"see \" (a \"https://example.com/a\" \"https://example.com/a\") \" and more\")"
+ ],
+ [
+  "www.example.com",
+  "(p (a \"http://www.example.com\" \"www.example.com\"))"
+ ],
+ [
+  "mail me@example.com",
+  "(p \"mail \" (a \"mailto:me@example.com\" \"me@example.com\"))"
+ ],
+ [
+  "[text](https://zrzur.com)",
+  "(p (a \"https://zrzur.com\" \"text\"))"
+ ],
+ [
+  "[bad](javascript:alert(1))",
+  "(p \"bad\")"
+ ],
+ [
+  "[rel](/relative)",
+  "(p \"rel\")"
+ ],
+ [
+  "<https://a.com>",
+  "(p (a \"https://a.com\" \"https://a.com\"))"
+ ],
+ [
+  "[https://example.com](https://zrzur.cc/b/01M70R4TN68KPSV0TYV7GV6K6E)",
+  "(p (a \"https://zrzur.cc/b/01M70R4TN68KPSV0TYV7GV6K6E\" \"https://example.com\"))"
+ ],
+ [
+  "[ref][1]\n\n[1]: https://example.com",
+  "(p (a \"https://example.com\" \"ref\")) (p (br))"
+ ],
+ [
+  "[tel](tel:+123)",
+  "(p (a \"tel:+123\" \"tel\"))"
+ ],
+ [
+  "[mail](mailto:a@b.c)",
+  "(p (a \"mailto:a@b.c\" \"mail\"))"
+ ],
+ [
+  "ftp://files.example.com/x",
+  "(p \"ftp://files.example.com/x\")"
+ ],
+ [
+  "[e](https://e.com \"title\")",
+  "(p (a \"https://e.com\" \"e\"))"
+ ],
+ [
+  "https://example.com/a_(b)",
+  "(p (a \"https://example.com/a_(b)\" \"https://example.com/a_(b)\"))"
+ ],
+ [
+  "مرحبا https://مثال.com",
+  "(p \"مرحبا \" (a \"https://مثال.com\" \"https://مثال.com\"))"
+ ],
+ [
+  "# Heading",
+  "(h1 \"Heading\")"
+ ],
+ [
+  "## two\n### three",
+  "(h2 \"two\") (h3 \"three\")"
+ ],
+ [
+  "> quote\n> more",
+  "(quote (p \"quote\" (br) \"more\"))"
+ ],
+ [
+  "> a\n\n> b",
+  "(quote (p \"a\")) (p (br)) (quote (p \"b\"))"
+ ],
+ [
+  "- a\n- b",
+  "(ul (li (p \"a\")) (li (p \"b\")))"
+ ],
+ [
+  "1. a\n2. b",
+  "(ol 1 (li (p \"a\")) (li (p \"b\")))"
+ ],
+ [
+  "3. c\n4. d",
+  "(ol 3 (li (p \"c\")) (li (p \"d\")))"
+ ],
+ [
+  "- [x] done\n- [ ] todo",
+  "(ul (li true (p \"done\")) (li false (p \"todo\")))"
+ ],
+ [
+  "- a\n\n- b",
+  "(ul (li (p \"a\"))) (p (br)) (ul (li (p \"b\")))"
+ ],
+ [
+  "* a\n  * nested",
+  "(ul (li (p \"a\") (ul (li (p \"nested\")))))"
+ ],
+ [
+  "```rust\nfn main() {}\n```",
+  "(pre \"rust\" \"fn main() {}\")"
+ ],
+ [
+  "    indented",
+  "(pre \"\" \"indented\")"
+ ],
+ [
+  "`inline` code",
+  "(p (code \"inline\") \" code\")"
+ ],
+ [
+  "---",
+  "(hr)"
+ ],
+ [
+  "a\n---",
+  "(h2 \"a\")"
+ ],
+ [
+  "| a | b |\n|:-|-:|\n| 1 | 2 |",
+  "(table (tr (th \"a\") (th \"b\")) (tr (td \"1\") (td \"2\")))"
+ ],
+ [
+  "~~strike~~ ~one~",
+  "(p (s \"strike\") \" \" (s \"one\"))"
+ ],
+ [
+  "*em* _em_",
+  "(p (i \"em\") \" \" (i \"em\"))"
+ ],
+ [
+  "**bold**",
+  "(p (b \"bold\"))"
+ ],
+ [
+  "line one\nline two",
+  "(p \"line one\" (br) \"line two\")"
+ ],
+ [
+  "hard  \nbreak",
+  "(p \"hard\" (br) \"break\")"
+ ],
+ [
+  "$$x^2$$",
+  "(p (mathi \"x^2\"))"
+ ],
+ [
+  "costs $5 and $6",
+  "(p \"costs $5 and $6\")"
+ ],
+ [
+  "$$\na+b\n$$",
+  "(math \"a+b\")"
+ ],
+ [
+  "![img](https://a.com/x.png)",
+  "(p)"
+ ],
+ [
+  "text <span>html</span>",
+  "(p \"text <span>html</span>\")"
+ ],
+ [
+  "<div>\nblock\n</div>",
+  "(p \"​<div>\" (br) \"block\" (br) \"​</div>\")"
+ ],
+ [
+  "",
+  "(p (br))"
+ ],
+ [
+  "   ",
+  "(p (br))"
+ ],
+ [
+  "a\n\nb",
+  "(p \"a\") (p (br)) (p \"b\")"
+ ],
+ [
+  "\n\nlead",
+  "(p (br)) (p (br)) (p \"lead\")"
+ ],
+ [
+  "trail\n\n",
+  "(p \"trail\") (p (br)) (p (br))"
+ ],
+ [
+  "- a\n\n\n- b",
+  "(ul (li (p \"a\"))) (p (br)) (p (br)) (ul (li (p \"b\")))"
+ ],
+ [
+  "السلام عليكم ورحمة الله\n\nWelcome to the Quran server!\n\nآية اليوم",
+  "(p \"السلام عليكم ورحمة الله\") (p (br)) (p \"Welcome to the Quran server!\") (p (br)) (p \"آية اليوم\")"
+ ],
+ [
+  "# عنوان\n\n- أول\n- second\n\n> اقتباس\n\n| اسم | name |\n| --- | --- |\n| أ | b |",
+  "(h1 \"عنوان\") (p (br)) (ul (li (p \"أول\")) (li (p \"second\"))) (p (br)) (quote (p \"اقتباس\")) (p (br)) (table (tr (th \"اسم\") (th \"name\")) (tr (td \"أ\") (td \"b\")))"
+ ],
+ [
+  "- أول\n- second\n\n1. first\n2. ثاني\n\n> اقتباس",
+  "(ul (li (p \"أول\")) (li (p \"second\"))) (p (br)) (ol 1 (li (p \"first\")) (li (p \"ثاني\"))) (p (br)) (quote (p \"اقتباس\"))"
+ ],
+ [
+  "**مرحبا** __عالم__ ||سر||",
+  "(p (b \"مرحبا\") \" \" (u \"عالم\") \" \" (spoiler \"سر\"))"
+ ],
+ [
+  "-# نص صغير",
+  "(sub \"نص صغير\")"
+ ],
+ [
+  "مرحبا <@01FD58YK5W7QRV5H3D64KTQYX3> كيف حالك؟",
+  "(p \"مرحبا \" (@user 01FD58YK5W7QRV5H3D64KTQYX3) \" كيف حالك؟\")"
+ ],
+ [
+  "١٢٣ أرقام",
+  "(p \"١٢٣ أرقام\")"
+ ],
+ [
+  "> > > > > > deep",
+  "(quote (quote (quote (quote (p \"deep\")))))"
+ ],
+ [
+  "a\r\nb",
+  "(p \"a\" (br) \"​\") (p \"b\")"
+ ],
+ [
+  "x__y__z",
+  "(p \"x__y__z\")"
+ ],
+ [
+  "snake_case_word",
+  "(p \"snake_case_word\")"
+ ],
+ [
+  "**a**__b__",
+  "(p (b \"a\") (u \"b\"))"
+ ],
+ [
+  "&amp; &lt;tag&gt; &copy;",
+  "(p \"& <tag> \" (emoji \"©\"))"
+ ],
+ [
+  "\\*not em\\*",
+  "(p \"*not em*\")"
+ ],
+ [
+  "\\|\\|not spoiler\\|\\|",
+  "(p (spoiler \"not spoiler\"))"
+ ],
+ [
+  "``code with ` tick``",
+  "(p (code \"code with ` tick\"))"
+ ],
+ [
+  "`<t:1625923268>`",
+  "(p (code \"<t:1625923268>\"))"
+ ],
+ [
+  "[Ref][REF]\n\n[ref]: https://a.com",
+  "(p (a \"https://a.com\" \"Ref\")) (p (br))"
+ ],
+ [
+  "[a]: https://x.com\n\nno ref",
+  "(p (br)) (p \"no ref\")"
+ ],
+ [
+  "**bold *both* bold**",
+  "(p (b \"bold \" (i \"both\") \" bold\"))"
+ ],
+ [
+  "*a **b** c*",
+  "(p (i \"a \" (b \"b\") \" c\"))"
+ ],
+ [
+  "**a",
+  "(p \"**a\")"
+ ],
+ [
+  "_a_b",
+  "(p \"_a_b\")"
+ ],
+ [
+  "a*b*c",
+  "(p \"a\" (i \"b\") \"c\")"
+ ],
+ [
+  "<!-- comment -->",
+  "(p \"<!-- comment -->\")"
+ ],
+ [
+  "<script>alert(1)</script>",
+  "(p \"​<script>alert(1)</script>\")"
+ ],
+ [
+  "<img src=x onerror=alert(1)>",
+  "(p \"<img src=x onerror=alert(1)>\")"
+ ],
+ [
+  "text <br> more",
+  "(p \"text <br> more\")"
+ ],
+ [
+  "<a href=\"https://x.com\">x</a>",
+  "(p \"<a href=\\\"https://x.com\\\">x</a>\")"
+ ],
+ [
+  "> quote with **bold**\n> and <@01FD58YK5W7QRV5H3D64KTQYX3>",
+  "(quote (p \"quote with \" (b \"bold\") (br) \"and \" (@user 01FD58YK5W7QRV5H3D64KTQYX3)))"
+ ],
+ [
+  "> - list in quote",
+  "(quote (ul (li (p \"list in quote\"))))"
+ ],
+ [
+  "- item\n  > quote in item",
+  "(ul (li (p \"item\") (quote (p \"quote in item\"))))"
+ ],
+ [
+  "1) paren",
+  "(ol 1 (li (p \"paren\")))"
+ ],
+ [
+  "- a\n- b\n\n  para in b",
+  "(ul (li (p \"a\")) (li (p \"b\"))) (p (br)) (p \"para in b\")"
+ ],
+ [
+  "| a | **b** |\n|---|---|\n| <@01FD58YK5W7QRV5H3D64KTQYX3> | 😀 |",
+  "(table (tr (th \"a\") (th (b \"b\"))) (tr (td (@user 01FD58YK5W7QRV5H3D64KTQYX3)) (td (emoji \"😀\"))))"
+ ],
+ [
+  "| a |\n|---|\n| ||s|| |",
+  "(table (tr (th \"a\")) (tr (td) (td) (td \"s\") (td) (td)))"
+ ],
+ [
+  "# <@01FD58YK5W7QRV5H3D64KTQYX3> heading",
+  "(h1 (@user 01FD58YK5W7QRV5H3D64KTQYX3) \" heading\")"
+ ],
+ [
+  "# ||spoiler heading||",
+  "(h1 \"||spoiler heading||\")"
+ ],
+ [
+  "Setext\n===",
+  "(h1 \"Setext\")"
+ ],
+ [
+  "line\n***\nline",
+  "(p \"line\") (hr) (p \"line\")"
+ ],
+ [
+  "- [x] **done**",
+  "(ul (li true (p (b \"done\"))))"
+ ],
+ [
+  "* * *",
+  "(hr)"
+ ],
+ [
+  "||spoiler with https://zrzur.com link||",
+  "(p (spoiler \"spoiler with \" (a \"https://zrzur.com\" \"https://zrzur.com\") \" link\"))"
+ ],
+ [
+  "a||b||c",
+  "(p \"a\" (spoiler \"b\") \"c\")"
+ ],
+ [
+  "||**bold**||",
+  "(p (spoiler (b \"bold\")))"
+ ],
+ [
+  "||a\nb||",
+  "(p (spoiler \"a\" (br) \"b\"))"
+ ],
+ [
+  "|| spaced ||",
+  "(p (spoiler \" spaced \"))"
+ ],
+ [
+  "https://example.com.",
+  "(p (a \"https://example.com\" \"https://example.com\") \".\")"
+ ],
+ [
+  "(https://example.com)",
+  "(p \"(\" (a \"https://example.com\" \"https://example.com\") \")\")"
+ ],
+ [
+  "https://example.com/path?q=1&r=2#frag",
+  "(p (a \"https://example.com/path?q=1&r=2#frag\" \"https://example.com/path?q=1&r=2#frag\"))"
+ ],
+ [
+  "user@example.com",
+  "(p (a \"mailto:user@example.com\" \"user@example.com\"))"
+ ],
+ [
+  "contact: mailto:x@y.com",
+  "(p \"contact: mailto:\" (a \"mailto:x@y.com\" \"x@y.com\"))"
+ ],
+ [
+  "http://localhost:3000",
+  "(p (a \"http://localhost:3000\" \"http://localhost:3000\"))"
+ ],
+ [
+  "https://a.com/<@01FD58YK5W7QRV5H3D64KTQYX3>",
+  "(p (a \"https://a.com/\" \"https://a.com/\") (@user 01FD58YK5W7QRV5H3D64KTQYX3))"
+ ],
+ [
+  "<@01FD58YK5W7QRV5H3D64KTQYX3>https://a.com",
+  "(p (@user 01FD58YK5W7QRV5H3D64KTQYX3) (a \"https://a.com\" \"https://a.com\"))"
+ ],
+ [
+  "😀😀😀",
+  "(p (emoji \"😀\") (emoji \"😀\") (emoji \"😀\"))"
+ ],
+ [
+  "😀 :01FD58YK5W7QRV5H3D64KTQYX3:",
+  "(p (emoji \"😀\") \" \" (:emoji 01FD58YK5W7QRV5H3D64KTQYX3))"
+ ],
+ [
+  "🏳️‍🌈 🏴‍☠️",
+  "(p (emoji \"🏳️‍🌈\") \" \" (emoji \"🏴‍☠️\"))"
+ ],
+ [
+  "👋🏻 hi",
+  "(p (emoji \"👋🏻\") \" hi\")"
+ ],
+ [
+  "#️⃣ *️⃣",
+  "(p (emoji \"#️⃣\") \" \" (emoji \"*️⃣\"))"
+ ],
+ [
+  "🇸🇦🇪🇬",
+  "(p (emoji \"🇸🇦\") (emoji \"🇪🇬\"))"
+ ],
+ [
+  "‌🇺",
+  "(p (emoji \"🇺\"))"
+ ],
+ [
+  "~~**x**~~",
+  "(p (s (b \"x\")))"
+ ],
+ [
+  "~~a~~b",
+  "(p (s \"a\") \"b\")"
+ ],
+ [
+  "x ~~ y",
+  "(p \"x ~~ y\")"
+ ],
+ [
+  "__a__b__c__",
+  "(p (u \"a__b__c\"))"
+ ],
+ [
+  "__init__",
+  "(p (u \"init\"))"
+ ],
+ [
+  "a_b_c",
+  "(p \"a_b_c\")"
+ ],
+ [
+  "**__x__**",
+  "(p (b (u \"x\")))"
+ ],
+ [
+  "-# small <@01FD58YK5W7QRV5H3D64KTQYX3>",
+  "(sub \"small \" (@user 01FD58YK5W7QRV5H3D64KTQYX3))"
+ ],
+ [
+  "-# ||hidden||",
+  "(sub (spoiler \"hidden\"))"
+ ],
+ [
+  "text\n-# small\n\n-# alone",
+  "(p \"text\") (sub \"small\") (p (br)) (sub \"alone\")"
+ ],
+ [
+  "-#  two spaces",
+  "(sub \"two spaces\")"
+ ],
+ [
+  "-# ",
+  "(p \"-#\")"
+ ],
+ [
+  "$$ a $$ and $$b$$",
+  "(p (mathi \"a\") \" and \" (mathi \"b\"))"
+ ],
+ [
+  "$$x",
+  "(math \"\")"
+ ],
+ [
+  "\\$$x$$",
+  "(p \"$$x$$\")"
+ ],
+ [
+  "```\n$$x$$\n```",
+  "(pre \"\" \"$$x$$\")"
+ ],
+ [
+  "$$\n\\frac{1}{2}\n$$\nafter",
+  "(math \"\\\\frac{1}{2}\") (p \"after\")"
+ ],
+ [
+  "```js\nconst a = 1;\n\n\nconst b = 2;\n```",
+  "(pre \"js\" \"const a = 1;\\n\\n\\nconst b = 2;\")"
+ ],
+ [
+  "```\nunclosed",
+  "(pre \"\" \"unclosed\")"
+ ],
+ [
+  "~~~\ntilde\n~~~",
+  "(pre \"\" \"tilde\")"
+ ],
+ [
+  "``` c++\nint a;\n```",
+  "(pre \"c++\" \"int a;\")"
+ ],
+ [
+  "```Rust\nx\n```",
+  "(pre \"Rust\" \"x\")"
+ ],
+ [
+  "a\n\n\n\nb",
+  "(p \"a\") (p (br)) (p (br)) (p (br)) (p \"b\")"
+ ],
+ [
+  "- a\n-\n- c",
+  "(ul (li (p \"a\")) (li) (li (p \"c\")))"
+ ],
+ [
+  "  leading spaces",
+  "(p \"leading spaces\")"
+ ],
+ [
+  "tab\there",
+  "(p \"tab\\there\")"
+ ],
+ [
+  "trailing  ",
+  "(p \"trailing\")"
+ ],
+ [
+  "​zwsp",
+  "(p \"​zwsp\")"
+ ],
+ [
+  "<t:1625923268:R><t:1625923268:t>",
+  "(p (t 1625923268 R) (t 1625923268 t))"
+ ],
+ [
+  "<t:abc>",
+  "(p \"<t:abc>\")"
+ ],
+ [
+  "<t:12345678901234567>",
+  "(p \"<t:12345678901234567>\")"
+ ],
+ [
+  "<t:1625923268:RR>",
+  "(p \"<t:1625923268:RR>\")"
+ ],
+ [
+  "<t:-5>",
+  "(p \"<t:-5>\")"
+ ],
+ [
+  "@everyone@here",
+  "(p (@everyone) (@here))"
+ ],
+ [
+  "email@here.com",
+  "(p (a \"mailto:email@here.com\" \"email\" (@here) \".com\"))"
+ ],
+ [
+  "@Everyone",
+  "(p \"@Everyone\")"
+ ],
+ [
+  "<@01FD58YK5W7QRV5H3D64KTQYX3x>",
+  "(p \"<@01FD58YK5W7QRV5H3D64KTQYX3x>\")"
+ ],
+ [
+  "<%01FD58YK5W7QRV5H3D64KTQYX3>",
+  "(p (@role 01FD58YK5W7QRV5H3D64KTQYX3))"
+ ],
+ [
+  "<#01FD58YK5W7QRV5H3D64KTQYX3><#01FD58YK5W7QRV5H3D64KTQYX3>",
+  "(p (#channel 01FD58YK5W7QRV5H3D64KTQYX3) (#channel 01FD58YK5W7QRV5H3D64KTQYX3))"
+ ],
+ [
+  "مرحبا بالعالم\nhello world",
+  "(p \"مرحبا بالعالم\" (br) \"hello world\")"
+ ],
+ [
+  "hello\nمرحبا",
+  "(p \"hello\" (br) \"مرحبا\")"
+ ],
+ [
+  "1. واحد\n2. اثنان",
+  "(ol 1 (li (p \"واحد\")) (li (p \"اثنان\")))"
+ ],
+ [
+  "- 😀\n- 🎉",
+  "(ul (li (p (emoji \"😀\"))) (li (p (emoji \"🎉\"))))"
+ ],
+ [
+  ">>> اقتباس\nسطر",
+  "(quote (p \"اقتباس\" (br) \"سطر\"))"
+ ],
+ [
+  "**hello** مرحبا",
+  "(p (b \"hello\") \" مرحبا\")"
+ ],
+ [
+  "> > nested\n> > quote",
+  "(quote (quote (p \"nested\" (br) \"quote\")))"
+ ],
+ [
+  "> a\nlazy continuation",
+  "(quote (p \"a\")) (p \"lazy continuation\")"
+ ],
+ [
+  "+ a\n+ b",
+  "(p \"​+ a\" (br) \"​+ b\")"
+ ],
+ [
+  "++ plus plus",
+  "(p \"++ plus plus\")"
+ ],
+ [
+  "+",
+  "(p \"​+\")"
+ ],
+ [
+  "line\n+ plus",
+  "(p \"line\" (br) \"​+ plus\")"
+ ],
+ [
+  "- a\n  - b\n    - c\n      - d\n        - e",
+  "(ul (li (p \"a\") (ul (li (p \"b\") (ul (li (p \"c\") (ul (li (p \"d\") (ul (li (p \"e\")))))))))))"
+ ],
+ [
+  "> > > > > > > x",
+  "(quote (quote (quote (quote (p \"x\")))))"
+ ],
+ [
+  "xmpp:me@chat.example",
+  "(p \"xmpp:\" (a \"mailto:me@chat.example\" \"me@chat.example\"))"
+ ],
+ [
+  "<mailto:a@b.c>",
+  "(p (a \"mailto:a@b.c\" \"mailto:a@b.c\"))"
+ ],
+ [
+  "[mailto:a@b.c](mailto:a@b.c)",
+  "(p (a \"mailto:a@b.c\" \"mailto:a@b.c\"))"
+ ],
+ [
+  "mailto:a@b.c and www.x.org/a",
+  "(p \"mailto:\" (a \"mailto:a@b.c\" \"a@b.c\") \" and \" (a \"http://www.x.org/a\" \"www.x.org/a\"))"
+ ],
+ [
+  "visit www.zrzur.com/مرحبا now",
+  "(p \"visit \" (a \"http://www.zrzur.com/مرحبا\" \"www.zrzur.com/مرحبا\") \" now\")"
+ ],
+ [
+  "a.b@c.d.e",
+  "(p (a \"mailto:a.b@c.d.e\" \"a.b@c.d.e\"))"
+ ],
+ [
+  "**www.bold.com**",
+  "(p (b (a \"http://www.bold.com\" \"www.bold.com\")))"
+ ],
+ [
+  "https://a.com/x_y_z_",
+  "(p (a \"https://a.com/x_y_z\" \"https://a.com/x_y_z\") \"_\")"
+ ],
+ [
+  "<https://a.com|x>",
+  "(p \"https://a.com|x\")"
+ ],
+ [
+  "> ||a||\n> b",
+  "(quote (p (spoiler \"a\") (br) \"b\"))"
+ ],
+ [
+  "1. ||x||",
+  "(ol 1 (li (p (spoiler \"x\"))))"
+ ],
+ [
+  "- -# not small?",
+  "(ul (li (sub \"not small?\")))"
+ ],
+ [
+  "# -# heading",
+  "(h1 \"-# heading\")"
+ ],
+ [
+  "> -# small in quote",
+  "(quote (sub \"small in quote\"))"
+ ],
+ [
+  "@here's",
+  "(p (@here) \"'s\")"
+ ],
+ [
+  "<@01FD58YK5W7QRV5H3D64KTQYX3><@01FD58YK5W7QRV5H3D64KTQYX3>",
+  "(p (@user 01FD58YK5W7QRV5H3D64KTQYX3) (@user 01FD58YK5W7QRV5H3D64KTQYX3))"
+ ],
+ [
+  "😀\n\n😀",
+  "(p (emoji \"😀\")) (p (br)) (p (emoji \"😀\"))"
+ ],
+ [
+  "😀 \n 😀",
+  "(p (emoji \"😀\") (br) (emoji \"😀\"))"
+ ],
+ [
+  "1.",
+  "(ol 1 (li))"
+ ],
+ [
+  "1. ",
+  "(ol 1 (li))"
+ ],
+ [
+  "- ",
+  "(ul (li))"
+ ],
+ [
+  "#",
+  "(h1)"
+ ],
+ [
+  "##### h5\n###### h6\n####### seven",
+  "(h5 \"h5\") (h6 \"h6\") (p \"####### seven\")"
+ ],
+ [
+  "\\*\\*Text\\*\\* \\_\\_u\\_\\_ \\# no",
+  "(p \"**Text** __u__ # no\")"
+ ],
+ [
+  "use a || b",
+  "(p \"use a  b\")"
+ ],
+ [
+  "*hello 😀*",
+  "(p (i \"hello \" (emoji \"😀\")))"
+ ],
+ [
+  "😀*x*",
+  "(p (emoji \"😀\") (i \"x\"))"
+ ],
+ [
+  "**مرحبا 😀**",
+  "(p (b \"مرحبا \" (emoji \"😀\")))"
+ ]
+]

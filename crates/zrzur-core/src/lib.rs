@@ -10,6 +10,7 @@
 
 pub mod api;
 pub mod gateway;
+pub mod outbox;
 pub mod patch;
 pub mod routes;
 pub mod store;
