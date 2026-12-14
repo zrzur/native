@@ -1,0 +1,20 @@
+[package]
+name = "zrzur-i18n"
+description = "The web app's Lingui translations, embedded and formatted for the native client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+# CLDR plural rules (cardinal + ordinal) and locale-aware number formatting,
+# both ICU4X 2.x with baked-in CLDR data: the same rules Intl.PluralRules and
+# Intl.NumberFormat apply in the browser.
+icu_plurals = "=2.4.0"
+icu_decimal = { version = "=2.4.0", features = ["ryu"] }
+icu_locale_core = "=2.4.0"
+fixed_decimal = { version = "=0.7.3", features = ["ryu"] }
+# `sync` makes the ICU4X data handles Send + Sync, so one translator per
+# language can be shared by every thread
+icu_provider = { version = "=2.4.0", features = ["sync"] }

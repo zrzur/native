@@ -1,0 +1,15 @@
+[package]
+name = "zrzur-bidi"
+description = "Right-to-left text for the native client: direction, line breaking, visual reordering, carets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# UAX #9 (bidi levels, L1 per line); the version the workspace already uses.
+unicode-bidi = { workspace = true }
+# UAX #14 line break opportunities.
+unicode-linebreak = "=0.1.5"
+# UAX #29 extended grapheme clusters (caret stops, emergency breaks).
+unicode-segmentation = "=1.14.0"

@@ -1,0 +1,16 @@
+[package]
+name = "zrzur-types"
+description = "Zrzur wire types: the backend's own models and permissions, plus the events protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+revolt-models = { workspace = true }
+revolt-permissions = { workspace = true }
+revolt-result = { workspace = true }
+iso8601-timestamp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }

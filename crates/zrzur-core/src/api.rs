@@ -1,0 +1,347 @@
+//! The REST client: one generic request path (auth headers, MFA ticket,
+//! idempotency, rate limits, typed errors) and typed route methods in
+//! [`crate::routes`], grouped like the backend's route modules.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use parking_lot::Mutex;
+use reqwest::{Method, StatusCode};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use zrzur_types::ApiError as ServerError;
+
+/// Everything a request can fail with.
+#[derive(Debug, Clone)]
+pub enum ApiError {
+    /// The server answered with one of its error types (`InvalidCredentials`, …).
+    Server { status: u16, error: Box<ServerError> },
+    /// The server answered with an error body we could not read.
+    Status { status: u16, body: String },
+    /// No answer: offline, DNS, TLS, timeout.
+    Network(String),
+    /// The answer did not match the expected type.
+    Decode(String),
+}
+
+impl ApiError {
+    /// The server's error type name (`"InvalidCredentials"`), for messages and tests.
+    pub fn kind(&self) -> Option<String> {
+        match self {
+            ApiError::Server { error, .. } => {
+                let v = serde_json::to_value(&error.error_type).ok()?;
+                v.get("type").and_then(|t| t.as_str()).map(str::to_owned)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            ApiError::Server { status, .. } | ApiError::Status { status, .. } => Some(*status),
+            _ => None,
+        }
+    }
+
+    pub fn is_network(&self) -> bool {
+        matches!(self, ApiError::Network(_))
+    }
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ApiError::Server { status, .. } => {
+                write!(f, "{} ({status})", self.kind().unwrap_or_else(|| "error".into()))
+            }
+            ApiError::Status { status, body } => write!(f, "HTTP {status}: {body}"),
+            ApiError::Network(e) => write!(f, "network: {e}"),
+            ApiError::Decode(e) => write!(f, "unexpected answer: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ApiError {}
+
+pub type Result<T> = std::result::Result<T, ApiError>;
+
+/// Extra headers some routes need.
+#[derive(Clone, Debug, Default)]
+pub struct Extra {
+    /// `X-MFA-Ticket` for sensitive account actions.
+    pub mfa_ticket: Option<String>,
+    /// `Idempotency-Key`: a retried send is not sent twice.
+    pub idempotency_key: Option<String>,
+    /// `X-Audit-Log-Reason` on moderation actions.
+    pub audit_reason: Option<String>,
+}
+
+/// Rate-limit state, per bucket, from the `X-RateLimit-*` headers.
+#[derive(Default)]
+struct Limits {
+    /// path group → bucket name
+    groups: HashMap<String, String>,
+    /// bucket → when it opens again (when the last answer said 0 remaining)
+    closed_until: HashMap<String, Instant>,
+}
+
+/// The group a path belongs to until the server tells us its bucket:
+/// method plus the first three segments (ids make separate buckets).
+fn path_group(method: &Method, path: &str) -> String {
+    let path = path.split('?').next().unwrap_or(path);
+    let segs: Vec<&str> = path.trim_start_matches('/').split('/').take(3).collect();
+    format!("{method} {}", segs.join("/"))
+}
+
+#[derive(Clone)]
+pub struct Api {
+    http: reqwest::Client,
+    base: Arc<str>,
+    token: Option<Arc<str>>,
+    limits: Arc<Mutex<Limits>>,
+}
+
+impl std::fmt::Debug for Api {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Api")
+            .field("base", &self.base)
+            .field("signed_in", &self.token.is_some())
+            .finish()
+    }
+}
+
+pub const USER_AGENT: &str = concat!("ZrzurDesktop/", env!("CARGO_PKG_VERSION"), " (native)");
+
+impl Api {
+    pub fn new(base: &str) -> Self {
+        let http = reqwest::Client::builder()
+            .user_agent(USER_AGENT)
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(60))
+            .build()
+            .expect("http client");
+        Self { http, base: base.trim_end_matches('/').into(), token: None, limits: Default::default() }
+    }
+
+    /// The same client (connection pool, limits) with a session token.
+    pub fn with_token(&self, token: Option<&str>) -> Self {
+        Self { token: token.map(Into::into), ..self.clone() }
+    }
+
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    pub fn token(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+
+    pub fn http(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    /// Absolute URL for an API path.
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+
+    async fn wait_for_bucket(&self, group: &str) {
+        let until = {
+            let l = self.limits.lock();
+            l.groups.get(group).and_then(|b| l.closed_until.get(b).copied())
+        };
+        if let Some(until) = until {
+            let now = Instant::now();
+            if until > now {
+                tokio::time::sleep(until - now).await;
+            }
+        }
+    }
+
+    fn note_limits(&self, group: &str, headers: &reqwest::header::HeaderMap) {
+        let h = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let Some(bucket) = h("x-ratelimit-bucket") else { return };
+        let remaining = h("x-ratelimit-remaining").and_then(|v| v.parse::<u64>().ok());
+        let reset_ms = h("x-ratelimit-reset-after").and_then(|v| v.parse::<u64>().ok());
+        let mut l = self.limits.lock();
+        l.groups.insert(group.to_owned(), bucket.clone());
+        match (remaining, reset_ms) {
+            (Some(0), Some(ms)) => {
+                l.closed_until.insert(bucket, Instant::now() + Duration::from_millis(ms));
+            }
+            _ => {
+                l.closed_until.remove(&bucket);
+            }
+        }
+    }
+
+    /// Sends a request and returns the raw body. Waits out rate limits and
+    /// retries a 429 up to three times.
+    pub async fn send_raw(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+        extra: &Extra,
+    ) -> Result<Vec<u8>> {
+        let group = path_group(&method, path);
+        let mut attempts = 0;
+        loop {
+            self.wait_for_bucket(&group).await;
+            let mut req = self.http.request(method.clone(), self.url(path));
+            if let Some(token) = &self.token {
+                req = req.header("X-Session-Token", &**token);
+            }
+            if let Some(t) = &extra.mfa_ticket {
+                req = req.header("X-MFA-Ticket", t);
+            }
+            if let Some(k) = &extra.idempotency_key {
+                req = req.header("Idempotency-Key", k);
+            }
+            if let Some(r) = &extra.audit_reason {
+                req = req.header("X-Audit-Log-Reason", r);
+            }
+            if let Some(b) = &body {
+                req = req.json(b);
+            }
+            let res = req.send().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            let status = res.status();
+            self.note_limits(&group, res.headers());
+            let bytes = res.bytes().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            if status == StatusCode::TOO_MANY_REQUESTS && attempts < 3 {
+                attempts += 1;
+                let wait = serde_json::from_slice::<serde_json::Value>(&bytes)
+                    .ok()
+                    .and_then(|v| v.get("retry_after").and_then(|r| r.as_u64()))
+                    .unwrap_or(1000);
+                tokio::time::sleep(Duration::from_millis(wait.min(60_000))).await;
+                continue;
+            }
+            if !status.is_success() {
+                return Err(error_of(status, &bytes));
+            }
+            return Ok(bytes.to_vec());
+        }
+    }
+
+    pub async fn request<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+        extra: &Extra,
+    ) -> Result<T> {
+        let bytes = self.send_raw(method, path, body, extra).await?;
+        let slice: &[u8] = if bytes.is_empty() { b"null" } else { &bytes };
+        serde_json::from_slice(slice).map_err(|e| {
+            let preview: String = String::from_utf8_lossy(slice).chars().take(300).collect();
+            ApiError::Decode(format!("{path}: {e}; body: {preview}"))
+        })
+    }
+
+    pub async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        self.request(Method::GET, path, None, &Extra::default()).await
+    }
+
+    pub async fn post<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
+        self.request(Method::POST, path, Some(to_json(body)?), &Extra::default()).await
+    }
+
+    pub async fn put<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
+        self.request(Method::PUT, path, Some(to_json(body)?), &Extra::default()).await
+    }
+
+    pub async fn patch<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T> {
+        self.request(Method::PATCH, path, Some(to_json(body)?), &Extra::default()).await
+    }
+
+    pub async fn delete(&self, path: &str) -> Result<()> {
+        self.send_raw(Method::DELETE, path, None, &Extra::default()).await.map(|_| ())
+    }
+
+    /// For routes that answer 204 with no body.
+    pub async fn send_empty(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<()> {
+        self.send_raw(method, path, body, &Extra::default()).await.map(|_| ())
+    }
+}
+
+pub(crate) fn to_json(body: &impl Serialize) -> Result<serde_json::Value> {
+    serde_json::to_value(body).map_err(|e| ApiError::Decode(e.to_string()))
+}
+
+fn error_of(status: StatusCode, body: &[u8]) -> ApiError {
+    match serde_json::from_slice::<ServerError>(body) {
+        Ok(error) => ApiError::Server { status: status.as_u16(), error: Box::new(error) },
+        Err(_) => ApiError::Status {
+            status: status.as_u16(),
+            body: String::from_utf8_lossy(body).chars().take(300).collect(),
+        },
+    }
+}
+
+/// Percent-encodes one path segment (emoji in reaction routes, usernames).
+pub fn seg(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// `?a=1&b=x` from a serialisable options struct (None fields left out).
+pub fn query(opts: &impl Serialize) -> String {
+    match serde_urlencoded::to_string(opts) {
+        Ok(q) if !q.is_empty() => format!("?{q}"),
+        _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segments_are_encoded() {
+        assert_eq!(seg("😀"), "%F0%9F%98%80");
+        assert_eq!(seg("01ABC"), "01ABC");
+    }
+
+    #[test]
+    fn groups_follow_ids() {
+        assert_eq!(path_group(&Method::POST, "/channels/01A/messages?x=1"), "POST channels/01A/messages");
+        assert_eq!(path_group(&Method::GET, "/users/@me"), "GET users/@me");
+    }
+
+    #[test]
+    fn server_errors_are_typed() {
+        let e = error_of(StatusCode::UNAUTHORIZED, br#"{"type":"InvalidCredentials","location":"x"}"#);
+        assert_eq!(e.kind().as_deref(), Some("InvalidCredentials"));
+        assert_eq!(e.status(), Some(401));
+        let e = error_of(StatusCode::BAD_GATEWAY, b"<html>");
+        assert!(matches!(e, ApiError::Status { status: 502, .. }));
+    }
+
+    #[test]
+    fn query_skips_empty() {
+        #[derive(Serialize)]
+        struct O {
+            #[serde(skip_serializing_if = "Option::is_none")]
+            limit: Option<u32>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            before: Option<String>,
+        }
+        assert_eq!(query(&O { limit: Some(50), before: None }), "?limit=50");
+        assert_eq!(query(&O { limit: None, before: None }), "");
+    }
+}

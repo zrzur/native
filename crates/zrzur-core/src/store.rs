@@ -1,0 +1,801 @@
+//! The client state: everything the screens show, built only from what the
+//! server sends (Ready, fetched pages, live events). Pure data, no I/O, so
+//! every event is unit-tested. Mirrors the web SDK's `solid/events/v1.ts`.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+use zrzur_types::EventV1;
+use zrzur_types::models::{
+    Channel, ChannelUnread, Emoji, Member, Message, RelationshipStatus, Server, User, UserSettings,
+    UserVoiceState,
+};
+
+use crate::patch::{self, fields};
+
+/// Messages of one channel that we hold, in id (time) order.
+#[derive(Clone, Debug, Default)]
+pub struct ChannelMessages {
+    /// id → message; ULIDs sort by time.
+    pub by_id: BTreeMap<String, Message>,
+    /// The server has nothing older than the first one we hold.
+    pub reached_start: bool,
+    /// We hold the newest messages (live events can be appended).
+    pub at_end: bool,
+}
+
+impl ChannelMessages {
+    pub fn insert(&mut self, m: Message) {
+        self.by_id.insert(m.id.clone(), m);
+    }
+
+    pub fn oldest(&self) -> Option<&str> {
+        self.by_id.keys().next().map(String::as_str)
+    }
+
+    pub fn newest(&self) -> Option<&str> {
+        self.by_id.keys().next_back().map(String::as_str)
+    }
+
+    pub fn len(&self) -> usize {
+        self.by_id.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_id.is_empty()
+    }
+
+    /// Keeps at most `keep` newest messages (the web's message pruner).
+    pub fn prune(&mut self, keep: usize) {
+        while self.by_id.len() > keep {
+            if let Some(first) = self.by_id.keys().next().cloned() {
+                self.by_id.remove(&first);
+                self.reached_start = false;
+            }
+        }
+    }
+}
+
+/// What an event changed, so the UI can refresh only what it shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    pub servers: bool,
+    pub channels: HashSet<String>,
+    pub channel_list: bool,
+    pub messages: HashSet<String>,
+    pub users: bool,
+    pub members: bool,
+    pub typing: HashSet<String>,
+    pub unreads: bool,
+    pub voice: bool,
+    pub settings: bool,
+    pub emojis: bool,
+    pub relationships: bool,
+    /// The server signed us out.
+    pub logged_out: bool,
+    /// Ready arrived: everything changed.
+    pub all: bool,
+}
+
+impl Changes {
+    pub fn any(&self) -> bool {
+        *self != Changes::default()
+    }
+
+    pub fn merge(&mut self, o: Changes) {
+        self.servers |= o.servers;
+        self.channels.extend(o.channels);
+        self.channel_list |= o.channel_list;
+        self.messages.extend(o.messages);
+        self.users |= o.users;
+        self.members |= o.members;
+        self.typing.extend(o.typing);
+        self.unreads |= o.unreads;
+        self.voice |= o.voice;
+        self.settings |= o.settings;
+        self.emojis |= o.emojis;
+        self.relationships |= o.relationships;
+        self.logged_out |= o.logged_out;
+        self.all |= o.all;
+    }
+}
+
+/// How long a typing notice lasts without a stop (web: 3 s refreshes).
+pub const TYPING_TIMEOUT: Duration = Duration::from_secs(6);
+
+#[derive(Default)]
+pub struct Store {
+    pub me: Option<String>,
+    pub users: HashMap<String, User>,
+    pub servers: HashMap<String, Server>,
+    pub channels: HashMap<String, Channel>,
+    /// (server, user) → member
+    pub members: HashMap<(String, String), Member>,
+    pub emojis: HashMap<String, Emoji>,
+    pub messages: HashMap<String, ChannelMessages>,
+    /// channel → unread state
+    pub unreads: HashMap<String, ChannelUnread>,
+    /// channel → user → since
+    pub typing: HashMap<String, HashMap<String, Instant>>,
+    /// voice channel → people in it
+    pub voice: HashMap<String, Vec<UserVoiceState>>,
+    /// synced settings, key → (timestamp, JSON string)
+    pub settings: UserSettings,
+    /// Event types we received but do not keep yet (parity tracking).
+    pub unhandled: BTreeMap<&'static str, u64>,
+    pub ready: bool,
+}
+
+impl Store {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    // ------------------------------------------------------------ queries
+
+    pub fn me(&self) -> Option<&User> {
+        self.me.as_ref().and_then(|id| self.users.get(id))
+    }
+
+    pub fn user(&self, id: &str) -> Option<&User> {
+        self.users.get(id)
+    }
+
+    pub fn member(&self, server: &str, user: &str) -> Option<&Member> {
+        self.members.get(&(server.to_owned(), user.to_owned()))
+    }
+
+    /// Name as shown in a place: server nickname, else display name, else username.
+    pub fn display_name(&self, user: &str, server: Option<&str>) -> String {
+        if let Some(nick) = server.and_then(|s| self.member(s, user)).and_then(|m| m.nickname.clone()) {
+            return nick;
+        }
+        match self.users.get(user) {
+            Some(u) => u.display_name.clone().unwrap_or_else(|| u.username.clone()),
+            None => String::new(),
+        }
+    }
+
+    /// Servers in the person's order (synced `ordering` setting), then the rest.
+    pub fn ordered_servers(&self) -> Vec<&Server> {
+        let order: Vec<String> = self
+            .settings
+            .get("ordering")
+            .and_then(|(_, json)| serde_json::from_str::<serde_json::Value>(json).ok())
+            .and_then(|v| v.get("servers").cloned())
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+        let mut out: Vec<&Server> = order.iter().filter_map(|id| self.servers.get(id)).collect();
+        let mut rest: Vec<&Server> = self.servers.values().filter(|s| !order.contains(&s.id)).collect();
+        rest.sort_by(|a, b| a.id.cmp(&b.id));
+        out.extend(rest);
+        out
+    }
+
+    /// DMs and groups, newest activity first (the home sidebar).
+    pub fn conversations(&self) -> Vec<&Channel> {
+        let mut list: Vec<&Channel> = self
+            .channels
+            .values()
+            .filter(|c| match c {
+                Channel::DirectMessage { active, .. } => *active,
+                Channel::Group { .. } => true,
+                _ => false,
+            })
+            .collect();
+        list.sort_by(|a, b| last_activity(b).cmp(&last_activity(a)));
+        list
+    }
+
+    /// The other person in a DM.
+    pub fn dm_partner(&self, channel: &Channel) -> Option<&User> {
+        match channel {
+            Channel::DirectMessage { recipients, .. } => recipients
+                .iter()
+                .find(|r| Some(*r) != self.me.as_ref())
+                .and_then(|id| self.users.get(id)),
+            _ => None,
+        }
+    }
+
+    pub fn friends(&self) -> Vec<&User> {
+        self.users.values().filter(|u| u.relationship == RelationshipStatus::Friend).collect()
+    }
+
+    pub fn incoming_requests(&self) -> Vec<&User> {
+        self.users.values().filter(|u| u.relationship == RelationshipStatus::Incoming).collect()
+    }
+
+    pub fn is_unread(&self, channel: &str) -> bool {
+        let Some(c) = self.channels.get(channel) else { return false };
+        let Some(last) = last_message_id(c) else { return false };
+        match self.unreads.get(channel).and_then(|u| u.last_id.as_deref()) {
+            Some(seen) => seen < last,
+            None => true,
+        }
+    }
+
+    pub fn mention_count(&self, channel: &str) -> usize {
+        self.unreads.get(channel).map(|u| u.mentions.len()).unwrap_or(0)
+    }
+
+    /// (unread, mentions) for a server.
+    pub fn server_unread(&self, server: &str) -> (bool, usize) {
+        let Some(s) = self.servers.get(server) else { return (false, 0) };
+        let mut unread = false;
+        let mut mentions = 0;
+        for c in &s.channels {
+            unread |= self.is_unread(c);
+            mentions += self.mention_count(c);
+        }
+        (unread, mentions)
+    }
+
+    pub fn typing_in(&self, channel: &str) -> Vec<&str> {
+        let now = Instant::now();
+        let mut list: Vec<&str> = self
+            .typing
+            .get(channel)
+            .map(|m| {
+                m.iter()
+                    .filter(|(u, since)| now.duration_since(**since) < TYPING_TIMEOUT && Some(*u) != self.me.as_ref())
+                    .map(|(u, _)| u.as_str())
+                    .collect()
+            })
+            .unwrap_or_default();
+        list.sort();
+        list
+    }
+
+    /// Drops stale typing notices; returns the channels that changed.
+    pub fn expire_typing(&mut self) -> HashSet<String> {
+        let now = Instant::now();
+        let mut changed = HashSet::new();
+        for (channel, users) in self.typing.iter_mut() {
+            let before = users.len();
+            users.retain(|_, since| now.duration_since(*since) < TYPING_TIMEOUT);
+            if users.len() != before {
+                changed.insert(channel.clone());
+            }
+        }
+        changed
+    }
+
+    // ------------------------------------------------------------- writes
+
+    /// A page of messages from `GET /channels/:id/messages`.
+    pub fn apply_page(
+        &mut self,
+        channel: &str,
+        messages: Vec<Message>,
+        users: Vec<User>,
+        members: Vec<Member>,
+        requested: usize,
+        newest: bool,
+    ) {
+        for u in users {
+            self.users.insert(u.id.clone(), u);
+        }
+        for m in members {
+            self.members.insert((m.id.server.clone(), m.id.user.clone()), m);
+        }
+        let list = self.messages.entry(channel.to_owned()).or_default();
+        if messages.len() < requested {
+            list.reached_start = true;
+        }
+        if newest {
+            list.at_end = true;
+        }
+        for m in messages {
+            list.insert(m);
+        }
+    }
+
+    pub fn upsert_user(&mut self, user: User) {
+        self.users.insert(user.id.clone(), user);
+    }
+
+    /// Applies one server event. Returns what changed.
+    pub fn apply(&mut self, event: EventV1) -> Changes {
+        let mut ch = Changes::default();
+        match event {
+            EventV1::Ready {
+                users,
+                servers,
+                channels,
+                members,
+                emojis,
+                voice_states,
+                user_settings,
+                channel_unreads,
+                policy_changes: _,
+                session_id: _,
+            } => {
+                let keep_messages = std::mem::take(&mut self.messages);
+                *self = Store { me: self.me.take(), unhandled: std::mem::take(&mut self.unhandled), ..Default::default() };
+                // Messages fetched before a reconnect stay, but are no longer
+                // known to be the newest: the screen fetches again.
+                self.messages = keep_messages;
+                for list in self.messages.values_mut() {
+                    list.at_end = false;
+                }
+                for u in users.unwrap_or_default() {
+                    if u.relationship == RelationshipStatus::User {
+                        self.me = Some(u.id.clone());
+                    }
+                    self.users.insert(u.id.clone(), u);
+                }
+                for s in servers.unwrap_or_default() {
+                    self.servers.insert(s.id.clone(), s);
+                }
+                for c in channels.unwrap_or_default() {
+                    self.channels.insert(c.id().to_owned(), c);
+                }
+                for m in members.unwrap_or_default() {
+                    self.members.insert((m.id.server.clone(), m.id.user.clone()), m);
+                }
+                for e in emojis.unwrap_or_default() {
+                    self.emojis.insert(e.id.clone(), e);
+                }
+                for v in voice_states.unwrap_or_default() {
+                    self.voice.insert(v.id.clone(), v.participants);
+                }
+                if let Some(s) = user_settings {
+                    self.settings = s;
+                }
+                for u in channel_unreads.unwrap_or_default() {
+                    self.unreads.insert(u.id.channel.clone(), u);
+                }
+                self.ready = true;
+                ch.all = true;
+            }
+
+            // -------------------------------------------------- messages
+            EventV1::Message(m) => {
+                let channel = m.channel.clone();
+                if let Some(author) = m.user.clone() {
+                    self.users.entry(author.id.clone()).or_insert(author);
+                }
+                if let Some(member) = m.member.clone() {
+                    self.members.insert((member.id.server.clone(), member.id.user.clone()), member);
+                }
+                if let Some(t) = self.typing.get_mut(&channel)
+                    && t.remove(&m.author).is_some()
+                {
+                    ch.typing.insert(channel.clone());
+                }
+                // the channel's last message moves on
+                if let Some(c) = self.channels.get_mut(&channel) {
+                    set_last_message_id(c, &m.id);
+                    ch.channel_list = true;
+                }
+                if self.me.as_deref() == Some(m.author.as_str()) {
+                    self.mark_read(&channel, &m.id);
+                    ch.unreads = true;
+                } else if self.mentions_me(&m) {
+                    let u = self.unreads.entry(channel.clone()).or_insert_with(|| empty_unread(&channel, self.me.as_deref()));
+                    u.mentions.push(m.id.clone());
+                    ch.unreads = true;
+                } else {
+                    ch.unreads = true;
+                }
+                let list = self.messages.entry(channel.clone()).or_default();
+                if list.at_end || list.is_empty() {
+                    list.at_end = true;
+                    list.insert(m);
+                    ch.messages.insert(channel);
+                }
+            }
+            EventV1::MessageUpdate { id, channel, data, clear } => {
+                if let Some(m) = self.find_message(&channel, &id) {
+                    patch::apply(m, &data, &fields::all(&clear, fields::message));
+                    ch.messages.insert(channel);
+                }
+            }
+            EventV1::MessageAppend { id, channel, append } => {
+                if let Some(m) = self.find_message(&channel, &id) {
+                    if let Some(embeds) = append.embeds {
+                        m.embeds.get_or_insert_with(Vec::new).extend(embeds);
+                    }
+                    ch.messages.insert(channel);
+                }
+            }
+            EventV1::MessageDelete { id, channel } => {
+                if let Some(list) = self.messages.get_mut(&channel) {
+                    list.by_id.remove(&id);
+                }
+                if let Some(u) = self.unreads.get_mut(&channel) {
+                    u.mentions.retain(|x| x != &id);
+                }
+                ch.messages.insert(channel);
+                ch.unreads = true;
+            }
+            EventV1::BulkMessageDelete { channel, ids } => {
+                if let Some(list) = self.messages.get_mut(&channel) {
+                    for id in &ids {
+                        list.by_id.remove(id);
+                    }
+                }
+                ch.messages.insert(channel);
+            }
+            EventV1::MessageReact { id, channel_id, user_id, emoji_id } => {
+                if let Some(m) = self.find_message(&channel_id, &id) {
+                    m.reactions.entry(emoji_id).or_default().insert(user_id);
+                    ch.messages.insert(channel_id);
+                }
+            }
+            EventV1::MessageUnreact { id, channel_id, user_id, emoji_id } => {
+                if let Some(m) = self.find_message(&channel_id, &id) {
+                    if let Some(set) = m.reactions.get_mut(&emoji_id) {
+                        set.shift_remove(&user_id);
+                        if set.is_empty() {
+                            m.reactions.shift_remove(&emoji_id);
+                        }
+                    }
+                    ch.messages.insert(channel_id);
+                }
+            }
+            EventV1::MessageRemoveReaction { id, channel_id, emoji_id } => {
+                if let Some(m) = self.find_message(&channel_id, &id) {
+                    m.reactions.shift_remove(&emoji_id);
+                    ch.messages.insert(channel_id);
+                }
+            }
+            EventV1::MessagePollVoteAdd { id, channel_id, answers, version, .. }
+            | EventV1::MessagePollVoteRemove { id, channel_id, answers, version, .. } => {
+                if let Some(poll) = self.find_message(&channel_id, &id).and_then(|m| m.poll.as_mut())
+                    && version >= poll.version
+                {
+                    for count in answers {
+                        if let Some(a) = poll.answers.iter_mut().find(|a| a.id == count.id) {
+                            a.count = count.count;
+                        }
+                    }
+                    poll.version = version;
+                    ch.messages.insert(channel_id);
+                }
+            }
+            EventV1::MessagePollChoice { id, channel_id, answers, version } => {
+                if let Some(poll) = self.find_message(&channel_id, &id).and_then(|m| m.poll.as_mut()) {
+                    poll.me = Some(answers);
+                    poll.version = poll.version.max(version);
+                    ch.messages.insert(channel_id);
+                }
+            }
+            EventV1::MessagePollEnd { id, channel_id, answers, version, .. } => {
+                if let Some(poll) = self.find_message(&channel_id, &id).and_then(|m| m.poll.as_mut()) {
+                    for count in answers {
+                        if let Some(a) = poll.answers.iter_mut().find(|a| a.id == count.id) {
+                            a.count = count.count;
+                        }
+                    }
+                    poll.ended = true;
+                    poll.version = poll.version.max(version);
+                    ch.messages.insert(channel_id);
+                }
+            }
+
+            // -------------------------------------------------- channels
+            EventV1::ChannelCreate(c) => {
+                let id = c.id().to_owned();
+                if let Channel::TextChannel { server, .. } = &c
+                    && let Some(s) = self.servers.get_mut(server)
+                    && !s.channels.contains(&id)
+                {
+                    s.channels.push(id.clone());
+                    ch.servers = true;
+                }
+                self.channels.insert(id.clone(), c);
+                ch.channels.insert(id);
+                ch.channel_list = true;
+            }
+            EventV1::ChannelUpdate { id, data, clear } => {
+                if let Some(c) = self.channels.get_mut(&id) {
+                    patch::apply(c, &data, &fields::all(&clear, fields::channel));
+                    ch.channels.insert(id);
+                    ch.channel_list = true;
+                }
+            }
+            EventV1::ChannelDelete { id } => {
+                if let Some(Channel::TextChannel { server, .. }) = self.channels.remove(&id)
+                    && let Some(s) = self.servers.get_mut(&server)
+                {
+                    s.channels.retain(|c| c != &id);
+                    ch.servers = true;
+                }
+                self.messages.remove(&id);
+                self.unreads.remove(&id);
+                ch.channels.insert(id);
+                ch.channel_list = true;
+            }
+            EventV1::ChannelGroupJoin { id, user } => {
+                if let Some(Channel::Group { recipients, .. }) = self.channels.get_mut(&id)
+                    && !recipients.contains(&user)
+                {
+                    recipients.push(user);
+                }
+                ch.channels.insert(id);
+            }
+            EventV1::ChannelGroupLeave { id, user } => {
+                if self.me.as_deref() == Some(user.as_str()) {
+                    self.channels.remove(&id);
+                    ch.channel_list = true;
+                } else if let Some(Channel::Group { recipients, .. }) = self.channels.get_mut(&id) {
+                    recipients.retain(|r| r != &user);
+                }
+                ch.channels.insert(id);
+            }
+            EventV1::ChannelStartTyping { id, user } => {
+                self.typing.entry(id.clone()).or_default().insert(user, Instant::now());
+                ch.typing.insert(id);
+            }
+            EventV1::ChannelStopTyping { id, user } => {
+                if let Some(t) = self.typing.get_mut(&id) {
+                    t.remove(&user);
+                }
+                ch.typing.insert(id);
+            }
+            EventV1::ChannelAck { id, user, message_id } => {
+                if self.me.as_deref() == Some(user.as_str()) {
+                    self.mark_read(&id, &message_id);
+                    ch.unreads = true;
+                }
+            }
+
+            // --------------------------------------------------- servers
+            EventV1::ServerCreate { id, server, channels, emojis, voice_states } => {
+                for c in channels {
+                    self.channels.insert(c.id().to_owned(), c);
+                }
+                for e in emojis {
+                    self.emojis.insert(e.id.clone(), e);
+                }
+                for v in voice_states {
+                    self.voice.insert(v.id.clone(), v.participants);
+                }
+                self.servers.insert(id, server);
+                ch.servers = true;
+                ch.channel_list = true;
+            }
+            EventV1::ServerUpdate { id, data, clear } => {
+                if let Some(s) = self.servers.get_mut(&id) {
+                    patch::apply(s, &data, &fields::all(&clear, fields::server));
+                    ch.servers = true;
+                    ch.channel_list = true;
+                }
+            }
+            EventV1::ServerDelete { id } => {
+                self.remove_server(&id);
+                ch.servers = true;
+                ch.channel_list = true;
+            }
+            EventV1::ServerMemberUpdate { id, data, clear } => {
+                let key = (id.server, id.user);
+                if let Some(m) = self.members.get_mut(&key) {
+                    patch::apply(m, &data, &fields::all(&clear, fields::member));
+                    ch.members = true;
+                }
+            }
+            #[allow(deprecated)]
+            EventV1::ServerMemberJoin { member, .. } => {
+                self.members.insert((member.id.server.clone(), member.id.user.clone()), member);
+                ch.members = true;
+            }
+            EventV1::ServerMemberLeave { id, user, .. } => {
+                if self.me.as_deref() == Some(user.as_str()) {
+                    self.remove_server(&id);
+                    ch.servers = true;
+                    ch.channel_list = true;
+                } else {
+                    self.members.remove(&(id, user));
+                }
+                ch.members = true;
+            }
+            EventV1::ServerRoleUpdate { id, role_id, data, clear } => {
+                if let Some(s) = self.servers.get_mut(&id) {
+                    let clears = fields::all(&clear, fields::role);
+                    match s.roles.get_mut(&role_id) {
+                        Some(role) => {
+                            patch::apply(role, &data, &clears);
+                        }
+                        None => {
+                            // a new role: the partial carries every field
+                            if let Ok(role) = serde_json::to_value(&data).and_then(serde_json::from_value) {
+                                s.roles.insert(role_id, role);
+                            }
+                        }
+                    }
+                    ch.servers = true;
+                    ch.members = true;
+                }
+            }
+            EventV1::ServerRoleDelete { id, role_id } => {
+                if let Some(s) = self.servers.get_mut(&id) {
+                    s.roles.remove(&role_id);
+                }
+                for ((server, _), m) in self.members.iter_mut() {
+                    if server == &id {
+                        m.roles.retain(|r| r != &role_id);
+                    }
+                }
+                ch.servers = true;
+                ch.members = true;
+            }
+            EventV1::ServerRoleRanksUpdate { id, ranks } => {
+                if let Some(s) = self.servers.get_mut(&id) {
+                    for (rank, role_id) in ranks.iter().enumerate() {
+                        if let Some(role) = s.roles.get_mut(role_id) {
+                            role.rank = rank as i64;
+                        }
+                    }
+                    ch.servers = true;
+                    ch.members = true;
+                }
+            }
+
+            // ----------------------------------------------------- users
+            EventV1::UserUpdate { id, data, clear, .. } => {
+                if let Some(u) = self.users.get_mut(&id) {
+                    patch::apply(u, &data, &fields::all(&clear, fields::user));
+                    ch.users = true;
+                }
+            }
+            EventV1::UserRelationship { user, .. } => {
+                self.users.insert(user.id.clone(), user);
+                ch.users = true;
+                ch.relationships = true;
+            }
+            EventV1::UserSettingsUpdate { update, .. } => {
+                for (k, v) in update {
+                    self.settings.insert(k, v);
+                }
+                ch.settings = true;
+                ch.servers = true;
+            }
+            EventV1::UserPlatformWipe { user_id, .. } => {
+                for list in self.messages.values_mut() {
+                    list.by_id.retain(|_, m| m.author != user_id);
+                }
+                self.users.remove(&user_id);
+                ch.users = true;
+                ch.all = true;
+            }
+            EventV1::EmojiCreate(e) => {
+                self.emojis.insert(e.id.clone(), e);
+                ch.emojis = true;
+            }
+            EventV1::EmojiUpdate { id, data } => {
+                if let Some(e) = self.emojis.get_mut(&id) {
+                    patch::apply(e, &data, &[]);
+                    ch.emojis = true;
+                }
+            }
+            EventV1::EmojiDelete { id } => {
+                self.emojis.remove(&id);
+                ch.emojis = true;
+            }
+
+            // ----------------------------------------------------- voice
+            EventV1::VoiceChannelJoin { id, state } => {
+                let list = self.voice.entry(id).or_default();
+                list.retain(|s| s.id != state.id);
+                list.push(state);
+                ch.voice = true;
+            }
+            EventV1::VoiceChannelLeave { id, user } => {
+                if let Some(list) = self.voice.get_mut(&id) {
+                    list.retain(|s| s.id != user);
+                }
+                ch.voice = true;
+            }
+            EventV1::VoiceChannelMove { user, from, to, state } => {
+                if let Some(list) = self.voice.get_mut(&from) {
+                    list.retain(|s| s.id != user);
+                }
+                let list = self.voice.entry(to).or_default();
+                list.retain(|s| s.id != user);
+                list.push(state);
+                ch.voice = true;
+            }
+            EventV1::UserVoiceStateUpdate { id, channel_id, data } => {
+                if let Some(s) = self.voice.get_mut(&channel_id).and_then(|l| l.iter_mut().find(|s| s.id == id)) {
+                    patch::apply(s, &data, &[]);
+                    ch.voice = true;
+                }
+            }
+
+            EventV1::Logout => ch.logged_out = true,
+
+            other => {
+                *self.unhandled.entry(event_name(&other)).or_default() += 1;
+            }
+        }
+        ch
+    }
+
+    fn find_message(&mut self, channel: &str, id: &str) -> Option<&mut Message> {
+        self.messages.get_mut(channel).and_then(|l| l.by_id.get_mut(id))
+    }
+
+    fn remove_server(&mut self, id: &str) {
+        if let Some(s) = self.servers.remove(id) {
+            for c in s.channels {
+                self.channels.remove(&c);
+                self.messages.remove(&c);
+                self.unreads.remove(&c);
+            }
+        }
+        self.members.retain(|(server, _), _| server != id);
+    }
+
+    /// Marks a channel read up to a message (our own ack or message).
+    pub fn mark_read(&mut self, channel: &str, message: &str) {
+        let me = self.me.clone();
+        let u = self.unreads.entry(channel.to_owned()).or_insert_with(|| empty_unread(channel, me.as_deref()));
+        if u.last_id.as_deref().is_none_or(|l| l < message) {
+            u.last_id = Some(message.to_owned());
+        }
+        u.mentions.retain(|x| x.as_str() > message);
+    }
+
+    fn mentions_me(&self, m: &Message) -> bool {
+        let Some(me) = self.me.as_deref() else { return false };
+        if m.mentions.as_ref().is_some_and(|list| list.iter().any(|x| x == me)) {
+            return true;
+        }
+        // role mentions
+        if let (Some(roles), Some(Channel::TextChannel { server, .. })) = (&m.role_mentions, self.channels.get(&m.channel))
+            && let Some(member) = self.member(server, me)
+        {
+            return roles.iter().any(|r| member.roles.contains(r));
+        }
+        false
+    }
+}
+
+fn empty_unread(channel: &str, me: Option<&str>) -> ChannelUnread {
+    serde_json::from_value(serde_json::json!({
+        "_id": { "channel": channel, "user": me.unwrap_or_default() }
+    }))
+    .expect("unread shape")
+}
+
+pub fn last_message_id(c: &Channel) -> Option<&str> {
+    match c {
+        Channel::DirectMessage { last_message_id, .. }
+        | Channel::Group { last_message_id, .. }
+        | Channel::TextChannel { last_message_id, .. } => last_message_id.as_deref(),
+        _ => None,
+    }
+}
+
+fn set_last_message_id(c: &mut Channel, id: &str) {
+    match c {
+        Channel::DirectMessage { last_message_id, .. }
+        | Channel::Group { last_message_id, .. }
+        | Channel::TextChannel { last_message_id, .. } => *last_message_id = Some(id.to_owned()),
+        _ => {}
+    }
+}
+
+/// Sort key for conversations: last message, else the channel's own id.
+fn last_activity(c: &Channel) -> &str {
+    last_message_id(c).unwrap_or(c.id())
+}
+
+/// The event's `type` name, for the parity counter.
+pub fn event_name(e: &EventV1) -> &'static str {
+    let v = serde_json::to_value(e).ok();
+    let name = v.as_ref().and_then(|v| v.get("type")).and_then(|t| t.as_str()).unwrap_or("?");
+    // Leak once per distinct name: a small fixed set.
+    use std::sync::OnceLock;
+    static NAMES: OnceLock<parking_lot::Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let names = NAMES.get_or_init(Default::default);
+    let mut set = names.lock();
+    if let Some(n) = set.get(name) {
+        return n;
+    }
+    let leaked: &'static str = Box::leak(name.to_owned().into_boxed_str());
+    set.insert(leaked);
+    leaked
+}

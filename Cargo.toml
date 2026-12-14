@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/zrzur-types",
+    "crates/zrzur-core",
+    "crates/zrzur-i18n",
+    "crates/zrzur-bidi",
+    "crates/zrzur-markdown",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+# The server's own crates (MIT), pinned to a zrzur/backend commit
+revolt-models = { git = "https://github.com/zrzur/backend", rev = "40862b9a5926aac4f21ee1c572c3a10334e05d5f", default-features = false, features = ["serde", "partials"] }
+revolt-permissions = { git = "https://github.com/zrzur/backend", rev = "40862b9a5926aac4f21ee1c572c3a10334e05d5f", features = ["serde"] }
+revolt-result = { git = "https://github.com/zrzur/backend", rev = "40862b9a5926aac4f21ee1c572c3a10334e05d5f", default-features = false, features = ["serde"] }
+iso8601-timestamp = { version = "0.2.10", features = ["serde"] }
+anyhow = "1"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
+futures-util = "0.3"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "multipart", "stream"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+async-channel = "2"
+dirs = "6"
+unicode-bidi = "0.3.18"
+parking_lot = "0.12"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 8
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
