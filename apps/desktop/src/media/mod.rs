@@ -36,8 +36,48 @@ static ENGINES: Mutex<Option<HashMap<String, Engine>>> = Mutex::new(None);
 /// The speakers chosen in Voice & Video, for engines made without a context
 static OUTPUT: Mutex<String> = Mutex::new(String::new());
 
+/// When each source's player was last drawn (or made)
+static TOUCHED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+/// An engine not playing and not drawn this long is let go
+const KEEP_UNDRAWN: Duration = Duration::from_secs(30);
+
+/// A row of `src` was drawn now (the chat's `seen`, [`surface`]): its engine stays
+pub fn touch(src: &str) {
+    let mut g = TOUCHED.lock();
+    let m = g.get_or_insert_with(HashMap::new);
+    match m.get_mut(src) {
+        Some(at) => *at = Instant::now(),
+        None => {
+            m.insert(src.to_owned(), Instant::now());
+        }
+    }
+}
+
+/// Where downloaded media goes, once: the app's data folder when that is on
+/// another drive than the system's temp folder (a user who keeps the app's
+/// data off the system drive), else `<temp>/zrzur-media`; capped at 512 MB
+/// either way (idle players' downloads go first, `zrzur_media::set_temp_cap`).
+fn init_temp_dir() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let data = crate::session::data_dir();
+        let root = |p: &std::path::Path| {
+            p.components()
+                .next()
+                .map(|c| c.as_os_str().to_ascii_lowercase())
+        };
+        if root(&data) != root(&std::env::temp_dir()) {
+            zrzur_media::set_temp_dir(data.join("media-cache"));
+        }
+        zrzur_media::set_temp_cap(512 << 20);
+        log::debug!("media: downloads in {}", zrzur_media::temp_dir().display());
+    });
+}
+
 /// The engine of `src` (a URL or a local path); made on first use.
 pub fn engine(src: &str, kind: Kind) -> Engine {
+    init_temp_dir();
+    touch(src);
     let mut g = ENGINES.lock();
     let map = g.get_or_insert_with(HashMap::new);
     map.entry(src.to_owned())
@@ -56,6 +96,77 @@ pub fn forget(src: &str) {
     if let Some(m) = ENGINES.lock().as_mut() {
         m.remove(src);
     }
+    if let Some(m) = TOUCHED.lock().as_mut() {
+        m.remove(src);
+    }
+}
+
+/// Every 10 s while engines exist: an engine that is not playing or
+/// loading and whose row was not drawn for [`KEEP_UNDRAWN`] (scrolled out
+/// of the list's window, its channel left, its history dropped) is let go:
+/// the map's engine, the chat's shared player, the GPU picture. Its thread
+/// stops and its temp file goes; drawn again, it starts over with a new
+/// poster. A full-screen or `media-test` player keeps its own.
+fn ensure_collector(cx: &mut App) {
+    if surfaces(cx).collecting {
+        return;
+    }
+    surfaces(cx).collecting = true;
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor()
+                .timer(Duration::from_secs(10))
+                .await;
+            let more = cx.update(|cx| {
+                let n = collect(KEEP_UNDRAWN, cx);
+                if n > 0 {
+                    log::debug!("media: {n} idle players let go");
+                }
+                let any = ENGINES.lock().as_ref().is_some_and(|m| !m.is_empty());
+                if !any {
+                    surfaces(cx).collecting = false;
+                }
+                any
+            });
+            if !more {
+                break;
+            }
+        }
+    })
+    .detach();
+}
+
+/// Let go of the engines idle and not drawn for `after`; returns how many
+pub fn collect(after: Duration, cx: &mut App) -> usize {
+    let keep_full = surfaces(cx).fullscreen.clone();
+    let keep_test = player::last_test();
+    let gone: Vec<String> = {
+        let engines = ENGINES.lock();
+        let touched = TOUCHED.lock();
+        let Some(engines) = engines.as_ref() else {
+            return 0;
+        };
+        engines
+            .iter()
+            .filter(|(src, e)| {
+                !matches!(e.state(), State::Playing | State::Loading)
+                    && Some(src.as_str()) != keep_full.as_deref()
+                    && **src != keep_test
+                    && touched
+                        .as_ref()
+                        .and_then(|t| t.get(src.as_str()))
+                        .is_none_or(|at| at.elapsed() >= after)
+            })
+            .map(|(src, _)| src.clone())
+            .collect()
+    };
+    for src in &gone {
+        forget(src);
+        crate::ui::messages::media::forget_clip(src, cx);
+        drop_surface(src, cx);
+        surfaces(cx).looked.remove(src);
+    }
+    gone.len()
 }
 
 fn sync_output(cx: &App) {
@@ -75,6 +186,8 @@ struct Surfaces {
     /// the serial each engine had at the pump's last look
     looked: HashMap<String, u64>,
     pumping: bool,
+    /// the idle-engine collector runs
+    collecting: bool,
     /// a source shown in its fullscreen window: the inline view of it
     /// reports no size
     fullscreen: Option<String>,
@@ -144,8 +257,10 @@ pub fn surface(src: &str, window: &mut Window, cx: &mut App) -> AnyElement {
     // drawn before any play: the engine is made here and shows the poster
     // (first picture, duration) once its size is known
     let e = peek(src).unwrap_or_else(|| engine(src, Kind::Video));
+    touch(src);
     let (image, seen) = refresh_image(src, &e, window, cx);
     ensure_pump(cx);
+    ensure_collector(cx);
     let report = cx
         .try_global::<Surfaces>()
         .and_then(|s| s.fullscreen.as_deref())
@@ -291,6 +406,7 @@ fn ensure_pump(cx: &mut App) {
 pub fn wake(cx: &mut App) {
     sync_output(cx);
     ensure_pump(cx);
+    ensure_collector(cx);
 }
 
 /// Free the GPU image of `src` (a row gone for good)

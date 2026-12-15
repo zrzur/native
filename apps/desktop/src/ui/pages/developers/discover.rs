@@ -401,13 +401,13 @@ fn banner(
                 .min_w_0()
                 .gap(px(2.))
                 .child(start(text(
-                    title,
+                    kit::says(title),
                     14.,
                     20.,
                     FontWeight::SEMIBOLD,
                     p.fg_primary,
                 )))
-                .child(start(text(line, 13., 18., FontWeight::NORMAL, p.fg_muted)))
+                .child(start(div().min_w_0().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(super::para(line.into()))))
                 .when_some(reason, |d, r| {
                     d.child(start(text(
                         t_args("Reason: {0}", &[("0", r.into())]),
@@ -596,7 +596,7 @@ impl DiscoverTab {
         let page = cx.entity();
         let busy = self.busy;
         let label = |s: String| text(s, 12., 16., FontWeight::SEMIBOLD, p.fg_secondary);
-        let hint = |s: String| start(text(s, 13., 18., FontWeight::NORMAL, p.fg_muted));
+        let hint = |s: String| start(div().min_w_0().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(super::para(s)));
 
         // category
         let mut options = hrow().w_full().flex_wrap().gap(px(8.)).mt(px(4.));
@@ -758,7 +758,7 @@ impl DiscoverTab {
                         .flex_none(),
                 )
                 .child(start(
-                    text(s, 13., 19., FontWeight::NORMAL, p.fg_muted).flex_1(),
+                    div().flex_1().min_w_0().text_size(px(13.)).line_height(px(19.)).text_color(p.fg_muted).child(super::para(s)),
                 ))
         };
 
@@ -992,7 +992,7 @@ impl DiscoverTab {
             )
             .when(has_meta, |d| d.child(meta))
             .child(if about.is_empty() {
-                start(div().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_muted).child(t("No description yet.").into_owned()))
+                start(div().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_muted).child(kit::says(t("No description yet."))))
             } else {
                 kit::auto_dir(&about).line_clamp(3).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)
             })

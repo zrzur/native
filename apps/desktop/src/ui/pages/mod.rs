@@ -90,6 +90,26 @@ pub struct Pages {
 }
 
 impl Pages {
+    /// (lane voicex) this set and its pages, for `tabs::set_place_route`
+    /// (a copy in split view's side or a Screen layout part)
+    pub fn place_ids(&self, own: gpui::EntityId) -> Vec<gpui::EntityId> {
+        vec![
+            own,
+            self.events.entity_id(),
+            self.my_events.entity_id(),
+            self.badges.entity_id(),
+            self.tournaments.entity_id(),
+            self.leagues.entity_id(),
+            self.designs.entity_id(),
+            self.applications.entity_id(),
+            self.lobby.entity_id(),
+            self.developers.entity_id(),
+            self.browse.entity_id(),
+            self.video.entity_id(),
+            self.event_link.entity_id(),
+        ]
+    }
+
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, state, cx| {
             // the Events row of the server on screen loads its list
@@ -240,7 +260,9 @@ impl Pages {
 
 impl Render for Pages {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        match self.state.read(cx).route.clone() {
+        // (lane voicex) a copy in split view's side or a Screen layout part
+        // shows its own place (`tabs::route_for`)
+        match crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx)) {
             Route::ServerEvents { .. } => self.events.clone().into_any_element(),
             Route::MyEvents => self.my_events.clone().into_any_element(),
             Route::Badges => self.badges.clone().into_any_element(),

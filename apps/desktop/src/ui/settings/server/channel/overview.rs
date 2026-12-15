@@ -132,7 +132,7 @@ impl ChannelOverviewPage {
         let (st, icon) = stored_of(state.read(cx), &channel);
         let name = cx.new(|cx| InputState::new(window, cx).default_value(st.name.clone()));
         let description = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(2, 12)
                 .default_value(st.description.clone())
                 .placeholder(t("This channel is about...").into_owned())

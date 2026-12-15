@@ -198,7 +198,67 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+/// (lane xplat) Linux: the launcher count of the Unity LauncherEntry API
+/// (GNOME Dash to Dock / Ubuntu Dock, KDE's task manager), sent with
+/// `gdbus` (GLib); the entry is the installed `.desktop` file. No flash:
+/// the notification itself already asks for attention there.
+#[cfg(target_os = "linux")]
+mod imp {
+    pub fn flash(_: isize) {}
+    pub fn badge(_: isize, n: usize) {
+        let props = format!("{{'count': <int64 {n}>, 'count-visible': <{}>}}", n > 0);
+        let app = format!("application://{}.desktop", crate::platform::identity::APP_ID);
+        std::thread::spawn(move || {
+            let _ = std::process::Command::new("gdbus")
+                .args(["emit", "--session", "--object-path", "/cc/zrzur/ZrzurNative", "--signal"])
+                .args(["com.canonical.Unity.LauncherEntry.Update", &app, &props])
+                .output();
+        });
+    }
+}
+
+/// (lane xplat) macOS: the Dock icon's badge (`NSDockTile.badgeLabel`)
+/// and a bounce (`requestUserAttention`), on the main thread only. Not yet
+/// run on a Mac.
+#[cfg(target_os = "macos")]
+mod imp {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::NSString;
+
+    fn main_thread() -> bool {
+        unsafe { msg_send![class!(NSThread), isMainThread] }
+    }
+
+    pub fn flash(_: isize) {
+        if !main_thread() {
+            return;
+        }
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            // NSInformationalRequest: one bounce
+            let _: isize = msg_send![app, requestUserAttention: 10isize];
+        }
+    }
+
+    pub fn badge(_: isize, n: usize) {
+        if !main_thread() {
+            return;
+        }
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let tile: *mut AnyObject = msg_send![app, dockTile];
+            if n > 0 {
+                let label = NSString::from_str(&super::badge_text(n));
+                let _: () = msg_send![tile, setBadgeLabel: &*label];
+            } else {
+                let _: () = msg_send![tile, setBadgeLabel: std::ptr::null::<NSString>()];
+            }
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod imp {
     pub fn flash(_: isize) {}
     pub fn badge(_: isize, _: usize) {}

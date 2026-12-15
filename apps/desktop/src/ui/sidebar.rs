@@ -442,6 +442,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
             super::menus::open_server_sidebar_menu(&sst, &ssid, ev.position, window, cx)
         });
+    let columns = LIST_COLUMNS.with(std::cell::Cell::get).max(1);
+    let mut sections: Vec<(usize, AnyElement)> = Vec::new();
     // the server's events, first row
     list = list.children(super::pages::events::events_link(state, server_id, cx));
     // (lane pagesx) `TournamentsLink`, then the Lobby, then `ServerStats`
@@ -465,6 +467,10 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         if category.is_none() && channels.is_empty() {
             continue;
         }
+        // (lane voicex) its share of the columns' height
+        let weight = channels.len() + 1;
+        let mut pieces: Vec<AnyElement> = Vec::new();
+        let top = if category.is_some() { 16. } else { 2. };
         // a titled category opens and closes (`layout` section state, open by
         // default); closed, it keeps the channels with news and the open one
         let open = match &category {
@@ -474,7 +480,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         if let Some((cat_id, title)) = &category {
             let (st, sid, cid) = (state.clone(), server_id.to_owned(), cat_id.clone());
             let group: SharedString = format!("cat:{cat_id}").into();
-            section = section.child(
+            { let piece = (
                 h_flex()
                     .group(group.clone())
                     .gap(px(4.))
@@ -547,7 +553,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                                 }),
                         )
                     }),
-            );
+            ).into_any_element(); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } };
         }
         let toggle_key = category.as_ref().map(|(cid, _)| format!("cat:{cid}"));
         let mut moving = 0;
@@ -565,19 +571,49 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                     if !kept {
                         moving += 1;
                     }
-                    section = section.child(crate::ui::kit::presence::list_item(
+                    { let piece = (crate::ui::kit::presence::list_item(
                         div().child(row),
                         key,
                         crate::ui::kit::motion::MotionArea::ChannelList,
                         ix,
                         kept,
                         cx,
-                    ));
+                    )).into_any_element(); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } };
                 }
-                None => section = section.child(row),
+                None => { let piece = (row).into_any_element(); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } },
             }
         }
-        list = list.child(section);
+        if columns > 1 {
+            // row by row, so a long category runs on in the next column
+            let _ = (weight, section);
+            for (i, piece) in pieces.into_iter().enumerate() {
+                let piece = div().pb(px(2.)).when(i == 0, |d| d.pt(px(top))).child(piece);
+                sections.push((1, piece.into_any_element()));
+            }
+        } else {
+            list = list.child(section);
+        }
+    }
+    // (lane voicex) Screen layout's channel-list part: the categories flow
+    // down columns 230 px wide, 12 px apart (ScreenParts.tsx ListColumns)
+    if columns > 1 && !sections.is_empty() {
+        let total: usize = sections.iter().map(|(w, _)| *w).sum();
+        let per = total.div_ceil(columns).max(1);
+        let mut cols: Vec<gpui::Div> = Vec::new();
+        let (mut current, mut filled) = (v_flex().flex_1().min_w_0(), 0usize);
+        for (weight, section) in sections {
+            if filled > 0 && filled + weight > per && cols.len() + 1 < columns {
+                cols.push(std::mem::replace(&mut current, v_flex().flex_1().min_w_0()));
+                filled = 0;
+            }
+            current = current.child(section);
+            filled += weight;
+        }
+        cols.push(current);
+        while cols.len() < columns {
+            cols.push(v_flex().flex_1().min_w_0());
+        }
+        list = list.child(h_flex().w_full().items_start().gap(px(12.)).when(rtl, |d| d.flex_row_reverse()).children(cols));
     }
 
     // ServerInfo: the name and the arrow; a click on the row opens the
@@ -952,6 +988,21 @@ fn server_info(state: &Entity<AppState>, server: &str) -> std::rc::Rc<dyn Fn(&mu
     std::rc::Rc::new(move |window, cx| {
         crate::ui::modals::server_manage::open_server_info(window, cx, &st, &id);
     })
+}
+
+thread_local! {
+    /// (lane voicex) how many columns `server_list` flows its categories into
+    static LIST_COLUMNS: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
+}
+
+/// (lane voicex) The channel list in as many 230 px columns as `width`
+/// holds (Screen layout's channel-list part, ScreenParts.tsx `ListColumns`)
+pub fn channel_list_columns(state: &Entity<AppState>, server: Option<&str>, width: f32, cx: &App) -> AnyElement {
+    let columns = (((width - 24.) + 12.) / (230. + 12.)).floor().max(1.) as usize;
+    LIST_COLUMNS.with(|c| c.set(columns));
+    let list = channel_list(state, server, cx);
+    LIST_COLUMNS.with(|c| c.set(1));
+    list
 }
 
 /// (lane voicex) The channel list of `server` (Home's list without one),

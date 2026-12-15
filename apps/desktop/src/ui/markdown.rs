@@ -400,6 +400,8 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             .bg(super::chat::tokens::hex(0x0D1117))
             .text_color(super::chat::tokens::hex(0xC9D1D9))
             .font_family(MONO_FONT)
+            // (lane select) code stays left aligned in the Arabic interface too
+            .text_left()
             .when_some(lang.clone().filter(|_| false), |d, l: String| d.child(l))
             // (lane select) selectable like the paragraphs (selection.rs)
             .child(

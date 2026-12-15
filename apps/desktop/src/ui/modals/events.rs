@@ -983,7 +983,7 @@ pub fn open_calendar_entry(
         let title = cx.new(|cx| {
             InputState::new(window, cx).placeholder(t("Dentist, a match with friends, a birthday…").into_owned())
         });
-        let note = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 6));
+        let note = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 6));
         let subs = vec![
             cx.subscribe_in(&title, window, |_: &mut CalendarEntry, _, _: &InputEvent, _, cx| cx.notify()),
             cx.subscribe_in(&note, window, |_: &mut CalendarEntry, _, _: &InputEvent, _, cx| cx.notify()),
@@ -1606,7 +1606,7 @@ impl ServerEventEditor {
         let title_text = ex.map(|e| js(e, "title").to_owned()).unwrap_or_default();
         let description_text = ex.map(|e| js(e, "description").to_owned()).unwrap_or_default();
         let title = cx.new(|cx| InputState::new(window, cx).default_value(title_text));
-        let description = cx.new(|cx| TextareaState::new(window, cx).rows(3).default_value(description_text));
+        let description = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(3).default_value(description_text));
         let location = cx.new(|cx| InputState::new(window, cx).default_value(location_text));
         let seats_text = capacity.unwrap_or(20).to_string();
         let seats = cx.new(|cx| InputState::new(window, cx).default_value(seats_text));

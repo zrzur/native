@@ -61,6 +61,8 @@ thread_local! {
     static COLUMN_H: Cell<f32> = const { Cell::new(1.) };
     /// the split view's side tab, last seen (kept in step with its part)
     static SIDE_SEEN: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// the width each part was drawn at (the channel list's columns)
+    static PART_W: RefCell<HashMap<String, f32>> = RefCell::new(HashMap::new());
 }
 
 // ---------------------------------------------------------------- rules
@@ -323,7 +325,12 @@ fn place_name(s: &AppState, path: Option<&str>) -> (String, &'static str) {
         Route::Video { site, .. } => (site.unwrap_or_else(|| t("Video").into_owned()), "play"),
         Route::Browse { page } => (page.unwrap_or_else(|| t("Web page").into_owned()), "globe"),
         Route::Server(server) => (s.store.servers.get(&server).map(|sv| sv.name.clone()).unwrap_or_else(|| t("Server").into_owned()), "house"),
-        _ => (t("Home").into_owned(), "house"),
+        Route::Home => (t("Home").into_owned(), "house"),
+        // the pages: the tab's own name and icon (`placeLabel`)
+        _ => {
+            let l = crate::ui::tabs::label(s, path, false);
+            (l.name, l.icon.unwrap_or("compass"))
+        }
     }
 }
 
@@ -587,12 +594,29 @@ pub fn render(state: &Entity<AppState>, page: AnyElement, window: &mut Window, c
                 }
                 "channels" => {
                     let server = state.read(cx).current_server().map(str::to_owned);
+                    // a wide part fills its width in columns (`ListColumns`)
+                    let width = PART_W.with(|m| m.borrow().get(&id).copied()).unwrap_or(0.);
+                    let key = id.clone();
+                    let probe = canvas(
+                        move |b, window, _| {
+                            let w = f32::from(b.size.width);
+                            let old = PART_W.with(|m| m.borrow_mut().insert(key.clone(), w));
+                            if old.is_none_or(|o| (o - w).abs() > 0.5) {
+                                window.refresh();
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full();
                     div()
+                        .relative()
                         .size_full()
                         .flex()
                         .flex_col()
                         .min_h_0()
-                        .child(crate::ui::sidebar::channel_list(state, server.as_deref(), cx))
+                        .child(probe)
+                        .child(crate::ui::sidebar::channel_list_columns(state, server.as_deref(), width, cx))
                         .into_any_element()
                 }
                 "call" => call::render(state, cx),

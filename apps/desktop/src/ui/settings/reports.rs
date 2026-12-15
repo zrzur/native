@@ -264,7 +264,7 @@ impl ReportsPage {
 
     fn open_box(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if !self.boxes.contains_key(id) {
-            let b = cx.new(|cx| TextareaState::new(window, cx).rows(4));
+            let b = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(4));
             cx.observe(&b, |_, _, cx| cx.notify()).detach();
             self.boxes.insert(id.to_owned(), b);
         }
@@ -482,7 +482,7 @@ impl ReportsPage {
             && let Some(request) = r["info_request"].as_str().filter(|n| !n.is_empty())
         {
             if !self.boxes.contains_key(&id) {
-                let b = cx.new(|cx| TextareaState::new(window, cx).rows(3));
+                let b = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(3));
                 cx.observe(&b, |_, _, cx| cx.notify()).detach();
                 // made while drawing: kept for the next frame
                 let key = id.clone();

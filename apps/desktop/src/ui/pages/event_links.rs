@@ -478,7 +478,7 @@ fn empty(title: String, note: String) -> gpui::Div {
 impl Render for LinkPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = crate::ui::colors(cx);
-        let route = self.state.read(cx).route.clone();
+        let route = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx));
         let content: AnyElement = match route {
             Route::EventLink { path } => {
                 if self.asked.as_deref() != Some(path.as_str()) {

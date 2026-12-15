@@ -199,6 +199,14 @@ fn clip(src: &str, kind: Kind, cx: &mut App) -> Rc<dyn Playback> {
     cx.global_mut::<Clips>().clips.entry(src.to_owned()).or_insert_with(|| engine_for(src, kind)).clone()
 }
 
+/// (media lane) Let go of the shared player of `src` (its row was not
+/// drawn for a while and it is not playing): `crate::media::collect`.
+pub fn forget_clip(src: &str, cx: &mut App) {
+    if cx.has_global::<Clips>() {
+        cx.global_mut::<Clips>().clips.remove(src);
+    }
+}
+
 fn peek(src: &str, cx: &App) -> Option<Rc<dyn Playback>> {
     cx.try_global::<Clips>()
         .and_then(|c| c.clips.get(src).cloned())
@@ -248,6 +256,9 @@ thread_local! {
 }
 
 fn seen(src: &str, kind: Kind) {
+    // (media lane) drawn now: its engine is kept (idle engines not drawn
+    // for a while are let go, see `crate::media::collect`)
+    crate::media::touch(src);
     SEEN.with(|s| {
         let mut s = s.borrow_mut();
         if s.last().is_some_and(|(l, _)| l == src) {

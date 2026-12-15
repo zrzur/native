@@ -209,7 +209,7 @@ impl ApplyForm {
                 let label = if label.is_empty() { l.clone() } else { label };
                 if multi {
                     let input = cx.new(|cx| {
-                        let mut i = TextareaState::new(window, cx)
+                        let mut i = TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                             .auto_grow(3, 8)
                             .default_value(value.clone().unwrap_or_default());
                         if let Some(p) = placeholder {

@@ -407,7 +407,7 @@ impl VerificationTab {
     /// `bot` is the bot as `GET /bots/@me` lists it, `user` its user.
     pub fn new(state: Entity<AppState>, bot_id: String, bot: Value, user: Value, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let statement = cx.new(|cx| {
-            TextareaState::new(window, cx).rows(5).placeholder(t("What it does, who uses it, and what data it keeps").into_owned())
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(5).placeholder(t("What it does, who uses it, and what data it keeps").into_owned())
         });
         cx.subscribe_in(&statement, window, |_: &mut Self, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) {

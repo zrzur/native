@@ -331,7 +331,7 @@ impl LobbyPage {
         let saved = draft_of(stored(state.read(cx), &server).as_ref());
         let tagline = cx.new(|cx| InputState::new(window, cx).placeholder(t("Where people who love games meet").into_owned()));
         let about = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(4, 16)
                 .placeholder(t("What happens here, and how to take part.").into_owned())
         });
@@ -473,7 +473,7 @@ impl LobbyPage {
                 .placeholder(t("How do I get a role?").into_owned())
                 .default_value(question.to_owned())
         });
-        let answer = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 12).default_value(answer.to_owned()));
+        let answer = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 12).default_value(answer.to_owned()));
         cx.observe(&question, |_, _, cx| cx.notify()).detach();
         cx.observe(&answer, |_, _, cx| cx.notify()).detach();
         FaqInputs { question, answer }

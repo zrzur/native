@@ -63,6 +63,10 @@ pub struct PlaceView {
     chat: Option<(String, Entity<ChatView>)>,
     friends: Option<Entity<crate::ui::friends::FriendsView>>,
     home: Option<Entity<crate::ui::home::HomeView>>,
+    /// its own copy of the pages (events, lobby, video…), showing this place
+    pages: Option<Entity<crate::ui::pages::Pages>>,
+    discover: Option<Entity<crate::ui::discover::DiscoverView>>,
+    teams: Option<Entity<crate::ui::teams::TeamsView>>,
     /// the width it was drawn at (the room chat shows beside a call only
     /// when the call keeps room)
     width: std::rc::Rc<std::cell::Cell<f32>>,
@@ -71,7 +75,7 @@ pub struct PlaceView {
 impl PlaceView {
     pub fn new(state: Entity<AppState>, path: String, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        Self { state, path, chat: None, friends: None, home: None, width: Default::default() }
+        Self { state, path, chat: None, friends: None, home: None, pages: None, discover: None, teams: None, width: Default::default() }
     }
 
     pub fn path(&self) -> &str {
@@ -148,6 +152,30 @@ impl Render for PlaceView {
             Route::Home => {
                 let st = state.clone();
                 self.home.get_or_insert_with(|| cx.new(|cx| crate::ui::home::HomeView::new(st, window, cx))).clone().into_any_element()
+            }
+            Route::Discover => {
+                let st = state.clone();
+                self.discover.get_or_insert_with(|| cx.new(|cx| crate::ui::discover::DiscoverView::new(st, window, cx))).clone().into_any_element()
+            }
+            Route::Teams => {
+                let st = state.clone();
+                self.teams.get_or_insert_with(|| cx.new(|cx| crate::ui::teams::TeamsView::new(st, window, cx))).clone().into_any_element()
+            }
+            // the pages the web's side view routes (SplitSide `sideRoutes`),
+            // drawn by a copy of the pages that shows this place
+            route @ (Route::ServerEvents { .. }
+            | Route::MyEvents
+            | Route::ServerTournaments { .. }
+            | Route::Leagues { .. }
+            | Route::ServerApplications { .. }
+            | Route::Lobby { .. }
+            | Route::Browse { .. }
+            | Route::Video { .. }) => {
+                let st = state.clone();
+                let pages = self.pages.get_or_insert_with(|| cx.new(|cx| crate::ui::pages::Pages::new(st, window, cx))).clone();
+                let ids = pages.read(cx).place_ids(pages.entity_id());
+                super::set_place_route(&ids, &route);
+                pages.into_any_element()
             }
             _ => elsewhere(&state, &self.path, cx),
         };

@@ -22,7 +22,6 @@ use gpui_component::h_flex;
 use zrzur_i18n::t;
 
 use crate::theme::Palette;
-use crate::ui::chat::tokens;
 use crate::ui::menus::icons;
 use crate::ui::tf;
 
@@ -126,7 +125,10 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
     } else {
         t("New unreads").into_owned()
     };
-    let (bg, fg) = if mentions > 0 { (p.error, gpui::white()) } else { (tokens::accent_fill(), gpui::white()) };
+    // `--md-sys-color-error` / `-primary` with their `on-` colours: dark
+    // text on the light tones of dark themes, white on the deep ones
+    let bg = if mentions > 0 { p.error } else { p.accent };
+    let fg = if bg.l > 0.6 { gpui::hsla(bg.h, 0.6, 0.12, 1.) } else { gpui::white() };
     let server = server.to_owned();
     let pill = h_flex()
         .id("unread-callout")
@@ -140,6 +142,7 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
         .line_height(px(16.))
         .font_weight(gpui::FontWeight::MEDIUM)
         .cursor_pointer()
+        .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
         .child(icons::icon(if above { "caret-up" } else { "caret-down" }, 16., fg))
         .child(label)
         .on_click(move |_, _, cx| {

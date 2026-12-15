@@ -214,7 +214,7 @@ fn bar_button(id: &'static str, icon: L, label: String) -> gpui::Stateful<gpui::
 
 impl Render for Page {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = match &self.state.read(cx).route {
+        let page = match &crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx)) {
             Route::Browse { page: Some(code) } => browse_from_code(code),
             _ => None,
         };

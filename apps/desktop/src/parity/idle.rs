@@ -64,6 +64,12 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
     .detach();
 }
 
+/// Time since the last key or mouse input anywhere on the computer (lane
+/// core: the desktop's `zrzur_core::platform::IdleSource`, platform/services.rs)
+pub fn idle_for() -> Option<Duration> {
+    imp::idle_for()
+}
+
 #[cfg(windows)]
 mod imp {
     use std::time::Duration;
@@ -83,7 +89,71 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+/// (lane xplat) Linux: the desktop's own idle clock over D-Bus (`gdbus`,
+/// part of GLib): GNOME's Mutter IdleMonitor, else the ScreenSaver
+/// service of KDE and others. Neither (a bare X11/Wayland session): no
+/// automatic Idle, as before.
+#[cfg(target_os = "linux")]
+mod imp {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    const WAYS: [[&str; 3]; 2] = [
+        ["org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core", "org.gnome.Mutter.IdleMonitor.GetIdletime"],
+        ["org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver.GetSessionIdleTime"],
+    ];
+    /// The way that answered (0 none found yet, WAYS.len()+1 none at all)
+    static WAY: AtomicUsize = AtomicUsize::new(0);
+
+    fn ask(way: &[&str; 3]) -> Option<Duration> {
+        let out = std::process::Command::new("gdbus")
+            .args(["call", "--session", "--timeout", "1", "--dest", way[0], "--object-path", way[1], "--method", way[2]])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())?;
+        // "(uint64 1234,)": milliseconds
+        let text = String::from_utf8_lossy(&out.stdout);
+        let ms: u64 = text.split(|c: char| !c.is_ascii_digit()).filter(|w| !w.is_empty()).nth(1)?.parse().ok()?;
+        Some(Duration::from_millis(ms))
+    }
+
+    pub fn idle_for() -> Option<Duration> {
+        match WAY.load(Ordering::Relaxed) {
+            0 => {
+                for (i, w) in WAYS.iter().enumerate() {
+                    if let Some(d) = ask(w) {
+                        WAY.store(i + 1, Ordering::Relaxed);
+                        return Some(d);
+                    }
+                }
+                WAY.store(WAYS.len() + 1, Ordering::Relaxed);
+                None
+            }
+            n if n <= WAYS.len() => ask(&WAYS[n - 1]),
+            _ => None,
+        }
+    }
+}
+
+/// (lane xplat) macOS: Core Graphics' seconds since the last input event
+/// of the session. Not yet run on a Mac.
+#[cfg(target_os = "macos")]
+mod imp {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventSourceSecondsSinceLastEventType(state: i32, event_type: u32) -> f64;
+    }
+    /// kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType
+    const COMBINED_SESSION: i32 = 0;
+    const ANY_INPUT: u32 = !0;
+
+    pub fn idle_for() -> Option<std::time::Duration> {
+        let s = unsafe { CGEventSourceSecondsSinceLastEventType(COMBINED_SESSION, ANY_INPUT) };
+        (s.is_finite() && s >= 0.).then(|| std::time::Duration::from_secs_f64(s))
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod imp {
     pub fn idle_for() -> Option<std::time::Duration> {
         None

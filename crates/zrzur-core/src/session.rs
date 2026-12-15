@@ -304,6 +304,16 @@ struct Inner {
     online: AtomicBool,
     outbox: Mutex<Outbox>,
     accounts: Mutex<Accounts>,
+    /// The API address of the session (set before any token, for
+    /// [`AppCore::fetch_config`]).
+    base: RwLock<String>,
+    /// A new socket (connect, disconnect) ends the old socket's loop.
+    socket_generation: AtomicU64,
+    /// The state, when the core keeps it ([`AppCore::new_with_store`]: the
+    /// phone apps); the desktop keeps its own in the UI.
+    store: Option<Arc<Mutex<crate::Store>>>,
+    /// [`AppCore::send_and_wait`] callers, by nonce.
+    waiters: Mutex<HashMap<String, tokio::sync::oneshot::Sender<Result<v0::Message, Failure>>>>,
 }
 
 /// One session's core; cheap to clone (all clones are the same session).
@@ -319,6 +329,22 @@ impl AppCore {
     /// A core with no session yet, and the stream of its events (one
     /// reader: the app's bridge).
     pub fn new(platform: Platform) -> (Self, mpsc::UnboundedReceiver<CoreEvent>) {
+        Self::build(platform, None)
+    }
+
+    /// A core that also keeps the state ([`crate::Store`]): every event is
+    /// applied to it before it is sent (the phone apps read it through
+    /// `zrzur-ffi`).
+    pub fn new_with_store(platform: Platform) -> (Self, mpsc::UnboundedReceiver<CoreEvent>) {
+        Self::build(platform, Some(Arc::new(Mutex::new(crate::Store::new()))))
+    }
+
+    /// The state the core keeps, if it keeps one.
+    pub fn store(&self) -> Option<Arc<Mutex<crate::Store>>> {
+        self.inner.store.clone()
+    }
+
+    fn build(platform: Platform, store: Option<Arc<Mutex<crate::Store>>>) -> (Self, mpsc::UnboundedReceiver<CoreEvent>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let accounts = Accounts::load_from(platform.paths.as_ref());
         let core = Self {
@@ -332,6 +358,10 @@ impl AppCore {
                 online: AtomicBool::new(false),
                 outbox: Mutex::new(Outbox::default()),
                 accounts: Mutex::new(accounts),
+                base: RwLock::new(String::new()),
+                socket_generation: AtomicU64::new(0),
+                store,
+                waiters: Mutex::new(HashMap::new()),
             }),
         };
         (core, rx)
@@ -348,7 +378,37 @@ impl AppCore {
     /// Sends `event` if the session `generation` is still the current one.
     fn emit(&self, generation: u64, event: CoreEvent) {
         if self.generation() == generation {
+            self.apply_to_store(&event);
             let _ = self.inner.events.send(event);
+        }
+    }
+
+    /// The core's own state follows the event (when it keeps one).
+    fn apply_to_store(&self, event: &CoreEvent) {
+        let Some(store) = &self.inner.store else { return };
+        let mut store = store.lock();
+        match event {
+            CoreEvent::Gateway(GatewayEvent::Event(e)) => {
+                store.apply((**e).clone());
+            }
+            CoreEvent::Sent(m) => {
+                store.apply(crate::types::EventV1::Message((**m).clone()));
+            }
+            CoreEvent::Page { channel, page, newest } => {
+                let (messages, users, members) = match page.clone() {
+                    v0::BulkMessageResponse::JustMessages(m) => (m, vec![], vec![]),
+                    v0::BulkMessageResponse::MessagesAndUsers { messages, users, members } => {
+                        (messages, users, members.unwrap_or_default())
+                    }
+                };
+                store.apply_page(channel, messages, users, members, PAGE, *newest);
+            }
+            CoreEvent::User(u) => store.upsert_user((**u).clone()),
+            CoreEvent::DmOpened(c) => {
+                store.channels.insert(c.id().to_owned(), (**c).clone());
+            }
+            CoreEvent::Members(page) => store.apply_members(page.clone()),
+            _ => {}
         }
     }
 
@@ -432,21 +492,83 @@ impl AppCore {
     /// Starts a session with a token: the configuration, then the socket.
     /// Events of any earlier session stop here.
     pub fn start(&self, api_base: &str, token: &str) {
+        self.set_session(api_base, token);
+        self.connect();
+    }
+
+    /// The API address before any session ([`Self::fetch_config`]).
+    pub fn set_base(&self, api_base: &str) {
+        *self.inner.base.write() = api_base.to_owned();
+    }
+
+    /// Signs in for REST calls with a token, without the socket yet (a new
+    /// session: results of an older one are dropped).
+    pub fn set_session(&self, api_base: &str, token: &str) {
         self.stop_socket();
-        let generation = self.inner.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        self.inner.generation.fetch_add(1, Ordering::SeqCst);
         let _guard = runtime::runtime().enter();
         *self.inner.api.write() = Some(Api::new(api_base).with_token(Some(token)));
-        let base = Api::new(api_base);
-        let (core, token) = (self.clone(), token.to_owned());
+        self.set_base(api_base);
+    }
+
+    /// The instance's configuration (asked once, then kept).
+    pub async fn fetch_config(&self) -> Result<InstanceConfig, ApiError> {
+        if let Some(c) = self.config() {
+            return Ok(c);
+        }
+        let base = self.inner.base.read().clone();
+        let config = Api::new(&base).config().await?;
+        *self.inner.config.write() = Some(config.clone());
+        Ok(config)
+    }
+
+    /// Closes the events socket (the session stays signed in for REST).
+    pub fn disconnect(&self) {
+        self.stop_socket();
+    }
+
+    /// Opens the events socket of the session: the configuration, then the
+    /// socket, its events on the stream. A socket open before is closed.
+    pub fn connect(&self) {
+        self.stop_socket();
+        let Some(token) = self.api().and_then(|a| a.token().map(str::to_owned)) else { return };
+        let api_base = self.inner.base.read().clone();
+        let generation = self.generation();
+        let socket_generation = self.inner.socket_generation.load(Ordering::SeqCst);
+        let _guard = runtime::runtime().enter();
+        let base = Api::new(&api_base);
+        let core = self.clone();
+        let cached = config_cache::load(&api_base);
+        let cache_key = api_base.clone();
         runtime::spawn(async move {
-            let config = match base.config().await {
-                Ok(c) => c,
-                Err(e) => {
-                    core.emit(generation, CoreEvent::StartFailed(Failure::Api(e)));
-                    return;
+            // the last answer opens the socket at once (one round trip less);
+            // a fresh one is asked beside and saved for next time
+            let config = match cached {
+                Some(c) => {
+                    let (core, base) = (core.clone(), base.clone());
+                    runtime::spawn(async move {
+                        if let Ok(fresh) = base.config().await {
+                            config_cache::save(&cache_key, &fresh);
+                            if core.generation() == generation {
+                                *core.inner.config.write() = Some(fresh.clone());
+                                core.emit(generation, CoreEvent::Config(Box::new(fresh)));
+                            }
+                        }
+                    });
+                    c
                 }
+                None => match base.config().await {
+                    Ok(c) => {
+                        config_cache::save(&cache_key, &c);
+                        c
+                    }
+                    Err(e) => {
+                        core.emit(generation, CoreEvent::StartFailed(Failure::Api(e)));
+                        return;
+                    }
+                },
             };
-            if core.generation() != generation {
+            if core.generation() != generation || core.inner.socket_generation.load(Ordering::SeqCst) != socket_generation {
                 return;
             }
             *core.inner.config.write() = Some(config.clone());
@@ -454,8 +576,9 @@ impl AppCore {
             core.emit(generation, CoreEvent::Config(Box::new(config)));
             let (handle, mut events) = gateway::spawn(&ws, &token, ReadyFields::app());
             *core.inner.socket.lock() = Some(handle);
+            let mut synced = false;
             while let Some(event) = events.recv().await {
-                if core.generation() != generation {
+                if core.generation() != generation || core.inner.socket_generation.load(Ordering::SeqCst) != socket_generation {
                     break;
                 }
                 let (flush, end) = match &event {
@@ -469,7 +592,24 @@ impl AppCore {
                     }
                     GatewayEvent::Event(e) if matches!(e.as_ref(), crate::types::EventV1::Ready { .. }) => {
                         core.inner.online.store(true, Ordering::SeqCst);
+                        // synced settings: fetch on the session's first Ready, then
+                        // send what changes here (the web's SyncWorker)
+                        if !synced {
+                            synced = true;
+                            core.run_settings_sync(generation);
+                        }
                         (true, false)
+                    }
+                    // settings changed on another device (SyncWorker, REMOTE->LOCAL)
+                    GatewayEvent::Event(e) if matches!(e.as_ref(), crate::types::EventV1::UserSettingsUpdate { .. }) => {
+                        if let (crate::types::EventV1::UserSettingsUpdate { update, .. }, Some(stores)) =
+                            (e.as_ref(), crate::stores::global())
+                        {
+                            if let Ok(v) = serde_json::to_value(update) {
+                                stores.lock().consume_event(&v);
+                            }
+                        }
+                        (false, false)
                     }
                     GatewayEvent::LoggedOut => (false, true),
                     GatewayEvent::Event(_) => (false, false),
@@ -485,7 +625,27 @@ impl AppCore {
         });
     }
 
+    /// `SyncWorker`: the synced stores fetched, what waits sent, then what
+    /// changes here sent every 5 s until the session ends. Only when the app
+    /// loaded the stores (`stores::global_or_init`).
+    fn run_settings_sync(&self, generation: u64) {
+        let (Some(stores), Some(api)) = (crate::stores::global(), self.api()) else { return };
+        let core = self.clone();
+        runtime::spawn(async move {
+            crate::stores::initial_sync(stores, &api).await;
+            crate::stores::sync_out(stores, &api).await;
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                if core.generation() != generation {
+                    break;
+                }
+                crate::stores::sync_out(stores, &api).await;
+            }
+        });
+    }
+
     fn stop_socket(&self) {
+        self.inner.socket_generation.fetch_add(1, Ordering::SeqCst);
         if let Some(s) = self.inner.socket.lock().take() {
             s.stop();
         }
@@ -499,6 +659,11 @@ impl AppCore {
         self.stop_socket();
         *self.inner.api.write() = None;
         *self.inner.config.write() = None;
+        // callers of send_and_wait get "session ended"
+        self.inner.waiters.lock().clear();
+        if let Some(store) = &self.inner.store {
+            *store.lock() = crate::Store::new();
+        }
         self.inner.outbox.lock().clear();
     }
 
@@ -559,6 +724,25 @@ impl AppCore {
         self.flush_outbox();
         let _ = self.inner.events.send(CoreEvent::Outbox { channel: channel.to_owned() });
         true
+    }
+
+    /// Sends a text message through the outbox and waits for the server's
+    /// answer (the phone apps' `send_message`). On an error the message stays
+    /// in the outbox when it can still go out (offline), and is retried.
+    pub async fn send_and_wait(&self, channel: &str, content: &str) -> Result<v0::Message, Failure> {
+        if self.api().is_none() {
+            return Err(Failure::Task("not signed in".into()));
+        }
+        let Some(pending) = Outbox::compose(channel, content, vec![], false) else {
+            return Err(Failure::Task("empty message".into()));
+        };
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.inner.waiters.lock().insert(pending.nonce.clone(), tx);
+        self.inner.outbox.lock().push(pending);
+        self.end_typing(channel);
+        self.flush_outbox();
+        let _ = self.inner.events.send(CoreEvent::Outbox { channel: channel.to_owned() });
+        rx.await.unwrap_or_else(|_| Err(Failure::Task("session ended".into())))
     }
 
     /// Queues a message with files: they upload one after the other
@@ -624,11 +808,19 @@ impl AppCore {
                 };
                 let outcome = match api.send_message(&pending.channel, &body, None).await {
                     Ok(message) => {
+                        if let Some(w) = core.inner.waiters.lock().remove(&pending.nonce) {
+                            let _ = w.send(Ok(message.clone()));
+                        }
                         core.emit(generation, CoreEvent::Sent(Box::new(message)));
                         Outcome::Sent
                     }
                     Err(e) => {
                         log::warn!("send failed: {e:?}");
+                        // a waiting caller hears of it now; the message stays
+                        // queued (retried while offline) unless refused
+                        if let Some(w) = core.inner.waiters.lock().remove(&pending.nonce) {
+                            let _ = w.send(Err(Failure::Api(e.clone())));
+                        }
                         outbox::outcome_of_error(&e)
                     }
                 };
@@ -939,7 +1131,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("zrzur-core-session-{}", std::process::id()));
         let (core, _rx) = AppCore::new(Platform::plain(dir.clone()));
         let session: v0::Session = serde_json::from_value(serde_json::json!({
-            "_id": "S1", "user_id": "U1", "token": "T1", "name": "desk"
+            "_id": "S1", "user_id": "U1", "token": "T1", "name": "desk", "last_seen": "2026-12-15T00:00:00Z"
         }))
         .unwrap();
         core.remember("http://api", &session);
@@ -952,5 +1144,37 @@ mod tests {
         assert!(core.accounts().list.is_empty());
         assert!(core.token_for("U1").is_none());
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// The instance config (`GET /`) as last answered, per API address, in the
+/// folder the app sets with [`config_cache::set_dir`] (none set: no cache).
+pub mod config_cache {
+    use std::path::PathBuf;
+    use std::sync::OnceLock;
+
+    use crate::InstanceConfig;
+
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+
+    pub fn set_dir(dir: PathBuf) {
+        let _ = DIR.set(dir);
+    }
+
+    fn file(api: &str) -> Option<PathBuf> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+        api.trim_end_matches('/').hash(&mut h);
+        Some(DIR.get()?.join(format!("instance-{:016x}.json", h.finish())))
+    }
+
+    pub fn load(api: &str) -> Option<InstanceConfig> {
+        serde_json::from_str(&std::fs::read_to_string(file(api)?).ok()?).ok()
+    }
+
+    pub fn save(api: &str, config: &InstanceConfig) {
+        if let (Some(f), Ok(text)) = (file(api), serde_json::to_string(config)) {
+            let _ = std::fs::write(f, text);
+        }
     }
 }

@@ -414,7 +414,7 @@ impl ApplicationFormPage {
             t("Staff application").into_owned(),
         );
         let description = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(3, 12)
                 .placeholder(t("What this is for and what you expect.").into_owned())
         });

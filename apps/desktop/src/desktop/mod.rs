@@ -74,7 +74,7 @@ pub fn started() -> &'static DesktopConfig {
 /// the tray" on
 pub fn start_hidden() -> bool {
     let c = started();
-    cfg!(windows) && c.start_minimised_to_tray && crate::platform::autostart::started_at_login()
+    tray::SUPPORTED && c.start_minimised_to_tray && crate::platform::autostart::started_at_login()
 }
 
 /// Restart Zrzur: a new copy starts once this one has ended (`--relaunch`

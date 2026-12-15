@@ -6,13 +6,13 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use gpui::{AppContext, AsyncApp, Context, Entity, EventEmitter, WeakEntity};
-use zrzur_core::gateway::{self, GatewayEvent, GatewayHandle, ReadyFields};
+use zrzur_core::gateway::GatewayEvent;
 use zrzur_core::models as v0;
-use zrzur_core::outbox::{self, Outcome, Pending, Status};
+use zrzur_core::outbox::Pending;
+use zrzur_core::session::{AppCore, CoreEvent, Failure};
 use zrzur_core::{Api, InstanceConfig, Store};
 
-use crate::runtime::run;
-use crate::session::{self, Account, Accounts};
+use crate::session::{self, Accounts};
 
 /// Where the person is (the web app's routes inside `/`).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -104,11 +104,22 @@ pub enum StateEvent {
     OlderLoaded(String),
     /// The interface language changed (direction and texts).
     LanguageChanged,
+    /// (lane core) A server event, after the store applied it: the views
+    /// and modules that follow the socket subscribe to this
+    /// (`crate::subscribers`).
+    Gateway(std::sync::Arc<zrzur_core::types::EventV1>),
 }
 
+/// The GPUI side of the session: what the screens read every frame (the
+/// store, where the person is) and thin wrappers over [`AppCore`], the
+/// GPUI-free core in `zrzur_core::session` that owns the API client, the
+/// socket, the outbox, the uploads and the accounts. Its events come back
+/// through one task ([`AppState::on_core`]).
 pub struct AppState {
     pub api_base: String,
+    /// The accounts on this computer (a copy of the core's).
     pub accounts: Accounts,
+    /// The session's API client (a copy of the core's).
     pub api: Option<Api>,
     pub config: Option<InstanceConfig>,
     pub store: Store,
@@ -117,17 +128,20 @@ pub struct AppState {
     pub route: Route,
     /// Last place per server, like the web's Layout store.
     pub last_channel: HashMap<String, String>,
+    /// Messages on their way (a copy of the core's outbox).
     pub outbox: Vec<Pending>,
     pub loading_older: Option<String>,
     pub error: Option<String>,
-    socket: Option<GatewayHandle>,
+    /// The session core (network, socket, outbox, uploads, accounts).
+    pub core: AppCore,
     /// Interface text size in px (Appearance), kept on this device.
     pub text_size: f32,
     /// Open settings (user or server), drawn over the whole window.
     pub settings: Option<SettingsTarget>,
     /// The local cache of the signed-in account (place, drafts, snapshot).
     cache: Option<zrzur_cache::Cache>,
-    /// Files being uploaded for a pending message, by its nonce.
+    /// Files being uploaded for a pending message, by its nonce (a copy of
+    /// the core's, errors in the person's language).
     pub uploads: HashMap<String, UploadJob>,
 }
 
@@ -135,10 +149,20 @@ impl EventEmitter<StateEvent> for AppState {}
 
 impl AppState {
     pub fn new(api_base: String, cx: &mut Context<Self>) -> Self {
-        let accounts = Accounts::load();
+        let (core, mut events) = AppCore::new(crate::platform::services::desktop());
+        // the core's events, applied here in order (one task for the app's life)
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            while let Some(event) = events.recv().await {
+                if this.update(cx, |this, cx| this.on_core(event, cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         let mut state = Self {
             api_base,
-            accounts,
+            accounts: core.accounts(),
+            core,
             api: None,
             config: None,
             store: Store::new(),
@@ -149,7 +173,6 @@ impl AppState {
             outbox: vec![],
             loading_older: None,
             error: None,
-            socket: None,
             cache: None,
             settings: None,
             uploads: HashMap::new(),
@@ -186,7 +209,7 @@ impl AppState {
             self.phase = Phase::SignedOut;
             return;
         };
-        let Some(token) = session::load_token(&account.user_id) else {
+        let Some(token) = self.core.token_for(&account.user_id) else {
             self.phase = Phase::SignedOut;
             return;
         };
@@ -196,46 +219,81 @@ impl AppState {
 
     // ----------------------------------------------------------- sign in
 
-    /// Starts the client with a session token: config, socket, Ready.
+    /// Starts the client with a session token: config, socket, Ready (the
+    /// core runs it; [`Self::on_core`] applies what comes back).
     fn start(&mut self, token: String, cx: &mut Context<Self>) {
-        let api = Api::new(&self.api_base).with_token(Some(&token));
-        self.api = Some(api.clone());
+        crate::startup::mark("session found, starting");
+        self.core.start(&self.api_base, &token);
+        self.api = self.core.api();
         self.phase = Phase::Connecting;
         self.error = None;
         cx.notify();
-        let base = Api::new(&self.api_base);
-        crate::startup::mark("session found, asking the config");
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let config = run(async move { base.config().await }).await;
-            let config = match config {
-                Ok(Ok(c)) => c,
-                Ok(Err(e)) => {
-                    let _ = this.update(cx, |this, cx| this.fail(crate::errors::error_text(&e), cx));
-                    return;
-                }
-                Err(e) => {
-                    let _ = this.update(cx, |this, cx| this.fail(e.to_string(), cx));
-                    return;
-                }
-            };
-            crate::startup::mark("config answered");
-            let ws = config.ws.clone();
-            // custom emoji pictures in message text (ui/markdown.rs)
-            crate::ui::markdown::set_files_url(config.files_url());
-            let _ = this.update(cx, |this, _| this.config = Some(config));
-            // The socket lives on the core runtime; events come back here.
-            let (handle, mut events) =
-                crate::runtime::runtime().block_on(async { gateway::spawn(&ws, &token, ReadyFields::app()) });
-            let _ = this.update(cx, |this, _| this.socket = Some(handle));
-            crate::startup::mark("socket opening");
-            while let Some(event) = events.recv().await {
-                let keep = this.update(cx, |this, cx| this.on_gateway(event, cx));
-                if !matches!(keep, Ok(true)) {
-                    break;
+    }
+
+    /// One event of the core.
+    fn on_core(&mut self, event: CoreEvent, cx: &mut Context<Self>) {
+        match event {
+            CoreEvent::Config(config) => {
+                crate::startup::mark("config known");
+                // custom emoji pictures in message text (ui/markdown.rs)
+                crate::ui::markdown::set_files_url(config.files_url());
+                self.config = Some(*config);
+            }
+            CoreEvent::StartFailed(f) => self.fail(failure_text(&f), cx),
+            CoreEvent::Gateway(event) => {
+                self.on_gateway(event, cx);
+            }
+            CoreEvent::Outbox { channel } => {
+                self.sync_outbox();
+                cx.emit(StateEvent::Messages(channel));
+            }
+            CoreEvent::Sent(message) => {
+                let channel = message.channel.clone();
+                self.store.apply(zrzur_core::types::EventV1::Message(*message));
+                cx.emit(StateEvent::Messages(channel));
+            }
+            CoreEvent::Page { channel, page, newest } => {
+                self.loading_older = None;
+                let (messages, users, members) = match page {
+                    v0::BulkMessageResponse::JustMessages(m) => (m, vec![], vec![]),
+                    v0::BulkMessageResponse::MessagesAndUsers { messages, users, members } => {
+                        (messages, users, members.unwrap_or_default())
+                    }
+                };
+                self.store.apply_page(&channel, messages, users, members, Self::PAGE, newest);
+                cx.emit(if newest { StateEvent::Messages(channel) } else { StateEvent::OlderLoaded(channel) });
+                if newest {
+                    self.ack_current(cx);
                 }
             }
-        })
-        .detach();
+            CoreEvent::PageFailed { error, .. } => {
+                self.loading_older = None;
+                self.error = Some(failure_text(&error));
+            }
+            CoreEvent::User(user) => self.store.upsert_user(*user),
+            CoreEvent::DmOpened(channel) => {
+                let id = channel.id().to_owned();
+                self.store.channels.insert(id.clone(), *channel);
+                self.navigate(Route::Conversation(id), cx);
+            }
+            CoreEvent::Members(page) => self.store.apply_members(page),
+            CoreEvent::Error(f) => self.error = Some(failure_text(&f)),
+        }
+        cx.notify();
+    }
+
+    /// The core's outbox and uploads, copied for the screens.
+    fn sync_outbox(&mut self) {
+        let outbox = self.core.outbox();
+        self.outbox = outbox.pending;
+        self.uploads = outbox
+            .uploads
+            .into_iter()
+            .map(|(nonce, job)| {
+                let error = job.error.as_ref().map(upload_error_text);
+                (nonce, UploadJob { files: job.files, ids: job.ids, error })
+            })
+            .collect();
     }
 
     fn fail(&mut self, message: String, cx: &mut Context<Self>) {
@@ -245,16 +303,8 @@ impl AppState {
 
     /// Called by the sign-in screen after a successful login.
     pub fn signed_in(&mut self, session: v0::Session, cx: &mut Context<Self>) {
-        if let Err(e) = session::store_token(&session.user_id, &session.token) {
-            log::error!("could not store the session in the credential store: {e}");
-        }
-        self.accounts.upsert(Account {
-            api: self.api_base.clone(),
-            user_id: session.user_id.clone(),
-            session_id: session.id.clone(),
-            name: session.name.clone(),
-        });
-        self.accounts.save();
+        self.core.remember(&self.api_base, &session);
+        self.accounts = self.core.accounts();
         self.store = Store::new();
         self.start(session.token, cx);
     }
@@ -262,12 +312,7 @@ impl AppState {
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
         crate::voice::leave(cx);
         crate::ui::modals::switcher::forget_recent_places();
-        if let Some(api) = self.api.clone() {
-            run(async move {
-                let _ = api.logout().await;
-            })
-            .detach_into_runtime();
-        }
+        self.core.sign_out();
         self.drop_session(cx);
     }
 
@@ -276,13 +321,11 @@ impl AppState {
     /// cleared.
     fn leave_account(&mut self, cx: &mut Context<Self>) {
         crate::voice::leave(cx);
-        if let Some(s) = self.socket.take() {
-            s.stop();
-        }
+        self.core.stop();
         self.cache = None;
         self.api = None;
         self.store = Store::new();
-        self.outbox.clear();
+        self.sync_outbox();
         self.route = Route::Friends;
         self.settings = None;
     }
@@ -290,11 +333,13 @@ impl AppState {
     /// (lane dlgsrv, SwitchAccounts) Opens another account signed in on
     /// this device (the web's `switchAccount`).
     pub fn switch_account(&mut self, user_id: &str, cx: &mut Context<Self>) {
-        let Some(account) = self.accounts.list.iter().find(|a| a.user_id == user_id).cloned() else { return };
-        let Some(token) = session::load_token(user_id) else { return };
+        if !self.accounts.list.iter().any(|a| a.user_id == user_id) {
+            return;
+        }
+        let Some(token) = self.core.token_for(user_id) else { return };
         self.leave_account(cx);
-        self.accounts.current = Some(account.user_id.clone());
-        self.accounts.save();
+        let Some(account) = self.core.select_account(user_id) else { return };
+        self.accounts = self.core.accounts();
         self.api_base = account.api;
         self.start(token, cx);
     }
@@ -310,38 +355,23 @@ impl AppState {
     /// (lane dlgsrv, SwitchAccounts) Logs out of an account that is signed
     /// in on this device but not open (the web's `logoutSavedAccount`).
     pub fn log_out_saved(&mut self, user_id: &str, cx: &mut Context<Self>) {
-        let Some(account) = self.accounts.list.iter().find(|a| a.user_id == user_id).cloned() else { return };
-        if let Some(token) = session::load_token(user_id) {
-            let api = Api::new(&account.api).with_token(Some(&token));
-            run(async move {
-                let _ = api.logout().await;
-            })
-            .detach_into_runtime();
-        }
-        let current = self.accounts.current.clone();
-        self.accounts.remove(user_id);
-        // the open account stays the open one
-        if current.as_deref() != Some(user_id) {
-            self.accounts.current = current;
-        }
-        self.accounts.save();
+        self.core.log_out_saved(user_id);
+        self.accounts = self.core.accounts();
         cx.notify();
     }
 
     fn drop_session(&mut self, cx: &mut Context<Self>) {
-        if let Some(s) = self.socket.take() {
-            s.stop();
-        }
+        self.core.stop();
         if let Some(a) = self.accounts.current().cloned() {
-            self.accounts.remove(&a.user_id);
-            self.accounts.save();
+            self.core.forget_account(&a.user_id, false);
         }
+        self.accounts = self.core.accounts();
         if let Some(cache) = self.cache.take() {
             let _ = cache.wipe();
         }
         self.api = None;
         self.store = Store::new();
-        self.outbox.clear();
+        self.sync_outbox();
         self.route = Route::Friends;
         self.phase = Phase::SignedOut;
         cx.notify();
@@ -354,10 +384,8 @@ impl AppState {
         match event {
             GatewayEvent::Connecting(n) => self.connection = Connection::Connecting(n),
             GatewayEvent::Disconnected { retry_in, .. } => self.connection = Connection::Offline { retry_in },
-            GatewayEvent::Resumed => {
-                self.connection = Connection::Online;
-                self.flush_outbox(cx);
-            }
+            // (the core sends what waits in the outbox on Resumed and Ready)
+            GatewayEvent::Resumed => self.connection = Connection::Online,
             GatewayEvent::LoggedOut => {
                 self.drop_session(cx);
                 // (lane wiring) another account is signed in here: open it,
@@ -383,27 +411,12 @@ impl AppState {
                         crate::parity::toast::show(self, title, body, m);
                     }
                 }
-                // (lane overlay) what you play: Ready, privacy, refusals
-                crate::overlay::activity::on_gateway(&e, cx);
-                // DM and group calls ringing (voice.rs)
-                crate::voice::on_gateway(&e, self.store.me.as_deref(), cx);
-                // open profiles follow their person (lane pagesx, LiveProfiles)
-                crate::ui::pages::live_profiles::on_gateway(&e);
-                // Ask to Join notices (lane pagesx, GameJoinNotices), after this update
-                if matches!(e.as_ref(), zrzur_core::types::EventV1::GameJoinRequest(_) | zrzur_core::types::EventV1::GameJoinAnswer { .. }) {
-                    let (ev, me) = (e.clone(), cx.entity());
-                    cx.defer(move |cx| crate::ui::pages::game_join_notices::on_gateway(&ev, &me, cx));
-                }
-                // soundboard sounds played in your call, and its list (ui/voice/soundboard.rs)
-                crate::ui::voice::soundboard::on_gateway(&e, self.config.as_ref().and_then(|c| c.files_url()), cx);
-                // bots' answers, forms and progress (ui/interactions, lane panels)
-                crate::ui::interactions::on_gateway(&e, cx.entity(), cx);
-                // settings changed on another device (SyncWorker, REMOTE->LOCAL)
-                if let zrzur_core::types::EventV1::UserSettingsUpdate { update, .. } = e.as_ref() {
-                    if let Ok(v) = serde_json::to_value(update) {
-                        crate::logic::stores().lock().consume_event(&v);
-                    }
-                }
+                // (lane core) the modules that follow the socket (overlay activity,
+                // calls ringing, live profiles, Ask to Join, soundboard, bot
+                // interactions) get it after the store: `crate::subscribers`
+                let shared = std::sync::Arc::new((*e).clone());
+                // (settings changed on another device: the core applies them to
+                // the stores, SyncWorker REMOTE->LOCAL)
                 let changes = self.store.apply(*e);
                 if changes.all {
                     self.connection = Connection::Online;
@@ -420,37 +433,14 @@ impl AppState {
                             crate::ui::settings::voice_live::start(&me, cx);
                             crate::ui::settings::birth_month::set_gate_prompt(&me, cx);
                         });
-                        // synced settings: fetch on connect, then send what waits
-                        if let Some(api) = self.api.clone() {
-                            // (lane wiring) one sender at a time: a newer session stops this one
-                            static SYNC_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-                            let generation = SYNC_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-                            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-                                run(async move {
-                                    crate::logic::initial_sync(&api).await;
-                                    crate::logic::sync_out(&api).await;
-                                })
-                                .await;
-                                // then what changes here goes up every few seconds
-                                // (the web's SyncWorker; `take_sync_payload` is None
-                                // while nothing waits)
-                                loop {
-                                    cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
-                                    if SYNC_GEN.load(std::sync::atomic::Ordering::Relaxed) != generation {
-                                        break;
-                                    }
-                                    let Ok(Some(api)) = this.update(cx, |s, _| s.api.clone()) else { break };
-                                    let _ = run(async move { crate::logic::sync_out(&api).await }).await;
-                                }
-                            })
-                            .detach();
-                        }
+                        // (synced settings: the core fetches them on this Ready and
+                        // sends what changes here, zrzur_core::session)
                     }
-                    self.flush_outbox(cx);
                     if let Some(c) = self.current_channel() {
                         self.load_messages(c, cx);
                     }
                 }
+                cx.emit(StateEvent::Gateway(shared));
                 for channel in &changes.messages {
                     cx.emit(StateEvent::Messages(channel.clone()));
                 }
@@ -565,17 +555,13 @@ impl AppState {
             None => Route::Server(server.into()),
         };
         self.navigate(route, cx);
-        if let Some(s) = &self.socket {
-            s.subscribe(server);
-        }
+        self.core.subscribe(server);
     }
 
     /// (lane overlay) Sends one message on the socket, if connected
     /// (`SetActivity` from overlay/activity.rs).
     pub fn socket_send(&self, message: zrzur_core::types::ClientMessage) {
-        if let Some(s) = &self.socket {
-            s.send(message);
-        }
+        self.core.socket_send(message);
     }
 
     pub fn first_text_channel(&self, server: &str) -> Option<String> {
@@ -588,7 +574,7 @@ impl AppState {
 
     // ----------------------------------------------------------- messages
 
-    pub const PAGE: usize = 50;
+    pub const PAGE: usize = zrzur_core::session::PAGE;
 
     /// Fetches the newest page when the channel is not live in the store.
     pub fn load_messages(&mut self, channel: String, cx: &mut Context<Self>) {
@@ -618,43 +604,8 @@ impl AppState {
         self.fetch_page(channel, before, cx);
     }
 
-    fn fetch_page(&mut self, channel: String, before: Option<String>, cx: &mut Context<Self>) {
-        let Some(api) = self.api.clone() else { return };
-        let newest = before.is_none();
-        let ch = channel.clone();
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let opts: v0::OptionsQueryMessages = serde_json::from_value(serde_json::json!({
-                "limit": Self::PAGE, "before": before, "include_users": true
-            }))
-            .expect("options");
-            let result = run(async move { api.messages(&ch, &opts).await }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.loading_older = None;
-                match result {
-                    Ok(Ok(page)) => {
-                        let (messages, users, members) = match page {
-                            v0::BulkMessageResponse::JustMessages(m) => (m, vec![], vec![]),
-                            v0::BulkMessageResponse::MessagesAndUsers { messages, users, members } => {
-                                (messages, users, members.unwrap_or_default())
-                            }
-                        };
-                        this.store.apply_page(&channel, messages, users, members, Self::PAGE, newest);
-                        cx.emit(if newest {
-                            StateEvent::Messages(channel.clone())
-                        } else {
-                            StateEvent::OlderLoaded(channel.clone())
-                        });
-                        if newest {
-                            this.ack_current(cx);
-                        }
-                    }
-                    Ok(Err(e)) => this.error = Some(crate::errors::error_text(&e)),
-                    Err(e) => this.error = Some(e.to_string()),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+    fn fetch_page(&mut self, channel: String, before: Option<String>, _cx: &mut Context<Self>) {
+        self.core.fetch_page(&channel, before);
     }
 
     /// Marks the open channel read up to its newest message.
@@ -674,121 +625,31 @@ impl AppState {
             return;
         }
         self.store.mark_read(&channel, &newest);
-        if let Some(api) = self.api.clone() {
-            run(async move {
-                let _ = api.ack(&channel, &newest).await;
-            })
-            .detach_into_runtime();
-        }
+        self.core.ack(&channel, &newest);
     }
 
     // -------------------------------------------------------------- send
 
-    /// Queues a message and sends it (the web's outbox).
+    /// Queues a message and sends it (the web's outbox, in the core).
     pub fn send_message(&mut self, channel: &str, content: &str, replies: Vec<(String, bool)>, cx: &mut Context<Self>) {
-        let content = content.trim();
-        if content.is_empty() {
+        if !self.core.send(channel, content, replies) {
             return;
         }
-        // `@silent` (any case, then a space or nothing): web `takeSilentPrefix`
-        let (content, silent) = zrzur_logic::text::silent::take_silent_prefix(Some(content));
-        let content = content.as_str();
-        let mut pending = Pending::new(channel, content);
-        pending.replies = replies;
-        pending.silent = silent;
-        self.outbox.push(pending);
-        if let Some(s) = &self.socket {
-            s.end_typing(channel);
-        }
-        self.flush_outbox(cx);
+        self.sync_outbox();
         cx.emit(StateEvent::Messages(channel.into()));
         cx.notify();
     }
 
     pub fn retry(&mut self, nonce: &str, cx: &mut Context<Self>) {
-        if self.uploads.get(nonce).is_some_and(|j| j.error.is_some()) {
-            if let Some(job) = self.uploads.get_mut(nonce) {
-                job.error = None;
-            }
-            if let Some(p) = self.outbox.iter_mut().find(|p| p.nonce == nonce) {
-                p.status = Status::Sending;
-            }
-            self.run_upload(nonce.to_owned(), cx);
-            cx.notify();
-            return;
-        }
-        if let Some(p) = self.outbox.iter_mut().find(|p| p.nonce == nonce) {
-            p.status = Status::Unsent;
-            p.failures = 0;
-        }
-        self.flush_outbox(cx);
-    }
-
-    pub fn discard(&mut self, nonce: &str, cx: &mut Context<Self>) {
-        self.outbox.retain(|p| p.nonce != nonce);
-        self.uploads.remove(nonce);
+        self.core.retry(nonce);
+        self.sync_outbox();
         cx.notify();
     }
 
-    fn flush_outbox(&mut self, cx: &mut Context<Self>) {
-        let Some(api) = self.api.clone() else { return };
-        for p in self.outbox.iter_mut().filter(|p| p.status == Status::Unsent) {
-            p.status = Status::Sending;
-            let pending = p.clone();
-            let api = api.clone();
-            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-                let delay = if pending.failures > 0 { Some(outbox::retry_delay(pending.failures)) } else { None };
-                if let Some(d) = delay {
-                    cx.background_executor().timer(d).await;
-                }
-                let body: v0::DataMessageSend = match serde_json::from_value(pending.body()) {
-                    Ok(b) => b,
-                    Err(e) => {
-                        log::error!("bad message body: {e}");
-                        return;
-                    }
-                };
-                let channel = pending.channel.clone();
-                let result = run(async move { api.send_message(&channel, &body, None).await }).await;
-                let outcome = match result {
-                    Ok(Ok(message)) => {
-                        let _ = this.update(cx, |this, cx| {
-                            this.store.apply(zrzur_core::types::EventV1::Message(message));
-                            cx.emit(StateEvent::Messages(pending.channel.clone()));
-                        });
-                        Outcome::Sent
-                    }
-                    Ok(Err(e)) => {
-                        log::warn!("send failed: {e:?}");
-                        outbox::outcome_of_error(&e)
-                    }
-                    Err(_) => Outcome::Wait,
-                };
-                let _ = this.update(cx, |this, cx| {
-                    match outcome {
-                        Outcome::Sent => this.outbox.retain(|p| p.nonce != pending.nonce),
-                        Outcome::Wait => {
-                            if let Some(p) = this.outbox.iter_mut().find(|p| p.nonce == pending.nonce) {
-                                p.status = Status::Unsent;
-                                p.failures += 1;
-                            }
-                            if this.connection == Connection::Online {
-                                this.flush_outbox(cx);
-                            }
-                        }
-                        Outcome::Failed(error) => {
-                            log::warn!("message refused by the server: {error}");
-                            if let Some(p) = this.outbox.iter_mut().find(|p| p.nonce == pending.nonce) {
-                                p.status = Status::Failed { error };
-                            }
-                        }
-                    }
-                    cx.emit(StateEvent::Messages(pending.channel.clone()));
-                    cx.notify();
-                });
-            })
-            .detach();
-        }
+    pub fn discard(&mut self, nonce: &str, cx: &mut Context<Self>) {
+        self.core.discard(nonce);
+        self.sync_outbox();
+        cx.notify();
     }
 
     /// Pending messages of a channel, oldest first.
@@ -799,15 +660,12 @@ impl AppState {
     // ------------------------------------------------------------ typing
 
     pub fn typing(&mut self, channel: &str) {
-        if let Some(s) = &self.socket {
-            s.begin_typing(channel);
-        }
+        self.core.begin_typing(channel);
     }
 
     // ------------------------------------------------------- reactions
 
-    pub fn toggle_reaction(&mut self, channel: &str, message: &str, emoji: &str, cx: &mut Context<Self>) {
-        let Some(api) = self.api.clone() else { return };
+    pub fn toggle_reaction(&mut self, channel: &str, message: &str, emoji: &str, _cx: &mut Context<Self>) {
         let me = self.store.me.clone().unwrap_or_default();
         let reacted = self
             .store
@@ -816,89 +674,26 @@ impl AppState {
             .and_then(|l| l.by_id.get(message))
             .and_then(|m| m.reactions.get(emoji))
             .is_some_and(|set| set.contains(&me));
-        let (c, m, e) = (channel.to_owned(), message.to_owned(), emoji.to_owned());
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let result = run(async move {
-                if reacted { api.unreact(&c, &m, &e).await } else { api.react(&c, &m, &e).await }
-            })
-            .await;
-            if let Ok(Err(e)) = result {
-                let _ = this.update(cx, |this, cx| this.fail(crate::errors::error_text(&e), cx));
-            }
-        })
-        .detach();
+        self.core.react(channel, message, emoji, !reacted);
     }
 
-    pub fn delete_message(&mut self, channel: &str, message: &str, cx: &mut Context<Self>) {
-        let Some(api) = self.api.clone() else { return };
-        let (c, m) = (channel.to_owned(), message.to_owned());
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            if let Ok(Err(e)) = run(async move { api.delete_message(&c, &m).await }).await {
-                let _ = this.update(cx, |this, cx| this.fail(crate::errors::error_text(&e), cx));
-            }
-        })
-        .detach();
+    pub fn delete_message(&mut self, channel: &str, message: &str, _cx: &mut Context<Self>) {
+        self.core.delete_message(channel, message);
     }
 
-    pub fn edit_message(&mut self, channel: &str, message: &str, content: &str, cx: &mut Context<Self>) {
-        let Some(api) = self.api.clone() else { return };
-        let (c, m) = (channel.to_owned(), message.to_owned());
-        let body: v0::DataEditMessage = match serde_json::from_value(serde_json::json!({ "content": content })) {
-            Ok(b) => b,
-            Err(_) => return,
-        };
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            if let Ok(Err(e)) = run(async move { api.edit_message(&c, &m, &body).await }).await {
-                let _ = this.update(cx, |this, cx| this.fail(crate::errors::error_text(&e), cx));
-            }
-        })
-        .detach();
+    pub fn edit_message(&mut self, channel: &str, message: &str, content: &str, _cx: &mut Context<Self>) {
+        self.core.edit_message(channel, message, content);
     }
 
     /// Friend and block actions (the web's user context menu).
-    pub fn relation(&mut self, action: Relation, user: &str, cx: &mut Context<Self>) {
-        let Some(api) = self.api.clone() else { return };
-        let u = user.to_owned();
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let result = run(async move {
-                match action {
-                    Relation::Request => api.send_friend_request(&u).await,
-                    Relation::Accept => api.accept_friend(&u).await,
-                    Relation::Remove => api.remove_friend(&u).await,
-                    Relation::Block => api.block(&u).await,
-                    Relation::Unblock => api.unblock(&u).await,
-                }
-            })
-            .await;
-            let _ = this.update(cx, |this, cx| match result {
-                Ok(Ok(user)) => {
-                    this.store.upsert_user(user);
-                    cx.notify();
-                }
-                Ok(Err(e)) => this.fail(crate::errors::error_text(&e), cx),
-                Err(e) => this.fail(e.to_string(), cx),
-            });
-        })
-        .detach();
+    pub fn relation(&mut self, action: Relation, user: &str, _cx: &mut Context<Self>) {
+        self.core.relation(action, user);
     }
 
-    /// Opens (or creates) the direct message with someone and goes there.
-    pub fn open_dm(&mut self, user: &str, cx: &mut Context<Self>) {
-        let Some(api) = self.api.clone() else { return };
-        let u = user.to_owned();
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let result = run(async move { api.open_dm(&u).await }).await;
-            let _ = this.update(cx, |this, cx| match result {
-                Ok(Ok(channel)) => {
-                    let id = channel.id().to_owned();
-                    this.store.channels.insert(id.clone(), channel);
-                    this.navigate(Route::Conversation(id), cx);
-                }
-                Ok(Err(e)) => this.fail(crate::errors::error_text(&e), cx),
-                Err(e) => this.fail(e.to_string(), cx),
-            });
-        })
-        .detach();
+    /// Opens (or creates) the direct message with someone and goes there
+    /// (when [`CoreEvent::DmOpened`] comes back).
+    pub fn open_dm(&mut self, user: &str, _cx: &mut Context<Self>) {
+        self.core.open_dm(user);
     }
 
     /// Hands a development command to the views (debug builds only).
@@ -923,6 +718,41 @@ impl AppState {
                 }
             }
             "close" => self.close_settings(cx),
+            // (lane core) checks of the core's actions on the local stack
+            "core-open" => {
+                let mut ids: Vec<String> = self.store.servers.keys().cloned().collect();
+                ids.sort();
+                if let Some(id) = ids.first() {
+                    self.open_server(id, cx);
+                }
+            }
+            "core-react" | "core-edit" | "core-delete" => {
+                let Some(c) = self.current_channel() else { return };
+                let me = self.store.me.clone();
+                let mine = self
+                    .store
+                    .messages
+                    .get(&c)
+                    .and_then(|l| l.by_id.values().rev().find(|m| Some(&m.author) == me.as_ref()))
+                    .map(|m| m.id.clone());
+                let Some(m) = mine else { return };
+                match command.name.as_str() {
+                    "core-react" => {
+                        let emoji = if command.arg.is_empty() { "\u{1F44D}".to_owned() } else { command.arg.clone() };
+                        self.toggle_reaction(&c, &m, &emoji, cx)
+                    }
+                    "core-edit" => self.edit_message(&c, &m, &command.arg, cx),
+                    _ => self.delete_message(&c, &m, cx),
+                }
+            }
+            "core-file" => {
+                let Some(c) = self.current_channel() else { return };
+                let path = std::path::PathBuf::from(command.arg.trim());
+                let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let file = OutgoingFile { name, size, content_type: "text/plain".into(), source: FileSource::Path(path) };
+                self.send_with_files(&c, "file from the core", vec![], vec![file], cx);
+            }
             "lang" => {
                 if let Some(l) = zrzur_i18n::Locale::from_tag(&command.arg) {
                     self.set_language(l, cx);
@@ -955,6 +785,7 @@ impl AppState {
     /// Switches the interface language (and direction) and keeps it.
     pub fn set_language(&mut self, locale: zrzur_i18n::Locale, cx: &mut Context<Self>) {
         zrzur_i18n::set_locale(locale);
+        crate::ui::spellcheck::sync_menu_locale(); // lane select: the text fields' menu
         if let Some(cache) = &mut self.cache {
             let _ = cache.set_value("locale", locale.code());
         }
@@ -994,17 +825,7 @@ impl AppState {
         });
         self.open_server(&id, cx);
         // our own membership (roles, permissions) and the member list
-        let Some(api) = self.api.clone() else { return };
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let result = run(async move { api.members(&id, false).await }).await;
-            if let Ok(Ok(page)) = result {
-                let _ = this.update(cx, |this, cx| {
-                    this.store.apply_members(page);
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
+        self.core.fetch_members(&id);
     }
 
     /// Marks one channel read up to its last message (menu "Mark as read").
@@ -1014,13 +835,7 @@ impl AppState {
             return;
         };
         self.store.mark_read(channel, &last);
-        if let Some(api) = self.api.clone() {
-            let c = channel.to_owned();
-            run(async move {
-                let _ = api.ack(&c, &last).await;
-            })
-            .detach_into_runtime();
-        }
+        self.core.ack(channel, &last);
         cx.notify();
     }
 
@@ -1032,13 +847,7 @@ impl AppState {
                 self.store.mark_read(&c, &last);
             }
         }
-        if let Some(api) = self.api.clone() {
-            let s = server.to_owned();
-            run(async move {
-                let _ = api.ack_server(&s).await;
-            })
-            .detach_into_runtime();
-        }
+        self.core.ack_server(server);
         cx.notify();
     }
 
@@ -1090,13 +899,28 @@ pub struct DevCommand {
     pub arg: String,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum Relation {
-    Request,
-    Accept,
-    Remove,
-    Block,
-    Unblock,
+/// Friend and block actions (now in the core).
+pub use zrzur_core::session::Relation;
+
+/// An action's failure in the person's language.
+fn failure_text(f: &Failure) -> String {
+    match f {
+        Failure::Api(e) => crate::errors::error_text(e),
+        Failure::Task(e) => e.clone(),
+    }
+}
+
+/// Why an upload stopped, in the person's language.
+fn upload_error_text(e: &zrzur_core::session::UploadError) -> String {
+    use zrzur_core::session::UploadError;
+    let too_large = || zrzur_i18n::t("The file could not be uploaded. It may be too large.").into_owned();
+    match e {
+        UploadError::Read => zrzur_i18n::t("That file can't be read.").into_owned(),
+        UploadError::NoFileServer => too_large(),
+        UploadError::Api(e) if e.kind().is_some() => crate::errors::error_text(e),
+        UploadError::Api(_) => too_large(),
+        UploadError::Task(e) => e.clone(),
+    }
 }
 
 /// Fire-and-forget for core futures that report nothing back.
@@ -1115,28 +939,16 @@ where
 
 /// Makes `Entity<AppState>` available everywhere.
 pub fn new_state(api_base: String, cx: &mut gpui::App) -> Entity<AppState> {
-    cx.new(|cx| AppState::new(api_base, cx))
+    let state = cx.new(|cx| AppState::new(api_base, cx));
+    // (lane core) the modules that follow the socket
+    crate::subscribers::subscribe(&state, cx);
+    state
 }
 
 // ------------------------------------------------------------ attachments
 
-/// Where the bytes of a file to send come from.
-#[derive(Clone, Debug)]
-pub enum FileSource {
-    /// A file on disk, read only when it is uploaded.
-    Path(std::path::PathBuf),
-    /// Pasted data (an image from the clipboard).
-    Bytes(std::sync::Arc<Vec<u8>>),
-}
-
-/// A file waiting in the composer or on its way with a message.
-#[derive(Clone, Debug)]
-pub struct OutgoingFile {
-    pub name: String,
-    pub size: u64,
-    pub content_type: String,
-    pub source: FileSource,
-}
+/// Files to send (now in the core).
+pub use zrzur_core::session::{FileSource, OutgoingFile};
 
 /// The uploads of one pending message: files, the ids of those done, and
 /// the error (in the person's language) that stopped them.
@@ -1147,29 +959,18 @@ pub struct UploadJob {
     pub error: Option<String>,
 }
 
-enum UploadError {
-    Read,
-    Api(zrzur_core::ApiError),
-}
 
 impl AppState {
     /// The biggest attachment and the most files per message, from the
     /// instance's limits (`features.limits.default`), like the web's
     /// `limits().file_upload_size_limits.attachments`.
     pub fn attachment_limits(&self) -> (u64, usize) {
-        let limits = self.config.as_ref().and_then(|c| c.features.get("limits")).and_then(|l| l.get("default"));
-        let size = limits
-            .and_then(|l| l.get("file_upload_size_limits"))
-            .and_then(|f| f.get("attachments"))
-            .and_then(|v| v.as_u64())
-            .unwrap_or(20_000_000);
-        let count = limits.and_then(|l| l.get("message_attachments")).and_then(|v| v.as_u64()).unwrap_or(10) as usize;
-        (size, count)
+        self.core.attachment_limits()
     }
 
-    /// Queues a message with files: the files upload one after the other
-    /// (`POST {files}/attachments`), then the message goes out through the
-    /// outbox with their ids.
+    /// Queues a message with files: the core uploads them one after the
+    /// other (`POST {files}/attachments`), then sends the message through
+    /// the outbox with their ids.
     pub fn send_with_files(
         &mut self,
         channel: &str,
@@ -1178,102 +979,9 @@ impl AppState {
         files: Vec<OutgoingFile>,
         cx: &mut Context<Self>,
     ) {
-        if files.is_empty() {
-            self.send_message(channel, content, replies, cx);
-            return;
-        }
-        let content = content.trim();
-        // `@silent` (any case, then a space or nothing): web `takeSilentPrefix`
-        let (content, silent) = zrzur_logic::text::silent::take_silent_prefix(Some(content));
-        let content = content.as_str();
-        let mut pending = Pending::new(channel, content);
-        pending.replies = replies;
-        pending.silent = silent;
-        pending.status = Status::Sending;
-        let nonce = pending.nonce.clone();
-        self.outbox.push(pending);
-        self.uploads.insert(nonce.clone(), UploadJob { files, ids: vec![], error: None });
-        if let Some(s) = &self.socket {
-            s.end_typing(channel);
-        }
-        self.run_upload(nonce, cx);
+        self.core.send_with_files(channel, content, replies, files);
+        self.sync_outbox();
         cx.emit(StateEvent::Messages(channel.into()));
         cx.notify();
-    }
-
-    /// Uploads the files of a pending message that are not up yet.
-    fn run_upload(&mut self, nonce: String, cx: &mut Context<Self>) {
-        let Some(api) = self.api.clone() else { return };
-        let base = self.config.as_ref().and_then(|c| c.files_url());
-        let Some(job) = self.uploads.get_mut(&nonce) else { return };
-        let Some(base) = base else {
-            job.error = Some(zrzur_i18n::t("The file could not be uploaded. It may be too large.").into_owned());
-            return;
-        };
-        let todo: Vec<OutgoingFile> = job.files[job.ids.len()..].to_vec();
-        let channel = self.outbox.iter().find(|p| p.nonce == nonce).map(|p| p.channel.clone()).unwrap_or_default();
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            for file in todo {
-                // discarded while uploading: stop
-                if !matches!(this.read_with(cx, |this, _| this.uploads.contains_key(&nonce)), Ok(true)) {
-                    return;
-                }
-                let (api, base) = (api.clone(), base.clone());
-                let result = run(async move {
-                    let bytes = match &file.source {
-                        FileSource::Path(p) => std::sync::Arc::new(std::fs::read(p).map_err(|_| UploadError::Read)?),
-                        FileSource::Bytes(b) => b.clone(),
-                    };
-                    api.upload(&base, "attachments", &file.name, &bytes, &file.content_type).await.map_err(UploadError::Api)
-                })
-                .await;
-                let error = match result {
-                    Ok(Ok(id)) => {
-                        let alive = this.update(cx, |this, cx| {
-                            if let Some(job) = this.uploads.get_mut(&nonce) {
-                                job.ids.push(id);
-                            }
-                            cx.emit(StateEvent::Messages(channel.clone()));
-                            cx.notify();
-                        });
-                        if alive.is_err() {
-                            return;
-                        }
-                        continue;
-                    }
-                    Ok(Err(UploadError::Read)) => zrzur_i18n::t("That file can't be read.").into_owned(),
-                    Ok(Err(UploadError::Api(e))) => {
-                        log::warn!("upload failed: {e:?}");
-                        if e.kind().is_some() {
-                            crate::errors::error_text(&e)
-                        } else {
-                            zrzur_i18n::t("The file could not be uploaded. It may be too large.").into_owned()
-                        }
-                    }
-                    Err(e) => e.to_string(),
-                };
-                let _ = this.update(cx, |this, cx| {
-                    if let Some(job) = this.uploads.get_mut(&nonce) {
-                        job.error = Some(error);
-                    }
-                    cx.emit(StateEvent::Messages(channel.clone()));
-                    cx.notify();
-                });
-                return;
-            }
-            // every file is up: the message goes out like any other
-            let _ = this.update(cx, |this, cx| {
-                // discarded meanwhile: nothing to send
-                let Some(job) = this.uploads.remove(&nonce) else { return };
-                if let Some(p) = this.outbox.iter_mut().find(|p| p.nonce == nonce) {
-                    p.attachments = job.ids;
-                    p.status = Status::Unsent;
-                }
-                this.flush_outbox(cx);
-                cx.emit(StateEvent::Messages(channel.clone()));
-                cx.notify();
-            });
-        })
-        .detach();
     }
 }

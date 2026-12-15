@@ -983,7 +983,7 @@ pub struct DecideDialog {
 impl DecideDialog {
     pub fn open(page: WeakEntity<Page>, accept: bool, window: &mut Window, cx: &mut gpui::App) {
         let view = cx.new(|cx| {
-            let reason = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 6));
+            let reason = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 6));
             cx.subscribe(&reason, |_, _, _: &InputEvent, cx| cx.notify())
                 .detach();
             DecideDialog {

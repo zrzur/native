@@ -892,7 +892,7 @@ impl EventsPage {
         if !self.focus_handle.is_focused(window) {
             return;
         }
-        let Route::ServerEvents { server, event } = self.state.read(cx).route.clone() else { return };
+        let Route::ServerEvents { server, event } = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx)) else { return };
         match (ev.keystroke.key.as_str(), event) {
             ("n", None) if can_manage_events(self.state.read(cx), &server) => {
                 crate::ui::modals::events::open_server_event_editor(window, cx, &self.state, &server, None);
@@ -1799,7 +1799,7 @@ type AfterAct = Box<dyn FnOnce(&mut EventsPage, &Value, &mut Context<EventsPage>
 
 impl Render for EventsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Route::ServerEvents { server, event } = self.state.read(cx).route.clone() else {
+        let Route::ServerEvents { server, event } = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx)) else {
             return div().into_any_element();
         };
         let p = crate::ui::colors(cx);

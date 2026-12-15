@@ -10,6 +10,9 @@ pub mod crash;
 pub mod identity;
 pub mod instance;
 pub mod links;
+pub mod services;
+// lane select: the system spell checker per OS (ui/spellcheck.rs)
+pub mod spell;
 pub mod update;
 
 use gpui::{AnyWindowHandle, App, Entity};

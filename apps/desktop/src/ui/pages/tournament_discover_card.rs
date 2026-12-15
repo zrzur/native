@@ -70,6 +70,8 @@ pub fn discover_card(
         .h(px(BANNER_H))
         .flex_none()
         .overflow_hidden()
+        // GPUI clips children to a rectangle: the banner rounds its own top
+        .rounded_t(px(15.))
         .bg(linear_gradient(
             135.,
             linear_color_stop(gpui::hsla(hue / 360., 0.46, 0.32, 1.), 0.),
@@ -120,7 +122,7 @@ pub fn discover_card(
             .text_color(tok::fg_muted())
     };
     let meta = meta_line().child(kit::auto_dir(&game)).when_some(server_name, |d, sn| {
-        d.child(hrow().items_center().gap(px(4.)).child(kit::icon("users-three", 14., tok::icon_muted())).child(sn))
+        d.child(hrow().items_center().gap(px(4.)).child(crate::ui::menus::icons::icon("users-three", 14., tok::icon_muted())).child(sn))
     });
     let fact = |icon: &str, text: String| {
         hrow()
@@ -128,7 +130,7 @@ pub fn discover_card(
             .gap(px(4.))
             .min_w_0()
             .max_w_full()
-            .child(kit::icon(icon, 14., tok::icon_muted()))
+            .child(crate::ui::menus::icons::icon(icon, 14., tok::icon_muted()))
             .child(div().min_w_0().truncate().child(text))
     };
     let facts = v_flex()
@@ -147,7 +149,7 @@ pub fn discover_card(
                     .min_w_0()
                     .text_color(tok::fg_primary())
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(kit::icon("medal", 14., parts::live_red()))
+                    .child(crate::ui::menus::icons::icon("medal", 14., parts::live_red()))
                     .child(div().min_w_0().truncate().child(prize)),
             )
         });
@@ -164,7 +166,7 @@ pub fn discover_card(
         .gap(px(8.))
         .text_size(px(13.))
         .text_color(tok::fg_secondary())
-        .child(hrow().items_center().gap(px(6.)).child(kit::icon("users", 16., tok::fg_muted())).child(places))
+        .child(hrow().items_center().gap(px(6.)).child(crate::ui::menus::icons::icon("users", 16., tok::fg_muted())).child(places))
         .when(commentary_live(item), |d| {
             // `CommentaryBadge compact`
             d.child(
@@ -181,7 +183,7 @@ pub fn discover_card(
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(div().size(px(8.)).rounded_full().bg(parts::live_red()))
-                    .child(kit::icon("microphone", 16., tok::fg_secondary()))
+                    .child(crate::ui::menus::icons::icon("microphone", 16., tok::fg_secondary()))
                     .child(t("Live commentary").into_owned()),
             )
         });

@@ -117,6 +117,8 @@ pub struct Overlay {
     hotkey: Option<win::HotKey>,
     /// when the key was last found taken by another app
     key_failed: Option<Instant>,
+    /// The key was pressed while parked: open once the window is made
+    open_wanted: bool,
     _keys: Option<Task<()>>,
     _poll: Option<Task<()>>,
     preview_until: Option<Instant>,
@@ -177,6 +179,7 @@ pub fn init(state: Entity<AppState>, cx: &mut App) {
             opened_at: None,
             hotkey: None,
             key_failed: None,
+            open_wanted: false,
             _keys: None,
             _poll: None,
             preview_until: None,
@@ -416,7 +419,13 @@ impl Overlay {
             if !self.open && front.other {
                 self.game = front.hwnd;
             }
-            self.show(area, cx);
+            if self.has_content() {
+                self.show(area, cx);
+            } else {
+                // nothing to draw: no window at all (the app redraws every
+                // window now and then), the key still opens it
+                self.park(cx);
+            }
         } else {
             self.hide(cx);
         }
@@ -519,6 +528,9 @@ impl Overlay {
                     Ok(h) => {
                         o.window = Some(h.into());
                         o.hold_key(true, cx);
+                        if std::mem::take(&mut o.open_wanted) {
+                            o.set_open(true, cx);
+                        }
                         // the call may have ended meanwhile
                         o.run(cx);
                     }
@@ -527,6 +539,30 @@ impl Overlay {
             });
         })
         .detach();
+    }
+
+    /// Something to draw over the game: open, a pinned widget, a toast
+    fn has_content(&self) -> bool {
+        self.open
+            || self.preview
+            || self.open_wanted
+            || config::WIDGETS.iter().any(|n| self.config.widget(n).pinned && (*n != "notifications" || !self.toasts.is_empty()))
+    }
+
+    /// Over a game with nothing to draw: the window goes, the key stays
+    fn park(&mut self, cx: &mut Context<Self>) {
+        if self.window.is_some() && !self.making {
+            if let Some(w) = self.window.take() {
+                let _ = w.update(cx, |_, window, _| window.remove_window());
+            }
+            self.view = None;
+            self.hwnd = 0;
+            self.shown = false;
+            self.area = None;
+        }
+        if self.window.is_none() {
+            self.hold_key(true, cx);
+        }
     }
 
     fn drop_window(&mut self, cx: &mut Context<Self>) {
@@ -577,9 +613,16 @@ impl Overlay {
     }
 
     pub fn set_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if open && !self.open && self.window.is_none() && self.hotkey.is_some() {
+            // parked over a game: make the window, then open it
+            self.open_wanted = true;
+            self.tick(cx);
+            return;
+        }
         if open == self.open || (open && (self.hwnd == 0 || !self.shown)) {
             return;
         }
+        self.open_wanted = false;
         self.open = open;
         if open {
             let front = win::front();

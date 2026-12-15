@@ -641,7 +641,7 @@ impl TicketsPage {
         let label = Self::line(&d.label, Some(t("Open a ticket").into_owned()), window, cx);
         Self::follow(&label, cx, |d, v| d.label = v);
         let message = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(2, 12)
                 .default_value(d.message.clone())
                 .placeholder(t("Tell us what you need and we will answer here.").into_owned())

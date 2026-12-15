@@ -1,4 +1,4 @@
-"""Smoke test of zrzur-ffi through its generated Python bindings.
+﻿"""Smoke test of zrzur-ffi through its generated Python bindings.
 
     python crates/zrzur-ffi/tests/smoke.py [API base] [path to zrzur_ffi.dll]
 
@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CRATE = os.path.dirname(HERE)
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:54702"
 LIB = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
-    os.environ.get("CARGO_TARGET_DIR", "E:/zrzur-work/ffi-target"), "release", "zrzur_ffi.dll")
+    os.environ.get("CARGO_TARGET_DIR", "E:/zrzur-work/core-target"), "release", "zrzur_ffi.dll")
 
 # the bindings load the library from their own folder
 work = tempfile.mkdtemp(prefix="zrzur-ffi-smoke-")
@@ -115,3 +115,4 @@ async def main():
 
 asyncio.run(main())
 print(f"\n{ok} checks passed")
+

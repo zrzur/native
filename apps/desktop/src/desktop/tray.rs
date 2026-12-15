@@ -85,10 +85,24 @@ fn labels(unread: usize) -> Shown {
     }
 }
 
+/// (lane xplat) Where the tray exists: Windows (`Shell_NotifyIconW`) and
+/// Linux (StatusNotifierItem over D-Bus: KDE, GNOME with the AppIndicator
+/// extension, Xfce, Cinnamon…). macOS (NSStatusItem) is still to come.
+pub const SUPPORTED: bool = cfg!(any(windows, target_os = "linux"));
+
+/// Into the tray: hidden on Windows; minimised elsewhere (GPUI has no
+/// "hide this window" on Linux, and Wayland cannot bring back a hidden one)
+fn hide_window(w: &mut gpui::Window) {
+    #[cfg(windows)]
+    imp::hide(crate::overlay::win::hwnd_of(w));
+    #[cfg(not(windows))]
+    w.minimize_window();
+}
+
 /// After the main window opened (main.rs): the icon, the close-to-tray
 /// rule, the badge, and "Start in the tray"
 pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
-    if !cfg!(windows) {
+    if !SUPPORTED {
         return;
     }
     *SHOWN.lock().unwrap() = Some(labels(0));
@@ -100,14 +114,14 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     let _ = window.update(cx, |_, w, cx| {
         w.on_window_should_close(cx, |w, _| {
             if super::load().minimise_to_tray {
-                imp::hide(crate::overlay::win::hwnd_of(w));
+                hide_window(w);
                 false
             } else {
                 true
             }
         });
         if super::start_hidden() {
-            imp::hide(crate::overlay::win::hwnd_of(w));
+            hide_window(w);
         }
     });
 
@@ -145,7 +159,10 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
 /// The window back from the tray, in front
 pub fn show(window: AnyWindowHandle, cx: &mut App) {
     // shown and brought forward on the Win32 worker (tray.rs imp::show)
+    #[cfg(windows)]
     let _ = window.update(cx, |_, w, _| imp::show(crate::overlay::win::hwnd_of(w)));
+    #[cfg(not(windows))]
+    let _ = window.update(cx, |_, w, _| w.activate_window());
 }
 
 #[cfg(windows)]
@@ -448,12 +465,116 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+/// (lane xplat) Linux: a StatusNotifierItem (ksni, on its own thread);
+/// the same menu, tooltip and red dot as on Windows
+#[cfg(target_os = "linux")]
+mod imp {
+    use super::{Cmd, SHOWN};
+    use futures::channel::mpsc::UnboundedSender;
+    use ksni::blocking::{Handle, TrayMethods as _};
+    use std::sync::{Mutex, OnceLock};
+
+    const ICON_PNG: &[u8] = include_bytes!("../../../../packaging/icons/icon.png");
+
+    struct Tray {
+        tx: UnboundedSender<Cmd>,
+    }
+
+    static HANDLE: Mutex<Option<Handle<Tray>>> = Mutex::new(None);
+
+    fn unread() -> usize {
+        SHOWN.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|s| s.unread).unwrap_or(0)
+    }
+
+    /// 32 and 64 px, ARGB32 big-endian; with a red dot (#F23F42, dark
+    /// ring) in the lower right when there is something unread
+    fn icons(dot: bool) -> Vec<ksni::Icon> {
+        static BASE: OnceLock<Option<image::RgbaImage>> = OnceLock::new();
+        let Some(base) = BASE.get_or_init(|| image::load_from_memory(ICON_PNG).ok().map(|i| i.to_rgba8())) else {
+            return Vec::new();
+        };
+        [32u32, 64]
+            .iter()
+            .map(|&n| {
+                let mut img = image::imageops::resize(base, n, n, image::imageops::FilterType::Triangle);
+                if dot {
+                    let (r, c) = (n as f32 * 0.22, n as f32 * 0.74);
+                    for (x, y, px) in img.enumerate_pixels_mut() {
+                        let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
+                        if d <= r {
+                            *px = image::Rgba([0xF2, 0x3F, 0x42, 0xFF]);
+                        } else if d <= r + n as f32 / 16. {
+                            *px = image::Rgba([0x0D, 0x0E, 0x16, 0xFF]);
+                        }
+                    }
+                }
+                let data = img.pixels().flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
+                ksni::Icon { width: n as i32, height: n as i32, data }
+            })
+            .collect()
+    }
+
+    impl ksni::Tray for Tray {
+        fn id(&self) -> String {
+            crate::platform::identity::APP_ID.into()
+        }
+        fn title(&self) -> String {
+            crate::platform::identity::NAME.into()
+        }
+        fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+            icons(unread() > 0)
+        }
+        fn tool_tip(&self) -> ksni::ToolTip {
+            let n = unread();
+            let title = if n > 0 { format!("Zrzur (\u{2066}{n}\u{2069})") } else { "Zrzur".to_owned() };
+            ksni::ToolTip { title, ..Default::default() }
+        }
+        fn activate(&mut self, _x: i32, _y: i32) {
+            let _ = self.tx.unbounded_send(Cmd::Open);
+        }
+        fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+            use ksni::menu::StandardItem;
+            let s = SHOWN.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
+            let item = |label: String, cmd: Cmd| -> ksni::MenuItem<Self> {
+                StandardItem { label, activate: Box::new(move |t: &mut Self| drop(t.tx.unbounded_send(cmd))), ..Default::default() }
+                    .into()
+            };
+            vec![
+                item(s.open, Cmd::Open),
+                ksni::MenuItem::Separator,
+                item(s.mute, Cmd::Mute),
+                item(s.deafen, Cmd::Deafen),
+                ksni::MenuItem::Separator,
+                item(s.exit, Cmd::Exit),
+            ]
+        }
+    }
+
+    pub fn spawn(tx: UnboundedSender<Cmd>) {
+        match (Tray { tx }).spawn() {
+            Ok(h) => *HANDLE.lock().unwrap_or_else(|e| e.into_inner()) = Some(h),
+            // no tray host (plain GNOME without the extension): no icon
+            Err(e) => log::info!("tray: not shown ({e})"),
+        }
+    }
+
+    pub fn refresh() {
+        if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            h.update(|_| {});
+        }
+    }
+
+    pub fn remove() {
+        if let Some(h) = HANDLE.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            drop(h.shutdown());
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 mod imp {
     use super::Cmd;
     pub fn spawn(_tx: futures::channel::mpsc::UnboundedSender<Cmd>) {}
     pub fn refresh() {}
     pub fn remove() {}
-    pub fn hide(_hwnd: isize) {}
-    pub fn show(_hwnd: isize) {}
 }

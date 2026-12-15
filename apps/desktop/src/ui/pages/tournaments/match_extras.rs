@@ -32,6 +32,8 @@ pub struct Extras {
     schedule_error: Option<Fail>,
     at: Option<DateTime<Local>>,
     at_pick: Option<DatePick>,
+    /// the page's scroll (development: `tournament-scroll <px>`)
+    pub(super) scroll: gpui::ScrollHandle,
 }
 
 /// `vetoRemaining`
@@ -168,7 +170,7 @@ impl Detail {
                     hrow()
                         .items_center()
                         .gap(px(4.))
-                        .child(kit::icon("prohibit", 12., tok::fg_secondary()))
+                        .child(crate::ui::menus::icons::icon("prohibit", 12., tok::fg_secondary()))
                         .child(match s(st, "slot") {
                             Some(slot) => tf("Banned by {0}", &[arg(self.side_name(m, slot))]),
                             None => labels::veto_action("Ban"),
@@ -392,6 +394,10 @@ impl Detail {
                 if referee { t("Set the time") } else { t("Propose") }.into_owned(),
                 if referee || proposal.is_none() { Variant::Filled } else { Variant::Tonal },
             )
+            // `size="xl"`
+            .h(px(44.))
+            .px(px(22.))
+            .flex_none()
             .when(blocked, |d| d.opacity(0.5))
             .on_click(move |_, _, cx| {
                 if blocked {
@@ -401,7 +407,7 @@ impl Detail {
                 let path = path_c.clone();
                 let _ = a.update(cx, |v, cx| v.run_extra(path, json!({ "at": iso }), false, cx));
             });
-            b = b.child(hrow().items_end().flex_wrap().gap(px(12.)).child(div().flex_1().min_w(px(280.)).max_w(px(348.)).child(field)).child(send));
+            b = b.child(hrow().items_end().flex_wrap().gap_x(px(12.)).gap_y(px(8.)).child(div().flex_1().flex_basis(px(240.)).min_w_0().child(field)).child(send));
             if let Some(pb) = problem {
                 b = b.child(parts::problem().child(pb));
             }

@@ -96,7 +96,7 @@ impl GeneralTab {
         let discriminator = js(&user, "discriminator").unwrap_or("").to_owned();
         let display_name = cx.new(|cx| InputState::new(window, cx).default_value(name.clone()).placeholder(username.clone()));
         let pronouns = cx.new(|cx| InputState::new(window, cx).default_value(said.clone()).placeholder(t("e.g. she/her, they/them").into_owned()));
-        let bio = cx.new(|cx| TextareaState::new(window, cx).rows(5).placeholder(t("Something cool about me...").into_owned()));
+        let bio = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(5).placeholder(t("Something cool about me...").into_owned()));
         // the two links the bot list carries, until the server's copy arrives
         let first: Vec<String> = BOT_LINKS.iter().map(|(k, _)| js(&bot, k).unwrap_or("").to_owned()).collect();
         let links: Vec<Entity<InputState>> =
@@ -182,8 +182,11 @@ impl GeneralTab {
             if let Ok(profile) = r {
                 this.banner_url = profile.background.as_ref().and_then(|f| crate::ui::avatar::file_url(this.state.read(cx), f));
                 let content = profile.content.unwrap_or_default();
-                this.saved.2 = content.clone();
-                this.pending_bio = Some(content);
+                // a bio typed before the profile arrived stays
+                if this.bio.read(cx).value().trim() == this.saved.2.trim() {
+                    this.pending_bio = Some(content.clone());
+                }
+                this.saved.2 = content;
                 cx.notify();
             }
         });
@@ -193,12 +196,23 @@ impl GeneralTab {
         (
             self.display_name.read(cx).value().trim().to_owned(),
             self.pronouns.read(cx).value().trim().to_owned(),
-            self.bio.read(cx).value().trim().to_owned(),
+            // the profile arrived but the field has not drawn it yet
+            match &self.pending_bio {
+                Some(b) => b.trim().to_owned(),
+                None => self.bio.read(cx).value().trim().to_owned(),
+            },
         )
     }
 
     fn link_values(&self, cx: &gpui::App) -> Vec<String> {
-        self.links.iter().map(|l| l.read(cx).value().to_string()).collect()
+        self.links
+            .iter()
+            .enumerate()
+            .map(|(i, l)| match &self.pending_links {
+                Some(p) if !self.touched_links[i] => p.get(i).cloned().unwrap_or_default(),
+                _ => l.read(cx).value().to_string(),
+            })
+            .collect()
     }
 
     fn profile_dirty(&self, cx: &gpui::App) -> bool {
@@ -433,7 +447,10 @@ impl GeneralTab {
         match cmd {
             "general-name" => self.display_name.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "general-pronouns" => self.pronouns.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
-            "general-bio" => self.bio.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "general-bio" => {
+                self.pending_bio = None;
+                self.bio.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx));
+            }
             "general-link" => {
                 let (i, v) = arg.split_once(' ').unwrap_or((arg, ""));
                 let Some(f) = i.parse::<usize>().ok().and_then(|i| self.links.get(i).cloned()) else { return true };
@@ -518,7 +535,8 @@ impl Render for GeneralTab {
         let media_text = |title: String, lines: Vec<String>| {
             let mut col = v_flex().flex_1().min_w_0().gap(px(2.)).child(text(title, 14., 20., FontWeight::MEDIUM, p.fg_primary));
             for l in lines {
-                col = col.child(text(l, 13., 18., FontWeight::NORMAL, p.fg_muted));
+                // "512 × 512 px · up to 4 MB" mixes directions: laid out by `BidiText`
+                col = col.child(kit::start(div()).min_w_0().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(super::para(l)));
             }
             col
         };
@@ -634,7 +652,7 @@ impl Render for GeneralTab {
                 let this2 = this.clone();
                 row("developers-public", t("Public bot"))
                     .icon(L::Globe)
-                    .description(t("Anyone can add it to their servers. When off, only you can.").into_owned())
+                    .description(kit::says(t("Anyone can add it to their servers. When off, only you can.")))
                     .on_click(move |_, cx| {
                         let _ = this2.update(cx, |v, cx| {
                             v.public = !v.public;
@@ -693,10 +711,9 @@ impl Render for GeneralTab {
             );
         }
         let links = section(t("Links"))
-            .description(
-                t("Shown on the bot's page. You can change them at any time, also during and after verification. On a verified bot the team is told about changed links and may look again.")
-                    .into_owned(),
-            )
+            .description(kit::says(t(
+                "Shown on the bot's page. You can change them at any time, also during and after verification. On a verified bot the team is told about changed links and may look again.",
+            )))
             .child(v_flex().p(px(16.)).gap(px(18.)).child(grid));
 
         // ---- SaveBar
@@ -851,8 +868,12 @@ impl Render for GeneralTab {
                     .child(
                         hrow()
                             .items_center()
-                            .child(text(self.username.clone(), 13., 18., FontWeight::NORMAL, p.fg_secondary))
-                            .when(!tag.is_empty(), |d| d.child(text(tag.clone(), 13., 18., FontWeight::NORMAL, p.fg_muted)))
+                            // the handle is one Latin word: never mirrored (`<bdi>`)
+                            .child(
+                                gpui_component::h_flex()
+                                    .child(text(self.username.clone(), 13., 18., FontWeight::NORMAL, p.fg_secondary))
+                                    .when(!tag.is_empty(), |d| d.child(text(tag.clone(), 13., 18., FontWeight::NORMAL, p.fg_muted))),
+                            )
                             .child(text("·", 13., 18., FontWeight::NORMAL, p.fg_muted).mx(px(6.)))
                             .child(pronoun_el),
                     )

@@ -40,7 +40,17 @@ pub fn maybe_open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
 /// The question itself (development command `activity-intro`).
 pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Entity<ActivityIntro> {
     let view = cx.new(|_| ActivityIntro { state: state.clone(), busy: false, error: None });
-    frame::open(window, cx, Size::Sm, true, view.clone());
+    // (lane overlay) Escape is the web Dialog's `onClose`: "Not now", so the
+    // question is noted as seen and does not come back
+    let st = state.clone();
+    frame::open_dismissable(window, cx, Size::Sm, true, view.clone(), move |_, cx| {
+        let Some(api) = st.read(cx).api.clone() else { return };
+        cx.spawn(async move |_: &mut gpui::AsyncApp| {
+            let body = json!({ "activity_intro_seen": true });
+            let _ = crate::runtime::run(async move { api.patch::<Value>("/users/@me/privacy", &body).await }).await;
+        })
+        .detach();
+    });
     view
 }
 
@@ -68,7 +78,15 @@ impl ActivityIntro {
             move |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {
-                    Ok(_) => frame::close(window, cx),
+                    Ok(after) => {
+                        // (lane overlay) `setActivitySharing(after.share_activity === true)`:
+                        // detection starts now, not at the next start
+                        let on = after.get("share_activity").and_then(Value::as_bool) == Some(true);
+                        if let Some(a) = crate::overlay::activity::get(cx) {
+                            a.update(cx, |a, cx| a.set_sharing(Some(on), cx));
+                        }
+                        frame::close(window, cx)
+                    }
                     // "Not now" never keeps the person here
                     Err(_) if !turn_on => frame::close(window, cx),
                     Err(e) => this.error = Some(e),

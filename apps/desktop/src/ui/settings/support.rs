@@ -218,7 +218,7 @@ pub struct NewTicket {
 impl NewTicket {
     fn new(state: Entity<AppState>, category: &'static str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let subject = cx.new(|cx| InputState::new(window, cx));
-        let body = cx.new(|cx| TextareaState::new(window, cx).rows(6));
+        let body = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(6));
         cx.observe(&subject, |_, _, cx| cx.notify()).detach();
         cx.observe(&body, |_, _, cx| cx.notify()).detach();
         Self { state, category, subject, body, busy: false, error: None }
@@ -331,7 +331,7 @@ pub struct TicketPage {
 
 impl TicketPage {
     fn new(state: Entity<AppState>, id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let body = cx.new(|cx| TextareaState::new(window, cx).rows(3));
+        let body = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(3));
         cx.observe(&body, |_, _, cx| cx.notify()).detach();
         let tid = id.clone();
         kit::load(&state, cx, move |api| async move { api.support_ticket(&tid).await }, |this: &mut Self, l| {

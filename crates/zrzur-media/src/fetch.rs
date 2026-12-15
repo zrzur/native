@@ -13,8 +13,10 @@ use futures_util::StreamExt as _;
 pub(crate) const MAX_BYTES: u64 = 1 << 30;
 
 /// A downloaded file, removed on drop
+#[cfg_attr(not(windows), allow(dead_code))] // (the waveform reader, Windows only so far)
 pub struct TempFile(PathBuf);
 
+#[cfg_attr(not(windows), allow(dead_code))]
 impl TempFile {
     pub fn path(&self) -> &Path {
         &self.0
@@ -72,6 +74,47 @@ pub fn extension(content_type: Option<&str>, url: &str) -> &'static str {
     }
 }
 
+/// Where downloads go: [`set_temp_dir`], else the system's temp folder
+static DIR: parking_lot::Mutex<Option<PathBuf>> = parking_lot::Mutex::new(None);
+/// Most bytes all downloads in that folder may take ([`set_temp_cap`])
+static CAP: AtomicU64 = AtomicU64::new(512 << 20);
+
+/// The folder for downloaded media (made if missing). The app sets one on
+/// its own data drive when that is not the system drive; default
+/// `<temp>/zrzur-media`.
+pub fn set_temp_dir(dir: PathBuf) {
+    *DIR.lock() = Some(dir);
+}
+
+/// The folder downloads go to
+pub fn temp_dir() -> PathBuf {
+    DIR.lock()
+        .clone()
+        .unwrap_or_else(|| std::env::temp_dir().join("zrzur-media"))
+}
+
+/// Cap of the downloads' folder in bytes (default 512 MB); over it, idle
+/// players' downloads are let go (`crate::make_room`)
+pub fn set_temp_cap(bytes: u64) {
+    CAP.store(bytes.max(16 << 20), Ordering::Relaxed);
+}
+
+pub(crate) fn cap() -> u64 {
+    CAP.load(Ordering::Relaxed)
+}
+
+/// Bytes in the downloads' folder now
+pub(crate) fn dir_bytes() -> u64 {
+    std::fs::read_dir(temp_dir())
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| e.metadata().ok())
+                .map(|m| m.len())
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
 /// A new temp file name for `url` (its extension kept)
 pub(crate) fn temp_path_for(url: &str) -> PathBuf {
     temp_path(extension(None, url))
@@ -79,7 +122,7 @@ pub(crate) fn temp_path_for(url: &str) -> PathBuf {
 
 fn temp_path(ext: &str) -> PathBuf {
     static N: AtomicU64 = AtomicU64::new(0);
-    let dir = std::env::temp_dir().join("zrzur-media");
+    let dir = temp_dir();
     let _ = std::fs::create_dir_all(&dir);
     let n = N.fetch_add(1, Ordering::Relaxed);
     if n == 0 {
@@ -98,26 +141,74 @@ fn temp_path(ext: &str) -> PathBuf {
 }
 
 /// Files an earlier run left (it ended without dropping its players):
-/// anything not of this process and older than an hour goes
+/// those of a process that is gone, or (where that cannot be told) older
+/// than an hour. Never another running app's files.
 fn sweep(dir: &Path) {
-    let me = format!("{}-", std::process::id());
+    let me = std::process::id();
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
     for e in rd.flatten() {
-        let old = e
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_some_and(|d| d.as_secs() > 3600);
-        if old && !e.file_name().to_string_lossy().starts_with(&me) {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(pid) = name.split('-').next().and_then(|p| p.parse::<u32>().ok()) else {
+            continue;
+        };
+        if pid == me {
+            continue;
+        }
+        let gone = match alive(pid) {
+            Some(a) => !a,
+            None => e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|d| d.as_secs() > 3600),
+        };
+        if gone {
             let _ = std::fs::remove_file(e.path());
         }
     }
 }
 
+/// [`sweep`] of the downloads' folder
+pub(crate) fn sweep_ended() {
+    sweep(&temp_dir());
+}
+
+/// Whether process `pid` runs; `None`: cannot tell here
+#[cfg(windows)]
+fn alive(pid: u32) -> Option<bool> {
+    use windows::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let h = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            Ok(h) => h,
+            // "invalid parameter": no such process; anything else (access
+            // denied) means it runs: keep its files
+            Err(e) => return Some(e.code().0 != 0x80070057u32 as i32),
+        };
+        let mut code = 0u32;
+        let ok = GetExitCodeProcess(h, &mut code).is_ok();
+        let _ = CloseHandle(h);
+        Some(!ok || code == STILL_ACTIVE.0 as u32)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn alive(pid: u32) -> Option<bool> {
+    Some(Path::new("/proc").join(pid.to_string()).exists())
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn alive(_pid: u32) -> Option<bool> {
+    None
+}
+
 /// Fetch `url`; `progress(0..1)` as it comes; `cancelled()` stops it.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn download(
     url: &str,
     progress: &dyn Fn(f64),

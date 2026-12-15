@@ -174,7 +174,7 @@ impl ProfileView {
         }
         let name = state.read(cx).store.user(&user).map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone())).unwrap_or_default();
         let message = cx.new(|cx| InputState::new(window, cx).placeholder(tf("Message @{0}", &[arg(name)])));
-        let note_input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 6).placeholder(t("Add a note").into_owned()));
+        let note_input = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 6).placeholder(t("Add a note").into_owned()));
         let mut subs = vec![cx.observe(&state, |_, _, cx| cx.notify())];
         subs.push(cx.subscribe_in(&message, window, |this: &mut Self, _, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { shift: false, .. } = ev {

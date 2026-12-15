@@ -86,7 +86,8 @@ impl Page {
                     let what = words.first().cloned().unwrap_or_default();
                     let value = words.iter().skip(1).cloned().collect::<Vec<_>>().join(" ");
                     let f = f.clone();
-                    if let Some(handle) = cx.active_window() {
+                    // (lane pagesx) a lane app is seldom the active window: fall back to the first one
+                    if let Some(handle) = cx.active_window().or_else(|| cx.windows().first().copied()) {
                         let _ = handle.update(cx, move |_, window, cx| f.update(cx, |f, cx| f.dev(&what, &value, window, cx)));
                     }
                 }
@@ -97,6 +98,17 @@ impl Page {
                 if let (Some((_, d)), Some(what)) = (&self.detail, words.first()) {
                     let what = what.clone();
                     d.update(cx, |d, cx| d.dev_act(&what, cx));
+                }
+                true
+            }
+            // (lane pagesx) `tournament-scroll <px>`: look further down the page
+            "tournament-scroll" => {
+                if let Some((_, d)) = &self.detail {
+                    let y = words.first().and_then(|w| w.parse::<f32>().ok()).unwrap_or(0.);
+                    d.update(cx, |d, cx| {
+                        d.extras.scroll.set_offset(gpui::point(gpui::px(0.), gpui::px(-y)));
+                        cx.notify();
+                    });
                 }
                 true
             }
@@ -142,7 +154,7 @@ impl Render for Page {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (route, on) = {
             let s = self.state.read(cx);
-            (s.route.clone(), s.config.as_ref().is_none_or(|c| c.feature("tournaments")))
+            (crate::ui::tabs::route_for(cx.entity_id(), s), s.config.as_ref().is_none_or(|c| c.feature("tournaments")))
         };
         let Route::ServerTournaments { server, path } = route else {
             return super::page().into_any_element();

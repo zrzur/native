@@ -84,7 +84,7 @@ impl ProfilePage {
                 .placeholder(t("e.g. she/her, they/them").into_owned())
         });
         let bio = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .rows(5)
                 .placeholder(t("Something cool about me...").into_owned())
         });
@@ -529,7 +529,14 @@ impl Render for ProfilePage {
         } else {
             inline("pf-card-name", false)
                 .on_click(cx.listener(|this, _, window, cx| this.edit(Editing::Name, window, cx)))
-                .child(text(shown, 18., 24., FontWeight(650.), p.fg_primary))
+                .child(crate::ui::profile::name_style::styled_name(
+                    shown,
+                    crate::ui::profile::name_style::NameLook::of_value(self.look.read(cx).style()),
+                    18.,
+                    24.,
+                    FontWeight(650.),
+                    p.fg_primary,
+                ))
                 .into_any_element()
         };
         let pronoun_el = if editing == Some(Editing::Pronouns) {

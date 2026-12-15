@@ -53,3 +53,4 @@ fn since_process_created() -> Duration {
 fn since_process_created() -> Duration {
     Duration::ZERO
 }
+

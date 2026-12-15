@@ -50,7 +50,10 @@ pub struct Found {
 impl Found {
     /// Can it be installed from inside the app? (an installer with its SHA-256)
     pub fn installable(&self) -> bool {
-        self.sha256.is_some() && self.url.split(['?', '#']).next().is_some_and(|p| p.to_ascii_lowercase().ends_with(".exe"))
+        let file = self.url.split(['?', '#']).next().unwrap_or_default().to_ascii_lowercase();
+        // (lane xplat) Linux: an AppImage replaces the running AppImage
+        let appimage = file.ends_with(".appimage") && running_appimage().is_some();
+        self.sha256.is_some() && (file.ends_with(".exe") || appimage)
     }
 }
 
@@ -164,11 +167,23 @@ pub fn read_feed(body: &serde_json::Value, current: &str, feed: &str) -> Option<
     if !newer(&version, current) {
         return None;
     }
-    let candidates = [
-        body.pointer("/platforms/windows-x86_64"),
-        body.pointer("/platforms/windows-x86_64-nsis"),
-        Some(body),
+    // (lane xplat) this system's entry (the Tauri updater's keys); never
+    // another system's file
+    #[cfg(windows)]
+    let keys = ["/platforms/windows-x86_64", "/platforms/windows-x86_64-nsis"];
+    #[cfg(target_os = "linux")]
+    let keys = [
+        if cfg!(target_arch = "aarch64") { "/platforms/linux-aarch64" } else { "/platforms/linux-x86_64" },
+        "/platforms/linux-x86_64-appimage",
     ];
+    #[cfg(target_os = "macos")]
+    let keys = [
+        if cfg!(target_arch = "aarch64") { "/platforms/darwin-aarch64" } else { "/platforms/darwin-x86_64" },
+        "/platforms/darwin-universal",
+    ];
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let keys: [&str; 0] = [];
+    let candidates = keys.iter().map(|k| body.pointer(k)).chain([Some(body)]);
     let pick = candidates
         .into_iter()
         .flatten()
@@ -320,6 +335,15 @@ fn begin(found: Found, cx: &mut App) {
     .detach();
 }
 
+/// (lane xplat) The AppImage this copy runs from (`$APPIMAGE`, set by the
+/// AppImage runtime); Linux only
+fn running_appimage() -> Option<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file())
+}
+
 /// The installed copy (the installer's `$LOCALAPPDATA\Programs\Zrzur`),
 /// else this one
 fn relaunch_target() -> Option<PathBuf> {
@@ -351,7 +375,32 @@ fn restart(installer: PathBuf, cx: &mut App) {
             Err(e) => log::warn!("installer not started: {e}"),
         }
     }
-    #[cfg(not(windows))]
+    // (lane xplat) Linux: the checked AppImage takes the old one's place
+    // (copied beside it, then renamed over it: the running copy keeps its
+    // file), and the new one starts once this one has ended
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = exe;
+        let Some(target) = running_appimage() else { return };
+        let next = target.with_extension("new");
+        let placed = std::fs::copy(&installer, &next).is_ok()
+            && std::fs::set_permissions(&next, std::fs::Permissions::from_mode(0o755)).is_ok()
+            && std::fs::rename(&next, &target).is_ok();
+        let _ = std::fs::remove_file(&installer);
+        if !placed {
+            let _ = std::fs::remove_file(&next);
+            log::warn!("update: the AppImage could not be replaced");
+            set_stage(Stage::Waiting);
+            cx.refresh_windows();
+            return;
+        }
+        match std::process::Command::new(&target).arg(crate::desktop::RELAUNCH_ARG).spawn() {
+            Ok(_) => cx.quit(),
+            Err(e) => log::warn!("update: the new AppImage did not start: {e}"),
+        }
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = (installer, exe);
     }

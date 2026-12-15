@@ -133,7 +133,7 @@ impl TeamForm {
         let name = cx.new(|cx| InputState::new(window, cx));
         let tag = cx.new(|cx| InputState::new(window, cx).placeholder("ZRZ"));
         let description = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(3, 10)
                 .placeholder(t("What you play, when you play and what you are looking for.").into_owned())
         });

@@ -6,7 +6,7 @@
 //! - `msgx-rec`: the voice recorder; `msgx-close`: close picker + recorder
 //! - `msgx-type <text>`: put text in the message box (autocomplete)
 //! - `msgx-block|msgx-unblock|msgx-ignore <username>`: for the folds
-//! - `msgx-rec-send`, `msgx-play [video|audio]`, `msgx-volume [0..1]`, `msgx-channels <n>`, `msgx-goto <name>`
+//! - `msgx-rec-send`, `msgx-play [video|audio]`, `msgx-volume [0..1]`, `msgx-channels <n>`, `msgx-goto <name>`, `msgx-sticker-post <file>`, `msgx-mention <user> [text]`
 //!
 //! In the chat (ChatView::dev): `reply-last [off]`, `attach <path>` (the
 //! drop), `submit`.
@@ -64,24 +64,80 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 });
             }
         }
-        // `msgx-goto <name>`: the channel of that name in this server
+        // `msgx-goto <name>`, `msgx-sticker-post <file>`, `msgx-mention <user> [text]`: the channel of that name in this server
         "msgx-goto" => {
-            let name = rest.trim();
+            // `msgx-goto <name> [last|n]`: same-named channels in the order made
+            let mut words = rest.split_whitespace();
+            let name = words.next().unwrap_or_default();
+            let pick = words.next().unwrap_or("0");
             let found = {
                 let s = state.read(cx);
                 let server = s.current_server().map(str::to_owned);
                 server.and_then(|server| {
-                    s.store
+                    let mut ids: Vec<&str> = s
+                        .store
                         .channels
                         .values()
-                        .find(|c| matches!(c, v0::Channel::TextChannel { name: n, server: sv, .. } if n == name && *sv == server))
-                        .map(|c| (server, c.id().to_owned()))
+                        .filter(|c| matches!(c, v0::Channel::TextChannel { name: n, server: sv, .. } if n == name && *sv == server))
+                        .map(|c| c.id())
+                        .collect();
+                    ids.sort();
+                    let ix = if pick == "last" { ids.len().saturating_sub(1) } else { pick.parse().unwrap_or(0) };
+                    ids.get(ix).map(|id| (server.clone(), (*id).to_owned()))
                 })
             };
             match found {
                 Some((server, channel)) => state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx)),
                 None => log::warn!("msgx-goto: no channel {name}"),
             }
+        }
+        // `msgx-sticker-post <path.gif|png>`: add the picture as a sticker of
+        // this server (local stack) and send it here
+        "msgx-sticker-post" => {
+            let (server, channel, base) = {
+                let s = state.read(cx);
+                (
+                    s.current_server().map(str::to_owned),
+                    s.current_channel(),
+                    s.config.as_ref().and_then(|c| c.files_url()).unwrap_or_default(),
+                )
+            };
+            let (Some(server), Some(channel)) = (server, channel) else { return };
+            let path = std::path::PathBuf::from(rest.trim());
+            let Ok(bytes) = std::fs::read(&path) else {
+                log::warn!("msgx-sticker-post: cannot read the file");
+                return;
+            };
+            let filename = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "sticker.gif".into());
+            let mime = if filename.ends_with(".gif") { "image/gif" } else { "image/png" };
+            super::call(
+                state,
+                cx,
+                move |api| async move {
+                    let id = api.upload(&base, "stickers", &filename, &bytes, mime).await?;
+                    let route = format!("/servers/{}/stickers/{}", zrzur_core::api::seg(&server), zrzur_core::api::seg(&id));
+                    let sticker = api.put::<serde_json::Value>(&route, &serde_json::json!({ "name": "msgx_bounce" })).await?;
+                    let sid = sticker.get("_id").and_then(|v| v.as_str()).unwrap_or(&id).to_owned();
+                    let path = format!("/channels/{}/messages", zrzur_core::api::seg(&channel));
+                    api.post::<serde_json::Value>(&path, &serde_json::json!({ "sticker": sid })).await
+                },
+                |r, _| log::warn!("msgx-sticker-post: {}", match &r { Ok(_) => "ok".to_owned(), Err(e) => e.clone() }),
+            );
+        }
+        // `msgx-mention <username> [text]`: send "<@id> text" here (a real mention)
+        "msgx-mention" => {
+            let mut it = rest.trim().splitn(2, ' ');
+            let name = it.next().unwrap_or_default().to_owned();
+            let text = it.next().unwrap_or_default().to_owned();
+            let s = state.read(cx);
+            let (Some(user), Some(channel)) =
+                (s.store.users.values().find(|u| u.username == name).map(|u| u.id.clone()), s.current_channel())
+            else {
+                log::warn!("msgx-mention: no user {name}");
+                return;
+            };
+            let content = format!("<@{user}> {text}");
+            state.update(cx, |s, cx| s.send_message(&channel, &content, vec![], cx));
         }
         "msgx-play" => super::media::dev_play(rest.trim(), cx),
         "msgx-volume" => super::media::dev_volume(rest.trim().parse().ok(), cx),

@@ -181,6 +181,11 @@ impl ProfileLook {
         cx.notify();
     }
 
+    /// The look as edited now (the card preview draws the name with it)
+    pub fn style(&self) -> &Value {
+        &self.style
+    }
+
     pub fn dirty(&self) -> bool {
         data::sendable(&self.style) != data::sendable(&self.saved)
     }

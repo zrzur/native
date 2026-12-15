@@ -16,18 +16,23 @@ use std::sync::{Arc, Weak};
 
 use parking_lot::{Condvar, Mutex};
 
+#[cfg(target_os = "macos")]
+mod avf;
+mod drive;
 mod fetch;
-mod stream;
+#[cfg(target_os = "linux")]
+mod gst;
 #[cfg(windows)]
 mod mf;
 pub mod output;
 #[cfg(windows)]
 mod player;
+mod stream;
 /// voice notes' waveform (`readVoice`), lane msgx; (lane xplat) on every
 /// system, decoding only on Windows so far (see wave.rs)
 pub mod wave;
 
-pub use fetch::extension;
+pub use fetch::{extension, set_temp_cap, set_temp_dir, temp_dir};
 
 /// (lane xplat) Whether this system has a decoder behind [`Engine`]:
 /// Media Foundation on Windows. Elsewhere (until GStreamer on Linux and
@@ -35,7 +40,7 @@ pub use fetch::extension;
 /// then offers to open the file in the system's own player
 /// (`cx.open_url(src)`) instead of "Try again".
 pub const fn supported() -> bool {
-    cfg!(windows)
+    cfg!(any(windows, target_os = "linux", target_os = "macos"))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +96,8 @@ pub(crate) struct Ctl {
     pub quit: bool,
     /// load only for the first picture and the duration, then let go
     pub poster: bool,
+    /// let go of the download (temp files over their cap, `make_room`)
+    pub evict: bool,
 }
 
 pub(crate) struct Shared {
@@ -109,6 +116,10 @@ pub(crate) struct Shared {
     pub queue: Arc<output::Queue>,
     /// let go of its decoders while paused (see player.rs)
     pub suspended: AtomicBool,
+    /// its download's temp file, if any (eviction weighs it on disk)
+    pub held: Mutex<Option<std::path::PathBuf>>,
+    /// when it was last asked for something (ms since 1970), for eviction
+    pub used: AtomicU64,
 }
 
 fn f(v: &AtomicU64) -> f64 {
@@ -162,6 +173,67 @@ impl Drop for Handle {
 /// The one player playing now (the web's `voicePlayback.takeTurn`)
 static CURRENT: Mutex<Option<Weak<Shared>>> = Mutex::new(None);
 
+/// Every player of this process (for eviction)
+static ALL: Mutex<Vec<Weak<Shared>>> = Mutex::new(Vec::new());
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Before a download of `need` bytes: when the temp folder would pass its
+/// cap ([`set_temp_cap`]), files of ended runs go first, then the downloads
+/// of this process's idle players (not playing or loading), longest unused
+/// first. They fetch again when played. Returns the bytes asked back.
+pub(crate) fn make_room(need: u64) -> u64 {
+    let cap = fetch::cap();
+    let mut total = fetch::dir_bytes();
+    log::debug!(
+        "media: temp folder {} MB + {} MB, cap {} MB",
+        total >> 20,
+        need >> 20,
+        cap >> 20
+    );
+    if total + need <= cap {
+        return 0;
+    }
+    fetch::sweep_ended();
+    total = fetch::dir_bytes();
+    let mut idle: Vec<Arc<Shared>> = ALL
+        .lock()
+        .iter()
+        .filter_map(Weak::upgrade)
+        .filter(|s| {
+            s.held.lock().is_some() && !matches!(s.state(), State::Playing | State::Loading)
+        })
+        .collect();
+    idle.sort_by_key(|s| s.used.load(Ordering::Relaxed));
+    let mut freed = 0;
+    for s in idle {
+        if total + need <= cap + freed {
+            break;
+        }
+        freed += s
+            .held
+            .lock()
+            .as_ref()
+            .and_then(|p| std::fs::metadata(p).ok())
+            .map_or(0, |m| m.len());
+        s.ctl.lock().evict = true;
+        s.cv.notify_all();
+    }
+    if freed > 0 {
+        log::debug!(
+            "media: temp files over {} MB, {} MB asked back",
+            cap >> 20,
+            freed >> 20
+        );
+    }
+    freed
+}
+
 /// A player. Cheap to clone; Send + Sync.
 #[derive(Clone)]
 pub struct Engine {
@@ -187,6 +259,7 @@ impl Engine {
                 device: output_device.to_owned(),
                 quit: false,
                 poster: false,
+                evict: false,
             }),
             cv: Condvar::new(),
             state: AtomicU8::new(State::Idle as u8),
@@ -199,7 +272,14 @@ impl Engine {
             has_video: AtomicBool::new(kind == Kind::Video),
             queue: output::Queue::new(1.0),
             suspended: AtomicBool::new(false),
+            held: Mutex::new(None),
+            used: AtomicU64::new(now_ms()),
         });
+        {
+            let mut all = ALL.lock();
+            all.retain(|w| w.strong_count() > 0);
+            all.push(Arc::downgrade(&shared));
+        }
         Engine {
             h: Arc::new(Handle {
                 shared,
@@ -212,6 +292,10 @@ impl Engine {
         &self.h.shared
     }
 
+    fn used(&self) {
+        self.s().used.store(now_ms(), Ordering::Relaxed);
+    }
+
     fn ensure_thread(&self) {
         let mut t = self.h.thread.lock();
         if t.is_none() {
@@ -221,7 +305,11 @@ impl Engine {
                 .spawn(move || {
                     #[cfg(windows)]
                     player::run(&shared);
-                    #[cfg(not(windows))]
+                    #[cfg(target_os = "linux")]
+                    gst::run(&shared);
+                    #[cfg(target_os = "macos")]
+                    avf::run(&shared);
+                    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
                     shared.set_state(State::Failed);
                 })
                 .ok();
@@ -235,6 +323,7 @@ impl Engine {
 
     /// Fetch and open now (duration, size, first picture), decode nothing more
     pub fn preload(&self) {
+        self.used();
         if self.state() == State::Idle {
             self.s().set_state(State::Loading);
         }
@@ -250,6 +339,7 @@ impl Engine {
     /// of everything but that picture. A URL is fetched only as far as
     /// needed (its header and first samples). Nothing when already loaded.
     pub fn poster(&self) {
+        self.used();
         if self.state() != State::Idle {
             return;
         }
@@ -263,6 +353,7 @@ impl Engine {
     /// Play; after a failure it loads again (the web's "Try again"); at
     /// the end it starts over. Pauses any other player.
     pub fn play(&self) {
+        self.used();
         {
             let mut cur = CURRENT.lock();
             if let Some(other) = cur.as_ref().and_then(Weak::upgrade)
@@ -307,6 +398,7 @@ impl Engine {
     /// Jump to `secs` (clamped to 0..duration); paused, the picture there
     /// is shown.
     pub fn seek(&self, secs: f64) {
+        self.used();
         let d = self.duration();
         let t = if d > 0.0 {
             secs.clamp(0.0, d)

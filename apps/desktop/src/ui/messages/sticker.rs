@@ -179,6 +179,8 @@ pub fn view(state: &Entity<AppState>, message: &str, sticker: Option<&v0::Messag
             .relative()
             .w(px(160.))
             .my(px(4.))
+            // at the start of the message, as files are, in Arabic too
+            .when(rtl, |d| d.self_end())
             .when(still, |d| d.cursor_pointer())
             .on_click(move |_, _, cx| {
                 if still {

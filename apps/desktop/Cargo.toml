@@ -68,9 +68,20 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", 
 # Wayland on Linux, the system's text (Core Text) on macOS
 [target.'cfg(target_os = "linux")'.dependencies]
 gpui_platform = { version = "=0.3.0", features = ["x11", "wayland"] }
+# the tray icon (StatusNotifierItem over D-Bus, on the zbus 5 already in
+# Cargo.lock), desktop/tray.rs
+ksni = { version = "0.3.9", features = ["blocking"] }
+# (lane select) the spell checker: Enchant 2 loaded at run time (platform/spell/linux.rs)
+libloading = "=0.8.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui_platform = { version = "=0.3.0", features = ["font-kit"] }
+# (lane select) the spell checker: NSSpellChecker (platform/spell/macos.rs);
+# the versions already in Cargo.lock
+# (lane xplat) objc2 also draws the Dock badge and bounce (parity/taskbar.rs)
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSRange", "NSString", "NSThread"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSSpellChecker"] }
 
 [features]
 # (lane xplat) check the macOS code without a Mac: gpui compiles its Metal

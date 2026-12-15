@@ -170,7 +170,11 @@ impl Download {
                 i2.cv.notify_all();
             })?;
         match rx.recv_timeout(Duration::from_secs(30)) {
-            Ok(Ok(())) => Ok(Download { inner }),
+            Ok(Ok(())) => {
+                // room in the temp folder for it (idle players' files go)
+                crate::make_room(inner.len.load(Ordering::Relaxed));
+                Ok(Download { inner })
+            }
             Ok(Err(e)) => Err(anyhow!(e)),
             Err(_) => Err(anyhow!("no answer from the file server")),
         }
@@ -178,6 +182,7 @@ impl Download {
 
     /// A name with the file's extension, for Media Foundation's choice of
     /// reader
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn hint(&self) -> String {
         let ext =
             crate::fetch::extension(self.inner.content_type.lock().as_deref(), &self.inner.url);
@@ -320,18 +325,40 @@ fn read_at(f: &File, at: u64, buf: &mut [u8]) -> Result<usize> {
     Ok(done)
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+fn write_at(f: &File, at: u64, data: &[u8]) -> Result<()> {
+    use std::os::unix::fs::FileExt;
+    f.write_all_at(data, at)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn read_at(f: &File, at: u64, buf: &mut [u8]) -> Result<usize> {
+    use std::os::unix::fs::FileExt;
+    let mut done = 0;
+    while done < buf.len() {
+        let n = f.read_at(&mut buf[done..], at + done as u64)?;
+        if n == 0 {
+            break;
+        }
+        done += n;
+    }
+    Ok(done)
+}
+
+#[cfg(not(any(windows, unix)))]
 fn write_at(_: &File, _: u64, _: &[u8]) -> Result<()> {
     bail!("not supported")
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, unix)))]
 fn read_at(_: &File, _: u64, _: &mut [u8]) -> Result<usize> {
     bail!("not supported")
 }
 
 impl Inner {
     /// The complete file's path, once `complete` made it
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn whole_path(&self) -> Option<String> {
         self.whole
             .lock()
@@ -341,6 +368,7 @@ impl Inner {
 
     /// Fetch all of it and give it a name with its extension (a second
     /// name of the same file, no copy) for readers that only open files
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn complete(&self, cancelled: &dyn Fn() -> bool) -> Result<String> {
         if let Some(p) = self.whole_path() {
             return Ok(p);
@@ -374,6 +402,11 @@ impl Inner {
         let p = whole.to_string_lossy().into_owned();
         *self.whole.lock() = Some(whole);
         Ok(p)
+    }
+
+    /// The temp file
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
     }
 
     /// Fetch further ahead (playing) or less (a poster)
@@ -439,6 +472,7 @@ impl Inner {
     }
 
     /// Whether [pos, pos+n) (cut at the end) is in already
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn ready(&self, pos: u64, n: u64) -> bool {
         let len = self.len.load(Ordering::Relaxed);
         if len == 0 {
@@ -479,8 +513,12 @@ impl Inner {
             return Ok(pos.min(len));
         }
         let end = (pos + n).min(len);
-        // the download follows the reads
-        if end > self.wanted.load(Ordering::Relaxed) {
+        // the download follows the reads near it (a far read, such as an
+        // mp4's index at the end, is fetched on its own and does not pull
+        // the whole file in)
+        if end > self.wanted.load(Ordering::Relaxed)
+            && pos < self.cursor.load(Ordering::Relaxed) + JUMP
+        {
             self.wanted.store(end, Ordering::Relaxed);
             self.cv.notify_all();
         }

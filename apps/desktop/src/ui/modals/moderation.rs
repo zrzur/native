@@ -805,7 +805,7 @@ fn receipt_label(s: &str) -> String {
 impl ReportContent {
     fn new(state: Entity<AppState>, spec: ReportTarget, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let description = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(3, 8)
                 .placeholder(t("Describe what happened. Don't paste private information you don't need to share.").into_owned())
         });

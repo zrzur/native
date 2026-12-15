@@ -1,4 +1,5 @@
-//! Signed-in accounts on this computer.
+//! Signed-in accounts on this computer: the desktop's credential store and
+//! data folder (`platform/services.rs` hands them to the core).
 //!
 //! The session token lives in the operating system's credential store
 //! (Windows Credential Manager, macOS Keychain, Secret Service), never in a
@@ -8,28 +9,11 @@
 
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+/// The accounts list moved into the core (lane core, step 3):
+/// `zrzur_core::accounts`, kept through `zrzur_core::session::AppCore`.
+pub use zrzur_core::accounts::{Account, Accounts};
 
 const SERVICE: &str = "chat.zrzur.desktop";
-
-/// One account on this computer (no secret here).
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Account {
-    /// API address, e.g. `https://api.zrzur.com`.
-    pub api: String,
-    pub user_id: String,
-    pub session_id: String,
-    /// Shown in the switcher.
-    #[serde(default)]
-    pub name: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Accounts {
-    pub list: Vec<Account>,
-    /// `user_id` of the account in use.
-    pub current: Option<String>,
-}
 
 /// Folder for the app's own files (not the workspace, not drive C: rules —
 /// the OS's per-user data folder, like every desktop app).
@@ -38,49 +22,6 @@ pub fn data_dir() -> PathBuf {
     let dir = base.join(if cfg!(debug_assertions) { "Zrzur Native (dev)" } else { "Zrzur Native" });
     let _ = std::fs::create_dir_all(&dir);
     dir
-}
-
-fn accounts_file() -> PathBuf {
-    data_dir().join("accounts.json")
-}
-
-impl Accounts {
-    pub fn load() -> Self {
-        std::fs::read(accounts_file())
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
-    }
-
-    pub fn save(&self) {
-        if let Ok(json) = serde_json::to_vec_pretty(self) {
-            let tmp = accounts_file().with_extension("json.tmp");
-            if std::fs::write(&tmp, json).is_ok() {
-                let _ = std::fs::rename(tmp, accounts_file());
-            }
-        }
-    }
-
-    pub fn current(&self) -> Option<&Account> {
-        let id = self.current.as_ref()?;
-        self.list.iter().find(|a| &a.user_id == id)
-    }
-
-    pub fn upsert(&mut self, account: Account) {
-        self.current = Some(account.user_id.clone());
-        match self.list.iter_mut().find(|a| a.user_id == account.user_id) {
-            Some(a) => *a = account,
-            None => self.list.push(account),
-        }
-    }
-
-    pub fn remove(&mut self, user_id: &str) {
-        self.list.retain(|a| a.user_id != user_id);
-        if self.current.as_deref() == Some(user_id) {
-            self.current = self.list.first().map(|a| a.user_id.clone());
-        }
-        let _ = delete_token(user_id);
-    }
 }
 
 fn entry(user_id: &str) -> keyring::Result<keyring::Entry> {

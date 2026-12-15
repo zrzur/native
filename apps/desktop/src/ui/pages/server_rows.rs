@@ -132,6 +132,19 @@ pub fn server_stats(state: &Entity<AppState>, server: &str, cx: &App) -> Option<
 /// being played, checked at most once a minute per server.
 static LIVE: Mutex<Option<HashMap<String, (Instant, bool)>>> = Mutex::new(None);
 
+/// A tournament or one of its matches changed: ask again at the next draw,
+/// so LIVE goes as soon as the last match ends (not up to a minute later).
+pub fn live_changed(server: &str) {
+    if let Some(map) = LIVE.lock().unwrap().as_mut()
+        && let Some(entry) = map.get_mut(server)
+    {
+        // stale, the last answer kept until the new one comes
+        if let Some(at) = Instant::now().checked_sub(Duration::from_secs(120)) {
+            entry.0 = at;
+        }
+    }
+}
+
 fn live_now(state: &Entity<AppState>, server: &str, cx: &App) -> bool {
     let mut guard = LIVE.lock().unwrap();
     let map = guard.get_or_insert_with(HashMap::new);

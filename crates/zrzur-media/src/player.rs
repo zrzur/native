@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use crate::drive::{self, Exit, SUSPEND_AFTER};
 use crate::mf::{self, Read, Reader, Src};
 use crate::output::{Fit, Output};
 use crate::stream::{self, Download};
@@ -15,91 +16,17 @@ const AHEAD_SECS: f64 = 1.0;
 /// A picture this late is skipped
 const LATE_SECS: f64 = 0.12;
 
-enum Exit {
-    Quit,
-    Failed(String),
-    /// paused long enough: decoders, the graphics device and the speaker
-    /// stream are let go (RAM back); play or seek opens again here
-    Suspend(f64),
-}
-
-/// Paused this long, a player lets go of what it holds
-const SUSPEND_AFTER: Duration = Duration::from_secs(30);
-
 pub fn run(shared: &Arc<Shared>) {
-    // a URL's download stays for the player's life (a suspend keeps it)
-    let mut temp: Option<Download> = None;
-    loop {
-        // wait for a load (first play / preload, or "Try again")
-        {
-            let mut c = shared.ctl.lock();
-            while !c.load && !c.quit {
-                shared.cv.wait(&mut c);
-            }
-            if c.quit {
-                return;
-            }
-        }
-        match load_and_play(shared, &mut temp) {
-            Exit::Quit => return,
-            Exit::Suspend(at) => {
-                log::debug!("media: suspended at {at:.2}");
-                let mut c = shared.ctl.lock();
-                if c.seek.is_none() {
-                    c.seek = Some(at);
-                }
-                // a play that came in meanwhile opens again at once
-                c.load = c.play;
-                shared.suspended.store(true, Ordering::Relaxed);
-            }
-            Exit::Failed(why) => {
-                log::info!("media: could not play: {why}");
-                // "Try again" fetches again
-                temp = None;
-                shared.suspended.store(false, Ordering::Relaxed);
-                *shared.frame.lock() = None;
-                let mut c = shared.ctl.lock();
-                c.load = false;
-                c.play = false;
-                c.seek = None;
-                drop(c);
-                shared.set_state(State::Failed);
-            }
-        }
-    }
+    drive::drive(shared, load_and_play);
 }
 
 fn load_and_play(shared: &Arc<Shared>, temp: &mut Option<Download>) -> Exit {
     // a poster: the first picture and the duration only, then let go
-    let poster = shared.ctl.lock().poster;
-    if !shared.suspended.load(Ordering::Relaxed) {
-        shared.set_state(State::Loading);
-    }
+    let poster = match drive::begin(shared, temp) {
+        Ok(p) => p,
+        Err(e) => return e,
+    };
     let src = shared.src.clone();
-    let remote = src.starts_with("http://") || src.starts_with("https://");
-    if remote && temp.is_none() {
-        // progressive: the readers start on the first bytes
-        match Download::start(&src) {
-            Ok(d) => *temp = Some(d),
-            Err(e) => {
-                if shared.ctl.lock().quit {
-                    return Exit::Quit;
-                }
-                return Exit::Failed(format!("{e:#}"));
-            }
-        }
-    }
-    if let Some(d) = temp.as_ref() {
-        d.inner.set_ahead(if poster {
-            stream::POSTER_AHEAD
-        } else {
-            stream::AHEAD
-        });
-        shared.set_buffered(d.inner.buffered());
-    } else {
-        shared.set_buffered(1.0);
-    }
-    log::debug!("media: source ready");
     // a download Media Foundation will not read as it arrives (an Ogg
     // file: its reader wants a file) is opened as a file once complete
     let whole = temp.as_ref().and_then(|d| d.inner.whole_path());
@@ -574,6 +501,7 @@ impl Play {
                     && !c.display_changed
                     && !c.visible_changed
                     && c.play == play
+                    && !c.evict
                 {
                     // a poster lets go at once, once its picture is out
                     if c.poster && !c.play {
@@ -581,7 +509,8 @@ impl Play {
                         return Exit::Suspend(self.clock());
                     }
                     let slept = self.shared.cv.wait_for(&mut c, SUSPEND_AFTER).timed_out();
-                    if slept && !c.play && c.seek.is_none() && !c.quit {
+                    // (evicted: the download goes, so the readers on it too)
+                    if (slept || c.evict) && !c.play && c.seek.is_none() && !c.quit {
                         drop(c);
                         return Exit::Suspend(self.clock());
                     }

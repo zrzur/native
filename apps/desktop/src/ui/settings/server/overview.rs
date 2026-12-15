@@ -138,7 +138,7 @@ impl OverviewPage {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(n.clone()));
         // `TextField autosize min-rows={3}`
         let description = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(3, 20)
                 .default_value(d.clone())
                 .placeholder(t("This server is about...").into_owned())

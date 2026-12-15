@@ -6,6 +6,14 @@ use zrzur_media::{Engine, Kind, State};
 fn main() {
     env_logger_lite();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(mb) = std::env::var("PROBE_CAP_MB")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        zrzur_media::set_temp_cap(mb << 20);
+    }
+    let keep = std::env::var_os("PROBE_KEEP").is_some();
+    let mut kept = Vec::new();
     let mut secs = 3.0;
     let mut size = (640u32, 360u32);
     let mut files = Vec::new();
@@ -35,7 +43,8 @@ fn main() {
             while t0.elapsed() < Duration::from_secs(20) {
                 std::thread::sleep(Duration::from_millis(5));
                 if let Some(fr) = e.take_frame() {
-                    let mean = fr.bgra.iter().map(|&b| b as u64).sum::<u64>() / fr.bgra.len().max(1) as u64;
+                    let mean = fr.bgra.iter().map(|&b| b as u64).sum::<u64>()
+                        / fr.bgra.len().max(1) as u64;
                     got = Some((fr.width, fr.height, t0.elapsed(), mean));
                 }
                 if got.is_some() && e.state() != State::Loading {
@@ -50,6 +59,16 @@ fn main() {
                 e.duration(),
                 e.buffered()
             );
+            println!(
+                "   temp folder: {} files",
+                std::fs::read_dir(zrzur_media::temp_dir())
+                    .map(|r| r.count())
+                    .unwrap_or(0)
+            );
+            if keep {
+                kept.push(e);
+                continue;
+            }
             drop(e);
             // the player thread lets go of its download (and temp file)
             std::thread::sleep(Duration::from_millis(400));
@@ -65,7 +84,8 @@ fn main() {
                 frames += 1;
                 last_size = (fr.width, fr.height);
                 if first.is_none() || frames % 30 == 0 {
-                    let mean = fr.bgra.iter().map(|&b| b as u64).sum::<u64>() / fr.bgra.len().max(1) as u64;
+                    let mean = fr.bgra.iter().map(|&b| b as u64).sum::<u64>()
+                        / fr.bgra.len().max(1) as u64;
                     eprintln!("   frame {frames} mean {mean}");
                 }
                 first.get_or_insert(t0.elapsed());

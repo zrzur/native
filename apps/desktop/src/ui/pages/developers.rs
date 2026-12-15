@@ -158,6 +158,9 @@ pub struct Page {
     asked: bool,
     /// the bot whose tabs are built (its forms are rebuilt for each bot)
     open_bot: Option<String>,
+    /// the General tab saved: Verification and Discover read the bot again
+    /// (the web reads the live bot from the client store)
+    stale_tabs: bool,
     redirects: Entity<TextareaState>,
     /// the redirects were edited (`uris() !== undefined`)
     redirects_typed: bool,
@@ -220,6 +223,7 @@ impl Page {
             bots: Load::Loading,
             asked: false,
             open_bot: None,
+            stale_tabs: false,
             redirects,
             redirects_typed: false,
             setting_redirects: false,
@@ -294,6 +298,7 @@ impl Page {
     fn load_bots(&mut self, cx: &mut Context<Self>) {
         self.asked = true;
         kit::load(&self.state, cx, |api| async move { api.get::<Value>("/bots/@me").await }, |this: &mut Self, r, cx| {
+            this.stale_tabs = this.open_bot.is_some();
             this.bots = match r {
                 Ok(v) => {
                     let users = v.get("users").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -530,6 +535,12 @@ impl Page {
     fn render_bot(&mut self, bot: Bot, tab: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.open_bot.as_deref() != Some(bot.id.as_str()) {
             self.open(&bot, window, cx);
+        } else if std::mem::take(&mut self.stale_tabs) {
+            let st = self.state.clone();
+            let (bid, bv, uv) = (bot.id.clone(), bot.bot.clone(), bot.user.clone());
+            self.verification = Some(cx.new(|cx| verification::VerificationTab::new(st.clone(), bid.clone(), bv, uv, window, cx)));
+            let (bv, uv) = (bot.bot.clone(), bot.user.clone());
+            self.discover = Some(cx.new(|cx| discover::DiscoverTab::new(st, bid, bv, uv, window, cx)));
         }
         if tab == "bot" {
             if self.created_token.as_ref().is_some_and(|(id, _)| *id == bot.id) {
@@ -649,7 +660,7 @@ impl Page {
             row("developers-delete", t("Delete bot").into_owned())
                 .icon(L::Trash)
                 .danger(true)
-                .description(t("This can't be undone.").into_owned())
+                .description(kit::says(t("This can't be undone.")))
                 .control(parts::button(&p, "developers-delete-btn", t("Delete").into_owned(), Variant::Danger).on_click(move |_, window, cx| {
                     let this = this2.clone();
                     let on_delete: super::super::modals::bots::OnDone = Rc::new(move |_window, cx| {
@@ -678,7 +689,7 @@ impl Page {
         let token_row = match self.access_token.clone() {
             Some(token) => row("developers-token", t("Bot token").into_owned())
                 .icon(L::Key)
-                .description(t("Copy it now. It won't be shown again.").into_owned())
+                .description(kit::says(t("Copy it now. It won't be shown again.")))
                 .control(parts::button(&p, "developers-token-copy", t("Copy token").into_owned(), Variant::Filled).on_click(move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(token.clone()));
                     // the clipboard can't refuse here: always "copied"
@@ -689,18 +700,18 @@ impl Page {
                 })),
             None => row("developers-token", t("Reset token").into_owned())
                 .icon(L::Key)
-                .description(t("Zrzur can't show it again. A new token stops the old one.").into_owned())
+                .description(kit::says(t("Zrzur can't show it again. A new token stops the old one.")))
                 .control(parts::button(&p, "developers-token-reset", t("Reset").into_owned(), Variant::Tonal).on_click(move |_, window, cx| {
                     super::super::modals::bots::open_reset_bot_token(window, cx, &st, &id, &username);
                 })),
         };
         let connection = section(t("Connection").into_owned())
-            .description(t("The token signs in as your bot. Never share it or show it on screen.").into_owned())
+            .description(kit::says(t("The token signs in as your bot. Never share it or show it on screen.")))
             .row(token_row)
             .row(
                 row("developers-http", t("HTTP interactions").into_owned())
                     .icon(L::Webhook)
-                    .description(t("Receive commands at your own address instead of the gateway.").into_owned())
+                    .description(kit::says(t("Receive commands at your own address instead of the gateway.")))
                     .navigational()
                     .on_click(move |window, cx| {
                         super::super::modals::bots::open_interactions_endpoint(window, cx, &st2, &id2);
@@ -745,14 +756,14 @@ impl Page {
         let add = untitled().row(
             row("developers-add", t("Add to a server").into_owned())
                 .icon(L::UserPlus)
-                .description(t("Choose one of your servers.").into_owned())
+                .description(kit::says(t("Choose one of your servers.")))
                 .navigational()
                 .on_click(move |window, cx| {
                     super::super::modals::bots::open_add_bot(window, cx, &st, &id, None);
                 }),
         );
         let invite = section(t("Invite link").into_owned())
-            .description(t("Whoever opens it picks a server, and the bot joins with these permissions.").into_owned())
+            .description(kit::says(t("Whoever opens it picks a server, and the bot joins with these permissions.")))
             .child(v_flex().p(px(16.)).gap(px(18.)).child(self.permission_picker("install", self.install_permissions, cx)))
             .row(self.copy_row("invite", L::Link, t("Link").into_owned(), link, None, cx));
         v_flex().gap(px(24.)).child(add.render(&p)).child(invite.render(&p)).into_any_element()
@@ -780,7 +791,7 @@ impl Page {
                 let app = bot.id.clone();
                 row("developers-secret", t("Client secret").into_owned())
                     .icon(L::Key)
-                    .description(if has_secret { t("A new secret stops the old one at once.") } else { t("None yet. Without one, your app must use PKCE.") }.into_owned())
+                    .description(kit::says(if has_secret { t("A new secret stops the old one at once.") } else { t("None yet. Without one, your app must use PKCE.") }))
                     .control(
                         parts::button(&p, "developers-secret-btn", if has_secret { t("Reset secret") } else { t("Create secret") }.into_owned(), Variant::Tonal).on_click(
                             move |_, window, cx| {
@@ -822,7 +833,7 @@ impl Page {
                 let _ = this.update(cx, |v, cx| v.save_redirects(cx));
             });
         let redirects = section(t("Redirects").into_owned())
-            .description(t("Where people return after signing in. One per line: https, or http://localhost while you test.").into_owned())
+            .description(kit::says(t("Where people return after signing in. One per line: https, or http://localhost while you test.")))
             .child(
                 v_flex()
                     .p(px(16.))
@@ -934,7 +945,7 @@ impl Page {
             row("developers-signin-none", t("Add a redirect to get the link.").into_owned()).icon(L::Link)
         };
         let signin = section(t("Sign-in link").into_owned())
-            .description(t("Your app adds a new state and code challenge for every sign-in, so the link doesn't work opened as it is.").into_owned())
+            .description(kit::says(t("Your app adds a new state and code challenge for every sign-in, so the link doesn't work opened as it is.")))
             .child(form)
             .row(link_row);
 
@@ -951,12 +962,25 @@ impl Page {
 
 /// `Muted`
 fn muted(text: String) -> gpui::Div {
-    kit::start(div()).text_color(tok::fg_muted()).child(text)
+    kit::start(div()).text_color(tok::fg_muted()).child(para(text))
 }
 
 /// `Intro p`: `--z-fg-secondary`, at most 640 wide
 fn secondary(text: String) -> gpui::Div {
-    kit::start(div()).max_w(px(640.)).text_color(tok::fg_secondary()).child(text)
+    // the 640 box sits at the start of the column (right in Arabic)
+    kit::start(div()).max_w(px(640.)).when(crate::ui::is_rtl(), |d| d.ml_auto()).text_color(tok::fg_secondary()).child(para(text))
+}
+
+/// A paragraph that may wrap: in Arabic GPUI would wrap it left to right
+/// (the first words on the second line), so it goes through `BidiText`.
+pub(super) fn para(text: String) -> AnyElement {
+    if !crate::ui::is_rtl() {
+        return text.into_any_element();
+    }
+    use std::hash::{Hash as _, Hasher as _};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    crate::ui::bidi_text::BidiText::new(SharedString::from(format!("dev-p-{:x}", h.finish())), SharedString::from(text)).into_any_element()
 }
 
 /// `DocsLink`: the docs page that explains a tab, inside the app.

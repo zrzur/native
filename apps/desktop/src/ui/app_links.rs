@@ -152,6 +152,13 @@ pub fn open_in_app(href: &str, state: &Entity<AppState>, window: &mut Window, cx
                 None => Route::Conversation((*channel).to_owned()),
             })
         }
+        // (lane pagesx) `/t/:id`: a public tournament (members go on to their
+        // server's tournament page); `/server/:s/tournaments/...`: that page
+        ["t", id] if is_id(id) => Some(Route::PublicTournament { id: (*id).to_owned() }),
+        ["server", server, "tournaments", path @ ..] if is_id(server) => Some(Route::ServerTournaments {
+            server: (*server).to_owned(),
+            path: path.iter().take(3).map(|p| (*p).to_owned()).collect(),
+        }),
         ["server", server, ..] if is_id(server) => {
             let server = (*server).to_owned();
             state.update(cx, |s, cx| s.open_server(&server, cx));

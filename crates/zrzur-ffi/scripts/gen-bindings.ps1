@@ -1,4 +1,4 @@
-# Builds zrzur-ffi (release) and regenerates the Kotlin, Swift and Python
+﻿# Builds zrzur-ffi (release) and regenerates the Kotlin, Swift and Python
 # bindings into crates/zrzur-ffi/bindings/ from the built library (UniFFI
 # "library mode": the interface is read from the library's metadata, so the
 # bindings always match the binary).
@@ -6,12 +6,12 @@
 #   pwsh crates/zrzur-ffi/scripts/gen-bindings.ps1            # build + generate
 #   pwsh crates/zrzur-ffi/scripts/gen-bindings.ps1 -NoBuild   # generate only
 #
-# The target dir defaults to E:/zrzur-work/ffi-target (never on C:, never the
+# The target dir defaults to E:/zrzur-work/core-target (never on C:, never the
 # desktop app's target). Builds at low priority so the shared build loop keeps
 # the CPU.
 param(
     [switch]$NoBuild,
-    [string]$TargetDir = $(if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'E:/zrzur-work/ffi-target' })
+    [string]$TargetDir = $(if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'E:/zrzur-work/core-target' })
 )
 $ErrorActionPreference = 'Stop'
 $crate = Split-Path -Parent $PSScriptRoot
@@ -36,3 +36,6 @@ try {
 } finally {
     Pop-Location
 }
+
+
+

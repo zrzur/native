@@ -463,7 +463,7 @@ impl ProgramDialog {
         let creator = &a["creator"];
         let area = |text: String, window: &mut Window, cx: &mut Context<Self>| {
             let s = cx.new(|cx| {
-                let mut s = TextareaState::new(window, cx).auto_grow(3, 8);
+                let mut s = TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(3, 8);
                 s.set_value(text, window, cx);
                 s
             });
@@ -1089,7 +1089,7 @@ pub struct AppealDialog {
 pub fn open_appeal_dialog(state: &Entity<AppState>, id: &str, changed: Changed, window: &mut Window, cx: &mut App) {
     let (state, id) = (state.clone(), id.to_owned());
     let view = cx.new(|cx| {
-        let text = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 10));
+        let text = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(4, 10));
         cx.subscribe(&text, |_, _, _: &InputEvent, cx| cx.notify()).detach();
         AppealDialog { state, id, text, busy: false, error: None, changed }
     });

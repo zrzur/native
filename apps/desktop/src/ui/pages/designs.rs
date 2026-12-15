@@ -1920,7 +1920,7 @@ pub fn open_erase(window: &mut Window, cx: &mut App, state: &Entity<AppState>, i
         name,
         version,
         // `TextField rows={3}`
-        reason: cx.new(|cx| TextareaState::new(window, cx).rows(3)),
+        reason: cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(3)),
         tried: false,
         busy: false,
         error: None,

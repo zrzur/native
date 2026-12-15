@@ -443,14 +443,14 @@ impl Form {
         });
         let rules_text = data::s(&o, "rules").unwrap_or_default().to_owned();
         let rules = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(4, 14)
                 .placeholder(t("Settings, maps, how to report a score, what counts as a no-show…").into_owned())
                 .default_value(rules_text)
         });
         let maps_text = self.veto_maps_start.clone();
         let maps = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(4, 15)
                 .placeholder(t("e.g. Ascent, Bind, Haven… or characters").into_owned())
                 .default_value(maps_text)
@@ -1001,6 +1001,25 @@ impl Form {
             "commentary" => self.commentary = value != "off",
             // (lane pagesx) `public [off]`: shown on Discover
             "public" => self.public = value != "off",
+            // (lane pagesx) `maps A, B, C` (the veto's maps), `round-days <n>`,
+            // `commentators <user id …>`
+            "maps" => {
+                if let Some(i) = &self.inputs {
+                    let text = value.split(',').map(str::trim).collect::<Vec<_>>().join("\n");
+                    i.maps.update(cx, |s, cx| s.set_value(text, window, cx));
+                }
+            }
+            "round-days" => self.round_days = value.parse().unwrap_or(0),
+            "commentators" => {
+                self.commentators = value.split_whitespace().map(str::to_owned).collect();
+                let ids = self.commentators.clone();
+                if let Some(p) = &self.picker {
+                    p.update(cx, |p, cx| {
+                        p.value = ids;
+                        cx.notify();
+                    });
+                }
+            }
             "question" => self.add_question(window, cx),
             "name" => {
                 if let Some(i) = &self.inputs {

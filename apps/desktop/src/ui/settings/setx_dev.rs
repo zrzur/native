@@ -1,7 +1,10 @@
 //! (lane setx) Dev commands to open the lane's dialogs in a test run:
 //! `setx-age` (month and year of birth), `setx-program <program> [target]`
 //! (the badge program dialog), `setx-discovery` (server settings →
-//! Discovery of the first server you own, with Verified Server),
+//! Discovery of the first server you own, with Verified Server; an
+//! optional page id opens that page instead), `setx-dirty on|off` and
+//! `setx-leave <page>` (the unsaved-changes guard, leave_guard.rs),
+//! `setx-channel <text|voice|forum|category> [page]`,
 //! `settings-scroll <px|bottom|top>` (scrolls the open settings page; any
 //! lane may use it).
 
@@ -39,6 +42,45 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             h.set_offset(point(px(0.), -y));
             cx.refresh_windows();
         }
+        // `setx-dirty on|off`: a stand-in save bar with (or without) changes
+        "setx-dirty" => {
+            super::leave_guard::report("setx-dev-bar", rest == "on");
+        }
+        // `setx-leave <page>`: the sidebar's guarded move to a user page
+        "setx-leave" => {
+            if !super::leave_guard::hold_back(cx) {
+                st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User(rest.clone()), cx));
+            }
+        }
+        // `setx-channel <text|voice|forum|category> [page]`: channel (or
+        // category) settings of one in the first server you own
+        "setx-channel" => {
+            let mut parts = rest.split_whitespace();
+            let kind = parts.next().unwrap_or("text").to_owned();
+            let page = parts.next().unwrap_or("overview").to_owned();
+            let found = {
+                let s = st.read(cx);
+                let me = s.store.me.clone();
+                let mut owned: Vec<&zrzur_core::models::Server> = s.store.servers.values().filter(|sv| Some(&sv.owner) == me.as_ref()).collect();
+                owned.sort_by(|a, b| a.id.cmp(&b.id));
+                owned.first().and_then(|sv| {
+                    if kind == "category" {
+                        return sv.categories.as_ref()?.first().map(|c| c.id.clone());
+                    }
+                    sv.channels.iter().find(|id| {
+                        let i = super::server::channel::info(s, id);
+                        i.text && !i.thread && match kind.as_str() {
+                            "voice" => i.voice,
+                            "forum" => i.forum,
+                            _ => !i.voice && !i.forum,
+                        }
+                    }).cloned()
+                })
+            };
+            if let Some(channel) = found {
+                st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::Channel { channel, page }, cx));
+            }
+        }
         "setx-age" => {
             let _ = w.update(cx, |_, window, cx| {
                 let changed: Rc<dyn Fn(Option<String>, &mut App)> = Rc::new(|_, _| {});
@@ -63,7 +105,8 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 ids.into_iter().next()
             };
             if let Some(server) = owned {
-                st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::Server { server, page: "discovery".into() }, cx));
+                let page = if rest.is_empty() { "discovery".to_owned() } else { rest.clone() };
+                st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::Server { server, page }, cx));
             }
         }
         _ => {}

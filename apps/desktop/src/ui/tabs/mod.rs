@@ -111,6 +111,27 @@ pub fn route_path(route: &Route) -> String {
     }
 }
 
+thread_local! {
+    /// pages drawn in a side or a part, and the place each shows
+    static PLACE_ROUTES: std::cell::RefCell<std::collections::HashMap<gpui::EntityId, Route>> = Default::default();
+}
+
+/// The place the page `id` shows: its own (split view's side, a Screen
+/// layout part) or the app's
+pub fn route_for(id: gpui::EntityId, s: &AppState) -> Route {
+    PLACE_ROUTES.with(|m| m.borrow().get(&id).cloned()).unwrap_or_else(|| s.route.clone())
+}
+
+/// Pages `ids` show `route` (a copy in a side or a part)
+pub fn set_place_route(ids: &[gpui::EntityId], route: &Route) {
+    PLACE_ROUTES.with(|m| {
+        let mut m = m.borrow_mut();
+        for id in ids {
+            m.insert(*id, route.clone());
+        }
+    });
+}
+
 /// The route of a web address (Home for one the app does not know)
 pub fn path_route(path: &str) -> Route {
     let path = path.split(['?', '#']).next().unwrap_or_default();

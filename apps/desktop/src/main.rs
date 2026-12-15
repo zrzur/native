@@ -25,6 +25,7 @@ mod platform;
 mod runtime;
 mod session;
 mod state;
+mod subscribers;
 mod theme;
 mod ui;
 mod voice;
@@ -50,6 +51,8 @@ fn api_from_args() -> String {
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,zrzur=info")).init();
     startup::begin();
+    // the instance config as last answered opens the socket at once (startup)
+    zrzur_core::session::config_cache::set_dir(session::data_dir());
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     // crash log, one copy at a time (a second start hands over its link), app id
     // (lane overlay) a restart waits for the old copy to end (desktop/mod.rs)
@@ -57,14 +60,18 @@ fn main() {
     if !platform::early() {
         return;
     }
+    startup::mark("crash log, single instance");
     let handle = runtime::runtime().handle().clone();
+    startup::mark("tokio runtime");
     let api = api_from_args();
 
     gpui_platform::application()
         .with_assets(assets::Assets)
         .with_http_client(runtime::ReqwestHttp::new(handle))
         .run(move |cx: &mut App| {
+            startup::mark("GPUI platform up");
             gpui_component::init(cx);
+            startup::mark("gpui-component init");
             cx.text_system()
                 .add_fonts(theme::FONT_FILES.iter().map(|f| std::borrow::Cow::Borrowed(*f)).collect())
                 .expect("bundled fonts load");
@@ -75,6 +82,7 @@ fn main() {
             parity::init(cx);
             let locale = ui::system_locale();
             zrzur_i18n::set_locale(locale);
+            ui::spellcheck::sync_menu_locale(); // lane select: the text fields' menu
             // the theme saved in the `theme` store, before the first window
             ui::settings::appearance::load_saved_theme(cx);
             ui::apply_theme(locale.is_rtl(), session::load_text_size().unwrap_or(16.), cx);

@@ -725,7 +725,7 @@ impl Page {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         let note = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(2, 6)
                 .placeholder(t("Write a private note").into_owned())
         });
@@ -1279,7 +1279,7 @@ impl Render for Page {
         let Route::ServerApplications {
             server,
             application,
-        } = self.state.read(cx).route.clone()
+        } = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx))
         else {
             return div().into_any_element();
         };

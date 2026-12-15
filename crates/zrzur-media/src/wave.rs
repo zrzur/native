@@ -21,7 +21,11 @@ pub fn read_voice(_src: &str, _count: usize) -> Result<(Vec<f32>, f64)> {
 #[cfg(windows)]
 pub fn read_voice(src: &str, count: usize) -> Result<(Vec<f32>, f64)> {
     let remote = src.starts_with("http://") || src.starts_with("https://");
-    let temp = if remote { Some(fetch::download(src, &|_: f64| {}, &|| false)?) } else { None };
+    let temp = if remote {
+        Some(fetch::download(src, &|_: f64| {}, &|| false)?)
+    } else {
+        None
+    };
     let path = match &temp {
         Some(t) => t.path().to_string_lossy().into_owned(),
         None => src.to_owned(),
@@ -40,14 +44,27 @@ pub fn read_voice(src: &str, count: usize) -> Result<(Vec<f32>, f64)> {
             break;
         }
     }
-    let channels = reader.audio_format.map(|(_, c)| c.max(1) as usize).unwrap_or(1);
-    let rate = reader.audio_format.map(|(r, _)| r.max(1) as f64).unwrap_or(48_000.);
+    let channels = reader
+        .audio_format
+        .map(|(_, c)| c.max(1) as usize)
+        .unwrap_or(1);
+    let rate = reader
+        .audio_format
+        .map(|(r, _)| r.max(1) as f64)
+        .unwrap_or(48_000.);
     let mono: Vec<f32> = if channels == 1 {
         samples
     } else {
-        samples.chunks(channels).map(|c| c.iter().sum::<f32>() / c.len() as f32).collect()
+        samples
+            .chunks(channels)
+            .map(|c| c.iter().sum::<f32>() / c.len() as f32)
+            .collect()
     };
-    let duration = if mono.is_empty() { reader.duration } else { mono.len() as f64 / rate };
+    let duration = if mono.is_empty() {
+        reader.duration
+    } else {
+        mono.len() as f64 / rate
+    };
     Ok((to_bars(&mono, count), duration))
 }
 
@@ -61,7 +78,8 @@ pub fn to_bars(samples: &[f32], count: usize) -> Vec<f32> {
             let start = (bar * size).min(samples.len());
             let end = (start + size).min(samples.len());
             if end > start {
-                (samples[start..end].iter().map(|s| s * s).sum::<f32>() / (end - start) as f32).sqrt()
+                (samples[start..end].iter().map(|s| s * s).sum::<f32>() / (end - start) as f32)
+                    .sqrt()
             } else {
                 0.
             }
@@ -78,7 +96,9 @@ mod tests {
     /// `ZRZUR_WAVE_FILE=<path> cargo test -p zrzur-media wave_of_file -- --nocapture`
     #[test]
     fn wave_of_file() {
-        let Ok(path) = std::env::var("ZRZUR_WAVE_FILE") else { return };
+        let Ok(path) = std::env::var("ZRZUR_WAVE_FILE") else {
+            return;
+        };
         let (bars, d) = super::read_voice(&path, 40).expect("read_voice");
         println!("{d:.2} s {bars:?}");
         assert_eq!(bars.len(), 40);

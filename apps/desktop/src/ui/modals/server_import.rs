@@ -325,7 +325,7 @@ impl ServerImport {
         let link = cx.new(|cx| InputState::new(window, cx).placeholder("https://discord.new/…"));
         let text = cx.new(|cx| TextareaState::new(window, cx).auto_grow(5, 5));
         let name = cx.new(|cx| InputState::new(window, cx));
-        let message = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 4));
+        let message = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(4, 4));
         let subs = vec![
             cx.subscribe_in(&link, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::PressEnter { .. } => this.read(window, cx),

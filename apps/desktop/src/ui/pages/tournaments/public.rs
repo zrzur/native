@@ -307,7 +307,10 @@ impl Render for PublicTournament {
                     .when(calendar, |d| {
                         d.child(
                             hrow().child(
-                                sp::button(&p, "public-calendar", t("Add to calendar").into_owned(), Variant::Tonal)
+                                // `size="sm"` with the calendar icon
+                                sp::button(&p, "public-calendar", "", Variant::Tonal)
+                                    .child(crate::ui::home_kit::icon("calendar", 16., tok::fg_primary()))
+                                    .child(t("Add to calendar").into_owned())
                                     .on_click(move |_, _, cx| a.update(cx, |v, cx| v.download(cx))),
                             ),
                         )

@@ -80,7 +80,7 @@ impl BugReportPage {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let title = cx.new(|cx| InputState::new(window, cx));
         let device = cx.new(|cx| InputState::new(window, cx).placeholder(t("For example: Windows 11, Firefox").into_owned()));
-        let area = |rows: usize, window: &mut Window, cx: &mut Context<Self>| cx.new(|cx| TextareaState::new(window, cx).rows(rows));
+        let area = |rows: usize, window: &mut Window, cx: &mut Context<Self>| cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(rows));
         let description = area(4, window, cx);
         let steps = area(3, window, cx);
         let expected = area(2, window, cx);

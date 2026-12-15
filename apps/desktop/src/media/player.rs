@@ -650,6 +650,11 @@ fn test_full(cx: &mut App) {
 /// The file of the last `media-test` window
 static LAST_TEST: parking_lot::Mutex<String> = parking_lot::Mutex::new(String::new());
 
+/// The file of the last `media-test` window (its engine is never collected)
+pub(super) fn last_test() -> String {
+    LAST_TEST.lock().clone()
+}
+
 /// `media-test-cmd play|pause|seek <s>|mute|vol <0..1>|full`: drives the
 /// last test player opened (for the lane's checks)
 pub fn test_cmd(rest: &str, cx: &mut App) {

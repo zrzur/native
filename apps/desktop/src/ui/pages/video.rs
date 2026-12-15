@@ -797,7 +797,7 @@ pub fn header(icon: AnyElement, title: String) -> impl IntoElement {
 
 impl Render for Page {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let route = self.state.read(cx).route.clone();
+        let route = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx));
         let video = match route {
             Route::Video { site: Some(s), id: Some(i) } => clean_video(&s, &percent_decode(&i)),
             _ => None,

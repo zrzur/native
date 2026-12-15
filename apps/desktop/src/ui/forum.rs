@@ -609,7 +609,7 @@ impl CreateThread {
         cx: &mut Context<Self>,
     ) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(name.unwrap_or_default()));
-        let content = cx.new(|cx| InputState::new(window, cx));
+        let content = cx.new(|cx| InputState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()));
         let subs = vec![
             cx.subscribe_in(
                 &name,

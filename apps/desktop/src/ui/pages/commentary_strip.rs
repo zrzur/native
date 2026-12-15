@@ -23,7 +23,8 @@ use zrzur_i18n::t;
 
 use super::tournaments::{data, parts};
 use crate::state::AppState;
-use crate::ui::home_kit::{hrow, icon, tok};
+use crate::ui::home_kit::{hrow, tok};
+use crate::ui::menus::icons::icon;
 use crate::ui::settings::parts::{self as sp, Variant};
 use crate::ui::{arg, tf};
 
@@ -41,6 +42,14 @@ static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
 
 /// From the gateway (called beside the other gateway hooks).
 pub fn on_gateway(event: &EventV1) {
+    // the sidebar's LIVE badge (server_rows.rs) asks again
+    match event {
+        EventV1::TournamentUpdate(t) => super::server_rows::live_changed(&t.server),
+        EventV1::TournamentMatchUpdate { server, .. } | EventV1::TournamentDelete { server, .. } => {
+            super::server_rows::live_changed(server)
+        }
+        _ => {}
+    }
     let mut guard = HEARD.lock().unwrap();
     let heard = guard.get_or_insert_with(Heard::default);
     match event {

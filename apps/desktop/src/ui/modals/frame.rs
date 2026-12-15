@@ -142,6 +142,40 @@ pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent
     });
 }
 
+/// [`open`], and `on_dismiss` runs when Escape closes it (the web
+/// Dialog's `onClose`, e.g. `ActivityIntro`'s "Not now").
+pub fn open_dismissable<V: Render>(
+    window: &mut Window,
+    cx: &mut App,
+    size: Size,
+    persistent: bool,
+    view: Entity<V>,
+    on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
+) {
+    let width = size.width();
+    let entrance = crate::ui::kit::presence::dialog_entrance(cx);
+    let on_dismiss = std::rc::Rc::new(on_dismiss);
+    window.open_dialog(cx, move |dialog, _, _| {
+        let on_dismiss = on_dismiss.clone();
+        dialog
+            .entrance(entrance)
+            .w(px(width))
+            .p_0()
+            .close_button(false)
+            .overlay_closable(!persistent)
+            .bg(surface())
+            .border_1()
+            .border_color(border())
+            .rounded(px(DIALOG_RADIUS))
+            .shadow(lift())
+            .on_cancel(move |_, window, cx| {
+                on_dismiss(window, cx);
+                true
+            })
+            .child(view.clone())
+    });
+}
+
 /// Closes the dialog on top.
 pub fn close(window: &mut Window, cx: &mut App) {
     window.close_dialog(cx);

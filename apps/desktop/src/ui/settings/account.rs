@@ -182,7 +182,14 @@ fn disable_authenticator(state: &Entity<AppState>, page: gpui::WeakEntity<Accoun
 
 /// "April 1995" from "1995-04".
 fn month_year(s: &str) -> String {
-    chrono::NaiveDate::parse_from_str(&format!("{s}-01"), "%Y-%m-%d").map(|d| d.format("%B %Y").to_string()).unwrap_or_else(|_| s.to_owned())
+    // (lane setx) `{ month: "long", year: "numeric" }` in the app's language
+    use chrono::Datelike;
+    chrono::NaiveDate::parse_from_str(&format!("{s}-01"), "%Y-%m-%d")
+        .map(|d| match zrzur_i18n::locale() {
+            zrzur_i18n::Locale::ZhHans => format!("{}年{}月", d.year(), d.month()),
+            _ => format!("{} {}", super::birth_month::month_name(d.month()), d.year()),
+        })
+        .unwrap_or_else(|_| s.to_owned())
 }
 
 impl Render for AccountPage {

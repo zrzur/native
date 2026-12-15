@@ -503,7 +503,7 @@ pub fn open_schedule_message(
     };
     let silent = scheduled.as_ref().and_then(|s| s.get("silent")).and_then(|x| x.as_bool()).unwrap_or(silent || typed.1);
     let view = cx.new(|cx| {
-        let text = cx.new(|cx| TextareaState::new(window, cx).rows(3).default_value(typed.0.clone()));
+        let text = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(3).default_value(typed.0.clone()));
         let subs = vec![cx.subscribe_in(&text, window, |_: &mut ScheduleMessage, _, _: &InputEvent, _, cx| cx.notify())];
         ScheduleMessage {
             state: state.clone(),

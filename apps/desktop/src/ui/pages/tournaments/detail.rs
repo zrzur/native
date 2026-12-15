@@ -773,7 +773,6 @@ impl Detail {
 
         // the art, the name, your button
         let entry = self.entry(cx);
-        let stamp = entry.as_ref().map(|e| labels::entry_status(e, tv, true));
         let head = hrow()
             .px(px(20.))
             .mt(px(-42.))
@@ -809,8 +808,9 @@ impl Detail {
                             )
                             .when(status == "Running", |d| {
                                 d.child(parts::status_chip(&status, labels::status(&status), Some(live)))
-                            })
-                            .when_some(stamp, |d, (label, tone)| d.child(parts::tone_chip(tone, label))),
+                            }),
+                        // (lane pagesx) `HeroTop` has no entry chip: your state is the
+                        // stamp on the picture and the chip beside your button
                     )
                     .child(
                         kit::auto_dir(s(tv, "name").unwrap_or_default())
@@ -1449,7 +1449,7 @@ impl Render for Detail {
             body = body.child(super::super::skeleton());
         }
 
-        let scroll = div().id("tournament-body").flex_1().min_h_0().w_full().overflow_y_scroll().child(
+        let scroll = div().id("tournament-body").flex_1().min_h_0().w_full().overflow_y_scroll().track_scroll(&self.extras.scroll).child(
             v_flex()
                 .w_full()
                 .when(!wide, |d| d.max_w(px(1008.)))

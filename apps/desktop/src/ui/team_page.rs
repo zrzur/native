@@ -706,7 +706,7 @@ impl TeamPageView {
         }
         let questions = questions_of(team);
         let message = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(2, 6)
                 .placeholder(t("Say who you are and what you play.").into_owned())
         });

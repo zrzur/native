@@ -31,6 +31,25 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_UI_Shell_PropertiesSystem",
+    "Win32_System_Threading",
 ] }
 # `#[implement]` of the byte stream expands to windows_core paths (as the voice crate)
 windows-core = "0.62"
+
+# Linux: GStreamer (the system's own codecs and sound server; runtime
+# packages gstreamer1.0-plugins-base/good/bad/libav, build: libgstreamer1.0-dev
+# libgstreamer-plugins-base1.0-dev)
+[target.'cfg(target_os = "linux")'.dependencies]
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+gstreamer-video = "0.25"
+
+# macOS: AVFoundation (AVPlayer streams, decodes on VideoToolbox and plays
+# the sound; frames come out of AVPlayerItemVideoOutput as BGRA)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSURL", "NSDictionary", "NSValue", "NSError", "NSArray", "NSAutoreleasePool"] }
+objc2-av-foundation = { version = "0.3", features = ["objc2-core-media", "objc2-core-video", "objc2-core-foundation"] }
+objc2-core-media = "0.3"
+objc2-core-video = "0.3"
+objc2-core-foundation = "0.3"

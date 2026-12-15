@@ -1464,7 +1464,7 @@ fn action_button(id: impl Into<gpui::ElementId>, main: bool) -> gpui::Stateful<g
 
 impl Render for Page {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Route::Lobby { server } = self.state.read(cx).route.clone() else {
+        let Route::Lobby { server } = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx)) else {
             return div().into_any_element();
         };
         let Some(srv) = self.state.read(cx).store.servers.get(&server).cloned() else {

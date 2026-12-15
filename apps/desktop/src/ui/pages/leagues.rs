@@ -648,7 +648,7 @@ fn problem(error: String, cx: &mut Context<Page>) -> AnyElement {
 impl Render for Page {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = self.state.read(cx);
-        let season = match &s.route {
+        let season = match &crate::ui::tabs::route_for(cx.entity_id(), s) {
             Route::Leagues { season } => season.clone(),
             _ => None,
         };

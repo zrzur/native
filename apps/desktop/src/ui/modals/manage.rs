@@ -861,7 +861,7 @@ pub fn open_create_thread(
 ) -> Entity<CreateThread> {
     let view = cx.new(|cx| {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(name.unwrap_or_default()));
-        let content = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 4));
+        let content = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(4, 4));
         let subs = vec![
             cx.subscribe_in(
                 &name,

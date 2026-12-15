@@ -1384,7 +1384,7 @@ impl Render for CheckoutStatus {
 pub fn open_gift_plus(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: Option<String>) -> Entity<GiftPlus> {
     ensure(state, cx);
     let filter = search_input(window, cx, t("Search friends").into_owned());
-    let note = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 6).placeholder(t("Happy birthday!").into_owned()));
+    let note = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 6).placeholder(t("Happy birthday!").into_owned()));
     let view = cx.new(|cx| {
         let subs = vec![
             cx.subscribe(&filter, |_: &mut GiftPlus, _, ev: &InputEvent, cx| {
@@ -1628,7 +1628,7 @@ impl Render for GiftPlus {
 pub fn open_gift_link(window: &mut Window, cx: &mut App, state: &Entity<AppState>, wings: bool) -> Entity<GiftLinkBuy> {
     ensure(state, cx);
     let filter = search_input(window, cx, t("Search friends").into_owned());
-    let note = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 6).placeholder(t("Happy birthday!").into_owned()));
+    let note = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 6).placeholder(t("Happy birthday!").into_owned()));
     let view = cx.new(|cx| {
         let subs = vec![
             cx.subscribe(&filter, |_: &mut GiftLinkBuy, _, ev: &InputEvent, cx| {

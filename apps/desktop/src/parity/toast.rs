@@ -121,6 +121,13 @@ pub fn show(state: &AppState, title: String, body: String, message: &v0::Message
                 Err(e) => log::warn!("toast not shown ({e}); plain notification instead"),
             }
         }
+        // (lane xplat) Linux: picture and click-to-open, no reply box
+        #[cfg(target_os = "linux")]
+        {
+            linux::show(&toast);
+            return;
+        }
+        #[allow(unreachable_code)]
         crate::notify::show(toast.title, toast.body);
     });
 }
@@ -256,6 +263,41 @@ mod imp {
             alive.drain(..extra);
         }
         Ok(())
+    }
+}
+
+/// (lane xplat) Linux: a freedesktop notification (notify-rust over
+/// D-Bus) with the sender's picture; clicking it opens the conversation
+/// (the server's "default" action). There is no standard reply box on
+/// Linux, so there is none here. Blocks its own thread until the
+/// notification is closed.
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::{Activation, SENDER, Toast, picture};
+
+    pub(super) fn show(t: &Toast) {
+        let mut n = notify_rust::Notification::new();
+        n.summary(&t.title)
+            .body(&t.body)
+            .appname("Zrzur")
+            .hint(notify_rust::Hint::DesktopEntry(crate::platform::identity::APP_ID.into()))
+            .action("default", "Open");
+        if let Some(p) = t.avatar.as_deref().and_then(picture) {
+            n.image_path(&p.to_string_lossy());
+        }
+        match n.show() {
+            Ok(handle) => {
+                let channel = t.channel.clone();
+                handle.wait_for_action(|action| {
+                    if action == "default" {
+                        if let Some(tx) = SENDER.get() {
+                            let _ = tx.unbounded_send(Activation::Open(channel));
+                        }
+                    }
+                });
+            }
+            Err(e) => log::warn!("notification not shown: {e}"),
+        }
     }
 }
 

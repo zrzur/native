@@ -445,6 +445,10 @@ pub struct ChatView {
     /// (lane voicex) the room chat beside a call: no header and no member
     /// list (the room chat panel has its own head), the box full width
     bare: bool,
+    /// (lane voicex) the message box's width, last drawn: below
+    /// `COMPOSER_COMPACT_WIDTH` the poll, GIF, sticker and voice buttons wait
+    /// in the "+" menu (MessageBox.tsx)
+    composer_w: std::rc::Rc<std::cell::Cell<f32>>,
     /// the account's age was asked for (the message-request banner's
     /// `minor`), once per view
     age_asked: bool,
@@ -622,6 +626,7 @@ impl ChatView {
             forum: None,
             fixed: fixed.is_some(),
             bare: false,
+            composer_w: Default::default(),
             age_asked: false,
             _subs: subs,
             _typing_timer: typing_timer,
@@ -879,12 +884,29 @@ impl ChatView {
     /// text field focused, R/E/Delete/P/Ctrl+C act on the message under the
     /// pointer and any other letter starts typing in the composer
     /// (`CHAT_FOCUS_COMPOSITION` and its filter).
+    /// `pageMessages`: Page Up / Page Down scroll the conversation from the
+    /// message box, unless the box has more text than it shows (it pages
+    /// its own). GPUI's list does not page itself, so from the conversation
+    /// (`in_list`) it scrolls by the same step.
+    fn page_conversation(&mut self, code: &str, in_list: bool, cx: &mut Context<Self>) -> bool {
+        let own_scroll = !in_list && self.composer.read(cx).value().lines().count() > 12;
+        let height = f32::from(self.list.viewport_bounds().size.height);
+        match zrzur_logic::text::message_keys::page_messages(code, false, false, false, own_scroll, height) {
+            Some(by) => {
+                self.list.scroll_by(px(by));
+                cx.notify();
+                true
+            }
+            None => false,
+        }
+    }
+
     fn on_key(&mut self, ev: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ks = &ev.keystroke;
         let m = ks.modifiers;
         let in_composer = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let in_chat = self.chat_focus.is_focused(window);
-        log::warn!("chat key {} composer={in_composer} chat={in_chat}", ks.key);
+        log::debug!("chat key {} composer={in_composer} chat={in_chat}", ks.key);
         if !in_composer && !in_chat {
             return;
         }
@@ -907,6 +929,13 @@ impl ChatView {
         if !in_chat {
             return;
         }
+        if plain && matches!(ks.key.as_str(), "pageup" | "pagedown") {
+            let code = if ks.key == "pageup" { "PageUp" } else { "PageDown" };
+            if self.page_conversation(code, true, cx) {
+                cx.stop_propagation();
+            }
+            return;
+        }
         // `moveMessageFocus`: Up / Down between the messages; from the
         // conversation itself the newest one takes the focus first
         if let Some(arrow) = match ks.key.as_str() {
@@ -924,7 +953,25 @@ impl ChatView {
                 })
                 .collect();
             let from = self.focused_msg.as_ref().and_then(|f| ids.iter().position(|(_, id)| id == f));
-            if let Some(at) = zrzur_logic::text::message_keys::move_message_focus(arrow, !plain, ids.len(), from, None) {
+            // `lastInView`: with no message focused yet, the newest one on
+            // screen is the start (rows not laid out count as outside)
+            let in_view = if from.is_none() {
+                let view = self.list.viewport_bounds();
+                let (top, bottom) = (f32::from(view.top()), f32::from(view.bottom()));
+                let rows: Vec<(f32, f32)> = ids
+                    .iter()
+                    .map(|(ix, _)| {
+                        self.list
+                            .bounds_for_item(*ix)
+                            .map(|b| (f32::from(b.top()), f32::from(b.bottom())))
+                            .unwrap_or((f32::MAX, f32::MAX))
+                    })
+                    .collect();
+                zrzur_logic::text::message_keys::last_in_view(&rows, top, bottom)
+            } else {
+                None
+            };
+            if let Some(at) = zrzur_logic::text::message_keys::move_message_focus(arrow, !plain, ids.len(), from, in_view) {
                 let (row_ix, id) = ids[at].clone();
                 self.focused_msg = Some(id);
                 self.list.scroll_to_reveal_item(row_ix);
@@ -968,11 +1015,13 @@ impl ChatView {
             let text = if modifier { None } else { typed };
             let paste = modifier && ks.key == "v";
             self.composer.update(cx, |s, cx| {
-                if let Some(c) = text {
-                    let v = format!("{}{c}", s.value());
-                    s.set_value(v, window, cx);
-                }
                 s.focus(window, cx);
+                // typed at the end of what is there
+                if let Some(c) = text {
+                    let end = s.value().len();
+                    s.set_selected_range(end..end, cx);
+                    s.replace(c, window, cx);
+                }
             });
             // Ctrl+V: the paste lands in the composer (files too, through
             // its own Paste handler)
@@ -2371,6 +2420,11 @@ impl ChatView {
         let rtl = super::is_rtl();
         let focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let has_text = !self.composer.read(cx).value().trim().is_empty();
+        // MessageBox.tsx COMPOSER_COMPACT_WIDTH (540 px)
+        let compact = {
+            let w = self.composer_w.get();
+            w > 0. && w < 540.
+        };
 
         // MessageReplyPreview in place of the reply banner (messages/reply_preview.rs)
         // (editing happens in the message itself: `EditMessage`)
@@ -2466,10 +2520,59 @@ impl ChatView {
         let add_button = can_upload.then(|| {
             let w = weak.clone();
             let (w2, st, ch) = (w.clone(), self.state.clone(), channel.clone());
+            let (w5, st5, ch5) = (w.clone(), self.state.clone(), channel.clone());
             IconBtn::new("composer-add", "plus", 40., 22.)
                 .tooltip(t("Upload file").into_owned())
                 .build()
                 .on_click(move |_, window, cx| {
+                    // a narrow box: "+" offers what stepped out of the row
+                    if compact {
+                        let (w6, st6, ch6) = (w5.clone(), st5.clone(), ch5.clone());
+                        let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, _| {
+                            let (w7, st7, ch7) = (w6.clone(), st6.clone(), ch6.clone());
+                            let (st8, ch8, st9, ch9, ch10) = (st6.clone(), ch6.clone(), st6.clone(), ch6.clone(), ch6.clone());
+                            let mut entries: Vec<crate::ui::menus::Entry> = vec![
+                                crate::ui::menus::Item::new("composer-upload", t("Upload file").into_owned())
+                                    .icon("file")
+                                    .on(move |window, cx| {
+                                        w7.update(cx, |this, cx| this.pick_files(window, cx)).ok();
+                                    })
+                                    .into(),
+                            ];
+                            if can_poll {
+                                entries.push(
+                                    crate::ui::menus::Item::new("composer-create-poll", t("Create poll").into_owned())
+                                        .icon("poll")
+                                        .on(move |window, cx| {
+                                            crate::ui::modals::poll::open_create_poll(window, cx, &st7, &ch7);
+                                        })
+                                        .into(),
+                                );
+                            }
+                            entries.push(
+                                crate::ui::menus::Item::new("composer-gif-menu", t("Open GIF picker").into_owned())
+                                    .icon("gif")
+                                    .on(move |window, cx| crate::ui::messages::media_picker::toggle(&st8, &ch8, crate::ui::messages::media_picker::Side::Gif, window, cx))
+                                    .into(),
+                            );
+                            entries.push(
+                                crate::ui::menus::Item::new("composer-sticker-menu", t("Open sticker picker").into_owned())
+                                    .icon("sticker")
+                                    .on(move |window, cx| crate::ui::messages::media_picker::toggle(&st9, &ch9, crate::ui::messages::media_picker::Side::Sticker, window, cx))
+                                    .into(),
+                            );
+                            entries.push(
+                                crate::ui::menus::Item::new("composer-mic-menu", t("Record a voice message").into_owned())
+                                    .icon("microphone")
+                                    .on(move |_, cx| crate::ui::messages::recorder::open(&ch10, cx))
+                                    .into(),
+                            );
+                            crate::ui::menus::Menu::new(entries)
+                        });
+                        let at = window.mouse_position();
+                        crate::ui::menus::open_at(at, Some(&st5), build, window, cx);
+                        return;
+                    }
                     w.update(cx, |this, cx| this.pick_files(window, cx)).ok();
                 })
                 // a right-click offers a file, a poll where polls can be
@@ -2561,7 +2664,7 @@ impl ChatView {
                 })
         });
         // polls: their own button while the box is empty
-        let poll_button = (can_poll && !has_text && !has_files).then(|| {
+        let poll_button = (can_poll && !has_text && !has_files && !compact).then(|| {
             let (st, ch) = (self.state.clone(), channel.clone());
             IconBtn::new("composer-poll", "poll", 40., 22.)
                 .tooltip(t("Create poll").into_owned())
@@ -2609,22 +2712,22 @@ impl ChatView {
                 .children(silent)
                 .children(poll_button)
                 // GIF / sticker sides of the media picker (messages/media_picker.rs)
-                .child(IconBtn::new("composer-gif", "gif", 40., 22.).tooltip(t("Open GIF picker").into_owned()).build().on_click({
+                .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-gif", "gif", 40., 22.).tooltip(t("Open GIF picker").into_owned()).build().on_click({
                     let (st, ch) = (self.state.clone(), channel.clone());
                     move |_, window, cx| crate::ui::messages::media_picker::toggle(&st, &ch, crate::ui::messages::media_picker::Side::Gif, window, cx)
-                }))
-                .child(IconBtn::new("composer-sticker", "sticker", 40., 22.).tooltip(t("Open sticker picker").into_owned()).build().on_click({
+                })))
+                .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-sticker", "sticker", 40., 22.).tooltip(t("Open sticker picker").into_owned()).build().on_click({
                     let (st, ch) = (self.state.clone(), channel.clone());
                     move |_, window, cx| crate::ui::messages::media_picker::toggle(&st, &ch, crate::ui::messages::media_picker::Side::Sticker, window, cx)
-                }))
+                })))
                 .child(emoji.build().on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.toggle_picker(PickerTarget::Composer, window, cx)).ok();
                 }))
-                .child(IconBtn::new("composer-mic", "microphone", 40., 22.).tooltip(t("Record a voice message").into_owned()).build().on_click({
+                .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-mic", "microphone", 40., 22.).tooltip(t("Record a voice message").into_owned()).build().on_click({
                     // VoiceRecorder (messages/recorder.rs)
                     let ch = channel.clone();
                     move |_, _, cx| crate::ui::messages::recorder::open(&ch, cx)
-                }))
+                })))
         });
         let ready = has_text || has_files;
         let send = can_send.then(|| {
@@ -2692,10 +2795,24 @@ impl ChatView {
 
         let paste_view = weak.clone();
         let hover_view = weak.clone();
+        let composer_w = self.composer_w.clone();
+        let width_probe = gpui::canvas(
+            move |b, window, _| {
+                let w = f32::from(b.size.width);
+                let old = composer_w.replace(w);
+                if (old > 0. && old < 540.) != (w > 0. && w < 540.) {
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
         v_flex()
             .id("composer")
             .flex_none()
             .relative()
+            .child(width_probe)
             // the pointer left the messages: no toolbar
             .on_hover(move |hovered, _, cx| {
                 if *hovered {
@@ -2773,6 +2890,16 @@ impl ChatView {
                             // MoveUp / Escape come after these)
                             .capture_action(cx.listener(|this, _: &gpui_component::input::MoveUp, window, cx| {
                                 if this.composer.read(cx).value().is_empty() && this.edit_last_own(window, cx) {
+                                    cx.stop_propagation();
+                                }
+                            }))
+                            .capture_action(cx.listener(|this, _: &gpui_component::input::MovePageUp, _, cx| {
+                                if this.page_conversation("PageUp", false, cx) {
+                                    cx.stop_propagation();
+                                }
+                            }))
+                            .capture_action(cx.listener(|this, _: &gpui_component::input::MovePageDown, _, cx| {
+                                if this.page_conversation("PageDown", false, cx) {
                                     cx.stop_propagation();
                                 }
                             }))

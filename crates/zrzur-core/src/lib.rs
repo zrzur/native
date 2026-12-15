@@ -8,17 +8,24 @@
 //! The desktop app (GPUI), and later mobile (UniFFI) and web (WASM), sit on
 //! top of this crate. See `docs/proposals/0042-desktop-in-rust-plan.md`.
 
+pub mod accounts;
 pub mod api;
 pub mod gateway;
+pub mod notify;
 pub mod outbox;
 pub mod patch;
 pub mod permissions;
+pub mod platform;
+// lane select: spell checking behind one trait, per-OS engines in the apps
+pub mod platform_spell;
 pub mod routes;
 pub mod routes_setx;
 pub mod routes_pagesx;
 pub mod routes_routes;
 pub mod runtime;
+pub mod session;
 pub mod store;
+pub mod stores;
 
 pub use api::{Api, ApiError};
 pub use runtime::runtime;

@@ -320,7 +320,9 @@ impl Render for Shell {
                 )),
                 None => d.child(sidebar::render(&self.state, cx)),
             })
-            .child(if full_page {
+            // (lane voicex) Screen layout's channel-list part: no list beside
+            // the rail for the card to sit over (Sidebar.tsx `compact`)
+            .child(if full_page || crate::ui::screen_parts::list_in_parts() {
                 div().absolute().left_0().right_0().bottom(px(dock::GAP)).child(dock::render_compact(&self.state, cx))
             } else {
                 div()
