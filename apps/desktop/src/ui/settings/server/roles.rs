@@ -125,25 +125,13 @@ impl RolesPage {
         });
     }
 
-    /// The `create_role` modal: a name, then the new role's page.
+    /// The `create_role` modal (modals/manage.rs): a name, then the new
+    /// role's page.
     fn open_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let page = cx.entity().downgrade();
-        layout::confirm_input(
-            window,
-            cx,
-            t("Create role").into_owned(),
-            String::new(),
-            t("Role name").into_owned(),
-            String::new(),
-            Some(32),
-            t("Create").into_owned(),
-            false,
-            |s| !s.trim().is_empty() && s.chars().count() <= 32,
-            move |dialog, window, cx| {
-                let name = dialog.read(cx).value(cx);
-                let _ = page.update(cx, |this, cx| this.create_then(name, Some(dialog.clone()), window, cx));
-            },
-        );
+        let (st, server) = (self.state.clone(), self.server.clone());
+        crate::ui::modals::manage::open_create_role(window, cx, &self.state, &self.server, move |role, _, cx| {
+            navigate(&st, &server, &format!("roles/{role}"), cx);
+        });
     }
 
     fn create_then(&mut self, name: String, dialog: Option<Entity<layout::Confirm>>, window: &mut Window, cx: &mut Context<Self>) {

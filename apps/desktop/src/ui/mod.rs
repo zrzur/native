@@ -173,10 +173,20 @@ impl ZrzurApp {
     }
 }
 
+/// Set when the open session ended elsewhere and another account took its
+/// place: the app root then opens `SignedOutModal` once.
+pub static SIGNED_OUT_NOTICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl Render for ZrzurApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let phase = self.state.read(cx).phase.clone();
+        if phase != Phase::SignedOut && SIGNED_OUT_NOTICE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            let st = self.state.clone();
+            window.defer(cx, move |window, cx| {
+                crate::ui::modals::account::open_signed_out(window, cx, &st);
+            });
+        }
         let connection = self.state.read(cx).connection.clone();
         let error = self.state.read(cx).error.clone();
 
@@ -203,6 +213,16 @@ impl Render for ZrzurApp {
             _ => {
                 self.settings = None;
                 self.login = None;
+                // signed in: the invite kept while signing in opens once
+                // (`takePendingInvite`)
+                if self.shell.is_none()
+                    && let Some(code) = take_pending_invite()
+                {
+                    let st = self.state.clone();
+                    window.defer(cx, move |window, cx| {
+                        crate::ui::modals::invite_preview(window, cx, &st, &code);
+                    });
+                }
                 let state = self.state.clone();
                 let shell = self.shell.get_or_insert_with(|| cx.new(|cx| shell::Shell::new(state, window, cx)));
                 shell.clone().into_any_element()

@@ -1043,7 +1043,12 @@ impl ChatView {
         let poll = crate::ui::poll::render(&self.state, &channel, id, cx);
         // a gift link: its card in place of the text (gift_card.rs)
         let gift = crate::ui::gift_card::code_in_message(&content)
-            .map(|code| crate::ui::gift_card::render(&self.state, &code, window, cx));
+            .map(|code| crate::ui::gift_card::render(&self.state, &code, window, cx))
+            // an invite link alone: its invite card (anchors.tsx, invite_card.rs)
+            .or_else(|| {
+                crate::ui::invite_card::message_invite_code(&content)
+                    .map(|code| crate::ui::invite_card::render(&self.state, &code, window, cx))
+            });
 
         let s = state.read(cx);
         let Some(m) = s.store.messages.get(&channel).and_then(|l| l.by_id.get(id)) else { return div().into_any_element() };

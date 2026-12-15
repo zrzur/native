@@ -433,6 +433,9 @@ impl RenderOnce for Frame {
             .max_h(px(max_h))
             .when(!self.bare, |d| d.p(px(20.)))
             .text_color(p.fg_primary)
+            // Arabic: title, description and body text start on the right
+            // (inherited by every text inside; inputs keep their own)
+            .when(rtl, |d| d.text_right())
             .when(has_header, |d| {
                 d.child(
                     parts::hrow()
@@ -554,6 +557,7 @@ pub fn subject(p: &Palette, icon: impl IntoElement, name: impl Into<SharedString
             v_flex()
                 .min_w_0()
                 .gap(px(2.))
+                .when(crate::ui::is_rtl(), |d| d.items_end().text_right())
                 .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).truncate().child(name.into()))
                 .when_some(small, |d, s| d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(s))),
         )
@@ -623,12 +627,12 @@ pub fn text_field(
 
 /// The helper line under a field (12px muted).
 pub fn helper(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(s.into())
+    div().when(crate::ui::is_rtl(), |d| d.text_right()).text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(s.into())
 }
 
 /// A field label as the web's `Form2.Select` / `TextField` draw it.
 pub fn field_label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    div().text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary).child(s.into())
+    div().when(crate::ui::is_rtl(), |d| d.text_right()).text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary).child(s.into())
 }
 
 /// A labelled select (`Form2.Select`): the label above the settings select.
@@ -641,5 +645,11 @@ pub fn select_field(
     menu: impl Fn(gpui_component::menu::PopupMenu, &mut Window, &mut gpui::Context<gpui_component::menu::PopupMenu>) -> gpui_component::menu::PopupMenu
         + 'static,
 ) -> gpui::Div {
-    v_flex().w_full().gap(px(8.)).when_some(label, |d, l| d.child(field_label(p, l))).child(parts::select(p, id, value, width, menu))
+    // Arabic: the label and the select sit on the right
+    v_flex()
+        .w_full()
+        .gap(px(8.))
+        .when(crate::ui::is_rtl(), |d| d.items_end())
+        .when_some(label, |d, l| d.child(field_label(p, l)))
+        .child(parts::select(p, id, value, width, menu))
 }

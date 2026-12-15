@@ -473,7 +473,8 @@ pub fn sticky(id: &str, bar: gpui::Div) -> AnyElement {
         move |bounds, window, _| {
             let changed = BAR_WIDTH.with(|m| m.borrow_mut().insert(key.clone(), bounds.size.width) != Some(bounds.size.width));
             if changed {
-                window.refresh();
+                // a refresh during drawing is dropped: ask for the next frame
+                window.on_next_frame(|w, _| w.refresh());
             }
         },
         |_, _, _, _| {},

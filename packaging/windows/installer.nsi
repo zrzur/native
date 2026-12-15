@@ -33,6 +33,7 @@ RequestExecutionLevel user
 
 !include MUI2.nsh
 !include LogicLib.nsh
+!include x64.nsh
 !include FileFunc.nsh
 !include Win\COM.nsh
 !include Win\Propkey.nsh
@@ -73,9 +74,12 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 
 ; Ends a running Zrzur from this folder only (never another copy elsewhere)
 !macro StopRunning
+  ; the 64-bit PowerShell: a 32-bit one cannot read a 64-bit process's path
+  ${DisableX64FSRedirection}
   nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-Process zrzur -ErrorAction SilentlyContinue | Where-Object { $$_.Path -eq '$INSTDIR\zrzur.exe' } | Stop-Process -Force"`
   Pop $0
-  Sleep 300
+  ${EnableX64FSRedirection}
+  Sleep 500
 !macroend
 
 ; Gives a shortcut the app's AppUserModelID, so the taskbar groups the

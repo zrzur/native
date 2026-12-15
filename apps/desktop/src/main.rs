@@ -60,6 +60,8 @@ fn main() {
             logic::init(cx);
             let locale = ui::system_locale();
             zrzur_i18n::set_locale(locale);
+            // the theme saved in the `theme` store, before the first window
+            ui::settings::appearance::load_saved_theme(cx);
             ui::apply_theme(locale.is_rtl(), session::load_text_size().unwrap_or(16.), cx);
 
             let state = state::new_state(api.clone(), cx);

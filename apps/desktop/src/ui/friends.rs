@@ -648,6 +648,13 @@ fn more_button(state: &Entity<AppState>, user: &User, kind: Kind) -> impl IntoEl
 /// Opens "Add a new friend" (`AddFriendModal`): a username, then the
 /// request; an official account says it cannot be added.
 pub fn open_add_friend(window: &mut Window, cx: &mut App, state: &Entity<AppState>) {
+    // the dialog lane's port (modals/account.rs `AddFriendModal`)
+    super::modals::account::open_add_friend(window, cx, state);
+}
+
+/// The older local dialog, kept until the account port is checked by hand.
+#[allow(dead_code)]
+fn open_add_friend_local(window: &mut Window, cx: &mut App, state: &Entity<AppState>) {
     let view = cx.new(|cx| AddFriend::new(state.clone(), window, cx));
     super::modals::show(window, cx, Some(t("Add a new friend").into_owned()), 420., view.clone());
     view.read(cx).name.clone().update(cx, |s, cx| s.focus(window, cx));

@@ -295,8 +295,15 @@ fn chevron(id: &'static str, label: String, state: &Entity<AppState>) -> gpui::S
 
 /// The status line: the person's own text, else their presence in words.
 fn status_line(u: &v0::User) -> String {
-    if let Some(text) = u.status.as_ref().and_then(|s| s.text.clone()).filter(|t| !t.is_empty()) {
-        return text;
+    // `statusLine` (zrzur_logic): the emoji, then the text. A custom emoji
+    // would show as its `:id:` code in plain text, so only a Unicode one.
+    let emoji = u
+        .status
+        .as_ref()
+        .and_then(|s| s.emoji.as_deref())
+        .filter(|e| !e.chars().all(|c| c.is_ascii_alphanumeric()));
+    if let Some(line) = zrzur_logic::common::status_write::status_line(emoji, u.status.as_ref().and_then(|s| s.text.as_deref())) {
+        return line;
     }
     let presence = u.status.as_ref().and_then(|s| s.presence.as_ref()).map(|p| format!("{p:?}"));
     match (u.online, presence.as_deref()) {

@@ -49,6 +49,14 @@ impl AccountPage {
         Self { state, email: None, birth: None, mfa: None, owns_servers }
     }
 
+    /// Reads the MFA status again (after a change in Security).
+    fn refresh_mfa(&mut self, cx: &mut Context<Self>) {
+        api_call(&self.state, cx, |api| async move { api.mfa_status().await }, |this: &mut Self, r, cx| {
+            this.mfa = r.ok();
+            cx.notify();
+        });
+    }
+
     fn reveal(&mut self, cx: &mut Context<Self>) {
         api_call(&self.state, cx, |api| async move { api.account().await }, |this: &mut Self, r, cx| {
             if let Ok(v) = r {
@@ -57,6 +65,119 @@ impl AccountPage {
             cx.notify();
         });
     }
+}
+
+/// The web's `mfaFlow(..)` then a ticketed call: `done` gets its result in
+/// the window; `cancelled` runs when no ticket came back.
+fn with_ticket<T, Fut>(
+    state: &Entity<AppState>,
+    window: &mut Window,
+    cx: &mut gpui::App,
+    call: impl FnOnce(zrzur_core::Api, String) -> Fut + 'static,
+    done: impl FnOnce(Result<T, String>, &mut Window, &mut gpui::App) + 'static,
+    cancelled: impl FnOnce(&mut Window, &mut gpui::App) + 'static,
+) where
+    T: Send + 'static,
+    Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
+{
+    let st = state.clone();
+    crate::ui::modals::account::open_mfa_flow(window, cx, state, move |ticket, window, cx| {
+        let Some(ticket) = ticket else {
+            cancelled(window, cx);
+            return;
+        };
+        let Some(api) = st.read(cx).api.clone() else { return };
+        let fut = call(api, ticket);
+        window
+            .spawn(cx, async move |cx| {
+                let r = match crate::runtime::run(fut).await {
+                    Ok(Ok(v)) => Ok(v),
+                    Ok(Err(e)) => Err(crate::errors::error_text(&e)),
+                    Err(e) => Err(e.to_string()),
+                };
+                let _ = cx.update(|window, cx| done(r, window, cx));
+            })
+            .detach();
+    });
+}
+
+/// `showError`.
+fn show_error(e: String, window: &mut Window, cx: &mut gpui::App) {
+    crate::ui::modals::misc::open_error2(window, cx, None, e);
+}
+
+fn refresh(page: &gpui::WeakEntity<AccountPage>, cx: &mut gpui::App) {
+    let _ = page.update(cx, |this, cx| this.refresh_mfa(cx));
+}
+
+/// "Two-factor setup cancelled." (the web's snackbar)
+fn setup_cancelled(cx: &mut gpui::App) {
+    crate::ui::kit::snackbar::Snackbars::show(
+        crate::ui::kit::snackbar::SnackbarItem::new(t("Two-factor setup cancelled.").into_owned()),
+        cx,
+    );
+}
+
+/// `generateRecoveryCodes`: a ticket, new codes, then `mfa_recovery`.
+fn generate_recovery_codes(state: &Entity<AppState>, page: gpui::WeakEntity<AccountPage>, window: &mut Window, cx: &mut gpui::App) {
+    let st = state.clone();
+    with_ticket(
+        state,
+        window,
+        cx,
+        |api, ticket| async move { api.generate_recovery_codes(&ticket).await },
+        move |r, window, cx| {
+            match r {
+                Ok(codes) => {
+                    crate::ui::modals::account::open_mfa_recovery(window, cx, &st, codes);
+                }
+                Err(e) => show_error(e, window, cx),
+            }
+            refresh(&page, cx);
+        },
+        |_, _| {},
+    );
+}
+
+/// `setupAuthenticatorApp`: a ticket, a new secret, then `mfa_enable_totp`.
+fn setup_authenticator(state: &Entity<AppState>, page: gpui::WeakEntity<AccountPage>, window: &mut Window, cx: &mut gpui::App) {
+    let st = state.clone();
+    with_ticket(
+        state,
+        window,
+        cx,
+        |api, ticket| async move { api.totp_generate_secret(&ticket).await },
+        move |r, window, cx| match r {
+            Ok(secret) => {
+                let who = st.read(cx).store.me().map(|u| u.username.clone()).unwrap_or_default();
+                crate::ui::modals::account::open_mfa_enable_totp(window, cx, &st, who, secret.secret, move |on, _, cx| {
+                    if !on {
+                        setup_cancelled(cx);
+                    }
+                    refresh(&page, cx);
+                });
+            }
+            Err(e) => show_error(e, window, cx),
+        },
+        |_, cx| setup_cancelled(cx),
+    );
+}
+
+/// `disableAuthenticatorApp`.
+fn disable_authenticator(state: &Entity<AppState>, page: gpui::WeakEntity<AccountPage>, window: &mut Window, cx: &mut gpui::App) {
+    with_ticket(
+        state,
+        window,
+        cx,
+        |api, ticket| async move { api.totp_disable(&ticket).await },
+        move |r, window, cx| {
+            if let Err(e) = r {
+                show_error(e, window, cx);
+            }
+            refresh(&page, cx);
+        },
+        |_, _| {},
+    );
 }
 
 /// "April 1995" from "1995-04".
@@ -88,7 +209,7 @@ impl Render for AccountPage {
         }
         email_controls = email_controls.child(
             row_button(&p, "acc-email", t("Change"), Variant::Tonal)
-                .on_click(move |_, window, cx| FormDialog::open(Form::Email, st2.clone(), window, cx)),
+                .on_click(move |_, window, cx| { crate::ui::modals::account::open_edit_email(window, cx, &st2); }),
         );
         let birth_desc = self
             .birth
@@ -99,14 +220,14 @@ impl Render for AccountPage {
             .row(
                 row("acc-username", t("Username")).icon(L::AtSign).description(username.clone()).control(
                     row_button(&p, "acc-username-edit", t("Edit"), Variant::Tonal)
-                        .on_click(move |_, window, cx| FormDialog::open(Form::Username, st.clone(), window, cx)),
+                        .on_click(move |_, window, cx| { crate::ui::modals::account::open_edit_username(window, cx, &st); }),
                 ),
             )
             .row(row("acc-email-row", t("Email")).icon(L::Mail).description(email).control(email_controls))
             .row(
                 row("acc-password", t("Password")).icon(L::RectangleEllipsis).control(
                     row_button(&p, "acc-password-change", t("Change"), Variant::Tonal)
-                        .on_click(move |_, window, cx| FormDialog::open(Form::Password, st3.clone(), window, cx)),
+                        .on_click(move |_, window, cx| { crate::ui::modals::account::open_edit_password(window, cx, &st3); }),
                 ),
             )
             .row(row("acc-birth", t("Month and year of birth")).icon(L::Cake).description(birth_desc).control(row_button(
@@ -141,12 +262,19 @@ impl Render for AccountPage {
         };
         let totp = self.mfa.as_ref().map(|m| m.totp_mfa);
         let recovery = self.mfa.as_ref().map(|m| m.recovery_active);
+        let loading = self.mfa.is_none();
+        let page = cx.entity().downgrade();
+        let (pg1, pg2, pg3) = (page.clone(), page.clone(), page);
+        let (sa, sb, sc) = (state.clone(), state.clone(), state.clone());
         let security = section(t("Security"))
             .row(
                 row("acc-totp", t("Authenticator app")).icon(L::Smartphone).title_extra(status(totp)).control(if totp == Some(true) {
                     row_button(&p, "acc-totp-remove", t("Remove"), Variant::Outlined)
+                        .on_click(move |_, window, cx| disable_authenticator(&sa, pg1.clone(), window, cx))
                 } else {
                     row_button(&p, "acc-totp-setup", t("Set up"), Variant::Filled)
+                        .when(loading, |d| d.opacity(0.5))
+                        .when(!loading, |d| d.on_click(move |_, window, cx| setup_authenticator(&sb, pg2.clone(), window, cx)))
                 }),
             )
             .row(
@@ -154,7 +282,19 @@ impl Render for AccountPage {
                     .icon(L::Key)
                     .title_extra(status(recovery))
                     .description(t("One-time backup codes for when you can't use your authenticator."))
-                    .control(row_button(&p, "acc-recovery-gen", t("Generate"), Variant::Tonal)),
+                    .control(
+                        row_button(&p, "acc-recovery-gen", t("Generate"), Variant::Tonal)
+                            .when(loading, |d| d.opacity(0.5))
+                            .when(!loading, |d| {
+                                d.on_click(move |_, window, cx| generate_recovery_codes(&sc, pg3.clone(), window, cx))
+                            })
+                            .when(recovery == Some(true), |d| {
+                                d.tooltip(|window, cx| {
+                                    gpui_component::tooltip::Tooltip::new(t("Replaces your current codes").into_owned())
+                                        .build(window, cx)
+                                })
+                            }),
+                    ),
             );
 
         // ---- ManageAccount (danger zone)

@@ -119,16 +119,32 @@ impl Render for SessionsPage {
             let id2 = s.id.clone();
             let name = s.name.clone();
             let st = self.state.clone();
+            let st2 = self.state.clone();
             let page = cx.entity();
+            let page2 = cx.entity();
+            let target = crate::ui::modals::account::SessionTarget {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                current: Some(&s.id) == current.as_ref(),
+            };
             hrow()
                 .gap(px(4.))
                 .items_center()
                 .child(parts::toolbar_button(&p, SharedString::from(format!("rename-{id}")), L::Pencil, 18.).on_click(move |_, window, cx| {
-                    RenameDialog::open(st.clone(), page.clone(), id.clone(), name.clone(), window, cx)
+                    // `rename_session` (modals/account.rs); the list reloads after
+                    let page = page.clone();
+                    crate::ui::modals::account::open_rename_session(window, cx, &st, id.clone(), name.clone(), move |_, cx| {
+                        page.update(cx, |p, cx| p.load(cx));
+                    });
                 }))
                 .child(
-                    row_button(&p, SharedString::from(format!("logout-{id2}")), t("Log out"), Variant::Tonal)
-                        .on_click(cx.listener(move |this, _, _, cx| this.log_out(Some(id2.clone()), cx))),
+                    row_button(&p, SharedString::from(format!("logout-{id2}")), t("Log out"), Variant::Tonal).on_click(move |_, window, cx| {
+                        // `sign_out_sessions` for one session
+                        let page = page2.clone();
+                        crate::ui::modals::account::open_sign_out_sessions(window, cx, &st2, Some(target.clone()), move |_, cx| {
+                            page.update(cx, |p, cx| p.load(cx));
+                        });
+                    }),
                 )
         };
 
@@ -140,12 +156,19 @@ impl Render for SessionsPage {
         }
         if !others.is_empty() {
             let page = cx.entity();
+            let st = self.state.clone();
             current_section = current_section.row(
                 row("session-logout-others", t("Log out other sessions"))
                     .icon(L::LogOut)
                     .danger(true)
                     .navigational()
-                    .on_click(move |_, cx| page.update(cx, |this, cx| this.log_out(None, cx))),
+                    .on_click(move |window, cx| {
+                        // `sign_out_sessions` for all the others (asks an MFA ticket)
+                        let page = page.clone();
+                        crate::ui::modals::account::open_sign_out_sessions(window, cx, &st, None, move |_, cx| {
+                            page.update(cx, |p, cx| p.load(cx));
+                        });
+                    }),
             );
         }
 

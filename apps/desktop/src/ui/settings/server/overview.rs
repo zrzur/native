@@ -28,11 +28,13 @@ use crate::theme::Palette;
 use crate::ui::settings::parts::{self, Variant, hrow, row, text};
 use crate::ui::{api_call, colors, is_rtl};
 
-/// A picture field: stored (its address, or none) or a picked file.
+/// A picture field: stored (its address, or none), a picked file, or one
+/// of the ready-made banners.
 #[derive(Clone, PartialEq)]
 enum Pic {
     Stored(Option<String>),
     Picked(PathBuf),
+    Preset(usize),
 }
 
 impl Pic {
@@ -40,9 +42,47 @@ impl Pic {
         match self {
             Pic::Stored(Some(u)) => Some(img(SharedString::from(u.clone()))),
             Pic::Picked(p) => Some(img(p.clone())),
+            Pic::Preset(i) => Some(img(preset_image(*i))),
             Pic::Stored(None) => None,
         }
     }
+}
+
+/// `bannerPresets.ts` `BANNER_PRESETS`: the ready-made scenes (1920 × 1080
+/// vector art, the web's `public/banners`) with their loading colour.
+const PRESETS: [(&str, u32, &[u8]); 8] = [
+    ("aurora", 0x0a1d38, include_bytes!("../../../../assets/banners/aurora.svg")),
+    ("dunes", 0xff9a5c, include_bytes!("../../../../assets/banners/dunes.svg")),
+    ("ocean", 0x6b3a7d, include_bytes!("../../../../assets/banners/ocean.svg")),
+    ("mist", 0x7aaba7, include_bytes!("../../../../assets/banners/mist.svg")),
+    ("city", 0x24114a, include_bytes!("../../../../assets/banners/city.svg")),
+    ("space", 0x1a0f3d, include_bytes!("../../../../assets/banners/space.svg")),
+    ("rose", 0x3a0c2a, include_bytes!("../../../../assets/banners/rose.svg")),
+    ("lake", 0xbcd3f0, include_bytes!("../../../../assets/banners/lake.svg")),
+];
+
+thread_local! {
+    static PRESET_IMAGES: std::cell::RefCell<Vec<Option<std::sync::Arc<gpui::Image>>>> = std::cell::RefCell::new(vec![None; PRESETS.len()]);
+}
+
+/// A preset as a GPUI picture (parsed once).
+fn preset_image(i: usize) -> std::sync::Arc<gpui::Image> {
+    let i = i % PRESETS.len();
+    PRESET_IMAGES.with(|cache| {
+        cache.borrow_mut()[i].get_or_insert_with(|| std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, PRESETS[i].2.to_vec()))).clone()
+    })
+}
+
+/// `presetFile`: the preset drawn at 1920 × 1080, to upload like any
+/// banner (the web draws a WebP; a PNG here, which the file server takes).
+fn preset_png(i: usize) -> Option<Vec<u8>> {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_data(PRESETS[i % PRESETS.len()].2, &usvg::Options::default()).ok()?;
+    let size = tree.size();
+    let mut pixmap = tiny_skia::Pixmap::new(1920, 1080)?;
+    let transform = tiny_skia::Transform::from_scale(1920. / size.width(), 1080. / size.height());
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    pixmap.encode_png().ok()
 }
 
 pub struct OverviewPage {
@@ -98,6 +138,10 @@ impl OverviewPage {
                     "overview-reset" => this.reset(window, cx),
                     "overview-notify" => this.choose(if cmd.arg == "all" { "All" } else { "Mentions" }, cx),
                     "overview-delete" => this.open_delete(window, cx),
+                    "overview-banner-preset" => {
+                        this.banner = Pic::Preset(cmd.arg.trim().parse::<usize>().unwrap_or(0) % PRESETS.len());
+                        cx.notify();
+                    }
                     "overview-transfer" => this.open_transfer(window, cx),
                     _ => {}
                 }
@@ -188,18 +232,18 @@ impl OverviewPage {
                 body["description"] = d.into();
             }
         }
-        let mut uploads: Vec<(&'static str, &'static str, PathBuf)> = vec![];
+        let mut uploads: Vec<(&'static str, &'static str, Pic)> = vec![];
         if self.icon != self.stored_icon {
             match &self.icon {
                 Pic::Stored(None) => remove.push("Icon"),
-                Pic::Picked(p) => uploads.push(("icon", "icons", p.clone())),
+                p @ (Pic::Picked(_) | Pic::Preset(_)) => uploads.push(("icon", "icons", p.clone())),
                 _ => {}
             }
         }
         if self.banner != self.stored_banner {
             match &self.banner {
                 Pic::Stored(None) => remove.push("Banner"),
-                Pic::Picked(p) => uploads.push(("banner", "banners", p.clone())),
+                p @ (Pic::Picked(_) | Pic::Preset(_)) => uploads.push(("banner", "banners", p.clone())),
                 _ => {}
             }
         }
@@ -214,9 +258,19 @@ impl OverviewPage {
             cx,
             move |api| async move {
                 let mut body = body;
-                for (key, tag, path) in uploads {
-                    let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
-                    let filename = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "image.png".into());
+                for (key, tag, pic) in uploads {
+                    let (bytes, filename) = match pic {
+                        Pic::Preset(i) => {
+                            let png = preset_png(i).ok_or_else(|| zrzur_core::ApiError::Decode("banner".into()))?;
+                            (png, format!("banner-{}.png", PRESETS[i % PRESETS.len()].0))
+                        }
+                        Pic::Picked(path) => {
+                            let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                            let filename = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "image.png".into());
+                            (bytes, filename)
+                        }
+                        Pic::Stored(_) => continue,
+                    };
                     let file = api.upload(&base, tag, &filename, &bytes, mime_of(&filename)).await?;
                     body[key] = file.into();
                 }
@@ -385,6 +439,36 @@ impl OverviewPage {
                 this.banner = Pic::Stored(None);
                 cx.notify();
             }))));
+        // "Or pick one of ours": four to a row, 16:9, the scene's colour while it loads
+        let mut grid = v_flex().w_full().gap(px(8.));
+        for line in 0..PRESETS.len().div_ceil(4) {
+            let mut r = hrow().w_full().gap(px(8.));
+            for i in line * 4..(line * 4 + 4).min(PRESETS.len()) {
+                let border = parts::border_subtle();
+                let hover = p.fg_muted;
+                r = r.child(
+                    div()
+                        .id(SharedString::from(format!("banner-preset-{i}")))
+                        .flex_1()
+                        .min_w_0()
+                        .h(px(64.))
+                        .rounded(px(6.))
+                        .overflow_hidden()
+                        .border_1()
+                        .border_color(if self.banner == Pic::Preset(i) { p.accent } else { border })
+                        .bg(gpui::rgb(PRESETS[i].1))
+                        .cursor_pointer()
+                        .hover(move |d| d.border_color(hover))
+                        .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(zrzur_i18n::t_args("Use banner {0}", &[("0", (i + 1).to_string().into())])).build(w, cx))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.banner = Pic::Preset(i);
+                            cx.notify();
+                        }))
+                        .child(img(preset_image(i)).size_full().object_fit(ObjectFit::Cover)),
+                );
+            }
+            grid = grid.child(r);
+        }
         v_flex().w_full().gap(px(12.)).p(px(16.)).child(
             hrow()
                 .items_center()
@@ -401,6 +485,8 @@ impl OverviewPage {
                         )),
                 ),
         )
+        .child(start(text(t("Or pick one of ours").into_owned(), 12., 16., FontWeight::NORMAL, p.fg_muted)).mt(px(4.)))
+        .child(grid)
     }
 
     /// `ServerPreview`: how the server looks in an invite and in Discover.

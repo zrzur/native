@@ -107,28 +107,7 @@ impl gpui::RenderOnce for FrameIcon {
 /// an Arabic word by the letter after its article; Arabic letters kept apart
 /// by a zero-width non-joiner.
 pub fn initials(input: &str) -> String {
-    fn arabic(ch: char) -> bool {
-        matches!(ch as u32, 0x0620..=0x064A | 0x066E..=0x06D3 | 0x06FA..=0x06FF)
-    }
-    fn mark(ch: char) -> bool {
-        matches!(ch as u32,
-            0x0300..=0x036F | 0x0610..=0x061A | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06ED | 0x0640
-            | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069)
-    }
-    let letters: Vec<char> = input
-        .split_whitespace()
-        .filter_map(|word| {
-            let l: Vec<char> = word.chars().filter(|c| !mark(*c)).collect();
-            if l.len() > 3 && l[0] == 'ا' && l[1] == 'ل' && arabic(l[2]) {
-                Some(l[2])
-            } else {
-                l.first().copied()
-            }
-        })
-        .take(2)
-        .collect();
-    let sep = if letters.iter().any(|c| arabic(*c)) { "\u{200C}" } else { "" };
-    letters.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(sep)
+    zrzur_logic::common::initials::initials_text(input, 2)
 }
 
 /// A rounded-square picture as the web's `Avatar shape="rounded-square"`:

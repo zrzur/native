@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, px};
+use gpui::{Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -83,7 +83,34 @@ impl StaticPage {
                         row("ac-motion", t("Reduce motion"))
                             .icon(L::PersonStanding)
                             .description(format!("{} {}", t("Swaps movement and zoom for short fades."), t("Your device allows full motion.")))
-                            .control(self.pick("reduce_motion", "system", vec![("system", "Follow device"), ("on", "Reduce"), ("off", "Full")], cx)),
+                            .control({
+                                // `reduceMotion` in the kit's motion settings (ui/kit/motion.rs)
+                                use crate::ui::kit::motion::{self, ReduceMotion};
+                                let now = match motion::settings(cx).reduce {
+                                    ReduceMotion::System => "system",
+                                    ReduceMotion::On => "on",
+                                    ReduceMotion::Off => "off",
+                                };
+                                segmented(
+                                    &p,
+                                    "reduce_motion",
+                                    &now,
+                                    vec![
+                                        ("system", SharedString::from(t("Follow device").into_owned()), None),
+                                        ("on", SharedString::from(t("Reduce").into_owned()), None),
+                                        ("off", SharedString::from(t("Full").into_owned()), None),
+                                    ],
+                                    |v, _, cx| {
+                                        let mut m = motion::settings(cx);
+                                        m.reduce = match v {
+                                            "on" => ReduceMotion::On,
+                                            "off" => ReduceMotion::Off,
+                                            _ => ReduceMotion::System,
+                                        };
+                                        motion::set_settings(m, cx);
+                                    },
+                                )
+                            }),
                     )
                     .row(row("ac-anim", t("All animation settings")).icon(L::Sparkles).navigational().on_click(self.go("appearance")))
                     .render(&p),
@@ -125,8 +152,17 @@ impl StaticPage {
     }
 
     /// `Keybinds.tsx`: the reference list with its keys.
+    /// `Keybinds.tsx`: the rows of `crate::logic::keys::groups` with the
+    /// keys in force (the person's own over the defaults); "Reset" clears
+    /// the changed ones and binds the defaults again. (Recording a new
+    /// combination, `ShortcutRow`'s record phase, is not ported yet.)
     fn keybinds(&self, cx: &mut Context<Self>) -> gpui::Div {
+        use zrzur_logic::keybinds::key_labels::{combo_keys, combo_label};
+        use zrzur_logic::keybinds::keymap::{Platform, mac_of};
+        use zrzur_logic::keybinds::settings_list::KeyCap;
         let p = colors(cx);
+        let mac = mac_of(Platform::current());
+        let map = crate::logic::keys::keymap();
         let kbd = |k: &str| {
             div()
                 .px(px(6.))
@@ -141,13 +177,14 @@ impl StaticPage {
                 .border_color(parts::field_border())
                 .child(text(k.to_owned(), 12., 16., FontWeight::SEMIBOLD, p.fg_secondary))
         };
-        let keys = |combos: &[&[&str]]| {
+        let keys = |combos: Vec<Vec<String>>| {
             let mut r = hrow().gap(px(8.)).items_center();
             for (i, combo) in combos.iter().enumerate() {
                 if i > 0 {
                     r = r.child(text("/", 12., 16., FontWeight::NORMAL, p.fg_muted));
                 }
-                let mut c = hrow().gap(px(4.));
+                // `Keys`: always left to right (keys are not text)
+                let mut c = div().flex().flex_row().gap(px(4.));
                 for k in combo.iter() {
                     c = c.child(kbd(k));
                 }
@@ -155,34 +192,46 @@ impl StaticPage {
             }
             r
         };
-        let entry = |id: &'static str, title: &str, desc: Option<&str>, combos: &[&[&str]]| {
-            let r = row(id, t(title)).control(keys(combos));
-            match desc {
-                Some(d) => r.description(t(d)),
-                None => r,
-            }
-        };
+        let page = cx.entity();
         let reset = untitled().row(
-            row("kb-reset", t("Reset all shortcuts")).icon(L::RotateCcw).control(row_button(&p, "kb-reset-b", t("Reset"), Variant::Tonal)),
+            row("kb-reset", t("Reset all shortcuts")).icon(L::RotateCcw).control(
+                row_button(&p, "kb-reset-b", t("Reset"), Variant::Tonal).on_click(move |_, _, cx| {
+                    // `resetAllShortcuts`
+                    crate::logic::stores().lock().update("keybinds", |s| s.keybinds.custom.clear());
+                    crate::logic::keys::rebind(cx);
+                    page.update(cx, |_, cx| cx.notify());
+                }),
+            ),
         );
-        let calls = section(t("Calls"))
-            .row(entry("kb-mute", "Mute or unmute", None, &[&["Ctrl", "Shift", "M"]]))
-            .row(entry("kb-deafen", "Deafen or undeafen", None, &[&["Ctrl", "Shift", "D"]]))
-            .row(entry("kb-accept", "Accept a call", None, &[&["Ctrl", "Shift", "Enter"]]))
-            .row(entry("kb-decline", "Decline a call", None, &[&["Ctrl", "Shift", "Backspace"]]))
-            .row(entry("kb-corner", "Move the small call card to another corner", Some("While the card is focused."), &[&["←"], &["→"], &["↑"], &["↓"]]));
-        let messages = section(t("Messages"))
-            .row(entry("kb-send", "Send", None, &[&["Enter"]]))
-            .row(entry("kb-newline", "New line", None, &[&["Shift", "Enter"]]))
-            .row(entry("kb-suggest", "Accept a suggestion", Some("While names or emoji are suggested."), &[&["Tab"], &["Enter"]]))
-            .row(entry("kb-bold", "Bold text", None, &[&["Ctrl", "B"]]))
-            .row(entry("kb-italic", "Italic text", None, &[&["Ctrl", "I"]]))
-            .row(entry("kb-underline", "Underlined text", None, &[&["Ctrl", "U"]]))
-            .row(entry("kb-edit-last", "Edit your last message", Some("When the message box is empty."), &[&["↑"]]))
-            .row(entry("kb-cancel-edit", "Cancel editing", None, &[&["Esc"]]))
-            .row(entry("kb-newest", "Jump to the newest message", Some("Also marks the channel as read."), &[&["Esc"]]))
-            .row(entry("kb-scroll", "Scroll the messages", None, &[&["Page Up"], &["Page Down"]]));
-        parts::page().child(reset.render(&p)).child(calls.render(&p)).child(messages.render(&p))
+        let mut out = parts::page().child(reset.render(&p));
+        for (g, group) in crate::logic::keys::groups(false).into_iter().enumerate() {
+            let mut sec = section(t(group.title));
+            for (i, r) in group.rows.into_iter().enumerate() {
+                let combos: Vec<Vec<String>> = match r.id {
+                    Some(id) => vec![combo_label(&combo_keys(map.combo(id)), mac)],
+                    None => r
+                        .keys
+                        .iter()
+                        .map(|combo| {
+                            combo
+                                .iter()
+                                .map(|k| match k {
+                                    KeyCap::Raw(s) => combo_label(&[s.as_str()], mac).pop().unwrap_or_default(),
+                                    KeyCap::Msgid(m) => t(m).into_owned(),
+                                })
+                                .collect()
+                        })
+                        .collect(),
+                };
+                let mut line = row(SharedString::from(format!("kb-{g}-{i}")), t(r.title)).control(keys(combos));
+                if let Some(d) = r.description {
+                    line = line.description(t(d));
+                }
+                sec = sec.row(line);
+            }
+            out = out.child(sec.render(&p));
+        }
+        out
     }
 
     /// `SaveData.tsx`

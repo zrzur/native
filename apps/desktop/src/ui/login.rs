@@ -209,7 +209,9 @@ impl LoginView {
     /// ticket of a verify link), then the next step: the app, the second
     /// step, or why it did not work.
     fn log_in(&mut self, mut body: serde_json::Value, window: &mut Window, cx: &mut Context<Self>) {
-        body["friendly_name"] = json!(format!("Zrzur Desktop on {}", host_name()));
+        // `sessionName.ts`: "Zrzur for Web (zrzur-desktop on Windows 10)" in
+        // the language in use (zrzur_logic::client::session_name)
+        body["friendly_name"] = json!(session_name());
         self.busy = true;
         self.error = None;
         cx.notify();
@@ -277,6 +279,15 @@ fn login_error(e: &ApiError) -> String {
     crate::errors::error_text(e)
 }
 
+fn session_name() -> String {
+    use zrzur_logic::client::session_name::{DESKTOP_DEVICE, FRIENDLY_NAME, FRIENDLY_NAME_UNKNOWN, desktop_os_name};
+    match desktop_os_name(std::env::consts::OS) {
+        Some(os) => zrzur_i18n::t_args(FRIENDLY_NAME, &[("name", DESKTOP_DEVICE.into()), ("os", os.into())]),
+        None => zrzur_i18n::t(FRIENDLY_NAME_UNKNOWN).into_owned(),
+    }
+}
+
+#[allow(dead_code)]
 fn host_name() -> String {
     std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "this computer".into())
 }

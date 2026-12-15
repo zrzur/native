@@ -132,6 +132,13 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
         Dialog::Interests { server } => {
             modals::switcher::open_interests(window, cx, state, &server);
         }
+        // lane dlgsrv: server identity and folders
+        Dialog::ServerIdentity { server, user } => {
+            modals::server_manage::open_server_identity(window, cx, state, &server, &user);
+        }
+        Dialog::EditServerFolder { folder } => {
+            modals::server_manage::open_edit_folder(window, cx, state, &folder);
+        }
         // lane dlgmsg: moderation and message dialogs
         Dialog::ReportContent { kind, id, message, label } => {
             let spec = modals::moderation::ReportTarget::from_store(state.read(cx), kind, &id, message, label);

@@ -250,6 +250,7 @@ impl AppState {
 
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
         crate::voice::leave(cx);
+        crate::ui::modals::switcher::forget_recent_places();
         if let Some(api) = self.api.clone() {
             run(async move {
                 let _ = api.logout().await;
@@ -348,6 +349,12 @@ impl AppState {
             }
             GatewayEvent::LoggedOut => {
                 self.drop_session(cx);
+                // (lane wiring) another account is signed in here: open it,
+                // and say this session ended elsewhere (`SignedOutModal`)
+                if let Some(next) = self.accounts.list.first().map(|a| a.user_id.clone()) {
+                    self.switch_account(&next, cx);
+                    crate::ui::SIGNED_OUT_NOTICE.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
                 return false;
             }
             GatewayEvent::Event(e) => {
@@ -379,12 +386,26 @@ impl AppState {
                         self.route_after_ready();
                         // synced settings: fetch on connect, then send what waits
                         if let Some(api) = self.api.clone() {
-                            cx.spawn(async move |_this: WeakEntity<Self>, _cx: &mut AsyncApp| {
+                            // (lane wiring) one sender at a time: a newer session stops this one
+                            static SYNC_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                            let generation = SYNC_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                                 run(async move {
                                     crate::logic::initial_sync(&api).await;
                                     crate::logic::sync_out(&api).await;
                                 })
                                 .await;
+                                // then what changes here goes up every few seconds
+                                // (the web's SyncWorker; `take_sync_payload` is None
+                                // while nothing waits)
+                                loop {
+                                    cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
+                                    if SYNC_GEN.load(std::sync::atomic::Ordering::Relaxed) != generation {
+                                        break;
+                                    }
+                                    let Ok(Some(api)) = this.update(cx, |s, _| s.api.clone()) else { break };
+                                    let _ = run(async move { crate::logic::sync_out(&api).await }).await;
+                                }
                             })
                             .detach();
                         }
@@ -473,6 +494,8 @@ impl AppState {
             self.last_channel.insert(server.clone(), channel.clone());
         }
         self.route = route;
+        // recent places for the quick switcher (Ctrl+K)
+        crate::ui::modals::switcher::note_place(self.store.me.as_deref(), &self.route);
         if let Some(cache) = &mut self.cache {
             let _ = cache.set_value("route", &self.route);
             let _ = cache.set_value("last_channel", &self.last_channel);
@@ -598,10 +621,9 @@ impl AppState {
         if content.is_empty() {
             return;
         }
-        let (silent, content) = match content.strip_prefix("@silent ") {
-            Some(rest) => (true, rest.trim_start()),
-            None => (false, content),
-        };
+        // `@silent` (any case, then a space or nothing): web `takeSilentPrefix`
+        let (content, silent) = zrzur_logic::text::silent::take_silent_prefix(Some(content));
+        let content = content.as_str();
         let mut pending = Pending::new(channel, content);
         pending.replies = replies;
         pending.silent = silent;
@@ -1092,10 +1114,9 @@ impl AppState {
             return;
         }
         let content = content.trim();
-        let (silent, content) = match content.strip_prefix("@silent ") {
-            Some(rest) => (true, rest.trim_start()),
-            None => (false, content),
-        };
+        // `@silent` (any case, then a space or nothing): web `takeSilentPrefix`
+        let (content, silent) = zrzur_logic::text::silent::take_silent_prefix(Some(content));
+        let content = content.as_str();
         let mut pending = Pending::new(channel, content);
         pending.replies = replies;
         pending.silent = silent;

@@ -536,10 +536,12 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                     .group("server-header")
                     .on_mouse_down(gpui::MouseButton::Left, {
                         let (st, id) = (hst.clone(), hid.clone());
-                        move |ev, window, cx| super::menus::open_server_menu(&st, &id, None, ev.position, window, cx)
+                        move |ev, window, cx| {
+                            super::menus::open_server_menu(&st, &id, Some(server_info(&st, &id)), ev.position, window, cx)
+                        }
                     })
                     .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
-                        super::menus::open_server_menu(&hst, &hid, None, ev.position, window, cx)
+                        super::menus::open_server_menu(&hst, &hid, Some(server_info(&hst, &hid)), ev.position, window, cx)
                     })
                     .flex_1()
                     .min_w_0()
@@ -877,3 +879,11 @@ fn channel_entry(
         .into_any_element()
 }
 
+
+/// The header's "Server info" (`ServerInfo.tsx` `openServerInfo`).
+fn server_info(state: &Entity<AppState>, server: &str) -> std::rc::Rc<dyn Fn(&mut gpui::Window, &mut App)> {
+    let (st, id) = (state.clone(), server.to_owned());
+    std::rc::Rc::new(move |window, cx| {
+        crate::ui::modals::server_manage::open_server_info(window, cx, &st, &id);
+    })
+}

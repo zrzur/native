@@ -8,6 +8,7 @@
 //!   (the call grid and the people under a voice channel in the sidebar),
 //!   `ui::voice_settings` (devices, volumes, noise suppression, mic test)
 
+use zrzur_logic::state::sounds::SoundKey;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -337,7 +338,10 @@ impl VoiceState {
     fn sync_ringer(&mut self) {
         let ring = !self.rings.is_empty();
         if ring && self.ringer.is_none() {
-            self.ringer = play_sound(RINGTONE_IN, &self.voice.settings().output, true);
+            // not when the ringtone is switched off (`sounds` store, `canPlay`)
+            self.ringer = crate::logic::sounds::can_play(SoundKey::RingtoneIncoming)
+                .then(|| play_sound(RINGTONE_IN, &self.voice.settings().output, true))
+                .flatten();
         } else if !ring {
             self.ringer = None;
         }
@@ -628,6 +632,11 @@ pub fn toggle_mute(state: &Entity<AppState>, cx: &mut App) {
         vs.report_state(state, cx);
         cx.notify();
     });
+    // `playSound("mute" | "unmute")` (logic/sounds.rs, after the update:
+    // it reads the chosen speakers from this entity)
+    let muted = v.read(cx).voice.muted();
+    let key = if muted { SoundKey::Mute } else { SoundKey::Unmute };
+    crate::logic::sounds::play(key, false, cx);
 }
 
 pub fn toggle_deafen(state: &Entity<AppState>, cx: &mut App) {
@@ -638,6 +647,9 @@ pub fn toggle_deafen(state: &Entity<AppState>, cx: &mut App) {
         vs.report_state(state, cx);
         cx.notify();
     });
+    // `playSound("deafen" | "undeafen")`
+    let key = if v.read(cx).voice.deafened() { SoundKey::Deafen } else { SoundKey::Undeafen };
+    crate::logic::sounds::play(key, false, cx);
 }
 
 /// One person's volume for you, 0..2
@@ -807,7 +819,10 @@ pub fn start_share(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, co
                     Ok(Ok(share)) if vs.channel == channel && vs.voice.in_call() => {
                         vs.share = Some(share);
                         // played and dropped at its end
-                        if let Some(s) = play_sound(STREAM_START, &output, false) {
+                        if let Some(s) = crate::logic::sounds::can_play(SoundKey::StreamStart)
+                            .then(|| play_sound(STREAM_START, &output, false))
+                            .flatten()
+                        {
                             std::mem::forget(s);
                         }
                         vs.watch_share(cx);
@@ -900,7 +915,10 @@ impl VoiceState {
             let room = call.room();
             crate::runtime::runtime().spawn(async move { share.end(&room).await });
         }
-        if let Some(s) = play_sound(STREAM_END, &self.voice.settings().output, false) {
+        if let Some(s) = crate::logic::sounds::can_play(SoundKey::StreamEnd)
+            .then(|| play_sound(STREAM_END, &self.voice.settings().output, false))
+            .flatten()
+        {
             std::mem::forget(s);
         }
         if self.focus.as_ref().is_some_and(|(id, src)| Some(id) == self.me.as_ref() && *src == VideoSource::Screen) {

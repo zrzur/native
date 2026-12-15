@@ -100,12 +100,43 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
             );
     }
 
+    // `SoundboardOptions`: how loud sounds others play are, or not at all
+    let sb = crate::ui::voice::soundboard::choices();
+    let toggle_muted = |cx: &mut App| {
+        let c = crate::ui::voice::soundboard::choices();
+        crate::ui::voice::soundboard::set_choices(crate::ui::voice::soundboard::Choices { muted: !c.muted, ..c });
+        cx.refresh_windows();
+    };
+    let soundboard = section(t("Soundboard"))
+        .row(
+            row("vs-sb-mute", t("Mute the soundboard"))
+                .icon(L::VolumeX)
+                .on_click(move |_, cx| toggle_muted(cx))
+                .control(parts::toggle(&p, "vs-sb-mute-t", sb.muted, move |_, _, cx| toggle_muted(cx))),
+        )
+        .row(
+            row("vs-sb-vol", t("Soundboard volume")).icon(L::Music).disabled(sb.muted).control(
+                hrow()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(slider(&p, "vs-sb-vol-s", sb.volume, 248., |f, _, cx| {
+                        // step 0.05
+                        let v = (f * 20.0).round() / 20.0;
+                        let c = crate::ui::voice::soundboard::choices();
+                        crate::ui::voice::soundboard::set_choices(crate::ui::voice::soundboard::Choices { volume: v, ..c });
+                        cx.refresh_windows();
+                    }))
+                    .child(slider_value(&p, format!("{:.0}%", sb.volume * 100.0))),
+            ),
+        );
+
     parts::page()
         .child(devices.render(&p))
         .child(volume.render(&p))
         .child(talking.render(&p))
         .child(processing.render(&p))
         .child(test.render(&p))
+        .child(soundboard.render(&p))
         .into_any_element()
 }
 

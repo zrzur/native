@@ -157,7 +157,8 @@ impl TicketsPage {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         // debug: `tickets-tab <settings|panels|form|welcome|rules>`,
         // `tickets-message <welcome|answers|…>`, `tickets-save`,
-        // `tickets-reset`, `tickets-reload`, `tickets-new-panel`
+        // `tickets-reset`, `tickets-reload`, `tickets-new-panel`,
+        // `tickets-add-kind`, `tickets-form` (switch), `tickets-design` (switch)
         cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &crate::state::StateEvent, window, cx| {
             if let crate::state::StateEvent::Dev(cmd) = ev {
                 let arg = cmd.arg.trim();
@@ -177,6 +178,17 @@ impl TicketsPage {
                     "tickets-reset" => this.reset(cx),
                     "tickets-reload" => this.reload(cx),
                     "tickets-new-panel" => this.start_panel(None, cx),
+                    "tickets-add-kind" => this.add_kind(window, cx),
+                    "tickets-form" => {
+                        let on = this.draft.form.is_none();
+                        this.set_form(on, window, cx);
+                    }
+                    "tickets-design" => {
+                        let next = if this.design().is_some() { None } else { templates(place_of(this.which_message), &[]).into_iter().next().map(|t| t.blocks) };
+                        this.set_design(next);
+                        this.studio = None;
+                        cx.notify();
+                    }
                     _ => {}
                 }
             }
@@ -786,13 +798,13 @@ fn counter(p: &Palette, state: &Entity<AppState>, server: &str, used: usize, max
         .w_full()
         .items_center()
         .gap(px(8.))
-        .child(text(
+        .child(div().flex_1().min_w_0().child(start(text(
             tf("{0} of {1}", &[(used as i64).into(), (max as i64).into()]),
             13.,
             18.,
             FontWeight::NORMAL,
             if used >= max { p.warning } else { p.fg_secondary },
-        ))
+        ))))
         .when(raised && used >= max, |d| d.child(level_lock(state, Some(server.to_owned()), None, None)))
         .into_any_element()
 }

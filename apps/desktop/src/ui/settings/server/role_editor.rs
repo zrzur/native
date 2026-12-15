@@ -49,7 +49,23 @@ pub struct ServerRoleEditor {
     stored_icon: IconValue,
     form_pending: bool,
     perms: PermEditor,
+    /// `LinkedRoleRow`: the service members link to take this role ("" off;
+    /// `None` while loading).
+    linked: Option<String>,
+    linked_error: Option<String>,
 }
+
+/// `LINKED_ROLE_SERVICES` with their proper names (the same in every language).
+const LINKED_SERVICES: [(&str, &str); 8] = [
+    ("steam", "Steam"),
+    ("twitch", "Twitch"),
+    ("github", "GitHub"),
+    ("battlenet", "Battle.net"),
+    ("spotify", "Spotify"),
+    ("xbox", "Xbox"),
+    ("playstation", "PlayStation"),
+    ("bluesky", "Bluesky"),
+];
 
 fn icon_of(s: &AppState, role: Option<&v0::Role>) -> Option<String> {
     role.and_then(|r| r.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f))
@@ -101,6 +117,7 @@ impl ServerRoleEditor {
                     }
                     "role-save" => this.save(window, cx),
                     "role-delete" => this.delete(window, cx),
+                    "role-linked" => this.set_linked(if cmd.arg == "off" { String::new() } else { cmd.arg.clone() }, cx),
                     // test clean-up: delete without the dialog
                     "role-delete-now" => {
                         let (server, role) = (this.server.clone(), this.role.clone());
@@ -131,7 +148,66 @@ impl ServerRoleEditor {
             stored_icon,
             form_pending: false,
             perms,
+            linked: None,
+            linked_error: None,
         }
+        .load_linked(cx)
+    }
+
+    /// `linkedRolesApi.list`: which service (if any) gives this role.
+    fn load_linked(self, cx: &mut Context<Self>) -> Self {
+        let (server, role) = (self.server.clone(), self.role.clone());
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move { api.get::<serde_json::Value>(&format!("/servers/{}/linked_roles", zrzur_core::api::seg(&server))).await },
+            move |this: &mut Self, r, cx| {
+                match r {
+                    Ok(list) => {
+                        let found = list
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .find(|l| l.get("role").and_then(|v| v.as_str()) == Some(role.as_str()))
+                            .and_then(|l| l.get("service").and_then(|v| v.as_str()))
+                            .unwrap_or_default();
+                        this.linked = Some(found.to_owned());
+                    }
+                    Err(e) => this.linked_error = Some(e),
+                }
+                cx.notify();
+            },
+        );
+        self
+    }
+
+    /// `LinkedRoleRow` `change(service)`: PUT the service, or DELETE for Off.
+    fn set_linked(&mut self, service: String, cx: &mut Context<Self>) {
+        if self.linked.as_deref() == Some(service.as_str()) {
+            return;
+        }
+        self.linked_error = None;
+        let before = self.linked.replace(service.clone());
+        cx.notify();
+        let path = format!("/servers/{}/linked_roles/{}", zrzur_core::api::seg(&self.server), zrzur_core::api::seg(&self.role));
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move {
+                if service.is_empty() {
+                    api.delete(&path).await
+                } else {
+                    api.put::<serde_json::Value>(&path, &json!({ "service": service })).await.map(|_| ())
+                }
+            },
+            move |this: &mut Self, r, cx| {
+                if let Err(e) = r {
+                    this.linked = before.clone();
+                    this.linked_error = Some(e);
+                }
+                cx.notify();
+            },
+        );
     }
 
     /// The fields follow the server while they are not edited.
@@ -274,30 +350,12 @@ impl ServerRoleEditor {
         .detach();
     }
 
-    /// The `delete_role` modal.
+    /// The `delete_role` modal (modals/manage.rs); back to the roles after.
     fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.stored_name.clone();
-        let (state, server, role) = (self.state.clone(), self.server.clone(), self.role.clone());
-        layout::confirm(
-            window,
-            cx,
-            zrzur_i18n::t_args("Delete {name}?", &[("name", name.into())]),
-            t("Once it's deleted, there's no going back.").into_owned(),
-            t("Delete").into_owned(),
-            true,
-            move |dialog, window, cx| {
-                let (server2, role2) = (server.clone(), role.clone());
-                let (back, srv) = (state.clone(), server.clone());
-                layout::confirm_call(
-                    &state,
-                    dialog,
-                    window,
-                    cx,
-                    move |api| async move { api.delete_role(&server2, &role2).await },
-                    move |cx| navigate(&back, &srv, "roles", cx),
-                );
-            },
-        );
+        let (state, server) = (self.state.clone(), self.server.clone());
+        crate::ui::modals::manage::open_delete_role(window, cx, &self.state, &self.server, &self.role, move |_, cx| {
+            navigate(&state, &server, "roles", cx);
+        });
     }
 
     fn custom_colour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -429,6 +487,31 @@ impl ServerRoleEditor {
         hrow().w_full().flex_wrap().items_start().gap(px(15.)).child(selector).child(previews)
     }
 
+    /// `LinkedRoleRow`: which linked account members need to take the role.
+    fn linked_row(&self, p: &crate::theme::Palette, cx: &mut Context<Self>) -> parts::Row {
+        let current = self.linked.clone().unwrap_or_default();
+        let label = LINKED_SERVICES.iter().find(|(id, _)| *id == current).map(|(_, n)| n.to_string()).unwrap_or_else(|| t("Off").into_owned());
+        let page = cx.entity().downgrade();
+        let menu = move |mut menu: gpui_component::menu::PopupMenu, _: &mut Window, _: &mut Context<gpui_component::menu::PopupMenu>| {
+            for (id, name) in std::iter::once(("", t("Off").into_owned())).chain(LINKED_SERVICES.iter().map(|(id, n)| (*id, n.to_string()))) {
+                let page = page.clone();
+                menu = menu.item(gpui_component::menu::PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                    let _ = page.update(cx, |this, cx| this.set_linked(id.to_owned(), cx));
+                }));
+            }
+            menu
+        };
+        let r = row("role-linked", t("Linked role").into_owned()).icon(L::Link);
+        let r = match &self.linked_error {
+            Some(e) => r.description_el(div().text_color(p.error).child(e.clone())),
+            None => r.description(
+                t("Members take this role themselves once they link an account on this service, and lose it when they unlink. Only for roles without moderator permissions.")
+                    .into_owned(),
+            ),
+        };
+        r.control(parts::select(p, "role-linked-select", label, 160., menu))
+    }
+
     fn locked(&self, cx: &App) -> bool {
         let s = self.state.read(cx);
         let rank = s.store.servers.get(&self.server).and_then(|v| v.roles.get(&self.role)).map(|r| r.rank).unwrap_or(i64::MAX);
@@ -555,6 +638,7 @@ impl Render for ServerRoleEditor {
         let copy_id = role_id.clone();
         let manage = parts::section(t("Manage").into_owned())
             .row(view_as_row(&p, &self.state, &self.server, vec![self.role.clone()]))
+            .row(self.linked_row(&p, cx))
             .row(
                 row("role-id", t("Role ID").into_owned())
                     .icon(L::IdCard)

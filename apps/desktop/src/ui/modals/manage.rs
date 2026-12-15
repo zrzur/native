@@ -998,28 +998,31 @@ impl CreateThread {
             window,
             cx,
             move |api| async move { api.create_thread(&channel, &body).await },
-            |this: &mut Self, r, window, cx| {
+            move |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {
                     Ok(thread) => {
                         let id = thread.id().to_owned();
                         let server = server_of_channel(this.state.read(cx), &this.channel);
+                        let beside = !forum;
                         this.state.update(cx, |s, cx| {
                             s.upsert_channel(thread, cx);
-                            // the web opens a thread beside its channel on desktop
-                            // and a forum post as a page; the native app has no
-                            // thread panel in its tree yet, so both open as a page
-                            if let Some(server) = server {
+                            // the web opens a forum post as a page
+                            if !beside && let Some(server) = server {
                                 s.navigate(
                                     Route::Channel {
                                         server,
-                                        channel: id,
+                                        channel: id.clone(),
                                     },
                                     cx,
                                 );
                             }
                         });
                         window.close_dialog(cx);
+                        // and a thread beside its channel (ui/panels)
+                        if beside {
+                            crate::ui::panels::open_thread(&this.state, &this.channel, &id, window, cx);
+                        }
                     }
                     Err(e) => this.error = Some(e),
                 }

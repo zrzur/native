@@ -389,6 +389,16 @@ fn component(
                 message.to_owned(),
                 custom_id.clone(),
             );
+            // `isNative`: the server's own panel (written by the system
+            // author); its `za:apply[:<form>]` opens the form, no bot asked
+            let native_server = server.filter(|_| {
+                s.store
+                    .messages
+                    .get(channel)
+                    .and_then(|l| l.by_id.get(message))
+                    .is_some_and(|m| m.author == "00000000000000000000000000")
+            })
+            .map(str::to_owned);
             let button = row()
                 .id(id)
                 .h(px(32.))
@@ -420,7 +430,13 @@ fn component(
                         Some(u) => super::open_link(u, window, cx),
                         None => {
                             if let Some(cid) = &cid {
-                                use_component(&st2, &ch, &msg, cid, None, cx);
+                                match native_server.as_deref() {
+                                    Some(srv) if cid == "za:apply" || cid.starts_with("za:apply:") => {
+                                        let form = cid.strip_prefix("za:apply:").filter(|f| !f.is_empty());
+                                        crate::ui::pages::applications::apply::apply(&st2, srv, form, Some(&ch), window, cx);
+                                    }
+                                    _ => use_component(&st2, &ch, &msg, cid, None, cx),
+                                }
                             }
                         }
                     })

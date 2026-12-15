@@ -4,7 +4,7 @@
 //! The desktop app draws one theme (Midnight Pulse, dark) and one accent;
 //! the message text size is live. Other choices show the web's layout.
 
-use gpui::{Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative, rgb};
+use gpui::{Context, Entity, FontWeight, Hsla, InteractiveElement, StatefulInteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative, rgb};
 use gpui_component::{Icon, h_flex, v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
@@ -47,7 +47,7 @@ fn c(v: u32) -> Hsla {
 }
 
 /// `ThemeTile` with its `Thumb` (rail 12 %, side 30 %, chat).
-fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), active: bool) -> impl IntoElement {
+fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), active: bool) -> gpui::Stateful<gpui::Div> {
     let (id, name, sw, accent, light) = preset;
     let line = if light { gpui::rgba(0x15182024) } else { gpui::rgba(0xEEF1F724) };
     let bar = |w: f32, color: Hsla| div().h(px(4.)).w(relative(w)).rounded(px(2.)).bg(color);
@@ -125,30 +125,54 @@ impl Render for AppearancePage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let size = self.state.read(cx).text_size;
+        // the theme in force (ui/kit): every choice below writes it back
+        let ts = crate::ui::kit::theme_settings(cx);
+        let set = |cx: &mut gpui::App, change: &dyn Fn(&mut crate::theme::ThemeSettings)| {
+            let mut next = crate::ui::kit::theme_settings(cx);
+            change(&mut next);
+            save_theme(&next, None);
+            crate::ui::kit::set_theme(next, cx);
+            crate::ui::apply_theme(crate::ui::is_rtl(), crate::session::load_text_size().unwrap_or(16.), cx);
+        };
+        let mode_now = crate::logic::stores().lock().theme.mode.clone();
 
         // Theme: the library above the Mode row, inside the panel
         let mut grid = h_flex().w_full().flex_wrap().gap(px(10.));
         for preset in PRESETS {
-            grid = grid.child(tile(&p, preset, preset.0 == "signature-dark"));
+            let id = preset.0;
+            grid = grid.child(tile(&p, preset, preset.0 == ts.preset).on_click(move |_, _, cx| {
+                // `applyAppearancePreset`
+                if let Some(pr) = crate::theme::library::appearance_preset(id) {
+                    set(cx, &|s| s.apply_preset(&pr));
+                }
+            }));
         }
         let library = div().w_full().p(px(14.)).border_b_1().border_color(parts::border_subtle()).child(grid);
         let mode = row("ap-mode", t("Mode")).icon(L::SunMoon).control(segmented(
             &p,
             "ap-mode-s",
-            &"dark",
+            &if mode_now == "system" { "system" } else if ts.dark { "dark" } else { "light" },
             vec![
                 ("dark", t("Dark").into_owned().into(), Some(L::Moon)),
                 ("light", t("Light").into_owned().into(), Some(L::Sun)),
                 ("system", t("System").into_owned().into(), Some(L::Monitor)),
             ],
-            |_, _, _| {},
+            move |v, _, cx| {
+                let dark = match v {
+                    "light" => false,
+                    "system" => !matches!(cx.window_appearance(), gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight),
+                    _ => true,
+                };
+                set(cx, &|s| s.dark = dark);
+                save_theme(&crate::ui::kit::theme_settings(cx), Some(v));
+            },
         ));
         let theme = section(t("Theme")).child(library).row(mode);
 
         // Colours: `Swatches`
         let mut swatches = hrow().flex_wrap().justify_end().gap(px(6.)).max_w(px(400.));
         for (i, a) in ACCENTS.into_iter().enumerate() {
-            let chosen = i == 0;
+            let chosen = ts.accent.unwrap_or(ACCENTS[0]) == a;
             let ring = p.bg_sidebar;
             swatches = swatches.child(
                 div()
@@ -157,6 +181,7 @@ impl Render for AppearancePage {
                     .rounded_full()
                     .bg(c(a))
                     .cursor_pointer()
+                    .on_click(move |_, _, cx| set(cx, &|s| s.accent = Some(a)))
                     .when(chosen, move |d| d.border_2().border_color(ring).shadow(vec![gpui::BoxShadow {
                         color: c(a),
                         offset: gpui::point(px(0.), px(0.)),
@@ -168,11 +193,9 @@ impl Render for AppearancePage {
         let colours = section(t("Colours")).row(row("ap-accent", t("Accent colour")).icon(L::Palette).control(swatches));
 
         // Layout and text
-        let page = cx.entity();
-        let page2 = cx.entity();
         let page3 = cx.entity();
         let st = self.state.clone();
-        let radius = self.radius;
+        let radius = ts.radius;
         let layout = section(t("Layout and text"))
             .row(
                 row("ap-screen", t("Screen layout"))
@@ -183,16 +206,17 @@ impl Render for AppearancePage {
             .row(row("ap-density", t("Density")).icon(L::List).description(t("How much space lists and messages use.")).control(segmented(
                 &p,
                 "ap-density-s",
-                &self.density,
+                &ts.density.key(),
                 vec![
                     ("compact", t("Compact").into_owned().into(), None),
                     ("comfortable", t("Comfortable").into_owned().into(), None),
                     ("spacious", t("Spacious").into_owned().into(), None),
                 ],
-                move |v, _, cx| page.update(cx, |this, cx| {
-                    this.density = v;
-                    cx.notify();
-                }),
+                move |v, _, cx| {
+                    if let Some(d) = crate::theme::Density::from_key(v) {
+                        set(cx, &|s| s.density = d);
+                    }
+                },
             )))
             .row(row("ap-size", t("Message text size")).icon(L::CaseSensitive).control(
                 hrow()
@@ -213,10 +237,8 @@ impl Render for AppearancePage {
                     .items_center()
                     .gap(px(12.))
                     .child(slider(&p, "ap-radius-s", (radius - 4.) / 12., 188., move |f, _, cx| {
-                        page2.update(cx, |this, cx| {
-                            this.radius = (4. + f * 12.).round();
-                            cx.notify();
-                        })
+                        let r = (4. + f * 12.).round();
+                        set(cx, &|s| s.radius = r);
                     }))
                     .child(slider_value(&p, format!("{radius:.0}px"))),
             ))
@@ -252,4 +274,64 @@ impl Render for AppearancePage {
             .child(fonts.render(&p))
             .child(emoji.render(&p))
     }
+}
+
+/// `#RRGGBB` of a colour.
+fn hex_of(v: u32) -> String {
+    format!("#{v:06X}")
+}
+
+fn parse_hex(s: &str) -> Option<u32> {
+    u32::from_str_radix(s.trim_start_matches('#'), 16).ok().filter(|_| s.len() == 7)
+}
+
+/// Keeps the theme choices in the `theme` store (the web's `state.theme`),
+/// so they come back after a restart. `mode`: "dark", "light" or "system"
+/// when the Mode row changed (else kept, or set from `dark`).
+pub fn save_theme(s: &crate::theme::ThemeSettings, mode: Option<&str>) {
+    crate::logic::stores().lock().update("theme", |st| {
+        let th = &mut st.theme;
+        th.appearance_preset = s.preset.clone();
+        match mode {
+            Some(m) => th.mode = m.to_owned(),
+            None if th.mode != "system" => th.mode = if s.dark { "dark" } else { "light" }.to_owned(),
+            None => {}
+        }
+        th.m3_accent = hex_of(s.accent.unwrap_or(ACCENTS[0]));
+        th.radius = s.radius as f64;
+        th.density = s.density.key().to_owned();
+    });
+}
+
+/// The saved theme, applied at startup before the first window: the
+/// preset (its surfaces and icon accent), then the person's own accent,
+/// mode, rounding and density.
+pub fn load_saved_theme(cx: &mut gpui::App) {
+    let th = crate::logic::stores().lock().theme.clone();
+    // nothing chosen yet: the app's own palette stays as it is
+    let untouched = th.appearance_preset == "signature-dark"
+        && th.mode == "dark"
+        && th.m3_accent.eq_ignore_ascii_case(&hex_of(ACCENTS[0]))
+        && (th.radius - 10.).abs() < 0.01
+        && th.density == "comfortable";
+    if untouched {
+        return;
+    }
+    let mut s = crate::theme::ThemeSettings::default();
+    if let Some(pr) = crate::theme::library::appearance_preset(&th.appearance_preset) {
+        s.apply_preset(&pr);
+    }
+    s.dark = match th.mode.as_str() {
+        "light" => false,
+        "system" => !matches!(cx.window_appearance(), gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight),
+        _ => true,
+    };
+    if let Some(a) = parse_hex(&th.m3_accent) {
+        s.accent = Some(a);
+    }
+    s.radius = th.radius as f32;
+    if let Some(d) = crate::theme::Density::from_key(&th.density) {
+        s.density = d;
+    }
+    crate::ui::kit::set_theme(s, cx);
 }

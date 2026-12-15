@@ -22,6 +22,7 @@ pub mod plus_history;
 pub mod plus_page;
 pub mod parts;
 pub mod language;
+pub mod native;
 pub mod notifications;
 pub mod pages;
 pub mod privacy;
@@ -108,6 +109,8 @@ fn user_groups() -> Vec<Group> {
             entries: vec![
                 entry("keybinds", &[], L::Keyboard, t("Keyboard shortcuts")),
                 entry("data", &[], L::CloudDownload, t("Save data")),
+                // `native` (Native.tsx): the desktop app's own settings
+                entry("native", &[], L::Monitor, t("Desktop")),
                 entry("advanced", &[], L::FlaskConical, t("Advanced")),
             ],
         },
@@ -220,6 +223,7 @@ impl SettingsView {
                 "language" => cx.new(|cx| language::LanguagePage::new(state, cx)).into(),
                 "notifications" => cx.new(notifications::NotificationsPage::new).into(),
                 "voice" => cx.new(|cx| crate::ui::voice_settings::VoiceSettingsPage::new(state, cx)).into(),
+                "native" => cx.new(|cx| native::NativePage::new(state, cx)).into(),
                 "plus" | "subscriptions" => plus::page(state, p, window, cx),
                 other => cx.new(|cx| pages::StaticPage::new(state, other.to_owned(), cx)).into(),
             },

@@ -233,6 +233,13 @@ impl Render for Shell {
             _ => self.chat.clone().into_any_element(),
         };
         let members = members::render(&self.state, cx);
+        // ServerSidebar.tsx: a server's first visit asks the role questions once
+        if let Some(server) = self.state.read(cx).current_server().map(str::to_owned) {
+            let st = self.state.clone();
+            window.defer(cx, move |window, cx| {
+                crate::ui::modals::switcher::maybe_ask_interests(window, cx, &st, &server);
+            });
+        }
         let rtl = super::is_rtl();
         // MainBar (the web's Sidebar.tsx): the rail and the channel list,
         // with the account card floating over both, 8 px from their edges
