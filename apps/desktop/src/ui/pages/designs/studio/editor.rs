@@ -1277,7 +1277,7 @@ impl Editor {
         let sample = |n: &str| crate::ui::avatar::avatar(None, 32., &p, None).pipe(|a| hrow().items_center().gap(px(12.)).min_h(px(48.)).px(px(10.)).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(a).child(n.to_owned()));
         let plate = |n: String, small: bool, rtl: bool| {
             let fade = gpui::linear_gradient(if rtl { 270. } else { 90. }, gpui::linear_color_stop(p.bg_sidebar, 0.), gpui::linear_color_stop(p.bg_sidebar.opacity(0.), 0.65));
-            let row = if rtl { gpui_component::h_flex().flex_row_reverse() } else { gpui_component::h_flex() };
+            let row = if rtl { gpui_component::h_flex().flex_row_reverse() } else { gpui_component::h_flex() }; // ltr-ok: mirrored by hand from the preview side (rtl flag)
             row.relative()
                 .w_full()
                 .h(px(48.))

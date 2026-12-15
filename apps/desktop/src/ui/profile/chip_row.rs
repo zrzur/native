@@ -64,8 +64,8 @@ mod tests {
     #[test]
     fn folds_what_does_not_fit() {
         assert_eq!(fits(&[50., 50.], 200.), None);
-        assert_eq!(fits(&[100., 100., 100.], 300.), Some(1));
-        assert_eq!(fits(&[60., 60., 60., 60., 60.], 300.), Some(2));
+        assert_eq!(fits(&[100., 100., 100.], 300.), Some(2)); // 100+8+100+8 and the 80 "+N more" fit 300
+        assert_eq!(fits(&[60., 60., 60., 60., 60.], 300.), Some(3));
         assert_eq!(fits(&[400.], 300.), Some(1));
     }
 }

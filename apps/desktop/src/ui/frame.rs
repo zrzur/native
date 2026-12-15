@@ -128,7 +128,7 @@ pub mod tok {
             close(fg_secondary(), 0xA1A5B8, 1.);
             close(accent(), 0xE0195F, 1.);
             close(danger(), 0xF27488, 1.);
-            close(danger_strong(), 0xD92D2D, 1.);
+            close(danger_strong(), 0xD93A40, 1.); // brand fill (web --z-danger-strong)
         }
 
         /// Light mode reaches every `tok::*()` caller.
