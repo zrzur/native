@@ -300,7 +300,7 @@ fn svg(bot: bool, category: Option<&str>, id: &str, count: i64, online: i64) -> 
         0
     };
     // viewBox "0 4 320 172", meet; drawn on the card it is covered, like the web's `object-fit: cover`
-    let mut out = String::from("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 4 320 172\" width=\"640\" height=\"344\">");
+    let mut out = String::from("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 4 320 172\" width=\"320\" height=\"172\">"); // GPUI draws it at 2x already (perf)
     dots(&mut out, &shuffled[birds..], 1.25, INK, 0.45);
     dots(&mut out, &shuffled[lit..birds], 2., INK, 1.);
     dots(&mut out, &shuffled[..lit], 2.5, LIVE, 1.);

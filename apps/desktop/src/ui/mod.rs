@@ -211,7 +211,15 @@ impl Render for ZrzurApp {
         }
         if self.state.read(cx).store.ready && !std::mem::replace(&mut self.startup_ready, true) {
             crate::startup::mark("Ready: servers and channels known");
-            window.on_next_frame(|_, _| crate::startup::mark("first usable frame drawn"));
+            window.on_next_frame(|_, cx| {
+                crate::startup::mark("first usable frame drawn");
+                // memory once settled (perf: what idle costs)
+                cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+                    cx.background_executor().timer(std::time::Duration::from_secs(20)).await;
+                    crate::startup::mark("idle, 20 s after the first usable frame");
+                })
+                .detach();
+            });
         }
         if phase != Phase::SignedOut && SIGNED_OUT_NOTICE.swap(false, std::sync::atomic::Ordering::Relaxed) {
             let st = self.state.clone();

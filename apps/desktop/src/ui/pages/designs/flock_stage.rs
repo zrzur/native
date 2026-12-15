@@ -117,16 +117,38 @@ fn sky_svg(lit: usize, rtl: bool) -> String {
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {SKY_WIDTH} {SKY_HEIGHT}\" width=\"{w}\" height=\"{h}\" preserveAspectRatio=\"xMidYMid slice\">\
 <defs><radialGradient id=\"g\" cx=\"50%\" cy=\"-20%\" r=\"90%\" gradientUnits=\"objectBoundingBox\"><stop offset=\"0\" stop-color=\"{glow}\" stop-opacity=\"0.16\"/><stop offset=\"0.7\" stop-color=\"{glow}\" stop-opacity=\"0\"/></radialGradient></defs>\
 <rect width=\"{SKY_WIDTH}\" height=\"{SKY_HEIGHT}\" fill=\"url(#g)\"/><g{flip}>{g}</g></svg>",
-        w = SKY_WIDTH * 2.,
-        h = SKY_HEIGHT * 2.,
+        // GPUI rasterises an SVG at 2x its own size already (perf: at 4x the
+        // sky was a 25 MB bitmap, one per `lit` value seen)
+        w = SKY_WIDTH,
+        h = SKY_HEIGHT,
     )
+}
+
+/// The sky picture, made once per (lit, direction, colours) and kept: a new
+/// `Image` each render rebuilt 200 birds of SVG every frame of the fade.
+fn sky_picture(lit: usize, rtl: bool) -> Arc<Image> {
+    thread_local! {
+        static LAST: std::cell::RefCell<Option<((usize, bool, String), Arc<Image>)>> = const { std::cell::RefCell::new(None) };
+    }
+    let key = (lit.min(24), rtl, format!("{}{}", hex(tok::fg_muted()), hex(tok::accent())));
+    LAST.with(|last| {
+        let mut last = last.borrow_mut();
+        if let Some((k, picture)) = last.as_ref()
+            && *k == key
+        {
+            return picture.clone();
+        }
+        let picture = Arc::new(Image::from_bytes(ImageFormat::Svg, sky_svg(lit, rtl).into_bytes()));
+        *last = Some((key, picture.clone()));
+        picture
+    })
 }
 
 /// `FlockStage`: 340 high, the sky behind, the words on its lower part
 /// (24 from the bottom, 16 in; the title 40/46 700, the line 15/24).
 pub fn flock_stage(lit: usize, title: String, text: String, cx: &App) -> AnyElement {
     let rtl = crate::ui::is_rtl();
-    let picture = Arc::new(Image::from_bytes(ImageFormat::Svg, sky_svg(lit, rtl).into_bytes()));
+    let picture = sky_picture(lit, rtl);
     let still = crate::ui::kit::motion::reduced(cx);
     let sky = img(picture).absolute().inset_0().size_full().object_fit(ObjectFit::Cover);
     let sky: AnyElement = if still {

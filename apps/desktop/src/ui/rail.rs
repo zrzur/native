@@ -165,15 +165,25 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         let st = crate::logic::stores().lock();
         st.ordering.ordered_entries(&known, st.server_folders.list())
     };
-    for item in entries {
+    // (lane motion) railParting: while an entry is dragged, the two
+    // neighbours of the drop line move 8 px apart (180 ms standard)
+    let order: Vec<String> = entries.iter().map(|e| e.id().to_owned()).collect();
+    let line = parting_line(&order, cx);
+    for (i, item) in entries.into_iter().enumerate() {
+        let shift = match line {
+            Some(p) if p == i => 8.,
+            Some(p) if p == i + 1 => -8.,
+            _ => 0.,
+        };
         match item {
             ResolvedEntry::Server { id } => {
                 if let Some(e) = server_entry(state, s, &id, current.as_deref(), rtl, true, cx) {
-                    list = list.child(e);
+                    list = list.child(parted(&id, shift, e.into_any_element()));
                 }
             }
             ResolvedEntry::Folder { id, folder, servers } => {
-                list = list.child(folder_entry(state, s, &id, &folder, &servers, current.as_deref(), rtl, cx));
+                let e = folder_entry(state, s, &id, &folder, &servers, current.as_deref(), rtl, cx);
+                list = list.child(parted(&id, shift, e.into_any_element()));
             }
         }
     }
@@ -187,7 +197,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         div()
             .id("rail-add")
             .drag_over::<RailDrag>(|d, _, _, _| d.border_t_2().border_color(tok::accent()))
+            .on_drag_move::<RailDrag>(|ev, window, _| part_over(ev, "", window))
             .on_drop(move |d: &RailDrag, window, cx| {
+                part_dropped();
                 move_entry(&end_state, &d.id, None, cx);
                 window.refresh();
             })
@@ -390,10 +402,78 @@ fn reorderable(el: gpui::Stateful<gpui::Div>, state: &Entity<AppState>, drag: Op
     let (st, target) = (state.clone(), target.to_owned());
     el.on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
         .drag_over::<RailDrag>(|d, _, _, _| d.border_t_2().border_color(tok::accent()))
+        .on_drag_move::<RailDrag>({
+            let target = target.clone();
+            move |ev, window, _| part_over(ev, &target, window)
+        })
         .on_drop(move |d: &RailDrag, window, cx| {
+            part_dropped();
             move_entry(&st, &d.id, Some(&target), cx);
             window.refresh();
         })
+}
+
+thread_local! {
+    /// (lane motion) the entry the drop line sits above ("" = the end)
+    static PART_AT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// when the last drop landed: that frame nothing glides back (`data-instant`)
+    /// test only: the line stays without a drag (`dev_part`)
+    static PART_HOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PART_DROP: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// A drag moves over a drop target: when the pointer is inside it, the
+/// line is above `target`.
+fn part_over(ev: &gpui::DragMoveEvent<RailDrag>, target: &str, window: &mut gpui::Window) {
+    if !ev.bounds.contains(&ev.event.position) {
+        return;
+    }
+    let changed = PART_AT.with(|p| {
+        let mut p = p.borrow_mut();
+        let changed = p.as_deref() != Some(target);
+        if changed {
+            *p = Some(target.to_owned());
+        }
+        changed
+    });
+    if changed {
+        window.refresh();
+    }
+}
+
+/// Test only (`kit-motion-part-<entry id>|end|off`): holds the drop line
+/// above an entry as if one were dragged, for shots without a pointer.
+pub fn dev_part(at: Option<&str>) {
+    PART_HOLD.with(|h| h.set(at.is_some()));
+    PART_AT.with(|p| *p.borrow_mut() = at.map(|a| if a == "end" { String::new() } else { a.to_owned() }));
+}
+
+fn part_dropped() {
+    PART_AT.with(|p| p.borrow_mut().take());
+    PART_DROP.with(|d| d.set(Some(std::time::Instant::now())));
+}
+
+/// The index of the entry under the drop line (`order.len()`: the end), while a rail entry is dragged.
+fn parting_line(order: &[String], cx: &App) -> Option<usize> {
+    if !cx.has_active_drag() && !PART_HOLD.with(std::cell::Cell::get) {
+        PART_AT.with(|p| p.borrow_mut().take());
+        return None;
+    }
+    let at = PART_AT.with(|p| p.borrow().clone())?;
+    Some(order.iter().position(|x| *x == at).unwrap_or(order.len()))
+}
+
+/// An entry moved `shift` px along the rail (`translate`, so nothing reflows).
+fn parted(id: &str, shift: f32, el: AnyElement) -> AnyElement {
+    let instant = PART_DROP.with(|d| d.get()).is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(120));
+    crate::ui::kit::presence::tweened(
+        SharedString::from(format!("rail-part:{id}")),
+        shift,
+        if instant { 0 } else { 180 },
+        crate::ui::kit::presence::Curve::Standard,
+        move |v| div().flex_none().relative().top(px(v)).child(el).into_any_element(),
+    )
+    .into_any_element()
 }
 
 /// `setServerOrder`: moves a top-level entry before `before` (or to the end).

@@ -81,70 +81,97 @@ pub fn badge_text(n: usize) -> String {
     if n > 9 { "9+".to_owned() } else { n.to_string() }
 }
 
-/// 3x5 pixel figures for the badge: 0-9 and "+"
-const GLYPHS: [[u8; 5]; 11] = [
-    [0b111, 0b101, 0b101, 0b101, 0b111],
-    [0b010, 0b110, 0b010, 0b010, 0b111],
-    [0b111, 0b001, 0b111, 0b100, 0b111],
-    [0b111, 0b001, 0b111, 0b001, 0b111],
-    [0b101, 0b101, 0b111, 0b001, 0b001],
-    [0b111, 0b100, 0b111, 0b001, 0b111],
-    [0b111, 0b100, 0b111, 0b101, 0b111],
-    [0b111, 0b001, 0b010, 0b010, 0b010],
-    [0b111, 0b101, 0b111, 0b101, 0b111],
-    [0b111, 0b101, 0b111, 0b001, 0b111],
-    [0b000, 0b010, 0b111, 0b010, 0b000],
+/// (lane icons) The desktop app's badge (repos/desktop `src-tauri/src/badge.rs`):
+/// Zrzur's pink with a thin white edge, 5 x 7 figures, drawn at the size
+/// the taskbar shows it.
+const PINK: [u8; 3] = [0xE2, 0x19, 0x5B];
+
+/// 5 x 7 figures and a plus, one row a byte (the low 5 bits, left = 0x10)
+const GLYPHS: [[u8; 7]; 11] = [
+    [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+    [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+    [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F],
+    [0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E],
+    [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02],
+    [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
+    [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+    [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+    [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
+    [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+    [0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00],
 ];
 
-/// The badge picture, `side` x `side` RGBA: a red circle (the web's
-/// `--z-danger`-like badge red) with the count in white
-pub fn badge_rgba(n: usize, side: u32) -> Vec<u8> {
-    let s = side as f32;
-    let mut px = vec![0u8; (side * side * 4) as usize];
-    let (cx, cy, r) = (s / 2., s / 2., s / 2.);
-    for y in 0..side {
-        for x in 0..side {
-            let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
-            let a = (r - d + 0.5).clamp(0., 1.);
-            let i = ((y * side + x) * 4) as usize;
-            px[i] = 0xF2;
-            px[i + 1] = 0x3F;
-            px[i + 2] = 0x43;
-            px[i + 3] = (a * 255.) as u8;
+/// How much of the pixel at (x, y) lies inside the circle, sampled 4 x 4
+fn coverage(x: u32, y: u32, cx: f32, cy: f32, r: f32) -> f32 {
+    let mut inside = 0;
+    for sy in 0..4 {
+        for sx in 0..4 {
+            let px = x as f32 + (sx as f32 + 0.5) / 4.0 - cx;
+            let py = y as f32 + (sy as f32 + 0.5) / 4.0 - cy;
+            if px * px + py * py <= r * r {
+                inside += 1;
+            }
         }
     }
-    let text = badge_text(n);
-    let glyphs: Vec<&[u8; 5]> = text
-        .chars()
-        .map(|c| match c {
-            '+' => &GLYPHS[10],
-            c => &GLYPHS[c.to_digit(10).unwrap_or(0) as usize],
-        })
-        .collect();
-    // each figure 3x5 cells, one cell apart
-    let cell = (side / if glyphs.len() > 1 { 11 } else { 8 }).max(1);
-    let width = (glyphs.len() as u32 * 4 - 1) * cell;
-    let (x0, y0) = ((side.saturating_sub(width)) / 2, (side.saturating_sub(5 * cell)) / 2);
-    for (g, glyph) in glyphs.iter().enumerate() {
-        for (row, bits) in glyph.iter().enumerate() {
-            for col in 0..3u32 {
-                if bits & (0b100 >> col) == 0 {
+    inside as f32 / 16.0
+}
+
+/// Lays `src` (straight alpha) over the pixel at `i`
+fn blend(rgba: &mut [u8], i: usize, src: [u8; 3], alpha: f32) {
+    if alpha <= 0.0 {
+        return;
+    }
+    let da = rgba[i + 3] as f32 / 255.0;
+    let out_a = alpha + da * (1.0 - alpha);
+    for c in 0..3 {
+        let s = src[c] as f32 / 255.0;
+        let d = rgba[i + c] as f32 / 255.0;
+        let v = (s * alpha + d * da * (1.0 - alpha)) / out_a.max(f32::EPSILON);
+        rgba[i + c] = (v * 255.0).round() as u8;
+    }
+    rgba[i + 3] = (out_a * 255.0).round() as u8;
+}
+
+/// The badge picture, `side` x `side` RGBA: a pink circle with a white
+/// edge and the count in white
+pub fn badge_rgba(n: usize, side: u32) -> Vec<u8> {
+    let size = side;
+    let mut rgba = vec![0u8; (size * size * 4) as usize];
+    let c = size as f32 / 2.0;
+    for y in 0..size {
+        for x in 0..size {
+            let i = ((y * size + x) * 4) as usize;
+            blend(&mut rgba, i, [0xFF, 0xFF, 0xFF], coverage(x, y, c, c, c));
+            blend(&mut rgba, i, PINK, coverage(x, y, c, c, c - 1.0));
+        }
+    }
+    let glyphs: Vec<usize> = badge_text(n).chars().map(|ch| ch.to_digit(10).map(|d| d as usize).unwrap_or(10)).collect();
+    // as large as fits: one figure 7 rows tall in about 60 % of the circle
+    let scale = ((size as f32 * 0.6) / 7.0).floor().max(1.0) as u32;
+    let scale = if glyphs.len() > 1 { (((size as f32 * 0.78) / 11.0).floor().max(1.0) as u32).min(scale) } else { scale };
+    let width = glyphs.len() as u32 * 5 * scale + (glyphs.len() as u32).saturating_sub(1) * scale;
+    let left = size.saturating_sub(width).div_ceil(2);
+    let top = size.saturating_sub(7 * scale).div_ceil(2);
+    for (k, g) in glyphs.iter().enumerate() {
+        let x0 = left + k as u32 * 6 * scale;
+        for (row, bits) in GLYPHS[*g].iter().enumerate() {
+            for col in 0..5u32 {
+                if bits & (0x10 >> col) == 0 {
                     continue;
                 }
-                for dy in 0..cell {
-                    for dx in 0..cell {
-                        let x = x0 + (g as u32 * 4 + col) * cell + dx;
-                        let y = y0 + row as u32 * cell + dy;
-                        if x < side && y < side {
-                            let i = ((y * side + x) * 4) as usize;
-                            px[i..i + 4].copy_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF]);
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        let (x, y) = (x0 + col * scale + dx, top + row as u32 * scale + dy);
+                        if x < size && y < size {
+                            let i = ((y * size + x) * 4) as usize;
+                            rgba[i..i + 4].copy_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF]);
                         }
                     }
                 }
             }
         }
     }
-    px
+    rgba
 }
 
 #[cfg(windows)]
@@ -189,7 +216,12 @@ mod imp {
     }
 
     fn icon(n: usize) -> Option<HICON> {
-        let side = 32;
+        // (lane icons) at the size the taskbar shows it (the small icon
+        // size: drawn larger, Windows shrank the figures away)
+        let side = unsafe {
+            windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON)
+        }
+        .clamp(16, 64) as u32;
         let rgba = super::badge_rgba(n, side);
         let mut png = Vec::new();
         image::codecs::png::PngEncoder::new(&mut png)

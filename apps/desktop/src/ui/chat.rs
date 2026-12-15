@@ -1899,7 +1899,12 @@ impl ChatView {
                 let chip_id = SharedString::from(format!("react:{id}:{emoji}"));
                 // (lane pagesx) `RollingCount`: a new reaction rolls the number
                 let count = crate::ui::pages::design_bits::rolling_count(&format!("react:{id}:{emoji}"), users.len() as u64, 13., 18., colour, cx);
+                // (lane motion) picking or dropping a reaction eases too (bg/border/colour 120 ease)
+                let (rest_fg, on_fg) = (p.fg_secondary, p.accent_text);
+                let sel_id = SharedString::from(format!("react-sel:{id}:{emoji}"));
+                crate::ui::kit::presence::tweened(sel_id, if active { 1. } else { 0. }, 120, crate::ui::kit::presence::Curve::Ease, move |at| {
                 crate::ui::kit::presence::hovered((gpui::ElementId::from(chip_id.clone()), "hover"), 120, move |ht| {
+                use crate::ui::kit::presence::lerp_color;
                 h_flex()
                     .id(chip_id)
                     .h(px(28.))
@@ -1909,9 +1914,9 @@ impl ChatView {
                     .rounded(px(8.))
                     .border_1()
                     .cursor_pointer()
-                    .text_color(colour)
-                    .when(active, |d| d.bg(on_bg).border_color(on_border))
-                    .when(!active, |d| d.bg(crate::ui::kit::presence::lerp_color(rest_bg, chip_hover, ht)).border_color(gpui::transparent_black()))
+                    .text_color(lerp_color(rest_fg, on_fg, at))
+                    .bg(lerp_color(lerp_color(rest_bg, chip_hover, ht), on_bg, at))
+                    .border_color(lerp_color(on_border.opacity(0.), on_border, at))
                     .on_click(move |_, _, cx| st.update(cx, |s, cx| s.toggle_reaction(&ch, &mid, &em, cx)))
                     .child(
                         div()
@@ -1925,6 +1930,8 @@ impl ChatView {
                     )
                     .child(count)
                     .into_any_element()
+                })
+                .into_any_element()
                 })
             });
             // the "add reaction" chip shows while the row is hovered

@@ -529,6 +529,40 @@ impl Api {
         self.send_empty(reqwest::Method::POST, &path, None).await
     }
 
+    /// `PATCH /channels/:id` with the caller's body (the answer as sent)
+    pub async fn edit_channel_json(&self, channel: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/channels/{}", seg(channel)), body).await
+    }
+
+    /// `PUT /servers/:id/linked_roles/:role` (`{ service }`), or `DELETE`
+    /// when `service` is empty: the connection a role is linked to
+    pub async fn set_linked_role(&self, server: &str, role: &str, service: &str) -> Result<()> {
+        let path = format!("/servers/{}/linked_roles/{}", seg(server), seg(role));
+        if service.is_empty() {
+            self.delete(&path).await
+        } else {
+            self.put::<Value>(&path, &json!({ "service": service })).await.map(|_| ())
+        }
+    }
+
+    /// `PATCH /servers/:id` `{ owner }` with a fresh MFA ticket: hand the
+    /// server to someone else
+    pub async fn transfer_server(&self, server: &str, user: &str, ticket: &str) -> Result<()> {
+        let extra = crate::api::Extra { mfa_ticket: Some(ticket.to_owned()), ..Default::default() };
+        let path = format!("/servers/{}", seg(server));
+        self.send_raw(reqwest::Method::PATCH, &path, Some(json!({ "owner": user })), &extra).await.map(|_| ())
+    }
+
+    /// `POST /safety/standing/:id/appeal`
+    pub async fn appeal_standing(&self, id: &str, statement: &str) -> Result<Value> {
+        self.post(&format!("/safety/standing/{}/appeal", seg(id)), &json!({ "statement": statement })).await
+    }
+
+    /// `POST /safety/reports/:id/info`: more about a report you made
+    pub async fn report_add_info(&self, id: &str, text: &str) -> Result<Value> {
+        self.post(&format!("/safety/reports/{}/info", seg(id)), &json!({ "text": text })).await
+    }
+
     /// `PUT /servers/:id/safety/pause` (pause invites or direct messages)
     pub async fn pause_server(&self, server: &str, body: &Value) -> Result<Value> {
         self.put(&format!("/servers/{}/safety/pause", seg(server)), body).await

@@ -363,7 +363,7 @@ impl OverviewPage {
             &self.state,
             cx,
             move |api| async move {
-                api.patch::<serde_json::Value>(&format!("/servers/{}", zrzur_core::api::seg(&id)), &json!({ "default_notifications": level })).await
+                api.edit_server_json(&id, &json!({ "default_notifications": level })).await
             },
             |this: &mut Self, r, cx| {
                 this.notify_pending = false;
@@ -888,15 +888,7 @@ impl OwnerDialog {
                 match action {
                     OwnerAction::Delete => api.delete_server(&server, &ticket.token).await,
                     OwnerAction::Transfer => {
-                        let extra = zrzur_core::api::Extra { mfa_ticket: Some(ticket.token.clone()), ..Default::default() };
-                        api.send_raw(
-                            reqwest::Method::PATCH,
-                            &format!("/servers/{}", zrzur_core::api::seg(&server)),
-                            Some(json!({ "owner": user })),
-                            &extra,
-                        )
-                        .await
-                        .map(|_| ())
+                        api.transfer_server(&server, user.as_deref().unwrap_or_default(), &ticket.token).await
                     }
                 }
             },

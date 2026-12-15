@@ -125,21 +125,23 @@ fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
     for item in items {
         list.push(match item {
             // CategoryTitle: bottom-aligned in its 44 px slot
-            Item::Title(title, count) => h_flex()
+            Item::Title(title, count) => super::kit::hrow()
                 .h(px(sizes::MEMBER_ROW))
                 .flex_none()
                 .items_end()
                 .pb(px(6.))
                 .when(!rtl, |d| d.pl(px(16.)).pr(px(8.)))
-                .when(rtl, |d| d.pr(px(16.)).pl(px(8.)).flex_row_reverse())
+                .when(rtl, |d| d.pr(px(16.)).pl(px(8.)))
                 .gap(px(4.))
                 .text_size(px(12.))
                 .line_height(px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.fg_muted)
                 .whitespace_nowrap()
-                .child(title)
-                .child(format!("– {count}"))
+                .child(super::dir_text::auto_line(&title))
+                // (lane rtlfix) `<span>{" – "}{count}</span>` in a right-to-left
+                // paragraph: the dash takes the paragraph's direction ("5 –" seen)
+                .child(if rtl { format!("{count} –") } else { format!("– {count}") })
                 .into_any_element(),
             Item::Member(uid, is_online) => {
                 let user = s.store.user(&uid);

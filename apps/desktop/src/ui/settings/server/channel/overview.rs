@@ -364,11 +364,7 @@ impl ChannelOverviewPage {
                         .await?
                         .into();
                 }
-                api.patch::<serde_json::Value>(
-                    &format!("/channels/{}", zrzur_core::api::seg(&channel)),
-                    &body,
-                )
-                .await
+                api.edit_channel_json(&channel, &body).await
             },
             |this: &mut Self, r, cx| {
                 this.saving = false;
@@ -392,11 +388,7 @@ impl ChannelOverviewPage {
             &self.state,
             cx,
             move |api| async move {
-                api.patch::<serde_json::Value>(
-                    &format!("/channels/{}", zrzur_core::api::seg(&channel)),
-                    &json!({ "voice": { "maker": !maker } }),
-                )
-                .await
+                api.edit_channel_json(&channel, &json!({ "voice": { "maker": !maker } })).await
             },
             |this: &mut Self, r, cx| {
                 if let Err(e) = r {

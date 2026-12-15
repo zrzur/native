@@ -17,8 +17,17 @@ use super::{hrow, surface::focus_ring, tokens};
 /// Positions are inside the 1px border: the knob sits 2px from the start
 /// (off) or from the end (on), mirrored in RTL.
 pub fn track(on: bool, cx: &App) -> gpui::Div {
-    let t = tokens(cx);
-    let at_end = on != super::rtl();
+    track_at(if on { 1. } else { 0. }, &tokens(cx))
+}
+
+/// The track part way between off (`v` 0) and on (`v` 1): the knob slides
+/// 16px and the colours mix, as Toggle.tsx's `transition: transform 0.18s
+/// var(--z-ease-standard), background-color 0.18s ease` draws it.
+pub fn track_at(v: f32, t: &crate::theme::Tokens) -> gpui::Div {
+    use super::presence::{lerp, lerp_color};
+    let v = v.clamp(0., 1.);
+    // LTR: 2 → 18 from the left; RTL: 18 → 2 (`translateX(-16px)`)
+    let left = if super::rtl() { lerp(18., 2., v) } else { lerp(2., 18., v) };
     div()
         .relative()
         .flex_none()
@@ -26,19 +35,33 @@ pub fn track(on: bool, cx: &App) -> gpui::Div {
         .h(px(22.))
         .rounded(px(11.))
         .border_1()
-        .when(on, |d| {
-            d.bg(t.accent_fill).border_color(gpui::transparent_black())
-        })
-        .when(!on, |d| d.bg(t.field_bg).border_color(t.field_border_hover))
+        .bg(lerp_color(t.field_bg, t.accent_fill, v))
+        .border_color(lerp_color(t.field_border_hover, gpui::transparent_black(), v))
         .child(
             div()
                 .absolute()
                 .top(px(2.))
-                .left(px(if at_end { 18. } else { 2. }))
+                .left(px(left))
                 .size(px(16.))
                 .rounded_full()
-                .bg(if on { t.on_accent } else { t.fg_secondary }),
+                .bg(lerp_color(t.fg_secondary, t.on_accent, v)),
         )
+}
+
+/// Toggle.tsx's switch durations (`0.18s`).
+pub const TOGGLE_MS: u32 = 180;
+
+/// The track that eases between off and on over 180 ms (review item 19),
+/// for callers without a `Window` (it reads the frame tokens in effect).
+pub fn eased_track(id: impl Into<ElementId>, on: bool) -> AnyElement {
+    super::presence::tweened(
+        id,
+        if on { 1. } else { 0. },
+        TOGGLE_MS,
+        super::presence::Curve::Standard,
+        |v| track_at(v, &crate::ui::frame::tok::current()).into_any_element(),
+    )
+    .into_any_element()
 }
 
 type OnChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -90,6 +113,7 @@ impl RenderOnce for Checkbox {
         let focus = t.focus;
         let enabled = !self.disabled;
         let has_label = self.label.is_some() || !self.children.is_empty();
+        let track_id = super::sub(&self.id, "track");
         hrow()
             .id(self.id)
             .items_center()
@@ -101,7 +125,7 @@ impl RenderOnce for Checkbox {
             .when(!enabled, |d| {
                 d.opacity(t.disabled_opacity).cursor_not_allowed()
             })
-            .child(track(checked, cx))
+            .child(eased_track(track_id, checked))
             .when(has_label, |d| {
                 d.child(
                     div()

@@ -91,7 +91,8 @@ fn chrono_locale() -> chrono::Locale {
 }
 
 fn f(d: NaiveDate, pattern: &str) -> String {
-    crate::ui::dir_text::line(d.format_localized(pattern, chrono_locale()).to_string().trim().to_owned()).to_string()
+    let pattern = crate::ui::time::intl_pattern(pattern);
+    crate::ui::dir_text::line(crate::ui::time::intl_tidy(d.format_localized(&pattern, chrono_locale()).to_string().trim().to_owned())).to_string()
 }
 
 /// `calendarTitle`: "November 2026", or a week "16 – 22 Nov 2026".

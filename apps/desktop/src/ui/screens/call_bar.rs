@@ -69,10 +69,10 @@ pub fn opacity(window: &Window, cx: &App) -> f32 {
     } else {
         since
     };
-    if crate::ui::kit::motion::reduced(cx) {
+    if crate::ui::kit::motion::reduced(cx) || crate::ui::kit::presence::css_still() {
         return if want { 1. } else { 0. };
     }
-    let k = (now.duration_since(since).as_secs_f32() / FADE.as_secs_f32()).clamp(0., 1.);
+    let k = (now.duration_since(since).as_secs_f32() / (FADE.as_secs_f32() * crate::ui::kit::motion::slow(1) as f32)).clamp(0., 1.);
     if k < 1. {
         window.request_animation_frame();
     }

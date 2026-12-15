@@ -151,6 +151,8 @@ pub fn theme_settings(cx: &App) -> ThemeSettings {
 pub fn set_theme(settings: ThemeSettings, cx: &mut App) {
     let tokens = Arc::new(Tokens::compute(&settings));
     cx.set_global(crate::ui::Colors(tokens.palette()));
+    // the frame tokens (`ui::frame::tok`) read without a cx (review item 5)
+    crate::ui::frame::tok::set(tokens.clone());
     cx.set_global(KitTheme { settings, tokens });
     cx.refresh_windows();
 }

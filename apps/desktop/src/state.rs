@@ -844,6 +844,23 @@ impl AppState {
                 })
                 .detach();
             }
+            // (lane core) the synced prefs through the shared stores:
+            // `core-pin <channel>`, `core-mute <server> on|off`
+            "core-pin" | "core-mute" => {
+                let me = cx.entity();
+                let mut it = command.arg.split_whitespace();
+                let id = it.next().unwrap_or_default().to_owned();
+                let on = it.next() != Some("off");
+                let name = command.name.clone();
+                cx.defer(move |cx| {
+                    if name == "core-pin" {
+                        crate::ui::menus::prefs::toggle_pin(&me, &id, cx);
+                    } else {
+                        let mute = on.then(|| crate::ui::menus::prefs::Mute { until: None });
+                        crate::ui::menus::prefs::set_server_mute(&me, &id, mute, cx);
+                    }
+                });
+            }
             "core-file" => {
                 let Some(c) = self.current_channel() else { return };
                 let path = std::path::PathBuf::from(command.arg.trim());

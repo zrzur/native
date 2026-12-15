@@ -22,50 +22,120 @@ fn white(alpha: f32) -> Hsla {
     gpui::white().opacity(alpha)
 }
 
-/// The frame's colours, by their web token names.
+/// The frame's colours, by their web token names. (lane kit, review item 5)
+/// They follow the theme in effect: `crate::ui::kit::set_theme` hands its
+/// tokens to [`tok::set`], so the 1800 `tok::*()` call sites switch with
+/// light mode, presets and accents without a `cx`. Until a theme is set
+/// they are Midnight Pulse (`Tokens::default()`), the values these
+/// functions returned before.
 pub mod tok {
     use super::*;
+    use crate::theme::Tokens;
+    use std::{cell::RefCell, sync::Arc};
+
+    thread_local! {
+        static CURRENT: RefCell<Option<Arc<Tokens>>> = const { RefCell::new(None) };
+    }
+
+    /// Use these tokens from now on (called by `kit::set_theme`).
+    pub fn set(tokens: Arc<Tokens>) {
+        CURRENT.with(|t| *t.borrow_mut() = Some(tokens));
+    }
+
+    /// The tokens in effect on this thread (the UI thread sets them).
+    pub fn current() -> Arc<Tokens> {
+        CURRENT.with(|t| {
+            t.borrow_mut()
+                .get_or_insert_with(|| Arc::new(Tokens::default()))
+                .clone()
+        })
+    }
+
+    fn read<R>(f: impl FnOnce(&Tokens) -> R) -> R {
+        CURRENT.with(|t| {
+            let mut t = t.borrow_mut();
+            f(t.get_or_insert_with(|| Arc::new(Tokens::default())))
+        })
+    }
+
     /// `--z-bg-frame`: the title bar and the server rail
-    pub fn bg_frame() -> Hsla { c(0x0A0B12) }
+    pub fn bg_frame() -> Hsla { read(|t| t.bg_frame) }
     /// `--z-bg-sidebar` / `--z-bg-nav`
-    pub fn bg_sidebar() -> Hsla { c(0x11121C) }
+    pub fn bg_sidebar() -> Hsla { read(|t| t.bg_sidebar) }
     /// `--z-bg-raised`
-    pub fn bg_raised() -> Hsla { c(0x191B2A) }
+    pub fn bg_raised() -> Hsla { read(|t| t.bg_raised) }
     /// `--z-bg-dock` (brand shell)
-    pub fn bg_dock() -> Hsla { c(0x161826) }
+    pub fn bg_dock() -> Hsla { read(|t| t.bg_dock) }
     /// `--z-nav-hover`
-    pub fn nav_hover() -> Hsla { c(0x181A27) }
+    pub fn nav_hover() -> Hsla { read(|t| t.nav_hover) }
     /// `--z-nav-selected`
-    pub fn nav_selected() -> Hsla { c(0x1D1F31) }
+    pub fn nav_selected() -> Hsla { read(|t| t.nav_selected) }
     /// `--z-border-subtle`: rgb(255 255 255 / 0.06)
-    pub fn border_subtle() -> Hsla { white(0.06) }
+    pub fn border_subtle() -> Hsla { read(|t| t.border_subtle) }
     /// `--z-border-soft`
-    pub fn border_soft() -> Hsla { c(0x22253A) }
+    pub fn border_soft() -> Hsla { read(|t| t.border_soft) }
     /// `--z-border-strong` (slate 2)
-    pub fn border_strong() -> Hsla { c(0x2E3249) }
+    pub fn border_strong() -> Hsla { read(|t| t.border_strong) }
     /// `--z-dock-border`: fg-primary 9%
-    pub fn dock_border() -> Hsla { c(0xF0F1F8).opacity(0.09) }
-    pub fn fg_primary() -> Hsla { c(0xF0F1F8) }
-    pub fn fg_secondary() -> Hsla { c(0xA1A5B8) }
-    pub fn fg_muted() -> Hsla { c(0x979BB1) }
+    pub fn dock_border() -> Hsla { read(|t| t.fg_primary.opacity(0.09)) }
+    pub fn fg_primary() -> Hsla { read(|t| t.fg_primary) }
+    pub fn fg_secondary() -> Hsla { read(|t| t.fg_secondary) }
+    pub fn fg_muted() -> Hsla { read(|t| t.fg_muted) }
     /// `--z-icon-muted` (= `--z-nav-icon`), as the browser resolves it
-    pub fn icon_muted() -> Hsla { c(0x989CB2) }
+    pub fn icon_muted() -> Hsla { read(|t| t.icon_muted) }
     /// `--z-icon-neutral`
-    pub fn icon_neutral() -> Hsla { c(0xA1A5B8) }
+    pub fn icon_neutral() -> Hsla { read(|t| t.icon_neutral) }
     /// `--z-icon-hover`
-    pub fn icon_hover() -> Hsla { c(0xE5E6EF) }
+    pub fn icon_hover() -> Hsla { read(|t| t.icon_hover) }
     /// `--z-icon-active` (accent text)
-    pub fn icon_active() -> Hsla { c(0xFF7AA8) }
-    pub fn accent() -> Hsla { c(0xE0195F) }
-    pub fn mention_badge() -> Hsla { c(0xE0195F) }
+    pub fn icon_active() -> Hsla { read(|t| t.icon_active) }
+    pub fn accent() -> Hsla { read(|t| t.accent) }
+    pub fn mention_badge() -> Hsla { read(|t| t.mention_badge) }
     /// `--z-unread` (header primary)
-    pub fn unread() -> Hsla { c(0xF7F8FC) }
+    pub fn unread() -> Hsla { read(|t| t.unread) }
     /// `--z-danger` (text and icons)
-    pub fn danger() -> Hsla { c(0xF27488) }
+    pub fn danger() -> Hsla { read(|t| t.danger) }
     /// `--z-danger-strong` (fills)
-    pub fn danger_strong() -> Hsla { c(0xD92D2D) }
-    pub fn presence_online() -> Hsla { c(0x55DCC8) }
-    pub fn status_warning() -> Hsla { c(0xF3B96B) }
+    pub fn danger_strong() -> Hsla { read(|t| t.danger_strong) }
+    pub fn presence_online() -> Hsla { read(|t| t.presence_online) }
+    pub fn status_warning() -> Hsla { read(|t| t.status_warning) }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn close(a: Hsla, hex: u32, alpha: f32) {
+            let a: gpui::Rgba = a.into();
+            let b: gpui::Rgba = gpui::rgb(hex);
+            let d = (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs();
+            assert!(d < 0.03 && (a.a - alpha).abs() < 0.01, "{a:?} vs #{hex:06X}/{alpha}");
+        }
+
+        /// Midnight Pulse: the values the frame used before it followed the theme.
+        #[test]
+        fn default_is_midnight_pulse() {
+            close(bg_frame(), 0x0A0B12, 1.);
+            close(bg_sidebar(), 0x11121C, 1.);
+            close(bg_raised(), 0x191B2A, 1.);
+            close(border_soft(), 0x22253A, 1.);
+            close(border_strong(), 0x2E3249, 1.);
+            close(fg_primary(), 0xF0F1F8, 1.);
+            close(fg_secondary(), 0xA1A5B8, 1.);
+            close(accent(), 0xE0195F, 1.);
+            close(danger(), 0xF27488, 1.);
+            close(danger_strong(), 0xD92D2D, 1.);
+        }
+
+        /// Light mode reaches every `tok::*()` caller.
+        #[test]
+        fn follows_light_theme() {
+            let s = crate::theme::ThemeSettings { dark: false, ..Default::default() };
+            set(Arc::new(Tokens::compute(&s)));
+            assert!(fg_primary().l < 0.4, "light theme ink is dark");
+            assert!(bg_sidebar().l > 0.6, "light theme sidebar is light");
+            set(Arc::new(Tokens::default()));
+        }
+    }
 }
 
 /// `a` mixed into `b` by `share` (CSS `color-mix(in srgb, a share, b)`).
@@ -208,7 +278,7 @@ fn place(s: &AppState) -> Place {
 /// `bare`: window buttons only (the sign-in pages).
 pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
     let centre: AnyElement = match (reconnecting, state) {
-        (Some(text), _) => h_flex()
+        (Some(text), _) => crate::ui::kit::hrow()
             .gap(px(8.))
             .text_size(px(13.))
             .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -220,7 +290,7 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
                     .border(px(2.))
                     .border_color(tok::fg_primary().opacity(0.22)),
             )
-            .child(text)
+            .child(crate::ui::dir_text::says_line(&text))
             .into_any_element(),
         (None, Some(s)) => {
             let (pic, name): (AnyElement, String) = match place(s) {
@@ -229,7 +299,10 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
                     (div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(), name)
                 }
             };
-            h_flex()
+            // (lane rtlfix) Titlebar.tsx Context: a row of the page's direction,
+            // the name `dir="auto"` with "…" on its end side
+            let arabic = crate::ui::dir_text::has_arabic(&name);
+            crate::ui::kit::hrow()
                 .gap(px(8.))
                 .min_w_0()
                 .text_size(px(13.))
@@ -237,7 +310,13 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(tok::fg_primary())
                 .child(pic)
-                .child(div().min_w_0().truncate().child(name))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .when(arabic, |d| d.flex().when(super::is_rtl(), |d| d.justify_end()))
+                        .child(crate::ui::dir_text::auto_one(&name)),
+                )
                 .into_any_element()
         }
         (None, None) => div().into_any_element(),

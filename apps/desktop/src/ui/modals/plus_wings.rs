@@ -81,6 +81,17 @@ fn give_button(id: impl Into<gpui::ElementId>, small: bool, disabled: bool) -> g
         .when(!disabled && !small, |d| d.relative().overflow_hidden().child(shine()))
 }
 
+/// `IconFrame::before` (zHalo 4.5 s ease-in-out): a soft gold light
+/// behind the server's picture, 40 px past it on every side, breathing
+/// between 55 % and full (the web's scale .94-1.06 waits for K29). A 2x
+/// pre-rendered radial gradient, as GPUI has none.
+fn halo() -> AnyElement {
+    use crate::ui::kit::presence::{Curve, keyframes_eased, looping};
+    let img = gpui::img("frame/fx/wings-halo.png").absolute().top(px(-40.)).left(px(-40.)).size(px(140.));
+    const STOPS: [(f32, f32); 3] = [(0., 0.55), (0.5, 1.), (1., 0.55)];
+    looping(img, "wings-halo", 4500, Curve::Linear, 0.5, |d, t| d.opacity(keyframes_eased(&STOPS, t, Curve::EaseInOut)))
+}
+
 /// The band of `zShine`: 45 % wide, transparent → white 55 % →
 /// transparent (two 2-stop halves), still at 0-55 %, then across; the
 /// web's skew is left out (no transform on a div).
@@ -450,6 +461,7 @@ impl Render for SuperchargeServer {
             .child(
                 div()
                     .relative()
+                    .child(halo())
                     .child(crate::ui::frame::square_avatar(icon_url.clone(), &name, 60.))
                     .when(level > 0, |d| {
                         d.child(

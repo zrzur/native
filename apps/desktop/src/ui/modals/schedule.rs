@@ -76,10 +76,14 @@ pub fn dayjs(at: DateTime<Local>, pattern: &str) -> String {
             out.push_str(&lt(at));
             rest = r;
         } else if let Some(r) = rest.strip_prefix("dddd") {
-            out.push_str(&at.format_localized("%A", loc).to_string());
+            out.push_str(&crate::ui::time::intl_tidy(at.format_localized("%A", loc).to_string()));
             rest = r;
         } else if let Some(r) = rest.strip_prefix("ddd") {
-            out.push_str(&at.format_localized("%a", loc).to_string());
+            // (lane rtlfix) dayjs's Arabic short weekday, not chrono's one letter
+            match crate::ui::time::dayjs_ar_ddd(chrono::Datelike::weekday(&at)) {
+                Some(d) => out.push_str(d),
+                None => out.push_str(&at.format_localized("%a", loc).to_string()),
+            }
             rest = r;
         } else if let Some(r) = rest.strip_prefix("LL") {
             out.push_str(at.format_localized("%e %B %Y", loc).to_string().trim());

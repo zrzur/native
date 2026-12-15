@@ -24,7 +24,7 @@ pub struct PrivacyPage {
 impl PrivacyPage {
     pub fn new(state: Entity<AppState>, tab: String, cx: &mut Context<Self>) -> Self {
         if tab == "privacy" {
-            api_call(&state, cx, |api| async move { api.get::<Value>("/users/@me/privacy").await }, |this: &mut Self, r, cx| {
+            api_call(&state, cx, |api| async move { api.privacy_get().await }, |this: &mut Self, r, cx| {
                 match r {
                     Ok(v) => this.privacy = Some(v),
                     Err(_) => this.unavailable = true,
@@ -45,7 +45,7 @@ impl PrivacyPage {
         }
         self.privacy = Some(next);
         cx.notify();
-        api_call(&self.state, cx, move |api| async move { api.patch::<Value>("/users/@me/privacy", &update).await }, move |this: &mut Self, r, cx| {
+        api_call(&self.state, cx, move |api| async move { api.privacy_edit(update.clone()).await }, move |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => this.privacy = Some(v),
                 Err(_) => this.privacy = Some(before),

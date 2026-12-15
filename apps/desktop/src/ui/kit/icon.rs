@@ -63,6 +63,11 @@ pub fn exists(name: &str) -> bool {
     DRAWINGS.iter().any(|(n, _)| *n == name)
 }
 
+/// (lane icons) The SVG file of a drawing, as the web ships it.
+pub fn drawing(name: &str) -> Option<&'static str> {
+    DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
+}
+
 /// Every icon name of the registry.
 pub fn names() -> impl Iterator<Item = &'static str> {
     DRAWINGS.iter().map(|(n, _)| *n)

@@ -31,8 +31,9 @@ fn fmt(t: DateTime<Local>, pattern: &str) -> String {
         _ => "%-d %B %Y",
     };
     let pattern = pattern.replace("%e %B %Y", long);
+    let pattern = intl_pattern(&pattern);
     // (lane setx) an Arabic date keeps its order ("14 ديسمبر 2026")
-    crate::ui::dir_text::line(t.format_localized(&pattern, chrono_locale()).to_string()).to_string()
+    crate::ui::dir_text::line(intl_tidy(t.format_localized(&pattern, chrono_locale()).to_string())).to_string()
 }
 
 /// A `<t:…>` timestamp in a message.
@@ -85,4 +86,34 @@ pub fn day_label(id: &str) -> String {
 
 pub fn same_day(a: &str, b: &str) -> bool {
     local(ulid_ms(a) / 1000).date_naive() == local(ulid_ms(b) / 1000).date_naive()
+}
+
+/// (lane rtlfix) A chrono pattern in the shape `Intl.DateTimeFormat` gives
+/// Arabic: the weekday in full ("الجمعة", Intl's `weekday: "short"` is the
+/// whole name in Arabic; chrono's `%a` is one letter) followed by the
+/// Arabic comma, and "،" between the parts ("الجمعة، 20 نوفمبر، 18:00").
+/// Other languages unchanged.
+pub fn intl_pattern(pattern: &str) -> std::borrow::Cow<'_, str> {
+    if zrzur_i18n::locale().code() != "ar" || !(pattern.contains("%a") || pattern.contains(", ")) {
+        return std::borrow::Cow::Borrowed(pattern);
+    }
+    let p = pattern.replace("%a", "%A").replace(", ", "، ");
+    // the weekday before the rest of the date takes a comma
+    std::borrow::Cow::Owned(p.replace("%A %", "%A، %"))
+}
+
+/// (lane rtlfix) chrono's Arabic names as Intl writes them: no tatweel
+/// ("الجمعـة" -> "الجمعة").
+pub fn intl_tidy(s: String) -> String {
+    if s.contains('\u{640}') { s.replace('\u{640}', "") } else { s }
+}
+
+/// (lane rtlfix) dayjs `ddd` in Arabic (dayjs/locale/ar weekdaysShort,
+/// "جمعة"); `None` in the other languages (chrono's `%a` matches them).
+pub fn dayjs_ar_ddd(weekday: chrono::Weekday) -> Option<&'static str> {
+    if zrzur_i18n::locale().code() != "ar" {
+        return None;
+    }
+    const SHORT: [&str; 7] = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
+    Some(SHORT[weekday.num_days_from_sunday() as usize])
 }

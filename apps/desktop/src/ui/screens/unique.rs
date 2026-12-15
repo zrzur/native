@@ -106,13 +106,14 @@ pub fn flash(pane: Pane, cx: &mut App) {
 /// (none with reduced motion after the first frame's full edge).
 pub fn overlay(pane: &Pane, window: &Window, cx: &App) -> Option<AnyElement> {
     let started = FLASHING.with(|f| f.borrow().as_ref().filter(|(p, _)| p == pane).map(|(_, at)| *at))?;
-    let k = started.elapsed().as_secs_f32() / FLASH.as_secs_f32();
+    let k = started.elapsed().as_secs_f32() / (FLASH.as_secs_f32() * crate::ui::kit::motion::slow(1) as f32);
     if k >= 1. {
         FLASHING.with(|f| f.borrow_mut().take());
         return None;
     }
     window.request_animation_frame();
-    let o = if crate::ui::kit::motion::reduced(cx) { 1. } else { 1. - k * k };
+    // (lane motion) still under the app's or the device's reduced motion, as CSS
+    let o = if crate::ui::kit::motion::reduced(cx) || crate::ui::kit::presence::css_still() { 1. } else { 1. - k * k };
     Some(
         div()
             .absolute()

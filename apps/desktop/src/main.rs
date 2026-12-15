@@ -84,17 +84,21 @@ fn main() {
                 .expect("bundled fonts load");
             startup::mark("fonts loaded");
             ui::init(cx);
+            startup::mark("ui init");
             notify::init();
             logic::init(cx);
             parity::init(cx);
+            startup::mark("notify, logic, parity init");
             let locale = ui::system_locale();
             zrzur_i18n::set_locale(locale);
             ui::spellcheck::sync_menu_locale(); // lane select: the text fields' menu
             // the theme saved in the `theme` store, before the first window
             ui::settings::appearance::load_saved_theme(cx);
             ui::apply_theme(locale.is_rtl(), session::load_text_size().unwrap_or(16.), cx);
+            startup::mark("locale, spell menu, theme");
 
             let state = state::new_state(api.clone(), cx);
+            startup::mark("app state");
             let platform_state = state.clone();
             let parity_state = state.clone();
             #[cfg(debug_assertions)]
@@ -103,6 +107,7 @@ fn main() {
             game_mode::start(cx);
             // the game overlay and what you play (overlay/mod.rs)
             overlay::init(state.clone(), cx);
+            startup::mark("game mode, overlay init");
             let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
             let options = WindowOptions {
                 window_bounds: Some(parity::window_place::initial(bounds, cx)),

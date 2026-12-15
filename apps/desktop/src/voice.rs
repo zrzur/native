@@ -227,6 +227,13 @@ impl VoiceState {
         let Some(call) = self.session.voice.call() else { return false };
         let shown = self.seen.is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
         call.set_video(shown);
+        // (lane callvideo) a call on screen whose videos are quiet (none
+        // yet, or just asked for again after a minimised window) is drawn
+        // again before `seen` runs out, so it stays on and the videos can
+        // arrive; one not drawn (another page, minimised) still goes off
+        if self.seen.is_some_and(|t| (600..1500).contains(&t.elapsed().as_millis())) {
+            cx.notify();
+        }
         // (lane callvideo) each video at the size it is drawn, none hidden
         if shown {
             let on = crate::ui::voice::views::on_screen(crate::ui::voice::views::scale(cx));

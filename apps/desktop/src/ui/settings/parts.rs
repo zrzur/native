@@ -437,16 +437,25 @@ pub enum Variant {
 /// `sm` = 32 high and 12 padding, `md` = 36 and 16. In a settings row the
 /// control is at least 96 wide and 36 high ([`row_button`]).
 pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedString>, variant: Variant) -> gpui::Stateful<gpui::Div> {
-    let (fg, border) = match variant {
-        Variant::Filled | Variant::Danger => (gpui::white(), gpui::transparent_black()),
-        Variant::Tonal => (p.fg_primary, btn_border()),
-        Variant::Outlined => (p.fg_primary, p.fg_primary.opacity(0.16)),
-        Variant::Text => (p.fg_secondary, gpui::transparent_black()),
-    };
-    let hover_fg = if variant == Variant::Text { p.fg_primary } else { fg };
-    let (nav_hover, nav_selected, accent_hover, accent_pressed) = (p.hover, p.selected, p.accent_hover, p.accent_pressed);
+    // (lane kit, review item 7) the colours, radius and focus ring of the
+    // kit's Button (`kit::button::look_of`), from the theme in effect, so
+    // the 400 settings buttons follow light mode, accents and the corner
+    // setting. The shape stays a `Stateful<Div>` for the callers' chains.
+    let _ = p;
+    let tk = crate::ui::frame::tok::current();
+    let lk = crate::ui::kit::button::look_of(
+        match variant {
+            Variant::Filled => crate::ui::kit::ButtonVariant::Filled,
+            Variant::Tonal => crate::ui::kit::ButtonVariant::Tonal,
+            Variant::Outlined => crate::ui::kit::ButtonVariant::Outlined,
+            Variant::Text => crate::ui::kit::ButtonVariant::Text,
+            Variant::Danger => crate::ui::kit::ButtonVariant::Error,
+        },
+        &tk,
+    );
+    let (hover, pressed, hover_border, hover_fg, focus) = (lk.hover, lk.pressed, lk.hover_border, lk.hover_fg, tk.focus);
     let label: SharedString = label.into();
-    let base = hrow()
+    hrow()
         .id(id)
         .flex_none()
         .h(px(32.))
@@ -454,28 +463,20 @@ pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedStri
         .gap(px(8.))
         .items_center()
         .justify_center()
-        .rounded(px(10.))
+        .rounded(px(tk.shape_button()))
         .border_1()
-        .border_color(border)
+        .border_color(lk.border)
+        .bg(lk.bg)
         .cursor_pointer()
         .text_size(px(15.))
         .line_height(px(20.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(fg)
+        .text_color(lk.fg)
         .whitespace_nowrap()
-        .when(!label.is_empty(), |d| d.child(label));
-    match variant {
-        Variant::Filled => base.bg(p.accent).hover(move |d| d.bg(accent_hover)).active(move |d| d.bg(accent_pressed)),
-        Variant::Danger => base.bg(hex(0xD93A40)).hover(|d| d.bg(hex(0xC4313A))).active(|d| d.bg(hex(0xA72A32))),
-        Variant::Tonal => base
-            .bg(linear_gradient(180., linear_color_stop(hex(0x23253B), 0.), linear_color_stop(hex(0x1C1E30), 1.)))
-            .hover(|d| d.bg(linear_gradient(180., linear_color_stop(hex(0x2A2D45), 0.), linear_color_stop(hex(0x222439), 1.))))
-            .active(|d| d.bg(hex(0x3A3F5C))),
-        Variant::Outlined => base
-            .hover(move |d| d.bg(nav_hover).border_color(rgba(240, 241, 248, 0.26)))
-            .active(move |d| d.bg(nav_selected)),
-        Variant::Text => base.hover(move |d| d.bg(nav_hover).text_color(hover_fg)).active(move |d| d.bg(nav_selected)),
-    }
+        .when(!label.is_empty(), |d| d.child(label))
+        .hover(move |d| d.bg(hover).border_color(hover_border).text_color(hover_fg))
+        .active(move |d| d.bg(pressed))
+        .focus_visible(move |d| d.shadow(crate::ui::kit::surface::focus_ring(focus)))
 }
 
 /// A button in a row's control column: 36 high, at least 96 wide.
@@ -531,12 +532,12 @@ pub fn toggle(
     checked: bool,
     on_change: impl Fn(bool, &mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
-    let travel = if is_rtl() { -16. } else { 16. };
-    // Toggle.tsx: the knob sits at `insetInlineStart: 2px` and moves 16px
-    // towards the end (`translateX(-16px)` under dir=rtl), so in Arabic
-    // "off" is on the right and "on" on the left, like the web. The offset
-    // counts from the padding box (38 wide less the 1px border each side).
-    let start_x = if is_rtl() { 36. - 2. - 2. - 16. } else { 0. };
+    // (lane kit, review items 8/19) the kit's track: theme colours, the
+    // knob mirrored in Arabic (`translateX(-16px)` under dir=rtl) and the
+    // 180 ms ease between off and on (Toggle.tsx)
+    let _ = p;
+    let id: ElementId = id.into();
+    let track_id = crate::ui::kit::sub(&id, "track");
     div()
         .id(id)
         .flex_none()
@@ -544,27 +545,10 @@ pub fn toggle(
         .h(px(24.))
         .flex()
         .items_center()
+        .rounded(px(11.))
         .cursor_pointer()
         .on_click(move |_, window, cx| on_change(!checked, window, cx))
-        .child(
-            div()
-                .relative()
-                .w(px(38.))
-                .h(px(22.))
-                .rounded(px(11.))
-                .border_1()
-                .border_color(if checked { gpui::transparent_black() } else { field_border_hover() })
-                .bg(if checked { p.accent } else { p.field })
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(2.))
-                        .left(px(2. + start_x + if checked { travel } else { 0. }))
-                        .size(px(16.))
-                        .rounded_full()
-                        .bg(if checked { gpui::white() } else { p.fg_secondary }),
-                ),
-        )
+        .child(crate::ui::kit::checkbox::eased_track(track_id, checked))
 }
 
 // ------------------------------------------------------------- segmented

@@ -13,7 +13,7 @@ use gpui::{
 };
 use zrzur_i18n::t;
 
-use super::{checkbox::track, hrow, icon::icon, surface::focus_ring, tokens, tooltip::tooltip};
+use super::{checkbox::eased_track, hrow, icon::icon, surface::focus_ring, tokens, tooltip::tooltip};
 
 #[derive(IntoElement)]
 pub struct Toggle {
@@ -48,6 +48,8 @@ impl RenderOnce for Toggle {
         let on = self.on;
         let focus = tk.focus;
         let enabled = !self.disabled;
+        let track_id = super::sub(&self.id, "track");
+        // Target: 38x24, radius 11 (Toggle.tsx); the knob eases 180 ms (item 19)
         div()
             .id(self.id)
             .flex_none()
@@ -55,8 +57,8 @@ impl RenderOnce for Toggle {
             .h(px(24.))
             .flex()
             .items_center()
-            .rounded(px(12.))
-            .child(track(on, cx))
+            .rounded(px(11.))
+            .child(eased_track(track_id, on))
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .focus_visible(move |s| s.shadow(focus_ring(focus)))

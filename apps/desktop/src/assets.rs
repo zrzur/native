@@ -6,6 +6,9 @@ use std::borrow::Cow;
 
 use gpui::{AssetSource, Result, SharedString};
 
+#[path = "assets_icons.rs"]
+mod icons;
+
 const FILES: &[(&str, &[u8])] = &[
     ("frame/avatars/avatar-01-raspberry.webp", include_bytes!("../assets/frame/avatars/avatar-01-raspberry.webp")),
     ("frame/avatars/avatar-02-cherry.webp", include_bytes!("../assets/frame/avatars/avatar-02-cherry.webp")),
@@ -69,6 +72,8 @@ const FILES: &[(&str, &[u8])] = &[
     ("frame/icons/x.svg", include_bytes!("../assets/frame/icons/x.svg")),
     ("frame/mark-white.svg", include_bytes!("../assets/frame/mark-white.svg")),
     ("frame/titlebar-mark.png", include_bytes!("../assets/frame/titlebar-mark.png")),
+    // (lane motion) the Wings halo: `radial-gradient(circle, wings 26%, transparent 62%)` at 2x
+    ("frame/fx/wings-halo.png", include_bytes!("../assets/frame/fx/wings-halo.png")),
 ];
 
 pub struct Assets;
@@ -77,6 +82,10 @@ impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         if let Some((_, bytes)) = FILES.iter().find(|(p, _)| *p == path) {
             return Ok(Some(Cow::Borrowed(*bytes)));
+        }
+        // (lane icons) a Lucide name drawn with the web's Hugeicons drawing
+        if let Some(bytes) = icons::load(path) {
+            return Ok(Some(Cow::Owned(bytes)));
         }
         gpui_kit_assets::AllAssets.load(path)
     }

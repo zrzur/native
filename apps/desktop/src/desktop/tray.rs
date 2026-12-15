@@ -263,7 +263,7 @@ mod imp {
         }
     }
 
-    /// The icon with a red dot at its bottom corner (unread)
+    /// The icon with a pink dot at its bottom corner (unread)
     unsafe fn dotted(base: HICON) -> HICON {
         unsafe {
             let mut info: ICONINFO = std::mem::zeroed();
@@ -282,17 +282,44 @@ mod imp {
                 head.compression = 0;
                 let mut px = vec![0u32; (w * h) as usize];
                 if GetDIBits(dc, info.hbmColor as _, 0, h as u32, px.as_mut_ptr() as _, &mut head, 0) != 0 {
-                    // a red dot (#F23F42) with a dark ring, lower right
-                    let r = w as f32 * 0.25;
-                    let (cxp, cyp) = (w as f32 - r - 0.5, h as f32 - r - 0.5);
+                    // (lane icons) the desktop app's dot (repos/desktop
+                    // badge.rs `with_dot`): a ring cut clear around a pink
+                    // (#E2195B) dot in the lower right, smooth edges
+                    let s = w as f32;
+                    let r = s * 0.22;
+                    let c = s - r - s * 0.04;
+                    let cover = |x: i32, y: i32, rad: f32| {
+                        let mut n = 0;
+                        for sy in 0..4 {
+                            for sx in 0..4 {
+                                let dx = x as f32 + (sx as f32 + 0.5) / 4.0 - c;
+                                let dy = y as f32 + (sy as f32 + 0.5) / 4.0 - c;
+                                if dx * dx + dy * dy <= rad * rad {
+                                    n += 1;
+                                }
+                            }
+                        }
+                        n as f32 / 16.0
+                    };
                     for y in 0..h {
                         for x in 0..w {
-                            let d = ((x as f32 - cxp).powi(2) + (y as f32 - cyp).powi(2)).sqrt();
-                            if d <= r {
-                                px[(y * w + x) as usize] = 0xFFF2_3F42;
-                            } else if d <= r + 1.2 {
-                                px[(y * w + x) as usize] = 0xFF11_1214;
+                            let i = (y * w + x) as usize;
+                            let p = px[i];
+                            let cut = cover(x, y, r + s * 0.06);
+                            let mut a = ((p >> 24) & 0xFF) as f32 / 255.0 * (1.0 - cut);
+                            let mut rgb = [((p >> 16) & 0xFF) as f32, ((p >> 8) & 0xFF) as f32, (p & 0xFF) as f32];
+                            let k = cover(x, y, r);
+                            if k > 0.0 {
+                                let out = k + a * (1.0 - k);
+                                for (ch, src) in rgb.iter_mut().zip([226.0f32, 25.0, 91.0]) {
+                                    *ch = (src * k + *ch * a * (1.0 - k)) / out.max(f32::EPSILON);
+                                }
+                                a = out;
                             }
+                            px[i] = ((a * 255.0).round() as u32) << 24
+                                | (rgb[0].round() as u32) << 16
+                                | (rgb[1].round() as u32) << 8
+                                | rgb[2].round() as u32;
                         }
                     }
                     let mut bits: *mut c_void = std::ptr::null_mut();

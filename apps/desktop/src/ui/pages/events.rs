@@ -211,7 +211,8 @@ fn chrono_locale() -> chrono::Locale {
 }
 
 pub(crate) fn fmt(ms: i64, pattern: &str) -> String {
-    crate::ui::dir_text::line(local(ms).format_localized(pattern, chrono_locale()).to_string().trim().to_owned()).to_string()
+    let pattern = crate::ui::time::intl_pattern(pattern);
+    crate::ui::dir_text::line(crate::ui::time::intl_tidy(local(ms).format_localized(&pattern, chrono_locale()).to_string().trim().to_owned())).to_string()
 }
 
 /// `eventDay`: "20" and "Nov".

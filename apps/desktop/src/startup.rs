@@ -23,7 +23,42 @@ pub fn mark(step: &'static str) {
     {
         return;
     }
-    log::warn!("[startup] {:>6} ms {step}", (t0.elapsed() + *before_main).as_millis());
+    log::warn!("[startup] {:>6} ms {:>6.1} MB {step}", (t0.elapsed() + *before_main).as_millis(), private_mb());
+}
+
+/// The process's private bytes (commit), to see which start-up step costs memory.
+#[cfg(windows)]
+pub fn private_mb() -> f64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Counters {
+        cb: u32,
+        page_faults: u32,
+        peak_ws: usize,
+        ws: usize,
+        quota_peak_paged: usize,
+        quota_paged: usize,
+        quota_peak_nonpaged: usize,
+        quota_nonpaged: usize,
+        pagefile: usize,
+        peak_pagefile: usize,
+        private: usize,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn K32GetProcessMemoryInfo(p: *mut std::ffi::c_void, c: *mut Counters, cb: u32) -> i32;
+    }
+    let mut c = Counters { cb: std::mem::size_of::<Counters>() as u32, ..Default::default() };
+    if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) } == 0 {
+        return 0.0;
+    }
+    c.private as f64 / (1024.0 * 1024.0)
+}
+
+#[cfg(not(windows))]
+pub fn private_mb() -> f64 {
+    0.0
 }
 
 #[cfg(windows)]

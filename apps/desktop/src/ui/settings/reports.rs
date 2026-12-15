@@ -19,7 +19,7 @@ use gpui_component::{
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
-use serde_json::{Value, json};
+use serde_json::Value;
 use zrzur_i18n::t;
 
 use super::parts::{border_subtle, card_border, hrow, text};
@@ -282,12 +282,14 @@ impl ReportsPage {
         let text = self.box_text(&id, cx);
         self.busy = true;
         self.errors.remove(&id);
-        let (path, body) = if appeal {
-            (format!("/safety/standing/{}/appeal", zrzur_core::api::seg(&id)), json!({ "statement": text }))
-        } else {
-            (format!("/safety/reports/{}/info", zrzur_core::api::seg(&id)), json!({ "text": text }))
-        };
-        crate::ui::api_call(&self.state, cx, move |api| async move { api.setx_post(&path, body).await }, move |this: &mut Self, r, cx| {
+        let target = id.clone();
+        crate::ui::api_call(&self.state, cx, move |api| async move {
+            if appeal {
+                api.appeal_standing(&target, &text).await
+            } else {
+                api.report_add_info(&target, &text).await
+            }
+        }, move |this: &mut Self, r, cx| {
             this.busy = false;
             match r {
                 Ok(_) => {

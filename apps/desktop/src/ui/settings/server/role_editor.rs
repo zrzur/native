@@ -160,7 +160,7 @@ impl ServerRoleEditor {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<serde_json::Value>(&format!("/servers/{}/linked_roles", zrzur_core::api::seg(&server))).await },
+            move |api| async move { api.server_linked_roles(&server).await },
             move |this: &mut Self, r, cx| {
                 match r {
                     Ok(list) => {
@@ -189,16 +189,12 @@ impl ServerRoleEditor {
         self.linked_error = None;
         let before = self.linked.replace(service.clone());
         cx.notify();
-        let path = format!("/servers/{}/linked_roles/{}", zrzur_core::api::seg(&self.server), zrzur_core::api::seg(&self.role));
+        let (server, role) = (self.server.clone(), self.role.clone());
         api_call(
             &self.state,
             cx,
             move |api| async move {
-                if service.is_empty() {
-                    api.delete(&path).await
-                } else {
-                    api.put::<serde_json::Value>(&path, &json!({ "service": service })).await.map(|_| ())
-                }
+                api.set_linked_role(&server, &role, &service).await
             },
             move |this: &mut Self, r, cx| {
                 if let Err(e) = r {

@@ -1311,6 +1311,12 @@ pub fn dev(cmd: &str, cx: &mut App) {
         // Appearance > Animations editor: pick a part, replay the preview
         c if c.starts_with("kit-motion-area-") => crate::ui::settings::animation_areas::dev_select(&c["kit-motion-area-".len()..]),
         "kit-motion-play" => crate::ui::settings::animation_areas::dev_play(),
+        // rail drag parting without a pointer: the line above an entry (`end`, `off`)
+        c if c.starts_with("kit-motion-part-") => {
+            let at = &c["kit-motion-part-".len()..];
+            crate::ui::rail::dev_part((at != "off").then_some(at));
+            cx.refresh_windows();
+        }
         c if c.starts_with("kit-motion-tab-") => crate::ui::tabs::glide::dev_switch(c["kit-motion-tab-".len()..].parse().unwrap_or(0), cx),
         "kit-motion-flash" | "kit-motion-arrive" | "kit-motion-leave" => {
             let Some(state) = crate::ui::link_open::app_state(cx) else { return };
