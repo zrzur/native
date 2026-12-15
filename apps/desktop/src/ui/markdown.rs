@@ -15,6 +15,20 @@ use zrzur_markdown::{Block, Direction, Document, Inline};
 use super::bidi_text::BidiText;
 use crate::theme::{MONO_FONT, Palette};
 
+/// The file server (`autumn`), for custom emoji pictures: set once the
+/// instance config is known.
+static FILES_URL: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+pub fn set_files_url(url: Option<String>) {
+    if let Ok(mut f) = FILES_URL.write() {
+        *f = url.map(|u| u.trim_end_matches('/').to_owned());
+    }
+}
+
+fn files_url() -> Option<String> {
+    FILES_URL.read().ok().and_then(|f| f.clone())
+}
+
 pub struct Ctx<'a> {
     pub store: &'a Store,
     pub server: Option<&'a str>,
@@ -49,7 +63,8 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
     let p = cx.p;
     for item in items {
         match item {
-            Inline::Text(t) | Inline::Emoji(t) => out.push(t, style),
+            Inline::Text(t) => out.push(&shortcodes(t), style),
+            Inline::Emoji(t) => out.push(t, style),
             Inline::Strong(c) => inlines(cx, c, merge(style, HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() }), out),
             Inline::Emphasis(c) => inlines(cx, c, merge(style, HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() }), out),
             Inline::Underline(c) => inlines(
@@ -107,6 +122,49 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
     }
 }
 
+/// `:smile:` → 😀: a shorthand of the emoji list (ui/emoji_data.rs, the
+/// web's `emojiMapping.json`) written in text shows as its emoji, as the
+/// web's composer puts it in. Unknown names stay as written.
+fn shortcodes(text: &str) -> std::borrow::Cow<'_, str> {
+    use std::collections::HashMap;
+    use std::sync::LazyLock;
+    static MAP: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+        let mut m = HashMap::new();
+        for (emoji, names, _) in super::emoji_data::EMOJI {
+            for n in names.split(' ') {
+                m.entry(n).or_insert(*emoji);
+            }
+        }
+        m
+    });
+    if !text.contains(':') {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    let mut changed = false;
+    while let Some(start) = rest.find(':') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let name_len = after
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '+'))
+            .unwrap_or(after.len());
+        if name_len > 0
+            && after[name_len..].starts_with(':')
+            && let Some(e) = MAP.get(&after[..name_len])
+        {
+            out.push_str(e);
+            rest = &after[name_len + 1..];
+            changed = true;
+        } else {
+            out.push(':');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    if changed { std::borrow::Cow::Owned(out) } else { std::borrow::Cow::Borrowed(text) }
+}
+
 /// plugins/mentions.tsx `mention`: --z-mention-text on --z-mention-pill, 600.
 fn mention(p: &Palette, style: HighlightStyle) -> HighlightStyle {
     merge(
@@ -147,6 +205,52 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         .into_any_element()
 }
 
+/// `RenderCustomEmoji` (plugins/customEmoji.tsx): a paragraph that holds
+/// custom emoji is drawn as its text pieces with each emoji's picture
+/// (`{files}/emojis/:id`) between them (the web tries the picture even
+/// for an emoji it has not loaded). Big ("jumbo") emoji are 48 px, else 1.375em
+/// (22 px at 16 px text). None: no custom emoji, the usual text element.
+fn with_custom_emoji(cx: &Ctx, id: &str, items: &[Inline], dir: Direction, big: bool) -> Option<AnyElement> {
+    if !items.iter().any(|i| matches!(i, Inline::CustomEmoji(_))) {
+        return None;
+    }
+    let files = files_url()?;
+    let size = if big { 48. } else { 22. };
+    let rtl = match dir {
+        Direction::Rtl => true,
+        Direction::Ltr => false,
+        Direction::Auto => super::is_rtl(),
+    };
+    let mut row = h_flex().flex_wrap().items_center().when(rtl, |d| d.flex_row_reverse());
+    let mut run: Vec<Inline> = Vec::new();
+    let mut n = 0;
+    let flush = |row: gpui::Div, run: &mut Vec<Inline>, n: &mut usize| {
+        if run.is_empty() {
+            return row;
+        }
+        *n += 1;
+        let el = text_element(cx, format!("{id}.e{n}"), run, dir);
+        run.clear();
+        row.child(el)
+    };
+    for item in items {
+        match item {
+            Inline::CustomEmoji(e) => {
+                row = flush(row, &mut run, &mut n);
+                row = row.child(
+                    gpui::img(SharedString::from(format!("{files}/emojis/{e}")))
+                        .size(px(size))
+                        .mx(px(1.))
+                        .flex_none(),
+                );
+            }
+            other => run.push(other.clone()),
+        }
+    }
+    row = flush(row, &mut run, &mut n);
+    Some(row.into_any_element())
+}
+
 fn aligned(dir: Direction, el: impl IntoElement) -> gpui::Div {
     // Right-to-left paragraphs line up on the right, like `dir="auto"`.
     div().w_full().when(dir == Direction::Rtl, |d| d.flex().justify_end().text_right()).child(el)
@@ -159,7 +263,13 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
         Block::Paragraph { content, .. } if content.iter().all(|i| matches!(i, Inline::LineBreak)) => {
             div().h(gpui::rems(1.25 * content.len().max(1) as f32 - 0.5)).into_any_element()
         }
-        Block::Paragraph { dir, content } => aligned(*dir, text_element(cx, path, content, *dir)).into_any_element(),
+        Block::Paragraph { dir, content } => {
+            let big = BIG.with(|b| b.get());
+            match with_custom_emoji(cx, &path, content, *dir, big) {
+                Some(el) => aligned(*dir, el).into_any_element(),
+                None => aligned(*dir, text_element(cx, path, content, *dir)).into_any_element(),
+            }
+        }
         Block::Subtext { dir, content } => aligned(*dir, text_element(cx, path, content, *dir)).text_xs().text_color(p.fg_muted).into_any_element(),
         Block::Heading { dir, level, content } => {
             let el = aligned(*dir, text_element(cx, path, content, *dir)).font_weight(FontWeight::BOLD).text_color(p.header_primary);
@@ -239,8 +349,14 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
 }
 
 /// The whole message body.
+thread_local! {
+    /// The message being drawn holds only emoji (`emoji_size`).
+    static BIG: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub fn render(cx: &Ctx, doc: &Document) -> AnyElement {
     let big = doc.emoji_size.is_some();
+    BIG.with(|b| b.set(big));
     v_flex()
         .w_full()
         .gap_1()

@@ -434,15 +434,30 @@ impl VoiceState {
         match event {
             CallEvent::Connected(people) => {
                 self.phase = Phase::Connected;
+                // `playSound("userJoinVoice")` once you are in (deferred:
+                // the sound reads the speakers from this entity)
+                cx.defer(|cx| {
+                    crate::logic::sounds::play(SoundKey::UserJoinVoice, false, cx);
+                });
                 self.people = people.into_iter().filter(|p| p.id != me).map(|p| InCall { id: p.id, muted: p.muted }).collect();
             }
             CallEvent::Joined(p) => {
                 self.people.retain(|x| x.id != p.id);
                 if p.id != me {
+                    // `participantConnected`
+                    cx.defer(|cx| {
+                        crate::logic::sounds::play(SoundKey::UserJoinVoice, false, cx);
+                    });
                     self.people.push(InCall { id: p.id, muted: p.muted });
                 }
             }
             CallEvent::Left(id) => {
+                // `participantDisconnected`
+                if id != me && self.people.iter().any(|x| x.id == id) {
+                    cx.defer(|cx| {
+                        crate::logic::sounds::play(SoundKey::UserLeaveVoice, false, cx);
+                    });
+                }
                 self.people.retain(|x| x.id != id);
                 self.speaking.remove(&id);
                 self.media.remove(&id);
@@ -618,10 +633,15 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
 /// Leave the call (if any).
 pub fn leave(cx: &mut App) {
     let Some(v) = get(cx) else { return };
+    let in_call = v.read(cx).channel.is_some();
     v.update(cx, |vs, cx| {
         vs.end_call(cx);
         cx.notify();
     });
+    // `disconnect()`: `playSound("userLeaveVoice")` when you leave a call
+    if in_call {
+        crate::logic::sounds::play(SoundKey::UserLeaveVoice, false, cx);
+    }
 }
 
 pub fn toggle_mute(state: &Entity<AppState>, cx: &mut App) {

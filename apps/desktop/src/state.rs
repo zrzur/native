@@ -212,6 +212,8 @@ impl AppState {
                 }
             };
             let ws = config.ws.clone();
+            // custom emoji pictures in message text (ui/markdown.rs)
+            crate::ui::markdown::set_files_url(config.files_url());
             let _ = this.update(cx, |this, _| this.config = Some(config));
             // The socket lives on the core runtime; events come back here.
             let (handle, mut events) =

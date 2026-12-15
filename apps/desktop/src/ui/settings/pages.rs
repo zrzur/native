@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
+use gpui::{Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -17,13 +17,28 @@ pub struct StaticPage {
     page: String,
     flags: HashMap<&'static str, bool>,
     choice: HashMap<&'static str, &'static str>,
+    /// Keyboard shortcuts: the row being changed and where it stands
+    /// (`ShortcutRow`'s phase); the key listener while recording.
+    kb: Option<(ShortcutId, KbPhase)>,
+    kb_listen: Option<gpui::Subscription>,
+}
+
+use zrzur_logic::keybinds::keymap::{Combo, ShortcutId};
+use zrzur_logic::keybinds::keymap_rules::{Blocked, ComboCheck};
+
+/// `Keybinds.tsx` `Phase` (without `idle`: no entry).
+#[derive(Clone)]
+enum KbPhase {
+    Recording,
+    Refused { combo: Combo, reason: Blocked },
+    Confirm { combo: Combo, check: ComboCheck },
 }
 
 impl StaticPage {
     pub fn new(state: Entity<AppState>, page: String, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         let flags = HashMap::from([("profile_effects", true), ("name_styles", true), ("blur", true)]);
-        Self { state, page, flags, choice: HashMap::new() }
+        Self { state, page, flags, choice: HashMap::new(), kb: None, kb_listen: None }
     }
 
     /// A switch that keeps its state in this page.
@@ -154,8 +169,200 @@ impl StaticPage {
     /// `Keybinds.tsx`: the reference list with its keys.
     /// `Keybinds.tsx`: the rows of `crate::logic::keys::groups` with the
     /// keys in force (the person's own over the defaults); "Reset" clears
-    /// the changed ones and binds the defaults again. (Recording a new
-    /// combination, `ShortcutRow`'s record phase, is not ported yet.)
+    /// the changed ones and binds the defaults again. A row with an id is a
+    /// `ShortcutRow`: press its keys, then the new ones (see `kb_record`).
+    /// `stop(next)`: end recording (the key listener goes) and show `next`.
+    fn kb_stop(&mut self, next: Option<(ShortcutId, KbPhase)>, cx: &mut Context<Self>) {
+        self.kb_listen = None;
+        self.kb = next;
+        cx.notify();
+    }
+
+    /// `record()`: the next key press is this shortcut's new combination;
+    /// nothing else acts on it (`pauseShortcuts`, `stopPropagation`).
+    fn kb_record(&mut self, id: ShortcutId, cx: &mut Context<Self>) {
+        if matches!(self.kb, Some((r, KbPhase::Recording)) if r == id) {
+            return self.kb_stop(None, cx);
+        }
+        let page = cx.entity().downgrade();
+        self.kb_listen = Some(cx.intercept_keystrokes(move |ev, _, cx| {
+            let k = ev.keystroke.clone();
+            cx.stop_propagation();
+            let _ = page.update(cx, |this, cx| this.kb_key(&k, cx));
+        }));
+        self.kb = Some((id, KbPhase::Recording));
+        cx.notify();
+    }
+
+    /// `onKey`: read the press, check it, and save it or ask first.
+    fn kb_key(&mut self, k: &gpui::Keystroke, cx: &mut Context<Self>) {
+        use zrzur_logic::keybinds::gpui_keys::key_like_from_gpui;
+        use zrzur_logic::keybinds::keymap::{Platform, mac_of};
+        use zrzur_logic::keybinds::keymap_rules::{CheckOptions, ReadCombo, check_combo, read_combo, set_combo};
+        let Some((id, KbPhase::Recording)) = self.kb.clone() else { return };
+        let m = &k.modifiers;
+        let Some(like) = key_like_from_gpui(&k.key, k.key_char.as_deref(), m.control, m.alt, m.shift, m.platform, false) else {
+            return;
+        };
+        let sys = Platform::current();
+        match read_combo(&like, mac_of(sys)) {
+            ReadCombo::Wait => {}
+            ReadCombo::Cancel => self.kb_stop(None, cx),
+            ReadCombo::Combo(combo) => {
+                let map = crate::logic::keys::keymap();
+                let ptt = crate::logic::stores().lock().keybinds.ptt_key().map(str::to_owned);
+                let check = check_combo(id, &combo, &map, sys, CheckOptions { ptt_key: ptt.as_deref(), types_slash: like.key == "/" });
+                if let Some(reason) = check.blocked {
+                    self.kb_stop(Some((id, KbPhase::Refused { combo, reason })), cx);
+                } else if check.clash.is_some() || check.warn.is_some() {
+                    self.kb_stop(Some((id, KbPhase::Confirm { combo, check })), cx);
+                } else {
+                    kb_save(set_combo(&map, id, combo, sys), cx);
+                    self.kb_stop(None, cx);
+                }
+            }
+        }
+    }
+
+    /// `ShortcutRow`: the title, description and the note of the phase;
+    /// the key caps are a button (recording shows "Press keys…" in the
+    /// accent), with "reset to the default" beside a changed one.
+    #[allow(clippy::too_many_arguments)]
+    fn shortcut_row(
+        &self,
+        p: &crate::theme::Palette,
+        (g, i): (usize, usize),
+        id: ShortcutId,
+        title: &'static str,
+        description: Option<&'static str>,
+        caps: gpui::AnyElement,
+        cx: &mut Context<Self>,
+    ) -> parts::Row {
+        use zrzur_logic::keybinds::key_labels::{combo_keys, combo_label};
+        use zrzur_logic::keybinds::keymap::{Platform, mac_of};
+        use zrzur_logic::keybinds::keymap_rules::swap_shortcuts;
+        let mac = mac_of(Platform::current());
+        let label = |c: &Combo| combo_label(&combo_keys(c), mac).join(if mac { "" } else { "+" });
+        let map = crate::logic::keys::keymap();
+        let page = cx.entity();
+        let phase = self.kb.as_ref().filter(|(r, _)| *r == id).map(|(_, ph)| ph.clone());
+        let recording = matches!(phase, Some(KbPhase::Recording));
+        let line = |s: String, color: gpui::Hsla| div().text_size(px(13.)).line_height(px(18.)).text_color(color).child(s);
+        let mut notes = div().flex().flex_col().gap(px(4.));
+        let mut any = false;
+        if let Some(d) = description {
+            notes = notes.child(t(d).into_owned());
+            any = true;
+        }
+        // synced from a device where they differed: two shortcuts on the same keys
+        if phase.is_none()
+            && let Some(other) = map.conflicts.get(&id)
+        {
+            notes = notes.child(line(
+                zrzur_i18n::t_args(
+                    "Same keys as \u{201c}{0}\u{201d} on this device, so only one of them works. Choose other keys.",
+                    &[("0", crate::ui::arg(kb_name(*other)))],
+                ),
+                p.danger,
+            ));
+            any = true;
+        }
+        match &phase {
+            None => {}
+            Some(KbPhase::Recording) => {
+                notes = notes.child(line(t("Press the new keys. Esc cancels.").into_owned(), p.fg_primary));
+                any = true;
+            }
+            Some(KbPhase::Refused { combo, reason }) => {
+                let keys = label(combo);
+                let add = if mac { "\u{2318}" } else { "Ctrl" };
+                let msg = match reason {
+                    Blocked::Browser => kb_note("Your browser keeps <0>{keys}</0> for itself. Choose other keys.", &keys, ""),
+                    Blocked::System => kb_note("Your system keeps <0>{keys}</0> for itself. Choose other keys.", &keys, ""),
+                    Blocked::Ptt => kb_note("<0>{keys}</0> is your push-to-talk key. Add {0} or choose another key.", &keys, add),
+                    Blocked::Typing => kb_note("<0>{keys}</0> is needed for typing. Add {0} or use an F key.", &keys, add),
+                };
+                notes = notes.child(line(msg, p.danger));
+                any = true;
+            }
+            Some(KbPhase::Confirm { combo, check }) => {
+                let keys = label(combo);
+                let mut col = div().flex().flex_col().gap(px(8.)).text_color(p.fg_primary);
+                if let Some(other) = check.clash {
+                    col = col.child(kb_note("<0>{keys}</0> is already used for \u{201c}{0}\u{201d}. Swap them?", &keys, &kb_name(other)));
+                }
+                if check.warn.is_some() {
+                    col = col.child(kb_note("<0>{keys}</0> replaces a browser shortcut while Zrzur is open.", &keys, ""));
+                }
+                let (combo, check) = (combo.clone(), *check);
+                let pg = page.clone();
+                let yes = row_button(p, SharedString::from(format!("kb-yes-{g}-{i}")), if check.clash.is_some() { t("Swap") } else { t("Use anyway") }, Variant::Filled)
+                    .on_click(move |_, _, cx| {
+                        // `confirm(current)`
+                        let map = crate::logic::keys::keymap();
+                        let sys = Platform::current();
+                        let custom = match check.clash {
+                            Some(other) => swap_shortcuts(&map, id, other, combo.clone(), sys),
+                            None => zrzur_logic::keybinds::keymap_rules::set_combo(&map, id, combo.clone(), sys),
+                        };
+                        kb_save(custom, cx);
+                        pg.update(cx, |this, cx| this.kb_stop(None, cx));
+                    });
+                let pg = page.clone();
+                let no = row_button(p, SharedString::from(format!("kb-no-{g}-{i}")), t("Cancel"), Variant::Text)
+                    .on_click(move |_, _, cx| pg.update(cx, |this, cx| this.kb_stop(None, cx)));
+                col = col.child(hrow().gap(px(8.)).flex_wrap().child(yes).child(no));
+                notes = notes.child(col);
+                any = true;
+            }
+        }
+        let accent = p.accent;
+        let hover = p.fg_primary.opacity(0.07);
+        let pg = page.clone();
+        let button = div()
+            .id(SharedString::from(format!("kb-keys-{g}-{i}")))
+            .min_w(px(64.))
+            .min_h(px(32.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(if recording { accent } else { gpui::transparent_black() })
+            .cursor_pointer()
+            .hover(move |d| d.bg(hover))
+            .on_click(move |_, _, cx| pg.update(cx, |this, cx| this.kb_record(id, cx)))
+            .child(if recording {
+                text(t("Press keys…").into_owned(), 12., 16., FontWeight::SEMIBOLD, accent).into_any_element()
+            } else {
+                caps
+            });
+        let mut control = hrow().gap(px(4.)).items_center();
+        if map.custom.contains(&id) {
+            let pg = page.clone();
+            control = control.child(
+                parts::toolbar_button(p, SharedString::from(format!("kb-reset-{g}-{i}")), L::RotateCcw, 16.)
+                    .tooltip({
+                        let tip = zrzur_i18n::t_args("Reset {0} to the default", &[("0", crate::ui::arg(t(title).into_owned()))]);
+                        move |w, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
+                    })
+                    .on_click(move |_, _, cx| {
+                        // `resetShortcut`
+                        let custom = zrzur_logic::keybinds::keymap_rules::reset_shortcut(&crate::logic::keys::keymap(), id);
+                        kb_save(custom, cx);
+                        pg.update(cx, |this, cx| this.kb_stop(None, cx));
+                    }),
+            );
+        }
+        control = control.child(button);
+        let mut r = row(SharedString::from(format!("kb-{g}-{i}")), t(title)).control(control);
+        if any {
+            r = r.description_el(notes);
+        }
+        r
+    }
+
     fn keybinds(&self, cx: &mut Context<Self>) -> gpui::Div {
         use zrzur_logic::keybinds::key_labels::{combo_keys, combo_label};
         use zrzur_logic::keybinds::keymap::{Platform, mac_of};
@@ -207,6 +414,11 @@ impl StaticPage {
         for (g, group) in crate::logic::keys::groups(false).into_iter().enumerate() {
             let mut sec = section(t(group.title));
             for (i, r) in group.rows.into_iter().enumerate() {
+                if let Some(id) = r.id {
+                    let caps = keys(vec![combo_label(&combo_keys(map.combo(id)), mac)]).into_any_element();
+                    sec = sec.row(self.shortcut_row(&p, (g, i), id, r.title, r.description, caps, cx));
+                    continue;
+                }
                 let combos: Vec<Vec<String>> = match r.id {
                     Some(id) => vec![combo_label(&combo_keys(map.combo(id)), mac)],
                     None => r
@@ -385,4 +597,30 @@ impl Render for StaticPage {
             _ => div(),
         }
     }
+}
+
+/// `save(store, custom)`: the new combinations into the keybinds store
+/// (synced like the web's), then bound.
+fn kb_save(custom: zrzur_logic::keybinds::keymap::CustomCombos, cx: &mut gpui::App) {
+    let data = zrzur_logic::keybinds::keymap_rules::sync_data(&custom, None);
+    crate::logic::stores().lock().update("keybinds", |s| s.keybinds.set_from_sync(&data));
+    crate::logic::keys::rebind(cx);
+}
+
+/// A shortcut's title in the reader's language (`props.names[id]`).
+fn kb_name(id: ShortcutId) -> String {
+    crate::logic::keys::groups(false)
+        .into_iter()
+        .flat_map(|g| g.rows)
+        .find(|r| r.id == Some(id))
+        .map(|r| t(r.title).into_owned())
+        .unwrap_or_else(|| id.as_str().to_owned())
+}
+
+/// A message with `<0>{keys}</0>` (`<bdi dir="ltr">`): the keys isolated
+/// left to right inside the sentence.
+fn kb_note(msgid: &str, keys: &str, other: &str) -> String {
+    zrzur_i18n::t_args(msgid, &[("keys", crate::ui::arg(keys)), ("0", crate::ui::arg(other))])
+        .replace("<0>", "\u{2066}")
+        .replace("</0>", "\u{2069}")
 }

@@ -52,6 +52,24 @@ strip = true
 debug = false
 incremental = false
 
+# Size (packaging lane, 2026-12-15): the app crate is mostly UI code that
+# is not hot, at "s" it is about 40 MB smaller with the same idle/busy RAM
+# and the same CPU when scrolling a long chat (measured). The noise model's
+# loaders (tract onnx/nnef/hir) too; its run-time path (tract-core,
+# tract-linalg, deep-filter-rt) stays at 3 for real-time audio.
+[profile.release.package.zrzur-desktop]
+opt-level = "s"
+[profile.release.package.tract-onnx]
+opt-level = "s"
+[profile.release.package.tract-onnx-opl]
+opt-level = "s"
+[profile.release.package.tract-nnef]
+opt-level = "s"
+[profile.release.package.tract-hir]
+opt-level = "s"
+[profile.release.package.tract-transformers]
+opt-level = "s"
+
 [profile.dev.package."*"]
 opt-level = 2
 
