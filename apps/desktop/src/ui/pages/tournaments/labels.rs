@@ -157,7 +157,7 @@ pub fn when(ms: Option<i64>, with_year: bool) -> String {
         (false, true) => "%a %-d %b %Y, %H:%M",
     };
     // the time keeps together on one line
-    locale_fmt(ms, pattern).replace(", ", ",\u{a0}")
+    locale_fmt(ms, pattern).replace(", ", ",\u{a0}").replace("، ", "،\u{a0}")
 }
 
 /// `day`: "Fri 20 Nov" (with the year when it is not this year).

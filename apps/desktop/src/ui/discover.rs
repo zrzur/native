@@ -1276,7 +1276,8 @@ impl Render for DiscoverView {
                     DISCOVER_SEARCH_OPEN.with(|o| o.set(!o.get()));
                     cx.refresh_windows();
                 })
-                .child(icon("magnifying-glass", 20., tok::fg_primary()));
+                // (lane icons) Discover.tsx SearchToggle: x while open, 24 px
+                .child(icon(if DISCOVER_SEARCH_OPEN.with(|o| o.get()) { "x" } else { "magnifying-glass" }, 24., tok::fg_primary()));
             v_flex()
                 .w_full()
                 .gap(px(8.))

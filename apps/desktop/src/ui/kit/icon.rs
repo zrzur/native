@@ -154,6 +154,20 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> AnyElement {
         .into_any_element()
 }
 
+/// (lane icons) icon.css for an icon with no role colour:
+/// `color-mix(in srgb, currentColor 82%, var(--z-icon-accent))`. Pass the
+/// colour of the text the icon sits in. Never for role colours
+/// (`--z-icon-muted/neutral/hover/active/danger`, status, brand): those are
+/// set as `--z-icon-color` on the web and skip the mix.
+pub fn tint(current: Hsla) -> Hsla {
+    crate::ui::frame::mix(current, crate::ui::frame::tok::icon_accent(), 0.82)
+}
+
+/// `<Icon>` that inherits the text colour: [`icon`] in [`tint`]`(current)`.
+pub fn tinted_icon(name: &str, size: f32, current: Hsla) -> AnyElement {
+    icon(name, size, tint(current))
+}
+
 /// `<Icon filled>`
 pub fn filled_icon(name: &str, size: f32, color: Hsla) -> Img {
     img(picture(name, size, color, IconStyle::Filled, None))

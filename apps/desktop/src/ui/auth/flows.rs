@@ -52,7 +52,7 @@ fn encode(s: &str) -> String {
 fn full_date(d: chrono::DateTime<chrono::FixedOffset>) -> String {
     use zrzur_i18n::Locale as L;
     let (locale, pattern) = match zrzur_i18n::locale() {
-        L::Ar => (chrono::Locale::ar_SA, "%A %-d %B %Y %H:%M"),
+        L::Ar => (chrono::Locale::ar_SA, "%A، %-d %B %Y %H:%M"),
         L::De => (chrono::Locale::de_DE, "%A, %-d. %B %Y um %H:%M"),
         L::Fr => (chrono::Locale::fr_FR, "%A %-d %B %Y à %H:%M"),
         L::Es => (chrono::Locale::es_ES, "%A, %-d de %B de %Y, %H:%M"),
@@ -60,7 +60,7 @@ fn full_date(d: chrono::DateTime<chrono::FixedOffset>) -> String {
         L::ZhHans => (chrono::Locale::zh_CN, "%Y年%-m月%-d日%A %H:%M"),
         _ => (chrono::Locale::en_GB, "%A %-d %B %Y at %H:%M"),
     };
-    crate::ui::dir_text::line(d.with_timezone(&chrono::Local).format_localized(pattern, locale).to_string()).to_string()
+    crate::ui::dir_text::line(crate::ui::time::intl_tidy(d.with_timezone(&chrono::Local).format_localized(pattern, locale).to_string())).to_string()
 }
 
 /// A text with the support address filled in.

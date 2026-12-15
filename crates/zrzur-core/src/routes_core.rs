@@ -811,11 +811,6 @@ impl Api {
         self.put(&format!("/channels/{}/stream_preview", seg(channel)), &json!({ "image": image })).await
     }
 
-    /// `GET /discover/tournaments/:id`: a public tournament page
-    pub async fn public_tournament(&self, id: &str) -> Result<Value> {
-        self.get(&format!("/discover/tournaments/{}", seg(id))).await
-    }
-
     /// `GET /discover/tournaments/:id/calendar.ics`: the calendar file
     pub async fn public_tournament_calendar(&self, id: &str) -> Result<Vec<u8>> {
         let path = format!("/discover/tournaments/{}/calendar.ics", seg(id));
@@ -1174,6 +1169,192 @@ impl EventAction {
     }
 }
 
+/// One tournament on a server (`/servers/:server/tournaments/:id`)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TournamentRef {
+    pub server: String,
+    pub id: String,
+}
+
+impl TournamentRef {
+    pub fn new(server: &str, id: &str) -> Self {
+        TournamentRef { server: server.to_owned(), id: id.to_owned() }
+    }
+
+    fn path(&self) -> String {
+        format!("/servers/{}/tournaments/{}", seg(&self.server), seg(&self.id))
+    }
+}
+
+/// One call of the tournament pages (`client/tournaments`); `Api::tournament`
+/// sends it
+#[derive(Clone, Debug, PartialEq)]
+pub enum TournamentCall {
+    /// `GET /servers/:id/tournaments?status&before&limit`
+    List { server: String, status: Option<String>, before: Option<String>, limit: Option<usize> },
+    /// `POST /servers/:id/tournaments`
+    Create { server: String, body: Value },
+    /// `GET …/:t` (the tournament and your view of it)
+    Get(TournamentRef),
+    /// `PATCH …/:t`
+    Edit(TournamentRef, Value),
+    /// `GET …/:t/matches`
+    Matches(TournamentRef),
+    /// `GET …/:t/mvp`
+    Mvp(TournamentRef),
+    /// `POST …/:t/mvp` (`{ user }`: your vote)
+    VoteMvp(TournamentRef, String),
+    /// `GET …/:t/participants?status&after&limit`
+    Participants { t: TournamentRef, status: Option<String>, after: Option<String>, limit: usize },
+    /// `GET …/:t/log?before&limit`
+    Log { t: TournamentRef, before: Option<String>, limit: usize },
+    /// `POST …/:t/register` (`{ answers, accept_rules }`…)
+    Register(TournamentRef, Value),
+    /// `DELETE …/:t/register`
+    Withdraw(TournamentRef),
+    /// `POST …/:t/checkin`
+    CheckIn(TournamentRef),
+    /// `POST …/:t/teams/:team/accept` (`{ accept_rules }`)
+    AcceptInvite { t: TournamentRef, team: String, rules: bool },
+    /// `DELETE …/:t/teams/:team/invites/:user`
+    DropInvite { t: TournamentRef, team: String, user: String },
+    /// `DELETE …/:t/teams/:team/substitutes/:user`
+    DropSubstitute { t: TournamentRef, team: String, user: String },
+    /// `POST …/:t/teams/:team/invite` (`{ user }`)
+    Invite { t: TournamentRef, team: String, user: String },
+    /// `POST …/:t/teams/:team/substitutes` (`{ user }`)
+    AddSubstitute { t: TournamentRef, team: String, user: String },
+    /// `POST …/:t/teams/:team/leave`
+    LeaveTeam { t: TournamentRef, team: String },
+    /// `POST …/:t/teams/:team/swap` (`{ out, in }`)
+    Swap { t: TournamentRef, team: String, body: Value },
+    /// `PUT …/:t/referees` (`{ referees }`)
+    Referees(TournamentRef, Value),
+    /// `POST …/:t/state` (`{ to }`: open, checkin, start, finish, cancel)
+    Step(TournamentRef, String),
+    /// `POST …/:t/clone` (`{ starts_at }`: run it again)
+    RunAgain(TournamentRef, String),
+    /// `POST …/:t/participants/:entry/approve`
+    Approve(TournamentRef, String),
+    /// `POST …/:t/participants/:entry/reject`
+    Reject(TournamentRef, String),
+    /// `POST …/:t/participants/:entry/disqualify` (`{ reason }`)
+    Disqualify { t: TournamentRef, entry: String, reason: String },
+    /// `POST …/:t/matches/:m/ready`
+    Ready(TournamentRef, String),
+    /// `POST …/:t/matches/:m/report` (scores)
+    Report { t: TournamentRef, m: String, body: Value },
+    /// `POST …/:t/matches/:m/resolve` (a referee's result)
+    Resolve { t: TournamentRef, m: String, body: Value },
+    /// `POST …/:t/matches/:m/stream` (`{ url }`, null to take it off)
+    Stream { t: TournamentRef, m: String, url: Option<String> },
+    /// `POST …/:t/matches/:m/veto` (`{ map }`)
+    Veto { t: TournamentRef, m: String, map: String },
+    /// `POST …/:t/matches/:m/schedule` (`{ at }`: a proposed time)
+    Schedule { t: TournamentRef, m: String, at: String },
+    /// `POST …/:t/commentary/open`
+    OpenCommentary(TournamentRef),
+    /// `GET /discover/tournaments?game&region&status&after`
+    Discover { game: Option<String>, region: Option<String>, status: Option<String>, after: Option<String> },
+    /// `GET /discover/tournaments/summary`
+    DiscoverSummary,
+    /// `GET /discover/tournaments/:id`: the public page
+    Public(String),
+    /// `GET /games/search?q&limit` (the game picker of the form)
+    Games { query: String, limit: usize },
+}
+
+impl TournamentCall {
+    pub fn parts(&self) -> (reqwest::Method, String, Option<Value>) {
+        use reqwest::Method as M;
+        use crate::routes::query_pairs as q;
+        let n = |v: usize| Some(v.to_string());
+        match self {
+            TournamentCall::List { server, status, before, limit } => (
+                M::GET,
+                format!("/servers/{}/tournaments{}", seg(server), q(&[("status", status.clone()), ("before", before.clone()), ("limit", limit.map(|l| l.to_string()))])),
+                None,
+            ),
+            TournamentCall::Create { server, body } => (M::POST, format!("/servers/{}/tournaments", seg(server)), Some(body.clone())),
+            TournamentCall::Get(t) => (M::GET, t.path(), None),
+            TournamentCall::Edit(t, b) => (M::PATCH, t.path(), Some(b.clone())),
+            TournamentCall::Matches(t) => (M::GET, format!("{}/matches", t.path()), None),
+            TournamentCall::Mvp(t) => (M::GET, format!("{}/mvp", t.path()), None),
+            TournamentCall::VoteMvp(t, user) => (M::POST, format!("{}/mvp", t.path()), Some(json!({ "user": user }))),
+            TournamentCall::Participants { t, status, after, limit } => (
+                M::GET,
+                format!("{}/participants{}", t.path(), q(&[("status", status.clone()), ("after", after.clone()), ("limit", n(*limit))])),
+                None,
+            ),
+            TournamentCall::Log { t, before, limit } => {
+                (M::GET, format!("{}/log{}", t.path(), q(&[("before", before.clone()), ("limit", n(*limit))])), None)
+            }
+            TournamentCall::Register(t, b) => (M::POST, format!("{}/register", t.path()), Some(b.clone())),
+            TournamentCall::Withdraw(t) => (M::DELETE, format!("{}/register", t.path()), None),
+            TournamentCall::CheckIn(t) => (M::POST, format!("{}/checkin", t.path()), None),
+            TournamentCall::AcceptInvite { t, team, rules } => {
+                (M::POST, format!("{}/teams/{}/accept", t.path(), seg(team)), Some(json!({ "accept_rules": rules })))
+            }
+            TournamentCall::DropInvite { t, team, user } => {
+                (M::DELETE, format!("{}/teams/{}/invites/{}", t.path(), seg(team), seg(user)), None)
+            }
+            TournamentCall::DropSubstitute { t, team, user } => {
+                (M::DELETE, format!("{}/teams/{}/substitutes/{}", t.path(), seg(team), seg(user)), None)
+            }
+            TournamentCall::Invite { t, team, user } => {
+                (M::POST, format!("{}/teams/{}/invite", t.path(), seg(team)), Some(json!({ "user": user })))
+            }
+            TournamentCall::AddSubstitute { t, team, user } => {
+                (M::POST, format!("{}/teams/{}/substitutes", t.path(), seg(team)), Some(json!({ "user": user })))
+            }
+            TournamentCall::LeaveTeam { t, team } => (M::POST, format!("{}/teams/{}/leave", t.path(), seg(team)), None),
+            TournamentCall::Swap { t, team, body } => (M::POST, format!("{}/teams/{}/swap", t.path(), seg(team)), Some(body.clone())),
+            TournamentCall::Referees(t, referees) => (M::PUT, format!("{}/referees", t.path()), Some(json!({ "referees": referees }))),
+            TournamentCall::Step(t, to) => (M::POST, format!("{}/state", t.path()), Some(json!({ "to": to }))),
+            TournamentCall::RunAgain(t, at) => (M::POST, format!("{}/clone", t.path()), Some(json!({ "starts_at": at }))),
+            TournamentCall::Approve(t, e) => (M::POST, format!("{}/participants/{}/approve", t.path(), seg(e)), None),
+            TournamentCall::Reject(t, e) => (M::POST, format!("{}/participants/{}/reject", t.path(), seg(e)), Some(json!({}))),
+            TournamentCall::Disqualify { t, entry, reason } => {
+                (M::POST, format!("{}/participants/{}/disqualify", t.path(), seg(entry)), Some(json!({ "reason": reason })))
+            }
+            TournamentCall::Ready(t, m) => (M::POST, format!("{}/matches/{}/ready", t.path(), seg(m)), None),
+            TournamentCall::Report { t, m, body } => (M::POST, format!("{}/matches/{}/report", t.path(), seg(m)), Some(body.clone())),
+            TournamentCall::Resolve { t, m, body } => (M::POST, format!("{}/matches/{}/resolve", t.path(), seg(m)), Some(body.clone())),
+            TournamentCall::Stream { t, m, url } => (M::POST, format!("{}/matches/{}/stream", t.path(), seg(m)), Some(json!({ "url": url }))),
+            TournamentCall::Veto { t, m, map } => (M::POST, format!("{}/matches/{}/veto", t.path(), seg(m)), Some(json!({ "map": map }))),
+            TournamentCall::Schedule { t, m, at } => (M::POST, format!("{}/matches/{}/schedule", t.path(), seg(m)), Some(json!({ "at": at }))),
+            TournamentCall::OpenCommentary(t) => (M::POST, format!("{}/commentary/open", t.path()), None),
+            TournamentCall::Discover { game, region, status, after } => (
+                M::GET,
+                format!(
+                    "/discover/tournaments{}",
+                    q(&[("game", game.clone()), ("region", region.clone()), ("status", status.clone()), ("after", after.clone())])
+                ),
+                None,
+            ),
+            TournamentCall::DiscoverSummary => (M::GET, "/discover/tournaments/summary".to_owned(), None),
+            TournamentCall::Public(id) => (M::GET, format!("/discover/tournaments/{}", seg(id)), None),
+            TournamentCall::Games { query, limit } => {
+                (M::GET, format!("/games/search{}", q(&[("q", Some(query.clone())), ("limit", n(*limit))])), None)
+            }
+        }
+    }
+}
+
+impl Api {
+    /// One tournament call; the answer as JSON
+    pub async fn tournament(&self, call: &TournamentCall) -> Result<Value> {
+        let (method, path, body) = call.parts();
+        self.request(method, &path, body, &crate::api::Extra::default()).await
+    }
+
+    /// `GET /servers/:id/tournaments/:t/calendar.ics`: the calendar file
+    pub async fn tournament_calendar(&self, t: &TournamentRef) -> Result<Vec<u8>> {
+        let path = format!("{}/calendar.ics", t.path());
+        self.send_raw(reqwest::Method::GET, &path, None, &crate::api::Extra::default()).await
+    }
+}
+
 /// A badge application step with no fields
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BadgeStep {
@@ -1238,6 +1419,13 @@ mod tests {
         assert_eq!(SearchIn::Server("s".into()).path(), "/servers/s/messages/search");
         assert_eq!(StickerOwner::of_server("").path(), "/users/@me/stickers");
         assert_eq!(StickerOwner::of_server("x").path(), "/servers/x/stickers");
+        let t = TournamentRef::new("s", "t");
+        let (m, p, b) = TournamentCall::Stream { t: t.clone(), m: "m".into(), url: None }.parts();
+        assert_eq!((m, p.as_str(), b), (reqwest::Method::POST, "/servers/s/tournaments/t/matches/m/stream", Some(json!({ "url": null }))));
+        let (_, p, _) = TournamentCall::List { server: "s".into(), status: Some("Running".into()), before: None, limit: Some(50) }.parts();
+        assert_eq!(p, "/servers/s/tournaments?status=Running&limit=50");
+        let (_, p, _) = TournamentCall::Participants { t, status: None, after: Some("a b".into()), limit: 100 }.parts();
+        assert_eq!(p, "/servers/s/tournaments/t/participants?after=a%20b&limit=100");
         let (m, p, _) = StageAction::LowerHand("@me".into()).parts("c");
         assert_eq!((m, p.as_str()), (reqwest::Method::DELETE, "/channels/c/stage/hands/@me"));
     }

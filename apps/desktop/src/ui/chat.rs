@@ -1954,7 +1954,7 @@ impl ChatView {
                         let rid = rid.clone();
                         weak.update(cx, |this, cx| this.toggle_picker(PickerTarget::React(rid), window, cx)).ok();
                     })
-                    .child(div().mr(px(6.)).child(icons::icon("smiley", 18., tokens::icon_muted())))
+                    .child(div().mr(px(6.)).child(icons::icon("smiley", 16., tokens::icon_muted()))) // (lane icons) Reactions.tsx Face: 16
                     .child(div().absolute().top(px(3.)).right(px(5.)).child(icons::icon("plus", 9., tokens::icon_muted())))
             });
             crate::ui::kit::hrow().w_full().flex_wrap().items_center().gap(px(4.)).mt(px(4.)).children(chips).children(add)

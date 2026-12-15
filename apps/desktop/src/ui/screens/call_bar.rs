@@ -42,7 +42,7 @@ pub fn touch(cx: &mut App) {
     if WAITING.with(|w| w.replace(true)) {
         return;
     }
-    cx.refresh_windows();
+    redraw_call(cx);
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         loop {
             let until = MOVED.with(Cell::get).map(|m| m + IDLE + FADE).unwrap_or_else(Instant::now);
@@ -53,9 +53,19 @@ pub fn touch(cx: &mut App) {
             cx.background_executor().timer(until - now + Duration::from_millis(16)).await;
         }
         WAITING.with(|w| w.set(false));
-        let _ = cx.update(|cx| cx.refresh_windows());
+        let _ = cx.update(redraw_call);
     })
     .detach();
+}
+
+/// Every window again, and the call's own state notified: a split side or
+/// a part drawing the call redraws with it (a refresh alone left the bar
+/// hidden there, lane callvideo).
+fn redraw_call(cx: &mut App) {
+    if let Some(v) = crate::voice::get(cx) {
+        v.update(cx, |_, cx| cx.notify());
+    }
+    cx.refresh_windows();
 }
 
 /// The row's opacity now (0: not drawn).

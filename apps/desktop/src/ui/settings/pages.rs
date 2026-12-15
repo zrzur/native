@@ -592,13 +592,14 @@ impl StaticPage {
         let mut page = parts::page();
         for (name, icon) in [
             ("Steam", L::Gamepad2),
-            ("Twitch", L::Tv),
-            ("GitHub", L::Github),
-            ("Battle.net", L::Gamepad),
+            // (lane icons) ServiceCards.tsx `ICONS`
+            ("Twitch", L::Video),
+            ("GitHub", L::Code),
+            ("Battle.net", L::IdCardLanyard),
             ("Spotify", L::Music),
             ("Xbox", L::Gamepad2),
             ("PlayStation", L::Gamepad2),
-            ("Bluesky", L::Cloud),
+            ("Bluesky", L::AtSign),
         ] {
             page = page.child(
                 section(name)

@@ -162,10 +162,17 @@ fn participants(list: &[TileData], vs: &VoiceState, p: &Palette) -> AnyElement {
                 }
             };
             let focus_box = div().h_0().flex_1().flex().flex_col().justify_center().items_center().min_w_0().max_w_full().child(tile::render(big, w, h, p));
-            let mut strip = h_flex().id("vc-strip").flex_none().h(px(strip_h)).gap(px(gap)).justify_center().overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
+            // (lane screens) `justify-content: safe center`: centred while the
+            // tiles fit, from the start (and scrolling) once they do not, so
+            // none is cut at either end; each tile keeps its size (a tall
+            // window gave a 0.2 x height strip whose tiles were squeezed)
+            let others = list.iter().filter(|d| d.key != big.key).count() as f32;
+            let tile_w = strip_h * 16. / 9.;
+            let fits = others * tile_w + (others - 1.).max(0.) * gap <= aw;
+            let mut strip = h_flex().id("vc-strip").flex_none().w_full().h(px(strip_h)).gap(px(gap)).when(fits, |d| d.justify_center()).overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
             if vs.show_bar {
                 for d in list.iter().filter(|d| d.key != big.key) {
-                    strip = strip.child(tile::render(d, strip_h * 16. / 9., strip_h, p));
+                    strip = strip.child(div().flex_none().child(tile::render(d, tile_w, strip_h, p)));
                 }
             }
             call.child(focus_box).child(strip).into_any_element()

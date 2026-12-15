@@ -227,6 +227,18 @@ impl ProfileLook {
     }
 
     fn toggle(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        // (lane motion) the row that closes stays drawn while it collapses
+        if let Some(prev) = self.open
+            && !crate::ui::kit::presence::css_still()
+        {
+            let ms = crate::ui::kit::motion::slow(DRAWER_MS);
+            DRAWER_CLOSING.with(|c| c.set(Some((prev, std::time::Instant::now(), ms))));
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(ms + 20)).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+            .detach();
+        }
         self.open = if self.open == Some(id) { None } else { Some(id) };
         if let Some((_, kind, field)) = DESIGN_ROWS.iter().find(|(row, _, _)| Some(*row) == self.open) {
             if !matches!(self.shelves.get(kind), Some(Shelf::Ready { .. })) {
@@ -338,6 +350,16 @@ fn effect_label(id: &str) -> Option<String> {
 thread_local! {
     /// (lane motion) each Look drawer's content height, measured as it draws
     static DRAWER_H: std::cell::RefCell<HashMap<&'static str, f32>> = std::cell::RefCell::new(HashMap::new());
+    /// (lane motion) the row collapsing now: (row, since, ms)
+    static DRAWER_CLOSING: std::cell::Cell<Option<(&'static str, std::time::Instant, u64)>> = const { std::cell::Cell::new(None) };
+}
+
+/// `Drawer`'s `grid-template-rows 220ms`
+const DRAWER_MS: u64 = 220;
+
+/// Is `row` collapsing (closed, but still drawn until the collapse ends)?
+fn drawer_closing(row: &str) -> bool {
+    DRAWER_CLOSING.with(|c| c.get()).is_some_and(|(r, at, ms)| r == row && at.elapsed().as_millis() < ms as u128)
 }
 
 impl ProfileLook {
@@ -345,7 +367,8 @@ impl ProfileLook {
     fn item(&self, id: &'static str, glyph: &'static str, title: String, value: String, body: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
         let p = colors(cx);
         let rtl = is_rtl();
-        let open = body.is_some();
+        let closing = self.open != Some(id) && body.is_some();
+        let open = body.is_some() && !closing;
         v_flex()
             .when(open, |d| d.bg(p.boxed))
             .child(
@@ -377,10 +400,10 @@ impl ProfileLook {
                 use crate::ui::kit::presence::{Curve, css_once};
                 let content = css_once(
                     div().flex_none().px(px(16.)).pb(px(16.)).child(b),
-                    SharedString::from(format!("look-drawer:{id}")),
-                    220,
+                    SharedString::from(format!("look-drawer{}:{id}", if closing { "-out" } else { "" })),
+                    DRAWER_MS,
                     Curve::Ease,
-                    |d, t| d.opacity(t.clamp(0., 1.)),
+                    move |d, t| d.opacity(if closing { 1. - t } else { t }.clamp(0., 1.)),
                 );
                 let clip = div()
                     .overflow_hidden()
@@ -393,9 +416,12 @@ impl ProfileLook {
                         }
                     })
                     .child(content);
-                d.child(css_once(clip, SharedString::from(format!("look-drawer-h:{id}")), 220, Curve::Standard, move |d, t| {
+                // closing: the same collapse back to nothing (the row is drawn until it ends)
+                let key = format!("look-drawer-h{}:{id}", if closing { "-out" } else { "" });
+                d.child(css_once(clip, SharedString::from(key), DRAWER_MS, Curve::Standard, move |d, t| {
                     let full = DRAWER_H.with(|m| m.borrow().get(id).copied().unwrap_or(0.));
-                    d.h(px(full * t.clamp(0., 1.)))
+                    let k = if closing { 1. - t } else { t };
+                    d.h(px(full * k.clamp(0., 1.)))
                 }))
             })
             .into_any_element()
@@ -991,11 +1017,11 @@ impl Render for ProfileLook {
         let mut rows: Vec<AnyElement> = Vec::new();
         let design = |this: &Self, row: &'static str, cx: &mut Context<Self>| {
             let (_, kind, field) = *DESIGN_ROWS.iter().find(|(r, _, _)| *r == row).expect("row");
-            (this.design_value(field), (open == Some(row)).then(|| this.shelf(kind, field, cx)))
+            (this.design_value(field), (open == Some(row) || drawer_closing(row)).then(|| this.shelf(kind, field, cx)))
         };
         let (v, b) = design(self, "decoration", cx);
         rows.push(self.item("decoration", "user-circle", t("Avatar decoration").into_owned(), v, b, cx));
-        let body = (open == Some("name")).then(|| self.name_form(cx));
+        let body = (open == Some("name") || drawer_closing("name")).then(|| self.name_form(cx));
         rows.push(self.item("name", "text-aa", t("Name style").into_owned(), self.name_value(), body, cx));
         let (v, b) = design(self, "nameplate", cx);
         rows.push(self.item("nameplate", "identification-card", t("Nameplate").into_owned(), v, b, cx));

@@ -109,6 +109,14 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| {
                         if cmd == "win-window" {
                             crate::ui::screens::windows::open_place(&state, rest.clone(), cx)
+                        } else if cmd == "win-rooms" {
+                            // the voice channels of every server, for call tests
+                            let s = state.read(cx);
+                            for id in s.store.channels.keys() {
+                                if crate::ui::voice_channel::is_voice(s, id) {
+                                    log::warn!("dev win-rooms: {id} {}", crate::ui::tabs::label(s, &format!("/channel/{id}"), false).name);
+                                }
+                            }
                         } else {
                             crate::ui::screens::dev(cmd, &rest, cx)
                         }

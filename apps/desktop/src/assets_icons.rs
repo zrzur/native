@@ -215,6 +215,29 @@ const LUCIDE_TO_WEB: &[(&str, &str)] = &[
     ("wifi", "wifi-high"),
     ("wifi-off", "wifi-slash"),
     ("window-restore", "window-restore"),
+    // gpui-component's own glyphs (title bar, dock, sidebar, search, menus,
+    // table, otp, diff): the web's drawing for the same job (Titlebar.tsx
+    // minus / square / window-restore / x; CommonHeader's sidebar toggle is
+    // split-view's job here; github → code as ServiceCards.tsx `ICONS`)
+    ("window-minimize", "minus"),
+    ("window-maximize", "square"),
+    ("window-close", "x"),
+    ("panel-left", "split-view"),
+    ("panel-left-open", "split-view"),
+    ("panel-left-close", "split-view"),
+    ("panel-right", "split-view"),
+    ("panel-right-open", "split-view"),
+    ("panel-right-close", "split-view"),
+    ("panel-bottom", "split-view"),
+    ("panel-bottom-open", "split-view"),
+    ("chevrons-up-down", "arrows-down-up"),
+    ("whole-word", "text-aa"),
+    ("replace", "arrows-clockwise"),
+    ("inspector", "magnifying-glass"),
+    ("delete", "x"),
+    ("github", "code"),
+    ("star-fill", "star"),
+    ("sort-descending", "sort-ascending"),
     ("wrench", "wrench"),
     ("x", "x"),
     ("zap", "lightning"),
@@ -223,6 +246,8 @@ const LUCIDE_TO_WEB: &[(&str, &str)] = &[
 ];
 
 const SPINNER: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="{d}" stroke="white" stroke-width="2"/></svg>"##;
+
+const DOT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="white"/></svg>"##;
 
 /// The web's Hugeicons name for a Lucide file stem, if the web has one.
 pub fn web_name(lucide: &str) -> Option<&'static str> {
@@ -240,6 +265,14 @@ pub fn load(path: &str) -> Option<Vec<u8>> {
         _ => {}
     }
     let stem = path.strip_prefix("icons/")?.strip_suffix(".svg")?;
+    match stem {
+        // gpui-component's Spinner / loading buttons: the web's spinner ring
+        "loader" | "loader-circle" => return load("frame/spinner.svg"),
+        // the OTP field's hidden figure: a dot, as the web's password fields
+        // (never an asterisk: no cross shapes)
+        "asterisk" => return Some(DOT.as_bytes().to_vec()),
+        _ => {}
+    }
     let web = web_name(stem)?;
     if web == "robot" {
         // BotIcon.tsx: bots are drawn with the Zrzur mark, never a robot
@@ -247,6 +280,17 @@ pub fn load(path: &str) -> Option<Vec<u8>> {
     }
     let src = crate::ui::kit::icon::drawing(web)?;
     let mut svg = src.replacen("<svg ", "<svg stroke-width=\"1.5\" ", 1);
+    // Rating's filled star (`<Icon filled>`: the shape filled)
+    if stem == "star-fill" {
+        svg = svg.replacen("fill=\"none\"", "fill=\"white\"", 1);
+    }
+    // descending = ascending turned upside down
+    if stem == "sort-descending" {
+        if let (Some(open), Some(close)) = (svg.find('>'), svg.rfind("</svg>")) {
+            svg.insert_str(close, "</g>");
+            svg.insert_str(open + 1, r#"<g transform="matrix(1 0 0 -1 0 24)">"#);
+        }
+    }
     // `[dir="rtl"]` mirrors send, sign-out, reply, … (kit::icon::mirrored).
     // GPUI keeps the drawn mask per path: after a live switch to or from
     // Arabic these few keep their old side until the next start.

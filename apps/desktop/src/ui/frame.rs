@@ -85,6 +85,9 @@ pub mod tok {
     pub fn icon_muted() -> Hsla { read(|t| t.icon_muted) }
     /// `--z-icon-neutral`
     pub fn icon_neutral() -> Hsla { read(|t| t.icon_neutral) }
+    /// `--z-icon-accent` (lane icons): what icon.css mixes 18% of into
+    /// `currentColor` for icons without a role colour
+    pub fn icon_accent() -> Hsla { read(|t| t.icon_accent) }
     /// `--z-icon-hover`
     pub fn icon_hover() -> Hsla { read(|t| t.icon_hover) }
     /// `--z-icon-active` (accent text)

@@ -836,7 +836,7 @@ impl HomeView {
                 hrow()
                     .gap(px(8.))
                     .items_center()
-                    .child(icon("calendar", 18., tok::icon_hover()))
+                    .child(icon("calendar", 18., crate::ui::kit::icon::tint(tok::fg_primary()))) // (lane icons) currentColor + icon.css mix
                     .child(
                         div()
                             .text_size(px(15.))

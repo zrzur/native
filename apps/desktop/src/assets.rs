@@ -87,13 +87,18 @@ impl AssetSource for Assets {
         if let Some(bytes) = icons::load(path) {
             return Ok(Some(Cow::Owned(bytes)));
         }
-        gpui_kit_assets::AllAssets.load(path)
+        // (lane icons) every icon the app and gpui-component ask for is the
+        // web's drawing now (assets_icons.rs), so the Lucide catalogue
+        // (~1830 SVGs, ~0.75 MB in the release exe) is no longer embedded
+        if path.starts_with("icons/") {
+            log::debug!("icon without a web drawing: {path} (add it to assets_icons.rs)");
+        }
+        Ok(None)
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        let mut list: Vec<SharedString> =
+        let list: Vec<SharedString> =
             FILES.iter().filter(|(p, _)| p.starts_with(path)).map(|(p, _)| SharedString::from(*p)).collect();
-        list.extend(gpui_kit_assets::AllAssets.list(path)?);
         Ok(list)
     }
 }
