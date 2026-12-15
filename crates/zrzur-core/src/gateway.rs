@@ -243,6 +243,12 @@ async fn session(
                         return End::Dropped("session expired".into());
                     }
                     EventV1::Logout => return End::LoggedOut,
+                    // the token is not (or no longer) valid: signed out,
+                    // like the web; reconnecting would only be refused again
+                    ref e if refuses_session(e) => {
+                        let _ = deliver(ev_tx, event);
+                        return End::LoggedOut;
+                    }
                     EventV1::Pong { .. } | EventV1::Authenticated => continue,
                     _ => {}
                 }
@@ -281,6 +287,17 @@ async fn session(
     }
 }
 
+/// `Error { InvalidSession }`: the server refused the token on Authenticate
+fn refuses_session(event: &EventV1) -> bool {
+    match event {
+        EventV1::Error { data } => serde_json::to_value(data)
+            .ok()
+            .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(|t| t == "InvalidSession"))
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
 /// Sends an event on, unpacking `Bulk`. False when nobody listens any more.
 fn deliver(tx: &mpsc::UnboundedSender<GatewayEvent>, event: EventV1) -> bool {
     match event {
@@ -312,6 +329,15 @@ mod tests {
         assert!(q.starts_with("&ready=users"));
         assert!(q.contains("&ready=channel_unreads"));
         assert_eq!(ReadyFields::default().query(), "");
+    }
+
+    #[test]
+    fn invalid_session_error_signs_out() {
+        let (ev, _) = parse_frame(r#"{"type":"Error","data":{"type":"InvalidSession"}}"#).unwrap();
+        assert!(refuses_session(&ev));
+        let (other, _) = parse_frame(r#"{"type":"Error","data":{"type":"InternalError"}}"#).unwrap();
+        assert!(!refuses_session(&other));
+        assert!(!refuses_session(&EventV1::Authenticated));
     }
 
     #[test]

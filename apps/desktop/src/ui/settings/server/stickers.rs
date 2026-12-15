@@ -320,12 +320,8 @@ impl StickersPage {
     }
 
     /// The stickers' route: the server's, or your own.
-    fn base(&self) -> String {
-        if self.own() {
-            "/users/@me/stickers".to_owned()
-        } else {
-            format!("/servers/{}/stickers", zrzur_core::api::seg(&self.server))
-        }
+    fn base(&self) -> zrzur_core::routes_core::StickerOwner {
+        zrzur_core::routes_core::StickerOwner::of_server(&self.server)
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
@@ -333,7 +329,7 @@ impl StickersPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<List>(&path).await },
+            move |api| async move { api.stickers::<List>(&path).await },
             |this: &mut Self, r, cx| {
                 this.loading = false;
                 match r {
@@ -479,8 +475,7 @@ impl StickersPage {
                 if !emoji.is_empty() {
                     body["emoji"] = emoji.into();
                 }
-                let route = format!("{stickers}/{}", zrzur_core::api::seg(&id));
-                api.put::<Sticker>(&route, &body).await
+                api.create_sticker::<Sticker>(&stickers, &id, &body).await
             },
             |this: &mut Self, r, cx| {
                 this.busy = false;
@@ -502,11 +497,12 @@ impl StickersPage {
     fn remove(&mut self, id: String, cx: &mut Context<Self>) {
         self.confirming = None;
         self.error = None;
-        let route = format!("{}/{}", self.base(), zrzur_core::api::seg(&id));
+        let owner = self.base();
+        let sticker = id.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.delete(&route).await },
+            move |api| async move { api.delete_sticker(&owner, &sticker).await },
             move |this: &mut Self, r, cx| {
                 match r {
                     Ok(()) => this.stickers.retain(|s| s.id != id),

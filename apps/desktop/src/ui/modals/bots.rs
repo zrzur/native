@@ -608,7 +608,7 @@ impl Render for DeleteBot {
             .danger()
             .title(tf("Delete {0}?", &[arg(self.name.clone())]))
             .disabled(self.busy)
-            .child(t("Once it's deleted, there's no going back.").into_owned())
+            .child(crate::ui::dir_text::says(t("Once it's deleted, there's no going back.")))
             .action(Action::cancel())
             .action(
                 Action::new(t("Delete").into_owned())
@@ -871,7 +871,7 @@ impl Render for ResetBotToken {
                 };
                 Frame::new("reset-bot-token")
                     .title(t("Your new token").into_owned())
-                    .child(div().mb(px(12.)).child(t("Copy it now and keep it secret. Zrzur can't show it again.").into_owned()))
+                    .child(div().mb(px(12.)).child(crate::ui::dir_text::says(t("Copy it now and keep it secret. Zrzur can't show it again."))))
                     .child(
                         hrow()
                             .w_full()
@@ -914,7 +914,7 @@ impl Render for ResetBotToken {
                                 .mt(px(8.))
                                 .text_size(px(13.))
                                 .text_color(p.error)
-                                .child(t("The token couldn't be copied. Show it and copy it by hand, or try again.").into_owned()),
+                                .child(crate::ui::dir_text::says(t("The token couldn't be copied. Show it and copy it by hand, or try again."))),
                         )
                     })
                     .action(Action::new(t("Done").into_owned()).variant(ActionVariant::Secondary))
@@ -1200,14 +1200,14 @@ impl Render for InteractionsEndpoint {
                         ))
                     })
                     .when_some(self.secret.clone(), |d, secret| {
-                        d.child(div().child(t("Copy it now and keep it secret. Zrzur can't show it again.").into_owned()))
+                        d.child(div().child(crate::ui::dir_text::says(t("Copy it now and keep it secret. Zrzur can't show it again."))))
                             .child(mono(secret))
                             .child(hrow().child(
                                 parts::button(&p, "copy-secret", t("Copy secret").into_owned(), parts::Variant::Tonal).on_click(copy_handler),
                             ))
                     })
                     .when(self.just_saved, |d| {
-                        d.child(div().child(t("Address saved. Interactions now go to your server.").into_owned()))
+                        d.child(div().child(crate::ui::dir_text::says(t("Address saved. Interactions now go to your server."))))
                     })
                     .when_some(self.problem.clone(), |d, problem| {
                         d.child(v_flex().gap(px(4.)).text_color(p.danger).child(problem).when_some(self.details.clone(), |d, details| {
@@ -1652,7 +1652,7 @@ impl Render for AddBot {
                                 .text_size(px(12.))
                                 .text_color(p.fg_muted)
                                 .child(Icon::new(L::TriangleAlert).size(px(12.)).text_color(status_warning()))
-                                .child(t("Lets the bot change the server or remove people.").into_owned()),
+                                .child(crate::ui::dir_text::says(t("Lets the bot change the server or remove people."))),
                         )
                     })
                     .child(div().id("perm-list").max_h(px(260.)).overflow_y_scroll().child(list));

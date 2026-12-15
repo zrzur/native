@@ -27,7 +27,30 @@ pub fn gaming() -> bool {
 
 /// Starts the look (once, at start-up).
 pub fn start(cx: &mut App) {
+    // render counter for the perf checks (startup.rs)
+    crate::startup::log_renders(cx);
     if std::env::var_os("ZRZUR_NO_GAME_MODE").is_some() {
+        return;
+    }
+    // (lane toggles) Settings › Desktop can turn it off
+    set_enabled(crate::desktop::current().game_mode, cx);
+}
+
+/// The look while it runs; dropping it stops the loop (lane toggles)
+struct Look(#[allow(dead_code)] Option<gpui::Task<()>>);
+impl gpui::Global for Look {}
+
+/// (lane toggles) Turns the look on or off at once: off drops its loop and
+/// gives the process its normal priority back.
+pub fn set_enabled(on: bool, cx: &mut App) {
+    if !on {
+        cx.set_global(Look(None));
+        if GAMING.swap(false, Ordering::Relaxed) {
+            sys::below_normal(false);
+        }
+        return;
+    }
+    if cx.try_global::<Look>().is_some_and(|l| l.0.is_some()) || std::env::var_os("ZRZUR_NO_GAME_MODE").is_some() {
         return;
     }
     // test builds: `ZRZUR_GAME_MODE_FAKE=<file>` plays "a game is in front"
@@ -36,7 +59,7 @@ pub fn start(cx: &mut App) {
     let fake = std::env::var_os("ZRZUR_GAME_MODE_FAKE").map(std::path::PathBuf::from);
     #[cfg(not(debug_assertions))]
     let fake: Option<std::path::PathBuf> = None;
-    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+    let task = cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         loop {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             let now = match &fake {
@@ -48,8 +71,8 @@ pub fn start(cx: &mut App) {
                 log::warn!("[game mode] {}", if now { "a full-screen app is in front: below-normal priority" } else { "back: normal priority" });
             }
         }
-    })
-    .detach();
+    });
+    cx.set_global(Look(Some(task)));
 }
 
 #[cfg(windows)]

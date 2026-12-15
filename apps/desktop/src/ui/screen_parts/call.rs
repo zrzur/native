@@ -35,7 +35,7 @@ fn empty() -> AnyElement {
             div()
                 .max_w(px(320.))
                 .text_center()
-                .child(t("Join a voice channel and who is in it shows here: who speaks, who is muted, and your own controls.").into_owned()),
+                .child(crate::ui::dir_text::says(t("Join a voice channel and who is in it shows here: who speaks, who is muted, and your own controls."))),
         )
         .into_any_element()
 }

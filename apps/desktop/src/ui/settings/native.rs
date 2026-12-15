@@ -46,7 +46,25 @@ impl NativePage {
     fn set(&mut self, f: impl FnOnce(&mut DesktopConfig), cx: &mut Context<Self>) {
         f(&mut self.config);
         desktop::save(&self.config);
+        // (lane toggles) what runs follows at once: a loop off is dropped
+        apply(&self.config, cx);
         cx.notify();
+    }
+
+    /// (lane toggles) A native-only switch, `None` until its words are in
+    /// every language (no English in an Arabic page).
+    #[allow(clippy::too_many_arguments)]
+    fn extra(
+        &self,
+        p: &crate::theme::Palette,
+        id: &'static str,
+        icon: L,
+        (title, desc): (&'static str, &'static str),
+        on: bool,
+        flip: fn(&mut DesktopConfig),
+        cx: &mut Context<Self>,
+    ) -> Option<parts::Row> {
+        has_strings(&[title, desc]).then(|| self.switch(p, id, icon, t(title).into_owned(), t(desc).into_owned(), on, flip, cx))
     }
 
     fn go(&self, page: &'static str) -> impl Fn(&mut Window, &mut gpui::App) + 'static {
@@ -135,6 +153,37 @@ impl Render for NativePage {
                 |c| c.custom_frame = !c.custom_frame,
                 cx,
             ));
+        // (lane toggles) native-only switches: shown once their words are in
+        // all seven languages (`native-test/inv/toggles.md` lists them)
+        let c = self.config.clone();
+        let mut window = window;
+        for r in [
+            self.extra(&p, "native-remember", L::AppWindow, NATIVE_STRINGS[0], c.remember_window, |c| c.remember_window = !c.remember_window, cx),
+            self.extra(&p, "native-flash", L::Bell, NATIVE_STRINGS[1], c.taskbar_flash, |c| c.taskbar_flash = !c.taskbar_flash, cx),
+            self.extra(&p, "native-badge", L::Inbox, NATIVE_STRINGS[2], c.taskbar_badge, |c| c.taskbar_badge = !c.taskbar_badge, cx),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            window = window.row(r);
+        }
+        // "Check for updates" (an existing msgid) and the crash notice
+        let page_u = cx.entity();
+        let page_u2 = cx.entity();
+        let mut startup = startup.row(
+            row("native-updates", t("Check for updates"))
+                .icon(L::RotateCw)
+                .on_click(move |_, cx| page_u.update(cx, |this, cx| this.set(|c| c.update_check = !c.update_check, cx)))
+                .control(toggle(&p, "native-updates-t", c.update_check, move |_, _, cx| {
+                    page_u2.update(cx, |this, cx| this.set(|c| c.update_check = !c.update_check, cx))
+                })),
+        );
+        if let Some(r) = self.extra(&p, "native-crash", L::Bug, NATIVE_STRINGS[3], c.crash_notice, |c| c.crash_notice = !c.crash_notice, cx) {
+            startup = startup.row(r);
+        }
+        let status = self
+            .extra(&p, "native-idle", L::Moon, NATIVE_STRINGS[4], c.auto_idle, |c| c.auto_idle = !c.auto_idle, cx)
+            .map(|r| section(t("Status")).row(r));
 
         // (lane select) the text fields' spell checker
         let typing = section(t("Typing and performance")).row(self.switch(
@@ -150,6 +199,10 @@ impl Render for NativePage {
             },
             cx,
         ));
+        let typing = match self.extra(&p, "native-game-mode", L::Gamepad2, NATIVE_STRINGS[5], c.game_mode, |c| c.game_mode = !c.game_mode, cx) {
+            Some(r) => typing.row(r),
+            None => typing,
+        };
 
         let more = section(t("More for the desktop app"))
             .description(t("These live with the settings they belong to."))
@@ -185,12 +238,42 @@ impl Render for NativePage {
         }
         page.child(startup.render(&p))
             .when_windows(|d| d.child(window.render(&p)))
+            .children(status.map(|s| s.render(&p)))
             .children(overlay)
             .child(typing.render(&p))
             .child(more.render(&p))
             .child(about.render(&p))
             .child(div().h_0())
     }
+}
+
+/// (lane toggles) The words the native-only switches wait for (title,
+/// description), in `native-test/inv/toggles.md` for Maher: remember the
+/// window, taskbar flash, taskbar badge, crash notice, auto idle, game mode.
+const NATIVE_STRINGS: [(&str, &str); 6] = [
+    ("Open where it was", "The window opens at its last size and place."),
+    ("Flash the taskbar button", "The button flashes when a notification comes while Zrzur is in the background."),
+    ("Unread count on the taskbar", "A red badge with the number of unread conversations and mentions."),
+    ("Notice after a crash", "The next start says so and offers the crash log. Nothing is sent."),
+    ("Idle when away", "After ten minutes without a key or the mouse, Online becomes Idle, and Online again when you are back."),
+    ("Step aside for games", "While a full-screen game is in front, Zrzur runs at a lower priority. Calls keep going."),
+];
+
+/// Every language has its own words for these msgids
+fn has_strings(keys: &[&str]) -> bool {
+    zrzur_i18n::available()
+        .iter()
+        .all(|l| keys.iter().all(|k| zrzur_i18n::I18n::get(*l).is_translated(None, k)))
+}
+
+/// (lane toggles) The switches of this page applied to what runs now.
+pub fn apply(c: &DesktopConfig, cx: &mut gpui::App) {
+    crate::game_mode::set_enabled(c.game_mode, cx);
+    crate::parity::idle::set_enabled(c.auto_idle, cx);
+    crate::parity::taskbar::set_flash(c.taskbar_flash);
+    crate::parity::taskbar::set_badge(c.taskbar_badge, cx);
+    crate::parity::window_place::set_enabled(c.remember_window, cx);
+    crate::platform::update::set_enabled(c.update_check, cx);
 }
 
 /// The tray and the frame rows only where the native code exists (Windows)

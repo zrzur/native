@@ -967,7 +967,7 @@ impl Render for Onboarding {
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .text_color(p.fg_muted)
-                .child(t("Latin letters, numbers, _ and . (2 to 32).").into_owned()),
+                .child(crate::ui::dir_text::says(t("Latin letters, numbers, _ and . (2 to 32)."))),
         };
         let below = if is_rtl() { below.text_right() } else { below };
         Frame::new("onboarding")

@@ -418,7 +418,7 @@ pub fn promote_cta(on_promote: impl Fn(&mut Window, &mut gpui::App) + 'static) -
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .text_color(tok::fg_secondary())
-                        .child(zrzur_i18n::t("Move it up the list or take a place in the top row.").into_owned()),
+                        .child(crate::ui::dir_text::says(zrzur_i18n::t("Move it up the list or take a place in the top row."))),
                 )),
         )
         .child(

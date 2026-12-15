@@ -305,7 +305,7 @@ impl Render for MyBadgesPage {
                     ),
             )
             .child(if held.is_empty() {
-                start(div().text_size(px(14.)).text_color(p.fg_secondary)).child(t("No badges yet. Each one below says how to earn it.").into_owned()).into_any_element()
+                start(div().text_size(px(14.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(t("No badges yet. Each one below says how to earn it."))).into_any_element()
             } else {
                 shelf.into_any_element()
             });

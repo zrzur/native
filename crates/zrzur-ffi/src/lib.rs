@@ -22,7 +22,10 @@ use std::sync::Arc;
 use parking_lot::{Mutex, RwLock};
 use serde_json::Value;
 
-use zrzur_core::gateway::{self, GatewayEvent, GatewayHandle, ReadyFields};
+use tokio::sync::mpsc;
+use zrzur_core::gateway::GatewayEvent;
+use zrzur_core::platform::Platform;
+use zrzur_core::session::{AppCore, CoreEvent, Failure};
 use zrzur_core::{Api, ApiError, InstanceConfig, Store};
 use zrzur_logic::client::notifications_controller as notify;
 
@@ -349,39 +352,66 @@ fn client_event_of(v: &Value, store: &Store) -> ClientEvent {
 /// One account on one Zrzur instance: REST calls, the live state and the
 /// events socket. Create one per account; it is thread-safe.
 ///
-/// TODO(core lane, AppCore): this is a thin UniFFI shell. The session
-/// (token, store, socket, outbox, uploads) moves into `zrzur_core::AppCore`;
-/// each method here then forwards to it. Do not add logic here.
+/// A thin UniFFI shell over `zrzur_core::session::AppCore` (lane core,
+/// step 8): the core owns the token, the state, the socket and the outbox;
+/// each method forwards to it and converts the result to a record.
 #[derive(uniffi::Object)]
 pub struct ZrzurClient {
-    api: RwLock<Api>,
-    store: Arc<Mutex<Store>>,
-    gateway: Mutex<Option<GatewayHandle>>,
-    config: Mutex<Option<InstanceConfig>>,
+    core: AppCore,
+    base_url: String,
+    /// The core's event stream, until [`ZrzurClient::connect_events`] starts
+    /// forwarding it.
+    events: Mutex<Option<mpsc::UnboundedReceiver<CoreEvent>>>,
+    /// Who gets the events (the last `connect_events` call's listener).
+    listener: Arc<RwLock<Option<Arc<dyn EventListener>>>>,
 }
 
 impl ZrzurClient {
-    fn api(&self) -> Api {
-        self.api.read().clone()
+    fn store(&self) -> Arc<Mutex<Store>> {
+        self.core.store().expect("zrzur-ffi: the core keeps the state")
     }
 
     fn signed_in_api(&self) -> Result<Api> {
-        let api = self.api();
-        if api.token().is_none() {
-            return Err(ZrzurError::NotSignedIn);
-        }
-        Ok(api)
+        self.core.api().filter(|a| a.token().is_some()).ok_or(ZrzurError::NotSignedIn)
     }
 
     async fn config(&self) -> Result<InstanceConfig> {
-        if let Some(c) = self.config.lock().clone() {
-            return Ok(c);
-        }
-        let api = self.api();
-        let c = on_runtime(async move { api.config().await.map_err(Into::into) }).await?;
-        *self.config.lock() = Some(c.clone());
-        Ok(c)
+        let core = self.core.clone();
+        on_runtime(async move { core.fetch_config().await.map_err(Into::into) }).await
     }
+}
+
+fn error_of(f: Failure) -> ZrzurError {
+    match f {
+        Failure::Api(e) => e.into(),
+        Failure::Task(message) if message == "not signed in" => ZrzurError::NotSignedIn,
+        Failure::Task(message) => ZrzurError::Internal { message },
+    }
+}
+
+/// One core event as the app sees it (`None`: nothing to tell).
+fn client_event_of_core(event: CoreEvent, store: &Mutex<Store>) -> Option<ClientEvent> {
+    Some(match event {
+        CoreEvent::Gateway(GatewayEvent::Connecting(attempt)) => ClientEvent::Connecting { attempt },
+        CoreEvent::Gateway(GatewayEvent::Resumed) => ClientEvent::Resumed,
+        CoreEvent::Gateway(GatewayEvent::Disconnected { reason, retry_in }) => {
+            ClientEvent::Disconnected { reason, retry_in_ms: retry_in.as_millis() as u64 }
+        }
+        CoreEvent::Gateway(GatewayEvent::LoggedOut) => ClientEvent::LoggedOut,
+        // already applied to the state by the core
+        CoreEvent::Gateway(GatewayEvent::Event(e)) => client_event_of(&to_value(&*e), &store.lock()),
+        CoreEvent::StartFailed(f) | CoreEvent::Error(f) => ClientEvent::Other {
+            kind: "Error".into(),
+            json: serde_json::json!({ "error": error_of(f).to_string() }).to_string(),
+        },
+        CoreEvent::Outbox { channel } => ClientEvent::Other {
+            kind: "Outbox".into(),
+            json: serde_json::json!({ "channel": channel }).to_string(),
+        },
+        // the socket's own copy follows (MessageCreated); pages, users and
+        // members are in the state already
+        _ => return None,
+    })
 }
 
 #[uniffi::export]
@@ -392,37 +422,34 @@ impl ZrzurClient {
     pub fn new(base_url: String) -> Arc<Self> {
         // reqwest's client is built inside the runtime's context
         let _guard = runtime().enter();
-        Arc::new(Self {
-            api: RwLock::new(Api::new(&base_url)),
-            store: Arc::new(Mutex::new(Store::new())),
-            gateway: Mutex::new(None),
-            config: Mutex::new(None),
-        })
+        // the phone app keeps its accounts and tokens itself (Keystore,
+        // Keychain): the core's own files go to a temporary folder for now
+        let platform = Platform::plain(std::env::temp_dir().join("zrzur-ffi"));
+        let (core, events) = AppCore::new_with_store(platform);
+        core.set_base(&base_url);
+        Arc::new(Self { core, base_url, events: Mutex::new(Some(events)), listener: Arc::new(RwLock::new(None)) })
     }
 
     pub fn base_url(&self) -> String {
-        self.api.read().base().to_owned()
+        self.base_url.clone()
     }
 
     /// Signs in with a session token the app already has (from its own
     /// sign-in screen, the system keychain or the account store). The token
     /// is kept in memory only; the core never writes it anywhere.
     pub fn set_session_token(&self, token: String) {
-        let mut api = self.api.write();
-        *api = api.with_token(Some(&token));
+        self.core.set_session(&self.base_url, &token);
     }
 
     /// Forgets the token here and closes the socket (does not end the
     /// session on the server).
     pub fn clear_session(&self) {
-        self.disconnect_events();
-        let mut api = self.api.write();
-        *api = api.with_token(None);
-        *self.store.lock() = Store::new();
+        self.core.stop();
+        self.core.set_base(&self.base_url);
     }
 
     pub fn is_signed_in(&self) -> bool {
-        self.api.read().token().is_some()
+        self.core.api().is_some_and(|a| a.token().is_some())
     }
 
     /// `GET /`: the instance's version and addresses. No account needed.
@@ -479,13 +506,15 @@ impl ZrzurClient {
     /// Servers you are in, in your order (from the socket's Ready; empty
     /// before [`ClientEvent::Ready`]).
     pub fn servers(&self) -> Vec<ServerInfo> {
-        let store = self.store.lock();
+        let store = self.store();
+        let store = store.lock();
         store.ordered_servers().into_iter().map(|s| server_of(&to_value(s))).collect()
     }
 
     /// A server's channels in sidebar order (from the state).
     pub fn channels(&self, server_id: String) -> Vec<ChannelInfo> {
-        let store = self.store.lock();
+        let store = self.store();
+        let store = store.lock();
         let Some(server) = store.servers.get(&server_id) else { return Vec::new() };
         store
             .server_layout(server)
@@ -498,7 +527,8 @@ impl ZrzurClient {
 
     /// A server's channel list grouped by category, as the web sidebar.
     pub fn channel_sections(&self, server_id: String) -> Vec<ChannelSection> {
-        let store = self.store.lock();
+        let store = self.store();
+        let store = store.lock();
         let Some(server) = store.servers.get(&server_id) else { return Vec::new() };
         store
             .server_layout(server)
@@ -513,18 +543,19 @@ impl ZrzurClient {
 
     /// DMs and groups, newest activity first (from the state).
     pub fn conversations(&self) -> Vec<ChannelInfo> {
-        let store = self.store.lock();
+        let store = self.store();
+        let store = store.lock();
         store.conversations().into_iter().map(|c| channel_of(&to_value(c))).collect()
     }
 
     /// A user from the state, if known.
     pub fn cached_user(&self, user_id: String) -> Option<UserInfo> {
-        self.store.lock().user(&user_id).map(|u| user_of(&to_value(u)))
+        self.store().lock().user(&user_id).map(|u| user_of(&to_value(u)))
     }
 
     /// The name to show for a person (server nickname, display name, username).
     pub fn display_name(&self, user_id: String, server_id: Option<String>) -> String {
-        self.store.lock().display_name(&user_id, server_id.as_deref())
+        self.store().lock().display_name(&user_id, server_id.as_deref())
     }
 
     /// `GET /channels/{id}/messages`: newest first, at most `limit` (1–100),
@@ -552,99 +583,70 @@ impl ZrzurClient {
         Ok(messages_of(&page))
     }
 
-    /// `POST /channels/{id}/messages` with text. A nonce makes a retry safe.
-    ///
-    /// TODO(core lane, AppCore): send through AppCore's outbox (pending
-    /// message shown at once, retry, duplicate-nonce handling) instead of the
-    /// bare route; keep this signature.
+    /// Sends a text message through the core's outbox (nonce, `@silent`,
+    /// retried while offline) and returns it as the server stored it. On an
+    /// error the message stays queued if it can still go out; an `Outbox`
+    /// event tells when the queue changes.
     pub async fn send_message(&self, channel_id: String, content: String) -> Result<MessageInfo> {
-        let api = self.signed_in_api()?;
-        let data = zrzur_types::models::DataMessageSend {
-            nonce: Some(zrzur_core::outbox::new_nonce()),
-            content: Some(content),
-            ..Default::default()
-        };
-        let m = on_runtime(async move { api.send_message(&channel_id, &data, None).await.map_err(ZrzurError::from) })
-            .await?;
+        self.signed_in_api()?;
+        let core = self.core.clone();
+        let m = on_runtime(async move { core.send_and_wait(&channel_id, &content).await.map_err(error_of) }).await?;
         Ok(message_of(&to_value(&m)))
     }
 
     /// Opens the events socket (reconnects and resumes by itself) and
     /// delivers every event to `listener`, after applying it to the state.
-    /// Calling it again replaces the previous socket.
+    /// Calling it again replaces the previous socket and listener.
     pub async fn connect_events(&self, listener: Arc<dyn EventListener>) -> Result<()> {
-        let api = self.signed_in_api()?;
-        let token = api.token().unwrap_or_default().to_owned();
+        self.signed_in_api()?;
         let ws = self.config().await?.ws;
         if ws.is_empty() {
             return Err(ZrzurError::Decode { message: "instance has no events socket (ws)".into() });
         }
-        self.disconnect_events();
-        // TODO(core lane, AppCore): AppCore owns the socket and the store;
-        // this forwards its event stream to the listener.
-        let store = self.store.clone();
-        let handle = on_runtime(async move {
-            let (handle, mut rx) = gateway::spawn(&ws, &token, ReadyFields::app());
-            tokio::spawn(async move {
-                while let Some(ev) = rx.recv().await {
-                    let out = match ev {
-                        GatewayEvent::Connecting(attempt) => ClientEvent::Connecting { attempt },
-                        GatewayEvent::Resumed => ClientEvent::Resumed,
-                        GatewayEvent::Disconnected { reason, retry_in } => ClientEvent::Disconnected {
-                            reason,
-                            retry_in_ms: retry_in.as_millis() as u64,
-                        },
-                        GatewayEvent::LoggedOut => ClientEvent::LoggedOut,
-                        GatewayEvent::Event(e) => {
-                            let v = to_value(&*e);
-                            let mut st = store.lock();
-                            st.apply(*e);
-                            client_event_of(&v, &st)
-                        }
-                    };
-                    // a panic in foreign code must not end the socket task
-                    let l = listener.clone();
+        *self.listener.write() = Some(listener);
+        // the first call starts forwarding the core's stream (for the client's life)
+        if let Some(mut events) = self.events.lock().take() {
+            let (target, store) = (self.listener.clone(), self.store());
+            runtime().spawn(async move {
+                while let Some(event) = events.recv().await {
+                    let Some(out) = client_event_of_core(event, &store) else { continue };
+                    let Some(l) = target.read().clone() else { continue };
+                    // a panic in foreign code must not end the event task
                     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| l.on_event(out))).is_err() {
                         log::error!("zrzur-ffi: event listener panicked");
                     }
                 }
             });
-            Ok(handle)
-        })
-        .await?;
-        *self.gateway.lock() = Some(handle);
+        }
+        self.core.connect();
         Ok(())
     }
 
     /// Closes the events socket.
     pub fn disconnect_events(&self) {
-        if let Some(h) = self.gateway.lock().take() {
-            h.stop();
-        }
+        self.core.disconnect();
     }
 
     /// Tells others you are typing (or stopped).
     pub fn set_typing(&self, channel_id: String, typing: bool) {
-        if let Some(h) = self.gateway.lock().as_ref() {
-            if typing { h.begin_typing(&channel_id) } else { h.end_typing(&channel_id) }
-        }
+        if typing { self.core.begin_typing(&channel_id) } else { self.core.end_typing(&channel_id) }
     }
 
     /// Your permission bits in a channel, from the state (the server's own
     /// calculation, `revolt-permissions`).
     pub fn channel_permissions(&self, channel_id: String) -> u64 {
-        zrzur_core::permissions::channel_permissions(&self.store.lock(), &channel_id)
+        zrzur_core::permissions::channel_permissions(&self.store().lock(), &channel_id)
     }
 
     /// Your permission bits server-wide.
     pub fn server_permissions(&self, server_id: String) -> u64 {
-        zrzur_core::permissions::server_permissions(&self.store.lock(), &server_id)
+        zrzur_core::permissions::server_permissions(&self.store().lock(), &server_id)
     }
 
     /// Whether you may do `permission` (e.g. `"SendMessage"`) in a channel.
     pub fn can(&self, channel_id: String, permission: String) -> Result<bool> {
         let p = parse_permission(&permission)?;
-        Ok(zrzur_core::permissions::can(&self.store.lock(), &channel_id, p))
+        Ok(zrzur_core::permissions::can(&self.store().lock(), &channel_id, p))
     }
 }
 

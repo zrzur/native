@@ -655,9 +655,7 @@ impl WebhooksPanel {
                 let handle = window.window_handle();
                 let panel = panel.clone();
                 let fut = async move {
-                    let path = format!("/webhooks/{}/token", seg(&id));
-                    let bytes = api.send_raw(reqwest::Method::POST, &path, None, &Default::default()).await?;
-                    serde_json::from_slice::<v0::Webhook>(&bytes).map_err(api_err)
+                    api.renew_webhook_token(&id).await
                 };
                 cx.spawn(async move |cx| {
                     let result = match crate::runtime::run(fut).await {
@@ -711,7 +709,7 @@ impl WebhooksPanel {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.post::<Value>(&format!("/webhooks/{}/test", seg(&id)), &json!({ "content": content })).await },
+            move |api| async move { api.test_webhook(&id, &content).await },
             move |this: &mut Self, r, cx| {
                 this.testing = None;
                 match r {
@@ -1153,7 +1151,7 @@ impl EditHook {
                     let filename = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "image.png".into());
                     body["avatar"] = api.upload(&base, "avatars", &filename, &bytes, mime_of(&filename)).await?.into();
                 }
-                api.patch::<Value>(&format!("/webhooks/{}", seg(&id)), &body).await
+                api.edit_webhook_raw(&id, &body).await
             },
             move |this: &mut Self, r, cx| {
                 this.busy = false;

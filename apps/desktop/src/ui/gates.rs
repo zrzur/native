@@ -189,7 +189,7 @@ fn age_screen(state: &Entity<AppState>, channel: &str, access: Mature, cx: &App)
                 .text_size(px(14.))
                 .text_center()
                 .text_color(z::fg_secondary())
-                .child(t("It is open to you because you stated that you are 18 or over. Zrzur does not verify ages.").into_owned())
+                .child(crate::ui::dir_text::says(t("It is open to you because you stated that you are 18 or over. Zrzur does not verify ages.")))
                 .into_any_element(),
         );
     }
@@ -371,7 +371,7 @@ pub fn rules_gate(state: &Entity<AppState>, server: &str, cx: &App) -> Option<An
                     .text_size(px(14.))
                     .when_some(error.clone(), |d, e| d.text_color(z::danger()).child(e))
                     .when(error.is_none(), |d| {
-                        d.child(t("Accept the server rules to start writing here.").into_owned())
+                        d.child(crate::ui::dir_text::says(t("Accept the server rules to start writing here.")))
                     }),
             )
             .when_some(rules_channel, |d, rc| {
@@ -470,7 +470,7 @@ fn rules_bar_preview(state: &Entity<AppState>, server: &str) -> AnyElement {
                 .flex_1()
                 .min_w(px(160.))
                 .text_size(px(14.))
-                .child(t("Accept the server rules to start writing here.").into_owned()),
+                .child(crate::ui::dir_text::says(t("Accept the server rules to start writing here."))),
         )
         .child(panels::button(
             "rules-read-p",

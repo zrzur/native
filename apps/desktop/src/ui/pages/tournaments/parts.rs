@@ -168,7 +168,8 @@ pub fn note(text: impl Into<SharedString>) -> gpui::Div {
         .text_size(px(13.))
         .line_height(px(20.))
         .text_color(tok::fg_secondary())
-        .child(text.into())
+        // (lane pagesx) Arabic: the sentence's own direction (its full stop at the left end)
+        .child(kit::says(text.into().to_string()))
 }
 
 /// `Box`: a group, as the groups in Settings.

@@ -100,7 +100,7 @@ fn long_date(y: i32, m: u32, d: u32) -> String {
         "zh-Hans" => ("%Y年%-m月%-d日", C::zh_CN),
         _ => ("%-d %B %Y", C::en_GB),
     };
-    date.format_localized(pattern, locale).to_string()
+    crate::ui::dir_text::line(date.format_localized(pattern, locale).to_string()).to_string()
 }
 
 impl Render for BadgeGuide {
@@ -160,7 +160,7 @@ impl Render for BadgeGuide {
                     .text_size(px(16.))
                     .line_height(px(24.))
                     .text_color(tok::fg_secondary())
-                    .child(t("What each badge means and how it is earned.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("What each badge means and how it is earned."))),
             );
 
         let rules = boxed()
@@ -261,7 +261,7 @@ impl Render for BadgeGuide {
                 .text_size(px(13.))
                 .line_height(px(20.))
                 .text_color(tok::fg_secondary())
-                .child(start(div()).child(t("Retired badges are not listed here; people who have one keep it.").into_owned()))
+                .child(start(div()).child(crate::ui::dir_text::says(t("Retired badges are not listed here; people who have one keep it."))))
                 .child(start(div()).child(crate::ui::tf("Criteria last changed on {0}.", &[crate::ui::arg(long_date(2026, 11, 24))]))),
         );
 

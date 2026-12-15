@@ -1,0 +1,181 @@
+//! (lane screens) Monitors coming and going.
+//!
+//! - A monitor unplugged (or a dock removed) while Zrzur runs leaves the
+//!   window where no screen is: every two seconds the window's title strip
+//!   is checked against the screens, and a window off all of them comes back
+//!   to the middle of the main screen, no larger than 90 % of it.
+//! - Dragging the window to a screen with another scale is GPUI's own
+//!   (`WM_DPICHANGED`): the window takes the new scale and the layout
+//!   follows the new logical size on the next frame (`screens::set_window`).
+//! - Restoring a window kept on a screen that is gone is
+//!   `parity::window_place::initial` (dropped, then centred), which also
+//!   shrinks a kept size to the screen it opens on.
+//!
+//! Window moves go through a short-lived thread with
+//! `SWP_ASYNCWINDOWPOS`: called on the UI thread, Windows would hand the
+//! move straight back to GPUI while it is busy drawing.
+
+use std::time::Duration;
+
+use gpui::{AnyWindowHandle, App, AsyncApp};
+
+/// At least this much of the window's top (where it is dragged) must be on
+/// a screen
+const STRIP: (i32, i32) = (160, 40);
+
+/// Where a window off every screen goes on `work` (left, top, right,
+/// bottom): its own size, at most 90 % of the screen, in the middle.
+pub fn bring_back(win: (i32, i32, i32, i32), work: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+    let (ww, wh) = (work.2 - work.0, work.3 - work.1);
+    let w = (win.2 - win.0).min(ww * 9 / 10).max(1);
+    let h = (win.3 - win.1).min(wh * 9 / 10).max(1);
+    (work.0 + (ww - w) / 2, work.1 + (wh - h) / 2, w, h)
+}
+
+/// The strip of the window's top that must show (its middle part)
+pub fn title_strip(win: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+    let w = win.2 - win.0;
+    let inset = ((w - STRIP.0) / 2).max(0);
+    (win.0 + inset, win.1, win.2 - inset, win.1 + STRIP.1)
+}
+
+#[cfg(windows)]
+mod ffi {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    pub struct Rect {
+        pub left: i32,
+        pub top: i32,
+        pub right: i32,
+        pub bottom: i32,
+    }
+
+    #[repr(C)]
+    pub struct MonitorInfo {
+        pub cb_size: u32,
+        pub rc_monitor: Rect,
+        pub rc_work: Rect,
+        pub flags: u32,
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        pub fn MonitorFromRect(r: *const Rect, flags: u32) -> *mut c_void;
+        pub fn MonitorFromWindow(h: *mut c_void, flags: u32) -> *mut c_void;
+        pub fn GetMonitorInfoW(m: *mut c_void, info: *mut MonitorInfo) -> i32;
+        pub fn GetWindowRect(h: *mut c_void, r: *mut Rect) -> i32;
+        pub fn IsIconic(h: *mut c_void) -> i32;
+        pub fn IsZoomed(h: *mut c_void) -> i32;
+        pub fn IsWindowVisible(h: *mut c_void) -> i32;
+        pub fn SetWindowPos(h: *mut c_void, after: *mut c_void, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
+    }
+
+    pub const MONITOR_DEFAULTTONULL: u32 = 0;
+    pub const MONITOR_DEFAULTTOPRIMARY: u32 = 1;
+    pub const SWP_NOSIZE: u32 = 0x0001;
+    pub const SWP_NOMOVE: u32 = 0x0002;
+    pub const SWP_NOZORDER: u32 = 0x0004;
+    pub const SWP_NOACTIVATE: u32 = 0x0010;
+    pub const SWP_ASYNCWINDOWPOS: u32 = 0x4000;
+}
+
+/// Sets a window's place and size off the UI thread (see the module notes).
+#[cfg(windows)]
+fn set_pos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) {
+    if hwnd == 0 {
+        return;
+    }
+    std::thread::spawn(move || unsafe {
+        ffi::SetWindowPos(hwnd as *mut _, after as *mut _, x, y, w, h, flags | ffi::SWP_ASYNCWINDOWPOS | ffi::SWP_NOACTIVATE);
+    });
+}
+
+/// Moves a window's top-left corner to (x, y) in screen pixels.
+pub fn move_to(hwnd: isize, x: i32, y: i32) {
+    #[cfg(windows)]
+    set_pos(hwnd, 0, x, y, 0, 0, ffi::SWP_NOSIZE | ffi::SWP_NOZORDER);
+    #[cfg(not(windows))]
+    let _ = (hwnd, x, y);
+}
+
+/// Keeps a window above every other one (the small call window beside a
+/// game), or lets it go back among them.
+pub fn set_on_top(hwnd: isize, on: bool) {
+    #[cfg(windows)]
+    set_pos(hwnd, if on { -1 } else { -2 }, 0, 0, 0, 0, ffi::SWP_NOSIZE | ffi::SWP_NOMOVE);
+    #[cfg(not(windows))]
+    let _ = (hwnd, on);
+}
+
+/// Brings a window whose top is on no screen back to the main one. Returns
+/// whether it moved.
+pub fn rescue(hwnd: isize) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        let h = hwnd as *mut std::ffi::c_void;
+        if hwnd == 0 || ffi::IsIconic(h) != 0 || ffi::IsZoomed(h) != 0 || ffi::IsWindowVisible(h) == 0 {
+            return false;
+        }
+        let mut r = ffi::Rect::default();
+        if ffi::GetWindowRect(h, &mut r) == 0 {
+            return false;
+        }
+        let win = (r.left, r.top, r.right, r.bottom);
+        let s = title_strip(win);
+        let strip = ffi::Rect { left: s.0, top: s.1, right: s.2, bottom: s.3 };
+        if !ffi::MonitorFromRect(&strip, ffi::MONITOR_DEFAULTTONULL).is_null() {
+            return false;
+        }
+        let monitor = ffi::MonitorFromWindow(h, ffi::MONITOR_DEFAULTTOPRIMARY);
+        let mut info: ffi::MonitorInfo = std::mem::zeroed();
+        info.cb_size = std::mem::size_of::<ffi::MonitorInfo>() as u32;
+        if monitor.is_null() || ffi::GetMonitorInfoW(monitor, &mut info) == 0 {
+            return false;
+        }
+        let w = info.rc_work;
+        let (x, y, cw, ch) = bring_back(win, (w.left, w.top, w.right, w.bottom));
+        log::info!("screens: the window was on no screen, brought back to {x},{y} {cw}x{ch}");
+        set_pos(hwnd, 0, x, y, cw, ch, ffi::SWP_NOZORDER);
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        false
+    }
+}
+
+/// Looks at the window every two seconds while it is open.
+pub fn keep_on_screen(window: AnyWindowHandle, cx: &mut App) {
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        loop {
+            cx.background_executor().timer(Duration::from_secs(2)).await;
+            let Ok(hwnd) = window.update(cx, |_, w, _| crate::overlay::win::hwnd_of(w)) else { break };
+            rescue(hwnd);
+        }
+    })
+    .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lost_window_comes_back_in_the_middle_and_fits() {
+        // 2560 wide window kept from a big screen, back on a 1920 screen
+        let (x, y, w, h) = bring_back((3000, 100, 5560, 1540), (0, 0, 1920, 1040));
+        assert_eq!((w, h), (1728, 936));
+        assert_eq!((x, y), (96, 52));
+        // a small one keeps its size
+        assert_eq!(bring_back((-900, 0, -500, 600), (0, 0, 1920, 1040)), (760, 220, 400, 600));
+    }
+
+    #[test]
+    fn the_strip_is_the_middle_of_the_top() {
+        assert_eq!(title_strip((0, 0, 1000, 800)), (420, 0, 580, 40));
+        assert_eq!(title_strip((0, 0, 100, 800)), (0, 0, 100, 40));
+    }
+}

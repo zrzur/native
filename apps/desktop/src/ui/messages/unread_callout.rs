@@ -31,6 +31,8 @@ struct Rows {
     generation: u64,
     rows: HashMap<String, (Bounds<Pixels>, usize, u64)>,
     handles: HashMap<String, ScrollHandle>,
+    /// the pill's row per server (for the dev click)
+    targets: HashMap<String, String>,
 }
 
 thread_local! {
@@ -54,12 +56,17 @@ pub fn mark(channel: &str, unread: bool, mentions: usize, row: AnyElement) -> An
         .child(row)
         .child(
             canvas(
-                move |bounds, _, _| {
-                    ROWS.with(|r| {
+                move |bounds, window, _| {
+                    let moved = ROWS.with(|r| {
                         let mut r = r.borrow_mut();
                         let g = r.generation;
-                        r.rows.insert(id, (bounds, mentions, g));
-                    })
+                        r.rows.insert(id, (bounds, mentions, g)).is_none_or(|(old, m, _)| old != bounds || m != mentions)
+                    });
+                    // the pill reads these bounds while drawing: draw once
+                    // more when a row moved (a scroll), so it is not a frame late
+                    if moved {
+                        window.refresh();
+                    }
                 },
                 |_, _, _, _| {},
             )
@@ -82,6 +89,7 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
         let mut r = r.borrow_mut();
         let g = r.generation;
         r.generation += 1;
+        r.targets.remove(server);
         let view = r.handles.get(server)?.bounds();
         if view.size.height <= px(0.) {
             return None;
@@ -118,7 +126,9 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
             off.iter().min_by(|a, b| a.1.top().partial_cmp(&b.1.top()).unwrap_or(std::cmp::Ordering::Equal))
         }
         .map(|(id, _, _)| id.clone());
-        Some((above, mentions, nearest?))
+        let nearest = nearest?;
+        r.targets.insert(server.to_owned(), nearest.clone());
+        Some((above, mentions, nearest))
     })?;
     let label = if mentions > 0 {
         tf("{0, plural, one {# new mention} other {# new mentions}}", &[(mentions as u64).into()])
@@ -145,26 +155,7 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
         .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
         .child(icons::icon(if above { "caret-up" } else { "caret-down" }, 16., fg))
         .child(label)
-        .on_click(move |_, _, cx| {
-            // `scrollToUnread`: the nearest one to the middle
-            let h = handle(&server);
-            let row = ROWS.with(|r| r.borrow().rows.get(&target).map(|(b, _, _)| *b));
-            if let Some(b) = row {
-                let view = h.bounds();
-                let delta = b.center().y - view.center().y;
-                let off = h.offset();
-                let max = h.max_offset().y;
-                let mut y = off.y - delta;
-                if y > px(0.) {
-                    y = px(0.);
-                }
-                if y < -max {
-                    y = -max;
-                }
-                h.set_offset(point(off.x, y));
-                cx.refresh_windows();
-            }
-        });
+        .on_click(move |_, _, cx| scroll_to(&server, &target, cx));
     let pill: AnyElement = if crate::ui::kit::motion::reduced(cx) {
         pill.into_any_element()
     } else {
@@ -181,4 +172,37 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
             .child(pill)
             .into_any_element(),
     )
+}
+
+/// `scrollToUnread`: bring `target` to the middle of the list.
+fn scroll_to(server: &str, target: &str, cx: &mut App) {
+    let h = handle(server);
+    let row = ROWS.with(|r| r.borrow().rows.get(target).map(|(b, _, _)| *b));
+    if let Some(b) = row {
+        let view = h.bounds();
+        let delta = b.center().y - view.center().y;
+        let off = h.offset();
+        let max = h.max_offset().y;
+        let mut y = off.y - delta;
+        if y > px(0.) {
+            y = px(0.);
+        }
+        if y < -max {
+            y = -max;
+        }
+        h.set_offset(point(off.x, y));
+        cx.refresh_windows();
+    }
+}
+
+/// Dev (`msgx-callout-click`): press the pill of `server`'s list, if shown;
+/// logs the row and the scroll offset before and after.
+pub fn dev_click(server: &str, cx: &mut App) {
+    let Some(target) = ROWS.with(|r| r.borrow_mut().targets.remove(server)) else {
+        log::warn!("msgx-callout-click: no pill");
+        return;
+    };
+    let before = handle(server).offset().y;
+    scroll_to(server, &target, cx);
+    log::warn!("msgx-callout-click: row {target}, offset {before:?} -> {:?}", handle(server).offset().y);
 }

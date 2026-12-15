@@ -41,7 +41,32 @@ struct Heard {
 static HEARD: Mutex<Option<Heard>> = Mutex::new(None);
 
 /// From the gateway (called beside the other gateway hooks).
+/// (lane pagesx) The last match changes the gateway sent, numbered, for the
+/// open tournament pages (`Detail::apply_news`, once a second).
+static MATCH_NEWS: Mutex<(u64, Vec<(u64, Value)>)> = Mutex::new((0, Vec::new()));
+
+/// The match changes after `seen`, and the number to remember.
+pub fn match_news_since(seen: u64) -> (u64, Vec<Value>) {
+    let guard = MATCH_NEWS.lock().unwrap();
+    (guard.0, guard.1.iter().filter(|(n, _)| *n > seen).map(|(_, v)| v.clone()).collect())
+}
+
 pub fn on_gateway(event: &EventV1) {
+    if let EventV1::TournamentMatchUpdate { r#match, .. } = event
+        && let Ok(v) = serde_json::to_value(r#match)
+    {
+        let mut guard = MATCH_NEWS.lock().unwrap();
+        guard.0 += 1;
+        let n = guard.0;
+        guard.1.push((n, v));
+        if guard.1.len() > 64 {
+            guard.1.remove(0);
+        }
+    }
+    // Discover's tournament list loads again on any tournament news
+    if matches!(event, EventV1::TournamentUpdate(_) | EventV1::TournamentDelete { .. } | EventV1::TournamentMatchUpdate { .. }) {
+        crate::ui::discover_tournaments::CHANGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     // the sidebar's LIVE badge (server_rows.rs) asks again
     match event {
         EventV1::TournamentUpdate(t) => super::server_rows::live_changed(&t.server),
@@ -351,10 +376,10 @@ impl Render for CommentaryStrip {
             let mut l = line()
                 .child(div().size(px(8.)).rounded_full().bg(parts::live_red()))
                 .child(icon("microphone", 16., tok::fg_secondary()))
-                .child(format!("{} \u{2066}{}\u{2069}", t("On air"), clock_of(elapsed)));
+                .child(crate::ui::home_kit::says(format!("{} \u{2066}{}\u{2069}", t("On air"), clock_of(elapsed))));
             if limited && let Some(left) = air.left {
                 let words = tf("<0>{0}</0> left today", &[arg(format!("\u{2066}{}\u{2069}", clock_of(left)))]);
-                l = l.child("·").child(crate::ui::modals::plain(&words));
+                l = l.child("·").child(crate::ui::home_kit::says(crate::ui::modals::plain(&words)));
             }
             col = col.child(l);
             if air.closing {
@@ -377,11 +402,11 @@ impl Render for CommentaryStrip {
             );
             col = col.child(match reason {
                 "daily_limit" => calm()
-                    .child(t("Today's commentary time is used up; it opens again tomorrow. Level 3 has no limit.").into_owned())
+                    .child(crate::ui::dir_text::says(t("Today's commentary time is used up; it opens again tomorrow. Level 3 has no limit.")))
                     .child(level_lock()),
-                "organiser" => calm().child(t("The organisers turned the commentary off.").into_owned()),
-                "tournament_over" => calm().child(t("The tournament has finished, so the commentary closed.").into_owned()),
-                _ => calm().child(t("Zrzur is busy right now. Try again later.").into_owned()),
+                "organiser" => calm().child(crate::ui::dir_text::says(t("The organisers turned the commentary off."))),
+                "tournament_over" => calm().child(crate::ui::dir_text::says(t("The tournament has finished, so the commentary closed."))),
+                _ => calm().child(crate::ui::dir_text::says(t("Zrzur is busy right now. Try again later."))),
             });
             if self.allowed(cx) && matches!(reason, "daily_limit" | "instance_busy") {
                 let this = cx.entity().downgrade();

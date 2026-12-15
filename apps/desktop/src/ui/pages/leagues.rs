@@ -96,7 +96,7 @@ pub fn date_label(v: Option<&Value>) -> String {
         "es" => "%-d de %B de %Y",
         _ => "%-d %B %Y",
     };
-    d.format_localized(pattern, chrono_locale()).to_string()
+    crate::ui::dir_text::line(d.format_localized(pattern, chrono_locale()).to_string()).to_string()
 }
 
 fn num(v: &Value, key: &str) -> i64 {
@@ -251,7 +251,7 @@ impl Page {
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .text_color(tok::fg_secondary())
-                    .child(t("Teams earn ranking points from their places in public tournaments. Each season is one game in one region.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("Teams earn ranking points from their places in public tournaments. Each season is one game in one region."))),
             )
             .child(tabs)
             .child(content)

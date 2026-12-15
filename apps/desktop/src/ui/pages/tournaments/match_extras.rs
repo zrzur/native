@@ -34,6 +34,8 @@ pub struct Extras {
     at_pick: Option<DatePick>,
     /// the page's scroll (development: `tournament-scroll <px>`)
     pub(super) scroll: gpui::ScrollHandle,
+    /// the gateway's match news taken so far (`apply_news`)
+    news: Option<u64>,
 }
 
 /// `vetoRemaining`
@@ -80,6 +82,26 @@ fn local(ms: i64) -> DateTime<Local> {
 }
 
 impl Detail {
+    /// (lane pagesx) The gateway's match changes for this tournament, applied
+    /// here at once (the page also loads everything again every 20 s).
+    pub(super) fn apply_news(&mut self) -> bool {
+        let Some(seen) = self.extras.news else {
+            // the page has just opened: what it loads is newer than the past news
+            self.extras.news = Some(super::super::commentary_strip::match_news_since(u64::MAX).0);
+            return false;
+        };
+        let (seq, news) = super::super::commentary_strip::match_news_since(seen);
+        self.extras.news = Some(seq);
+        let mut changed = false;
+        if let Some(list) = self.matches.as_mut() {
+            for m in news.into_iter().filter(|m| data::s(m, "tournament") == Some(self.tid.as_str())) {
+                data::upsert(list, m);
+                changed = true;
+            }
+        }
+        changed
+    }
+
     fn extras_for(&mut self, m: &Value) {
         let id = data::id(m).to_owned();
         if self.extras.match_id.as_deref() != Some(&id) {
@@ -160,7 +182,9 @@ impl Detail {
                 tok::fg_secondary(),
                 tf("{0} of {1} steps", &[arg(labels::number(steps.len() as i64)), arg(labels::number(total))]),
             ));
-        let mut grid = div().grid().grid_cols(4).gap(px(8.)).w_full();
+        // `repeat(auto-fill, minmax(132px, 1fr))`: wrapped tiles 132 px and up;
+        // empty fillers keep the last row's tiles as wide as the others
+        let mut grid = hrow().flex_wrap().gap(px(8.)).w_full();
         for (i, map) in maps.iter().enumerate() {
             let step = steps.iter().find(|st| s(st, "map") == Some(map.as_str())).copied();
             let state = step.and_then(|st| s(st, "action")).unwrap_or("open");
@@ -198,6 +222,9 @@ impl Detail {
             grid = grid.child(
                 v_flex()
                     .id(SharedString::from(format!("veto-map-{i}")))
+                    .flex_1()
+                    .flex_basis(px(132.))
+                    .min_w(px(132.))
                     .items_start()
                     .gap(px(4.))
                     .min_h(px(56.))
@@ -225,6 +252,9 @@ impl Detail {
                     )
                     .when_some(small, |d, e| d.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(e))),
             );
+        }
+        for _ in 0..maps.len() {
+            grid = grid.child(div().flex_1().flex_basis(px(132.)).min_w(px(132.)).h_0());
         }
         let mut b = parts::boxed()
             .gap(px(16.))

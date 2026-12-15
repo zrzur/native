@@ -107,7 +107,10 @@ pub fn preset(id: &str, second: Option<String>) -> Vec<Part> {
 
 impl Default for Layout {
     fn default() -> Self {
-        Self { mode: "off".into(), parts: preset("chat", None), text: None, setups: vec![] }
+        // (lane screens, Maher 2026-12-15) the channel list keeps its side
+        // (beside the rail; the right in Arabic) until an arrangement that
+        // moves it is picked: the first parts are the page and the members
+        Self { mode: "off".into(), parts: vec![make("here", 66., None), make("members", 34., None)], text: None, setups: vec![] }
     }
 }
 

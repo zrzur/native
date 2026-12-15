@@ -525,7 +525,7 @@ impl Render for LinkPage {
                                 .child(ticket_stub(pv, quiet))
                                 .child(body),
                         )
-                        .child(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(t("Members of the server see the whole event and can answer it.").into_owned()))
+                        .child(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("Members of the server see the whole event and can answer it."))))
                         .child(hrow().justify_center().child(open_zrzur(&p, &self.state)))
                         .into_any_element()
                 } else if self.missing {

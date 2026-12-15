@@ -231,7 +231,7 @@ impl Render for IntentsPanel {
                     .flex_wrap()
                     .items_center()
                     .gap(px(6.))
-                    .child(t("Saved, but couldn't read it back. The switches may be out of date.").into_owned())
+                    .child(crate::ui::dir_text::says(t("Saved, but couldn't read it back. The switches may be out of date.")))
                     .child(e)
                     .child(parts::button(&p, "intents-readback", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
                         let _ = this.update(cx, |v, cx| v.read_back(bit, cx));

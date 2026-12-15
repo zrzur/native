@@ -1,5 +1,8 @@
 //! Play files headless and print what happens:
 //!   cargo run -p zrzur-media --example probe -- <file-or-url>... [--secs N] [--size WxH]
+//! Env: PROBE_WAVE=1 (waveform and length only), PROBE_DEVICES=1 (list the
+//! speakers as Voice & Video names them), PROBE_DEVICE=<name> (play there),
+//! PROBE_ALL=1 (every poster at once), PROBE_KEEP, PROBE_CAP_MB, PROBE_DEBUG
 use std::time::{Duration, Instant};
 use zrzur_media::{Engine, Kind, State};
 
@@ -12,6 +15,37 @@ fn main() {
     {
         zrzur_media::set_temp_cap(mb << 20);
     }
+    if std::env::var_os("PROBE_DEVICES").is_some() {
+        use cpal::traits::{DeviceTrait, HostTrait};
+        for d in cpal::default_host().output_devices().into_iter().flatten() {
+            if let (Ok(desc), Ok(id)) = (d.description(), d.id()) {
+                println!("speakers: {:?} (id {:?})", desc.name(), id.id());
+            }
+        }
+        return;
+    }
+    if std::env::var_os("PROBE_WAVE").is_some() {
+        for f in args.iter().filter(|a| !a.starts_with("--")) {
+            let t0 = Instant::now();
+            match zrzur_media::wave::read_voice(f, 40) {
+                Ok((bars, secs)) => {
+                    let line: String = bars
+                        .iter()
+                        .map(|b| [' ', '.', ':', '|', '#'][((b * 4.0).round() as usize).min(4)])
+                        .collect();
+                    println!(
+                        "{}: {secs:.2} s, {} bars [{line}] in {:?}",
+                        &f[f.len().saturating_sub(12)..],
+                        bars.len(),
+                        t0.elapsed()
+                    );
+                }
+                Err(e) => println!("{f}: {e:#}"),
+            }
+        }
+        return;
+    }
+    let device = std::env::var("PROBE_DEVICE").unwrap_or_default();
     let keep = std::env::var_os("PROBE_KEEP").is_some();
     let mut kept = Vec::new();
     let mut secs = 3.0;
@@ -31,8 +65,41 @@ fn main() {
             _ => files.push(a.clone()),
         }
     }
+    if std::env::var_os("PROBE_ALL").is_some() {
+        // a channel of videos drawn at once: every poster asked together,
+        // the later ones nearer the middle of the view
+        let t0 = Instant::now();
+        let es: Vec<Engine> = files
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let e = Engine::new(f.clone(), Kind::Video, "");
+                e.set_display_size(size.0, size.1);
+                e.set_priority((files.len() - i) as f32 * 100.0);
+                e.poster();
+                e
+            })
+            .collect();
+        let mut at: Vec<Option<Duration>> = vec![None; es.len()];
+        while t0.elapsed() < Duration::from_secs(30) && at.iter().any(Option::is_none) {
+            std::thread::sleep(Duration::from_millis(5));
+            for (i, e) in es.iter().enumerate() {
+                if at[i].is_none() && e.take_frame().is_some() {
+                    at[i] = Some(t0.elapsed());
+                }
+            }
+        }
+        for (f, t) in files.iter().zip(&at) {
+            println!(
+                "{}: first picture after {:?}",
+                &f[f.len().saturating_sub(12)..],
+                t
+            );
+        }
+        return;
+    }
     for f in files {
-        let e = Engine::new(f.clone(), Kind::Video, "");
+        let e = Engine::new(f.clone(), Kind::Video, &device);
         e.set_display_size(size.0, size.1);
         e.set_volume(0.05);
         let t0 = Instant::now();

@@ -799,7 +799,7 @@ impl CommandsTab {
                 .border_color(tok::border_subtle())
                 .text_size(px(14.))
                 .text_color(tok::fg_secondary())
-                .child(t("No commands yet. Add one here, or let your bot register its list when it starts.").into_owned())
+                .child(crate::ui::dir_text::says(t("No commands yet. Add one here, or let your bot register its list when it starts.")))
                 .into_any_element(),
             Some(l) => {
                 let rows: Vec<parts::Row> = l.iter().map(|c| self.command_card(c, cx)).collect();

@@ -1,0 +1,150 @@
+//! (lane screens, Maher 2026-12-15) A shared screen in focus keeps the
+//! stream clear: only the essential call buttons (mute, deafen, hang up)
+//! sit under it, with "More" for the camera, sharing and the soundboard.
+//! The row fades in while the pointer moves over the call and out 2.5 s
+//! after it stops (150 ms, ease; at once with reduced motion), and stays
+//! while "More" is open. The same in the call page, a narrow side or part,
+//! a tall window and the call's own window.
+
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
+use gpui::{AnyElement, App, AppContext as _, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px};
+use gpui_component::h_flex;
+use zrzur_i18n::t;
+
+use crate::state::AppState;
+use crate::ui::voice::room::{Tone, control};
+use crate::voice::{self, Phase, VoiceState};
+
+/// The row stays this long after the pointer stops
+const IDLE: Duration = Duration::from_millis(2500);
+/// The fade
+const FADE: Duration = Duration::from_millis(150);
+
+thread_local! {
+    static MOVED: Cell<Option<Instant>> = const { Cell::new(None) };
+    static MORE: Cell<bool> = const { Cell::new(false) };
+    /// (wanted shown, since when)
+    static SHOWN: Cell<Option<(bool, Instant)>> = const { Cell::new(None) };
+    static WAITING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Is a shared screen the call's focus?
+pub fn screen_in_focus(vs: &VoiceState) -> bool {
+    matches!(&vs.focus, Some((_, zrzur_voice::VideoSource::Screen)))
+}
+
+/// The pointer moved over the call: the row shows, and a redraw is kept
+/// waiting for the moment it should fade.
+pub fn touch(cx: &mut App) {
+    MOVED.with(|m| m.set(Some(Instant::now())));
+    if WAITING.with(|w| w.replace(true)) {
+        return;
+    }
+    cx.refresh_windows();
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        loop {
+            let until = MOVED.with(Cell::get).map(|m| m + IDLE + FADE).unwrap_or_else(Instant::now);
+            let now = Instant::now();
+            if now >= until {
+                break;
+            }
+            cx.background_executor().timer(until - now + Duration::from_millis(16)).await;
+        }
+        WAITING.with(|w| w.set(false));
+        let _ = cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+}
+
+/// The row's opacity now (0: not drawn).
+pub fn opacity(window: &Window, cx: &App) -> f32 {
+    let now = Instant::now();
+    let want = MORE.with(Cell::get) || MOVED.with(Cell::get).is_some_and(|m| now.duration_since(m) < IDLE);
+    let (was, since) = SHOWN.with(Cell::get).unwrap_or((false, now - FADE));
+    let since = if was != want {
+        SHOWN.with(|s| s.set(Some((want, now))));
+        now
+    } else {
+        since
+    };
+    if crate::ui::kit::motion::reduced(cx) {
+        return if want { 1. } else { 0. };
+    }
+    let k = (now.duration_since(since).as_secs_f32() / FADE.as_secs_f32()).clamp(0., 1.);
+    if k < 1. {
+        window.request_animation_frame();
+    }
+    // ease out
+    let k = 1. - (1. - k) * (1. - k);
+    if want { k } else { 1. - k }
+}
+
+/// The essential buttons, and the rest behind "More".
+pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx: &App) -> AnyElement {
+    let unmuted = !(vs.muted() || vs.deafened()) && vs.can_speak;
+    let deaf = vs.deafened() || !vs.can_hear;
+    let connected = vs.phase == Phase::Connected;
+    let more = MORE.with(Cell::get);
+    let (st, st2, st3, st4) = (state.clone(), state.clone(), state.clone(), state.clone());
+    let _ = cx;
+    h_flex()
+        .gap(px(8.))
+        .flex_none()
+        .child(control(
+            "vcf-mic",
+            if unmuted { "microphone" } else { "microphone-slash" },
+            if !vs.can_speak { t("Server muted") } else if unmuted { t("Mute") } else { t("Unmute") }.into_owned(),
+            if unmuted { Tone::Neutral } else { Tone::Off },
+            !vs.can_speak,
+            move |cx| voice::toggle_mute(&st, cx),
+        ))
+        .child(control(
+            "vcf-deafen",
+            if deaf { "headphones-slash" } else { "speaker-high" },
+            if !vs.can_hear { t("Server deafened") } else if vs.deafened() { t("Undeafen") } else { t("Deafen") }.into_owned(),
+            if deaf { Tone::Off } else { Tone::Neutral },
+            !vs.can_hear,
+            move |cx| voice::toggle_deafen(&st2, cx),
+        ))
+        .when(more, |r| {
+            r.child(control(
+                "vcf-camera",
+                if vs.camera_on() { "video-camera" } else { "video-camera-slash" },
+                if vs.camera_on() { t("Stop camera") } else { t("Start camera") }.into_owned(),
+                if vs.camera_on() { Tone::On } else { Tone::Neutral },
+                !connected || vs.camera_busy,
+                |cx| voice::toggle_camera(cx),
+            ))
+            .child(control(
+                "vcf-share",
+                "monitor-arrow-up",
+                if vs.sharing() { t("Stop sharing") } else { t("Share screen") }.into_owned(),
+                if vs.sharing() { Tone::On } else { Tone::Neutral },
+                !connected || vs.share_busy,
+                move |cx| crate::ui::voice::screen::toggle(&st3, cx),
+            ))
+            .when(server_call, |r| {
+                r.child(control(
+                    "vcf-sounds",
+                    "music-note",
+                    t("Soundboard").into_owned(),
+                    if vs.soundboard_open { Tone::On } else { Tone::Neutral },
+                    !connected,
+                    move |cx| crate::ui::voice::soundboard::toggle(&st4, cx),
+                ))
+            })
+        })
+        .child(control("vcf-more", "dots-three", t("More").into_owned(), if more { Tone::On } else { Tone::Neutral }, false, |cx| {
+            MORE.with(|m| m.set(!m.get()));
+            cx.refresh_windows();
+        }))
+        .child(control("vcf-leave", "phone-disconnect", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
+        .into_any_element()
+}
+
+/// `el` faded to `o` (nothing at 0, so a hidden row takes no clicks).
+pub fn faded(el: AnyElement, o: f32) -> Option<AnyElement> {
+    (o > 0.001).then(|| div().opacity(o).child(el).into_any_element())
+}

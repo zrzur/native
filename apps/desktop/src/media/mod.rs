@@ -36,6 +36,15 @@ static ENGINES: Mutex<Option<HashMap<String, Engine>>> = Mutex::new(None);
 /// The speakers chosen in Voice & Video, for engines made without a context
 static OUTPUT: Mutex<String> = Mutex::new(String::new());
 
+/// When a video's engine was made by its first draw (until its poster is
+/// on screen; debug timing: `media: poster on screen after`)
+static FIRST_DRAW: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+
+fn short(src: &str) -> &str {
+    let t = src.trim_end_matches("/original");
+    &t[t.len().saturating_sub(10)..]
+}
+
 /// When each source's player was last drawn (or made)
 static TOUCHED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 /// An engine not playing and not drawn this long is let go
@@ -70,6 +79,7 @@ fn init_temp_dir() {
             zrzur_media::set_temp_dir(data.join("media-cache"));
         }
         zrzur_media::set_temp_cap(512 << 20);
+        zrzur_media::warm_up();
         log::debug!("media: downloads in {}", zrzur_media::temp_dir().display());
     });
 }
@@ -136,7 +146,11 @@ fn ensure_collector(cx: &mut App) {
     .detach();
 }
 
-/// Let go of the engines idle and not drawn for `after`; returns how many
+/// Let go of the engines idle and not drawn for `after`; returns how many.
+/// A row still on screen inside a cached view is not drawn again by
+/// itself, so an engine found idle is first asked about: its view is
+/// redrawn (a row on screen touches it again) and it goes only when the
+/// next pass finds it still untouched.
 pub fn collect(after: Duration, cx: &mut App) -> usize {
     let keep_full = surfaces(cx).fullscreen.clone();
     let keep_test = player::last_test();
@@ -160,7 +174,35 @@ pub fn collect(after: Duration, cx: &mut App) -> usize {
             .map(|(src, _)| src.clone())
             .collect()
     };
+    let s = surfaces(cx);
+    let touched_at = |src: &str| TOUCHED.lock().as_ref().and_then(|t| t.get(src).copied());
+    // asked last time and drawn since: keep
+    s.asked
+        .retain(|src, at| gone.contains(src) && touched_at(src).is_none_or(|t| t <= *at));
+    let mut views = Vec::new();
+    let mut refresh = false;
+    let gone: Vec<String> = gone
+        .into_iter()
+        .filter(|src| {
+            if s.asked.contains_key(src) {
+                return true;
+            }
+            s.asked.insert(src.clone(), Instant::now());
+            match s.images.get(src).and_then(|p| p.seen.lock().view) {
+                Some(v) => views.push(v),
+                None => refresh = true,
+            }
+            false
+        })
+        .collect();
+    for v in views {
+        cx.notify(v);
+    }
+    if refresh {
+        cx.refresh_windows();
+    }
     for src in &gone {
+        surfaces(cx).asked.remove(src);
         forget(src);
         crate::ui::messages::media::forget_clip(src, cx);
         drop_surface(src, cx);
@@ -188,6 +230,8 @@ struct Surfaces {
     pumping: bool,
     /// the idle-engine collector runs
     collecting: bool,
+    /// engines found idle: when their view was asked to draw again
+    asked: HashMap<String, Instant>,
     /// a source shown in its fullscreen window: the inline view of it
     /// reports no size
     fullscreen: Option<String>,
@@ -242,6 +286,13 @@ fn refresh_image(
             old = pic
                 .image
                 .replace(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])));
+            if let Some(at) = FIRST_DRAW.lock().as_mut().and_then(|m| m.remove(src)) {
+                log::debug!(
+                    "media: poster on screen after {} ms ({})",
+                    at.elapsed().as_millis(),
+                    short(src)
+                );
+            }
         }
     }
     let out = (pic.image.clone(), pic.seen.clone());
@@ -256,7 +307,13 @@ fn refresh_image(
 pub fn surface(src: &str, window: &mut Window, cx: &mut App) -> AnyElement {
     // drawn before any play: the engine is made here and shows the poster
     // (first picture, duration) once its size is known
-    let e = peek(src).unwrap_or_else(|| engine(src, Kind::Video));
+    let e = peek(src).unwrap_or_else(|| {
+        FIRST_DRAW
+            .lock()
+            .get_or_insert_with(HashMap::new)
+            .insert(src.to_owned(), Instant::now());
+        engine(src, Kind::Video)
+    });
     touch(src);
     let (image, seen) = refresh_image(src, &e, window, cx);
     ensure_pump(cx);
@@ -280,7 +337,11 @@ pub fn surface(src: &str, window: &mut Window, cx: &mut App) -> AnyElement {
         .child(
             canvas(
                 move |bounds: Bounds<Pixels>, window, _| {
-                    let visible = window.content_mask().bounds.intersects(&bounds);
+                    let mask = window.content_mask().bounds;
+                    let visible = mask.intersects(&bounds);
+                    // nearest the middle of the view: its poster first
+                    let dy = f32::from(bounds.center().y - mask.center().y).abs();
+                    let near = visible || dy < f32::from(mask.size.height);
                     *seen.lock() = Seen {
                         at: Instant::now(),
                         view: Some(window.current_view()),
@@ -293,7 +354,8 @@ pub fn surface(src: &str, window: &mut Window, cx: &mut App) -> AnyElement {
                             e2.set_display_size(w, h);
                             // the web's preload="metadata": first picture and
                             // duration, then the engine lets go (Idle only)
-                            if visible && e2.state() == State::Idle {
+                            if near && e2.state() == State::Idle {
+                                e2.set_priority(dy);
                                 e2.poster();
                             }
                         }

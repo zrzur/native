@@ -539,6 +539,7 @@ pub fn toggle_ignore(state: &Entity<AppState>, user: &str, cx: &mut App) {
 
 // ------------------------------------------------------------ device settings
 
+#[allow(dead_code)]
 fn device_flag(name: &str) -> bool {
     std::fs::read_to_string(crate::session::data_dir().join(name)).is_ok_and(|v| v.trim() == "on")
 }
@@ -546,12 +547,13 @@ fn device_flag(name: &str) -> bool {
 /// `advanced:copy_id` (off by default, as on the web). A file `advanced-copy-id`
 /// with `on` in the app's data folder turns it on until the Advanced page does.
 pub fn copy_id() -> bool {
-    device_flag("advanced-copy-id")
+    // (lane toggles) the settings store (Settings › Advanced) decides now
+    crate::logic::stores().lock().settings.copy_id
 }
 
 /// `advanced:own_window`
 pub fn own_window() -> bool {
-    device_flag("advanced-own-window")
+    crate::logic::stores().lock().settings.own_window
 }
 
 // ------------------------------------------------------------ channel helpers

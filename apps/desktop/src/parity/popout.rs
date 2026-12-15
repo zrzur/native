@@ -6,10 +6,8 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, div, px, size,
-};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px};
 
 use crate::state::AppState;
 use crate::voice::{self, Phase};
@@ -47,12 +45,41 @@ impl Render for PopOut {
         let v = voice::get(cx).expect("in a call");
         let vs = v.read(cx);
         let room = crate::ui::voice::room::render(&self.state, vs, &p, window, cx);
+        // (lane screens) the pin: kept above other windows (a game) or not
+        let pinned = crate::ui::screens::windows::call_on_top();
+        let hwnd = crate::overlay::win::hwnd_of(window);
+        let pin = {
+            use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
+            let color = if pinned { crate::ui::frame::tok::fg_primary() } else { crate::ui::frame::tok::fg_muted() };
+            div()
+                .id("popout-pin")
+                .absolute()
+                .top(px(8.))
+                .when(crate::ui::is_rtl(), |d| d.left(px(8.)))
+                .when(!crate::ui::is_rtl(), |d| d.right(px(8.)))
+                .size(px(32.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(8.))
+                .cursor_pointer()
+                .when(pinned, |d| d.bg(crate::ui::frame::tok::bg_raised()))
+                .hover(|d| d.bg(crate::ui::frame::tok::bg_raised()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(if pinned { zrzur_i18n::t("Unpin") } else { zrzur_i18n::t("Pin") }.into_owned()))
+                .on_click(move |_, window, _| {
+                    crate::ui::screens::windows::set_call_on_top(!pinned, hwnd);
+                    window.refresh();
+                })
+                .child(crate::ui::chat::icons::icon("push-pin", 18., color))
+        };
         div()
+            .relative()
             .size_full()
             .bg(p.bg_app)
             .text_color(p.fg_primary)
             .font_family(crate::theme::UI_FONT)
             .child(room)
+            .child(pin)
             .into_any_element()
     }
 }
@@ -70,21 +97,19 @@ pub fn open(state: &Entity<AppState>, cx: &mut App) {
         return;
     }
     let state = state.clone();
-    let bounds = Bounds::centered(None, size(px(720.), px(480.)), cx);
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(400.), px(300.))),
-        titlebar: Some(TitlebarOptions { title: Some(crate::platform::identity::NAME.into()), appears_transparent: false, traffic_light_position: None }),
-        ..Default::default()
-    };
+    // (lane screens) on another screen than the main window, then where it
+    // was left; kept above a game while pinned (ui/screens/windows.rs)
+    let options = crate::ui::screens::windows::options("call", (720., 480.), false, (400., 300.), cx);
     let opened = cx.open_window(options, move |window, cx| {
+        crate::ui::screens::windows::call_opened(window);
         let voice_entity = voice::entity(cx);
         let view = cx.new(|cx: &mut Context<PopOut>| {
             cx.observe(&state, |_, _, cx| cx.notify()).detach();
             cx.observe(&voice_entity, |_, _, cx| cx.notify()).detach();
             PopOut { state }
         });
-        window.on_window_should_close(cx, |_, cx| {
+        window.on_window_should_close(cx, |window, cx| {
+            crate::ui::screens::windows::remember("call", window, cx);
             OPEN.store(false, Ordering::Relaxed);
             cx.refresh_windows();
             true

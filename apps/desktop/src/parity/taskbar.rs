@@ -7,7 +7,7 @@
 //! Windows: `FlashWindowEx` and `ITaskbarList3::SetOverlayIcon`; the badge
 //! is drawn here (a red circle with the number, 9+ past nine).
 
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 
 use gpui::{AnyWindowHandle, App, Entity};
 
@@ -16,12 +16,42 @@ use crate::state::AppState;
 /// The main window (HWND), once it is open
 static HWND: AtomicIsize = AtomicIsize::new(0);
 
+/// (lane toggles) Settings › Desktop: the flash and the badge, each on by default
+static FLASH: AtomicBool = AtomicBool::new(true);
+static BADGE: AtomicBool = AtomicBool::new(true);
+
+/// (lane toggles) The flash on or off.
+pub fn set_flash(on: bool) {
+    FLASH.store(on, Ordering::Relaxed);
+}
+
+/// (lane toggles) The badge on or off; off takes it away at once (the
+/// next change of the app state), on shows the count again.
+pub fn set_badge(on: bool, cx: &mut App) {
+    BADGE.store(on, Ordering::Relaxed);
+    if !on {
+        imp::badge(HWND.load(Ordering::Relaxed), 0);
+    }
+    cx.refresh_windows();
+}
+
 pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
+    let c = crate::desktop::current();
+    FLASH.store(c.taskbar_flash, Ordering::Relaxed);
+    BADGE.store(c.taskbar_badge, Ordering::Relaxed);
     if let Ok(h) = window.update(cx, |_, w, _| crate::overlay::win::hwnd_of(w)) {
         HWND.store(h, Ordering::Relaxed);
     }
     let mut last = usize::MAX;
     cx.observe(&state, move |state, cx| {
+        // (lane toggles) the badge off: none, and the count is not worked out
+        if !BADGE.load(Ordering::Relaxed) {
+            if last != 0 {
+                last = 0;
+                imp::badge(HWND.load(Ordering::Relaxed), 0);
+            }
+            return;
+        }
         let n = crate::desktop::tray::badge_count(state.read(cx));
         if n != last {
             last = n;
@@ -34,6 +64,9 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
 /// Flashes the taskbar button until the window comes forward (only while
 /// it is in the background).
 pub fn flash() {
+    if !FLASH.load(Ordering::Relaxed) {
+        return;
+    }
     imp::flash(HWND.load(Ordering::Relaxed));
 }
 

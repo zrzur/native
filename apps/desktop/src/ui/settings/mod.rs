@@ -17,6 +17,8 @@ pub mod account;
 pub mod appearance;
 // lane motion: AnimationSettings.tsx "Animations" section (wire into appearance)
 pub mod animations;
+// lane motion: the per-part editor under the Animations switches
+pub mod animation_areas;
 pub mod blocked;
 // lane plus: Your subscriptions (registered in `page()` by the settings lane)
 pub mod plus;
@@ -366,6 +368,9 @@ impl Render for SettingsView {
         let rtl = is_rtl();
         let sidebar = self.sidebar(&p, &groups, cx);
         let content = self.content(&p, &groups, page, cx);
+        // (lane screens) phones: the list or the page (Sidebar.tsx / Content.tsx `_phone`)
+        let phone = crate::ui::screens::phone();
+        let list = crate::ui::screens::settings_list_shown();
 
         h_flex()
             .id("settings")
@@ -376,8 +381,8 @@ impl Render for SettingsView {
             .items_start()
             .bg(p.bg_app)
             .when(rtl, |d| d.flex_row_reverse())
-            .child(sidebar)
-            .child(content)
+            .when(!phone || list, |d| d.child(sidebar))
+            .when(!phone || !list, |d| d.child(content))
     }
 }
 
@@ -431,7 +436,14 @@ impl SettingsView {
             .when(rtl, |d| d.pr(px(8.)).justify_end().flex_row_reverse())
             .when(!rtl, |d| d.pl(px(8.)).justify_end())
             .overflow_y_scroll()
-            .child(v_flex().w(px(236.)).flex_none().pt(px(24.)).pb(px(16.)).child(list))
+            // (lane screens) phones: the list is the screen (`width: 100%`, 12 px in)
+            .map(|d| {
+                if crate::ui::screens::phone() {
+                    d.w_full().px(px(12.)).child(v_flex().w_full().pt(px(12.)).pb(px(32.)).child(list))
+                } else {
+                    d.child(v_flex().w(px(236.)).flex_none().pt(px(24.)).pb(px(16.)).child(list))
+                }
+            })
     }
 
     /// `SettingsContent`: the page panel on the frame (`--z-bg-shell`, 1px
@@ -459,14 +471,20 @@ impl SettingsView {
         leave_guard::on_page(&format!("{:?}", self.target));
         let target_now = self.target.clone();
 
+        // (lane screens) phones: back to the settings list
+        let back = crate::ui::screens::phone().then(|| {
+            parts::toolbar_button(p, "settings-back", if rtl { L::ArrowRight } else { L::ArrowLeft }, 20.)
+                .on_click(|_, _, cx| crate::ui::screens::settings_page(false, cx))
+        });
         let mut column = v_flex()
             .w_full()
             .gap(px(24.))
+            .children(back.map(|b| h_flex().w_full().when(rtl, |d| d.justify_end()).child(b)))
             .child(
                 v_flex()
                     .gap(px(4.))
                     .child(text(title, 22., 30., FontWeight::BOLD, p.fg_primary).when(rtl, |d| d.text_right()))
-                    .when_some(description, |d, s| d.child(text(s, 15., 24., FontWeight::NORMAL, p.fg_secondary).when(rtl, |d| d.text_right()))),
+                    .when_some(description, |d, s| d.child(text(parts::rtl_sentence(s.into()), 15., 24., FontWeight::NORMAL, p.fg_secondary).when(rtl, |d| d.text_right()))),
             );
         let body = div().w_full().child(page);
         if tabs.is_empty() {
@@ -521,7 +539,8 @@ impl SettingsView {
                     .overflow_y_scroll()
                     // lane setx: the dev command `settings-scroll` moves it
                     .track_scroll(&setx_dev::content_scroll())
-                    .child(div().w_full().px(px(40.)).pt(px(32.)).pb(px(32.)).child(column)),
+                    // (lane screens) Content.tsx `_tablet: { padding: 16px }`
+                    .child(div().w_full().map(|d| if crate::ui::screens::desktop() { d.px(px(40.)).pt(px(32.)).pb(px(32.)) } else { d.p(px(16.)) }).child(column)),
             )
             .child(
                 v_flex()
@@ -592,6 +611,8 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
             )
         })
         .on_click(move |_, window, cx| {
+            // (lane screens) phones: the page takes the screen, with a way back
+            crate::ui::screens::settings_page(true, cx);
             // a channel's last entry opens the delete dialog (`ChannelSettings` list)
             if let SettingsTarget::Channel { channel, .. } = &target
                 && id == "delete"

@@ -212,13 +212,58 @@ pub fn keep_joined<V>(state: &Entity<AppState>, v: &Value, cx: &mut Context<V>) 
 
 /// Cards per row for the window's width.
 pub fn columns_for(window: &Window) -> u16 {
-    let w = f32::from(window.viewport_size().width);
+    columns_at(f32::from(window.viewport_size().width))
+}
+
+/// `Rows`' media queries: 4 from 1100, 3 from 900, 2 from 601, else 1.
+fn columns_at(w: f32) -> u16 {
     if w >= 1100. {
         4
     } else if w >= 900. {
         3
-    } else {
+    } else if w > 600. {
         2
+    } else {
+        1
+    }
+}
+
+/// (lane pagesx) The page's own width, measured as it is drawn (as chat.rs'
+/// `view_w`): in a split screen a pane is narrower than the window, and the
+/// web's media queries count the page, not the screen.
+#[derive(Clone, Default)]
+pub struct PaneWidth(std::rc::Rc<std::cell::Cell<f32>>);
+
+/// The rail beside the page: a full-width page plus it is the window.
+const RAIL_W: f32 = 72.;
+
+impl PaneWidth {
+    /// An empty layer over the page that measures it; a new column count
+    /// draws the window again.
+    pub fn probe(&self) -> impl IntoElement {
+        let cell = self.0.clone();
+        gpui::canvas(
+            move |b, window, _| {
+                let w = f32::from(b.size.width);
+                let old = cell.replace(w);
+                if old > 0. && columns_at(old + RAIL_W) != columns_at(w + RAIL_W) {
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full()
+    }
+
+    /// Cards per row for this page's width (the window's until measured).
+    pub fn columns(&self, window: &Window) -> u16 {
+        let w = self.0.get();
+        if w > 0. {
+            columns_at(w + RAIL_W).min(columns_for(window))
+        } else {
+            columns_for(window)
+        }
     }
 }
 
@@ -250,6 +295,8 @@ struct Browse {
 
 pub struct DiscoverView {
     state: Entity<AppState>,
+    /// (lane pagesx) this page's own width (`PaneWidth`)
+    pane: PaneWidth,
     tab: Tab,
     query: Entity<InputState>,
     /// The search as sent (after the pause)
@@ -347,6 +394,7 @@ impl DiscoverView {
             timer: None,
             teams: None,
             tournaments: None,
+            pane: PaneWidth::default(),
             page: None,
             scroll: gpui::ScrollHandle::new(),
             list_offset: None,
@@ -397,7 +445,17 @@ impl DiscoverView {
         }
         if tab == Tab::Tournaments && self.tournaments.is_none() {
             let st = self.state.clone();
-            self.tournaments = Some(cx.new(|cx| super::discover_tournaments::DiscoverTournaments::new(st, cx)));
+            let pane = self.pane.clone();
+            self.tournaments = Some(cx.new(|cx| {
+                let mut list = super::discover_tournaments::DiscoverTournaments::new(st, cx);
+                list.pane = pane;
+                list
+            }));
+        } else if tab == Tab::Tournaments
+            && let Some(list) = &self.tournaments
+        {
+            // (lane pagesx) opened again: as the web mounts the list anew, load it again
+            list.update(cx, |v, cx| v.load(None, cx));
         }
         self.reload(cx);
     }
@@ -591,12 +649,12 @@ impl DiscoverView {
         );
     }
 
-    fn columns(window: &Window) -> u16 {
-        columns_for(window)
+    fn columns(&self, window: &Window) -> u16 {
+        self.pane.columns(window)
     }
 
     fn cards(&self, items: &[Listing], window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let mut grid = div().grid().grid_cols(Self::columns(window)).gap(px(8.)).w_full();
+        let mut grid = div().grid().grid_cols(self.columns(window)).gap(px(8.)).w_full();
         for item in items {
             grid = grid.child(self.card(item, cx));
         }
@@ -1435,7 +1493,7 @@ impl Render for DiscoverView {
                     None
                 };
                 if !top.is_empty() || free.is_some() {
-                    let mut grid = div().grid().grid_cols(Self::columns(window)).gap(px(8.)).w_full();
+                    let mut grid = div().grid().grid_cols(self.columns(window)).gap(px(8.)).w_full();
                     for item in &top {
                         grid = grid.child(self.card(item, cx));
                     }
@@ -1524,7 +1582,7 @@ impl Render for DiscoverView {
             cx,
         ));
 
-        v_flex().size_full().bg(tok::bg_page()).text_color(tok::fg_primary()).child(
+        v_flex().relative().size_full().bg(tok::bg_page()).text_color(tok::fg_primary()).child(self.pane.probe()).child(
             div()
                 .id("discover-scroll")
                 .flex_1()

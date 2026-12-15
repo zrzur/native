@@ -990,7 +990,7 @@ impl Render for TeamsDiscover {
                     div()
                         .text_size(px(15.))
                         .text_color(tok::fg_secondary())
-                        .child(t("Open a team to apply, or start your own.").into_owned()),
+                        .child(crate::ui::dir_text::says(t("Open a team to apply, or start your own."))),
                 )),
         );
         let mut words = div()

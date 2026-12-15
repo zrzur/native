@@ -41,7 +41,15 @@ pub struct DiscoverTournaments {
     timer: Option<Task<()>>,
     /// `live_now` of the summary: the sky glows when something is live
     live: i64,
+    /// (lane pagesx) the tournament news this list has caught up with
+    seen: u64,
+    /// (lane pagesx) Discover's own width (`discover::PaneWidth`)
+    pub pane: super::discover::PaneWidth,
 }
+
+/// (lane pagesx) Bumped by the gateway's tournament events
+/// (`commentary_strip::on_gateway`): an open list loads again.
+pub static CHANGED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// `lastByStart`: the cursor for a server that sends no `next`.
 fn last_by_start(items: &[Value]) -> Option<String> {
@@ -66,6 +74,8 @@ impl DiscoverTournaments {
             token: 0,
             timer: None,
             live: 0,
+            seen: CHANGED.load(std::sync::atomic::Ordering::Relaxed),
+            pane: Default::default(),
         };
         this.load(None, cx);
         data::call(
@@ -203,9 +213,15 @@ impl DiscoverTournaments {
 
 impl Render for DiscoverTournaments {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // a tournament changed somewhere (gateway): the first page again
+        let changed = CHANGED.load(std::sync::atomic::Ordering::Relaxed);
+        if changed != self.seen && !self.loading {
+            self.seen = changed;
+            self.load(None, cx);
+        }
         let p = super::colors(cx);
         let view = cx.entity();
-        let columns = super::discover::columns_for(window);
+        let columns = self.pane.columns(window);
 
         // the servers tab's header: the sky, the title on its lower part
         let hero = v_flex()

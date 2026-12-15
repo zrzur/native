@@ -917,14 +917,14 @@ impl SearchResults {
                 Value::Object(params)
             }
         };
-        let path = match scope {
+        let target = match scope {
             Scope::Server => {
                 let server = server_of(self.state.read(cx), &self.channel).unwrap_or_default();
-                format!("/servers/{server}/messages/search")
+                zrzur_core::routes_core::SearchIn::Server(server)
             }
-            Scope::Channel => format!("/channels/{}/search", self.channel),
+            Scope::Channel => zrzur_core::routes_core::SearchIn::Channel(self.channel.clone()),
         };
-        let key = format!("{path}|{body}");
+        let key = format!("{}|{body}", target.path());
         if self.key.as_deref() == Some(key.as_str()) {
             return;
         }
@@ -936,7 +936,7 @@ impl SearchResults {
         let st = self.state.clone();
         self._task = Some(cx.spawn(
             async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-                let result = call(async move { api.post::<Value>(&path, &body).await }).await;
+                let result = call(async move { api.search_in(&target, &body).await }).await;
                 let _ = this.update(cx, |this, cx| {
                     match result {
                         Ok(answer) => {
@@ -1151,7 +1151,7 @@ impl Render for SearchResults {
                         .text_size(px(12.))
                         .text_center()
                         .text_color(z::fg_muted())
-                        .child(t("Only the first 64 characters are searched.").into_owned()),
+                        .child(crate::ui::dir_text::says(t("Only the first 64 characters are searched."))),
                 );
             }
             if self.looking_up {

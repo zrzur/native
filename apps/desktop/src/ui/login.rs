@@ -215,7 +215,7 @@ impl LoginView {
         self.busy = true;
         self.error = None;
         cx.notify();
-        self.request(auth::flows::Verb::Post, "/auth/session/login".into(), body, window, cx, |this, result, _, cx| {
+        self.request(auth::flows::AuthRequest::Login(body), window, cx, |this, result, _, cx| {
             let result = result.and_then(|v| {
                 serde_json::from_value::<v0::ResponseLogin>(v).map_err(|e| ApiError::Decode(e.to_string()))
             });

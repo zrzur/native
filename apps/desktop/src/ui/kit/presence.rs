@@ -95,6 +95,9 @@ thread_local! {
 /// every CSS transition and keyframe animation of the web finishes at once.
 /// Read from the system at most every two seconds.
 pub fn css_still() -> bool {
+    if motion::app_reduce() {
+        return true;
+    }
     DEVICE_STILL.with(|c| {
         let now = Instant::now();
         match c.get() {

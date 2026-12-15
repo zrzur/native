@@ -20,7 +20,8 @@ pub fn crashed_last_time() -> bool {
 }
 
 pub fn start(window: AnyWindowHandle, cx: &mut App) {
-    if !crashed_last_time() {
+    // (lane toggles) the marker goes either way; the notice only when wanted
+    if !crashed_last_time() || !crate::desktop::current().crash_notice {
         return;
     }
     let _ = window.update(cx, |_, window, cx| {

@@ -46,10 +46,15 @@ impl StaticPage {
         let p = colors(cx);
         let page = cx.entity();
         // Save data lives in a global the chat reads (lane chatfx)
+        // (lane toggles) the web's settings keys live in the settings store
+        // (saved, synced like the web's), read by what they switch
+        let stored = store_key(key);
         let on = if key == "save_data" {
             crate::ui::embeds::save_data(cx)
-        } else if key == "name_styles" {
-            crate::ui::profile::name_style::shown()
+        } else if key == "blur" {
+            crate::logic::stores().lock().theme.blur
+        } else if let Some(k) = stored {
+            crate::logic::stores().lock().settings.get_bool(k).unwrap_or(false)
         } else {
             self.flags.get(key).copied().unwrap_or(false)
         };
@@ -57,8 +62,19 @@ impl StaticPage {
             if key == "save_data" {
                 crate::ui::embeds::set_save_data(v, cx);
             }
-            if key == "name_styles" {
-                crate::ui::profile::name_style::set_shown(v);
+            if key == "blur" {
+                crate::logic::stores().lock().update("theme", |s| s.theme.blur = v);
+            }
+            if let Some(k) = stored {
+                crate::logic::stores().lock().update("settings", |s| {
+                    s.settings.set_bool(k, v);
+                });
+                match key {
+                    "name_styles" => crate::ui::profile::name_style::set_shown(v),
+                    // the tab bar comes or goes (ui/tabs)
+                    "tabs" => crate::ui::tabs::dev(if v { "on" } else { "off" }, cx),
+                    _ => {}
+                }
                 cx.refresh_windows();
             }
             page.update(cx, |this, cx| {
@@ -503,6 +519,15 @@ impl StaticPage {
                 "Fonts, colours and effects people chose for their names. Off shows every name plain.",
                 cx,
             ));
+        // (lane toggles) `Advanced.tsx` "Tabs", the desktop app's wording
+        // (`isNative`): Ctrl, or ⌘ on a Mac
+        let tabs_text = zrzur_i18n::t_args(
+            "Keep several channels, conversations and servers open in tabs at the top. {mod}+click opens a place in a new tab, {mod}+T a new tab, Ctrl+Tab the next one and {mod}+1 to 9 a tab by its position. Saved on this device only.",
+            &[("mod", crate::ui::arg(if cfg!(target_os = "macos") { "\u{2318}" } else { "Ctrl" }))],
+        );
+        let tabs = section(t("Tabs")).row(
+            row("adv-tabs", t("Tabs")).icon(L::AppWindow).description(tabs_text).control(self.switch("tabs", cx)),
+        );
         let features = section(t("New features"))
             .row(setting(
                 "video_tab",
@@ -519,7 +544,7 @@ impl StaticPage {
                 cx,
             ));
         let dev = section(t("Developer tools")).row(setting("copy_id", L::Copy, "Show “Copy ID” in context menus", "Copy the ID of a user, message, channel or server.", cx));
-        parts::page().child(display.render(&p)).child(features.render(&p)).child(dev.render(&p))
+        parts::page().child(display.render(&p)).child(tabs.render(&p)).child(features.render(&p)).child(dev.render(&p))
     }
 
     /// `support/ContactSupport.tsx`
@@ -615,6 +640,20 @@ impl Render for StaticPage {
             _ => div(),
         }
     }
+}
+
+/// (lane toggles) A switch of this page to its `Settings.ts` key.
+fn store_key(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "compact_mode" => "appearance:compact_mode",
+        "profile_effects" => "appearance:profile_effects",
+        "name_styles" => "appearance:name_styles",
+        "tabs" => "advanced:tabs",
+        "video_tab" => "advanced:video_tab",
+        "own_window" => "advanced:own_window",
+        "copy_id" => "advanced:copy_id",
+        _ => return None,
+    })
 }
 
 /// `save(store, custom)`: the new combinations into the keybinds store

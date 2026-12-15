@@ -62,6 +62,7 @@ fn day(ms: i64) -> String {
                 .trim()
                 .to_owned()
         })
+        .map(|s| crate::ui::dir_text::line(s).to_string())
         .unwrap_or_default()
 }
 

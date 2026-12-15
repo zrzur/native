@@ -48,14 +48,45 @@ impl Render for NotificationsPage {
     }
 }
 
-/// `Sounds`: the alert sounds in three sections. Sounds are not played by
-/// the native client yet: the switches show the web's defaults (on).
+/// `Sounds`: the alert sounds in three sections, each switch the `sounds`
+/// store (`logic/sounds.rs` never plays one switched off); the play button
+/// is `preview` (plays even when off). (lane toggles)
 pub fn sounds(p: &crate::theme::Palette) -> gpui::Div {
+    use zrzur_logic::state::sounds::SoundKey;
     let entry = |key: &'static str, icon: L, label: &str| {
+        let sound = match key {
+            "message" => SoundKey::Message,
+            "mute" => SoundKey::Mute,
+            "unmute" => SoundKey::Unmute,
+            "deafen" => SoundKey::Deafen,
+            "undeafen" => SoundKey::Undeafen,
+            "join" => SoundKey::UserJoinVoice,
+            "leave" => SoundKey::UserLeaveVoice,
+            "stream-start" => SoundKey::StreamStart,
+            _ => SoundKey::StreamEnd,
+        };
+        let on = crate::logic::stores().lock().sounds.enabled(sound);
+        let flip = move |cx: &mut gpui::App| {
+            crate::logic::stores().lock().update("sounds", |s| {
+                s.sounds.toggle(sound);
+            });
+            cx.refresh_windows();
+        };
         row(SharedString::from(format!("snd-{key}")), t(label))
             .icon(icon)
-            .secondary(parts::toolbar_button(p, SharedString::from(format!("snd-{key}-play")), L::Play, 16.))
-            .control(toggle(p, SharedString::from(format!("snd-{key}-t")), true, |_, _, _| {}))
+            .on_click(move |_, cx| flip(cx))
+            .secondary(
+                parts::toolbar_button(p, SharedString::from(format!("snd-{key}-play")), L::Play, 16.)
+                    .tooltip({
+                        // `previewLabel`
+                        let tip = zrzur_i18n::t_args("Preview: {0}", &[("0", crate::ui::arg(t(label).into_owned()))]);
+                        move |w, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(w, cx)
+                    })
+                    .on_click(move |_, _, cx| {
+                        crate::logic::sounds::preview(sound, cx);
+                    }),
+            )
+            .control(toggle(p, SharedString::from(format!("snd-{key}-t")), on, move |_, _, cx| flip(cx)))
     };
     parts::page()
         .child(section(t("Message sounds")).row(entry("message", L::MessageCircleMore, "Message received")).render(p))

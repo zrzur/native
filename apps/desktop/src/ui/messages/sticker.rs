@@ -67,12 +67,12 @@ fn save(state: &Entity<AppState>, message: &str, cx: &mut App) {
         return;
     }
     set_saving(cx, message, Saving::Busy);
-    let path = format!("/users/@me/stickers/from/{}", zrzur_core::api::seg(message));
     let id = message.to_owned();
+    let from = message.to_owned();
     super::call(
         state,
         cx,
-        move |api| async move { api.put::<serde_json::Value>(&path, &serde_json::json!({})).await },
+        move |api| async move { api.save_sticker_from(&from).await },
         move |r, cx| {
             let next = match r {
                 Ok(_) => Saving::Saved,

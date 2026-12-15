@@ -312,7 +312,7 @@ impl Gallery {
                         .child(Badge::large("NEW", cx))
                         .child(Badge::small(cx))
                         .children(Unreads::new(1, true, 16., cx))
-                        .children(Unreads::new(42, true, 16., cx))
+                        .children(Unreads::with_id(Some("gallery"), 42, true, 16., cx))
                         .children(Unreads::new(150, true, 16., cx))
                         .children(Unreads::new(0, true, 10., cx)),
                 ),

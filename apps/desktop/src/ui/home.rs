@@ -102,7 +102,7 @@ fn chrono_locale() -> chrono::Locale {
 }
 
 fn fmt_date(d: NaiveDate, pattern: &str) -> String {
-    d.format_localized(pattern, chrono_locale()).to_string()
+    crate::ui::dir_text::line(d.format_localized(pattern, chrono_locale()).to_string()).to_string()
 }
 
 fn fmt_time(t: DateTime<Local>) -> String {

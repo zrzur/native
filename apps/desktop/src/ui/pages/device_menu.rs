@@ -104,7 +104,7 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .text_color(tok::fg_muted())
-                .child(t("Device names appear after you allow access once.").into_owned())
+                .child(crate::ui::dir_text::says(t("Device names appear after you allow access once.")))
                 .into_any_element()
         })));
     }

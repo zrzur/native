@@ -232,6 +232,8 @@ fn locale_code() -> String {
 
 // ------------------------------------------------------------ stickers
 
+use zrzur_core::routes_core::StickerOwner;
+
 #[derive(Clone, Debug, Deserialize)]
 struct StickerLike {
     #[serde(rename = "_id")]
@@ -445,11 +447,11 @@ impl MediaPicker {
         let Some(api) = self.state.read(cx).api.clone() else { return };
         let api2 = api.clone();
         cx.spawn(async move |this, cx| {
-            let mine = crate::runtime::run(async move { api.get::<StickerList>("/users/@me/stickers").await }).await;
+            let mine = crate::runtime::run(async move { api.stickers::<StickerList>(&StickerOwner::Me).await }).await;
             let theirs = match server {
                 Some(sv) => Some(
                     crate::runtime::run(async move {
-                        api2.get::<StickerList>(&format!("/servers/{}/stickers", zrzur_core::api::seg(&sv))).await
+                        api2.stickers::<StickerList>(&StickerOwner::Server(sv)).await
                     })
                     .await,
                 ),
@@ -478,14 +480,12 @@ impl MediaPicker {
     }
 
     fn send_sticker(&mut self, id: String, cx: &mut Context<Self>) {
-        let path = format!("/channels/{}/messages", zrzur_core::api::seg(&self.channel));
+        let channel = self.channel.clone();
         let state = self.state.clone();
         super::call(
             &state,
             cx,
-            move |api| async move {
-                api.post::<serde_json::Value>(&path, &serde_json::json!({ "sticker": id })).await
-            },
+            move |api| async move { api.send_sticker(&channel, &id).await },
             {
                 let st = state.clone();
                 move |r, cx| {
@@ -504,10 +504,10 @@ impl MediaPicker {
             Some(Remove::Busy(_)) => {}
             Some(Remove::Confirm(c)) if *c == id => {
                 self.removing = Some(Remove::Busy(id.clone()));
-                let path = format!("/users/@me/stickers/{}", zrzur_core::api::seg(&id));
+                let sticker = id.clone();
                 let Some(api) = self.state.read(cx).api.clone() else { return };
                 cx.spawn(async move |this, cx| {
-                    let r = crate::runtime::run(async move { api.delete(&path).await }).await;
+                    let r = crate::runtime::run(async move { api.delete_sticker(&StickerOwner::Me, &sticker).await }).await;
                     let _ = this.update(cx, |this, cx| {
                         match r {
                             Ok(Ok(())) => {

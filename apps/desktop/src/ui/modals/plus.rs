@@ -1344,7 +1344,7 @@ impl Render for CheckoutStatus {
             })
             .child(state_line)
             .when(self.gave_up && status.is_none_or(order_open), |d| {
-                d.child(div().text_size(px(12.)).child(t("Still waiting. If you paid, it will show up in Subscriptions as soon as the payment is confirmed.").into_owned()))
+                d.child(div().text_size(px(12.)).child(crate::ui::dir_text::says(t("Still waiting. If you paid, it will show up in Subscriptions as soon as the payment is confirmed."))))
             })
             .when(order.as_ref().is_some_and(|o| o.test), |d| d.child(div().text_size(px(12.)).child(t("Test mode: no real money is charged.").into_owned())));
         let me = cx.entity().downgrade();

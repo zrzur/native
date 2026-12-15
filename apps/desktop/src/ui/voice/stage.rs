@@ -22,6 +22,7 @@ use gpui_component::{
 use serde::Deserialize;
 use zrzur_core::models as v0;
 use zrzur_core::permissions::Permission as P;
+use zrzur_core::routes_core::StageAction;
 use zrzur_i18n::t;
 
 use super::{icon, tok};
@@ -174,10 +175,10 @@ fn fetch(state: &Entity<AppState>, channel: &str, cx: &mut App) {
         return;
     }
     let Some(api) = state.read(cx).api.clone() else { return };
-    let path = format!("/channels/{channel}/stage");
     let c = channel.to_owned();
+    let ch = c.clone();
     cx.spawn(async move |cx| {
-        let r = crate::runtime::run(async move { api.get::<StageState>(&path).await }).await;
+        let r = crate::runtime::run(async move { api.stage::<StageState>(&ch).await }).await;
         if let Ok(Ok(s)) = r {
             UI.with(|u| u.borrow_mut().stages.insert(c, s));
             let _ = cx.update(refresh);
@@ -188,7 +189,7 @@ fn fetch(state: &Entity<AppState>, channel: &str, cx: &mut App) {
 
 /// Run one stage action; its answer is the whole state, its error shows in
 /// the panel
-fn act(state: &Entity<AppState>, channel: &str, method: reqwest::Method, path: String, body: Option<serde_json::Value>, cx: &mut App) {
+fn act(state: &Entity<AppState>, channel: &str, action: StageAction, cx: &mut App) {
     if UI.with(|u| u.borrow().busy) {
         return;
     }
@@ -200,8 +201,9 @@ fn act(state: &Entity<AppState>, channel: &str, method: reqwest::Method, path: S
     });
     refresh(cx);
     let c = channel.to_owned();
+    let ch = c.clone();
     cx.spawn(async move |cx| {
-        let r = crate::runtime::run(async move { api.request::<StageState>(method, &path, body, &zrzur_core::api::Extra::default()).await }).await;
+        let r = crate::runtime::run(async move { api.stage_action::<StageState>(&ch, &action).await }).await;
         UI.with(|u| {
             let mut u = u.borrow_mut();
             u.busy = false;
@@ -246,7 +248,7 @@ fn save_topic(state: &Entity<AppState>, channel: &str, text: String, cx: &mut Ap
         return;
     }
     let body = if next.is_empty() { serde_json::json!({}) } else { serde_json::json!({ "topic": next }) };
-    act(state, channel, reqwest::Method::PATCH, format!("/channels/{channel}/stage"), Some(body), cx);
+    act(state, channel, StageAction::SetTopic(body), cx);
 }
 
 /// A small button (`Button size="xs"/"sm"`)
@@ -384,10 +386,8 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
         faces = faces.child(div().ml(px(6.)).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_secondary()).child(format!("+{}", audience.len() - AUDIENCE_FACES)));
     }
 
-    let path = |rest: &str| format!("/channels/{channel}/stage{rest}");
     let actions: AnyElement = if confirm_end {
         let (st, ch) = (state.clone(), channel.clone());
-        let end = path("");
         h_flex()
             .flex_wrap()
             .gap(px(8.))
@@ -410,7 +410,7 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
                     .font_weight(FontWeight::SEMIBOLD)
                     .cursor_pointer()
                     .child(t("Close the stage").into_owned())
-                    .on_click(move |_, _, cx| act(&st, &ch, reqwest::Method::DELETE, end.clone(), None, cx)),
+                    .on_click(move |_, _, cx| act(&st, &ch, StageAction::Close, cx)),
             )
             .into_any_element()
     } else {
@@ -424,31 +424,27 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
         let (st, ch) = (state.clone(), channel.clone());
         match mine {
             Role::Hand => {
-                let pth = path("/hands/@me");
                 row = row.child(button("stage-lower".into(), t("Put hand down").into_owned(), false, None, busy, move |cx| {
-                    act(&st, &ch, reqwest::Method::DELETE, pth.clone(), None, cx)
+                    act(&st, &ch, StageAction::LowerHand("@me".into()), cx)
                 }));
             }
             Role::Speaker => {
-                let pth = path("/speakers/@me");
                 row = row.child(button("stage-stop".into(), t("Back to listeners").into_owned(), false, None, busy, move |cx| {
-                    act(&st, &ch, reqwest::Method::DELETE, pth.clone(), None, cx)
+                    act(&st, &ch, StageAction::RemoveSpeaker("@me".into()), cx)
                 }));
             }
             // a moderator takes the floor with Speak: no hand to raise
             Role::Audience if !moderator => {
-                let pth = path("/hand");
                 row = row.child(button("stage-raise".into(), t("Ask to speak").into_owned(), true, Some("hand-waving"), busy, move |cx| {
-                    act(&st, &ch, reqwest::Method::PUT, pth.clone(), None, cx)
+                    act(&st, &ch, StageAction::RaiseHand, cx)
                 }));
             }
             Role::Audience => {}
         }
         if moderator && mine != Role::Speaker {
             let (st, ch) = (state.clone(), channel.clone());
-            let pth = path("/speakers/@me");
             row = row.child(button("stage-speak".into(), t("Speak").into_owned(), true, Some("microphone"), busy, move |cx| {
-                act(&st, &ch, reqwest::Method::PUT, pth.clone(), None, cx)
+                act(&st, &ch, StageAction::AddSpeaker("@me".into()), cx)
             }));
         }
         row.into_any_element()
@@ -479,9 +475,9 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
                 .bg(crate::ui::frame::mix(tok::fg_primary(), tok::call_bg(), 0.06))
                 .child(row_of(id));
             if moderator && *id != me && may_act(id) {
-                let (st, ch, pth) = (state.clone(), channel.clone(), path(&format!("/speakers/{id}")));
+                let (st, ch, who) = (state.clone(), channel.clone(), id.clone());
                 chip = chip.child(button(format!("stage-back:{id}").into(), t("Back to listeners").into_owned(), false, None, busy, move |cx| {
-                    act(&st, &ch, reqwest::Method::DELETE, pth.clone(), None, cx)
+                    act(&st, &ch, StageAction::RemoveSpeaker(who.clone()), cx)
                 }));
             }
             line = line.child(chip);
@@ -508,14 +504,14 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
                 .child(icon("hand-waving", 18., tok::status_warning()))
                 .child(div().flex_1().min_w_0().child(row_of(id)));
             if may_act(id) {
-                let (st, ch, give) = (state.clone(), channel.clone(), path(&format!("/speakers/{id}")));
-                let (st2, ch2, down) = (state.clone(), channel.clone(), path(&format!("/hands/{id}")));
+                let (st, ch, give) = (state.clone(), channel.clone(), id.clone());
+                let (st2, ch2, down) = (state.clone(), channel.clone(), id.clone());
                 item = item
                     .child(button(format!("stage-give:{id}").into(), t("Give the floor").into_owned(), true, None, busy, move |cx| {
-                        act(&st, &ch, reqwest::Method::PUT, give.clone(), None, cx)
+                        act(&st, &ch, StageAction::AddSpeaker(give.clone()), cx)
                     }))
                     .child(button(format!("stage-down:{id}").into(), t("Put hand down").into_owned(), false, None, busy, move |cx| {
-                        act(&st2, &ch2, reqwest::Method::DELETE, down.clone(), None, cx)
+                        act(&st2, &ch2, StageAction::LowerHand(down.clone()), cx)
                     }));
             }
             list = list.child(item);

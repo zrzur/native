@@ -257,7 +257,7 @@ fn toolbar_button(id: &'static str, glyph: &'static str, label: String, on: impl
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Tone {
+pub(crate) enum Tone {
     Neutral,
     Off,
     On,
@@ -265,7 +265,7 @@ enum Tone {
 }
 
 /// `ControlButton size="sm"`: a 48 px rounded square
-fn control(id: &'static str, glyph: &'static str, label: String, tone: Tone, disabled: bool, on: impl Fn(&mut App) + 'static) -> AnyElement {
+pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone: Tone, disabled: bool, on: impl Fn(&mut App) + 'static) -> AnyElement {
     let raised = tok::bg_raised();
     let (fg, bg, hover) = match tone {
         Tone::Neutral => (tok::fg_primary(), crate::ui::frame::mix(tok::fg_primary(), raised, 0.10), crate::ui::frame::mix(tok::fg_primary(), raised, 0.18)),
@@ -423,34 +423,47 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
     let full_label = if fullscreen { t("Exit full screen") } else { t("Full screen") }.into_owned();
     let channel = vs.channel.clone();
     let st = state.clone();
+    // (lane screens) a shared screen in focus: only the essential buttons,
+    // fading in while the pointer moves (ui/screens/call_bar.rs)
+    let screen_focus = crate::ui::screens::call_bar::screen_in_focus(vs);
+    let fade = if screen_focus { crate::ui::screens::call_bar::opacity(window, cx) } else { 1. };
+    let middle = if screen_focus {
+        crate::ui::screens::call_bar::faded(crate::ui::screens::call_bar::essentials(state, vs, server_call, cx), fade)
+    } else {
+        fullscreen.then(|| actions(state, vs, server_call, cx))
+    };
+    let end = h_flex()
+        .flex_1()
+        .self_center()
+        .gap(px(8.))
+        .p(px(8.))
+        .justify_end()
+        .when(vs.focus.is_some(), |r| r.child(toolbar_button("vc-others", "users", others_label, |cx| voice::toggle_show_bar(cx))))
+        .child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |cx| voice::toggle_fullscreen(cx)))
+        .into_any_element();
+    let end = if screen_focus { crate::ui::screens::call_bar::faded(end, fade) } else { Some(end) };
     v_flex()
         .size_full()
         .min_h_0()
         .justify_center()
         .gap(px(8.))
         .p(px(8.))
+        .when(screen_focus, |v| v.on_mouse_move(|_, _, cx| crate::ui::screens::call_bar::touch(cx)))
         .children(super::stage::render(state, vs, p, cx))
         .children(weak_network(vs))
         .child(participants(&list, vs, p))
-        .when(vs.soundboard_open && fullscreen && server_call, |v| {
+        .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
         })
         .child(
             h_flex()
                 .flex_none()
+                // the row keeps its height while faded out (the stream does not jump)
+                .min_h(px(64.))
                 .overflow_hidden()
                 .child(h_flex().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).justify_start().child(status(vs, !fullscreen, state)))
-                .when(fullscreen, |r| r.child(actions(state, vs, server_call, cx)))
-                .child(
-                    h_flex()
-                        .flex_1()
-                        .self_center()
-                        .gap(px(8.))
-                        .p(px(8.))
-                        .justify_end()
-                        .when(vs.focus.is_some(), |r| r.child(toolbar_button("vc-others", "users", others_label, |cx| voice::toggle_show_bar(cx))))
-                        .child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |cx| voice::toggle_fullscreen(cx))),
-                ),
+                .children(middle)
+                .child(div().flex_1().flex().justify_end().children(end)),
         )
         .into_any_element()
 }

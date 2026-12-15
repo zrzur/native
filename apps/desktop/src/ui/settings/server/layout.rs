@@ -185,7 +185,7 @@ pub fn anchor(
         v_flex()
             .gap(px(2.))
             .child(start(text(title, 18., 24., FontWeight::SEMIBOLD, p.fg_primary)))
-            .when_some(description, |d, s| d.child(start(text(s, 14., 20., FontWeight::NORMAL, p.fg_muted))))
+            .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 14., 20., FontWeight::NORMAL, p.fg_muted))))
     });
     let body = v_flex()
         .id(SharedString::from(format!("sec-{id}")))
@@ -359,7 +359,7 @@ pub fn media_row(p: &Palette, picker: impl IntoElement, title: impl Into<SharedS
                 .min_w_0()
                 .gap(px(2.))
                 .child(start(text(title.into(), 14., 20., FontWeight::MEDIUM, p.fg_primary)))
-                .when_some(description, |d, s| d.child(start(text(s, 13., 18., FontWeight::NORMAL, p.fg_muted)))),
+                .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 13., 18., FontWeight::NORMAL, p.fg_muted)))),
         )
 }
 
@@ -835,7 +835,7 @@ pub fn element_row(
                 .min_w_0()
                 .gap(px(2.))
                 .child(start(div().child(title)))
-                .when_some(description, |d, s| d.child(start(text(s, 13., 18., FontWeight::NORMAL, p.fg_muted)))),
+                .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 13., 18., FontWeight::NORMAL, p.fg_muted)))),
         )
         .when(navigational, |d| {
             d.child(div().flex_none().flex().items_center().justify_center().child(Icon::new(chevron).size(px(16.)).text_color(parts::icon_muted())))

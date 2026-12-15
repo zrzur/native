@@ -236,7 +236,7 @@ fn room_chat(state: &Entity<AppState>, room: &str, chat: AnyElement, p: &crate::
                     .line_height(px(18.))
                     .text_color(tok::fg_secondary())
                     .child(div().mt(px(1.)).child(icon("info", 16., tok::fg_muted())))
-                    .child(div().flex_1().child(t("The chat linked to this room can't be shown to you. These are the room's own messages.").into_owned())),
+                    .child(div().flex_1().child(crate::ui::dir_text::says(t("The chat linked to this room can't be shown to you. These are the room's own messages.")))),
             )
         })
         .child(div().flex_1().min_h_0().child(chat))

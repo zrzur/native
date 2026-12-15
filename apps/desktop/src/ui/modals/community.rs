@@ -504,7 +504,7 @@ impl Render for ApplyApplication {
                 .text_size(px(14.))
                 .line_height(px(20.))
                 .text_color(p.fg_secondary)
-                .child(t("This server has no open forms right now.").into_owned())
+                .child(crate::ui::dir_text::says(t("This server has no open forms right now.")))
                 .into_any_element(),
             Some(forms) => {
                 let card_hover = p.card_hover;
@@ -655,7 +655,7 @@ fn steam_profile_url(url: &str) -> Option<String> {
 /// A `YYYY-MM-DD` day in the reader's language (`formatDay`, dateStyle medium).
 fn format_day(day: &str) -> String {
     match chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") {
-        Ok(d) => d.format_localized("%e %b %Y", super::events::chrono_locale()).to_string().trim().to_owned(),
+        Ok(d) => crate::ui::dir_text::line(d.format_localized("%e %b %Y", super::events::chrono_locale()).to_string().trim()).to_string(),
         Err(_) => day.to_owned(),
     }
 }
@@ -1068,7 +1068,7 @@ impl Render for SteamGames {
                     .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(p.fg_secondary)
-                    .child(t("From Steam. Steam is a trademark of Valve Corporation; Zrzur is not affiliated with Valve. Game pictures, achievement names and icons belong to their owners.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("From Steam. Steam is a trademark of Valve Corporation; Zrzur is not affiliated with Valve. Game pictures, achievement names and icons belong to their owners."))),
             );
         Frame::new("steam-games").title(t("Games from Steam").into_owned()).child(body)
     }

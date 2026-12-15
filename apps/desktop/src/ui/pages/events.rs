@@ -211,7 +211,7 @@ fn chrono_locale() -> chrono::Locale {
 }
 
 pub(crate) fn fmt(ms: i64, pattern: &str) -> String {
-    local(ms).format_localized(pattern, chrono_locale()).to_string().trim().to_owned()
+    crate::ui::dir_text::line(local(ms).format_localized(pattern, chrono_locale()).to_string().trim().to_owned()).to_string()
 }
 
 /// `eventDay`: "20" and "Nov".
@@ -1921,7 +1921,7 @@ impl Render for EventsPage {
                         .child(
                             div()
                                 .font_weight(FontWeight::BOLD)
-                                .child(t("This event is not there any more, or you can't see where it takes place.").into_owned()),
+                                .child(crate::ui::dir_text::says(t("This event is not there any more, or you can't see where it takes place."))),
                         )
                         .child(div().child(e.clone()))
                         .into_any_element(),
@@ -1929,7 +1929,7 @@ impl Render for EventsPage {
                         .child(
                             div()
                                 .font_weight(FontWeight::BOLD)
-                                .child(t("This event is not there any more, or you can't see where it takes place.").into_owned()),
+                                .child(crate::ui::dir_text::says(t("This event is not there any more, or you can't see where it takes place."))),
                         )
                         .into_any_element(),
                     _ => super::skeleton().into_any_element(),

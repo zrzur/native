@@ -13,6 +13,7 @@ mod assets;
 mod errors;
 mod image_cache;
 mod startup;
+mod redraw;
 mod game_mode;
 mod logic;
 mod media;
@@ -65,13 +66,19 @@ fn main() {
     startup::mark("tokio runtime");
     let api = api_from_args();
 
-    gpui_platform::application()
+    let app = gpui_platform::application()
         .with_assets(assets::Assets)
-        .with_http_client(runtime::ReqwestHttp::new(handle))
-        .run(move |cx: &mut App| {
+        .with_http_client(runtime::ReqwestHttp::new(handle));
+    // (lane xplat) macOS hands `zrzur://` links over as Apple Events
+    app.on_open_urls(platform::links::from_system);
+    app.run(move |cx: &mut App| {
             startup::mark("GPUI platform up");
             gpui_component::init(cx);
             startup::mark("gpui-component init");
+            // the caret stops blinking 5 s after the last key, as Windows' own
+            // caret does: an idle window then draws nothing (perf)
+            gpui_component::Theme::global_mut(cx).cursor_blink =
+                gpui_component::input::CursorBlink::default().with_idle_timeout(std::time::Duration::from_secs(5));
             cx.text_system()
                 .add_fonts(theme::FONT_FILES.iter().map(|f| std::borrow::Cow::Borrowed(*f)).collect())
                 .expect("bundled fonts load");
@@ -99,7 +106,8 @@ fn main() {
             let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
             let options = WindowOptions {
                 window_bounds: Some(parity::window_place::initial(bounds, cx)),
-                window_min_size: Some(size(px(940.), px(560.))),
+                // (lane screens) down to a phone's width: the web's phone layout (ui/screens)
+                window_min_size: Some(size(px(ui::screens::MIN_WINDOW.0), px(ui::screens::MIN_WINDOW.1))),
                 titlebar: Some(TitlebarOptions { title: Some("Zrzur".into()), ..TitleBar::title_bar_options() }),
                 ..TitleBar::window_options()
             };
@@ -115,6 +123,7 @@ fn main() {
             };
             startup::mark("init done, opening the window");
             let opened = cx.open_window(options, move |window, cx| {
+                redraw::set_main(window.window_handle(), cx);
                 let view = cx.new(|cx| ui::ZrzurApp::new(state.clone(), window, cx));
                 cx.new(|cx| Root::new(view, window, cx))
             });
@@ -125,6 +134,8 @@ fn main() {
                         // (lane overlay) the tray icon, close to the tray (desktop/tray.rs)
                         desktop::tray::start(platform_state.clone(), handle.into(), cx);
                         parity::start(parity_state, handle.into(), cx);
+                        // (lane screens) a monitor unplugged: the window comes back
+                        ui::screens::monitors::keep_on_screen(handle.into(), cx);
                         platform::start(platform_state, handle.into(), cx)
                     });
                 }

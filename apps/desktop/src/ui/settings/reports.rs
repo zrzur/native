@@ -422,7 +422,7 @@ impl ReportsPage {
                                 .gap(px(5.))
                                 .child(start(text(t("Why should we look at this again?"), 12., 16., FontWeight::BOLD, p.fg_secondary)))
                                 .child(Textarea::new(b).w_full())
-                                .child(start(div().text_size(px(12.)).text_color(p.fg_muted)).child(t("Appealing doesn't lift anything by itself. A person looks at the decision again; where we can, it is someone other than the person who made it.").into_owned())),
+                                .child(start(div().text_size(px(12.)).text_color(p.fg_muted)).child(crate::ui::dir_text::says(t("Appealing doesn't lift anything by itself. A person looks at the decision again; where we can, it is someone other than the person who made it.")))),
                         )
                         .when_some(self.errors.get(&id), |d, err| d.child(start(div().text_size(px(13.)).text_color(p.danger)).child(err.clone())))
                         .child(

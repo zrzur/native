@@ -24,25 +24,13 @@ const GUIDELINES: &str = "https://zrzur.com/legal/community-guidelines";
 const TERMS: &str = "https://zrzur.com/legal/terms";
 const PRIVACY: &str = "https://zrzur.com/legal/privacy";
 
-/// The verbs the flows use.
-#[derive(Clone, Copy)]
-pub(in crate::ui) enum Verb {
-    Get,
-    Post,
-    Put,
-    Patch,
-}
+/// The flows' requests, typed in the core (lane core, step 9).
+pub(in crate::ui) use zrzur_core::routes_core::AuthRequest;
 
 /// One request to the instance, without a session (the token in the path
 /// or the body is the proof).
-async fn call(base: String, verb: Verb, path: String, body: Value) -> Result<Value, ApiError> {
-    let api = Api::new(&base);
-    match verb {
-        Verb::Get => api.get(&path).await,
-        Verb::Post => api.post(&path, &body).await,
-        Verb::Put => api.put(&path, &body).await,
-        Verb::Patch => api.patch(&path, &body).await,
-    }
+async fn call(base: String, request: AuthRequest) -> Result<Value, ApiError> {
+    Api::new(&base).auth_request(&request).await
 }
 
 fn error_text(e: &ApiError) -> String {
@@ -72,7 +60,7 @@ fn full_date(d: chrono::DateTime<chrono::FixedOffset>) -> String {
         L::ZhHans => (chrono::Locale::zh_CN, "%Y年%-m月%-d日%A %H:%M"),
         _ => (chrono::Locale::en_GB, "%A %-d %B %Y at %H:%M"),
     };
-    d.with_timezone(&chrono::Local).format_localized(pattern, locale).to_string()
+    crate::ui::dir_text::line(d.with_timezone(&chrono::Local).format_localized(pattern, locale).to_string()).to_string()
 }
 
 /// A text with the support address filled in.
@@ -213,8 +201,7 @@ impl LoginView {
                 Flow::Verify { token, state: Verify::Verifying }
             }
             Route::ConfirmChange { token } => {
-                let path = format!("/auth/account/change-request/{token}");
-                self.request(Verb::Get, path, Value::Null, window, cx, |this, result, _, _| {
+                self.request(AuthRequest::ChangeRequestInfo { token: token.clone() }, window, cx, |this, result, _, _| {
                     if let Flow::ConfirmChange { state, .. } = &mut this.flow {
                         *state = match result {
                             Ok(v) if v.get("status").and_then(Value::as_str) == Some("Pending") => Change::Open {
@@ -237,7 +224,7 @@ impl LoginView {
                 return;
             }
             Route::Delete { token } => {
-                self.request(Verb::Put, "/auth/account/delete".into(), json!({ "token": token }), window, cx, |this, result, _, _| {
+                self.request(AuthRequest::ConfirmDelete { token }, window, cx, |this, result, _, _| {
                     if let Flow::Delete { state } = &mut this.flow {
                         *state = if result.is_ok() { Deleted::Done } else { Deleted::Error };
                     }
@@ -252,16 +239,14 @@ impl LoginView {
     /// the window, after `busy` is cleared).
     pub(in crate::ui) fn request(
         &mut self,
-        verb: Verb,
-        path: String,
-        body: Value,
+        request: AuthRequest,
         window: &mut Window,
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, Result<Value, ApiError>, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let base = self.state.read(cx).api_base.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let result = match run(call(base, verb, path, body)).await {
+            let result = match run(call(base, request)).await {
                 Ok(r) => r,
                 Err(e) => Err(ApiError::Network(e.to_string())),
             };
@@ -277,8 +262,7 @@ impl LoginView {
     /// FlowVerify's first step: ask whether the link needs a password, then
     /// confirm it.
     fn start_verify(&mut self, token: String, window: &mut Window, cx: &mut Context<Self>) {
-        let path = format!("/auth/account/verify/{token}");
-        self.request(Verb::Get, path.clone(), Value::Null, window, cx, move |this, info, window, cx| {
+        self.request(AuthRequest::VerifyInfo { token: token.clone() }, window, cx, move |this, info, window, cx| {
             let needs_password = info.ok().and_then(|v| v.get("needs_password").and_then(Value::as_bool)) == Some(true);
             if needs_password {
                 if let Flow::Verify { state, .. } = &mut this.flow {
@@ -286,7 +270,7 @@ impl LoginView {
                 }
                 return;
             }
-            this.request(Verb::Post, path, json!({}), window, cx, |this, result, _, _| this.verified(result));
+            this.request(AuthRequest::Verify { token, password: None }, window, cx, |this, result, _, _| this.verified(result));
         });
     }
 
@@ -372,13 +356,14 @@ impl LoginView {
                     return;
                 }
                 let invite = self.invite.read(cx).value().trim().to_owned();
-                let mut body = json!({ "email": email, "password": new_password });
-                if self.invite_only && !invite.is_empty() {
-                    body["invite"] = json!(invite);
-                }
+                let request = AuthRequest::CreateAccount {
+                    email: email.clone(),
+                    password: new_password.clone(),
+                    invite: (self.invite_only && !invite.is_empty()).then_some(invite),
+                };
                 self.busy = true;
                 let email_on = self.email_on;
-                self.request(Verb::Post, "/auth/account/create".into(), body, window, cx, move |this, result, window, cx| {
+                self.request(request, window, cx, move |this, result, window, cx| {
                     match result {
                         Err(e) => this.error = Some(error_text(&e)),
                         // without e-mail the account is ready: log straight in
@@ -397,8 +382,12 @@ impl LoginView {
                     return;
                 }
                 self.busy = true;
-                let api = if reset { "/auth/account/reset_password" } else { "/auth/account/reverify" };
-                self.request(Verb::Post, api.into(), json!({ "email": email }), window, cx, move |this, result, window, cx| {
+                let request = if reset {
+                    AuthRequest::SendPasswordReset { email: email.clone() }
+                } else {
+                    AuthRequest::ResendVerification { email: email.clone() }
+                };
+                self.request(request, window, cx, move |this, result, window, cx| {
                     match result {
                         Err(e) => this.error = Some(error_text(&e)),
                         Ok(_) => this.navigate(Route::Check { email, reset }, window, cx),
@@ -411,8 +400,8 @@ impl LoginView {
                     return;
                 }
                 self.busy = true;
-                let body = json!({ "password": new_password, "token": token });
-                self.request(Verb::Patch, "/auth/account/reset_password".into(), body, window, cx, |this, result, window, cx| {
+                let request = AuthRequest::ResetPassword { token, password: new_password.clone() };
+                self.request(request, window, cx, |this, result, window, cx| {
                     match result {
                         Err(e) => this.error = Some(error_text(&e)),
                         Ok(_) => this.navigate(Route::Login, window, cx),
@@ -420,12 +409,12 @@ impl LoginView {
                 });
             }
             Flow::Verify { token, state: Verify::Password } => {
-                let path = format!("/auth/account/verify/{token}");
+                let request = AuthRequest::Verify { token: token.clone(), password: Some(new_password.clone()) };
                 if !self.check(&[Field::NewPassword], cx) {
                     return;
                 }
                 self.busy = true;
-                self.request(Verb::Post, path, json!({ "password": new_password }), window, cx, |this, result, _, _| {
+                self.request(request, window, cx, |this, result, _, _| {
                     match result {
                         Err(e) => this.error = Some(error_text(&e)),
                         ok => this.verified(ok),
@@ -452,10 +441,10 @@ impl LoginView {
         if self.busy {
             return;
         }
-        let path = format!("/auth/account/revert_email/{id}/{token}");
+        let request = AuthRequest::RevertEmail { id: id.clone(), token: token.clone() };
         self.busy = true;
         cx.notify();
-        self.request(Verb::Post, path, json!({}), window, cx, |this, result, _, _| {
+        self.request(request, window, cx, |this, result, _, _| {
             if let Flow::RevertEmail { state, .. } = &mut this.flow {
                 *state = match result {
                     Ok(_) => Revert::Done,
@@ -472,10 +461,10 @@ impl LoginView {
             return;
         }
         let two_factor = *two_factor;
-        let path = format!("/auth/account/change-request/{token}");
+        let request = AuthRequest::AnswerChangeRequest { token: token.clone(), accept };
         self.busy = true;
         cx.notify();
-        self.request(Verb::Post, path, json!({ "accept": accept }), window, cx, move |this, result, _, _| {
+        self.request(request, window, cx, move |this, result, _, _| {
             if let Flow::ConfirmChange { state, .. } = &mut this.flow {
                 match result {
                     Ok(_) => *state = Change::Done { accepted: accept, two_factor },

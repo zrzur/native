@@ -79,6 +79,24 @@ fn device(name: &str) -> Option<cpal::Device> {
     host.default_output_device()
 }
 
+/// The system's own id of the speakers named `name` in Voice & Video (an
+/// ALSA PCM name on Linux, for GStreamer's `alsasink device=`; a Core Audio
+/// device UID on macOS, for AVPlayer's `audioOutputDeviceUniqueID`).
+/// `None`: nothing chosen, or not there now (unplugged): the system's
+/// default plays it.
+#[cfg_attr(windows, allow(dead_code))]
+pub(crate) fn device_id(name: &str) -> Option<String> {
+    if name.is_empty() {
+        return None;
+    }
+    let host = cpal::default_host();
+    let d = host
+        .output_devices()
+        .ok()?
+        .find(|d| d.description().is_ok_and(|x| x.name() == name))?;
+    d.id().ok().map(|id| id.id().to_owned())
+}
+
 impl Output {
     pub fn open(name: &str, queue: Arc<Queue>) -> Result<Output> {
         let device = device(name).ok_or_else(|| anyhow!("no speakers"))?;

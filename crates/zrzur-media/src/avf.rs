@@ -7,7 +7,8 @@
 //! - `AVPlayer` with one `AVPlayerItem`: it streams a URL itself (HTTP
 //!   ranges, progressive), decodes on VideoToolbox and plays the sound on
 //!   the system's output; its clock is the clock. Volume and mute are the
-//!   player's. The speakers chosen in Voice & Video are not followed yet.
+//!   player's; the speakers chosen in Voice & Video by their Core Audio UID
+//!   (`audioOutputDeviceUniqueID`), taken when the file is opened.
 //! - The picture: an `AVPlayerItemVideoOutput` asking for 32BGRA at the
 //!   display size (a new output when that size changes); the frame due now
 //!   is copied out of its CVPixelBuffer.
@@ -180,6 +181,10 @@ impl Session {
         let player = unsafe { AVPlayer::playerWithPlayerItem(Some(&item), mtm) };
         if poster {
             unsafe { player.setMuted(true) };
+        } else if let Some(uid) = crate::output::device_id(&shared.ctl.lock().device) {
+            // the speakers chosen in Voice & Video (listed through Core
+            // Audio, as the voice engine opens them): the same device's UID
+            unsafe { player.setAudioOutputDeviceUniqueID(Some(&NSString::from_str(&uid))) };
         }
         let visible = shared.ctl.lock().visible;
         Ok(Session {
@@ -436,4 +441,106 @@ impl Drop for Session {
             }
         }
     }
+}
+
+/// Decode only: the sound of the file at `path` as mono float samples at
+/// 48 kHz, at most `max` of them (voice messages' waveforms, `wave.rs`).
+/// AVAssetReader reads local files only: `wave.rs` fetches a URL first.
+pub(crate) fn read_mono(path: &std::path::Path, max: usize) -> anyhow::Result<Vec<f32>> {
+    use objc2_av_foundation::{
+        AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput, AVMediaTypeAudio,
+    };
+    use objc2_avf_audio::{
+        AVFormatIDKey, AVLinearPCMBitDepthKey, AVLinearPCMIsBigEndianKey, AVLinearPCMIsFloatKey,
+        AVLinearPCMIsNonInterleaved, AVNumberOfChannelsKey, AVSampleRateKey,
+    };
+
+    autoreleasepool(|_| {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+        let asset = unsafe { AVURLAsset::URLAssetWithURL_options(&url, None) };
+        let media = unsafe { AVMediaTypeAudio }.ok_or_else(|| anyhow::anyhow!("no audio type"))?;
+        #[allow(deprecated)] // (the async loader needs a run loop; this thread has none)
+        let tracks = unsafe { asset.tracksWithMediaType(media) };
+        let track = tracks
+            .firstObject()
+            .ok_or_else(|| anyhow::anyhow!("no sound in the file"))?;
+        let k =
+            |key: Option<&'static NSString>| key.ok_or_else(|| anyhow::anyhow!("no settings key"));
+        let keys: [&NSString; 7] = [
+            k(unsafe { AVFormatIDKey })?,
+            k(unsafe { AVSampleRateKey })?,
+            k(unsafe { AVNumberOfChannelsKey })?,
+            k(unsafe { AVLinearPCMBitDepthKey })?,
+            k(unsafe { AVLinearPCMIsFloatKey })?,
+            k(unsafe { AVLinearPCMIsBigEndianKey })?,
+            k(unsafe { AVLinearPCMIsNonInterleaved })?,
+        ];
+        // 'lpcm' (kAudioFormatLinearPCM), 48 kHz, mono, f32 little-endian, interleaved
+        let values: [Retained<NSNumber>; 7] = [
+            NSNumber::new_u32(0x6c70_636d),
+            NSNumber::new_f64(48_000.0),
+            NSNumber::new_u32(1),
+            NSNumber::new_u32(32),
+            NSNumber::new_bool(true),
+            NSNumber::new_bool(false),
+            NSNumber::new_bool(false),
+        ];
+        let values: Vec<&AnyObject> = values.iter().map(|v| -> &AnyObject { v }).collect();
+        let settings: Retained<NSDictionary<NSString, AnyObject>> =
+            NSDictionary::from_slices(&keys, &values);
+        let reader = unsafe { AVAssetReader::assetReaderWithAsset_error(&asset) }
+            .map_err(|e| anyhow::anyhow!("{}", e.localizedDescription()))?;
+        let output = unsafe {
+            AVAssetReaderTrackOutput::assetReaderTrackOutputWithTrack_outputSettings(
+                &track,
+                Some(&settings),
+            )
+        };
+        unsafe {
+            output.setAlwaysCopiesSampleData(false);
+            if !reader.canAddOutput(&output) {
+                anyhow::bail!("the sound cannot be read as PCM");
+            }
+            reader.addOutput(&output);
+            if !reader.startReading() {
+                anyhow::bail!("the file could not be read");
+            }
+        }
+        let mut out: Vec<f32> = Vec::new();
+        let mut bytes: Vec<u8> = Vec::new();
+        while out.len() < max {
+            let got = autoreleasepool(|_| {
+                let Some(sample) = (unsafe { output.copyNextSampleBuffer() }) else {
+                    return false;
+                };
+                if let Some(block) = unsafe { sample.data_buffer() } {
+                    let n = unsafe { block.data_length() };
+                    bytes.resize(n, 0);
+                    if n > 0
+                        && let Some(dst) = NonNull::new(bytes.as_mut_ptr().cast())
+                        && unsafe { block.copy_data_bytes(0, n, dst) } == 0
+                    {
+                        out.extend(
+                            bytes
+                                .chunks_exact(4)
+                                .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])),
+                        );
+                    }
+                }
+                true
+            });
+            if !got {
+                break;
+            }
+        }
+        if unsafe { reader.status() } == AVAssetReaderStatus::Failed {
+            let why = unsafe { reader.error() }
+                .map(|e| e.localizedDescription().to_string())
+                .unwrap_or_else(|| "the sound could not be decoded".into());
+            anyhow::bail!(why);
+        }
+        unsafe { reader.cancelReading() };
+        out.truncate(max);
+        Ok(out)
+    })
 }

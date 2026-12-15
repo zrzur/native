@@ -62,6 +62,23 @@ pub fn from_args() -> Option<String> {
     std::env::args().skip(1).find(|a| a.starts_with("zrzur://")).filter(|a| parse(a).is_some())
 }
 
+/// (lane xplat) Links the system hands over itself (macOS sends `zrzur://`
+/// as an Apple Event, not as a start argument): main.rs passes
+/// `Application::on_open_urls` here; kept until [`start`] takes them.
+type Pending = (Vec<String>, Option<futures::channel::mpsc::UnboundedSender<String>>);
+static SYSTEM: std::sync::Mutex<Pending> = std::sync::Mutex::new((Vec::new(), None));
+
+pub fn from_system(urls: Vec<String>) {
+    let mut s = SYSTEM.lock().unwrap_or_else(|e| e.into_inner());
+    for url in urls.into_iter().filter(|u| parse(u).is_some()) {
+        let message = format!("open {url}");
+        match &s.1 {
+            Some(tx) => drop(tx.unbounded_send(message)),
+            None => s.0.push(message),
+        }
+    }
+}
+
 fn open(link: &Link, state: &Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     match link.clone() {
         Link::Invite(code) => {
@@ -96,7 +113,18 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
         })
         .detach();
     }
-    let Some(mut rx) = super::instance::listen() else { return };
+    let (tx, system) = futures::channel::mpsc::unbounded::<String>();
+    {
+        let mut s = SYSTEM.lock().unwrap_or_else(|e| e.into_inner());
+        for m in s.0.drain(..) {
+            let _ = tx.unbounded_send(m);
+        }
+        s.1 = Some(tx);
+    }
+    let mut rx = match super::instance::listen() {
+        Some(later_starts) => futures::stream::select(later_starts, system).boxed_local(),
+        None => system.boxed_local(),
+    };
     cx.spawn(async move |cx: &mut AsyncApp| {
         while let Some(message) = rx.next().await {
             let link = message.strip_prefix("open").map(str::trim).and_then(parse);

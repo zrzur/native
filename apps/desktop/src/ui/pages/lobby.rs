@@ -1798,7 +1798,7 @@ impl Render for Page {
             kit::start(div())
                 .text_size(px(13.))
                 .text_color(tok::fg_muted())
-                .child(t("Make this page yours in Server settings, Lobby: a welcome text, buttons, questions and your team.").into_owned())
+                .child(crate::ui::dir_text::says(t("Make this page yours in Server settings, Lobby: a welcome text, buttons, questions and your team.")))
         });
 
         super::page()

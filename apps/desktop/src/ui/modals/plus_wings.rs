@@ -462,7 +462,7 @@ impl Render for SuperchargeServer {
                     .line_height(px(32.))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.fg_primary)
-                    .child(t("Give this server Wings, unlock perks for everyone").into_owned()),
+                    .child(crate::ui::dir_text::says(t("Give this server Wings, unlock perks for everyone"))),
             )
             .when(level > 0, |d| {
                 d.child(
@@ -943,7 +943,7 @@ impl Render for SuperchargeServer {
                         ),
                 );
             if unplaced.is_empty() && !store {
-                sheet = sheet.child(div().text_size(px(13.)).text_color(p.fg_secondary).child(t("Feathers come with Zrzur Plus, which opens soon.").into_owned()));
+                sheet = sheet.child(div().text_size(px(13.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(t("Feathers come with Zrzur Plus, which opens soon."))));
             } else {
                 if unplaced.is_empty() && billing::checkout_available(cx) {
                     sheet = sheet.child(pay_picker(&p, &self.pay, pending, false, cx, |v: &mut Self| &mut v.pay));

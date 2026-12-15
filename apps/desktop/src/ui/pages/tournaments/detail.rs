@@ -174,6 +174,8 @@ impl Detail {
                 ticks += 1;
                 let alive = this.update(cx, |v, cx| {
                     v.now = data::now_ms();
+                    // (lane pagesx) match changes from the gateway, at once
+                    v.apply_news();
                     let going = v.tournament.as_ref().is_some_and(|t| !matches!(data::status(t), "Finished" | "Cancelled"));
                     if ticks % 20 == 0 && going && !v.pending {
                         v.load_tournament(cx);
@@ -1407,7 +1409,7 @@ impl Render for Detail {
                 } else if let Some(mv) = self.match_list().iter().find(|x| data::id(x) == m).cloned() {
                     body = body.child(self.render_match_view(&tv, &mv, window, cx));
                 } else if self.matches.is_some() {
-                    body = body.child(parts::problem().child(t("This match is not part of the tournament.").into_owned()));
+                    body = body.child(parts::problem().child(crate::ui::dir_text::says(t("This match is not part of the tournament."))));
                 } else {
                     body = body.child(super::super::skeleton());
                 }

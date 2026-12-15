@@ -8,8 +8,9 @@
 //!   (caps changed in place). The appsink syncs on the pipeline clock, so a
 //!   sample is pulled when it is due and published as it is.
 //! - The sound: playbin's own audio sink (PipeWire / PulseAudio / ALSA),
-//!   its `volume` / `mute` from the engine's. The speakers chosen in Voice
-//!   & Video are not followed yet (the system's default).
+//!   its `volume` / `mute` from the engine's; the speakers chosen in Voice
+//!   & Video through `alsasink device=<their ALSA PCM>` (the voice engine
+//!   lists and opens them through ALSA too), taken when the file is opened.
 //! - A URL plays from the shared download (`stream.rs`) through `appsrc`
 //!   (random access, progressive), so the temp folder, its cap and the
 //!   poster's small fetch are the same as on Windows.
@@ -172,6 +173,23 @@ impl Session {
             // a poster makes no sound: no audio device opened for it
             let fake = gst::ElementFactory::make("fakesink").build()?;
             playbin.set_property("audio-sink", &fake);
+        } else if let Some(pcm) = {
+            let name = shared.ctl.lock().device.clone();
+            let id = crate::output::device_id(&name);
+            if !name.is_empty() {
+                log::debug!("media: speakers {name:?} -> ALSA {id:?}");
+            }
+            id
+        } {
+            // the speakers chosen in Voice & Video (listed through ALSA, as
+            // the voice engine opens them): the same PCM through alsasink
+            match gst::ElementFactory::make("alsasink")
+                .property("device", pcm.as_str())
+                .build()
+            {
+                Ok(sink) => playbin.set_property("audio-sink", &sink),
+                Err(e) => log::info!("media: no alsasink ({e}); the default speakers play"),
+            }
         }
         let visible = shared.ctl.lock().visible;
         Ok(Session {
@@ -517,4 +535,76 @@ fn feed(appsrc: &gst_app::AppSrc, inner: Arc<crate::stream::Inner>, stop: Arc<At
             })
             .build(),
     );
+}
+
+/// Decode only (no clock, no speakers): the sound of the file at `path` as
+/// mono float samples at 48 kHz, at most `max` of them (voice messages'
+/// waveforms, `wave.rs`).
+pub(crate) fn read_mono(path: &std::path::Path, max: usize) -> anyhow::Result<Vec<f32>> {
+    gst::init()?;
+    let pipeline = gst::Pipeline::new();
+    let src = gst::ElementFactory::make("filesrc")
+        .property("location", path.to_string_lossy().as_ref())
+        .build()?;
+    let decode = gst::ElementFactory::make("decodebin").build()?;
+    let convert = gst::ElementFactory::make("audioconvert").build()?;
+    let resample = gst::ElementFactory::make("audioresample").build()?;
+    let sink = gst_app::AppSink::builder()
+        .caps(
+            &gst::Caps::builder("audio/x-raw")
+                .field("format", "F32LE")
+                .field("layout", "interleaved")
+                .field("channels", 1i32)
+                .field("rate", 48_000i32)
+                .build(),
+        )
+        .sync(false)
+        .build();
+    pipeline.add_many([&src, &decode, &convert, &resample, sink.upcast_ref()])?;
+    src.link(&decode)?;
+    gst::Element::link_many([&convert, &resample, sink.upcast_ref()])?;
+    let convert_weak = convert.downgrade();
+    decode.connect_pad_added(move |_, pad| {
+        let is_audio = pad
+            .current_caps()
+            .and_then(|c| c.structure(0).map(|s| s.name().starts_with("audio/")))
+            .unwrap_or(false);
+        if let Some(convert) = convert_weak.upgrade()
+            && is_audio
+            && let Some(sinkpad) = convert.static_pad("sink")
+            && !sinkpad.is_linked()
+        {
+            let _ = pad.link(&sinkpad);
+        }
+    });
+    pipeline.set_state(gst::State::Playing)?;
+    let bus = pipeline.bus().ok_or_else(|| anyhow::anyhow!("no bus"))?;
+    let mut out: Vec<f32> = Vec::new();
+    let result = loop {
+        if let Some(s) = sink.try_pull_sample(gst::ClockTime::from_mseconds(100)) {
+            if let Some(b) = s.buffer()
+                && let Ok(m) = b.map_readable()
+            {
+                out.extend(
+                    m.chunks_exact(4)
+                        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])),
+                );
+            }
+            if out.len() >= max {
+                out.truncate(max);
+                break Ok(());
+            }
+            continue;
+        }
+        if sink.is_eos() {
+            break Ok(());
+        }
+        if let Some(msg) = bus.pop_filtered(&[gst::MessageType::Error]) {
+            if let gst::MessageView::Error(e) = msg.view() {
+                break Err(anyhow::anyhow!("{}", e.error()));
+            }
+        }
+    };
+    let _ = pipeline.set_state(gst::State::Null);
+    result.map(|()| out)
 }

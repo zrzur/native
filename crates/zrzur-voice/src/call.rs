@@ -8,6 +8,7 @@
 //! sent as [`CallEvent`]s for the app's call view.
 
 use crate::audio::{self, FRAME, RATE, Shared};
+#[cfg(feature = "screen")]
 use crate::screen;
 use crate::video::{self, VideoSource, Videos};
 use futures_util::StreamExt;
@@ -530,6 +531,7 @@ impl Call {
     }
 
     /// Share a screen or window in this call. Run on the call's runtime.
+    #[cfg(feature = "screen")]
     pub async fn share_screen(&self, kind: screen::Kind, id: Option<u64>, limit: screen::Limit, content: screen::Content) -> anyhow::Result<screen::Share> {
         screen::start(&self.room, kind, id, limit, content, Some((self.videos.clone(), self.me.clone()))).await
     }

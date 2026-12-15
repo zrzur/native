@@ -1816,7 +1816,7 @@ impl Render for ScreenShareSettings {
             column = column.child(
                 div()
                     .text_size(px(13.))
-                    .child(t("This browser cannot share sound from here.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("This browser cannot share sound from here."))),
             );
         }
         let view = cx.entity();

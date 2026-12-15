@@ -252,21 +252,52 @@ impl Render for AccountPage {
                 })
             }));
 
-        // ---- StreamerModeSection (kept on this device on the web; not in
-        // the native client yet: shown as off)
+        // ---- StreamerModeSection (lane toggles: the settings store, as on
+        // the web: `privacy:streamer_mode`, `privacy:streamer_on_share`)
+        let (streamer_on, on_share) = {
+            let s = crate::logic::stores().lock();
+            (s.settings.streamer_mode(), s.settings.streamer_on_share == Some(true))
+        };
+        let set_streamer = |cx: &mut gpui::App| {
+            crate::logic::stores().lock().update("settings", |s| {
+                let on = s.settings.streamer_mode();
+                s.settings.set_streamer_mode(!on)
+            });
+            cx.refresh_windows();
+        };
+        let set_share = |cx: &mut gpui::App| {
+            crate::logic::stores().lock().update("settings", |s| {
+                let on = s.settings.streamer_on_share == Some(true);
+                s.settings.set_bool("privacy:streamer_on_share", !on);
+            });
+            cx.refresh_windows();
+        };
+        // the keys in force for "toggle_streamer", left to right (`<bdi dir="ltr">`)
+        let combo = {
+            use zrzur_logic::keybinds::key_labels::{combo_keys, combo_label};
+            use zrzur_logic::keybinds::keymap::{Platform, ShortcutId, mac_of};
+            let mac = mac_of(Platform::current());
+            combo_label(&combo_keys(crate::logic::keys::keymap().combo(ShortcutId::ToggleStreamer)), mac).join(if mac { "" } else { "+" })
+        };
         let streamer = section(t("Streamer mode"))
             .description(t("Hides your email, tag, invites and DM previews."))
             .row(
                 row("acc-streamer", t("Hide private details"))
                     .icon(L::EyeOff)
-                    .description(zrzur_i18n::t_args("Shortcut: <0>{0}</0>", &[("0", zrzur_i18n::Arg::Str("Ctrl+Shift+L".into()))]).replace("<0>", "").replace("</0>", ""))
-                    .control(parts::toggle(&p, "acc-streamer-t", false, |_, _, _| {})),
+                    .description(
+                        zrzur_i18n::t_args("Shortcut: <0>{0}</0>", &[("0", crate::ui::arg(combo))])
+                            .replace("<0>", "\u{2066}")
+                            .replace("</0>", "\u{2069}"),
+                    )
+                    .on_click(move |_, cx| set_streamer(cx))
+                    .control(parts::toggle(&p, "acc-streamer-t", streamer_on, move |_, _, cx| set_streamer(cx))),
             )
             .row(
                 row("acc-streamer-share", t("Turn on while sharing your screen"))
                     .icon(L::MonitorUp)
                     .description(t("Goes off again when the share ends, unless you turned it on yourself."))
-                    .control(parts::toggle(&p, "acc-streamer-share-t", false, |_, _, _| {})),
+                    .on_click(move |_, cx| set_share(cx))
+                    .control(parts::toggle(&p, "acc-streamer-share-t", on_share, move |_, _, cx| set_share(cx))),
             );
 
         // ---- Security

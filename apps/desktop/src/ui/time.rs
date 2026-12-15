@@ -21,7 +21,8 @@ fn local(unix: i64) -> DateTime<Local> {
 }
 
 fn fmt(t: DateTime<Local>, pattern: &str) -> String {
-    t.format_localized(pattern, chrono_locale()).to_string()
+    // (lane setx) an Arabic date keeps its order ("14 ديسمبر 2026")
+    crate::ui::dir_text::line(t.format_localized(pattern, chrono_locale()).to_string()).to_string()
 }
 
 /// A `<t:…>` timestamp in a message.

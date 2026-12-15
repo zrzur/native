@@ -6,7 +6,7 @@
 //! - `msgx-rec`: the voice recorder; `msgx-close`: close picker + recorder
 //! - `msgx-type <text>`: put text in the message box (autocomplete)
 //! - `msgx-block|msgx-unblock|msgx-ignore <username>`: for the folds
-//! - `msgx-rec-send`, `msgx-play [video|audio]`, `msgx-volume [0..1]`, `msgx-channels <n>`, `msgx-goto <name>`, `msgx-sticker-post <file>`, `msgx-mention <user> [text]`
+//! - `msgx-rec-send`, `msgx-play [video|audio]`, `msgx-volume [0..1]`, `msgx-channels <n>`, `msgx-goto <name>`, `msgx-sticker-post <file>`, `msgx-mention <user> [text]`, `msgx-callout-click`, `msgx-drop-channels`
 //!
 //! In the chat (ChatView::dev): `reply-last [off]`, `attach <path>` (the
 //! drop), `submit`.
@@ -47,7 +47,7 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 super::recorder::open(&channel, cx);
             }
         }
-        "msgx-rec-send" => super::recorder::send(state, cx),
+        "msgx-rec-send" => super::recorder::send(state, None, cx),
         // `msgx-channels <n>`: n more text channels in this server (local
         // stack only), so the channel list scrolls (UnreadCallout)
         "msgx-channels" => {
@@ -64,7 +64,7 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 });
             }
         }
-        // `msgx-goto <name>`, `msgx-sticker-post <file>`, `msgx-mention <user> [text]`: the channel of that name in this server
+        // `msgx-goto <name>`, `msgx-sticker-post <file>`, `msgx-mention <user> [text]`, `msgx-callout-click`, `msgx-drop-channels`: the channel of that name in this server
         "msgx-goto" => {
             // `msgx-goto <name> [last|n]`: same-named channels in the order made
             let mut words = rest.split_whitespace();
@@ -138,6 +138,39 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             };
             let content = format!("<@{user}> {text}");
             state.update(cx, |s, cx| s.send_message(&channel, &content, vec![], cx));
+        }
+        // `msgx-drop-channels`: delete this server's text channels named
+        // `msgx-<number>` (the ones `msgx-channels` made), a few per second
+        "msgx-drop-channels" => {
+            let ids: Vec<String> = {
+                let s = state.read(cx);
+                let Some(server) = s.current_server().map(str::to_owned) else { return };
+                s.store
+                    .channels
+                    .values()
+                    .filter(|c| matches!(c, v0::Channel::TextChannel { name, server: sv, .. }
+                        if *sv == server && name.strip_prefix("msgx-").is_some_and(|n| !n.is_empty() && n.chars().all(|ch| ch.is_ascii_digit()))))
+                    .map(|c| c.id().to_owned())
+                    .collect()
+            };
+            log::warn!("msgx-drop-channels: {} to delete", ids.len());
+            let st = state.clone();
+            cx.spawn(async move |cx| {
+                for id in ids {
+                    cx.update(|cx| {
+                        super::call(&st, cx, move |api| async move { api.delete_channel(&id, false).await }, |r, _| {
+                            log::warn!("msgx-drop-channels: {}", match &r { Ok(_) => "ok".to_owned(), Err(e) => e.clone() })
+                        })
+                    });
+                    cx.background_executor().timer(std::time::Duration::from_millis(700)).await;
+                }
+            })
+            .detach();
+        }
+        "msgx-callout-click" => {
+            if let Some(server) = state.read(cx).current_server().map(str::to_owned) {
+                super::unread_callout::dev_click(&server, cx)
+            }
         }
         "msgx-play" => super::media::dev_play(rest.trim(), cx),
         "msgx-volume" => super::media::dev_volume(rest.trim().parse().ok(), cx),

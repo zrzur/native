@@ -70,7 +70,16 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
         out.push(
             Item::new("own-window", t("Open in a new window").into_owned())
                 .icon("open_in_new")
-                .on(|_, _| log::warn!("menus: no side window in the desktop app yet"))
+                // (lane screens) a window of its own, on the side screen (ui/screens/windows.rs)
+                .on({
+                    let st = state.clone();
+                    let route = match &server {
+                        Some(sv) => crate::state::Route::Channel { server: sv.clone(), channel: id.clone() },
+                        None => crate::state::Route::Conversation(id.clone()),
+                    };
+                    let path = crate::ui::tabs::route_path(&route);
+                    move |_, cx| crate::ui::screens::windows::open_place(&st, path.clone(), cx)
+                })
                 .into(),
         );
         out.push(Entry::Divider);

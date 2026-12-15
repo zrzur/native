@@ -65,6 +65,13 @@ pub struct Unreads;
 impl Unreads {
     /// `count` mentions, `unread` messages; None when there is nothing.
     pub fn new(count: u32, unread: bool, size: f32, cx: &App) -> Option<gpui::Div> {
+        Self::with_id(None, count, unread, size, cx)
+    }
+
+    /// (lane pagesx) With an id the count rolls when it changes (`<RollingCount>`
+    /// inside `UnreadCounter`, under 100 only); the id names the counter
+    /// (one per server or channel).
+    pub fn with_id(id: Option<&str>, count: u32, unread: bool, size: f32, cx: &App) -> Option<gpui::Div> {
         let t = tokens(cx);
         let dot = div()
             .flex_none()
@@ -84,13 +91,24 @@ impl Unreads {
                 2 => 0.7,
                 _ => 0.55,
             };
+            let face: gpui::AnyElement = match id.filter(|_| count < 100) {
+                Some(id) => crate::ui::pages::design_bits::rolling_count(
+                    &format!("unreads:{id}"),
+                    u64::from(count),
+                    size * scale,
+                    size,
+                    t.on_mention_badge,
+                    cx,
+                ),
+                None => text.into_any_element(),
+            };
             return Some(
                 dot.bg(t.mention_badge)
                     .text_color(t.on_mention_badge)
                     .text_size(px(size * scale))
                     .line_height(px(size))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(text),
+                    .child(face),
             );
         }
         unread.then(|| dot.bg(t.unread))

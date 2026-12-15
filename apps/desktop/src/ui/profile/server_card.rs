@@ -194,7 +194,7 @@ fn since(server: &str) -> Option<String> {
         "zh-Hans" => chrono::Locale::zh_CN,
         _ => chrono::Locale::en_US,
     };
-    Some(at.format_localized(if locale == chrono::Locale::zh_CN { "%Y年%-m月" } else { "%b %Y" }, locale).to_string())
+    Some(crate::ui::dir_text::line(at.format_localized(if locale == chrono::Locale::zh_CN { "%Y年%-m月" } else { "%b %Y" }, locale).to_string()).to_string())
 }
 
 /// `color-mix(in srgb, a p%, b)`

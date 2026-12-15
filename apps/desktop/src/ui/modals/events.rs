@@ -68,7 +68,7 @@ fn js<'a>(v: &'a Value, k: &str) -> &'a str {
 }
 
 fn fmt(d: DateTime<Local>, pattern: &str) -> String {
-    d.format_localized(pattern, chrono_locale()).to_string().trim().to_owned()
+    crate::ui::dir_text::line(d.format_localized(pattern, chrono_locale()).to_string().trim().to_owned()).to_string()
 }
 
 fn noon(d: NaiveDate) -> Option<DateTime<Local>> {

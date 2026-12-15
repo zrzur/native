@@ -550,7 +550,7 @@ impl PermEditor {
                 let mut description = v_flex().child(t(desc).into_owned());
                 if is_dangerous(e.key) && on {
                     description = description.child(
-                        div().mt(px(2.)).font_weight(FontWeight::SEMIBOLD).text_color(p.warning).child(t("Powerful: give it only to people you trust.").into_owned()),
+                        div().mt(px(2.)).font_weight(FontWeight::SEMIBOLD).text_color(p.warning).child(crate::ui::dir_text::says(t("Powerful: give it only to people you trust."))),
                     );
                 }
                 let rid = SharedString::from(format!("{id}-perm-{}", e.key));

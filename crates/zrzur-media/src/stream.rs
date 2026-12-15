@@ -104,10 +104,33 @@ fn throttle() -> Option<f64> {
         .filter(|k: &f64| *k > 0.0)
 }
 
+/// One HTTP client for every download. Building one loads the system's
+/// root certificates (measured: tens of ms on Windows, up to seconds on
+/// Linux while the app starts), which every poster paid before its first
+/// byte. No idle pool: each download runs on its own short-lived runtime,
+/// and a pooled connection dies with the runtime that opened it.
 fn client() -> Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c.clone());
+    }
+    let t = std::time::Instant::now();
+    let c = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
-        .build()?)
+        .pool_max_idle_per_host(0)
+        .build()?;
+    log::debug!("media: HTTP client made in {} ms", t.elapsed().as_millis());
+    Ok(CLIENT.get_or_init(|| c).clone())
+}
+
+/// Make the HTTP client now (off the UI thread), so the first poster does
+/// not wait for it
+pub fn warm_up() {
+    let _ = std::thread::Builder::new()
+        .name("media-warm".into())
+        .spawn(|| {
+            let _ = client();
+        });
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime> {
@@ -156,9 +179,11 @@ impl Download {
         });
         let i2 = inner.clone();
         let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+        let asked = std::time::Instant::now();
         std::thread::Builder::new()
             .name("media-fetch".into())
             .spawn(move || {
+                crate::raise_priority();
                 let r = sequential(&i2, &tx);
                 if let Err(e) = r {
                     if !i2.cancel.load(Ordering::Relaxed) {
@@ -171,6 +196,10 @@ impl Download {
             })?;
         match rx.recv_timeout(Duration::from_secs(30)) {
             Ok(Ok(())) => {
+                log::debug!(
+                    "media: the file server answered in {} ms",
+                    asked.elapsed().as_millis()
+                );
                 // room in the temp folder for it (idle players' files go)
                 crate::make_room(inner.len.load(Ordering::Relaxed));
                 Ok(Download { inner })
@@ -717,6 +746,7 @@ mod com {
                     .name("media-read".into())
                     .spawn(move || {
                         ON_READ_THREAD.with(|t| t.set(true));
+                        crate::raise_priority();
                         finish(p)
                     })
                     .map_err(|_| windows::core::Error::from(E_FAIL))?;

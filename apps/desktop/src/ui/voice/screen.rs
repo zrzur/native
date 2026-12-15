@@ -434,7 +434,7 @@ impl Render for Picker {
             }
             if self.tab == Kind::Window {
                 grid = grid.child(
-                    div().px(px(8.)).pt(px(4.)).pb(px(2.)).text_color(tok::fg_muted()).text_size(px(13.)).line_height(px(18.)).child(t("A minimised window is not listed. Open it first.").into_owned()),
+                    div().px(px(8.)).pt(px(4.)).pb(px(2.)).text_color(tok::fg_muted()).text_size(px(13.)).line_height(px(18.)).child(crate::ui::dir_text::says(t("A minimised window is not listed. Open it first."))),
                 );
             }
             grid.into_any_element()
@@ -502,7 +502,7 @@ impl Render for Picker {
                         .min_w_0()
                         .when(rtl, |d| d.items_end())
                         .child(div().text_color(tok::fg_primary()).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).line_height(px(20.)).child(t("Share audio").into_owned()))
-                        .child(div().text_color(tok::fg_muted()).text_size(px(13.)).line_height(px(18.)).child(t("Others hear what plays on your computer.").into_owned())),
+                        .child(div().text_color(tok::fg_muted()).text_size(px(13.)).line_height(px(18.)).child(crate::ui::dir_text::says(t("Others hear what plays on your computer.")))),
                 )
                 .child(crate::ui::settings::parts::toggle(&p, "share-audio", self.audio, move |on, _, cx| {
                     let _ = me.update(cx, |picker, cx| {

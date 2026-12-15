@@ -449,6 +449,9 @@ pub struct ChatView {
     /// `COMPOSER_COMPACT_WIDTH` the poll, GIF, sticker and voice buttons wait
     /// in the "+" menu (MessageBox.tsx)
     composer_w: std::rc::Rc<std::cell::Cell<f32>>,
+    /// (lane voicex) the view's own width: a narrow chat (split view, a
+    /// Screen layout part) leaves the member list out
+    view_w: std::rc::Rc<std::cell::Cell<f32>>,
     /// the account's age was asked for (the message-request banner's
     /// `minor`), once per view
     age_asked: bool,
@@ -627,6 +630,7 @@ impl ChatView {
             fixed: fixed.is_some(),
             bare: false,
             composer_w: Default::default(),
+            view_w: Default::default(),
             age_asked: false,
             _subs: subs,
             _typing_timer: typing_timer,
@@ -893,7 +897,13 @@ impl ChatView {
         let height = f32::from(self.list.viewport_bounds().size.height);
         match zrzur_logic::text::message_keys::page_messages(code, false, false, false, own_scroll, height) {
             Some(by) => {
-                self.list.scroll_by(px(by));
+                // at the end the bottom-aligned list has no anchor and counts
+                // its "top" from the end: one view higher is the real top
+                let at_end = self.list.logical_scroll_top().item_ix >= self.list.item_count();
+                if at_end && by > 0. {
+                    return true;
+                }
+                self.list.scroll_by(px(if at_end { by - height } else { by }));
                 cx.notify();
                 true
             }
@@ -914,6 +924,14 @@ impl ChatView {
         match ks.key.as_str() {
             "up" if in_composer && plain && self.composer.read(cx).value().is_empty() => {
                 if self.edit_last_own(window, cx) {
+                    cx.stop_propagation();
+                }
+                return;
+            }
+            // from the box (when its text input has no binding for them)
+            "pageup" | "pagedown" if in_composer && plain => {
+                let code = if ks.key == "pageup" { "PageUp" } else { "PageDown" };
+                if self.page_conversation(code, false, cx) {
                     cx.stop_propagation();
                 }
                 return;
@@ -1387,9 +1405,28 @@ impl ChatView {
             .into_any_element()
     }
 
+    /// lane msgx: the channel this view shows (the voice recorder sends here)
+    pub(crate) fn channel_id(&self) -> Option<&str> {
+        self.channel.as_deref()
+    }
+
+    /// `sendVoice` (Composition.tsx): the voice note goes out with the
+    /// draft text, the files already attached and the reply, then the
+    /// message box is emptied.
+    pub(crate) fn send_voice(&mut self, file: crate::state::OutgoingFile, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.composer.read(cx).value().to_string();
+        self.submit_with(&text, vec![file], cx);
+        self.composer.update(cx, |s, cx| s.set_value("", window, cx));
+    }
+
     fn submit(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.submit_with(text, Vec::new(), cx)
+    }
+
+    fn submit_with(&mut self, text: &str, extra: Vec<crate::state::OutgoingFile>, cx: &mut Context<Self>) {
         let Some(channel) = self.channel.clone() else { return };
-        let files: Vec<_> = std::mem::take(&mut self.files).into_iter().map(|f| f.file).collect();
+        let mut files: Vec<_> = std::mem::take(&mut self.files).into_iter().map(|f| f.file).collect();
+        files.extend(extra);
         if text.trim().is_empty() && files.is_empty() {
             return;
         }
@@ -1847,8 +1884,9 @@ impl ChatView {
                 let colour = if active { p.accent_text } else { p.fg_secondary };
                 // Reactions.tsx `Chip`; its background eases on hover (120 ms)
                 let (rest_bg, on_bg, on_border) = (p.fg_primary.opacity(0.07), p.fg_primary.opacity(0.10), p.accent);
-                let count = users.len().to_string();
                 let chip_id = SharedString::from(format!("react:{id}:{emoji}"));
+                // (lane pagesx) `RollingCount`: a new reaction rolls the number
+                let count = crate::ui::pages::design_bits::rolling_count(&format!("react:{id}:{emoji}"), users.len() as u64, 13., 18., colour, cx);
                 crate::ui::kit::presence::hovered((gpui::ElementId::from(chip_id.clone()), "hover"), 120, move |ht| {
                 h_flex()
                     .id(chip_id)
@@ -1873,9 +1911,7 @@ impl ChatView {
                             .line_height(px(16.))
                             .child(label),
                     )
-                    .child(
-                        div().text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::SEMIBOLD).child(count),
-                    )
+                    .child(count)
                     .into_any_element()
                 })
             });
@@ -2261,9 +2297,14 @@ impl ChatView {
         };
         let can_settings = matches!(s.store.channels.get(&channel), Some(v0::Channel::TextChannel { .. } | v0::Channel::Group { .. }))
             && (can(&s.store, &channel, Permission::ManageChannel) || can(&s.store, &channel, Permission::ManagePermissions));
-        let members_open = members_shown(cx);
         let rtl = super::is_rtl();
         let state = self.state.clone();
+        // (lane screens) below the desktop layout (or in a narrow view) the
+        // member list and the panels lie over the conversation, and the
+        // search field is an icon; phones keep only the main actions
+        let phone = crate::ui::screens::phone();
+        let overlay = crate::ui::screens::overlay_panels(self.view_w.get());
+        let members_open = if overlay { crate::ui::screens::members_overlay() } else { members_shown(cx) };
 
         // CommonHeader.tsx: the sidebar toggle (caret, quiet until hovered)
         // holding the channel's glyph
@@ -2278,16 +2319,28 @@ impl ChatView {
             .rounded(px(6.))
             .cursor_pointer()
             .tooltip(crate::ui::kit::tooltip::tooltip(t("Toggle main sidebar").into_owned()))
-            .child(
-                div()
-                    .opacity(0.45)
-                    .group_hover("header-sidebar-toggle", |s| s.opacity(1.))
-                    .child(icons::icon(if rtl { "caret-right" } else { "caret-left" }, 20., p.fg_muted)),
-            )
-            .child(icons::icon("hash", 22., tokens::icon_muted()));
+            // (lane screens) phones: the back arrow to the menu; else the
+            // channel list in or out, the caret pointing where it goes
+            .on_click(|_, _, cx| crate::ui::screens::toggle_sidebar(cx))
+            .map(|d| {
+                if phone {
+                    d.child(crate::ui::menus::icons::icon(if rtl { "arrow-right" } else { "arrow-left" }, 20., p.fg_muted))
+                } else {
+                    let left = crate::ui::screens::sidebar_shown() != rtl;
+                    d.child(
+                        div()
+                            .opacity(0.45)
+                            .group_hover("header-sidebar-toggle", |s| s.opacity(1.))
+                            .child(icons::icon(if left { "caret-left" } else { "caret-right" }, 20., p.fg_muted)),
+                    )
+                    .child(icons::icon("hash", 22., tokens::icon_muted()))
+                }
+            });
 
+        // (lane screens) the name gives way (ellipsis) in a narrow header
         let title = div()
-            .flex_none()
+            .min_w_0()
+            .truncate()
             .text_size(px(16.))
             .font_weight(FontWeight::SEMIBOLD)
             .line_height(px(20.))
@@ -2296,7 +2349,8 @@ impl ChatView {
         // `isOfficialChannel`: a DM with an official account wears `OfficialLabel`
         let official_dm = matches!(s.store.channels.get(&channel), Some(c @ v0::Channel::DirectMessage { .. }) if s.store.dm_partner(c).is_some_and(|u| u.official));
         let title = h_flex()
-            .flex_none()
+            .flex_shrink_1()
+            .min_w_0()
             .gap(px(6.))
             .items_center()
             .when(rtl, |d| d.flex_row_reverse())
@@ -2342,11 +2396,28 @@ impl ChatView {
             let active = tokens::icon_active();
             let btn = IconBtn::new("header-members", "users", 32., 20.).tooltip(t("Member list").into_owned());
             let btn = if members_open { btn.colors(active, active) } else { btn };
-            btn.build().on_click(|_, window, cx| {
+            btn.build().on_click(move |_, window, cx| {
+                // (lane screens) narrow layouts: the member list on demand,
+                // over the conversation (ChannelHeader.tsx)
+                if overlay {
+                    crate::ui::screens::toggle_members(cx);
+                    return;
+                }
                 let shown = members_shown(cx);
                 cx.set_global(MembersShown(!shown));
                 window.refresh();
             })
+        });
+        // (lane screens) narrow: the search field is an icon until searching
+        let searching = matches!(crate::ui::panels::open_panel(&channel, cx), Some(crate::ui::panels::Panel::Search(_)));
+        let search_icon = (overlay && !searching).then(|| {
+            let (st, ch) = (state.clone(), channel.clone());
+            IconBtn::new("header-search-icon", "magnifying-glass", 32., 20.)
+                .tooltip(t("Search").into_owned())
+                .build()
+                .on_click(move |_, window, cx| {
+                    crate::ui::panels::toggle(&st, &ch, crate::ui::panels::Panel::Search(String::new()), window, cx)
+                })
         });
 
         // SearchBox.tsx `SearchField`
@@ -2370,7 +2441,8 @@ impl ChatView {
         h_flex()
             .h(px(sizes::HEADER))
             .flex_none()
-            .px(px(20.))
+            // (lane screens) Header.tsx `_phone`: 12 px in from the edges
+            .px(px(if phone { 12. } else { 20. }))
             .gap(px(10.))
             .border_b_1()
             .border_color(tokens::border_subtle())
@@ -2379,7 +2451,7 @@ impl ChatView {
             .when(rtl, |d| d.flex_row_reverse())
             .child(toggle)
             .child(title)
-            .when_some(description, |d, text| {
+            .when_some(description.filter(|_| !phone), |d, text| {
                 d.child(div().h(px(20.)).w(px(1.)).mx(px(4.)).flex_none().bg(tokens::border_strong())).child(
                     div()
                         .flex_1()
@@ -2387,20 +2459,21 @@ impl ChatView {
                         .truncate()
                         .text_size(px(14.))
                         .text_color(p.fg_muted)
-                        .child(text.lines().next().unwrap_or_default().to_owned()),
+                        .child(crate::ui::dir_text::auto_line(text.lines().next().unwrap_or_default())),
                 )
             })
             .child(div().flex_1())
             .children(call)
             // TicketAction: a ticket channel's actions (pages lane)
             .children(crate::ui::pages::tickets::ticket_actions(&state, &channel, cx))
-            .children(settings)
-            .child(threads)
-            .child(pins)
+            // (lane screens) phones: settings, threads and pins wait (ChannelHeader.tsx `!phone()`)
+            .children(settings.filter(|_| !phone))
+            .when(!phone, |d| d.child(threads).child(pins))
             .children(members)
-            .map(|d| match &self.search {
-                Some(b) => d.child(b.clone()),
-                None => d.child(search),
+            .map(|d| match (search_icon, &self.search) {
+                (Some(icon), _) => d.child(icon),
+                (None, Some(b)) => d.child(b.clone()),
+                (None, None) => d.child(search),
             })
             .into_any_element()
     }
@@ -3273,6 +3346,8 @@ fn system_text(s: &AppState, m: &v0::SystemMessage, server: Option<&str>) -> Str
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
+        // lane msgx: the voice recorder sends through this view (sendVoice)
+        crate::ui::messages::recorder::register(cx.weak_entity(), cx);
         let viewer = self.viewer.as_ref().map(|v| {
             let weak = cx.weak_entity();
             image_viewer::render(v, &self.viewer_focus, &p, window, move |window, cx| {
@@ -3359,11 +3434,15 @@ impl Render for ChatView {
         };
         let ephemeral = crate::ui::interactions::ephemeral_messages(&self.state, &channel, &mut self.docs, cx);
         let beside = crate::ui::panels::beside(&channel, cx);
+        // (lane screens) TextChannel.tsx `overlaySidebar`: below the desktop
+        // layout (or in a narrow view) the panels lie over the conversation
+        let overlay = crate::ui::screens::overlay_panels(self.view_w.get());
+        let want_members = if overlay { crate::ui::screens::members_overlay() } else { members_shown(cx) };
         // (lane motion) MotionPresence area "panels", appear=false: it
         // slides in and out from the end when toggled, not on arrival
         let members = crate::ui::kit::presence::presence(
             "members-panel-motion",
-            members_shown(cx).then_some(()),
+            want_members.then_some(()),
             crate::ui::kit::motion::MotionArea::Panels,
             false,
             window,
@@ -3399,7 +3478,47 @@ impl Render for ChatView {
         if window.focused(cx).is_none() && self.viewer.is_none() {
             self.chat_focus.focus(window, cx);
         }
+        // (lane screens) the panels over the conversation, at its end side
+        // (TextChannel.tsx `sidebar({ overlay: true })`, the whole width on phones)
+        let phone = crate::ui::screens::phone();
+        let over = |el: AnyElement| -> AnyElement {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .when(phone, |d| d.left_0().right_0())
+                .when(!phone && rtl, |d| d.left_0())
+                .when(!phone && !rtl, |d| d.right_0())
+                .max_w_full()
+                .flex()
+                .when(phone, |d| d.justify_center())
+                .bg(p.bg_chat)
+                .shadow_lg()
+                .overflow_hidden()
+                .child(el)
+                .into_any_element()
+        };
+        let (beside, members) = if overlay && !bare {
+            (beside.map(|b| over(b.into_any_element())), members.map(over))
+        } else {
+            (beside.map(|b| b.into_any_element()), members)
+        };
+        let view_w = self.view_w.clone();
+        let view_probe = gpui::canvas(
+            move |b, window, _| {
+                let w = f32::from(b.size.width);
+                let old = view_w.replace(w);
+                if (old > 0. && old < 720.) != (w > 0. && w < 720.) {
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
         v_flex()
+            .relative()
+            .child(view_probe)
             .size_full()
             .bg(p.bg_chat)
             .track_focus(&self.chat_focus)
@@ -3407,6 +3526,7 @@ impl Render for ChatView {
             .when(!bare, |d| d.child(header))
             .child(
                 h_flex()
+                    .relative()
                     .flex_1()
                     .min_h_0()
                     .w_full()

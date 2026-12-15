@@ -91,6 +91,7 @@ pub fn animations_section(p: &Palette, cx: &App) -> AnyElement {
                     },
                 )),
         );
+        s = super::animation_areas::editor(s, p, cx);
     }
     s.render(p)
 }

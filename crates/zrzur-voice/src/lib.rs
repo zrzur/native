@@ -25,6 +25,8 @@ mod call;
 pub mod camera;
 pub mod keys;
 pub mod loopback;
+pub mod session;
+#[cfg(feature = "screen")]
 pub mod screen;
 pub mod sound;
 pub mod stats;

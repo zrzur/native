@@ -208,12 +208,36 @@ async fn check(feed: String) -> anyhow::Result<Option<Found>> {
     Ok(read_feed(&body, super::identity::VERSION, &feed))
 }
 
+/// The app state and the check while it runs (lane toggles: dropping the
+/// loop stops it)
+struct Checks {
+    state: Entity<AppState>,
+    #[allow(dead_code)]
+    task: Option<gpui::Task<()>>,
+}
+impl gpui::Global for Checks {}
+
 pub fn start(state: Entity<AppState>, cx: &mut App) {
-    let Some(feed) = feed() else { return };
+    cx.set_global(Checks { state, task: None });
     if super::autostart::started_at_login() {
         return;
     }
-    cx.spawn(async move |cx: &mut AsyncApp| {
+    set_enabled(crate::desktop::current().update_check, cx);
+}
+
+/// (lane toggles) Settings › Desktop "Check for updates": on starts the
+/// check (10 s later, then every 12 hours), off drops it at once.
+pub fn set_enabled(on: bool, cx: &mut App) {
+    let Some(state) = cx.try_global::<Checks>().map(|c| c.state.clone()) else { return };
+    if !on {
+        cx.global_mut::<Checks>().task = None;
+        return;
+    }
+    let Some(feed) = feed() else { return };
+    if cx.global::<Checks>().task.is_some() {
+        return;
+    }
+    let task = cx.spawn(async move |cx: &mut AsyncApp| {
         let mut wait = FIRST_CHECK;
         loop {
             cx.background_executor().timer(wait).await;
@@ -230,8 +254,8 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 Ok(Err(e)) | Err(e) => log::warn!("update check failed: {e}"),
             }
         }
-    })
-    .detach();
+    });
+    cx.global_mut::<Checks>().task = Some(task);
 }
 
 /// Lowercase hex
@@ -312,7 +336,7 @@ fn begin(found: Found, cx: &mut App) {
                 let now = stage();
                 if now != shown {
                     shown = now.clone();
-                    cx.update(|cx| cx.refresh_windows());
+                    cx.update(|cx| crate::redraw::main(cx));
                 }
                 if !matches!(now, Stage::Downloading { .. }) {
                     break;

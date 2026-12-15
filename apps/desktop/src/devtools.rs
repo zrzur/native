@@ -98,6 +98,18 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // (lane voicex) in-app tabs and Screen layout: `tabs on|off|open <path>|
                 // activate <n>|close <n>|split [n]|unsplit|swap|focus side|main|back|forward|reopen`,
                 // `screen-parts force [off]|chat|rooms|call|stream|split <n> [kind]|fold <n>|kind <n> <kind>|place <n> <path>|pick <n>`
+                // (lane screens) `win-size <w> <h>`, `win-pos <x> <y>`, `win-info`,
+                // `drawer menu|page`, `win-sidebar`, `win-members`, `win-window <path>`
+                if cmd.starts_with("win-") || cmd == "drawer" {
+                    let _ = cx.update(|cx| {
+                        if cmd == "win-window" {
+                            crate::ui::screens::windows::open_place(&state, rest.clone(), cx)
+                        } else {
+                            crate::ui::screens::dev(cmd, &rest, cx)
+                        }
+                    });
+                    continue;
+                }
                 if cmd == "tabs" || cmd == "screen-parts" {
                     let _ = cx.update(|cx| match cmd {
                         "tabs" => crate::ui::tabs::dev(&rest, cx),

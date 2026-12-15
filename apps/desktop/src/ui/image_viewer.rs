@@ -208,7 +208,8 @@ pub fn render(
     });
 
     // the fade: 0 hidden, 1 shown
-    let still = crate::ui::kit::motion::system_reduced();
+    // (lane motion) the app's Reduce motion too, as the web's data-reduce-motion
+    let still = crate::ui::kit::presence::css_still();
     let shown = match closing {
         Some(at) => 1. - ease(at.elapsed().as_secs_f32() / FADE.as_secs_f32()),
         None => ease(opened.elapsed().as_secs_f32() / FADE.as_secs_f32()),

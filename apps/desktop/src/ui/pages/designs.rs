@@ -823,7 +823,7 @@ impl Page {
             v_flex()
                 .gap(px(6.))
                 .child(kit::start(div()).text_size(px(28.)).font_weight(FontWeight(750.)).text_color(tok::header_primary()).child(t("Your saved designs").into_owned()))
-                .child(kit::start(div()).text_size(px(15.)).text_color(tok::fg_secondary()).child(t("Tap the heart on any design to keep it here. Only you see this list.").into_owned()))
+                .child(kit::start(div()).text_size(px(15.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("Tap the heart on any design to keep it here. Only you see this list."))))
         });
         v_flex().w_full().gap(px(16.)).child(bar).children(tools).children(hero).into_any_element()
     }
@@ -1444,7 +1444,7 @@ impl Page {
                     v_flex()
                         .gap(px(4.))
                         .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(t("Not published yet").into_owned()))
-                        .child(div().text_size(px(14.)).text_color(tok::fg_secondary()).child(t("Only you can see this page. Publish it in the Creator Studio, and anyone can use it.").into_owned())),
+                        .child(div().text_size(px(14.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("Only you can see this page. Publish it in the Creator Studio, and anyone can use it.")))),
                 )
         });
         let actions = (!unpublished).then(|| {
@@ -1864,7 +1864,7 @@ impl Render for DesignDialog {
                 .text_size(px(13.))
                 .text_color(tok::fg_secondary())
                 .child(kit::icon("check", 14., tok::success()))
-                .child(t("You're wearing this. Everyone sees it on your profile.").into_owned())
+                .child(crate::ui::dir_text::says(t("You're wearing this. Everyone sees it on your profile.")))
         });
         let mut footer = hrow().gap(px(8.)).pt(px(12.)).border_t_1().border_color(tok::border_subtle());
         let mut has_footer = false;
@@ -2001,7 +2001,7 @@ impl Render for EraseDialog {
                     .text_size(px(14.))
                     .text_color(tok::fg_secondary())
                     .child(first)
-                    .child(t("The creator is told why, with a statement of reasons they can appeal.").into_owned())
+                    .child(crate::ui::dir_text::says(t("The creator is told why, with a statement of reasons they can appeal.")))
                     .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(t("Reason for the creator").into_owned()))
                     .child(Textarea::new(&self.reason))
                     .child(

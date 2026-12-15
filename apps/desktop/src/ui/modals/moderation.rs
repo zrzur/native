@@ -1238,7 +1238,7 @@ impl Render for ReportContent {
                     stack = stack
                         .child(self.notice(cx, false, text.into_owned()))
                         .child(self.summary(cx, vec![(t("Reference").into_owned(), reference), (t("Status").into_owned(), status)]))
-                        .child(div().child(t("You can follow it under Settings → Reports & standing.").into_owned()));
+                        .child(div().child(crate::ui::dir_text::says(t("You can follow it under Settings → Reports & standing."))));
                 }
             }
         }

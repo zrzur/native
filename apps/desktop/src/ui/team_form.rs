@@ -877,14 +877,14 @@ impl TeamForm {
                 div()
                     .text_size(px(12.))
                     .text_color(tok::fg_muted())
-                    .child(t("A team belongs to its server and stays with it.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("A team belongs to its server and stays with it."))),
             )
         } else {
             kit::start(
                 div()
                     .text_size(px(12.))
                     .text_color(tok::fg_muted())
-                    .child(t("Only a server's owner can make a team for it, one team per server.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("Only a server's owner can make a team for it, one team per server."))),
             )
         };
 

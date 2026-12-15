@@ -14,7 +14,7 @@ livekit-protocol = "0.10.0"
 cpal = "0.18"
 nnnoiseless = { version = "0.5", default-features = false }
 # the AI level: DeepFilterNet 3, model built in, loaded only when chosen
-deep-filter-rt = "0.2"
+deep-filter-rt = { version = "0.2", optional = true }
 ndarray = { version = "0.17", default-features = false, features = ["std"] }
 tokio = { workspace = true }
 futures-util = { workspace = true }
@@ -41,5 +41,11 @@ rustls = { workspace = true }
 
 [features]
 # the camera (Media Foundation on Windows); checked: `cargo test -p zrzur-voice` passes with it
-default = ["camera"]
+default = ["camera", "screen", "deep-filter"]
 camera = []
+# sharing your screen (libwebrtc's desktop capturer: desktops only); phones
+# build without it (`default-features = false, features = ["camera"]`)
+screen = []
+# the AI noise suppression level (DeepFilterNet 3, a large model); without
+# it the AI level falls back to RNNoise
+deep-filter = ["dep:deep-filter-rt"]

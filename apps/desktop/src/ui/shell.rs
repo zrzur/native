@@ -240,6 +240,18 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let route = self.state.read(cx).route.clone();
         let route_now = route.clone();
+        // (lane screens) the web's phone / tablet / desktop layouts, read once
+        // per frame; a phone shows the page or the menu (ui/screens)
+        crate::ui::screens::set_window(window);
+        crate::ui::screen_parts::set_window(window);
+        let phone = crate::ui::screens::phone();
+        {
+            let s = self.state.read(cx);
+            let server = s.current_server().unwrap_or("home").to_owned();
+            crate::ui::screens::follow_place(&server, &crate::ui::tabs::route_path(&route_now));
+        }
+        let menu = crate::ui::screens::menu_shown(matches!(route_now, Route::Home));
+        let list_shown = phone || crate::ui::screens::sidebar_shown();
         // "View server as role" ends on leaving that server (the web's
         // stopViewingAs on navigation)
         if let Some(v) = crate::ui::settings::server::layout::view_as() {
@@ -305,15 +317,18 @@ impl Render for Shell {
             .relative()
             .flex()
             .flex_none()
+            // (lane screens) phones: the menu is the whole screen
+            .when(phone, |d| d.flex_1().min_w_0())
             .h_full()
             .when(rtl, |d| d.flex_row_reverse())
             .child(rail::render(&self.state, cx))
             // full pages (Discover, Designs, the Developer Portal) bring their
             // own menu: no channel list, and the card shrinks to the picture
             // (lane voicex) Screen layout: a part shows the channel list instead
-            .when(!full_page && !crate::ui::screen_parts::list_in_parts(), |d| match bar_motion {
+            // (lane screens) or the header's toggle folded it away
+            .when(!full_page && list_shown && !crate::ui::screen_parts::list_in_parts(), |d| match bar_motion {
                 Some(round) => d.child(crate::ui::kit::motion::enter(
-                    div().flex_none().h_full().child(sidebar::render(&self.state, cx)),
+                    div().flex_none().when(phone, |d| d.flex_1().flex()).h_full().child(sidebar::render(&self.state, cx)),
                     ("route-bar-motion", round as usize),
                     crate::ui::kit::motion::MotionArea::Servers,
                     cx,
@@ -322,7 +337,7 @@ impl Render for Shell {
             })
             // (lane voicex) Screen layout's channel-list part: no list beside
             // the rail for the card to sit over (Sidebar.tsx `compact`)
-            .child(if full_page || crate::ui::screen_parts::list_in_parts() {
+            .child(if full_page || !list_shown || crate::ui::screen_parts::list_in_parts() {
                 div().absolute().left_0().right_0().bottom(px(dock::GAP)).child(dock::render_compact(&self.state, cx))
             } else {
                 div()
@@ -395,9 +410,10 @@ impl Render for Shell {
                     .size_full()
                     .bg(super::frame::tok::bg_frame())
                     .when(rtl, |d| d.flex_row_reverse())
-                    .child(main_bar)
-                    .child(main)
-                    .children(members),
+                    // (lane screens) phones: the menu or the page, not both
+                    .when(!phone || menu, |d| d.child(main_bar))
+                    .when(!phone || !menu, |d| d.child(main))
+                    .when(!phone, |d| d.children(members)),
             )
             // drawn last: on top of everything
             .children(ringing)

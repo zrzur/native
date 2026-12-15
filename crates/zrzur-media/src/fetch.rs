@@ -13,10 +13,8 @@ use futures_util::StreamExt as _;
 pub(crate) const MAX_BYTES: u64 = 1 << 30;
 
 /// A downloaded file, removed on drop
-#[cfg_attr(not(windows), allow(dead_code))] // (the waveform reader, Windows only so far)
 pub struct TempFile(PathBuf);
 
-#[cfg_attr(not(windows), allow(dead_code))]
 impl TempFile {
     pub fn path(&self) -> &Path {
         &self.0
@@ -208,7 +206,6 @@ fn alive(_pid: u32) -> Option<bool> {
 }
 
 /// Fetch `url`; `progress(0..1)` as it comes; `cancelled()` stops it.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn download(
     url: &str,
     progress: &dyn Fn(f64),

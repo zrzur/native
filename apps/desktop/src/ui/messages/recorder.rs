@@ -164,7 +164,8 @@ fn meter(channel: String, cx: &mut App) {
                     _ => {}
                 }
                 let more = matches!(r.phase, Phase::Starting | Phase::Recording);
-                cx.refresh_windows();
+                // the meter is in the main window's composer only (redraw.rs)
+                crate::redraw::main(cx);
                 more
             });
             if !more {
@@ -176,7 +177,7 @@ fn meter(channel: String, cx: &mut App) {
 }
 
 /// `send()`: under half a second only closes.
-pub fn send(state: &Entity<AppState>, cx: &mut App) {
+pub fn send(state: &Entity<AppState>, window: Option<&mut gpui::Window>, cx: &mut App) {
     let Some(r) = cx.global_mut::<Recorder>().0.take() else { return };
     drop(r.engine);
     let samples = r.samples.lock().map(|mut s| std::mem::take(&mut *s)).unwrap_or_default();
@@ -202,8 +203,55 @@ pub fn send(state: &Entity<AppState>, cx: &mut App) {
         source: FileSource::Bytes(bytes),
     };
     let channel = r.channel.clone();
-    state.update(cx, |s, cx| s.send_with_files(&channel, "", Vec::new(), vec![file], cx));
+    // `sendVoice`: through the channel's message box, so the draft text and
+    // the reply go with it; alone when no view shows the channel
+    let mut file = Some(file);
+    let view = cx.try_global::<Views>().and_then(|v| {
+        v.0.iter().filter_map(|w| w.upgrade()).find(|e| e.read(cx).channel_id() == Some(channel.as_str()))
+    });
+    if let Some(view) = view {
+        match window {
+            // a click: already inside the window
+            Some(window) => {
+                if let Some(f) = file.take() {
+                    view.update(cx, |v, cx| v.send_voice(f, window, cx));
+                }
+            }
+            None => {
+                // a dev command: the focused window, or the first one when
+                // the app is in the background
+                if let Some(win) = cx.active_window().or_else(|| cx.windows().into_iter().next()) {
+                    let _ = win.update(cx, |_, window, cx| {
+                        if let Some(f) = file.take() {
+                            view.update(cx, |v, cx| v.send_voice(f, window, cx));
+                        }
+                    });
+                }
+            }
+        }
+    }
+    if let Some(f) = file {
+        state.update(cx, |s, cx| s.send_with_files(&channel, "", Vec::new(), vec![f], cx));
+    }
     cx.refresh_windows();
+}
+
+/// The chat views on screen (they register while drawing).
+#[derive(Default)]
+struct Views(Vec<gpui::WeakEntity<crate::ui::chat::ChatView>>);
+impl gpui::Global for Views {}
+
+/// Called by `ChatView::render`.
+pub fn register(view: gpui::WeakEntity<crate::ui::chat::ChatView>, cx: &mut App) {
+    if !cx.has_global::<Views>() {
+        cx.set_global(Views::default());
+    }
+    let v = cx.global_mut::<Views>();
+    if v.0.iter().any(|w| w == &view) {
+        return;
+    }
+    v.0.retain(|w| w.upgrade().is_some());
+    v.0.push(view);
 }
 
 /// The docked recorder in the message box's place, or `None` when it is
@@ -292,7 +340,7 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
         .when(ready, |d| d.cursor_pointer().hover(move |d| d.bg(hover)))
         .child(icons::icon("paper-plane-tilt", 18., gpui::white()))
         .tooltip(crate::ui::kit::tooltip::tooltip(t("Send voice message").into_owned()))
-        .when(ready, |d| d.on_click(move |_, _, cx| send(&st, cx)));
+        .when(ready, |d| d.on_click(move |_, window, cx| send(&st, Some(window), cx)));
 
     let bar = h_flex()
         .id(SharedString::from(format!("recorder:{channel}")))

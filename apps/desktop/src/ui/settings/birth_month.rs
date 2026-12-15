@@ -355,7 +355,7 @@ impl Render for AgeDialog {
                     .child(self.field.clone())
                     .child(
                         start(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted))
-                            .child(t("Younger any time; older only once, within your age group. Anything else: privacy@zrzur.com.").into_owned()),
+                            .child(crate::ui::dir_text::says(t("Younger any time; older only once, within your age group. Anything else: privacy@zrzur.com."))),
                     ),
             );
         if self.has_birth {

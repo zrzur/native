@@ -22,6 +22,8 @@ pub mod friends;
 pub mod gift_card;
 pub mod home;
 pub mod home_kit;
+/// (lane setx) text direction for sentences, user text and dates
+pub mod dir_text;
 pub mod inbox;
 pub mod invite_card;
 pub mod requests;
@@ -59,6 +61,8 @@ pub mod voice_settings;
 // (lane voicex) in-app tabs and split view; Screen layout's parts
 pub mod screen_parts;
 pub mod tabs;
+// (lane screens) window sizes: phone/tablet/desktop layouts, monitors, side windows
+pub mod screens;
 // lane panels: side panels, forum, gates, bot interactions, message extras
 pub mod forum;
 pub mod gates;
@@ -201,7 +205,7 @@ impl Render for ZrzurApp {
         let p = colors(cx);
         let phase = self.state.read(cx).phase.clone();
         // start-up timing (startup.rs)
-        crate::startup::mark("first render");
+        crate::startup::mark("first render"); crate::startup::count_render();
         if !std::mem::replace(&mut self.startup_frame, true) {
             window.on_next_frame(|_, _| crate::startup::mark("first frame drawn"));
         }

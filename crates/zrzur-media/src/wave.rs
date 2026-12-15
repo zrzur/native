@@ -1,19 +1,41 @@
 //! The web's `voice.ts` `readVoice` + `toBars` (lane msgx, agreed in
 //! `native-test/inv/media-api.md`): a voice message's waveform and its
-//! real duration, decoded once through Media Foundation (audio only,
-//! software, mono 48 kHz float). Blocking: call it off the UI thread.
+//! real duration, decoded once (Media Foundation on Windows, GStreamer on Linux,
+//! AVAssetReader on macOS; mono 48 kHz float). Blocking: call it off the UI thread.
 
 use anyhow::Result;
 
 #[cfg(windows)]
 use crate::{fetch, mf};
 
-/// (lane xplat) No decoder on Linux and macOS yet (GStreamer and
-/// AVFoundation, see `native-test/inv/xplat.md`): the voice message shows
-/// its plain bar, as when the file could not be read.
-#[cfg(not(windows))]
+/// `count` bars and the length of `src` on Linux (GStreamer) and macOS
+/// (AVAssetReader): the file is fetched whole first, as on Windows, then
+/// decoded to mono 48 kHz.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn read_voice(src: &str, count: usize) -> Result<(Vec<f32>, f64)> {
+    let remote = src.starts_with("http://") || src.starts_with("https://");
+    let temp = if remote {
+        Some(crate::fetch::download(src, &|_: f64| {}, &|| false)?)
+    } else {
+        None
+    };
+    let path = match &temp {
+        Some(t) => t.path().to_path_buf(),
+        None => std::path::PathBuf::from(src),
+    };
+    // ten minutes of sound at most
+    let max = 48_000 * 600;
+    #[cfg(target_os = "linux")]
+    let mono = crate::gst::read_mono(&path, max)?;
+    #[cfg(target_os = "macos")]
+    let mono = crate::avf::read_mono(&path, max)?;
+    let duration = mono.len() as f64 / 48_000.0;
+    Ok((to_bars(&mono, count), duration))
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn read_voice(_src: &str, _count: usize) -> Result<(Vec<f32>, f64)> {
-    anyhow::bail!("no audio decoder on this system yet")
+    anyhow::bail!("no audio decoder on this system")
 }
 
 /// `count` bars between 0.08 and 1 (loudest bar = 1) and the length in

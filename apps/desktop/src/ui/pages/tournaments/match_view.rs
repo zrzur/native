@@ -336,7 +336,7 @@ impl Detail {
                             .child(
                                 div()
                                     .font_weight(FontWeight::BOLD)
-                                    .child(t("The reports don't match. A referee looks at both and decides.").into_owned()),
+                                    .child(crate::ui::dir_text::says(t("The reports don't match. A referee looks at both and decides."))),
                             )
                             .when(s(m, "no_show").is_some() || data::b(m, "no_show_both"), |d| {
                                 d.child(div().child(t("Neither side showed up in time.").into_owned()))

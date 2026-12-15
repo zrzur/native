@@ -230,7 +230,8 @@ pub fn set_window(window: &Window) {
 /// `useScreenLayoutOn`: Screen layout is on (Automatic) and the window is
 /// tall
 pub fn on() -> bool {
-    FORCE.with(Cell::get) || (store::get().mode == "auto" && TALL.with(Cell::get))
+    // never on phones, which have their own layout (`useScreenLayoutOn`)
+    !crate::ui::screens::phone() && (FORCE.with(Cell::get) || (store::get().mode == "auto" && TALL.with(Cell::get)))
 }
 
 /// `useChannelListInParts`: a part shows the channel list, so the one
@@ -374,7 +375,11 @@ fn part_menu(state: &Entity<AppState>, part: &Part, index: usize, count: usize) 
                     crate::ui::tabs::open_path(&path, cx);
                 })));
             }
-            let _ = &st;
+            // (lane screens) the web part menu's "Open in a new window"
+            let st = st.clone();
+            e.push(Entry::Item(Item::new("part-window", t("Open in a new window").into_owned()).icon("open_in_new").on(move |_, cx| {
+                crate::ui::screens::windows::open_place(&st, path.clone(), cx);
+            })));
         }
         e.push(Entry::Divider);
         if count < MAX_PARTS {

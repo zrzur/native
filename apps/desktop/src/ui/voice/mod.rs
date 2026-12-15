@@ -74,6 +74,8 @@ const DRAWINGS: &[(&str, &str)] = &[
     ("user-minus", include_str!("../../../assets/hugeicons/user-minus.svg")),
     ("users-three", include_str!("../../../assets/hugeicons/users-three.svg")),
     ("x", include_str!("../../../assets/hugeicons/x.svg")),
+    // (lane screens) "More" under a shared screen in focus
+    ("dots-three", include_str!("../../../assets/hugeicons/dots-three.svg")),
 ];
 
 thread_local! {

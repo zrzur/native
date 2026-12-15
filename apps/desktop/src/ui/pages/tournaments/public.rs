@@ -166,33 +166,44 @@ impl PublicTournament {
         let bo = tv.get("best_of").cloned().unwrap_or(Value::Null);
         let (bo_default, bo_final) = (n(&bo, "default"), bo.get("final").and_then(Value::as_i64));
         let small = |text: String| div().text_size(px(12.)).text_color(tok::fg_muted()).child(text);
+        // `repeat(4, minmax(0, 1fr))`: a fact may shrink and wrap, never spill
+        // into the next column
         let mut grid = div().grid().grid_cols(4).gap_x(px(16.)).gap_y(px(12.)).w_full();
+        fn fact_el(label: String, value: impl IntoElement) -> gpui::Div {
+            // `Facts` sets min-width 160 for the wrapped lists; here a column may be narrower
+            parts::fact(label, value).min_w_0()
+        }
+        // a sentence in the app's language: its own direction in Arabic
+        // ("5 خرائط" keeps its number at the start)
+        fn fact(label: String, value: String) -> gpui::Div {
+            fact_el(label, crate::ui::home_kit::says(value))
+        }
         grid = grid
-            .child(parts::fact(
+            .child(fact_el(
                 t("Starts").into_owned(),
                 v_flex().child(labels::when(at(tv, "starts_at"), true)).child(small(labels::zone())),
             ))
-            .child(parts::fact(
+            .child(fact(
                 t("Registration").into_owned(),
                 labels::range(at(tv, "registration_opens_at"), at(tv, "registration_closes_at")),
             ))
-            .child(parts::fact(t("Places").into_owned(), places))
-            .child(parts::fact(t("Format").into_owned(), labels::format(format)))
-            .child(parts::fact(
+            .child(fact(t("Places").into_owned(), places))
+            .child(fact(t("Format").into_owned(), labels::format(format)))
+            .child(fact(
                 t("Entries").into_owned(),
                 if team > 1 { crate::ui::tf("Teams of {0}", &[team.into()]) } else { t("Solo").into_owned() },
             ))
-            .child(parts::fact(
+            .child(fact_el(
                 t("Matches").into_owned(),
                 v_flex().child(crate::ui::tf("Best of {0}", &[bo_default.into()])).when_some(
                     bo_final.filter(|f| *f != bo_default && data::has_final(format)),
                     |d, f| d.child(small(crate::ui::tf("Final: best of {0}", &[f.into()]))),
                 ),
             ))
-            .child(parts::fact(t("Region").into_owned(), labels::region(s(tv, "region").unwrap_or("All"))));
+            .child(fact(t("Region").into_owned(), labels::region(s(tv, "region").unwrap_or("All"))));
         // `MoreFacts`
         if let Some(veto) = tv.get("veto").filter(|v| v.is_object()) {
-            grid = grid.child(parts::fact(
+            grid = grid.child(fact(
                 t("Map veto").into_owned(),
                 crate::ui::tf(
                     "{0, plural, one {# map} other {# maps}}, {1, plural, one {# ban} other {# bans}}",
@@ -201,16 +212,16 @@ impl PublicTournament {
             ));
         }
         if let Some(days) = tv.get("round_days").and_then(Value::as_i64).filter(|_| matches!(format, "RoundRobin" | "GroupsKnockout")) {
-            grid = grid.child(parts::fact(
+            grid = grid.child(fact(
                 t("Rounds").into_owned(),
                 crate::ui::tf("{0, plural, one {# day each} other {# days each}}, players pick the time", &[days.into()]),
             ));
         }
         if data::b(tv, "repeat_weekly") {
-            grid = grid.child(parts::fact(t("Repeats").into_owned(), t("Every week").into_owned()));
+            grid = grid.child(fact(t("Repeats").into_owned(), t("Every week").into_owned()));
         }
         if let Some(prize) = s(tv, "prize").filter(|p| !p.is_empty()) {
-            grid = grid.child(parts::fact(t("Prize").into_owned(), format!("\u{2068}{prize}\u{2069}")));
+            grid = grid.child(fact(t("Prize").into_owned(), format!("\u{2068}{prize}\u{2069}")));
         }
         grid.into_any_element()
     }

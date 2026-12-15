@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::stream::{self, Download};
 use crate::{Shared, State};
@@ -53,7 +53,26 @@ pub(crate) fn drive(
                 return;
             }
         }
-        match session(shared, &mut temp) {
+        // a poster waits for its turn (a few at a time, nearest first)
+        let poster = {
+            let c = shared.ctl.lock();
+            c.poster && !c.play
+        };
+        let asked = Instant::now();
+        if poster {
+            *shared.slot.lock() = crate::poster_slot(shared);
+        }
+        let waited = asked.elapsed();
+        let exit = session(shared, &mut temp);
+        drop(shared.slot.lock().take());
+        if poster {
+            log::debug!(
+                "media: poster in {} ms (waited {} ms for a turn)",
+                asked.elapsed().as_millis(),
+                waited.as_millis()
+            );
+        }
+        match exit {
             Exit::Quit => return,
             Exit::Suspend(at) => {
                 log::debug!("media: suspended at {at:.2}");

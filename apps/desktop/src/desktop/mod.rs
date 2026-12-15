@@ -27,13 +27,51 @@ pub struct DesktopConfig {
     /// (lane parity) the main window's size, place and maximised state
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<crate::parity::window_place::WindowPlace>,
+    /// (lane toggles) native-only features, each on by default and each
+    /// stopped at once when turned off (no timer or thread left):
+    /// below-normal priority beside a full-screen game (`game_mode.rs`)
+    pub game_mode: bool,
+    /// Idle after ten minutes without input (`parity/idle.rs`)
+    pub auto_idle: bool,
+    /// The taskbar button flashes for a notification (`parity/taskbar.rs`)
+    pub taskbar_flash: bool,
+    /// The unread count on the taskbar button (`parity/taskbar.rs`)
+    pub taskbar_badge: bool,
+    /// After a crash, a notice with the log (`parity/crash_notice.rs`)
+    pub crash_notice: bool,
+    /// Look for a newer Zrzur (`platform/update.rs`)
+    pub update_check: bool,
+    /// Open the window where it was (`parity/window_place.rs`)
+    pub remember_window: bool,
 }
 
 impl Default for DesktopConfig {
     fn default() -> Self {
-        Self { minimise_to_tray: true, start_minimised_to_tray: false, custom_frame: true, window: None, spellchecker: true }
+        Self {
+            minimise_to_tray: true,
+            start_minimised_to_tray: false,
+            custom_frame: true,
+            window: None,
+            spellchecker: true,
+            game_mode: true,
+            auto_idle: true,
+            taskbar_flash: true,
+            taskbar_badge: true,
+            crash_notice: true,
+            update_check: true,
+            remember_window: true,
+        }
     }
 }
+
+/// (lane toggles) The settings now, read without touching the disk (the
+/// first call loads `desktop.json`; every save updates it).
+pub fn current() -> DesktopConfig {
+    let mut slot = CURRENT.lock();
+    slot.get_or_insert_with(load).clone()
+}
+
+static CURRENT: parking_lot::Mutex<Option<DesktopConfig>> = parking_lot::Mutex::new(None);
 
 fn file() -> std::path::PathBuf {
     crate::session::data_dir().join("desktop.json")
@@ -59,6 +97,7 @@ pub fn save_window(place: crate::parity::window_place::WindowPlace) {
 }
 
 fn write(c: &DesktopConfig) {
+    *CURRENT.lock() = Some(c.clone());
     if let Ok(text) = serde_json::to_string_pretty(c) {
         let _ = std::fs::write(file(), text);
     }

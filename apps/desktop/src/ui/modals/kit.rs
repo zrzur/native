@@ -44,7 +44,9 @@ pub fn checkbox(
                 on_change(v, window, cx)
             }
         }))
-        .child(div().text_size(px(14.)).line_height(px(18.)).child(label.into()))
+        // (lane setx) the label takes the rest of the line and wraps (a long
+        // one, like the create-bot terms, was cut off at the dialog's edge)
+        .child(crate::ui::settings::setx_kit::start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(18.))).child(parts::rtl_sentence(label.into())))
 }
 
 /// The web's `TextField` with every option: label row (13 medium, counter

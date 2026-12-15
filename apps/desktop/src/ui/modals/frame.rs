@@ -382,11 +382,17 @@ fn button_variant(v: ActionVariant) -> Variant {
 
 /// The spinning circle of a loading button.
 pub fn spinner(color: Hsla, id: impl Into<ElementId>) -> impl IntoElement {
-    Icon::new(L::LoaderCircle).size(px(16.)).text_color(color).with_animation(
+    let icon = Icon::new(L::LoaderCircle).size(px(16.)).text_color(color);
+    // (lane motion) still with reduced motion, as the web's global CSS rule
+    if crate::ui::kit::presence::css_still() {
+        return icon.into_any_element();
+    }
+    icon.with_animation(
         id,
         gpui::Animation::new(std::time::Duration::from_millis(800)).repeat(),
         |icon, d| icon.transform(gpui::Transformation::rotate(gpui::percentage(d))),
     )
+    .into_any_element()
 }
 
 fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: bool, pair: bool) -> Vec<AnyElement> {

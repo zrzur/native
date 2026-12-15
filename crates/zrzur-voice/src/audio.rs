@@ -16,7 +16,32 @@
 //! (unplugged) is opened again, falling back to the system default.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+#[cfg(feature = "deep-filter")]
 use deep_filter_rt::tract::DfTract;
+#[cfg(not(feature = "deep-filter"))]
+use no_deep_filter::DfTract;
+
+/// Built without the `deep-filter` feature (phones): the model never
+/// loads, so the AI level cleans with RNNoise
+#[cfg(not(feature = "deep-filter"))]
+mod no_deep_filter {
+    pub struct DfTract;
+
+    impl DfTract {
+        #[allow(clippy::should_implement_trait)]
+        pub fn default() -> Self {
+            panic!("built without DeepFilterNet")
+        }
+
+        pub fn process(
+            &mut self,
+            _noisy: ndarray::ArrayView2<f32>,
+            _enhanced: ndarray::ArrayViewMut2<f32>,
+        ) -> Result<f32, ()> {
+            Err(())
+        }
+    }
+}
 use livekit::webrtc::native::apm::AudioProcessingModule;
 use ndarray::Array2;
 use parking_lot::Mutex;
@@ -1199,16 +1224,24 @@ fn clean_mic(
     let mut threshold_seen = Instant::now();
     let mut chain = MicChain::new();
     while let Ok(samples) = raw.recv() {
+        // muted or deafened: nothing is sent, so nothing is cleaned (the
+        // cleaning is most of a call's CPU; the echo canceller re-adapts in
+        // a moment when you unmute)
+        let cleaning = shared.transmit.load(Ordering::Relaxed);
         // what the speakers played since the last frame, for the echo
         // canceller, before this frame is cleaned
         {
             let far = far.lock();
             while let Ok(mut block) = far.try_recv() {
-                shared.far_end(&mut block);
+                if cleaning {
+                    shared.far_end(&mut block);
+                }
             }
         }
         let mut frame: Vec<i16> = samples.iter().map(|s| (s * 32767.0).clamp(-32768.0, 32767.0) as i16).collect();
-        chain.clean(shared, &mut frame);
+        if cleaning {
+            chain.clean(shared, &mut frame);
+        }
         // your own microphone volume (Settings), after the cleaning
         let gain = f32::from_bits(shared.mic_gain.load(Ordering::Relaxed));
         if gain != 1.0 {

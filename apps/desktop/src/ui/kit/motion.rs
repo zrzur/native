@@ -523,6 +523,7 @@ pub fn settings(cx: &App) -> MotionSettings {
 /// area edits), then redraws.
 pub fn set_settings(s: MotionSettings, cx: &mut App) {
     crate::logic::stores().lock().update("motion", |st| to_store(&s, &mut st.motion));
+    APP_REDUCE.store(s.reduce == ReduceMotion::On, std::sync::atomic::Ordering::Relaxed);
     cx.set_global(s);
     cx.refresh_windows();
 }
@@ -635,6 +636,20 @@ fn to_store(s: &MotionSettings, m: &mut zrzur_logic::state::motion::Motion) {
             phase_to(&v.exit, &mut out.exit);
         }
     }
+}
+
+static APP_REDUCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Reduce motion is "Reduce" in the app's own settings (the web's
+/// `html[data-reduce-motion]`: every CSS transition and keyframe animation
+/// finishes at once, as with the device setting). No `cx` needed.
+pub fn app_reduce() -> bool {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        let on = crate::logic::stores().lock().motion.reduce == "on";
+        APP_REDUCE.store(on, std::sync::atomic::Ordering::Relaxed);
+    });
+    APP_REDUCE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Whether small movements stay still (`useStillMotion`, micro.ts): the

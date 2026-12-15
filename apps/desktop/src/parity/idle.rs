@@ -32,8 +32,32 @@ pub fn decide(presence: Option<&v0::Presence>, idle_for: Duration, set_by_us: bo
     None
 }
 
+/// The app state and the loop while it runs (lane toggles: dropping the
+/// loop stops it; nothing is read while it is off)
+struct Watch {
+    state: Entity<AppState>,
+    #[allow(dead_code)]
+    task: Option<gpui::Task<()>>,
+}
+impl gpui::Global for Watch {}
+
 pub fn start(state: Entity<AppState>, cx: &mut App) {
-    cx.spawn(async move |cx: &mut AsyncApp| {
+    cx.set_global(Watch { state, task: None });
+    set_enabled(crate::desktop::current().auto_idle, cx);
+}
+
+/// (lane toggles) Settings › Desktop: on starts the look every 15 s, off
+/// drops it at once.
+pub fn set_enabled(on: bool, cx: &mut App) {
+    let Some(state) = cx.try_global::<Watch>().map(|w| w.state.clone()) else { return };
+    if !on {
+        cx.global_mut::<Watch>().task = None;
+        return;
+    }
+    if cx.global::<Watch>().task.is_some() {
+        return;
+    }
+    let task = cx.spawn(async move |cx: &mut AsyncApp| {
         let mut set_by_us = false;
         loop {
             cx.background_executor().timer(EVERY).await;
@@ -60,8 +84,8 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 });
             }
         }
-    })
-    .detach();
+    });
+    cx.global_mut::<Watch>().task = Some(task);
 }
 
 /// Time since the last key or mouse input anywhere on the computer (lane

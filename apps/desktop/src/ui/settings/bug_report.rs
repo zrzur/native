@@ -345,7 +345,7 @@ impl Render for BugReportPage {
                     .text_size(px(13.))
                     .text_color(p.success)
                     .child(Icon::new(L::CircleCheck).size(px(16.)))
-                    .child(t("Thanks! Your report was sent. Reviewers will look at it.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("Thanks! Your report was sent. Reviewers will look at it."))),
             );
         }
         let submit_view = view.clone();

@@ -431,7 +431,7 @@ impl Render for Controls {
         if role == Some(RoomRole::Moderator) {
             col = col.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(tf("You are moderating {0}'s room.", &[arg(name_of(&owner))])));
         } else {
-            col = col.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(t("This room is yours while you are in it. It is removed when everyone has left.").into_owned()));
+            col = col.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("This room is yours while you are in it. It is removed when everyone has left."))));
         }
 
         // name
@@ -610,7 +610,7 @@ impl Render for Controls {
                 .gap(px(8.))
                 .child(group_title(t("Let someone in").into_owned()))
                 .child(h_flex().gap(px(8.)).px(px(10.)).rounded(px(8.)).bg(search_bg).child(icon("magnifying-glass", 16., tok::fg_secondary())).child(div().flex_1().child(Input::new(&self.query).appearance(false))))
-                .child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(t("The people you let in can join and see the room while it is locked or hidden.").into_owned()))
+                .child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("The people you let in can join and see the room while it is locked or hidden."))))
                 .child(found_list)
                 .when(self.searching && self.found.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(t("Searching…").into_owned())))
                 .when(self.searched && !self.searching && self.found.is_empty(), |d| {

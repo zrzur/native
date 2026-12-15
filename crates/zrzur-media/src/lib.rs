@@ -33,6 +33,8 @@ mod stream;
 pub mod wave;
 
 pub use fetch::{extension, set_temp_cap, set_temp_dir, temp_dir};
+/// Make the shared HTTP client ahead of the first poster (off the UI thread)
+pub use stream::warm_up;
 
 /// (lane xplat) Whether this system has a decoder behind [`Engine`]:
 /// Media Foundation on Windows. Elsewhere (until GStreamer on Linux and
@@ -120,6 +122,11 @@ pub(crate) struct Shared {
     pub held: Mutex<Option<std::path::PathBuf>>,
     /// when it was last asked for something (ms since 1970), for eviction
     pub used: AtomicU64,
+    /// how far its picture is from the middle of the view (px; f32 bits):
+    /// posters waiting for a slot go nearest first
+    pub priority: std::sync::atomic::AtomicU32,
+    /// its poster's turn while it has one (a play gives it back at once)
+    pub slot: Mutex<Option<Slot>>,
 }
 
 fn f(v: &AtomicU64) -> f64 {
@@ -172,6 +179,94 @@ impl Drop for Handle {
 
 /// The one player playing now (the web's `voicePlayback.takeTurn`)
 static CURRENT: Mutex<Option<Weak<Shared>>> = Mutex::new(None);
+
+/// Posters open a few at a time (each is a download, a demuxer and a
+/// decoder; a channel full of videos asked them all at once and each took
+/// the longer), the one nearest the middle of the view first. A play never
+/// waits. `ZRZUR_MEDIA_POSTER_SLOTS=n` changes the number (0: no limit).
+struct Slots {
+    running: usize,
+    waiting: Vec<Weak<Shared>>,
+}
+static SLOTS: Mutex<Slots> = Mutex::new(Slots {
+    running: 0,
+    waiting: Vec::new(),
+});
+static SLOTS_CV: Condvar = Condvar::new();
+
+fn poster_slots() -> usize {
+    static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        std::env::var("ZRZUR_MEDIA_POSTER_SLOTS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .map(|n: usize| if n == 0 { usize::MAX } else { n })
+            .unwrap_or(3)
+    })
+}
+
+/// A player's threads run a step above normal: a poster or a frame is
+/// seen at once and waits on nothing but its own work, while a busy machine
+/// (a build, a game) at normal priority otherwise stretched a 0.4 s poster
+/// to 5-12 s (measured with every core busy). Browsers do the same for
+/// their media threads. Windows only (Linux and macOS: the system's
+/// players schedule their own threads).
+pub(crate) fn raise_priority() {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
+        };
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    }
+}
+
+/// A poster's turn; given back when dropped
+pub(crate) struct Slot;
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        SLOTS.lock().running -= 1;
+        SLOTS_CV.notify_all();
+    }
+}
+
+/// Wait for a poster's turn. `None` when it no longer needs one (a play,
+/// a quit or a load came in meanwhile).
+pub(crate) fn poster_slot(shared: &Arc<Shared>) -> Option<Slot> {
+    let me = Arc::downgrade(shared);
+    let mut g = SLOTS.lock();
+    g.waiting.push(me.clone());
+    // the posters of one frame's draw come within a few ms: let them all
+    // queue before the first turn is given, so the nearest goes first
+    SLOTS_CV.wait_for(&mut g, std::time::Duration::from_millis(10));
+    loop {
+        let leave = {
+            let c = shared.ctl.lock();
+            c.quit || c.play || !c.poster
+        };
+        g.waiting.retain(|w| w.strong_count() > 0);
+        let first = g
+            .waiting
+            .iter()
+            .filter_map(Weak::upgrade)
+            .min_by(|a, b| {
+                let p = |s: &Shared| f32::from_bits(s.priority.load(Ordering::Relaxed));
+                p(a).total_cmp(&p(b))
+            })
+            .is_some_and(|s| Arc::ptr_eq(&s, shared));
+        if leave || (first && g.running < poster_slots()) {
+            g.waiting.retain(|w| !w.ptr_eq(&me));
+            SLOTS_CV.notify_all();
+            if leave {
+                return None;
+            }
+            g.running += 1;
+            return Some(Slot);
+        }
+        SLOTS_CV.wait_for(&mut g, std::time::Duration::from_millis(50));
+    }
+}
 
 /// Every player of this process (for eviction)
 static ALL: Mutex<Vec<Weak<Shared>>> = Mutex::new(Vec::new());
@@ -274,6 +369,8 @@ impl Engine {
             suspended: AtomicBool::new(false),
             held: Mutex::new(None),
             used: AtomicU64::new(now_ms()),
+            priority: std::sync::atomic::AtomicU32::new(f32::MAX.to_bits()),
+            slot: Mutex::new(None),
         });
         {
             let mut all = ALL.lock();
@@ -303,6 +400,7 @@ impl Engine {
             *t = std::thread::Builder::new()
                 .name("media".into())
                 .spawn(move || {
+                    raise_priority();
                     #[cfg(windows)]
                     player::run(&shared);
                     #[cfg(target_os = "linux")]
@@ -350,6 +448,14 @@ impl Engine {
         self.ensure_thread();
     }
 
+    /// How far the picture is from the middle of the view (px): waiting
+    /// posters open nearest first
+    pub fn set_priority(&self, distance: f32) {
+        self.s()
+            .priority
+            .store(distance.max(0.0).to_bits(), Ordering::Relaxed);
+    }
+
     /// Play; after a failure it loads again (the web's "Try again"); at
     /// the end it starts over. Pauses any other player.
     pub fn play(&self) {
@@ -364,6 +470,8 @@ impl Engine {
             }
             *cur = Some(Arc::downgrade(&self.h.shared));
         }
+        // a poster being made turns into the play: its turn goes to the next
+        drop(self.s().slot.lock().take());
         match self.state() {
             State::Failed | State::Idle => self.s().set_state(State::Loading),
             State::Ended => self.change(|c| c.seek = Some(0.0)),

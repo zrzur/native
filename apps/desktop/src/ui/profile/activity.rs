@@ -298,7 +298,7 @@ pub fn render(
                     .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(super::tone::fg_muted())
-                    .child(t("From Steam. Steam is a trademark of Valve Corporation; Zrzur is not affiliated with Valve. Game pictures, achievement names and icons belong to their owners.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("From Steam. Steam is a trademark of Valve Corporation; Zrzur is not affiliated with Valve. Game pictures, achievement names and icons belong to their owners."))),
             );
         }
         out = out.child(panel);

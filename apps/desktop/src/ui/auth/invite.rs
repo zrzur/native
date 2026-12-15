@@ -16,7 +16,7 @@ use serde_json::Value;
 use zrzur_i18n::t;
 
 use super::super::{LoginView, picture, row, text};
-use super::flows::Verb;
+use super::flows::AuthRequest;
 use super::{Flow, Route, error_kind};
 use crate::theme::Palette;
 use crate::ui::{arg, tf};
@@ -78,8 +78,7 @@ impl LoginView {
             self.flow = Flow::Invite { code, state: Invite::Dead { paused: false } };
             return;
         }
-        let path = format!("/invites/{code}");
-        self.request(Verb::Get, path, Value::Null, window, cx, |this, result, window, cx| {
+        self.request(AuthRequest::InviteInfo { code: code.clone() }, window, cx, |this, result, window, cx| {
             let Flow::Invite { state, code } = &mut this.flow else { return };
             *state = match result {
                 Ok(v) if v.get("type").and_then(Value::as_str) == Some("Server") => {

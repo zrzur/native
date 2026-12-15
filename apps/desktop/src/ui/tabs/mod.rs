@@ -302,7 +302,8 @@ pub fn start(state: &Entity<AppState>, cx: &mut App) {
             cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
             let tick = cx.update(|cx| strip::ticks() && crate::voice::current_channel(cx).is_some());
             if tick {
-                cx.update(|cx| cx.refresh_windows());
+                // the strip is in the main window only (redraw.rs)
+                cx.update(|cx| crate::redraw::main(cx));
             }
         }
     })

@@ -32,6 +32,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         .w(px(sizes::SIDEBAR))
         .h_full()
         .flex_none()
+        // (lane screens) phones: `--layout-width-channel-sidebar: auto`, the
+        // list takes the screen beside the rail
+        .when(crate::ui::screens::phone(), |d| d.flex_1().min_w_0())
         .overflow_hidden()
         .bg(tok::bg_sidebar())
         .text_color(tok::fg_primary())
@@ -349,7 +352,7 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
             let partner = s.store.dm_partner(channel);
             let name = partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
             let url = partner.and_then(|u| user_avatar(s, &u.id, None));
-            let line = partner.map(|u| status_text(u)).unwrap_or_default();
+            let line = partner.map(|u| crate::ui::dir_text::auto_line(status_text(u)).to_string()).unwrap_or_default();
             (id.clone(), name, url, Some(presence_of(&p, partner)), line, false)
         }
         v0::Channel::Group { id, name, icon, recipients, .. } => {
@@ -552,7 +555,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                                     super::modals::create_channel(window, cx, &st, &sid, Some(cid.clone()));
                                 }),
                         )
-                    }),
+                    })
             ).into_any_element(); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } };
         }
         let toggle_key = category.as_ref().map(|(cid, _)| format!("cat:{cid}"));

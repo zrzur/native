@@ -19,8 +19,8 @@ pub struct WindowPlace {
     pub maximised: bool,
 }
 
-/// The smallest window (main.rs `window_min_size`)
-const MIN: (f32, f32) = (940., 560.);
+/// The smallest window (main.rs `window_min_size`, lane screens)
+const MIN: (f32, f32) = crate::ui::screens::MIN_WINDOW;
 /// At least this much of the window must be on a screen
 const VISIBLE: (f32, f32) = (160., 80.);
 
@@ -42,7 +42,9 @@ pub fn on_a_screen(place: &WindowPlace, screens: &[(f32, f32, f32, f32)]) -> boo
 /// The bounds to open with: the kept ones when still on a screen, else
 /// `fallback` (centred).
 pub fn initial(fallback: Bounds<Pixels>, cx: &App) -> WindowBounds {
-    let Some(place) = crate::desktop::load().window else {
+    // (lane toggles) Settings › Desktop: not kept, always centred
+    let kept = crate::desktop::current().remember_window.then(|| crate::desktop::load().window).flatten();
+    let Some(place) = kept else {
         return WindowBounds::Windowed(fallback);
     };
     let screens: Vec<(f32, f32, f32, f32)> = cx
@@ -56,8 +58,24 @@ pub fn initial(fallback: Bounds<Pixels>, cx: &App) -> WindowBounds {
     if !place.width.is_finite() || !place.height.is_finite() || !on_a_screen(&place, &screens) {
         return WindowBounds::Windowed(fallback);
     }
+    // (lane screens) a size kept on a bigger screen (or another scale)
+    // shrinks to the screen it opens on, and stays inside it
+    let place = fit(&place, &screens);
     let bounds = Bounds::new(point(px(place.x), px(place.y)), size(px(place.width.max(MIN.0)), px(place.height.max(MIN.1))));
     if place.maximised { WindowBounds::Maximized(bounds) } else { WindowBounds::Windowed(bounds) }
+}
+
+/// (lane screens) `place` made to fit the screen it shares most with.
+pub fn fit(place: &WindowPlace, screens: &[(f32, f32, f32, f32)]) -> WindowPlace {
+    let shared = |&(sx, sy, sw, sh): &(f32, f32, f32, f32)| {
+        let w = ((place.x + place.width).min(sx + sw) - place.x.max(sx)).max(0.);
+        let h = ((place.y + place.height).min(sy + sh) - place.y.max(sy)).max(0.);
+        w * h
+    };
+    let Some(&(sx, sy, sw, sh)) = screens.iter().max_by(|a, b| shared(a).total_cmp(&shared(b))) else { return *place };
+    let width = place.width.min(sw);
+    let height = place.height.min(sh);
+    WindowPlace { x: place.x.clamp(sx, sx + sw - width), y: place.y.clamp(sy, sy + sh - height), width, height, ..*place }
 }
 
 fn place_of(bounds: WindowBounds) -> Option<WindowPlace> {
@@ -76,8 +94,39 @@ fn place_of(bounds: WindowBounds) -> Option<WindowPlace> {
 /// more when the app quits).
 pub fn watch(window: AnyWindowHandle, cx: &mut App) {
     let read = move |cx: &mut App| window.update(cx, |_, w, _| place_of(w.window_bounds())).ok().flatten();
+    cx.set_global(Watch { window, task: None });
+    set_enabled(crate::desktop::current().remember_window, cx);
+    cx.on_app_quit(move |cx| {
+        if let Some(now) = read(cx).filter(|_| crate::desktop::current().remember_window) {
+            crate::desktop::save_window(now);
+        }
+        async {}
+    })
+    .detach();
+}
+
+/// The main window and the look while it runs (lane toggles)
+struct Watch {
+    window: AnyWindowHandle,
+    #[allow(dead_code)]
+    task: Option<gpui::Task<()>>,
+}
+impl gpui::Global for Watch {}
+
+/// (lane toggles) Settings › Desktop: on keeps the place (looked at every
+/// two seconds), off drops the look at once.
+pub fn set_enabled(on: bool, cx: &mut App) {
+    let Some(window) = cx.try_global::<Watch>().map(|w| w.window) else { return };
+    if !on {
+        cx.global_mut::<Watch>().task = None;
+        return;
+    }
+    if cx.global::<Watch>().task.is_some() {
+        return;
+    }
+    let read = move |cx: &mut App| window.update(cx, |_, w, _| place_of(w.window_bounds())).ok().flatten();
     let mut last = crate::desktop::load().window;
-    cx.spawn(async move |cx: &mut AsyncApp| {
+    let task = cx.spawn(async move |cx: &mut AsyncApp| {
         loop {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             let Some(now) = cx.update(|cx| read(cx)) else { continue };
@@ -86,15 +135,8 @@ pub fn watch(window: AnyWindowHandle, cx: &mut App) {
                 crate::desktop::save_window(now);
             }
         }
-    })
-    .detach();
-    cx.on_app_quit(move |cx| {
-        if let Some(now) = read(cx) {
-            crate::desktop::save_window(now);
-        }
-        async {}
-    })
-    .detach();
+    });
+    cx.global_mut::<Watch>().task = Some(task);
 }
 
 #[cfg(test)]
@@ -112,5 +154,16 @@ mod tests {
         assert!(!on_a_screen(&title_above, &screens));
         let second = [(0., 0., 1920., 1040.), (1920., 0., 2560., 1400.)];
         assert!(on_a_screen(&gone, &second));
+    }
+
+    #[test]
+    fn a_big_kept_window_fits_a_smaller_screen() {
+        let screens = [(0., 0., 1920., 1040.)];
+        let big = WindowPlace { x: 200., y: 50., width: 2560., height: 1400., maximised: false };
+        let f = fit(&big, &screens);
+        assert_eq!((f.x, f.y, f.width, f.height), (0., 0., 1920., 1040.));
+        let small = WindowPlace { x: 1700., y: 900., width: 400., height: 600., maximised: false };
+        let f = fit(&small, &screens);
+        assert_eq!((f.x, f.y), (1520., 440.));
     }
 }

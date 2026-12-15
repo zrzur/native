@@ -765,7 +765,7 @@ impl Render for EndPoll {
             )
             .disabled(self.ending)
             .error(self.error.clone())
-            .child(t("Voting stops for everyone and the results become final. This can't be undone.").into_owned())
+            .child(crate::ui::dir_text::says(t("Voting stops for everyone and the results become final. This can't be undone.")))
     }
 }
 

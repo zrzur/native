@@ -54,3 +54,27 @@ fn since_process_created() -> Duration {
     Duration::ZERO
 }
 
+
+/// Root renders (every window draw renders the root view): counted always,
+/// logged every 10 s as `[perf] renders` when `ZRZUR_PERF_RENDERS` is set.
+static RENDERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn count_render() {
+    RENDERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn log_renders(cx: &mut gpui::App) {
+    if std::env::var_os("ZRZUR_PERF_RENDERS").is_none() {
+        return;
+    }
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        let mut last = 0;
+        loop {
+            cx.background_executor().timer(Duration::from_secs(10)).await;
+            let now = RENDERS.load(std::sync::atomic::Ordering::Relaxed);
+            log::warn!("[perf] {} main-window renders in 10 s", now - last);
+            last = now;
+        }
+    })
+    .detach();
+}

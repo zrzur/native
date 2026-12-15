@@ -278,7 +278,7 @@ impl Render for GameKeysPage {
                     .description_el(
                         v_flex()
                             .child(div().child(status.into_owned()))
-                            .child(div().child(t("For a game run as administrator, run Zrzur as administrator too.").into_owned())),
+                            .child(div().child(crate::ui::dir_text::says(t("For a game run as administrator, run Zrzur as administrator too.")))),
                     )
                     .control(parts::toggle(&p, "gk-on-t", on, move |_, _, cx| {
                         voice_prefs::update(|p| p.game_keys = !p.game_keys);
@@ -355,7 +355,7 @@ impl Render for GameKeysPage {
         let test_desc = if testing {
             let ptt = prefs.input_mode == "ptt" || testing;
             let listed: Vec<(String, String)> = super::voice_live::active_binds(&prefs, ptt);
-            let mut lines = v_flex().gap(px(4.)).child(div().child(t("Switch to your game or any other window, hold each key, then come back.").into_owned()));
+            let mut lines = v_flex().gap(px(4.)).child(div().child(crate::ui::dir_text::says(t("Switch to your game or any other window, hold each key, then come back."))));
             for action in ACTIONS.iter().filter(|a| listed.iter().any(|(x, _)| x == *a)) {
                 let heard = match super::voice_live::heard(action) {
                     Some(super::voice_live::Heard::Away) => t("Heard in another window"),
@@ -372,7 +372,7 @@ impl Render for GameKeysPage {
             }
             lines.into_any_element()
         } else {
-            div().child(t("Checks your keys while another window is in front.").into_owned()).into_any_element()
+            div().child(crate::ui::dir_text::says(t("Checks your keys while another window is in front."))).into_any_element()
         };
         let test_view = view.clone();
         sec = sec.row(

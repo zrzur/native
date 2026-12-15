@@ -73,7 +73,7 @@ pub fn official_banner() -> impl IntoElement {
                     start(div())
                         .text_size(px(13.))
                         .text_color(tok::fg_secondary())
-                        .child(t("For help, open Settings and choose Contact support.").into_owned()),
+                        .child(crate::ui::dir_text::says(t("For help, open Settings and choose Contact support."))),
                 ),
         )
 }

@@ -334,13 +334,13 @@ impl Render for RemoveLinkPreviews {
             .danger()
             .title(t("Remove link previews?").into_owned())
             .disabled(self.busy)
-            .child(div().child(t("The previews under this message will be removed for everyone. The link stays in the message.").into_owned()))
+            .child(div().child(crate::ui::dir_text::says(t("The previews under this message will be removed for everyone. The link stays in the message."))))
             .child(
                 div()
                     .mt(px(8.))
                     .text_size(px(13.))
                     .text_color(p.fg_muted)
-                    .child(t("Hold Shift while you remove them to skip this question.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("Hold Shift while you remove them to skip this question."))),
             )
             .action(Action::cancel())
             .action(Action::new(t("Remove previews").into_owned()).variant(ActionVariant::Destructive).on_click(act(&me, Self::remove)))

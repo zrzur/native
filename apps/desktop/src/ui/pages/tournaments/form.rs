@@ -1308,7 +1308,7 @@ impl Render for Form {
             );
 
         let body: AnyElement = if !can {
-            parts::problem().child(t("You need the Manage tournaments permission to create or edit tournaments.").into_owned()).into_any_element()
+            parts::problem().child(crate::ui::dir_text::says(t("You need the Manage tournaments permission to create or edit tournaments."))).into_any_element()
         } else if self.loading {
             parts::note("…").into_any_element()
         } else {
@@ -1418,7 +1418,7 @@ impl Form {
                             .flex_1()
                             .min_w_0()
                             .child(kit::auto_dir(&name).font_weight(FontWeight::SEMIBOLD))
-                            .child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(t("From the game catalogue: its art shows on the tournament.").into_owned())),
+                            .child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("From the game catalogue: its art shows on the tournament.")))),
                     )
                     .child(
                         div()
@@ -2140,7 +2140,7 @@ impl Form {
             stack = stack.child(parts::problem().child(parts::error_line(&self.state, e, server.clone())));
         }
         if self.tried && !problems.is_empty() {
-            stack = stack.child(parts::problem().child(t("Some fields need a look before it can be saved.").into_owned()));
+            stack = stack.child(parts::problem().child(crate::ui::dir_text::says(t("Some fields need a look before it can be saved."))));
         }
         let st = self.state.clone();
         let back = self.back();

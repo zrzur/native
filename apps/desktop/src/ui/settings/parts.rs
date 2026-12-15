@@ -88,7 +88,8 @@ pub fn card_lift() -> Vec<BoxShadow> {
 
 /// A text run with the web's size, line height, weight and colour.
 pub fn text(s: impl Into<SharedString>, size: f32, line: f32, weight: FontWeight, color: Hsla) -> gpui::Div {
-    div().text_size(px(size)).line_height(px(line)).font_weight(weight).text_color(color).child(s.into())
+    // (lane setx) an Arabic sentence keeps its full stop at its end
+    div().text_size(px(size)).line_height(px(line)).font_weight(weight).text_color(color).child(crate::ui::dir_text::says(s.into()))
 }
 
 /// A row that mirrors in right-to-left.
@@ -123,9 +124,18 @@ pub fn untitled() -> Section {
     Section { title: None, description: None, aside: None, bare: false, body: vec![] }
 }
 
+/// (lane setx) A sentence read right to left in Arabic: GPUI lays every
+/// line out left to right, so a wrapped description put its full stop at
+/// the left end. RIGHT-TO-LEFT MARKs at both ends (`home_kit::rtl_line`,
+/// as lane devportal did) settle the edge punctuation. Text that starts in
+/// a left-to-right script (a name, an address) is left alone.
+pub fn rtl_sentence(s: SharedString) -> SharedString {
+    crate::ui::dir_text::line(s)
+}
+
 impl Section {
     pub fn description(mut self, d: impl Into<SharedString>) -> Self {
-        let d: SharedString = d.into();
+        let d: SharedString = rtl_sentence(d.into());
         self.description = (!d.is_empty()).then_some(d);
         self
     }
@@ -195,7 +205,7 @@ pub fn panel(p: &Palette) -> gpui::Div {
 
 /// `SettingsNote` / a section description on its own.
 pub fn note(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    start(text(s, 13., 20., FontWeight::NORMAL, p.fg_muted).mx(px(2.)))
+    start(text(rtl_sentence(s.into()), 13., 20., FontWeight::NORMAL, p.fg_muted).mx(px(2.)))
 }
 
 // ------------------------------------------------------------- row
@@ -246,7 +256,7 @@ impl Row {
     pub fn description(mut self, d: impl Into<SharedString>) -> Self {
         let d: SharedString = d.into();
         if !d.is_empty() {
-            self.description = Some(div().child(d).into_any_element());
+            self.description = Some(div().child(crate::ui::dir_text::says(d)).into_any_element());
         }
         self
     }
