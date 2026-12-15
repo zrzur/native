@@ -294,14 +294,17 @@ fn check_line(line: &Value, program: &str) -> String {
 /// `ProgramChecklist`: each line met, not met, or checked by a person; and
 /// why applying is blocked, if it is.
 pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement {
-    let mut list = v_flex().w_full().gap(px(6.));
-    for line in eligibility["checks"].as_array().into_iter().flatten() {
+    // Status is a small coloured dot before the line, a hairline between
+    // rows (Maher 2026-12-15: no check marks for status).
+    let lines: Vec<&Value> = eligibility["checks"].as_array().into_iter().flatten().collect();
+    let count = lines.len();
+    let mut list = v_flex().w_full();
+    for (i, line) in lines.into_iter().enumerate() {
         let met = line["met"].as_bool();
-        let (mark, color) = match met {
-            None => ("•", p.fg_muted),
-            Some(true) => ("✓", p.success),
-            // not met: a short dash, never a cross shape
-            Some(false) => ("–", p.danger),
+        let color = match met {
+            None => p.fg_muted,
+            Some(true) => p.success,
+            Some(false) => p.danger,
         };
         let mut text = check_line(line, program);
         if met.is_none() && kit::s(line, "code") != "retention" {
@@ -311,9 +314,11 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
             hrow()
                 .w_full()
                 .items_start()
-                .gap(px(8.))
-                .child(div().flex_none().w(px(14.)).text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::BOLD).text_color(color).child(mark))
-                .child(start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary)).child(text)),
+                .gap(px(10.))
+                .when(i > 0, |d| d.pt(px(10.)).border_t_1().border_color(frame::box_border()))
+                .when(i + 1 < count, |d| d.pb(px(10.)))
+                .child(div().flex_none().h(px(20.)).flex().items_center().child(div().size(px(6.)).rounded_full().bg(color)))
+                .child(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(crate::ui::dir_text::says(text))),
         );
     }
     if let Some(blocked) = eligibility["blocked"].as_str() {
@@ -321,9 +326,26 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
         if let Some(until) = kit::ms(&eligibility["blocked_until"]) {
             line = format!("{line} {}", tx("You can apply again from {0}.", &[&kit::long_date(until)]));
         }
-        list = list.child(start(div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.danger)).child(line));
+        list = list.child(start(div().w_full().pt(px(10.)).text_size(px(13.)).line_height(px(18.)).text_color(p.danger)).child(line));
     }
     list.into_any_element()
+}
+
+/// The checklist in the box look (like Creator Studio's side boxes): title
+/// inside, 20 padding, box surface, border and radius.
+pub fn checklist_box(p: &Palette, title: String, program: &str, eligibility: &Value) -> AnyElement {
+    v_flex()
+        .w_full()
+        .min_w_0()
+        .gap(px(12.))
+        .p(px(20.))
+        .rounded(px(frame::box_radius()))
+        .border_1()
+        .border_color(frame::box_border())
+        .bg(frame::box_bg())
+        .child(start(div().w_full().text_size(px(15.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary)).child(title))
+        .child(checklist(p, program, eligibility))
+        .into_any_element()
 }
 
 fn heading(p: &Palette, s: String) -> AnyElement {
@@ -762,7 +784,7 @@ impl Render for ProgramDialog {
             ));
         }
         if let Some(checks) = self.checks.as_ref().filter(|_| !self.target.is_empty()) {
-            body = body.child(v_flex().w_full().gap(px(8.)).child(heading(&p, t("What the server measured").into_owned())).child(checklist(&p, self.program, checks)));
+            body = body.child(checklist_box(&p, t("What the server measured").into_owned(), self.program, checks));
         }
         let can_apply = self.checks.as_ref().is_some_and(|c| c["can_apply"].as_bool() == Some(true));
         let open = self.application.is_some() || (can_apply && !self.target.is_empty());

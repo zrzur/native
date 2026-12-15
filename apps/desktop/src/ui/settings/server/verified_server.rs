@@ -80,16 +80,10 @@ impl Render for VerifiedServer {
                 .items_start()
                 .gap(px(12.))
                 .child(crate::ui::settings::my_badges::mark("server_verified", 32., false))
-                .child(start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary)).child(earn)),
+                .child(start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(earn))),
         );
         if let Some(e) = self.eligibility.value() {
-            body = body.child(
-                v_flex()
-                    .w_full()
-                    .gap(px(8.))
-                    .child(start(div().text_size(px(15.)).font_weight(gpui::FontWeight::BOLD).text_color(p.fg_primary)).child(t("What the server measured").into_owned()))
-                    .child(programs::checklist(&p, "verified_server", e)),
-            );
+            body = body.child(programs::checklist_box(&p, t("What the server measured").into_owned(), "verified_server", e));
         }
         if let Some(apps) = self.applications.clone() {
             let current = apps.iter().any(|a| !CLOSED.contains(&kit::s(a, "status")));
