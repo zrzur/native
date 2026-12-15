@@ -166,6 +166,10 @@ pub struct HomeView {
     /// Your own entries and the tournaments you added (synced `calendar`)
     own: Vec<CalendarItem>,
     loaded: bool,
+    /// `DesignsStrip`: the newest community decorations, and the one the
+    /// pointer rests on (it plays)
+    strip: Option<serde_json::Value>,
+    strip_playing: Option<String>,
 }
 
 impl HomeView {
@@ -198,6 +202,8 @@ impl HomeView {
             tournaments: None,
             own: vec![],
             loaded: false,
+            strip: None,
+            strip_playing: None,
         };
         this.ensure_loaded(cx);
         this
@@ -258,6 +264,10 @@ impl HomeView {
             self.tournaments = Some(vec![]);
         }
         let _ = me;
+        kit::load(&self.state, cx, super::pages::designs::strip::load, |this: &mut Self, r, cx| {
+            this.strip = r.ok();
+            cx.notify();
+        });
         // the account's own calendar (synced setting `calendar`)
         kit::load(
             &self.state,
@@ -711,6 +721,19 @@ impl Render for HomeView {
                 }),
             );
         content = content.child(footer);
+        // `DesignsStrip`: last on the page, it comes late and moves nothing
+        if let Some(page) = &self.strip {
+            let me = cx.entity().downgrade();
+            let set: std::rc::Rc<dyn Fn(Option<String>, &mut gpui::App)> = std::rc::Rc::new(move |id, cx| {
+                let _ = me.update(cx, |v, cx| {
+                    if v.strip_playing != id {
+                        v.strip_playing = id;
+                        cx.notify();
+                    }
+                });
+            });
+            content = content.children(super::pages::designs::strip::strip(&self.state, page, self.strip_playing.as_deref(), set, cx));
+        }
 
         v_flex()
             .size_full()

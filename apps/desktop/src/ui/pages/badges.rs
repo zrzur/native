@@ -76,7 +76,7 @@ fn bullets(lines: Vec<String>, size: f32, line: f32, gap: f32, color: gpui::Hsla
             hrow()
                 .items_start()
                 .child(div().w(px(20.)).flex_none().flex().justify_center().child("•"))
-                .child(start(div().flex_1().min_w_0()).child(l)),
+                .child(start(div().flex_1().min_w_0()).child(crate::ui::dir_text::says(l))),
         );
     }
     col
@@ -168,7 +168,7 @@ impl Render for BadgeGuide {
             .child(bullets(RULES.iter().map(|r| t(r).into_owned()).collect(), 15., if ar { 28. } else { 24. }, 8., tok::fg_primary()))
             .child(
                 start(div()).text_size(px(14.)).line_height(px(if ar { 24. } else { 20. })).text_color(tok::fg_secondary()).child(
-                    t("Where a badge is by application, you apply in Settings → Badges when applications are open.").into_owned(),
+                    crate::ui::dir_text::says(t("Where a badge is by application, you apply in Settings → Badges when applications are open.")),
                 ),
             );
 
@@ -225,7 +225,7 @@ impl Render for BadgeGuide {
                             ),
                     )
                     .when(!description.is_empty(), |d| {
-                        d.child(start(div()).text_size(px(15.)).line_height(px(if ar { 28. } else { 24. })).child(t(description).into_owned()))
+                        d.child(start(div()).text_size(px(15.)).line_height(px(if ar { 28. } else { 24. })).child(crate::ui::dir_text::says(t(description))))
                     })
                     .child(bullets(lines, 14., if ar { 26. } else { 20. }, 4., tok::fg_secondary()));
                 let highlighted = self.open.as_deref() == Some(*badge);

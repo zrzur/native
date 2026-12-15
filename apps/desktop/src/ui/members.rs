@@ -209,7 +209,7 @@ fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
                                             .line_height(px(20.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(colour)
-                                            .child(name),
+                                            .child(crate::ui::dir_text::auto_one(&name)),
                                     )
                                     // (lane badges) MemberSidebar.tsx: `BotLabel`, then
                                     // `BadgeMark id="server_owner" size="xs" mode="hover"`

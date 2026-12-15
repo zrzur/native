@@ -8,6 +8,7 @@ mod bracket;
 pub mod data;
 pub mod detail;
 mod entry;
+mod evidence;
 pub mod form;
 pub mod labels;
 pub mod list;

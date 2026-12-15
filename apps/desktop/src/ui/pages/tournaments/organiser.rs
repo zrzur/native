@@ -38,6 +38,11 @@ pub struct OrgState {
     refs: Option<Entity<crate::ui::modals::events::MemberPicker>>,
     refs_saved: bool,
     refs_error: Option<Fail>,
+    /// (lane tourney) `order`: the seeding as moved here, and the server's order it came from
+    seeds: Vec<String>,
+    seeds_base: Vec<String>,
+    seeds_saved: bool,
+    seeds_error: Option<Fail>,
 }
 
 impl Detail {
@@ -52,7 +57,23 @@ impl Detail {
             // (lane core) `schedule:agree` or `schedule:<rfc3339>` on the open match
             w if w.starts_with("schedule:") => self.dev_schedule(&w["schedule:".len()..], cx),
             // (lane tourney) `ready` or `report:<a>-<b>` on the open match
-            w if w == "ready" || w.starts_with("report:") => self.dev_match(w, cx),
+            // (lane tourney) `seed:<from>-<to>` moves a row (from 1), `seeds-save` saves
+            "seeds-save" => self.save_seeds(cx),
+            w if w.starts_with("seed:") => {
+                if let Some((a, b)) = w["seed:".len()..].split_once('-')
+                    && let (Ok(a), Ok(b)) = (a.parse::<usize>(), b.parse::<usize>())
+                    && a >= 1
+                    && b >= 1
+                    && a <= self.org.seeds.len()
+                    && b <= self.org.seeds.len()
+                {
+                    let item = self.org.seeds.remove(a - 1);
+                    self.org.seeds.insert(b - 1, item);
+                    self.org.seeds_saved = false;
+                    cx.notify();
+                }
+            }
+            w if w == "ready" || w.starts_with("report:") || w.starts_with("evidence:") => self.dev_match(w, cx),
             // (lane tourney) `referees:<id>,<id>`: pick them in the Manage tab's picker
             w if w.starts_with("referees:") => {
                 let ids: Vec<String> = w["referees:".len()..].split(',').filter(|i| !i.is_empty()).map(str::to_owned).collect();
@@ -142,6 +163,149 @@ impl Detail {
             .when(self.org.refs_saved && !changed, |d| d.child(parts::note(t("Referees saved.").into_owned())))
             .when_some(self.org.refs_error.clone(), |d, e| d.child(parts::error_line(&self.state, &e, Some(self.server.clone()))))
             .into_any_element()
+    }
+
+    /// `seedable`: the entries with a place, in seed order (then as they came)
+    fn seedable(&self) -> Vec<String> {
+        let mut list: Vec<(usize, i64, String)> = self
+            .parts_list()
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| matches!(s(p, "status"), Some("Registered" | "CheckedIn")))
+            .map(|(i, p)| (i, p.get("seed").and_then(Value::as_i64).unwrap_or(1_000_000_000), data::id(p).to_owned()))
+            .collect();
+        list.sort_by_key(|(i, seed, _)| (*seed, *i));
+        list.into_iter().map(|(_, _, id)| id).collect()
+    }
+
+    /// `PUT …/seeds` with the order as moved here
+    fn save_seeds(&mut self, cx: &mut Context<Self>) {
+        if self.org.pending {
+            return;
+        }
+        self.org.pending = true;
+        self.org.seeds_error = None;
+        cx.notify();
+        data::call(&self.state, cx, Tc::Seeds(self.tr(), self.org.seeds.clone()), |v: &mut Self, r, cx| {
+            v.org.pending = false;
+            match r {
+                Ok(_) => {
+                    v.org.seeds_saved = true;
+                    v.load_participants(cx);
+                    v.load_tournament(cx);
+                }
+                Err(e) => v.org.seeds_error = Some(e),
+            }
+            cx.notify();
+        });
+    }
+
+    /// The `Seeding` box: the order moved with the arrows, saved with `PUT …/seeds`.
+    fn render_seeding(&mut self, tv: &Value, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !matches!(data::status(tv), "Draft" | "Registration" | "CheckIn") {
+            return None;
+        }
+        let ids = self.seedable();
+        if ids.len() < 2 {
+            return None;
+        }
+        // an entry event keeps an order not saved yet: only who came or went
+        // changes in it; an untouched order follows the server's
+        if ids != self.org.seeds_base {
+            let untouched = self.org.seeds == self.org.seeds_base;
+            self.org.seeds = if untouched {
+                ids.clone()
+            } else {
+                let mut kept: Vec<String> = self.org.seeds.iter().filter(|x| ids.contains(x)).cloned().collect();
+                let new: Vec<String> = ids.iter().filter(|x| !kept.contains(x)).cloned().collect();
+                kept.extend(new);
+                kept
+            };
+            self.org.seeds_base = ids.clone();
+        }
+        let order = self.org.seeds.clone();
+        let changed = order != ids;
+        let p = crate::ui::colors(cx);
+        let this = cx.entity().downgrade();
+        let last = order.len() - 1;
+        let mut list = v_flex().gap(px(4.));
+        for (i, id) in order.iter().enumerate() {
+            let name = self.name(Some(id));
+            let arrow = |dir: &'static str, to: Option<usize>| {
+                let this = this.clone();
+                div()
+                    .id(SharedString::from(format!("seed-{dir}-{i}")))
+                    .flex_none()
+                    .size(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(6.))
+                    .when(to.is_none(), |d| d.opacity(0.3))
+                    .when_some(to, |d, to| {
+                        d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())).on_click(move |_, _, cx| {
+                            let _ = this.update(cx, |v, cx| {
+                                let item = v.org.seeds.remove(i);
+                                v.org.seeds.insert(to, item);
+                                v.org.seeds_saved = false;
+                                cx.notify();
+                            });
+                        })
+                    })
+                    .child(kit::icon(dir, 16., tok::fg_secondary()))
+            };
+            list = list.child(
+                hrow()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(6.))
+                    .px(px(8.))
+                    .rounded(px(8.))
+                    .bg(tok::bg_input())
+                    .text_size(px(14.))
+                    .child(div().flex_none().min_w(px(24.)).font_weight(FontWeight::BOLD).child((i + 1).to_string()))
+                    .child(kit::start(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap()).child(crate::ui::dir_text::auto_one(name)))
+                    .child(arrow("caret-up", (i > 0).then(|| i - 1)))
+                    .child(arrow("caret-down", (i < last).then(|| i + 1))),
+            );
+        }
+        let pending = self.org.pending;
+        let (save_this, undo_this) = (this.clone(), this.clone());
+        let manual = tv.get("manual_seeding").and_then(Value::as_bool).unwrap_or(false);
+        Some(
+            parts::boxed()
+                .child(parts::box_head(t("Seeding").into_owned()))
+                .child(parts::note(
+                    if manual {
+                        t("Your order is used. The strongest go first.")
+                    } else {
+                        t("Seeds are drawn at random when it starts, unless you save an order here. The strongest go first: top seeds meet late.")
+                    }
+                    .into_owned(),
+                ))
+                .child(list)
+                .when(changed, |d| {
+                    d.child(
+                        hrow()
+                            .gap(px(8.))
+                            .child(sp::button(&p, "seeds-save", t("Save seeding").into_owned(), Variant::Filled).on_click(move |_, _, cx| {
+                                if pending {
+                                    return;
+                                }
+                                let _ = save_this.update(cx, |v, cx| v.save_seeds(cx));
+                            }))
+                            .child(sp::button(&p, "seeds-undo", t("Undo").into_owned(), Variant::Text).on_click(move |_, _, cx| {
+                                let _ = undo_this.update(cx, |v, cx| {
+                                    v.org.seeds = v.org.seeds_base.clone();
+                                    cx.notify();
+                                });
+                            })),
+                    )
+                })
+                .when(self.org.seeds_saved && !changed, |d| d.child(parts::note(t("Seeding saved.").into_owned())))
+                .when_some(self.org.seeds_error.clone(), |d, e| d.child(parts::error_line(&self.state, &e, Some(self.server.clone()))))
+                .into_any_element(),
+        )
     }
 
     fn run_org(&mut self, call: Tc, cx: &mut Context<Self>) {
@@ -377,6 +541,9 @@ impl Detail {
 
         // (lane tourney) `Referees`: who settles disputes beside the organisers
         col = col.child(self.render_referees(tv, window, cx));
+        if let Some(seeding) = self.render_seeding(tv, cx) {
+            col = col.child(seeding);
+        }
 
         // the danger zone
         if steps.contains(&"cancel") {

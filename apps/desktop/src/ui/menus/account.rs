@@ -41,6 +41,12 @@ fn with<R>(f: impl FnOnce(&mut Local) -> R) -> R {
     LOCAL.with(|l| f(&mut l.borrow_mut()))
 }
 
+/// (lane accounts) A switch is over: the menu's own state starts again
+/// (not "switching", the accounts group folded).
+pub fn forget_local() {
+    with(|l| *l = Local::default());
+}
+
 /// The statuses, in the web's order: value, label msgid, hint msgid
 const CHOICES: [(&str, &str, Option<&str>); 5] = [
     ("Online", "Online", None),
@@ -81,19 +87,22 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
     let status_text = me.status.as_ref().and_then(|x| x.text.clone()).map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     let status_emoji = me.status.as_ref().and_then(|x| x.emoji.clone()).filter(|e| !e.is_empty());
     let files = s.config.as_ref().and_then(|c| c.files_url()).map(|f| f.trim_end_matches('/').to_owned());
+    // (lane accounts) the open one first (`getAccounts`); the others as the
+    // list last saw them (`SavedAccount`), never from this account's store
+    let open_id = s.store.me.clone();
     let accounts: Vec<(String, String, Option<String>)> = s
         .accounts
-        .list
+        .ordered()
         .iter()
         .map(|a| {
-            let name = s
-                .store
-                .users
-                .get(&a.user_id)
+            let own = open_id.as_deref() == Some(a.user_id.as_str());
+            let user = own.then(|| s.store.users.get(&a.user_id)).flatten();
+            let name = user
                 .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
                 .or_else(|| (!a.name.is_empty()).then(|| a.name.clone()))
+                .or_else(|| (!a.username.is_empty()).then(|| a.username.clone()))
                 .unwrap_or_else(|| "…".to_owned());
-            let pic = crate::ui::avatar::user_avatar(s, &a.user_id, None)
+            let pic = if user.is_some() { crate::ui::avatar::user_avatar(s, &a.user_id, None) } else { a.avatar.clone() }
                 .or_else(|| Some(crate::ui::avatar::default_avatar_for(&a.user_id)));
             (a.user_id.clone(), name, pic)
         })

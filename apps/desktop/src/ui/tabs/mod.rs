@@ -61,6 +61,19 @@ fn with<R>(f: impl FnOnce(&mut Ctl) -> R) -> R {
     CTL.with(|c| f(&mut c.borrow_mut()))
 }
 
+/// (lane accounts) Switching or signing out: the tabs, closed tabs and
+/// places of the account left are its own; the next one starts fresh.
+pub fn forget_account() {
+    with(|c| {
+        c.tabs = None;
+        c.closed.clear();
+        c.last.clear();
+        c.restored = true;
+    });
+    PLACE_ROUTES.with(|m| m.borrow_mut().clear());
+    save(None);
+}
+
 // ---------------------------------------------------------------- addresses
 
 /// The web address of a route (the paths the tabs keep)

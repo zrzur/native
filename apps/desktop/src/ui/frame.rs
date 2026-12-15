@@ -227,7 +227,7 @@ pub fn square_avatar_on(url: Option<String>, name: &str, size: f32, fallback_bg:
             .text_color(tok::fg_primary())
             // the web draws them in the page's direction: «زرزور Native» is
             // "Nز" in Arabic, "زN" in English (lane rtlfix)
-            .child(crate::ui::dir_text::says_line(initials(name)))
+            .child(crate::ui::dir_text::auto_line(initials(name)))
             .into_any_element(),
     }
 }

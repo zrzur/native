@@ -90,6 +90,10 @@ impl Main {
             .collect();
         self.status = format!("{} channels", self.channels.len()).into();
         cx.notify();
+        // ZRZUR_CHANNEL=<id> opens a channel at start (demos, screenshots)
+        if let Ok(channel) = std::env::var("ZRZUR_CHANNEL") {
+            self.open(channel, cx);
+        }
     }
 
     fn open(&mut self, channel: String, cx: &mut Context<Self>) {

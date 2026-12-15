@@ -109,7 +109,7 @@ fn caption_height(maker: bool) -> f32 {
 }
 
 /// The text on the art ground (`--z-designs-on-art`, `--z-designs-on-art-muted`).
-fn on_art() -> gpui::Hsla {
+pub(super) fn on_art() -> gpui::Hsla {
     tok::hex(0xf7f8fc)
 }
 fn on_art_muted() -> gpui::Hsla {
@@ -239,7 +239,18 @@ impl Page {
                 "Nameplate" => self.plate_row(&wear, inner_w, cx),
                 "Effect" => {
                     // `EffectStage`: the card's shape, the still until it plays
-                    div().size_full().children(self.file_url(item, cx).map(|u| img(u).size_full().object_fit(ObjectFit::Cover))).into_any_element()
+                    // it plays while the pointer rests on the tile (`playing`)
+                    let still = self.file_url(item, cx);
+                    let play = (self.playing == Some(index) && crate::ui::profile::looks::motion(cx))
+                        .then(|| still.clone())
+                        .flatten()
+                        .map(|u| crate::ui::profile::looks::effect_layer(format!("{u}/original"), 0., self.play_clock.clone()));
+                    div()
+                        .relative()
+                        .size_full()
+                        .children(still.map(|u| img(u).size_full().object_fit(ObjectFit::Cover)))
+                        .children(play)
+                        .into_any_element()
                 }
                 "Frame" => {
                     // the card and the room its frame needs round it
@@ -311,6 +322,8 @@ impl Page {
         let tap_wear = wear.clone();
         let tap_name = name.clone();
         let fly = kind != "card";
+        let hover_me = me.clone();
+        let hover_wear = wear.clone();
         let art = div()
             .id(id)
             .w_full()
@@ -327,10 +340,14 @@ impl Page {
             .when(kind != "effect", |d| d.px(px(12.)))
             .when(!wear.is_null(), |d| d.cursor_pointer())
             .tooltip(crate::ui::kit::tooltip::tooltip(crate::ui::tf("Try on {0}", &[crate::ui::arg(name.clone())])))
+            .on_hover(move |on: &bool, _, cx| {
+                let _ = hover_me.update(cx, |v, cx| if *on { v.rest_on(index, hover_wear.clone(), cx) } else { v.rest_off(index, cx) });
+            })
             .on_click(move |ev, _, cx| {
                 if tap_wear.is_null() {
                     return;
                 }
+                let _ = tap_me.update(cx, |v, _| v.start_play(index));
                 // a whole framed profile is too big to fly to you
                 if fly {
                     try_on::tapped_at(ev.position());
@@ -465,8 +482,10 @@ impl Page {
         if narrow {
             band = band.overflow_x_scroll();
         }
-        for (pid, colours) in data::THEME_PRESETS {
+        for (stripe_n, (pid, colours)) in data::THEME_PRESETS.iter().enumerate() {
             let wear = json!({ "theme": [data::hex(colours[0]), data::hex(colours[1])] });
+            // a stripe resting under the pointer shows its colours on you
+            let (hover_me, hover_wear, rest_n) = (cx.entity().downgrade(), wear.clone(), 100_000 + stripe_n);
             let on = data::is_on(&style, &wear);
             let me = cx.entity().downgrade();
             let group = SharedString::from(format!("designs-paint-{pid}"));
@@ -485,6 +504,9 @@ impl Page {
                     (true, false) => d.flex_none().w(px(72.)),
                     (false, true) => d.flex_basis(px(0.)).flex_shrink_1().flex_grow(3.),
                     (false, false) => d.flex_basis(px(0.)).flex_shrink_1().flex_grow(1.).hover(|s| s.flex_grow(3.)),
+                })
+                .on_hover(move |on: &bool, _, cx| {
+                    let _ = hover_me.update(cx, |v, cx| if *on { v.rest_on(rest_n, hover_wear.clone(), cx) } else { v.rest_off(rest_n, cx) });
                 })
                 .on_click(move |ev, _, cx| {
                     try_on::tapped_at(ev.position());
@@ -632,5 +654,116 @@ mod tests {
         assert_eq!(h, 146.);
         assert_eq!(lanes(439.), 1);
         assert_eq!(lanes(940.), 4);
+    }
+}
+
+/// `ShowMore`'s own button (ShowMore.tsx `Foot & button`): a dark panel with
+/// a soft pink-red glow from its lower edge and the flock's dots in the
+/// reading end's top corner, fading out. Radial gradients and a mask are an
+/// SVG picture here, kept for the theme's colours.
+fn glow_svg(accent: gpui::Hsla, ground: gpui::Hsla, hover: bool, rtl: bool) -> String {
+    let hex = |c: gpui::Hsla| {
+        let c = c.to_rgb();
+        format!("#{:02x}{:02x}{:02x}", (c.r * 255.).round() as u8, (c.g * 255.).round() as u8, (c.b * 255.).round() as u8)
+    };
+    let (a, g) = (hex(accent), hex(ground));
+    // ellipse 75% 90% at 50% 125% (hover: 80% 100% at 50% 120%)
+    let (cy, rx, ry, strength, end) = if hover { (48., 134.4, 40., 0.38, 0.74) } else { (50., 126., 36., 0.26, 0.72) };
+    let corner = if rtl { 0. } else { 168. };
+    let dots = if hover { 0.85 } else { 0.55 };
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="336" height="80" viewBox="0 0 168 40" preserveAspectRatio="none">
+<defs>
+<radialGradient id="g" gradientUnits="userSpaceOnUse" cx="84" cy="{cy}" r="{rx}" gradientTransform="translate(84 {cy}) scale(1 {sy}) translate(-84 -{cy})">
+<stop offset="0" stop-color="{a}" stop-opacity="{strength}"/><stop offset="{end}" stop-color="{a}" stop-opacity="0"/></radialGradient>
+<pattern id="p" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.1" fill="{a}" fill-opacity="0.7"/></pattern>
+<radialGradient id="m" gradientUnits="userSpaceOnUse" cx="{corner}" cy="0" r="75.6" gradientTransform="translate({corner} 0) scale(1 0.4497) translate(-{corner} 0)">
+<stop offset="0" stop-color="#fff"/><stop offset="0.75" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<mask id="k"><rect width="168" height="40" fill="url(#m)"/></mask>
+</defs>
+<rect width="168" height="40" fill="{g}"/>
+<rect width="168" height="40" fill="url(#g)"/>
+<rect width="168" height="40" fill="url(#p)" mask="url(#k)" opacity="{dots}"/>
+</svg>"##,
+        sy = ry / rx
+    )
+}
+
+fn glow_picture(hover: bool) -> std::sync::Arc<gpui::Image> {
+    let t = crate::ui::frame::tok::current();
+    let (accent, ground, rtl) = (t.accent, t.bg_nav, crate::ui::is_rtl());
+    let key = format!("{accent:?}{ground:?}{rtl}{hover}");
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(String, std::sync::Arc<gpui::Image>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some((_, p)) = c.iter().find(|(k, _)| *k == key) {
+            return p.clone();
+        }
+        let p = std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, glow_svg(accent, ground, hover, rtl).into_bytes()));
+        if c.len() >= 4 {
+            c.remove(0);
+        }
+        c.push((key, p.clone()));
+        p
+    })
+}
+
+/// `ShowMore` `Foot`: 24 above, 8 below; the button at least 168 wide, 40 high
+pub(super) fn show_more(state: &str, on: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static) -> Option<AnyElement> {
+    use gpui::{StyledImage as _, img};
+    let foot = || div().w_full().flex().justify_center().pt(px(24.)).pb(px(8.));
+    match state {
+        "more" | "loading" => {
+            let loading = state == "loading";
+            let accent = tok::accent();
+            let label: AnyElement = if loading {
+                hrow()
+                    .gap(px(8.))
+                    .items_center()
+                    .child(crate::ui::kit::presence::flock_dots("designs-more-dots", true, tok::fg_primary()))
+                    .child(t("Loading…").into_owned())
+                    .into_any_element()
+            } else {
+                t("Show more").into_owned().into_any_element()
+            };
+            let button = div()
+                .id("designs-more")
+                .group("designs-more")
+                .relative()
+                .overflow_hidden()
+                .min_w(px(168.))
+                .h(px(40.))
+                .px(px(18.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(crate::ui::kit::shape::button()))
+                .border_1()
+                .border_color(accent.opacity(0.38))
+                .text_size(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .when(loading, |d| d.opacity(0.75))
+                .when(!loading, |d| d.cursor_pointer().hover(|d| d.border_color(accent.opacity(0.65))).on_click(on))
+                .child(img(glow_picture(false)).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Fill))
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .opacity(0.)
+                        .when(!loading, |d| d.group_hover("designs-more", |d| d.opacity(1.)))
+                        .child(img(glow_picture(true)).size_full().object_fit(gpui::ObjectFit::Fill)),
+                )
+                .child(div().relative().child(label));
+            Some(foot().child(button).into_any_element())
+        }
+        "end" => Some(
+            foot()
+                .child(div().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_muted()).child(t("That's everything for now.").into_owned()))
+                .into_any_element(),
+        ),
+        _ => None,
     }
 }

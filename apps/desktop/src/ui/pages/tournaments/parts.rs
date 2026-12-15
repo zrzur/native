@@ -84,7 +84,7 @@ pub fn chip(icon: Option<&str>, dot: Hsla, fg: Hsla, label: impl Into<SharedStri
 /// for the few the tournament pages use beyond it.
 pub fn any_icon(name: &str, size: f32, color: Hsla) -> gpui::Img {
     match name {
-        "flag" | "hand-waving" | "prohibit" | "star" | "gavel" | "dots-six-vertical" => crate::ui::menus::icons::icon(name, size, color),
+        "flag" | "hand-waving" | "prohibit" | "star" | "gavel" | "dots-six-vertical" | "trash" => crate::ui::menus::icons::icon(name, size, color),
         _ => kit::icon(name, size, color),
     }
 }

@@ -328,10 +328,12 @@ pub struct Prepared {
 
 impl StyledName {
     fn shown_text(&self) -> String {
-        match self.look.font {
+        let s = match self.look.font {
             Some(f) if f.upper => self.text.to_uppercase(),
             _ => self.text.to_string(),
-        }
+        };
+        // (lane kit) dir="auto": a name mixing Latin and Arabic in visual order
+        crate::ui::dir_text::auto_line(&s).to_string()
     }
 
     fn base_font(&self, window: &Window) -> (gpui::Font, gpui::Font) {

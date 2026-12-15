@@ -25,6 +25,8 @@ pub enum Go {
     Back,
     Server(String),
     Category { bot: bool, category: String },
+    /// A tag pressed on the page: the lists with that tag (`?tag=`)
+    Tag { bot: bool, tag: String },
 }
 
 /// Permissions that let a bot change the server or remove people
@@ -62,10 +64,11 @@ enum Load {
 // ------------------------------------------------------------------ parts
 
 /// `BannerArea` with `ListingArt`: its own banner, or its portrait in birds.
-fn banner_area(s: &AppState, item: Option<&Listing>) -> AnyElement {
+/// `compact`: 760 px wide or less (176 px high there)
+fn banner_area(s: &AppState, item: Option<&Listing>, compact: bool) -> AnyElement {
     let mut area = div()
         .relative()
-        .h(px(280.))
+        .h(px(if compact { 176. } else { 280. }))
         .flex_none()
         .overflow_hidden()
         .rounded(px(crate::ui::kit::shape::card()))
@@ -96,10 +99,10 @@ fn skeleton(width: f32, height: f32) -> gpui::Div {
     div().h(px(height)).w(gpui::relative(width)).rounded(px(6.)).bg(tok::box_bg())
 }
 
-fn loading_page(s: &AppState) -> AnyElement {
+fn loading_page(s: &AppState, compact: bool) -> AnyElement {
     v_flex()
         .gap(px(16.))
-        .child(banner_area(s, None))
+        .child(banner_area(s, None, compact))
         .child(skeleton(0.4, 32.).mt(px(24.)))
         .child(skeleton(0.7, 16.))
         .child(skeleton(0.7, 16.))
@@ -169,6 +172,16 @@ fn fact(term: String, value: AnyElement) -> gpui::Div {
         )
 }
 
+/// `Facts`: a hairline between the rows, none above the first.
+fn facts_list(rows: Vec<gpui::Div>) -> gpui::Div {
+    let edge = crate::ui::frame::tok::current().border_subtle;
+    let mut list = v_flex();
+    for (i, row) in rows.into_iter().enumerate() {
+        list = list.child(if i == 0 { row.pt_0() } else { row.border_t_1().border_color(edge) });
+    }
+    list
+}
+
 /// `ListingAbout`: the description as the chat renders it (no pictures).
 fn about(s: &AppState, cx: &gpui::App, key: &str, text: &str) -> AnyElement {
     let p = super::colors(cx);
@@ -199,7 +212,8 @@ fn no_description() -> AnyElement {
 }
 
 /// `Identity`: the icon in its frame over the banner's edge, the name.
-fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool) -> AnyElement {
+/// From 760 px down: the picture above the name, the name 24/32.
+fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool, compact: bool) -> AnyElement {
     let icon_url = item
         .icon
         .as_ref()
@@ -209,12 +223,18 @@ fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool
     } else {
         square_avatar(icon_url, &item.name, 104.)
     };
-    hrow()
-        .mt(px(-56.))
-        .gap(px(20.))
-        .items_end()
-        .when(!super::is_rtl(), |d| d.pl(px(24.)))
-        .when(super::is_rtl(), |d| d.pr(px(24.)))
+    let rtl = super::is_rtl();
+    let frame = if compact {
+        v_flex().mt(px(-48.)).gap(px(12.)).when(!rtl, |d| d.items_start()).when(rtl, |d| d.items_end())
+    } else {
+        hrow()
+            .mt(px(-56.))
+            .gap(px(20.))
+            .items_end()
+            .when(!rtl, |d| d.pl(px(24.)))
+            .when(rtl, |d| d.pr(px(24.)))
+    };
+    frame
         .child(
             div()
                 .flex_none()
@@ -225,7 +245,7 @@ fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool
         )
         .child(
             hrow()
-                .pb(px(4.))
+                .when(!compact, |d| d.pb(px(4.)))
                 .gap(px(8.))
                 .items_center()
                 .min_w_0()
@@ -233,32 +253,22 @@ fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool
                     kit::auto_dir(&item.name)
                         .min_w_0()
                         .truncate()
-                        .text_size(px(28.))
-                        .line_height(px(36.))
+                        .text_size(px(if compact { 24. } else { 28. }))
+                        .line_height(px(if compact { 32. } else { 36. }))
                         .font_weight(FontWeight::BOLD),
                 )
                 // (lane badges) ServerPage.tsx: `listingBadge` as `BadgeMark size="sm" mode="hover"`
                 .when_some(super::discover_parts::listing_badge(item), |d, id| {
                     d.children(crate::ui::profile::badges::mark_hover(id, 20., &format!("discover-page-{}", item.id)))
                 })
-                .when(item.bot, |d| {
-                    d.child(
-                        div()
-                            .flex_none()
-                            .px(px(4.))
-                            .rounded(px(4.))
-                            .bg(tok::accent())
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(gpui::white())
-                            .child(t("Bot").into_owned()),
-                    )
-                }),
+                // (lane badges) the shared BotLabel
+                .when(item.bot, |d| d.child(crate::ui::profile::bot_label(item.official, item.verified, &item.id))),
         )
         .into_any_element()
 }
 
 /// The paid mark (`MarkPill`)
+#[allow(dead_code)]
 fn mark_pill(item: &Listing) -> Option<AnyElement> {
     let label = match item.boost.as_deref()? {
         "MegaBoost" => t("Headline"),
@@ -284,21 +294,32 @@ fn mark_pill(item: &Listing) -> Option<AnyElement> {
     )
 }
 
-fn tags(item: &Listing) -> Option<AnyElement> {
+/// `Tags`: each tag a filter button, `#` in the mark colour.
+fn tags(item: &Listing, narrow: bool, go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>) -> Option<AnyElement> {
     if item.tags.is_empty() {
         return None;
     }
-    let mut row = div().flex().flex_wrap().gap(px(8.));
-    for tag in &item.tags {
+    let tk = crate::ui::frame::tok::current();
+    let mut row = div().flex().flex_wrap().when(super::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
+    for (i, tag) in item.tags.iter().enumerate() {
+        let go = go.clone();
+        let (bot, pick) = (item.bot, tag.clone());
+        let hover = tk.border_strong;
         row = row.child(
             hrow()
-                .h(px(28.))
+                .id(SharedString::from(format!("discover-page-tag-{i}")))
+                .min_h(px(if narrow { 44. } else { 28. }))
                 .px(px(10.))
                 .items_center()
                 .rounded(px(6.))
-                .bg(tok::slate1())
+                .bg(tk.nav_selected)
+                .cursor_pointer()
+                .hover(move |d| d.bg(hover))
                 .text_size(px(13.))
-                .child(div().font_weight(FontWeight::BOLD).text_color(tok::fg_secondary()).child("#"))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(tk.fg_primary)
+                .on_click(move |_, _, cx| go(Go::Tag { bot, tag: pick.clone() }, cx))
+                .child(div().font_weight(FontWeight::BOLD).text_color(super::discover_parts::dz::mark()).child("#"))
                 .child(kit::auto_dir(tag)),
         );
     }
@@ -520,12 +541,13 @@ impl ServerPage {
 
 impl Render for ServerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let compact = f32::from(window.viewport_size().width) <= 760.;
         let go = self.on_go.clone();
         let back = back_link(move |cx| go(Go::Back, cx));
         let s = self.state.read(cx);
         let p = super::colors(cx);
         let item = match &self.server {
-            Load::Loading => return page_frame(back, loading_page(s)),
+            Load::Loading => return page_frame(back, loading_page(s, compact)),
             Load::Failed => {
                 let v = cx.entity();
                 let retry = parts::button(&p, "discover-page-retry", t("Try again").into_owned(), Variant::Tonal)
@@ -561,9 +583,10 @@ impl Render for ServerPage {
         let member = s.store.servers.contains_key(&item.id);
 
         // ---- main: identity, about, similar
-        let mut main = v_flex().gap(px(32.)).child(identity(s, &p, &item, false));
-        if let Some(mark) = mark_pill(&item) {
-            main = main.child(mark);
+        let mut main = v_flex().gap(px(32.)).child(identity(s, &p, &item, false, compact));
+        // `MarkPill`, the same as on the cards (`listingMark`)
+        if let Some(mark) = super::discover_parts::mark_pill(&item) {
+            main = main.child(kit::start(div().child(mark)));
         }
         let description = item.description.trim();
         main = main.child(
@@ -576,7 +599,8 @@ impl Render for ServerPage {
                 }),
         );
         if !self.similar.is_empty() {
-            let mut list = v_flex().gap(px(8.));
+            // `Similar`: repeat(auto-fill, minmax(232px, 1fr)), gap 8
+            let mut list = div().flex().flex_wrap().when(super::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
             for other in &self.similar {
                 let icon_url = other.icon.as_ref().and_then(|f| kit::file_url_of(s, f, "icons"));
                 let go = self.on_go.clone();
@@ -584,6 +608,9 @@ impl Render for ServerPage {
                 list = list.child(
                     hrow()
                         .id(SharedString::from(format!("discover-similar-{}", other.id)))
+                        .flex_1()
+                        .flex_basis(px(232.))
+                        .min_w(px(232.))
                         .gap(px(12.))
                         .items_center()
                         .p(px(12.))
@@ -671,9 +698,9 @@ impl Render for ServerPage {
             ));
         }
 
-        let mut facts = v_flex();
+        let mut facts: Vec<gpui::Div> = Vec::new();
         if item.online > 0 {
-            facts = facts.child(fact(
+            facts.push(fact(
                 t("Online now").into_owned(),
                 hrow()
                     .gap(px(6.))
@@ -683,17 +710,19 @@ impl Render for ServerPage {
                     .into_any_element(),
             ));
         }
-        facts = facts.child(fact(t("Members").into_owned(), div().child(number(item.count)).into_any_element()));
+        facts.push(fact(t("Members").into_owned(), div().child(number(item.count)).into_any_element()));
         if let Some(c) = item.category.clone() {
             let go = self.on_go.clone();
             let cat = c.clone();
-            facts = facts.child(fact(
+            facts.push(fact(
                 t("Category").into_owned(),
                 div()
                     .id("discover-page-category")
                     .cursor_pointer()
-                    .text_color(tok::accent_text())
-                    .hover(|d| d.underline())
+                    .text_color(tok::fg_primary())
+                    .underline()
+                    .text_decoration_color(tok::fg_muted())
+                    .hover(|d| d.text_decoration_color(tok::fg_primary()))
                     .on_click(move |_, _, cx| {
                         go(
                             Go::Category {
@@ -708,14 +737,14 @@ impl Render for ServerPage {
             ));
         }
         if let Some(l) = &item.language {
-            facts = facts.child(fact(t("Language").into_owned(), div().child(language_label(l)).into_any_element()));
+            facts.push(fact(t("Language").into_owned(), div().child(language_label(l)).into_any_element()));
         }
         let mut details = side_part()
             .border_t_1()
             .border_color(tok::card_border())
             .child(side_title(t("Server details").into_owned()))
-            .child(facts);
-        if let Some(tags) = tags(&item) {
+            .child(facts_list(facts));
+        if let Some(tags) = tags(&item, f32::from(window.viewport_size().width) <= 900., self.on_go.clone()) {
             details = details.child(tags);
         }
 
@@ -742,7 +771,7 @@ impl Render for ServerPage {
 
         let body = v_flex()
             .gap(px(0.))
-            .child(banner_area(s, Some(&item)))
+            .child(banner_area(s, Some(&item), compact))
             .child(columns(window, main, aside))
             .into_any_element();
         page_frame(back, body)
@@ -917,18 +946,20 @@ fn commands_in(description: &str, limit: usize) -> Vec<String> {
 
 impl Render for BotPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let compact = f32::from(window.viewport_size().width) <= 760.;
         let go = self.on_go.clone();
         let back = back_link(move |cx| go(Go::Back, cx));
         let s = self.state.read(cx);
         let Some(item) = self.item.clone() else {
-            return page_frame(back, loading_page(s));
+            return page_frame(back, loading_page(s, compact));
         };
         let p = super::colors(cx);
 
         // ---- main: identity, about, commands
-        let mut main = v_flex().gap(px(32.)).child(identity(s, &p, &item, true));
-        if let Some(mark) = mark_pill(&item) {
-            main = main.child(mark);
+        let mut main = v_flex().gap(px(32.)).child(identity(s, &p, &item, true, compact));
+        // `MarkPill`, the same as on the cards (`listingMark`)
+        if let Some(mark) = super::discover_parts::mark_pill(&item) {
+            main = main.child(kit::start(div().child(mark)));
         }
         let description = item.description.trim();
         main = main.child(
@@ -994,17 +1025,19 @@ impl Render for BotPage {
             );
         }
 
-        let mut facts = v_flex().child(fact(t("Servers").into_owned(), div().child(number(item.count)).into_any_element()));
+        let mut facts = vec![fact(t("Servers").into_owned(), div().child(number(item.count)).into_any_element())];
         if let Some(c) = item.category.clone() {
             let go = self.on_go.clone();
             let cat = c.clone();
-            facts = facts.child(fact(
+            facts.push(fact(
                 t("Category").into_owned(),
                 div()
                     .id("discover-page-category")
                     .cursor_pointer()
-                    .text_color(tok::accent_text())
-                    .hover(|d| d.underline())
+                    .text_color(tok::fg_primary())
+                    .underline()
+                    .text_decoration_color(tok::fg_muted())
+                    .hover(|d| d.text_decoration_color(tok::fg_primary()))
                     .on_click(move |_, _, cx| {
                         go(
                             Go::Category {
@@ -1019,14 +1052,14 @@ impl Render for BotPage {
             ));
         }
         if let Some(l) = &item.language {
-            facts = facts.child(fact(t("Language").into_owned(), div().child(language_label(l)).into_any_element()));
+            facts.push(fact(t("Language").into_owned(), div().child(language_label(l)).into_any_element()));
         }
         let mut details = side_part()
             .border_t_1()
             .border_color(tok::card_border())
             .child(side_title(t("Bot details").into_owned()))
-            .child(facts);
-        if let Some(tags) = tags(&item) {
+            .child(facts_list(facts));
+        if let Some(tags) = tags(&item, f32::from(window.viewport_size().width) <= 900., self.on_go.clone()) {
             details = details.child(tags);
         }
         let mut aside = v_flex().child(action).child(details);
@@ -1133,7 +1166,7 @@ impl Render for BotPage {
         )));
 
         let body = v_flex()
-            .child(banner_area(s, Some(&item)))
+            .child(banner_area(s, Some(&item), compact))
             .child(columns(window, main, aside))
             .into_any_element();
         page_frame(back, body)

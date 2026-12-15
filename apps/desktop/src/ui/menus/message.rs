@@ -66,6 +66,11 @@ thread_local! {
     static SAVED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
+/// (lane accounts) The saved list known belongs to the account left.
+pub fn forget_saved() {
+    SAVED.with(|s| s.borrow_mut().clear());
+}
+
 /// Marks messages as saved or not (the saved list fills this when it loads).
 pub fn mark_saved(ids: impl IntoIterator<Item = String>, saved: bool) {
     SAVED.with(|s| {

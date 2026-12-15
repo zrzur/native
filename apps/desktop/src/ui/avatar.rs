@@ -305,6 +305,11 @@ thread_local! {
         Default::default();
 }
 
+/// (lane accounts) The team chats asked for belong to the account left.
+pub fn forget_team_chats() {
+    TEAM_CHATS.with(|t| *t.borrow_mut() = Default::default());
+}
+
 /// Asks for your own teams once (the asking half of `teamOfChat`)
 pub fn ask_team_chats(state: &gpui::Entity<AppState>, cx: &gpui::App) {
     if TEAM_CHATS.with(|t| t.borrow().0) {

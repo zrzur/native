@@ -19,10 +19,22 @@ pub struct Account {
     pub api: String,
     pub user_id: String,
     pub session_id: String,
-    /// Shown in the switcher.
+    /// Shown in the switcher (the person's display name, never the
+    /// session's device name).
     #[serde(default)]
     pub name: String,
+    /// (lane accounts) How the account looks in the switcher until it is
+    /// opened again (the web's `SavedAccount.username` / `avatar`).
+    #[serde(default)]
+    pub username: String,
+    /// The avatar's URL (no secret: a public file address).
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
+
+/// Most accounts one device keeps signed in at once (the web's
+/// `MAX_ACCOUNTS`, as Discord).
+pub const MAX_ACCOUNTS: usize = 5;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Accounts {
@@ -60,13 +72,58 @@ impl Accounts {
         self.list.iter().find(|a| &a.user_id == id)
     }
 
-    /// Adds or replaces `account` and makes it the one in use.
-    pub fn upsert(&mut self, account: Account) {
+    /// Adds or replaces `account` and makes it the one in use. What the
+    /// list showed of it (name, username, avatar) stays when the new entry
+    /// has none; a new account past [`MAX_ACCOUNTS`] pushes out the one not
+    /// opened longest (the web's `#keep`).
+    /// Returns the accounts pushed out (their tokens are the caller's to
+    /// delete).
+    pub fn upsert(&mut self, mut account: Account) -> Vec<Account> {
         self.current = Some(account.user_id.clone());
-        match self.list.iter_mut().find(|a| a.user_id == account.user_id) {
-            Some(a) => *a = account,
-            None => self.list.push(account),
+        if let Some(i) = self.list.iter().position(|a| a.user_id == account.user_id) {
+            let old = self.list.remove(i);
+            if account.name.is_empty() {
+                account.name = old.name;
+            }
+            if account.username.is_empty() {
+                account.username = old.username;
+            }
+            if account.avatar.is_none() {
+                account.avatar = old.avatar;
+            }
         }
+        let mut dropped = Vec::new();
+        while self.list.len() >= MAX_ACCOUNTS {
+            dropped.extend(self.list.pop());
+        }
+        self.list.insert(0, account);
+        dropped
+    }
+
+    /// Every account, the one in use first (the web's `getAccounts`).
+    pub fn ordered(&self) -> Vec<Account> {
+        let current = self.current.as_deref();
+        let mut list: Vec<Account> = self.list.iter().filter(|a| Some(a.user_id.as_str()) == current).cloned().collect();
+        list.extend(self.list.iter().filter(|a| Some(a.user_id.as_str()) != current).cloned());
+        list
+    }
+
+    /// Whether one more account can be signed in here (`canAddAccount`).
+    pub fn can_add(&self) -> bool {
+        self.list.len() < MAX_ACCOUNTS
+    }
+
+    /// Remembers how the open account looks, for the list (the web's
+    /// `describeActive`). True when something changed.
+    pub fn describe(&mut self, user_id: &str, name: &str, username: &str, avatar: Option<&str>) -> bool {
+        let Some(a) = self.list.iter_mut().find(|a| a.user_id == user_id) else { return false };
+        if a.name == name && a.username == username && a.avatar.as_deref() == avatar {
+            return false;
+        }
+        a.name = name.to_owned();
+        a.username = username.to_owned();
+        a.avatar = avatar.map(str::to_owned);
+        true
     }
 
     /// Drops an account from the list (the next one becomes current if it
@@ -86,7 +143,38 @@ mod tests {
     use crate::platform::{FixedPaths, MemorySecureStore};
 
     fn account(id: &str) -> Account {
-        Account { api: "http://x".into(), user_id: id.into(), session_id: format!("s-{id}"), name: id.into() }
+        Account {
+            api: "http://x".into(),
+            user_id: id.into(),
+            session_id: format!("s-{id}"),
+            name: id.into(),
+            username: String::new(),
+            avatar: None,
+        }
+    }
+
+    #[test]
+    fn limit_order_and_describe() {
+        let mut a = Accounts::default();
+        for id in ["1", "2", "3", "4", "5", "6"] {
+            a.upsert(account(id));
+        }
+        assert_eq!(a.list.len(), MAX_ACCOUNTS);
+        // the oldest went, the newest is first and current
+        assert!(!a.list.iter().any(|x| x.user_id == "1"));
+        assert_eq!(a.ordered()[0].user_id, "6");
+        a.current = Some("3".into());
+        assert_eq!(a.ordered()[0].user_id, "3");
+        assert!(!a.can_add());
+        assert!(a.describe("3", "Three", "three", Some("http://f/a")));
+        assert!(!a.describe("3", "Three", "three", Some("http://f/a")));
+        // a new sign-in of the same account keeps how it looks
+        let mut again = account("3");
+        again.name = String::new();
+        a.upsert(again);
+        let three = a.current().unwrap();
+        assert_eq!((three.name.as_str(), three.username.as_str()), ("Three", "three"));
+        assert_eq!(three.avatar.as_deref(), Some("http://f/a"));
     }
 
     #[test]

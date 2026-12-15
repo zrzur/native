@@ -65,6 +65,13 @@ fn subjects() -> &'static Mutex<HashMap<String, String>> {
     S.get_or_init(Default::default)
 }
 
+/// (lane accounts) The ticket subjects seen belong to the account left.
+pub fn forget_subjects() {
+    if let Ok(mut s) = subjects().lock() {
+        s.clear();
+    }
+}
+
 fn remember(list: &[Value]) {
     if let Ok(mut s) = subjects().lock() {
         for tk in list {

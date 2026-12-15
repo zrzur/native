@@ -670,7 +670,7 @@ fn round_avatar(p: &Palette, url: Option<String>, name: &str, size: f32) -> AnyE
         .text_size(px(12. * size / 32.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tok::fg_primary())
-        .child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(name)))
+        .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(name)))
         .into_any_element()
 }
 

@@ -9,6 +9,9 @@
 //! through [`Stores::update`], which queues the disk write and, for a
 //! synced store, the upload.
 
+// (lane accounts) leaving and opening an account: its synced settings and drafts
+mod accounts;
+
 use std::sync::OnceLock;
 use std::time::Instant;
 

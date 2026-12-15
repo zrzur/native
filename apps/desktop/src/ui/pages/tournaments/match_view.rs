@@ -32,7 +32,12 @@ pub struct MatchState {
     reason: Option<Entity<InputState>>,
     stream: Option<Entity<InputState>>,
     pending: bool,
-    error: Option<Fail>,
+    pub(super) error: Option<Fail>,
+    /// (lane tourney) the referee's decision as the log keeps it: (match, the entry once read)
+    settled: Option<(String, Option<Value>)>,
+    /// (lane tourney) screenshots for the report: (file id, its name), and uploads under way
+    pub(super) evidence: Vec<(String, String)>,
+    pub(super) uploading: usize,
 }
 
 /// `scoreProblem`
@@ -98,10 +103,12 @@ impl Detail {
         let Some(mid) = self.match_id.clone() else { return };
         if what == "ready" {
             self.run_match(Tc::Ready(self.tr(), mid), cx);
-        } else if let Some((a, b)) = what["report:".len()..].split_once('-') {
+        } else if let Some((a, b)) = what.strip_prefix("report:").and_then(|x| x.split_once('-')) {
             let (a, b) = (a.parse::<i64>().unwrap_or(0), b.parse::<i64>().unwrap_or(0));
-            let body = json!({ "score_a": a, "score_b": b, "evidence": [] });
+            let body = json!({ "score_a": a, "score_b": b, "evidence": self.evidence_ids() });
             self.run_match(Tc::Report { t: self.tr(), m: mid, body }, cx);
+        } else if let Some(path) = what.strip_prefix("evidence:") {
+            self.add_evidence(std::path::PathBuf::from(path), cx);
         }
     }
 
@@ -239,6 +246,58 @@ impl Detail {
                 labels::decided(s(r, "decided").unwrap_or_default())
             )));
         }
+        // (lane tourney) `settled`: who decided it and why, for referees and organisers
+        let decided_by_ref = result.as_ref().and_then(|r| s(r, "decided")) == Some("Referee");
+        if decided_by_ref && (self.referee(cx) || self.organiser(cx)) {
+            if self.mv.settled.as_ref().map(|(id, _)| id.as_str()) != Some(mid.as_str()) {
+                self.mv.settled = Some((mid.clone(), None));
+                let want = mid.clone();
+                data::call(&self.state, cx, Tc::Log { t: self.tr(), before: None, limit: data::LOG_PAGE }, move |v: &mut Self, r, cx| {
+                    if let Ok(list) = r {
+                        let item = data::list_of(&list, "log")
+                            .into_iter()
+                            .filter(|x| s(x, "action") == Some("Resolve") && s(x, "target") == Some(want.as_str()))
+                            .last();
+                        if v.mv.settled.as_ref().map(|(id, _)| id.as_str()) == Some(want.as_str()) {
+                            v.mv.settled = Some((want, item));
+                            cx.notify();
+                        }
+                    }
+                });
+            }
+            if let Some((_, Some(item))) = self.mv.settled.clone() {
+                let who = s(&item, "actor").map(|u| self.user_name(u, cx)).unwrap_or_default();
+                let when = labels::when(data::at(&item, "at"), false);
+                let reason = s(&item, "reason").filter(|r| !r.is_empty()).map(str::to_owned);
+                face = face.child(
+                    hrow()
+                        .items_start()
+                        .gap(px(10.))
+                        .py(px(10.))
+                        .px(px(12.))
+                        .rounded(px(12.))
+                        .border_1()
+                        .border_color(tok::border_subtle())
+                        .bg(tok::fg_primary().opacity(0.025))
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(tok::fg_secondary())
+                        .child(div().mt(px(2.)).child(parts::any_icon("gavel", 16., tok::icon_neutral())))
+                        .child(
+                            v_flex()
+                                .min_w_0()
+                                .gap(px(2.))
+                                .child(crate::ui::dir_text::says(kit::plain(&zrzur_i18n::t_args(
+                                    "Settled by <0>{0}</0>, {1}",
+                                    &[("0", who.into()), ("1", when.into())],
+                                ))))
+                                .when_some(reason, |d, r| {
+                                    d.child(div().text_color(tok::fg_primary()).child(crate::ui::dir_text::says(format!("\u{201c}{r}\u{201d}"))))
+                                }),
+                        ),
+                );
+            }
+        }
         if data::part_of(m).kind == data::Kind::GrandFinal && data::status(tv) == "Finished" {
             face = face.child(parts::note(t("The grand final decided the champion.").into_owned()));
         }
@@ -272,6 +331,23 @@ impl Detail {
             links = links.child(
                 sp::button(&p, "watch-stream", t("Watch the stream").into_owned(), Variant::Tonal).on_click(move |_, window, cx| {
                     crate::ui::interactions::open_link(&url, window, cx);
+                }),
+            );
+        }
+        // (lane tourney) point the commentary room at this match (organiser or commentator)
+        let commentary = tv.get("commentary").filter(|c| c.get("enabled").and_then(Value::as_bool) == Some(true));
+        let commentator = commentary.is_some_and(|c| self.me(cx).is_some_and(|me| data::strs(c, "commentators").contains(&me)));
+        if let Some(c) = commentary
+            && (commentator || self.organiser(cx))
+            && s(c, "match") != Some(mid.as_str())
+            && matches!(status.as_str(), "Ready" | "Running" | "Disputed")
+        {
+            let this = this.clone();
+            let call = Tc::CommentaryMatch(mt.clone(), mid.clone());
+            links = links.child(
+                sp::button(&p, "commentary-point", t("Comment on this match").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
+                    let call = call.clone();
+                    let _ = this.update(cx, |v, cx| v.run_match(call, cx));
                 }),
             );
         }
@@ -402,7 +478,8 @@ impl Detail {
                             .when(shown < count, |d| d.border_b_1().border_color(tok::border_subtle()))
                             .child(kit::auto_dir(&self.name(s(m, slot))).font_weight(FontWeight::BOLD))
                             .child(crate::ui::dir_text::says(says))
-                            .child(div().text_size(px(13.)).text_color(tok::fg_muted()).child(note)),
+                            .child(div().text_size(px(13.)).text_color(tok::fg_muted()).child(note))
+                            .children(super::evidence::shots(self.state.read(cx), &r)),
                     );
                 }
             }
@@ -419,7 +496,7 @@ impl Detail {
             let max = if best_of <= 1 { MAX_SCORE } else { best_of / 2 + 1 };
             let problem = score_problem(best_of, self.mv.score_a, self.mv.score_b);
             let this2 = this.clone();
-            let body = json!({ "score_a": self.mv.score_a, "score_b": self.mv.score_b, "evidence": [] });
+            let body = json!({ "score_a": self.mv.score_a, "score_b": self.mv.score_b, "evidence": self.evidence_ids() });
             let rpath = Tc::Report { t: mt.clone(), m: mid.clone(), body: body.clone() };
             col = col.child(
                 parts::boxed()
@@ -443,6 +520,7 @@ impl Detail {
                     .when_some(problem.filter(|_| self.mv.tried), |d, pr| {
                         d.child(parts::problem().child(problem_text(pr, best_of)))
                     })
+                    .child(self.render_evidence_field(cx))
                     .child(div().child(
                         sp::button(&p, "send-score", t("Send the score").into_owned(), Variant::Filled).on_click(move |_, _, cx| {
                             let rpath = rpath.clone();

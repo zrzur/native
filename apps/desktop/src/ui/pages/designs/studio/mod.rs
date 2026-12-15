@@ -113,6 +113,12 @@ thread_local! {
     static PREVIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// (lane accounts) The open studio (its unsaved work) belongs to the
+/// account left.
+pub fn forget_studio() {
+    STUDIO.with(|s| s.borrow_mut().take());
+}
+
 /// Debug commands `studio-…` (from `Page::dev` in designs.rs): run on the
 /// studio's next drawing, where they have a window.
 pub fn dev(name: &str, arg: &str, cx: &mut App) -> bool {
@@ -127,7 +133,8 @@ pub fn dev(name: &str, arg: &str, cx: &mut App) -> bool {
             if name == "studio-preview" {
                 v.preview = arg.trim() != "off";
                 v.mine = Load::Idle;
-            } else {
+            } else if !v.pending.iter().any(|(n, a)| n == name && a == arg) {
+                // the same command can arrive twice (two pages forward it)
                 v.pending.push((name.to_owned(), arg.to_owned()));
             }
             cx.notify();
@@ -358,7 +365,13 @@ impl Studio {
 
     /// `access.refresh`: the rank again (a refusal, today's count).
     pub(crate) fn refresh_perms(&mut self, cx: &mut Context<Self>) {
-        kit::load(&self.state, cx, |api| async move { api.community_permissions().await }, |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, |api| async move {
+            let r = api.community_permissions().await;
+            if let Err(e) = &r {
+                log::warn!("studio: /community/permissions failed: {e:?}");
+            }
+            r
+        }, |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => this.perms = Load::Done(v),
                 Err(e) if !matches!(this.perms, Load::Done(_)) => this.perms = Load::Failed(e),
@@ -386,10 +399,24 @@ impl Studio {
     pub(crate) fn load_mine(&mut self, cx: &mut Context<Self>) {
         self.mine = Load::Loading;
         cx.notify();
-        kit::load(&self.state, cx, |api| async move { api.community_mine().await }, |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, |api| async move {
+            let r = api.community_mine().await;
+            if let Err(e) = &r {
+                log::warn!("studio: /community/mine failed: {e:?}");
+            }
+            r
+        }, |this: &mut Self, r, cx| {
             this.mine = match r {
                 Ok(Value::Array(list)) => Load::Done(list),
                 Ok(_) => Load::Done(vec![]),
+                // debug `studio-preview` on an account that is not a creator: the
+                // server refuses `/community/mine` (403 MissingPlatformPermission,
+                // `CosmeticsManageOwn`), which the web never asks for such an
+                // account (its gate sends it to Designs); show the empty studio
+                Err(e) if this.preview => {
+                    log::warn!("studio-preview: /community/mine refused ({e}); shown empty");
+                    Load::Done(vec![])
+                }
                 Err(e) => Load::Failed(e),
             };
             cx.notify();
@@ -722,7 +749,8 @@ impl Render for Studio {
         let me = cx.entity().downgrade();
         // the gate (`Designs.tsx`): failed, loading, no rank, the studio
         match &self.perms {
-            Load::Failed(_) => {
+            // debug `studio-preview` goes past a refused rank check
+            Load::Failed(_) if !self.preview => {
                 let m = me.clone();
                 return notice(
                     "warning-circle",
@@ -744,7 +772,7 @@ impl Render for Studio {
                 );
             }
             Load::Idle | Load::Loading => return notice("paint-brush", t("Loading…").into_owned(), None, None),
-            Load::Done(_) => {}
+            _ => {}
         }
         if !self.may_see() {
             // the address alone opens nothing: without the rank it leads to Designs

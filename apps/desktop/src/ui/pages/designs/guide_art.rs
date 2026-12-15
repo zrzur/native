@@ -1,0 +1,373 @@
+//! The Frame guide's pictures (FrameGuide.tsx): the template diagram with its
+//! numbers, the colour legend, the room list, the pixel-scale star, the kit's
+//! example frame on dark and light, and the do and don't cards. The drawings
+//! are the web's own SVG, in the theme's colours; the words over them are
+//! text, so they take the app's font.
+
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, Hsla, Image, ImageFormat, IntoElement, ObjectFit, ParentElement, Styled, StyledImage, div, img,
+    prelude::FluentBuilder, px, relative,
+};
+use gpui_component::v_flex;
+use zrzur_i18n::t;
+
+use super::super::super::home_kit::{self as kit, hrow, tok};
+
+/// `FRAME_FILE` and the template's rectangles in file pixels
+const FILE: (f32, f32) = (800., 1020.);
+const CARD: (f32, f32, f32, f32) = (60., 140., 740., 940.);
+const SAFE: (f32, f32, f32, f32) = (80., 160., 720., 920.);
+const CREST: (f32, f32, f32, f32) = (240., 160., 560., 220.);
+const FIXED: (f32, f32) = (220., 100.);
+
+/// `fill="#rrggbb" fill-opacity="a"` (or `stroke`) for a colour, times `mix`
+/// (`color-mix(in srgb, c mix%, transparent)`)
+fn paint(attr: &str, c: Hsla, mix: f32) -> String {
+    let r = c.to_rgb();
+    format!(
+        r##"{attr}="#{:02x}{:02x}{:02x}" {attr}-opacity="{:.3}""##,
+        (r.r * 255.).round() as u8,
+        (r.g * 255.).round() as u8,
+        (r.b * 255.).round() as u8,
+        (r.a * mix).clamp(0., 1.)
+    )
+}
+
+/// One picture per drawing and theme, kept (a new `Image` each render would
+/// be rasterised again)
+fn picture(key: String, svg: impl FnOnce() -> String) -> Arc<Image> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Vec<(String, Arc<Image>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some((_, p)) = c.iter().find(|(k, _)| *k == key) {
+            return p.clone();
+        }
+        let p = Arc::new(Image::from_bytes(ImageFormat::Svg, svg().into_bytes()));
+        if c.len() >= 16 {
+            c.remove(0);
+        }
+        c.push((key, p.clone()));
+        p
+    })
+}
+
+fn theme_key() -> String {
+    let t = crate::ui::frame::tok::current();
+    format!("{:?}{:?}{:?}{:?}{:?}{:?}{:?}", t.bg_sidebar, t.border_strong, t.bg_raised, t.nav_selected, t.focus, t.accent_fill, t.accent_text)
+}
+
+/// `TemplateDiagram`: the template to scale, at most 320 wide, with the room
+/// round the card in numbers
+pub fn template_diagram() -> AnyElement {
+    let t = crate::ui::frame::tok::current();
+    let (vw, vh) = (FILE.0 + 80., FILE.1 + 16.);
+    let svg = picture(format!("diagram{}", theme_key()), || {
+        let (w, h) = FILE;
+        let mut mocks = String::new();
+        for (i, y) in [400., 440., 480., 560., 600.].iter().enumerate() {
+            mocks += &format!(
+                r#"<rect {} x="{}" y="{}" width="{}" height="16" rx="8"/>"#,
+                paint("fill", t.border_strong, 1.),
+                CARD.0 + 40.,
+                CARD.1 + y,
+                if i % 3 == 2 { 380. } else { 560. }
+            );
+        }
+        let safe = format!(
+            "M{} {}H{}V{}H{}ZM{} {}V{}H{}V{}Z",
+            SAFE.0, SAFE.1, SAFE.2, SAFE.3, SAFE.0, CREST.0, CREST.1, CREST.3, CREST.2, CREST.1
+        );
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="{ph}" viewBox="-40 -8 {vw} {vh}">
+<rect {reach} {reach_line} stroke-width="2" width="{w}" height="{h}" rx="12"/>
+<rect {stretch} y="{ft}" width="{sl}" height="{sh}"/>
+<rect {stretch} x="{sr}" y="{ft}" width="{srw}" height="{sh}"/>
+<rect {card} x="{cl}" y="{ct}" width="{cw}" height="{ch}" rx="28"/>
+<rect {banner} x="{cl}" y="{ct}" width="{cw}" height="226"/>
+<circle {mock} cx="{acx}" cy="{acy}" r="68"/>
+<rect {mock} x="{mx}" y="{my}" width="320" height="36" rx="8"/>
+{mocks}
+<path {safe_fill} {safe_line} stroke-width="4" stroke-dasharray="16 12" fill-rule="evenodd" d="{safe}"/>
+<rect fill="none" {crest} stroke-width="4" x="{xl}" y="{xt}" width="{xw}" height="{xh}"/>
+</svg>"#,
+            ph = (320. * vh / vw).round(),
+            reach = paint("fill", t.bg_sidebar, 1.),
+            reach_line = paint("stroke", t.border_strong, 1.),
+            stretch = paint("fill", t.presence_online, 0.2),
+            ft = FIXED.0,
+            sl = SAFE.0,
+            sh = h - FIXED.0 - FIXED.1,
+            sr = SAFE.2,
+            srw = w - SAFE.2,
+            card = paint("fill", t.bg_raised, 1.),
+            banner = paint("fill", t.nav_selected, 1.),
+            mock = paint("fill", t.border_strong, 1.),
+            cl = CARD.0,
+            ct = CARD.1,
+            cw = CARD.2 - CARD.0,
+            ch = CARD.3 - CARD.1,
+            acx = CARD.0 + 96.,
+            acy = CARD.1 + 226.,
+            mx = CARD.0 + 40.,
+            my = CARD.1 + 316.,
+            safe_fill = paint("fill", t.focus, 0.26),
+            safe_line = paint("stroke", t.focus, 1.),
+            crest = paint("stroke", t.fg_primary, 1.),
+            xl = CREST.0,
+            xt = CREST.1,
+            xw = CREST.2 - CREST.0,
+            xh = CREST.3 - CREST.1,
+        )
+    });
+    // `.numbers`: 40 diagram units, bold, centred on their spot
+    let number = |x: f32, y: f32, n: f32| {
+        div()
+            .absolute()
+            .left(relative((x + 40.) / vw - 0.1))
+            .w(relative(0.2))
+            .top(relative((y + 8. - 34.) / vh))
+            .flex()
+            .justify_center()
+            .text_size(px(14.))
+            .line_height(px(16.))
+            .font_weight(gpui::FontWeight::BOLD)
+            .text_color(tok::fg_primary())
+            .child(format!("{}", n as u32))
+    };
+    let (room_top, room_side, room_bottom) = (CARD.1, CARD.0, FILE.1 - CARD.3);
+    div()
+        .relative()
+        .w_full()
+        .max_w(px(320.))
+        .aspect_ratio(vw / vh)
+        .child(img(svg).absolute().inset_0().size_full().object_fit(ObjectFit::Contain))
+        .child(number(FILE.0 / 2., CARD.1 / 2. + 12., room_top))
+        .child(number(CARD.0 / 2., FILE.1 / 2., room_side))
+        .child(number(FILE.0 - CARD.0 / 2., FILE.1 / 2., room_side))
+        .child(number(FILE.0 / 2., CARD.3 + room_bottom / 2. + 12., room_bottom))
+        .into_any_element()
+}
+
+/// `Legend` / `Keys`: what the diagram's colours mean
+pub fn legend() -> AnyElement {
+    let t = crate::ui::frame::tok::current();
+    let key = |swatch: gpui::Div, label: String| hrow().gap(px(8.)).items_center().child(swatch.flex_none().w(px(16.)).h(px(12.)).rounded(px(2.))).child(label);
+    div()
+        .w_full()
+        .flex()
+        .flex_wrap()
+        .gap_x(px(16.))
+        .gap_y(px(8.))
+        .text_size(px(13.))
+        .line_height(px(20.))
+        .text_color(tok::fg_secondary())
+        .child(key(div().bg(t.bg_sidebar).border_1().border_color(t.border_strong), t_("Room for art")))
+        .child(key(div().bg(t.focus.opacity(0.3)).border_2().border_dashed().border_color(t.focus), t_("Keep clear")))
+        .child(key(div().border_2().border_color(t.fg_primary), t_("Crest window")))
+        .child(key(div().bg(t.presence_online.opacity(0.28)), t_("Stretches with the card")))
+        .into_any_element()
+}
+
+fn t_(s: &str) -> String {
+    t(s).into_owned()
+}
+
+/// `Reach`: the room round the card, cards of at least 200
+pub fn reach(rows: &[(&'static str, String, u32)]) -> AnyElement {
+    let phone = crate::ui::screens::phone();
+    let mut list = div().w_full().flex().flex_wrap().gap(px(8.));
+    for (icon, label, value) in rows {
+        list = list.child(
+            hrow()
+                .when(!phone, |d| d.flex_grow(1.).flex_basis(px(200.)).min_w(px(200.)))
+                .when(phone, |d| d.w_full())
+                .gap(px(12.))
+                .items_center()
+                .p(px(12.))
+                .rounded(px(10.))
+                .bg(tok::bg_raised())
+                .child(crate::ui::menus::icons::icon(icon, 20., tok::fg_secondary()))
+                .child(kit::start(div()).flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_primary()).child(label.clone()))
+                // `<strong dir="ltr">`
+                .child(div().flex_none().text_size(px(15.)).font_weight(gpui::FontWeight::BOLD).text_color(tok::fg_primary()).child(format!("{value} px"))),
+        );
+    }
+    list.into_any_element()
+}
+
+/// an eight-point star in 4 px blocks (`STAR`)
+const STAR: [&str; 7] = ["...#...", ".#####.", ".##o##.", "##ooo##", ".##o##.", ".#####.", "...#..."];
+
+/// `ScaleDemo`: the star at 4, 3 and 2 px a block, on the sidebar's ground
+pub fn scale_demo() -> AnyElement {
+    let t = crate::ui::frame::tok::current();
+    let mut row = hrow().w_full().items_end().justify_center().gap(px(32.)).p(px(24.)).rounded(px(10.)).bg(t.bg_sidebar);
+    for cell in [4., 3., 2.] {
+        let mut star = v_flex();
+        for line in STAR {
+            let mut r = hrow();
+            for mark in line.chars() {
+                let c = match mark {
+                    'o' => Some(t.accent_text),
+                    '#' => Some(t.accent_fill),
+                    _ => None,
+                };
+                r = r.child(div().size(px(cell)).flex_none().when_some(c, |d, c| d.bg(c)));
+            }
+            star = star.child(r);
+        }
+        row = row.child(
+            v_flex()
+                .items_center()
+                .gap(px(12.))
+                .child(star)
+                .child(div().text_size(px(13.)).text_color(tok::fg_secondary()).child(format!("{} px", cell as u32))),
+        );
+    }
+    row.into_any_element()
+}
+
+/// `ThemeCheck`: the kit's example frame round a 104 px card on a dark and
+/// on a light ground (`frameBorderImage`)
+pub fn theme_check() -> AnyElement {
+    let ground = |dark: bool| {
+        let (bg, fg) = if dark { (super::art_ground(), super::wall::on_art()) } else { (tok::hex(0xf5f6fb), tok::hex(0x171925)) };
+        v_flex()
+            .items_center()
+            .gap(px(12.))
+            .pt(px(32.))
+            .px(px(20.))
+            .pb(px(12.))
+            .rounded(px(10.))
+            .bg(bg)
+            .text_color(fg)
+            .child(
+                div()
+                    .relative()
+                    .w(px(104.))
+                    .h(px(124.))
+                    .mb(px(12.))
+                    .rounded(px(8.))
+                    .bg(fg.opacity(0.1))
+                    .child(crate::ui::profile::looks::frame_slices("embedded:frame/frame-kit/example-frame.png".into(), Default::default())),
+            )
+            .child(div().text_size(px(12.)).line_height(px(18.)).child(if dark { t_("Dark") } else { t_("Light") }))
+    };
+    hrow().flex_wrap().justify_center().gap(px(16.)).child(ground(true)).child(ground(false)).into_any_element()
+}
+
+/// one do or don't (`Example`)
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Corners,
+    Outline,
+    Plain,
+    Over,
+    Letters,
+    Specks,
+}
+
+fn example_svg(kind: Kind) -> String {
+    let t = crate::ui::frame::tok::current();
+    let card = paint("fill", t.bg_raised, 1.);
+    let banner = paint("fill", t.nav_selected, 1.);
+    let mock = paint("fill", t.border_strong, 1.);
+    let band = format!(r#"fill="none" {} stroke-width="3""#, paint("stroke", t.accent_text, 1.));
+    let art = paint("fill", t.accent_fill, 1.);
+    let bad = paint("fill", t.accent_fill, 0.85);
+    let speck = paint("fill", t.accent_text, 1.);
+    let band_rect = format!(r#"<rect {band} x="16" y="22" width="88" height="102" rx="10"/>"#);
+    let extra = match kind {
+        Kind::Corners => format!(
+            r#"<path {art} d="M54 8h12v6h6v12h-6v6H54v-6h-6V14h6z"/><path {art} d="M10 16h8v4h4v8h-4v4h-8v-4H6v-8h4z"/><path {art} d="M102 16h8v4h4v8h-4v4h-8v-4h-4v-8h4z"/>{band_rect}"#
+        ),
+        Kind::Outline => format!(r#"<rect fill="none" {} stroke-width="6" x="14" y="20" width="92" height="106" rx="12"/>"#, paint("stroke", t.accent_text, 1.)),
+        Kind::Plain => format!(r#"{band_rect}<path {art} d="M52 6h16v8h8v12h-8v6H52v-6h-8V14h8z"/>"#),
+        Kind::Over => format!(r#"{band_rect}<path {bad} d="M58 56h24v8h8v20h-8v8H58v-8h-8V64h8z"/>"#),
+        // the letters "Aa" are text over the picture
+        Kind::Letters => band_rect.clone(),
+        Kind::Specks => {
+            let mut s = band_rect.clone();
+            for (i, x) in [12, 30, 47, 66, 81, 99, 108].iter().enumerate() {
+                s += &format!(r#"<rect {speck} x="{x}" y="{}" width="1.5" height="1.5"/>"#, 6 + (i * 7) % 13);
+            }
+            s
+        }
+    };
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="180" height="210" viewBox="0 0 120 140">
+<rect {sidebar} width="120" height="140"/>
+<rect {card} x="20" y="26" width="80" height="94" rx="8"/>
+<rect {banner} x="20" y="26" width="80" height="26"/>
+<circle {mock} cx="38" cy="54" r="10"/>
+<rect {mock} x="28" y="70" width="44" height="6" rx="3"/>
+<rect {mock} x="28" y="84" width="64" height="4" rx="2"/>
+<rect {mock} x="28" y="94" width="52" height="4" rx="2"/>
+{extra}
+</svg>"#,
+        sidebar = paint("fill", t.bg_sidebar, 1.),
+    )
+}
+
+/// `Examples`: cards of at least 160 (two a row on a phone), each a picture
+/// and a line with a check or a cross-in-circle mark
+pub fn examples(items: Vec<(Kind, bool, String)>) -> AnyElement {
+    let phone = crate::ui::screens::phone();
+    let t = crate::ui::frame::tok::current();
+    let key = theme_key();
+    let mut grid = div().w_full().flex().flex_wrap().gap(px(12.));
+    for (kind, good, text) in items {
+        let k = kind as u8;
+        let svg = picture(format!("example{k}{key}"), || example_svg(kind));
+        let letters = matches!(kind, Kind::Letters).then(|| {
+            // `.bad-text`: 16 units, bold, centred at 60, 18
+            div()
+                .absolute()
+                .top(relative(4. / 140.))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .text_size(px(20.))
+                .line_height(px(22.))
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(t.accent_fill)
+                .child("Aa")
+        });
+        let mark = if good { ("check-circle", t.presence_online) } else { ("x-circle", t.danger) };
+        grid = grid.child(
+            v_flex()
+                .when(!phone, |d| d.flex_grow(1.).flex_basis(px(160.)).min_w(px(160.)))
+                .when(phone, |d| d.flex_grow(1.).flex_basis(px(120.)).min_w(px(120.)))
+                .gap(px(8.))
+                .p(px(12.))
+                .rounded(px(10.))
+                .bg(tok::bg_raised())
+                .child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .aspect_ratio(120. / 140.)
+                        .rounded(px(6.))
+                        .overflow_hidden()
+                        .child(img(svg).absolute().inset_0().size_full().object_fit(ObjectFit::Fill))
+                        .children(letters),
+                )
+                .child(
+                    hrow()
+                        .items_start()
+                        .gap(px(8.))
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(tok::fg_primary())
+                        .child(div().mt(px(2.)).flex_none().child(crate::ui::menus::icons::icon(mark.0, 16., mark.1)))
+                        .child(kit::start(div()).flex_1().min_w_0().child(crate::ui::dir_text::says(text))),
+                ),
+        );
+    }
+    grid.into_any_element()
+}

@@ -135,9 +135,13 @@ pub fn primary_button(
         .text_color(fg)
         .whitespace_nowrap()
         .when(disabled, |d| d.opacity(0.6))
+        .relative()
         .when(!disabled, move |d| {
             d.cursor_pointer()
                 .hover(move |d| d.bg(hover).border_color(hover_border))
+                // `:active`: translateY(0.5px) (the 0.985 scale is under a
+                // pixel at these sizes)
+                .active(|d| d.top(px(0.5)))
         })
         .tab_index(0)
         .focus_visible(move |d| d.shadow(crate::ui::kit::surface::focus_ring(focus)))
@@ -332,7 +336,7 @@ pub fn listing_badge(item: &Listing) -> Option<&'static str> {
 /// `Pill`: 24 high, padding 8, 12/700 on a solid plate (`--dz-glass`) with
 /// a thin edge; paid places get the accent's edge, the headline the
 /// premium fill (on Discover the accent's fill).
-fn pill(tone: &str, icon_name: &'static str, label: String) -> AnyElement {
+pub(crate) fn pill(tone: &str, icon_name: &'static str, label: String) -> AnyElement {
     let tk = crate::ui::frame::tok::current();
     let (bg, border, fg, ic) = match tone {
         "paid" => (dz::glass(), tk.accent, tk.fg_primary, tk.fg_primary),
@@ -407,6 +411,38 @@ pub struct CardInput {
     pub icon: Option<String>,
     pub action: Option<AnyElement>,
     pub on_open: Rc<dyn Fn(&mut Window, &mut App)>,
+    /// Another picture in place of the drawn one (a team's banner)
+    pub art: Option<AnyElement>,
+    /// Another icon in place of the avatar (a team's logo or monogram)
+    pub icon_el: Option<AnyElement>,
+    /// After the name (a team's tag)
+    pub after_name: Option<AnyElement>,
+    /// Labels under the name, before the description (region, language)
+    pub meta: Option<AnyElement>,
+    /// Labels on the picture, top end (a team's Recruiting and Featured)
+    pub marks: Vec<AnyElement>,
+    /// Highlighted, as a featured listing
+    pub highlight: bool,
+    /// `--card-h` when the wall sets its own (teams: 0)
+    pub min_h: Option<f32>,
+}
+
+impl CardInput {
+    pub fn new(on_open: Rc<dyn Fn(&mut Window, &mut App)>) -> Self {
+        Self {
+            banner: None,
+            icon: None,
+            action: None,
+            on_open,
+            art: None,
+            icon_el: None,
+            after_name: None,
+            meta: None,
+            marks: Vec::new(),
+            highlight: false,
+            min_h: None,
+        }
+    }
 }
 
 /// `ListingCard`: the banner (or the listing's portrait in birds) with the
@@ -419,19 +455,17 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     let group = SharedString::from(format!("listing-{}", item.id));
     let hover_ring = dz::glass_hover();
 
-    let mut banner = div()
-        .relative()
-        .h(px(100.))
-        .flex_none()
-        .overflow_hidden()
-        .bg(super::discover_art::sky(&item.id))
-        .child(super::discover_art::listing_art(
+    let mut banner = div().relative().h(px(100.)).flex_none().overflow_hidden();
+    banner = match input.art {
+        Some(art) => banner.child(art),
+        None => banner.bg(super::discover_art::sky(&item.id)).child(super::discover_art::listing_art(
             item.bot,
             item.category.as_deref(),
             &item.id,
             item.count,
             item.online,
-        ));
+        )),
+    };
     if let Some(url) = input.banner {
         banner = banner.child(
             img(url)
@@ -441,16 +475,27 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
                 .object_fit(ObjectFit::Cover),
         );
     }
+    // `MarkSlot`: the paid mark, then the caller's labels, at the top end
+    let mut slot: Vec<AnyElement> = Vec::new();
     if is_paid(item)
-        && let Some(marks) = mark_pill(item)
+        && let Some(mark) = mark_pill(item)
     {
+        slot.push(mark);
+    }
+    slot.extend(input.marks);
+    if !slot.is_empty() {
         banner = banner.child(
             div()
                 .absolute()
                 .top(px(8.))
                 .when(!rtl, |d| d.right(px(8.)))
                 .when(rtl, |d| d.left(px(8.)))
-                .child(marks),
+                .flex()
+                .flex_wrap()
+                .when(!rtl, |d| d.justify_end())
+                .when(rtl, |d| d.flex_row_reverse().justify_end())
+                .gap(px(4.))
+                .children(slot),
         );
     }
 
@@ -463,10 +508,10 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .rounded(px(if item.bot { 999. } else { 18. }))
         .bg(tk.card_solid)
         .group_hover(group.clone(), move |d| d.bg(hover_ring))
-        .child(if item.bot {
-            super::avatar::avatar(input.icon, 52., &p, None)
-        } else {
-            super::frame::square_avatar(input.icon, &item.name, 52.)
+        .child(match input.icon_el {
+            Some(el) => el,
+            None if item.bot => super::avatar::avatar(input.icon, 52., &p, None),
+            None => super::frame::square_avatar(input.icon, &item.name, 52.),
         });
 
     let about = plain_description(&item.description);
@@ -573,7 +618,8 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         })
         .when(item.bot, |d| {
             d.child(bot_label(item.verified, item.official))
-        });
+        })
+        .children(input.after_name);
 
     let body = v_flex()
         .flex_1()
@@ -583,6 +629,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .px(px(12.))
         .pb(px(12.))
         .child(name)
+        .children(input.meta)
         .child(description)
         .when(has_tags, |d| d.child(tags))
         .child(footer);
@@ -596,13 +643,32 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .flex_1()
         .relative()
         .min_w_0()
-        .min_h(px(card_h(window)))
+        .min_h(px(input.min_h.unwrap_or_else(|| card_h(window))))
         .overflow_hidden()
         .rounded(px(tk.shape_card()))
         .border_1()
-        .border_color(dz::card_border())
+        .border_color(if input.highlight {
+            tk.accent.opacity(0.55)
+        } else {
+            dz::card_border()
+        })
         .bg(dz::card_bg())
-        .shadow(kit::card_lift())
+        .shadow(if input.highlight {
+            let mut lift = kit::card_lift();
+            lift.insert(
+                0,
+                gpui::BoxShadow {
+                    color: tk.accent.opacity(0.25),
+                    offset: gpui::point(px(0.), px(0.)),
+                    blur_radius: px(0.),
+                    spread_radius: px(1.),
+                    inset: false,
+                },
+            );
+            lift
+        } else {
+            kit::card_lift()
+        })
         .text_color(tk.fg_primary)
         .cursor_pointer()
         .hover(move |d| d.bg(hover_bg).border_color(border_strong))
@@ -777,10 +843,47 @@ pub fn normalise(text: &str) -> String {
             'آ' | 'أ' | 'إ' => out.push('ا'),
             'ى' => out.push('ي'),
             'ة' => out.push('ه'),
-            c => out.push(c),
+            c => match fold(c) {
+                Some(base) => out.push_str(base),
+                None => out.push(c),
+            },
         }
     }
     out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `normalize("NFKD")` without its marks, for the letters people type:
+/// a Latin letter with an accent is the letter alone.
+fn fold(c: char) -> Option<&'static str> {
+    const TABLE: &[(&str, &str)] = &[
+        ("àáâãäåāăą", "a"),
+        ("çćĉċč", "c"),
+        ("ďđ", "d"),
+        ("èéêëēĕėęě", "e"),
+        ("ĝğġģ", "g"),
+        ("ĥħ", "h"),
+        ("ìíîïĩīĭįı", "i"),
+        ("ĵ", "j"),
+        ("ķ", "k"),
+        ("ĺļľŀł", "l"),
+        ("ñńņňŉ", "n"),
+        ("òóôõöøōŏő", "o"),
+        ("ŕŗř", "r"),
+        ("śŝşšș", "s"),
+        ("ţťŧț", "t"),
+        ("ùúûüũūŭůűų", "u"),
+        ("ŵ", "w"),
+        ("ýÿŷ", "y"),
+        ("źżž", "z"),
+        ("ß", "ss"),
+        ("æ", "ae"),
+        ("œ", "oe"),
+        ("ﬁ", "fi"),
+        ("ﬂ", "fl"),
+        ("ё", "е"),
+        ("й", "и"),
+    ];
+    TABLE.iter().find(|(set, _)| set.contains(c)).map(|(_, base)| *base)
 }
 
 /// `score`: every word typed is found somewhere; the name counts most.
@@ -963,6 +1066,7 @@ mod tests {
         assert_eq!(find_local(&items, "chess").len(), 1);
         assert_eq!(find_local(&items, "games")[0].id, "Arab games");
         assert!(score(&items[1], "العاب") > 0);
+        assert_eq!(normalise("Café  Über"), "cafe uber");
     }
 
     #[test]

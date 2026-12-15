@@ -74,6 +74,8 @@ const FILES: &[(&str, &[u8])] = &[
     ("frame/titlebar-mark.png", include_bytes!("../assets/frame/titlebar-mark.png")),
     // (lane motion) the Wings halo: `radial-gradient(circle, wings 26%, transparent 62%)` at 2x
     ("frame/fx/wings-halo.png", include_bytes!("../assets/frame/fx/wings-halo.png")),
+    // (lane designs) the frame kit's example frame (web public/frame-kit), for the Frame guide
+    ("frame/frame-kit/example-frame.png", include_bytes!("../assets/frame/frame-kit/example-frame.png")),
 ];
 
 pub struct Assets;

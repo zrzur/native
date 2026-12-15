@@ -267,12 +267,71 @@ pub fn badge_image(name: &str, colour: Option<&str>) -> Arc<Image> {
     })
 }
 
-/// The badge at a size.
+thread_local! {
+    /// (lane profile) the badges as pixel-exact bitmaps, per badge, colour
+    /// and size on screen in device pixels (a few kB each)
+    static RASTERS: RefCell<HashMap<(&'static str, String, u32), Arc<gpui::RenderImage>>> = RefCell::new(HashMap::new());
+}
+
+/// (lane profile) `shape-rendering="crispEdges"` done by hand: the 16 × 16
+/// drawing painted straight into a bitmap of exactly the badge's size on
+/// screen (nearest pixel, no smoothing), so the pixels stay sharp at 100 %,
+/// 125 %, 150 % and 200 % alike. The SVG route drew it at 128 px and let the
+/// GPU shrink it, which blurred it at every scale that is not a power of two.
+fn badge_raster(name: &str, colour: Option<&str>, device: u32) -> Arc<gpui::RenderImage> {
+    let (badge, own, runs) = *badge_entry(name);
+    let main = colour.filter(|c| is_tag_colour(c)).map(str::to_lowercase).unwrap_or_else(|| own.to_owned());
+    let device = device.clamp(8, 256);
+    RASTERS.with(|cache| {
+        cache
+            .borrow_mut()
+            .entry((badge, main.clone(), device))
+            .or_insert_with(|| {
+                let (m0, m2) = (mix(&main, "#ffffff", 0.42), mix(&main, "#000000", 0.38));
+                // the 16 × 16 cells, BGRA
+                let mut cells = [[0u8; 4]; 256];
+                for run in runs.split(';') {
+                    let mut it = run.split(',');
+                    let (Some(y), Some(x), Some(w), Some(key)) = (it.next(), it.next(), it.next(), it.next()) else { continue };
+                    let (Ok(y), Ok(x), Ok(w)) = (y.trim().parse::<usize>(), x.trim().parse::<usize>(), w.trim().parse::<usize>()) else { continue };
+                    let fill = match key {
+                        "m0" => m0.as_str(),
+                        "m1" => main.as_str(),
+                        "m2" => m2.as_str(),
+                        "o" => "#140f1c",
+                        other => other,
+                    };
+                    let (r, g, b) = hex_rgb(fill);
+                    for cx in x..(x + w).min(16) {
+                        if y < 16 {
+                            cells[y * 16 + cx] = [b, g, r, 255];
+                        }
+                    }
+                }
+                let n = device as usize;
+                let mut buf = Vec::with_capacity(n * n * 4);
+                for py in 0..n {
+                    let cy = (py * 16) / n;
+                    for px_ in 0..n {
+                        let cx = (px_ * 16) / n;
+                        buf.extend_from_slice(&cells[cy * 16 + cx]);
+                    }
+                }
+                let frame = image::RgbaImage::from_raw(device, device, buf).expect("badge bitmap size");
+                Arc::new(gpui::RenderImage::new(vec![image::Frame::new(frame)]))
+            })
+            .clone()
+    })
+}
+
+/// The badge at a size: pixel-exact at the window's scale.
 pub fn badge(name: &str, colour: Option<&str>, size: f32) -> impl IntoElement {
-    img(badge_image(name, colour))
-        .flex_none()
-        .size(px(size))
-        .object_fit(ObjectFit::Contain)
+    let (name, colour) = (name.to_owned(), colour.map(str::to_owned));
+    let source = move |window: &mut Window, _: &mut gpui::App| -> Option<Result<Arc<gpui::RenderImage>, gpui::ImageCacheError>> {
+        let device = (size * window.scale_factor()).round().max(1.) as u32;
+        Some(Ok(badge_raster(&name, colour.as_deref(), device)))
+    };
+    img(source).flex_none().size(px(size)).object_fit(ObjectFit::Fill)
 }
 
 /// A server tag's look (`ServerTag`)
@@ -296,20 +355,30 @@ impl Look {
 /// `ServerTag` (inert): the pill after a name. A calm neutral pill, the
 /// badge in the tag's colour and the tag, left to right in every language.
 pub fn pill(p: &Palette, look: &Look) -> impl IntoElement {
+    pill_in(p.fg_primary, look)
+}
+
+/// (lane profile) [`pill`] in a given ink: a themed profile draws it in its
+/// own light ink (`--z-fg-primary` there), the pill 8 % of it.
+pub fn pill_in(ink: Hsla, look: &Look) -> gpui::Div {
     div()
         .flex()
         .flex_row()
+        // (lane badges) an inline-flex row follows the reading direction: the badge at the start
+        .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
         .flex_none()
         .items_center()
         .gap(px(4.))
         .h(px(20.))
-        .pl(px(4.))
-        .pr(px(7.))
+        // `paddingInline: 4px 7px`
+        .map(|d| if crate::ui::is_rtl() { d.pr(px(4.)).pl(px(7.)) } else { d.pl(px(4.)).pr(px(7.)) })
         .rounded(px(6.))
-        .bg(p.fg_primary.opacity(0.08))
+        .bg(ink.opacity(0.08))
         .text_size(px(12.))
+        // `lineHeight: 1` with the letters centred in the pill
+        .line_height(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(p.fg_primary)
+        .text_color(ink)
         .whitespace_nowrap()
         .child(badge(&look.badge, Some(&look.colour), 16.))
         .child(look.tag.clone())

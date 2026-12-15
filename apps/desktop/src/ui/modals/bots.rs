@@ -1503,17 +1503,8 @@ impl Render for AddBot {
                             .text_color(p.fg_primary)
                             .child(invite.username.clone()),
                     )
-                    .children(verified_mark)
-                    .child(
-                        div()
-                            .px(px(6.))
-                            .rounded(px(4.))
-                            .bg(p.accent)
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(gpui::white())
-                            .child(t("Bot").into_owned()),
-                    ),
+                    // (lane badges) AddBot.tsx: `BotLabel verified` (the check sits inside; no second seal)
+                    .child(crate::ui::profile::bot_label(false, verified_mark.is_some(), &invite.username)),
             )
             .when_some(lead, |d, l| d.child(div().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary).child(l)));
 

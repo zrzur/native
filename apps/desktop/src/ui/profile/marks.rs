@@ -62,7 +62,7 @@ pub fn server_status_badges(flags: u32, size: f32, key: &str) -> Option<AnyEleme
 /// official: "Official bot" with the shield.
 pub fn bot_label(official: bool, verified: bool, key: &str) -> AnyElement {
     let tk = crate::ui::frame::tok::current();
-    let (fill, fg) = (tk.accent_fill, tk.on_accent);
+    let (fill, fg, ring) = (tk.accent_fill, tk.on_accent, tk.focus);
     let (label, icon) = if official {
         (t("Official bot"), Some("shield-check"))
     } else if verified {
@@ -91,6 +91,10 @@ pub fn bot_label(official: bool, verified: bool, key: &str) -> AnyElement {
             .flex()
             .flex_shrink_0()
             .tooltip(badges::tip("bot_verified"))
+            // `tabindex="0"`: a Tab stop with the focus ring
+            .tab_index(0)
+            .rounded(px(4.))
+            .focus_visible(move |s| s.shadow(crate::ui::kit::surface::focus_ring(ring)))
             .child(tag)
             .into_any_element()
     } else {
@@ -107,11 +111,22 @@ pub fn server_tag(
     user: &zrzur_core::models::User,
     key: &str,
 ) -> Option<AnyElement> {
+    server_tag_in(state, p.fg_primary, user, key)
+}
+
+/// (lane profile) [`server_tag`] in a given ink (a themed profile's own)
+pub fn server_tag_in(
+    state: &gpui::Entity<crate::state::AppState>,
+    ink: gpui::Hsla,
+    user: &zrzur_core::models::User,
+    key: &str,
+) -> Option<AnyElement> {
     use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
     let worn = user.server_tag.as_ref().filter(|w| !w.tag.is_empty())?;
     let look = crate::ui::settings::server::server_tag::Look { tag: worn.tag.clone(), badge: worn.badge.clone(), colour: worn.colour.clone() };
     let (st, sid) = (state.clone(), worn.server.clone());
-    let hover = p.fg_primary.opacity(0.13);
+    let hover = ink.opacity(0.13);
+    let ring = crate::ui::frame::tok::current().focus;
     Some(
         div()
             .id(gpui::SharedString::from(format!("server-tag-{key}-{}", user.id)))
@@ -119,11 +134,14 @@ pub fn server_tag(
             .rounded(px(6.))
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
+            // a button: a Tab stop with the focus ring
+            .tab_index(0)
+            .focus_visible(move |s| s.shadow(crate::ui::kit::surface::focus_ring(ring)))
             .on_click(move |ev, window, cx| {
                 cx.stop_propagation();
                 super::server_card::open(&st, &sid, ev.position(), window, cx);
             })
-            .child(crate::ui::settings::server::server_tag::pill(p, &look))
+            .child(crate::ui::settings::server::server_tag::pill_in(ink, &look))
             .into_any_element(),
     )
 }

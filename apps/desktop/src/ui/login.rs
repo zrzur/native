@@ -671,6 +671,7 @@ impl LoginView {
                             .children(error)
                             .child(row(rtl).w_full().mt(px(8.)).child(button)),
                     )
+                    .children(self.back_to_accounts(p, rtl, cx))
                     .child(self.account_switch(p, rtl, false, cx));
             }
             Step::Mfa { recovery, can_switch, .. } => {
@@ -757,6 +758,43 @@ impl LoginView {
 
     /// "New to Zrzur? Create account →" under the login form, "Already
     /// have an account? Log in →" under the sign-up form.
+    /// (lane accounts) FlowLogin's `FlowLinks` "Accounts on this device":
+    /// adding an account, the ones already signed in here stay a tap away
+    /// ("Back to {name}", the web's `returnToAccount`).
+    fn back_to_accounts(&mut self, p: &Palette, rtl: bool, cx: &mut Context<Self>) -> Option<Div> {
+        let accounts = self.state.read(cx).accounts.ordered();
+        if accounts.is_empty() {
+            return None;
+        }
+        let mut links = row(rtl).w_full().flex_wrap().justify_center().gap_x(px(24.)).gap_y(px(4.)).mt(px(-8.));
+        for (i, account) in accounts.into_iter().enumerate() {
+            let name = [&account.name, &account.username].into_iter().find(|n| !n.is_empty()).cloned().unwrap_or_else(|| "…".into());
+            let label = zrzur_i18n::t_args("Back to {name}", &[("name", zrzur_i18n::Arg::from(format!("\u{2068}{name}\u{2069}").as_str()))]);
+            let user = account.user_id.clone();
+            links = links.child(
+                div()
+                    .id(("return-to-account", i))
+                    .flex()
+                    .items_center()
+                    .min_h(px(36.))
+                    .px(px(4.))
+                    .rounded(px(4.))
+                    .text_size(px(15.))
+                    .line_height(px(22.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.accent_text)
+                    .cursor_pointer()
+                    .hover(|s| s.underline())
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let user = user.clone();
+                        this.state.update(cx, |s, cx| s.return_to_account(&user, cx));
+                    })),
+            );
+        }
+        Some(links)
+    }
+
     fn account_switch(&mut self, p: &Palette, rtl: bool, create: bool, cx: &mut Context<Self>) -> Div {
         let arrow = self.art.icon(if rtl { "arrow-left" } else { "arrow-right" }, 16., p.accent_text, 0., 0.);
         let (question, link, to) = if create {

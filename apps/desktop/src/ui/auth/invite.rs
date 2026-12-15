@@ -264,7 +264,7 @@ impl LoginView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(text(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&name)), 28., 36., FontWeight::BOLD, p.fg_primary))
+                .child(text(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&name)), 28., 36., FontWeight::BOLD, p.fg_primary))
                 .into_any_element(),
         });
         let meta = row(rtl)

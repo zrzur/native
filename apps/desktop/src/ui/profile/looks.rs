@@ -102,9 +102,13 @@ fn dev_file(var: &str) -> Option<String> {
 }
 
 fn load(url: &str, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
-    let source = match url.strip_prefix("file:") {
-        Some(path) => Resource::Path(std::path::Path::new(path).into()),
-        None => Resource::Uri(url.to_owned().into()),
+    let source = if let Some(path) = url.strip_prefix("file:") {
+        Resource::Path(std::path::Path::new(path).into())
+    } else if let Some(path) = url.strip_prefix("embedded:") {
+        // one of the app's own pictures (assets.rs)
+        Resource::Embedded(path.to_owned().into())
+    } else {
+        Resource::Uri(url.to_owned().into())
     };
     window.use_asset::<ImgResourceLoader>(&source, cx)?.ok()
 }
@@ -151,8 +155,13 @@ fn slice(window: &mut Window, data: &Arc<RenderImage>, frame: usize, dst: Bounds
 /// box (`position: absolute; inset: 0`) and reaches past its edges, drawn
 /// after everything (so a dialog's clip does not cut it). Takes no clicks.
 pub fn frame_layer(url: String, started: Rc<Cell<Option<Instant>>>) -> AnyElement {
-    deferred(
-        div().absolute().top_0().left_0().size_full().child(
+    deferred(frame_slices(url, started)).with_priority(1).into_any_element()
+}
+
+/// The frame's nine slices round the box it is laid in, drawn in place (not
+/// deferred): for a frame inside a scrolling page (Designs' Frame guide)
+pub fn frame_slices(url: String, started: Rc<Cell<Option<Instant>>>) -> gpui::Div {
+    div().absolute().top_0().left_0().size_full().child(
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window, cx| {
@@ -187,10 +196,7 @@ pub fn frame_layer(url: String, started: Rc<Cell<Option<Instant>>>) -> AnyElemen
                 },
             )
             .size_full(),
-        ),
-    )
-    .with_priority(1)
-    .into_any_element()
+        )
 }
 
 /// One play of an effect over the card (`FileEffect`): `cover`, under the

@@ -989,7 +989,7 @@ impl DiscoveryPage {
                             .font_weight(FontWeight::SEMIBOLD)
                             .map(|d| match icon {
                                 Some(u) => d.child(gpui::img(SharedString::from(u)).size_full()),
-                                None => d.child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&name))),
+                                None => d.child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&name))),
                             }),
                     ),
             );

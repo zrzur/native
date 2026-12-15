@@ -447,13 +447,38 @@ impl AppCore {
             log::error!("could not store the session in the credential store: {e}");
         }
         let mut accounts = self.inner.accounts.lock();
-        accounts.upsert(Account {
+        // (lane accounts) `session.name` is the device's name, not the
+        // person's: the list learns how the account looks once it is open
+        // ([`Self::describe_account`])
+        let dropped = accounts.upsert(Account {
             api: api_base.to_owned(),
             user_id: session.user_id.clone(),
             session_id: session.id.clone(),
-            name: session.name.clone(),
+            name: String::new(),
+            username: String::new(),
+            avatar: None,
         });
         accounts.save_to(self.inner.platform.paths.as_ref());
+        drop(accounts);
+        // past the limit: the one not opened longest is logged out here
+        for old in dropped {
+            if let Some(token) = self.token_for(&old.user_id) {
+                let api = Api::new(&old.api).with_token(Some(&token));
+                runtime::spawn(async move {
+                    let _ = api.logout().await;
+                });
+            }
+            let _ = self.inner.platform.secure.delete(&old.user_id);
+        }
+    }
+
+    /// (lane accounts) Remembers how the open account looks in the account
+    /// list (the web's `describeActive`); saved only when it changed.
+    pub fn describe_account(&self, user_id: &str, name: &str, username: &str, avatar: Option<&str>) {
+        let mut accounts = self.inner.accounts.lock();
+        if accounts.describe(user_id, name, username, avatar) {
+            accounts.save_to(self.inner.platform.paths.as_ref());
+        }
     }
 
     /// Makes another saved account the current one (does not start it).

@@ -1259,6 +1259,12 @@ pub enum TournamentCall {
     Schedule { t: TournamentRef, m: String, at: String },
     /// `POST …/:t/commentary/open`
     OpenCommentary(TournamentRef),
+    /// `PUT …/:t/seeds` (`{ order }`: entry ids, first seed first)
+    Seeds(TournamentRef, Vec<String>),
+    /// `POST …/:t/commentary/match` (`{ match }`: point the commentary room at a match)
+    CommentaryMatch(TournamentRef, String),
+    /// `GET /users/:id/tournaments?after` (the profile's tournaments)
+    Profile { user: String, after: Option<String> },
     /// `GET /discover/tournaments?game&region&status&after`
     Discover { game: Option<String>, region: Option<String>, status: Option<String>, after: Option<String> },
     /// `GET /discover/tournaments/summary`
@@ -1329,6 +1335,11 @@ impl TournamentCall {
             TournamentCall::Veto { t, m, map } => (M::POST, format!("{}/matches/{}/veto", t.path(), seg(m)), Some(json!({ "map": map }))),
             TournamentCall::Schedule { t, m, at } => (M::POST, format!("{}/matches/{}/schedule", t.path(), seg(m)), Some(json!({ "at": at }))),
             TournamentCall::OpenCommentary(t) => (M::POST, format!("{}/commentary/open", t.path()), None),
+            TournamentCall::Seeds(t, order) => (M::PUT, format!("{}/seeds", t.path()), Some(json!({ "order": order }))),
+            TournamentCall::CommentaryMatch(t, m) => (M::POST, format!("{}/commentary/match", t.path()), Some(json!({ "match": m }))),
+            TournamentCall::Profile { user, after } => {
+                (M::GET, format!("/users/{}/tournaments{}", seg(user), q(&[("after", after.clone())])), None)
+            }
             TournamentCall::Discover { game, region, status, after } => (
                 M::GET,
                 format!(
@@ -1431,6 +1442,13 @@ mod tests {
         assert_eq!(p, "/servers/s/tournaments?status=Running&limit=50");
         let (_, p, _) = TournamentCall::Participants { t, status: None, after: Some("a b".into()), limit: 100 }.parts();
         assert_eq!(p, "/servers/s/tournaments/t/participants?after=a%20b&limit=100");
+        let t = TournamentRef::new("s", "t");
+        let (m, p, b) = TournamentCall::Seeds(t.clone(), vec!["e1".into(), "e2".into()]).parts();
+        assert_eq!((m, p.as_str(), b), (reqwest::Method::PUT, "/servers/s/tournaments/t/seeds", Some(json!({ "order": ["e1", "e2"] }))));
+        let (m, p, b) = TournamentCall::CommentaryMatch(t, "m".into()).parts();
+        assert_eq!((m, p.as_str(), b), (reqwest::Method::POST, "/servers/s/tournaments/t/commentary/match", Some(json!({ "match": "m" }))));
+        let (m, p, _) = TournamentCall::Profile { user: "u".into(), after: None }.parts();
+        assert_eq!((m, p.as_str()), (reqwest::Method::GET, "/users/u/tournaments"));
         let (m, p, _) = StageAction::LowerHand("@me".into()).parts("c");
         assert_eq!((m, p.as_str()), (reqwest::Method::DELETE, "/channels/c/stage/hands/@me"));
     }

@@ -53,6 +53,22 @@ A token comes from the environment, never from a file in the repository and neve
 A bot token comes from the developer portal (Settings → Developers → your bot). Invite the bot to a
 server before it can see anything there.
 
+**Intents.** A bot receives what its gateway intents allow. Without any it gets the default set
+(servers, messages without their text, DMs, reactions, voice states, interactions). To read
+message text it asks for `MESSAGE_CONTENT`, which the owner switches on for the bot first
+(developer portal → Bot → privileged intents), else the server closes the socket (4014):
+
+```rust
+let client = ClientBuilder::from_env()?
+    .intents(Intents::DEFAULT | Intents::MESSAGE_CONTENT)   // or ZRZUR_INTENTS=1087
+    .build()?;
+```
+
+Local test bots (debug desktop build, a lane signed in with `lane.sh`): the dev command
+`dev-bot-token <name> [server]` creates the bot (or reuses it), switches `MESSAGE_CONTENT` on,
+adds it to `server` and writes its token to `native-test/lanes/<lane>/bot.token` (never printed).
+Then `ZRZUR_BOT=1 ZRZUR_TOKEN="$(cat …/bot.token)" cargo run -p zrzur-core --example hello`.
+
 ```rust
 use zrzur_core::prelude::*;
 

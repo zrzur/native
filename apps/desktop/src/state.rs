@@ -214,6 +214,11 @@ impl AppState {
             return;
         };
         self.api_base = account.api.clone();
+        // (lane accounts) its own settings and drafts, if it was left for
+        // another account last time (an "Add an account" before a restart)
+        if let Some(kept) = crate::accounts::take_kept(&account.user_id) {
+            crate::logic::stores().lock().put_account(&kept);
+        }
         self.start(token, cx);
     }
 
@@ -306,14 +311,34 @@ impl AppState {
         self.core.remember(&self.api_base, &session);
         self.accounts = self.core.accounts();
         self.store = Store::new();
+        // (lane accounts) an account signed in again gets back what it kept
+        if let Some(kept) = crate::accounts::take_kept(&session.user_id) {
+            crate::logic::stores().lock().put_account(&kept);
+        }
         self.start(session.token, cx);
     }
 
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
         crate::voice::leave(cx);
-        crate::ui::modals::switcher::forget_recent_places();
-        self.core.sign_out();
+        // (lane accounts) a lane's development token is shared: never ended
+        if self.accounts.current().is_some_and(crate::accounts::is_dev) {
+            self.core.stop();
+        } else {
+            self.core.sign_out();
+        }
         self.drop_session(cx);
+        // (lane accounts) another account is signed in here: open it instead
+        // of the sign-in page (the web's `logout`)
+        self.open_next_account(cx);
+    }
+
+    /// (lane accounts) Opens the first other account signed in here, after
+    /// the open one ended. False when there is none.
+    fn open_next_account(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(next) = self.accounts.ordered().first().map(|a| a.user_id.clone()) else { return false };
+        let Some(token) = self.core.token_for(&next) else { return false };
+        self.open_account(&next, token, cx);
+        true
     }
 
     /// (lane dlgsrv, SwitchAccounts) Leaves the open account without
@@ -321,13 +346,49 @@ impl AppState {
     /// cleared.
     fn leave_account(&mut self, cx: &mut Context<Self>) {
         crate::voice::leave(cx);
+        // (lane accounts) settings still waiting go to the server first
+        // (`state.sync.save`), then its synced settings and drafts are taken
+        // out of the stores into its own encrypted cache (`exportAccount`,
+        // `account-drafts:<user>`), and the next account starts from defaults
+        let payload = crate::logic::stores().lock().take_sync_payload();
+        if let (Some((body, ts)), Some(api)) = (payload, self.api.clone()) {
+            crate::runtime::runtime().spawn(async move {
+                let _ = api.set_settings(&body, Some(ts)).await;
+            });
+        }
+        let kept = crate::logic::stores().lock().take_account();
+        self.set_cached_value(crate::accounts::KEPT, Some(&kept));
         self.core.stop();
+        self.reset_account_state();
+        crate::accounts::close_open_parts(cx);
+    }
+
+    /// (lane accounts) Nothing of the account left stays in memory: its
+    /// store, cache, places, outbox copy and the UI's own per-account parts.
+    fn reset_account_state(&mut self) {
         self.cache = None;
         self.api = None;
         self.store = Store::new();
         self.sync_outbox();
         self.route = Route::Friends;
         self.settings = None;
+        self.last_channel.clear();
+        self.loading_older = None;
+        self.error = None;
+        self.connection = Connection::Connecting(0);
+        crate::accounts::forget_ui();
+    }
+
+    /// (lane accounts) Makes a saved account the open one with its own
+    /// settings and drafts back, and starts it (the web's `openAccount`).
+    fn open_account(&mut self, user_id: &str, token: String, cx: &mut Context<Self>) {
+        let Some(account) = self.core.select_account(user_id) else { return };
+        if let Some(kept) = crate::accounts::take_kept(user_id) {
+            crate::logic::stores().lock().put_account(&kept);
+        }
+        self.accounts = self.core.accounts();
+        self.api_base = account.api;
+        self.start(token, cx);
     }
 
     /// (lane dlgsrv, SwitchAccounts) Opens another account signed in on
@@ -338,24 +399,63 @@ impl AppState {
         }
         let Some(token) = self.core.token_for(user_id) else { return };
         self.leave_account(cx);
-        let Some(account) = self.core.select_account(user_id) else { return };
-        self.accounts = self.core.accounts();
-        self.api_base = account.api;
-        self.start(token, cx);
+        self.open_account(user_id, token, cx);
+    }
+
+    /// (lane accounts) "Back to {name}" on the sign-in page: open an account
+    /// already signed in here (the web's `returnToAccount`).
+    pub fn return_to_account(&mut self, user_id: &str, cx: &mut Context<Self>) {
+        if self.phase != Phase::SignedOut {
+            return;
+        }
+        let Some(token) = self.core.token_for(user_id) else { return };
+        self.open_account(user_id, token, cx);
     }
 
     /// (lane dlgsrv, SwitchAccounts) The sign-in screen for one more
     /// account; the open one stays signed in (the web's `addAccount`).
     pub fn add_account(&mut self, cx: &mut Context<Self>) {
+        if !self.accounts.can_add() {
+            return;
+        }
         self.leave_account(cx);
         self.phase = Phase::SignedOut;
         cx.notify();
     }
 
+    /// (lane accounts) Remembers how the open account looks in the account
+    /// list (the web's `describeActive` on Ready).
+    fn describe_open_account(&mut self) {
+        let Some(me) = self.store.me.clone() else { return };
+        // debug builds: `ZRZUR_DEV_REMEMBER=1` keeps a lane's development
+        // token as an account here (multi-account checks); never in release
+        #[cfg(debug_assertions)]
+        if std::env::var("ZRZUR_DEV_REMEMBER").is_ok_and(|v| v == "1")
+            && !self.accounts.list.iter().any(|a| a.user_id == me)
+            && let Ok(token) = std::env::var("ZRZUR_DEV_TOKEN")
+            && let Ok(dev) = serde_json::from_value::<v0::Session>(serde_json::json!({
+                "_id": "dev", "user_id": me, "token": token, "name": "dev", "last_seen": "2026-12-15T00:00:00Z"
+            }))
+        {
+            self.core.remember(&self.api_base, &dev);
+        }
+        let Some(user) = self.store.user(&me) else { return };
+        let name = user.display_name.clone().unwrap_or_else(|| user.username.clone());
+        let username = user.username.clone();
+        let avatar = crate::ui::avatar::user_avatar(self, &me, None);
+        self.core.describe_account(&me, &name, &username, avatar.as_deref());
+        self.accounts = self.core.accounts();
+    }
+
     /// (lane dlgsrv, SwitchAccounts) Logs out of an account that is signed
     /// in on this device but not open (the web's `logoutSavedAccount`).
     pub fn log_out_saved(&mut self, user_id: &str, cx: &mut Context<Self>) {
-        self.core.log_out_saved(user_id);
+        // (lane accounts) a lane's development token is shared: never ended
+        if self.accounts.list.iter().any(|a| a.user_id == user_id && crate::accounts::is_dev(a)) {
+            self.core.forget_account(user_id, true);
+        } else {
+            self.core.log_out_saved(user_id);
+        }
         // its local cache and the key that opens it go too
         let _ = zrzur_cache::Cache::wipe_account(&session::data_dir().join("cache"), user_id);
         session::delete_cache_key(user_id);
@@ -365,16 +465,23 @@ impl AppState {
 
     fn drop_session(&mut self, cx: &mut Context<Self>) {
         self.core.stop();
-        if let Some(a) = self.accounts.current().cloned() {
-            self.core.forget_account(&a.user_id, false);
+        // (lane accounts) nothing the account set or was writing stays for
+        // the next one (synced settings back to defaults, drafts gone)
+        crate::logic::stores().lock().forget_open_account();
+        let gone = self.accounts.current().map(|a| a.user_id.clone());
+        if let Some(a) = &gone {
+            self.core.forget_account(a, false);
         }
         self.accounts = self.core.accounts();
         if let Some(cache) = self.cache.take() {
             let _ = cache.wipe();
         }
-        if let Some(me) = self.store.me.clone() {
+        if let Some(me) = self.store.me.clone().or(gone) {
             session::delete_cache_key(&me);
         }
+        self.last_channel.clear();
+        crate::accounts::forget_ui();
+        crate::accounts::close_open_parts(cx);
         self.api = None;
         self.store = Store::new();
         self.sync_outbox();
@@ -396,8 +503,7 @@ impl AppState {
                 self.drop_session(cx);
                 // (lane wiring) another account is signed in here: open it,
                 // and say this session ended elsewhere (`SignedOutModal`)
-                if let Some(next) = self.accounts.list.first().map(|a| a.user_id.clone()) {
-                    self.switch_account(&next, cx);
+                if self.open_next_account(cx) {
                     crate::ui::SIGNED_OUT_NOTICE.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
                 return false;
@@ -444,6 +550,7 @@ impl AppState {
                     if self.phase != Phase::Ready {
                         self.phase = Phase::Ready;
                         self.open_cache();
+                        self.describe_open_account();
                         self.route_after_ready();
                         // (lane setx) the account notices and the voice choices
                         // (push to talk, keys in games, manual sensitivity)

@@ -396,6 +396,14 @@ pub fn badge_mark(id: &str, size: f32, mode: BadgeMode, state: Option<BadgeState
                 .size(px(size.max(24.)))
                 .rounded_full()
                 .cursor_pointer()
+                // `_focusVisible`: a Tab stop with the focus ring (kit/focus.rs);
+                // a mouse press leaves the focus where it is, as on buttons
+                .tab_index(0)
+                .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                .focus_visible({
+                    let ring = crate::ui::frame::tok::current().focus;
+                    move |s| s.shadow(crate::ui::kit::surface::focus_ring(ring))
+                })
                 .when(faded, |d| d.opacity(0.6))
                 .tooltip(tip(id))
                 .child(art)

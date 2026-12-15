@@ -94,7 +94,8 @@ impl Detail {
             };
             hrow()
                 .relative()
-                .when(flow, |d| d.flex_none().min_h(px(44.)))
+                // a fixed height, so the score cell can fill it (h_full needs a definite parent)
+                .when(flow, |d| d.flex_none().h(px(44.)))
                 .when(!flow, |d| d.flex_1().min_h_0())
                 .items_center()
                 .text_size(px(13.))

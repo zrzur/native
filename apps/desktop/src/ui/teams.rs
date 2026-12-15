@@ -695,6 +695,11 @@ impl TeamsDiscover {
     }
 
     /// The game typed in Discover's search (after a 350 ms pause).
+    /// Birds lit in the `Hero`: the teams on screen
+    pub fn lit(&self) -> usize {
+        self.teams.as_ref().map_or(0, Vec::len)
+    }
+
     pub fn set_game(&mut self, game: String, cx: &mut Context<Self>) {
         self.game = game;
         self.timer = Some(cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
@@ -776,193 +781,132 @@ impl TeamsDiscover {
         }
     }
 
-    fn card(&self, team: &Value, me: &str, cx: &Context<Self>) -> AnyElement {
+    /// `TeamCard`: the Discover `ListingCard` with the team's art and
+    /// avatar, its tag after the name, region and languages, its games, its
+    /// members, Featured and Recruiting, and the way in for where you stand.
+    fn card(&self, team: &Value, me: &str, window: &Window, cx: &Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
-        let p = super::colors(cx);
         let id = kit::js(team, "_id").unwrap_or_default().to_owned();
-        let name = kit::js(team, "name").unwrap_or_default().to_owned();
-        let about = team
-            .get("recruiting")
-            .and_then(|r| kit::js(r, "note"))
-            .filter(|n| !n.is_empty())
-            .or_else(|| kit::js(team, "description"))
-            .unwrap_or_default()
-            .to_owned();
-        let games: Vec<String> = team
-            .get("games")
-            .and_then(|g| g.as_array())
-            .into_iter()
-            .flatten()
-            .filter_map(|g| g.as_str().map(str::to_owned))
-            .collect();
-        let region = kit::js(team, "region").map(region_label);
-        let language = team
-            .get("languages")
-            .and_then(|l| l.as_array())
-            .and_then(|l| l.first())
-            .and_then(|l| l.as_str())
-            .map(super::discover::language_label);
-        let members = team.get("member_count").and_then(|m| m.as_i64()).unwrap_or(0);
-        let featured = team.get("featured").and_then(|x| x.as_bool()).unwrap_or(false);
-        let banner = team_file(s, team, "banner", "banners");
-        let rtl = super::is_rtl();
-        let standing = self.standing(team, me);
-
-        let mut tags = div().flex().flex_wrap().gap(px(4.));
-        for g in games.iter().take(5) {
-            tags = tags.child(
-                hrow()
-                    .h(px(22.))
-                    .px(px(8.))
-                    .items_center()
-                    .rounded(px(999.))
-                    .bg(tok::fg_5())
-                    .text_size(px(12.))
-                    .text_color(tok::fg_secondary())
-                    .child(div().text_color(tok::fg_muted()).child("#"))
-                    .child(g.clone()),
-            );
-        }
-        let mut meta = hrow().gap(px(10.)).text_size(px(12.)).text_color(tok::fg_muted());
-        if let Some(r) = region {
-            meta = meta.child(
-                hrow()
-                    .gap(px(4.))
-                    .items_center()
-                    .child(icon("globe", 14., tok::fg_muted()))
-                    .child(r),
-            );
-        }
-        if let Some(l) = language {
-            meta = meta.child(
-                hrow()
-                    .gap(px(4.))
-                    .items_center()
-                    .child(icon("translate", 14., tok::fg_muted()))
-                    .child(l),
-            );
-        }
-        let action = match standing {
-            "member" => t("Open"),
-            "applied" => t_ctx("team request", "Waiting"),
-            "invited" => t("Invites"),
-            _ => t("Apply"),
+        let limits = super::team_page::crest::limits_of(team);
+        let strs = |key: &str| -> Vec<String> {
+            team.get(key)
+                .and_then(|g| g.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|g| g.as_str().map(str::to_owned))
+                .collect()
         };
-        let tid = id.clone();
-        let st = self.state.clone();
-        v_flex()
-            .id(SharedString::from(format!("discover-team-{id}")))
-            .relative()
-            .min_w_0()
-            .min_h(px(360.))
-            .overflow_hidden()
-            .rounded(px(16.))
-            .border_1()
-            .border_color(if featured {
-                tok::rgba(224, 25, 95, 0.55)
-            } else {
-                tok::card_border()
-            })
-            .bg(tok::box_bg())
-            .shadow(kit::card_lift())
-            .cursor_pointer()
-            .hover(|d| d.bg(tok::card_bg_hover()).border_color(tok::border_strong()))
-            .on_click(move |_, _, cx| open_team(&st, cx, TeamsPage::Team(tid.clone())))
-            .child(
-                div()
-                    .relative()
-                    .h(px(100.))
-                    .bg(tok::hex(0x141B3A))
-                    .when_some(banner, |d, url| d.child(img(url).size_full().object_fit(ObjectFit::Cover)))
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(8.))
-                            .when(!rtl, |d| d.right(px(8.)))
-                            .when(rtl, |d| d.left(px(8.)))
-                            .h(px(24.))
-                            .px(px(8.))
-                            .flex()
-                            .items_center()
-                            .rounded(px(999.))
-                            .bg(tok::bg_raised())
-                            .border_1()
-                            .border_color(tok::border_soft())
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::BOLD)
-                            .child(t("Recruiting").into_owned()),
-                    ),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(70.))
-                    .when(!rtl, |d| d.left(px(8.)))
-                    .when(rtl, |d| d.right(px(8.)))
-                    .p(px(4.))
-                    .rounded(px(18.))
-                    .bg(tok::box_bg())
-                    .child(team_logo(s, Some(team), 52.)),
-            )
-            .child(
-                v_flex()
-                    .flex_1()
-                    .gap(px(6.))
-                    .pt(px(38.))
-                    .px(px(12.))
-                    .pb(px(12.))
-                    .child(
-                        hrow()
-                            .gap(px(6.))
-                            .items_center()
-                            .child(
-                                kit::auto_dir(&name)
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::SEMIBOLD),
-                            )
-                            .children(short_tag(Some(team))),
-                    )
-                    .child(meta)
-                    .child(if about.is_empty() {
-                        kit::start(
-                            div()
-                                .text_size(px(13.))
-                                .text_color(tok::fg_muted())
-                                .child(t("No description yet.").into_owned()),
-                        )
-                    } else {
-                        kit::auto_dir(&about)
-                            .line_clamp(3)
-                            .text_size(px(13.))
-                            .line_height(px(20.))
-                            .text_color(tok::fg_secondary())
-                    })
-                    .when(!games.is_empty(), |d| d.child(tags))
-                    .child(div().flex_1())
-                    .child(
-                        hrow()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                hrow()
-                                    .gap(px(6.))
-                                    .items_center()
-                                    .text_size(px(13.))
-                                    .text_color(tok::fg_secondary())
-                                    .child(icon("users", 16., tok::fg_secondary()))
-                                    .child(crate::ui::dir_text::says(super::tf("{0, plural, one {# member} other {# members}}", &[kit::n(members)]))),
-                            )
-                            .child(parts::button(
-                                &p,
-                                SharedString::from(format!("team-open-{id}")),
-                                action.into_owned(),
-                                Variant::Tonal,
-                            )),
-                    ),
-            )
-            .into_any_element()
+        let languages = strs("languages");
+        // `teamListing`
+        let item = super::discover::Listing {
+            bot: false,
+            id: id.clone(),
+            name: kit::js(team, "name").unwrap_or_default().to_owned(),
+            description: team
+                .get("recruiting")
+                .and_then(|r| kit::js(r, "note"))
+                .filter(|n| !n.is_empty())
+                .or_else(|| kit::js(team, "description"))
+                .unwrap_or_default()
+                .to_owned(),
+            icon: None,
+            banner: None,
+            verified: false,
+            official: false,
+            featured: false,
+            promoted: false,
+            link: None,
+            boost: None,
+            tags: strs("games"),
+            category: None,
+            language: languages.first().cloned(),
+            count: team.get("member_count").and_then(|m| m.as_i64()).unwrap_or(0),
+            online: 0,
+        };
+        let featured = team.get("featured").and_then(|x| x.as_bool()).unwrap_or(false);
+        let recruiting = team
+            .get("recruiting")
+            .and_then(|r| r.get("open"))
+            .and_then(|o| o.as_bool())
+            .unwrap_or(false);
+        // the banner is a paid look: it pauses below its level
+        let banner = if limits.banner { team_file(s, team, "banner", "banners") } else { None };
+        let region = kit::js(team, "region").filter(|r| !r.is_empty() && *r != "All").map(region_label);
+
+        // `Meta`: region, then up to three languages
+        let meta = (region.is_some() || !languages.is_empty()).then(|| {
+            let muted = tok::fg_muted();
+            let part = |name: &'static str, text: String| {
+                hrow().gap(px(4.)).items_center().child(icon(name, 14., muted)).child(crate::ui::dir_text::auto_line(text))
+            };
+            div()
+                .flex()
+                .flex_wrap()
+                .when(super::is_rtl(), |d| d.flex_row_reverse())
+                .gap_x(px(12.))
+                .gap_y(px(4.))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(muted)
+                .when_some(region, |d, r| d.child(part("globe", r)))
+                .when(!languages.is_empty(), |d| {
+                    let words: Vec<String> = languages.iter().take(3).map(|l| super::discover::language_label(l)).collect();
+                    d.child(part("translate", words.join(" · ")))
+                })
+                .into_any_element()
+        });
+        let mut marks = Vec::new();
+        if featured {
+            marks.push(super::discover_parts::pill("paid", "seal-check", t("Featured").into_owned()));
+        }
+        if recruiting {
+            marks.push(super::discover_parts::pill("", "megaphone", t("Recruiting").into_owned()));
+        }
+        let label = match self.standing(team, me) {
+            // as on the tag card: you go to it
+            "member" => t("View team"),
+            "invited" => t("Join"),
+            "applied" => t("Application sent"),
+            _ => t("Apply to join"),
+        };
+        let open = {
+            let st = self.state.clone();
+            let tid = id.clone();
+            std::rc::Rc::new(move |_: &mut Window, cx: &mut App| open_team(&st, cx, TeamsPage::Team(tid.clone())))
+        };
+        let press = open.clone();
+        let action = super::discover_parts::primary_button(
+            SharedString::from(format!("team-open-{id}")),
+            label.into_owned(),
+            super::discover_parts::Look::Secondary,
+            false,
+            false,
+            window,
+        )
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            press(window, cx)
+        })
+        .into_any_element();
+        let allowed = Some(limits.tag_colour);
+        super::discover_parts::listing_card(
+            &item,
+            super::discover_parts::CardInput {
+                art: Some(super::team_page::crest::team_art(team, banner, allowed)),
+                icon_el: Some(super::team_page::crest::team_avatar(s, team, 52., allowed)),
+                after_name: short_tag(Some(team)),
+                meta,
+                marks,
+                highlight: featured,
+                action: Some(action),
+                // `WALL`: cards as tall as their content
+                min_h: Some(0.),
+                ..super::discover_parts::CardInput::new(open)
+            },
+            window,
+            cx,
+        )
     }
 }
 
@@ -971,33 +915,15 @@ impl Render for TeamsDiscover {
         let p = super::colors(cx);
         let me = self.state.read(cx).store.me.clone().unwrap_or_default();
         let view = cx.entity();
+        // the `Hero` ("Teams looking for players") is Discover's sky, drawn
+        // by discover.rs above this view
         let mut out = v_flex().gap(px(16.));
-        out = out.child(
-            v_flex()
-                .gap(px(8.))
-                .py(px(24.))
-                .px(px(24.))
-                .rounded(px(20.))
-                .bg(tok::hex(0x141B3A))
-                .child(kit::start(
-                    div()
-                        .text_size(px(36.))
-                        .line_height(px(44.))
-                        .font_weight(FontWeight::BOLD)
-                        .child(kit::plain(&t("Teams looking for <0>players</0>"))),
-                ))
-                .child(kit::start(
-                    div()
-                        .text_size(px(15.))
-                        .text_color(tok::fg_secondary())
-                        .child(crate::ui::dir_text::says(t("Open a team to apply, or start your own."))),
-                )),
-        );
+        let phone = super::discover_parts::phone(window);
+        // `Words`: 18/24 600 (16 on phones), wrapping from 601 px, gap 4/24
         let mut words = div()
             .flex()
-            .flex_wrap()
-            .gap_x(px(16.))
-            .gap_y(px(4.))
+            .when(!phone, |d| d.flex_wrap().gap_x(px(24.)).gap_y(px(4.)))
+            .when(phone, |d| d.gap(px(16.)))
             .when(super::is_rtl(), |d| d.flex_row_reverse());
         for value in REGIONS {
             let current = self.region == if *value == "All" { "" } else { value };
@@ -1005,10 +931,16 @@ impl Render for TeamsDiscover {
             words = words.child(
                 div()
                     .id(SharedString::from(format!("team-region-{value}")))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .min_h(px(44.))
+                    .when(phone, |d| d.min_w(px(44.)).justify_center())
+                    .whitespace_nowrap()
                     .cursor_pointer()
-                    .text_size(px(20.))
-                    .line_height(px(28.))
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(if phone { 16. } else { 18. }))
+                    .line_height(px(24.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if current { tok::fg_primary() } else { tok::fg_muted() })
                     .hover(|d| d.text_color(tok::fg_primary()))
                     .on_click(move |_, _, cx| {
@@ -1025,21 +957,21 @@ impl Render for TeamsDiscover {
             );
         }
         // the language: a word with a list (`WordMenu`)
-        words = words.child(self.language_menu(cx));
+        // `[data-word-menu]`: flex-shrink 0, never cut
+        words = words.child(div().flex_none().flex().child(self.language_menu(cx)));
         out = out.child(words);
 
-        let cols = {
-            let w = f32::from(window.viewport_size().width);
-            if w >= 1100. {
-                4
-            } else if w >= 900. {
-                3
-            } else {
-                2
-            }
-        };
+        // `Rows`: 4 from 1100, 3 from 900, 2 from 601, else 1
+        let cols = super::discover::columns_for(window);
         match &self.teams {
-            None => out = out.child(v_flex().items_center().py(px(36.)).child(kit::progress())),
+            // `Skeletons` (8) in the wall, as tall as cards
+            None => {
+                let mut wall = super::discover_parts::rows(cols);
+                for sk in super::discover_parts::skeletons(8, window) {
+                    wall = wall.child(sk);
+                }
+                out = out.child(wall);
+            }
             Some(list) if list.is_empty() && self.error.is_some() => {
                 out = out.child(kit::start(
                     div().text_color(tok::danger()).child(self.error.clone().unwrap_or_default()),
@@ -1051,17 +983,42 @@ impl Render for TeamsDiscover {
                 let create = parts::button(&p, "teams-empty-create", t("Create a team").into_owned(), Variant::Tonal)
                     .on_click(move |_, _, cx| open_team(&st, cx, TeamsPage::New))
                     .into_any_element();
-                out = out.child(kit::empty_state(
-                    Art::Communities,
-                    if filtered {
-                        t("No team matches these filters.")
-                    } else {
-                        t("No team is recruiting right now.")
-                    }
-                    .into_owned(),
-                    Some(t("Own a server? Make a team for it and recruit players here.").into_owned()),
-                    Some(create),
-                ));
+                // Discover's `Empty`: no box, the icon (32) and the words alone
+                out = out.child(
+                    v_flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .py(px(40.))
+                        .px(px(16.))
+                        .text_center()
+                        .child(icon("users-three", 32., tok::fg_secondary()))
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .line_height(px(24.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(tok::fg_primary())
+                                .child(crate::ui::dir_text::says(
+                                    if filtered {
+                                        t("No team matches these filters.")
+                                    } else {
+                                        t("No team is recruiting right now.")
+                                    }
+                                    .into_owned(),
+                                )),
+                        )
+                        .child(
+                            div()
+                                .max_w(px(420.))
+                                .text_size(px(13.))
+                                .line_height(px(20.))
+                                .text_color(tok::fg_secondary())
+                                .child(crate::ui::dir_text::says(
+                                    t("Own a server? Make a team for it and recruit players here.").into_owned(),
+                                )),
+                        )
+                        .child(div().mt(px(8.)).child(create)),
+                );
             }
             Some(list) => {
                 let featured: Vec<&Value> = list
@@ -1070,40 +1027,40 @@ impl Render for TeamsDiscover {
                     .collect();
                 let strip = featured.len() >= 2;
                 if strip {
-                    let mut grid = div().grid().grid_cols(cols).gap(px(8.));
+                    // `Strip`: one row that scrolls sideways, cells
+                    // minmax(260px, (100% - 24px) / 4), 85% on phones
+                    let vw = f32::from(window.viewport_size().width);
+                    let pad = (vw * 0.03).clamp(16., 40.);
+                    let width = (vw - if phone { 0. } else { 72. } - 2. * pad).max(0.);
+                    let cell = if phone { width * 0.85 } else { ((width - 24.) / 4.).max(260.) };
+                    let mut row = hrow().gap(px(8.)).pb(px(4.));
                     for team in &featured {
-                        grid = grid.child(self.card(team, &me, cx));
+                        row = row.child(div().flex_none().flex().w(px(cell)).child(self.card(team, &me, window, cx)));
                     }
-                    out = out.child(
-                        v_flex()
-                            .gap(px(8.))
-                            .child(
-                                hrow()
-                                    .gap(px(8.))
-                                    .items_center()
-                                    .child(icon("seal-check", 20., tok::accent_text()))
-                                    .child(
-                                        div()
-                                            .text_size(px(18.))
-                                            .font_weight(FontWeight::BOLD)
-                                            .child(t("Featured teams").into_owned()),
-                                    ),
-                            )
-                            .child(grid),
-                    );
+                    let strip_row = div().id("discover-teams-strip").w_full().overflow_x_scroll().child(row);
+                    out = out.child(super::discover_parts::section(
+                        "seal-check",
+                        t("Featured teams").into_owned(),
+                        None,
+                        strip_row.into_any_element(),
+                    ));
                 }
-                let mut grid = div().grid().grid_cols(cols).gap(px(8.));
+                let mut grid = super::discover_parts::rows(cols);
+                let mut others = 0;
                 for team in list
                     .iter()
                     .filter(|t| !strip || !t.get("featured").and_then(|x| x.as_bool()).unwrap_or(false))
                 {
-                    grid = grid.child(self.card(team, &me, cx));
+                    others += 1;
+                    grid = grid.child(self.card(team, &me, window, cx));
                 }
-                out = out.child(grid);
+                if others > 0 {
+                    out = out.child(grid);
+                }
                 if let Some(next) = self.next.clone() {
                     let v = view.clone();
                     out = out.child(
-                        hrow().justify_center().child(
+                        hrow().justify_center().py(px(16.)).child(
                             parts::button(&p, "teams-more", t("Load more").into_owned(), Variant::Tonal)
                                 .when(self.loading_more, |d| d.opacity(0.5))
                                 .on_click(move |_, _, cx| {
@@ -1145,9 +1102,9 @@ impl TeamsDiscover {
                 hrow()
                     .gap(px(4.))
                     .items_center()
-                    .text_size(px(20.))
-                    .line_height(px(28.))
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(18.))
+                    .line_height(px(24.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if chosen { tok::fg_primary() } else { tok::fg_muted() })
                     .child(kit::auto_dir(&label))
                     .child(icon("caret-down", 16., if chosen { tok::fg_primary() } else { tok::fg_muted() })),

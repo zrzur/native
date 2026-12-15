@@ -205,6 +205,13 @@ impl DiscoverTournaments {
     }
 }
 
+impl DiscoverTournaments {
+    /// (lane tourney) `live_now`: how many birds of the sky wear the live colour
+    pub fn live_now(&self) -> usize {
+        self.live.max(0) as usize
+    }
+}
+
 impl Render for DiscoverTournaments {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // a tournament changed somewhere (gateway): the first page again
@@ -217,28 +224,7 @@ impl Render for DiscoverTournaments {
         let view = cx.entity();
         let columns = self.pane.columns(window);
 
-        // the servers tab's header: the sky, the title on its lower part
-        let hero = v_flex()
-            .gap(px(8.))
-            .py(px(24.))
-            .px(px(24.))
-            .rounded(px(20.))
-            .bg(tok::hex(0x141B3A))
-            .when(self.live > 0, |d| d.border_1().border_color(tok::rgba(224, 25, 95, 0.35)))
-            .child(kit::start(
-                div()
-                    .text_size(px(36.))
-                    .line_height(px(44.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(kit::plain(&t("Find your next <0>tournament</0>"))),
-            ))
-            .child(kit::start(
-                div()
-                    .text_size(px(15.))
-                    .line_height(px(22.))
-                    .text_color(tok::fg_secondary())
-                    .child(kit::says(t("Public tournaments of every server on Zrzur.").into_owned())),
-            ));
+        // the servers tab's header (the sky) is drawn by discover.rs, edge to edge
 
         // region as Discover's words, the status a word with a list
         let mut words = div().flex().flex_wrap().items_center().gap_x(px(16.)).gap_y(px(4.));
@@ -269,7 +255,7 @@ impl Render for DiscoverTournaments {
         }
         words = words.child(self.status_menu(cx));
 
-        let mut out = v_flex().gap(px(16.)).pb(px(32.)).child(hero).child(words);
+        let mut out = v_flex().gap(px(16.)).pb(px(32.)).child(words);
 
         if let Some(_why) = &self.failed {
             let v = view.clone();

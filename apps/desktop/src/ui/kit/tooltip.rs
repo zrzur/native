@@ -45,7 +45,7 @@ impl Render for Tooltip {
                 .border_1()
                 .border_color(t.popover_border)
                 .shadow(t.popover_lift())
-                .child(self.text.clone());
+                .child(tip_text(&self.text));
         // (lane kit, review item 18) the web floats the tooltip above its
         // anchor (`placement: "top"`, `offset(5)`), centred, flipping below
         // when there is no room. GPUI puts tooltips at the pointer and does
@@ -100,5 +100,16 @@ pub fn tooltip_box(text: impl Into<SharedString>, cx: &App) -> gpui::Div {
         .border_1()
         .border_color(t.popover_border)
         .shadow(t.popover_lift())
-        .child(text.into())
+        .child(tip_text(&text.into()))
+}
+
+/// (lane kit) A tooltip's words: in a left-to-right interface a name with
+/// Arabic in it ("Native زرزور") takes the direction of its own first
+/// letter, like the web's dir="auto"; in Arabic the sentence order stays.
+fn tip_text(s: &SharedString) -> gpui::AnyElement {
+    if crate::ui::is_rtl() {
+        s.clone().into_any_element()
+    } else {
+        crate::ui::dir_text::auto_one(s.as_ref())
+    }
 }

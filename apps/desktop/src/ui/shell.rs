@@ -124,6 +124,18 @@ impl Shell {
             "seed-design" => super::profile::dev_seed::seed(&state, &first, second.as_deref().unwrap_or_default(), it.next().unwrap_or("Test design"), cx),
             #[cfg(debug_assertions)]
             "unseed-design" => super::profile::dev_seed::unseed(&state, &first, cx),
+            // (lane badges) a worn server tag on the local stack: `wear-tag <server> <TAG> [badge] [#colour]`
+            #[cfg(debug_assertions)]
+            "wear-tag" => super::profile::dev_tag::wear(
+                &state,
+                &first,
+                second.as_deref().unwrap_or_default(),
+                it.next().unwrap_or("shield"),
+                it.next().unwrap_or("#e0195f"),
+                cx,
+            ),
+            #[cfg(debug_assertions)]
+            "unwear-tag" => super::profile::dev_tag::unwear(&state, cx),
             "close-dialog" => window.close_all_dialogs(cx),
             // lane routes: a link clicked in a message
             "open-link" => super::link_open::open_user_link(&first, &first, window, cx),

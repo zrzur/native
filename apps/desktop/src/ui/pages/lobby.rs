@@ -1590,7 +1590,7 @@ impl Render for Page {
                 None => d
                     .text_size(px(26.))
                     .font_weight(FontWeight::BOLD)
-                    .child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&srv.name))),
+                    .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&srv.name))),
             });
         let mut fact_row = hrow()
             .flex_wrap()

@@ -28,11 +28,13 @@ pub mod data;
 pub mod dock;
 pub mod flock_stage;
 pub mod guide;
+pub mod guide_art;
 // (lane studio) Creator Studio, a port of the web's studio/
 pub mod studio;
 pub mod try_on;
 // (lane designs) Wall.tsx tiles and pack.ts
 pub mod wall;
+pub mod strip;
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -53,7 +55,6 @@ use zrzur_i18n::t;
 use self::data::{Filter, Ref, View, s};
 use super::super::home_kit::{self as kit, hrow, tok};
 use super::super::modals::frame::{self, Action, ActionVariant, Frame, Size};
-use super::super::settings::parts::{self, Variant};
 use crate::state::{AppState, Route, StateEvent};
 
 fn rgb(c: u32) -> Hsla {
@@ -192,6 +193,20 @@ pub struct Page {
     /// the page's scrolling box, and its measures as last drawn
     scroll: gpui::ScrollHandle,
     geo: Geo,
+    /// `peek`: the design a resting pointer shows on you (`REST_MS`)
+    peek: Option<Value>,
+    /// the tile whose effect plays, and that play's clock
+    playing: Option<usize>,
+    play_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
+    rest: Option<Task<()>>,
+    /// `ProfilePreview`: your own card wearing what is shown, and the style
+    /// (with "its effect plays") it was last given
+    card: Option<Entity<crate::ui::profile::ProfileView>>,
+    card_style: std::cell::RefCell<(Value, bool)>,
+    /// `replay` on the design page: the effect plays again
+    replay: u32,
+    /// the page's own focus, so `/` reaches it when no field has the keys
+    focus: gpui::FocusHandle,
     _subs: Vec<Subscription>,
 }
 
@@ -234,6 +249,14 @@ impl Page {
             try_on: Default::default(),
             scroll: gpui::ScrollHandle::new(),
             geo: Geo::default(),
+            peek: None,
+            playing: None,
+            play_clock: Default::default(),
+            rest: None,
+            card: None,
+            card_style: std::cell::RefCell::new((Value::Null, false)),
+            replay: 0,
+            focus: cx.focus_handle(),
             _subs: subs,
         }
     }
@@ -719,21 +742,41 @@ impl Page {
 // ------------------------------------------------------------- render
 
 /// `Notice` of `designs/parts.tsx`: icon, title, words, one action.
-fn notice(icon: &'static str, title: String, text: Option<String>, action: Option<AnyElement>) -> AnyElement {
+/// What a `Notice` shows over its title: an icon, or `art`
+enum Mark {
+    Icon(&'static str),
+    /// `OpenRing`: a frame nobody wears yet
+    Ring,
+}
+
+/// `Notice` (parts.tsx): no box, a muted icon 32, the title 18/26 700, the
+/// line 15/24 at most 440, a large button 8 lower
+fn notice(mark: Mark, title: String, text: Option<String>, action: Option<AnyElement>) -> AnyElement {
+    let mark = match mark {
+        Mark::Icon(name) => crate::ui::menus::icons::icon(name, 32., tok::fg_muted()).into_any_element(),
+        Mark::Ring => div().mb(px(12.)).size(px(88.)).rounded_full().border_2().border_dashed().border_color(tok::border_strong()).into_any_element(),
+    };
     v_flex()
         .w_full()
         .items_center()
         .gap(px(12.))
-        .py(px(48.))
-        .px(px(24.))
-        .rounded(px(crate::ui::kit::shape::card()))
-        .bg(tok::box_bg())
-        .border_1()
-        .border_color(tok::card_border())
-        .child(kit::icon(icon, 32., tok::accent()))
-        .child(div().text_size(px(18.)).font_weight(FontWeight(650.)).text_color(tok::fg_primary()).text_center().child(title))
-        .children(text.map(|t| div().max_w(px(480.)).text_size(px(14.)).line_height(px(21.)).text_color(tok::fg_secondary()).text_center().child(t)))
-        .children(action)
+        .py(px(56.))
+        .px(px(16.))
+        .child(mark)
+        .child(div().text_size(px(18.)).line_height(px(26.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).text_center().child(title))
+        .children(text.map(|t| div().max_w(px(440.)).text_size(px(15.)).line_height(px(24.)).text_color(tok::fg_secondary()).text_center().child(crate::ui::dir_text::says(t))))
+        .children(action.map(|a| div().mt(px(8.)).child(a)))
+        .into_any_element()
+}
+
+/// the notice's `Button size="lg"`
+fn notice_button(id: &'static str, label: String, filled: bool, on: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> AnyElement {
+    use crate::ui::kit::button::{Button, ButtonSize, ButtonVariant};
+    Button::new(id)
+        .label(label)
+        .size(ButtonSize::Lg)
+        .variant(if filled { ButtonVariant::Filled } else { ButtonVariant::Tonal })
+        .on_click(on)
         .into_any_element()
 }
 
@@ -1102,12 +1145,11 @@ impl Page {
         } else if filter.creators_only() && self.asked_query.is_empty() {
             let me = me.clone();
             notice(
-                "sparkle",
+                Mark::Ring,
                 t("The first design here could be yours").into_owned(),
                 Some(t("Designs made by the community appear here as soon as a creator publishes one.").into_owned()),
                 Some(
-                    parts::button(&p, "designs-browse", t("Browse designs").into_owned(), Variant::Tonal)
-                        .on_click(move |_, _, cx| {
+                    notice_button("designs-browse", t("Browse designs").into_owned(), false, move |_, _, cx| {
                             let _ = me.update(cx, |v, cx| v.go("", cx));
                         })
                         .into_any_element(),
@@ -1116,12 +1158,11 @@ impl Page {
         } else {
             let me = me.clone();
             notice(
-                "magnifying-glass",
+                Mark::Icon("magnifying-glass"),
                 t("Nothing in the flock matches").into_owned(),
                 Some(t("Try another word, or a creator's name.").into_owned()),
                 Some(
-                    parts::button(&p, "designs-clear", t("Clear search").into_owned(), Variant::Tonal)
-                        .on_click(move |_, window, cx| {
+                    notice_button("designs-clear", t("Clear search").into_owned(), false, move |_, window, cx| {
                             let _ = me.update(cx, |v, cx| {
                                 v.query.update(cx, |q, cx| q.set_value("", window, cx));
                                 v.asked_query.clear();
@@ -1153,12 +1194,11 @@ impl Page {
             load_error(me)
         } else if tiles.is_empty() {
             notice(
-                "heart",
+                Mark::Icon("heart"),
                 t("No favourites yet").into_owned(),
                 Some(t("Tap the heart on a design to save it here.").into_owned()),
                 Some(
-                    parts::button(&p, "designs-browse", t("Browse designs").into_owned(), Variant::Filled)
-                        .on_click(move |_, _, cx| {
+                    notice_button("designs-browse", t("Browse designs").into_owned(), true, move |_, _, cx| {
                             let _ = me.update(cx, |v, cx| v.go("", cx));
                         })
                         .into_any_element(),
@@ -1171,26 +1211,10 @@ impl Page {
 
     /// `ShowMore`
     fn render_more(&self, state: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let p = crate::ui::colors(cx);
         let me = cx.entity().downgrade();
-        match state {
-            "more" | "loading" => Some(
-                div()
-                    .w_full()
-                    .flex()
-                    .justify_center()
-                    .child(
-                        parts::button(&p, "designs-more", if state == "loading" { t("Loading…") } else { t("Show more") }.into_owned(), Variant::Tonal)
-                            .when(state == "loading", |d| d.opacity(0.6))
-                            .on_click(move |_, _, cx| {
-                                let _ = me.update(cx, |v, cx| v.more(cx));
-                            }),
-                    )
-                    .into_any_element(),
-            ),
-            "end" => Some(div().w_full().text_center().text_size(px(13.)).text_color(tok::fg_muted()).child(t("That's everything for now.").into_owned()).into_any_element()),
-            _ => None,
-        }
+        wall::show_more(state, move |_, _, cx| {
+            let _ = me.update(cx, |v, cx| v.more(cx));
+        })
     }
 
     /// You, as the previews draw you: avatar and name.
@@ -1216,18 +1240,31 @@ impl Page {
             }
             Some((_, Load::Failed)) | Some((_, Load::Done(None))) => {
                 let me = me.clone();
-                return notice(
-                    "sparkle",
-                    t("This design isn't available.").into_owned(),
-                    Some(t("It may have been taken down, or the link is mistyped.").into_owned()),
-                    Some(
-                        parts::button(&p, "designs-browse", t("Browse Designs").into_owned(), Variant::Tonal)
+                // `Message`: 480 at most, 80 above and below, the link in accent
+                return v_flex()
+                    .w_full()
+                    .max_w(px(480.))
+                    .mx_auto()
+                    .my(px(80.))
+                    .items_center()
+                    .gap(px(12.))
+                    .text_color(tok::fg_secondary())
+                    .child(crate::ui::menus::icons::icon("sparkle", 32., tok::fg_secondary()))
+                    .child(div().text_size(px(18.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).text_center().child(t("This design isn't available.").into_owned()))
+                    .child(div().text_center().child(crate::ui::dir_text::says(t("It may have been taken down, or the link is mistyped."))))
+                    .child(
+                        div()
+                            .id("designs-browse")
+                            .cursor_pointer()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tok::accent_text())
+                            .hover(|d| d.underline())
                             .on_click(move |_, _, cx| {
                                 let _ = me.update(cx, |v, cx| v.go("", cx));
                             })
-                            .into_any_element(),
-                    ),
-                );
+                            .child(t("Browse Designs").into_owned()),
+                    )
+                    .into_any_element();
             }
             Some((_, Load::Done(Some(r)))) => r.clone(),
         };
@@ -1266,22 +1303,58 @@ impl Page {
 
         // `Stage`: the design on your own profile, in a chat, in the member
         // list (`Mirror`), as everywhere in Designs
-        let mut shown = style.as_object().cloned().unwrap_or_default();
-        let adds = match &item {
+        // (`{ ...item().style, ...communityFile(item()) }`: the design alone)
+        let shown = match &item {
             Some(i) => data::wear_of(i),
             None => found.style.clone(),
         };
-        if let Some(o) = adds.as_object() {
-            shown.extend(o.clone());
-        }
-        let shown = Value::Object(shown);
+        let effect = shown.get("effect").and_then(Value::as_str).is_some_and(|e| !e.is_empty());
+        self.sync_card(&shown, effect, cx);
+        let replay_me = me.clone();
+        let again_me = me.clone();
         let stage = v_flex()
             .flex_1()
             .min_w_0()
             .w_full()
             .gap(px(8.))
-            .child(self.mirror(&shown, cx))
-            .child(kit::start(div()).text_size(px(12.)).text_color(tok::fg_muted()).child(t("Shown on your own profile.").into_owned()));
+            .child(
+                div()
+                    .id("design-stage")
+                    .w_full()
+                    // the pointer coming onto the stage plays the effect again
+                    .when(effect, |d| {
+                        d.on_hover(move |on: &bool, _, cx| {
+                            if *on {
+                                let _ = replay_me.update(cx, |v, cx| v.play_again(cx));
+                            }
+                        })
+                    })
+                    .child(self.mirror(&shown, cx)),
+            )
+            .when(effect, |d| {
+                // `Ghost` with a play icon
+                d.child(
+                    hrow().child(
+                        hrow()
+                            .id("effect-play")
+                            .h(px(36.))
+                            .px(px(12.))
+                            .gap(px(8.))
+                            .items_center()
+                            .rounded(px(10.))
+                            .cursor_pointer()
+                            .text_size(px(14.))
+                            .text_color(tok::fg_secondary())
+                            .hover(|d| d.bg(tok::nav_hover()))
+                            .on_click(move |_, _, cx| {
+                                let _ = again_me.update(cx, |v, cx| v.play_again(cx));
+                            })
+                            .child(crate::ui::menus::icons::icon("play", 18., tok::fg_secondary()))
+                            .child(t("Play again").into_owned()),
+                    ),
+                )
+            })
+            .child(kit::start(div()).text_size(px(12.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(t("Shown on your own profile."))));
 
         // `Aside`: what it is, Free, using it, who made it, the link
         let heading = v_flex()
@@ -1381,7 +1454,13 @@ impl Page {
             };
             // `Secondary`: into the fitting room with it on
             let try_me = me.clone();
-            let try_style = shown.clone();
+            let try_style = {
+                let mut v = style.clone();
+                if let (Some(o), Some(add)) = (v.as_object_mut(), shown.as_object()) {
+                    o.extend(add.clone());
+                }
+                v
+            };
             let try_name = found.name.clone();
             let try_tab = found.filter;
             let try_btn = div()
@@ -1595,27 +1674,12 @@ fn style_card(theme: [u32; 2], name_colour: u32, weight: FontWeight, avatar: Opt
 /// `LoadError`
 fn load_error(me: WeakEntity<Page>) -> AnyElement {
     notice(
-        "warning-circle",
+        Mark::Icon("warning-circle"),
         t("Designs couldn't be loaded").into_owned(),
         Some(t("Check your connection and try again in a moment.").into_owned()),
-        Some(
-            div()
-                .id("designs-retry")
-                .px(px(16.))
-                .h(px(40.))
-                .flex()
-                .items_center()
-                .rounded(px(8.))
-                .bg(tok::bg_raised())
-                .cursor_pointer()
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .on_click(move |_, _, cx| {
-                    let _ = me.update(cx, |v, cx| v.reload(cx));
-                })
-                .child(t("Try again").into_owned())
-                .into_any_element(),
-        ),
+        Some(notice_button("designs-retry", t("Try again").into_owned(), false, move |_, _, cx| {
+            let _ = me.update(cx, |v, cx| v.reload(cx));
+        })),
     )
 }
 
@@ -1686,6 +1750,12 @@ impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = data::view_of(&self.path(cx));
         self.ensure(&view, window, cx);
+        // `ProfilePreview`: made once, with a window, when you are known
+        if self.card.is_none()
+            && let Some(my_id) = self.state.read(cx).store.me.clone()
+        {
+            self.card = Some(crate::ui::profile::ProfileView::preview(&self.state, &my_id, Default::default(), window, cx));
+        }
         let me = cx.entity().downgrade();
         // `lookShown`: you in what you try on, beside the gallery only
         let look_shown = matches!(view, View::Home | View::Wall(_));
@@ -1851,8 +1921,29 @@ impl Render for Page {
             }
         });
         let flight = self.render_flight(cx);
+        // `/` anywhere on the page puts you in the search (Stage.tsx `onKey`)
+        if window.focused(cx).is_none() {
+            window.focus(&self.focus, cx);
+        }
+        let focus = self.focus.clone();
         super::page().child(
             div()
+                .track_focus(&self.focus)
+                .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                    if !focus.contains_focused(window, cx) {
+                        window.focus(&focus, cx);
+                    }
+                })
+                .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
+                    let k = &ev.keystroke;
+                    if k.key == "/" && !k.modifiers.control && !k.modifiers.alt && !k.modifiers.platform {
+                        let typing = gpui::Focusable::focus_handle(this.query.read(cx), cx).is_focused(window);
+                        if !typing {
+                            this.query.update(cx, |q, cx| q.focus(window, cx));
+                            cx.stop_propagation();
+                        }
+                    }
+                }))
                 .relative()
                 .flex_1()
                 .min_h_0()

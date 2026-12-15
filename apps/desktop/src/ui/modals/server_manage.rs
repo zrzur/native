@@ -255,7 +255,7 @@ impl Render for ServerInfo {
                     .text_color(p.fg_primary)
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(crate::ui::dir_text::says_line(initials(&sv.name)))
+                    .child(crate::ui::dir_text::auto_line(initials(&sv.name)))
                     .into_any_element(),
             });
         let mut badge_ids = vec![];

@@ -97,18 +97,8 @@ fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Loa
         _ => t("Add this bot to a server or group.").into_owned(),
     };
     // `BotLabel`
-    let label = crate::ui::kit::hrow()
-        .flex_shrink_0()
-        .gap(px(3.))
-        .h(px(18.))
-        .px(px(6.))
-        .rounded(px(5.))
-        .bg(p.accent)
-        .text_size(px(11.))
-        .font_weight(FontWeight::BOLD)
-        .text_color(gpui::white())
-        .when(verified, |d| d.child(crate::ui::menus::icons::icon("check", 11., gpui::white())))
-        .child(t("Bot").into_owned());
+    // (lane badges) the shared BotLabel
+    let label = crate::ui::profile::bot_label(false, verified, id);
     let (st, bid) = (state.clone(), id.to_owned());
     let add = Button::new(SharedString::from(format!("bot-invite-add:{id}")))
         .label(t("Add bot").into_owned())

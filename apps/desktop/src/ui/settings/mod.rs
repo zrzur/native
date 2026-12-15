@@ -750,7 +750,7 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
             .text_size(px(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.fg_primary)
-            .child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&name)))
+            .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&name)))
             .into_any_element(),
     };
     hrow()

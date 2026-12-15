@@ -129,8 +129,90 @@ impl Page {
             .text_color(colour.unwrap_or(tok::fg_primary()))
     }
 
-    /// The profile in the mirror: the theme's colours, you, your name.
+    /// `ProfilePreview`: your own card as people see it, wearing `style`;
+    /// it takes no clicks (`inert`). Before you are known: the old drawing.
     fn mirror_profile(&self, style: &Value, cx: &App) -> AnyElement {
+        match &self.card {
+            Some(card) => div()
+                .id("designs-card")
+                .relative()
+                .w_full()
+                .flex()
+                .justify_center()
+                .child(card.clone())
+                .child(div().id("designs-card-inert").absolute().inset_0().occlude())
+                .into_any_element(),
+            None => self.mirror_sample(style, cx),
+        }
+    }
+
+    /// Gives the preview card the style it shows (only when that changed:
+    /// a new style draws the card again)
+    pub(super) fn sync_card(&self, style: &Value, effect: bool, cx: &mut gpui::Context<Self>) {
+        let Some(card) = self.card.clone() else { return };
+        {
+            let last = self.card_style.borrow();
+            if last.0 == *style && last.1 == effect {
+                return;
+            }
+        }
+        *self.card_style.borrow_mut() = (style.clone(), effect);
+        let parsed = serde_json::from_value(style.clone()).unwrap_or_default();
+        card.update(cx, |v, cx| v.set_preview(parsed, effect, cx));
+    }
+
+    /// `setReplay(n + 1)`: the effect over the card plays once more
+    pub(super) fn play_again(&mut self, cx: &mut gpui::Context<Self>) {
+        self.replay = self.replay.wrapping_add(1);
+        if let Some(card) = self.card.clone() {
+            card.update(cx, |v, cx| v.replay_effect(cx));
+        }
+    }
+
+    /// `shown`: what you try on, with what a resting pointer peeks at
+    pub(super) fn mirror_style(&self) -> Value {
+        let mut v = self.style();
+        if let (Some(o), Some(Value::Object(add))) = (v.as_object_mut(), self.peek.as_ref()) {
+            for (k, val) in add {
+                o.insert(k.clone(), val.clone());
+            }
+        }
+        v
+    }
+
+    /// `useRest`: the pointer rested 200 ms on tile `index`: its effect plays
+    /// and the mirror peeks at it
+    pub(super) fn rest_on(&mut self, index: usize, wear: Value, cx: &mut gpui::Context<Self>) {
+        self.rest = Some(cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+            cx.background_executor().timer(Duration::from_millis(200)).await;
+            let _ = this.update(cx, |v, cx| {
+                v.peek = wear.is_object().then_some(wear);
+                v.start_play(index);
+                cx.notify();
+            });
+        }));
+    }
+
+    /// The pointer left tile `index`
+    pub(super) fn rest_off(&mut self, index: usize, cx: &mut gpui::Context<Self>) {
+        self.rest = None;
+        if self.peek.is_some() || self.playing == Some(index) {
+            self.peek = None;
+            if self.playing == Some(index) {
+                self.playing = None;
+            }
+            cx.notify();
+        }
+    }
+
+    /// `start`: the tile's effect plays from its beginning
+    pub(super) fn start_play(&mut self, index: usize) {
+        self.playing = Some(index);
+        self.play_clock.set(None);
+    }
+
+    /// The sample card (`SampleStage`), until your own account is known.
+    fn mirror_sample(&self, style: &Value, cx: &App) -> AnyElement {
         let theme = colours(style, "theme");
         let handle = {
             let s = self.state.read(cx);
@@ -333,6 +415,7 @@ impl Page {
     /// `Side`: always open, the preview and Save.
     pub(super) fn render_dock_side(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let style = self.style();
+        self.sync_card(&self.mirror_style(), false, cx);
         let me = cx.entity().downgrade();
         let changed = self.try_on_changed();
         RING.with(|c| c.set(None));
@@ -391,7 +474,7 @@ impl Page {
             .size_full()
             .min_h_0()
             .child(head)
-            .child(div().id("designs-look-body").flex_1().min_h_0().overflow_y_scroll().pb(px(16.)).child(self.mirror(&style, cx)))
+            .child(div().id("designs-look-body").flex_1().min_h_0().overflow_y_scroll().pb(px(16.)).child(self.mirror(&self.mirror_style(), cx)))
             .children(foot)
             .into_any_element()
     }
@@ -399,6 +482,7 @@ impl Page {
     /// `Bottom`: you, small, opening upward into the preview.
     pub(super) fn render_dock_bottom(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let style = self.style();
+        self.sync_card(&self.mirror_style(), false, cx);
         let me = cx.entity().downgrade();
         let open = OPEN.with(Cell::get);
         let changed = self.try_on_changed();
@@ -441,7 +525,7 @@ impl Page {
                 .overflow_y_scroll()
                 .p(px(4.))
                 .gap(px(12.))
-                .child(self.mirror(&style, cx))
+                .child(self.mirror(&self.mirror_style(), cx))
                 .when(changed, |d| {
                     d.child(parts::button(&p, "designs-sheet-reset", t("Reset").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
                         let _ = reset_me.update(cx, |v, cx| v.try_on_reset(cx));

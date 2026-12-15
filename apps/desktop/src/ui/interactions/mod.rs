@@ -1040,10 +1040,24 @@ pub fn ephemeral_messages(
                                 .min_w_0()
                                 .gap(px(2.))
                                 .child(
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(z::fg_primary())
-                                        .child(name),
+                                    row()
+                                        .gap(px(8.))
+                                        .items_center()
+                                        .child(
+                                            div()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(z::fg_primary())
+                                                .child(name),
+                                        )
+                                        // (lane badges) EphemeralMessages.tsx `info`: BotLabel
+                                        .child({
+                                            let u = s.store.users.get(bot);
+                                            crate::ui::profile::bot_label(
+                                                u.is_some_and(|u| u.official_bot),
+                                                u.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
+                                                bot,
+                                            )
+                                        }),
                                 )
                                 .child(body)
                                 .children(only_you),

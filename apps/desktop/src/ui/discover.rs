@@ -387,11 +387,27 @@ impl DiscoverView {
                             this.sort = if d.arg == "new" { Sort::New } else { Sort::Popular };
                             this.reload(cx);
                         }
+                        "discover-tag" => {
+                            this.tag = (!d.arg.is_empty()).then(|| d.arg.clone());
+                            this.page = None;
+                            this.reload(cx);
+                        }
+                        "discover-scroll" => {
+                            let y: f32 = d.arg.parse().unwrap_or(0.);
+                            this.scroll.set_offset(gpui::point(px(0.), px(-y)));
+                            cx.notify();
+                        }
+                        // (lane discover) local test data: list your own servers
+                        // the way Server settings -> Discover does, then (as a
+                        // moderator of the local stack) approve them
+                        "discover-list-test" => this.list_test(d.arg.clone(), cx),
                         _ => {}
                     }
                 }
             }),
         ];
+        let mut subs = subs;
+        subs.push(Self::shortcuts(cx));
         let mut this = Self {
             state,
             tab: Tab::Servers,
@@ -738,11 +754,107 @@ impl DiscoverView {
                 banner,
                 icon: icon_url,
                 action: Some(action),
-                on_open: std::rc::Rc::new(move |_, cx| open.update(cx, |this, cx| this.open_detail(&it, cx))),
+                ..dparts::CardInput::new(std::rc::Rc::new(move |_, cx| open.update(cx, |this, cx| this.open_detail(&it, cx))))
             },
             window,
             cx,
         )
+    }
+
+    /// "/" jumps into the search; Escape empties it, closes it, or leaves a
+    /// listing's page (dialogs and menus over the page go first).
+    fn shortcuts(cx: &mut Context<Self>) -> Subscription {
+        use gpui_component::WindowExt as _;
+        let weak = cx.entity().downgrade();
+        cx.intercept_keystrokes(move |ev, window, cx| {
+            let Some(view) = weak.upgrade() else { return };
+            let k = &ev.keystroke;
+            if k.modifiers.control || k.modifiers.alt || k.modifiers.platform {
+                return;
+            }
+            if window.has_active_dialog(cx) || super::menus::is_open(cx) {
+                return;
+            }
+            let (here, in_field, empty) = {
+                let this = view.read(cx);
+                let here = matches!(this.state.read(cx).route, crate::state::Route::Discover);
+                let field = this.query.read(cx);
+                (here, field.focus_handle(cx).is_focused(window), field.value().is_empty())
+            };
+            if !here {
+                return;
+            }
+            match k.key.as_str() {
+                "/" if !in_field && k.key_char.as_deref() == Some("/") => {
+                    cx.stop_propagation();
+                    DISCOVER_SEARCH_OPEN.with(|o| o.set(true));
+                    let focus = view.read(cx).query.read(cx).focus_handle(cx);
+                    window.focus(&focus, cx);
+                    cx.refresh_windows();
+                }
+                "escape" if in_field && !empty => {
+                    cx.stop_propagation();
+                    view.update(cx, |this, cx| {
+                        this.query.update(cx, |s, cx| s.set_value("", window, cx));
+                        this.typed(cx);
+                    });
+                }
+                "escape" if in_field && DISCOVER_SEARCH_OPEN.with(std::cell::Cell::get) => {
+                    cx.stop_propagation();
+                    DISCOVER_SEARCH_OPEN.with(|o| o.set(false));
+                    window.blur(cx);
+                    cx.refresh_windows();
+                }
+                "escape" if !in_field && view.read(cx).page.is_some() => {
+                    cx.stop_propagation();
+                    view.update(cx, |this, cx| this.close_page(cx));
+                }
+                _ => {}
+            }
+        })
+    }
+
+    /// (lane discover) `discover-list-test [server]`: local test data only.
+    fn list_test(&mut self, only: String, cx: &mut Context<Self>) {
+        let s = self.state.read(cx);
+        let me = s.store.me.clone().unwrap_or_default();
+        let servers: Vec<String> = if only.is_empty() {
+            s.store
+                .ordered_servers()
+                .into_iter()
+                .filter(|srv| srv.owner == me)
+                .map(|srv| srv.id.clone())
+                .collect()
+        } else {
+            vec![only]
+        };
+        for (i, id) in servers.into_iter().enumerate() {
+            let cats = ["gaming", "community", "technology", "music", "education", "art"];
+            let body = serde_json::json!({
+                "tags": ["local", "test", "zrzur"],
+                "category": cats[i % cats.len()],
+                "language": if i % 2 == 0 { "en" } else { "ar" },
+                "public_page": true,
+            });
+            kit::load(
+                &self.state,
+                cx,
+                move |api| async move {
+                    let put = api.server_discover(&id, reqwest::Method::PUT, Some(body)).await;
+                    let decide: Result<Value, _> = api
+                        .request(
+                            reqwest::Method::POST,
+                            &format!("/discover/requests/server/{id}"),
+                            Some(serde_json::json!({ "decision": "Approve" })),
+                            &zrzur_core::api::Extra::default(),
+                        )
+                        .await;
+                    log::info!("discover-list-test {id}: put={:?} approve={:?}", put.is_ok(), decide.as_ref().map(|_| ()));
+                    Ok::<_, zrzur_core::ApiError>(())
+                },
+                |this: &mut Self, _, cx| this.reload(cx),
+            );
+        }
     }
 
     /// `clearAll`: every filter off.
@@ -908,6 +1020,15 @@ impl DiscoverView {
                     this.list_offset = None;
                     this.tab = if bot { Tab::Bots } else { Tab::Servers };
                     this.category = Some(category);
+                    this.show_all = false;
+                    this.reload(cx);
+                }
+                super::discover_page::Go::Tag { bot, tag } => {
+                    this.page = None;
+                    this.list_offset = None;
+                    this.tab = if bot { Tab::Bots } else { Tab::Servers };
+                    this.category = None;
+                    this.tag = Some(tag);
                     this.show_all = false;
                     this.reload(cx);
                 }
@@ -1318,6 +1439,8 @@ impl Render for DiscoverView {
             .pb(px(24.))
             .gap(px(gap));
         let mut on_hero = false;
+        let mut hero_h = 0f32;
+        let mut sticky_words: Option<AnyElement> = None;
 
         if let Some(page) = &self.page {
             content = content.child(match page {
@@ -1326,10 +1449,47 @@ impl Render for DiscoverView {
             });
         } else if self.tab == Tab::Teams {
             if let Some(teams) = &self.teams {
+                // `TeamsDiscover` with Discover's `Hero`, lit by the teams shown
+                let title = kit::plain(&t("Teams looking for <0>players</0>"));
+                let line = t("Open a team to apply, or start your own.").into_owned();
+                let lit = teams.read(cx).lit();
+                let height: f32 = if pane_w < 600. { 280. } else { 340. };
+                let top = pad_top + bar_h + gap - if pane_w < 600. { 68. } else { 104. };
+                hero_h = (height + top).max(0.);
+                hero_block = Some(
+                    div()
+                        .relative()
+                        .w_full()
+                        .h(px((height + top).max(0.)))
+                        .overflow_hidden()
+                        .child(div().absolute().left_0().right_0().top(px(top)).child(dparts::hero(lit, title, line, pane_w)))
+                        .into_any_element(),
+                );
+                on_hero = true;
                 content = content.child(teams.clone());
             }
         } else if self.tab == Tab::Tournaments {
             if let Some(list) = &self.tournaments {
+                // (lane tourney) DiscoverTournaments wears the servers tab's `Hero`:
+                // the same sky edge to edge, lit by `live_now`
+                {
+                    let title = kit::plain(&t("Find your next <0>tournament</0>"));
+                    let line = t("Public tournaments of every server on Zrzur.").into_owned();
+                    let lit = list.read(cx).live_now();
+                    let height: f32 = if pane_w < 600. { 280. } else { 340. };
+                    let top = pad_top + bar_h + gap - if pane_w < 600. { 68. } else { 104. };
+                    hero_h = (height + top).max(0.);
+                    hero_block = Some(
+                        div()
+                            .relative()
+                            .w_full()
+                            .h(px((height + top).max(0.)))
+                            .overflow_hidden()
+                            .child(div().absolute().left_0().right_0().top(px(top)).child(dparts::hero(lit, title, line, pane_w)))
+                            .into_any_element(),
+                    );
+                    on_hero = true;
+                }
                 content = content.child(list.clone());
             }
         } else {
@@ -1349,6 +1509,7 @@ impl Render for DiscoverView {
                 let lit = self.browse.popular.len() + self.browse.featured.len();
                 let height: f32 = if pane_w < 600. { 280. } else { 340. };
                 let top = pad_top + bar_h + gap - if pane_w < 600. { 68. } else { 104. };
+                hero_h = (height + top).max(0.);
                 hero_block = Some(
                     div()
                         .relative()
@@ -1362,7 +1523,9 @@ impl Render for DiscoverView {
             }
 
             // `Words`: the topics as big words, the current one lit (wrapping
-            // from 601 px, gap 4/24; phones scroll them sideways, gap 16)
+            // from 601 px, gap 4/24; phones scroll them sideways, gap 16,
+            // and they stay at the top once the page scrolls under them)
+            let make_words = |sticky: bool| {
             let mut row = div()
                 .flex()
                 .when(rtl, |d| d.flex_row_reverse())
@@ -1437,13 +1600,27 @@ impl Render for DiscoverView {
                         .child(icon("x", 16., primary)),
                 );
             }
-            let words = div()
-                .id("discover-words")
+            div()
+                .id(if sticky { "discover-words-stuck" } else { "discover-words" })
                 .w_full()
-                .mt(px(8.))
+                .when(!sticky, |d| d.mt(px(8.)))
                 .py(px(4.))
                 .when(phone, |d| d.overflow_x_scroll())
-                .child(row);
+                .child(row)
+            };
+            let words = make_words(false);
+            // `Words` on a phone: `position: sticky; top: 0`
+            let words_y = if on_hero { hero_h + gap } else { pad_top + bar_h + gap };
+            if phone && scrolled > words_y + 8. {
+                sticky_words = Some(
+                    div()
+                        .w_full()
+                        .bg(dz::page())
+                        .px(px(pad_x))
+                        .child(make_words(true))
+                        .into_any_element(),
+                );
+            }
             // `MainList`: at least a screen high, so the bar can stick
             let mut main = v_flex().gap(px(8.)).min_w_0().min_h(px(win_h)).child(words);
 
@@ -1732,6 +1909,7 @@ impl Render for DiscoverView {
                     .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
                     .child(scroll_body),
             )
+            .when_some(sticky_words, |d, w| d.child(div().absolute().top_0().left_0().right_0().child(w)))
             .when_some(bar_on_top, |d, b| {
                 d.child(div().absolute().left_0().right_0().top(px((pad_top - scrolled).max(0.))).child(b))
             });

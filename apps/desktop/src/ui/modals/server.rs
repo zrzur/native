@@ -61,7 +61,7 @@ fn fallback_avatar(url: Option<String>, name: &str, size: f32, cx: &App) -> gpui
             .text_color(gpui::white())
             .text_size(px(size * 0.4))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(crate::ui::dir_text::says_line(initials(name)))
+            .child(crate::ui::dir_text::auto_line(initials(name)))
             .into_any_element(),
     }
 }

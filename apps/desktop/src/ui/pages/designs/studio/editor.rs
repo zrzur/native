@@ -944,9 +944,10 @@ impl Editor {
     }
 
     /// Debug builds only: `studio-step <id>`, `studio-kind-pick <kind>`,
-    /// `studio-file <path>`, `studio-ground <dark|light>`, `studio-guides`,
+    /// `studio-file <path>`, `studio-ground <dark|light>`, `studio-guides [off]`,
     /// `studio-place <id>`, `studio-fit <scale> <x> <y>`, `studio-own <mine|licensed>`,
-    /// `studio-others <yes|no>`, `studio-ai <yes|no>`, `studio-confirm`.
+    /// `studio-others <yes|no>`, `studio-ai <yes|no>`, `studio-confirm [off]` (absolute: the
+    /// command may reach the studio twice).
     pub fn dev(&mut self, name: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         let arg = arg.trim();
         match name {
@@ -970,7 +971,7 @@ impl Editor {
                 }
             }
             "studio-ground" => self.ground = if arg == "light" { "light" } else { "dark" },
-            "studio-guides" => self.guides = !self.guides,
+            "studio-guides" => self.guides = arg != "off",
             "studio-place" => {
                 if let Some(p) = places(self.kind()).iter().find(|p| **p == arg) {
                     self.place = p;
@@ -985,7 +986,7 @@ impl Editor {
             "studio-own" => self.rights.own = if arg == "licensed" { Some("licensed") } else { Some("mine") },
             "studio-others" => self.rights.others = Some(arg == "yes"),
             "studio-ai" => self.rights.ai = Some(arg == "yes"),
-            "studio-confirm" => self.rights.confirmed = !self.rights.confirmed,
+            "studio-confirm" => self.rights.confirmed = arg != "off",
             _ => {}
         }
         cx.notify();

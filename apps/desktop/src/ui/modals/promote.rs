@@ -854,7 +854,7 @@ impl Render for PromoteServer {
                                 .size(px(48.))
                                 .object_fit(gpui::ObjectFit::Cover),
                         ),
-                        None => d.child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&self.target.name))),
+                        None => d.child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&self.target.name))),
                     }),
             )
             .child(

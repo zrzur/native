@@ -2483,26 +2483,32 @@ impl Render for SwitchAccounts {
             let s = self.state.read(cx);
             let me = s.store.me().map(|u| u.id.clone());
             // the open account first when it was not saved (a development token)
-            let mut ids: Vec<(String, String)> = s
+            // (lane accounts) the open one first (`getAccounts`), each as the
+            // list last saw it: name, username and avatar (`SavedAccount`)
+            let mut ids: Vec<(String, String, String, Option<String>)> = s
                 .accounts
-                .list
-                .iter()
-                .map(|a| (a.user_id.clone(), a.name.clone()))
+                .ordered()
+                .into_iter()
+                .map(|a| (a.user_id, a.name, a.username, a.avatar))
                 .collect();
             if let Some(me) = &me
-                && !ids.iter().any(|(id, _)| id == me)
+                && !ids.iter().any(|(id, ..)| id == me)
             {
-                ids.insert(0, (me.clone(), String::new()));
+                ids.insert(0, (me.clone(), String::new(), String::new(), None));
             }
             let list: Vec<(String, String, Option<String>, Option<String>)> = ids
                 .into_iter()
-                .map(|(id, saved)| {
-                    let user = s.store.user(&id);
-                    let username = user.map(|u| u.username.clone());
+                .map(|(id, saved, saved_username, saved_avatar)| {
+                    // only the open account's own user is read from the store
+                    let user = (me.as_deref() == Some(id.as_str())).then(|| s.store.user(&id)).flatten();
+                    let username = user
+                        .map(|u| u.username.clone())
+                        .or_else(|| Some(saved_username).filter(|n| !n.is_empty()));
                     let name = user
                         .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
-                        .or_else(|| Some(saved).filter(|n| !n.is_empty()));
-                    let avatar = crate::ui::avatar::user_avatar(s, &id, None);
+                        .or_else(|| Some(saved).filter(|n| !n.is_empty()))
+                        .or_else(|| username.clone());
+                    let avatar = if user.is_some() { crate::ui::avatar::user_avatar(s, &id, None) } else { saved_avatar };
                     (id, name.unwrap_or_else(|| "…".into()), username, avatar)
                 })
                 .collect();

@@ -22,8 +22,10 @@ mod chip_row;
 mod designs;
 #[cfg(debug_assertions)]
 pub mod dev_seed;
+#[cfg(debug_assertions)]
+pub mod dev_tag;
 pub(crate) mod interests;
-mod looks;
+pub mod looks;
 mod marks;
 pub mod name_style;
 pub mod server_card;
@@ -154,6 +156,10 @@ pub struct ProfileView {
     /// When the frame's and the effect's files arrived (their clocks)
     frame_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
     effect_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
+    /// `ProfilePreview` (Designs): this card wearing another style, and
+    /// whether its effect plays (`effectPlay` given)
+    preview: Option<v0::UserStyle>,
+    preview_effect: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -213,6 +219,8 @@ impl ProfileView {
             opened: std::time::Instant::now(),
             frame_clock: Default::default(),
             effect_clock: Default::default(),
+            preview: None,
+            preview_effect: false,
             _subs: subs,
         };
         this.load(window, cx);
@@ -384,6 +392,33 @@ impl ProfileView {
         open(window, cx, &state, &user, server);
     }
 
+    /// `ProfilePreview`: the small card of `user` wearing `style` (Designs'
+    /// mirror and design page). Draw it under something that takes the clicks.
+    pub fn preview(state: &Entity<AppState>, user: &str, style: v0::UserStyle, window: &mut Window, cx: &mut App) -> Entity<Self> {
+        cx.new(|cx| {
+            let mut v = Self::new(state.clone(), user.to_owned(), None, true, window, cx);
+            v.preview = Some(style);
+            v
+        })
+    }
+
+    /// Wear another style in the preview; a new effect plays again
+    pub fn set_preview(&mut self, style: v0::UserStyle, effect: bool, cx: &mut Context<Self>) {
+        if self.preview.as_ref().map(|p| (&p.effect, &p.profile_frame)) != Some((&style.effect, &style.profile_frame)) {
+            self.effect_clock.set(None);
+            self.frame_clock.set(None);
+        }
+        self.preview = Some(style);
+        self.preview_effect = effect;
+        cx.notify();
+    }
+
+    /// `effectPlay` changed: the effect plays once more
+    pub fn replay_effect(&mut self, cx: &mut Context<Self>) {
+        self.effect_clock.set(None);
+        cx.notify();
+    }
+
     /// The room the worn frame takes round this profile (`FramedCard fit`)
     fn frame_room(&self, cx: &App) -> (f32, f32, f32) {
         let s = self.state.read(cx);
@@ -391,7 +426,7 @@ impl ProfileView {
         if locked {
             return (0., 0., 0.);
         }
-        let style = s.store.user(&self.user).and_then(|u| u.style.as_ref());
+        let style = self.preview.as_ref().or_else(|| s.store.user(&self.user).and_then(|u| u.style.as_ref()));
         looks::frame_room(style, if self.card { 360. } else { 460. })
     }
 }
@@ -457,7 +492,10 @@ impl Render for ProfileView {
         let s = state.read(cx);
         let uid = self.user.clone();
         let server = self.server.clone().filter(|sv| s.store.member(sv, &uid).is_some());
-        let user = s.store.user(&uid).cloned();
+        let mut user = s.store.user(&uid).cloned();
+        if let (Some(u), Some(style)) = (user.as_mut(), self.preview.as_ref()) {
+            u.style = Some(style.clone());
+        }
         let me_id = s.store.me.clone().unwrap_or_default();
         let is_self = uid == me_id;
         let relation = user.as_ref().map(|u| u.relationship.clone()).unwrap_or(R::None);
@@ -764,23 +802,13 @@ impl Render for ProfileView {
             )
             .when_some(pronouns, |d, pr| d.child("•").child(div().truncate().child(pr)))
             // the server tag they wear, on the username's line (`ServerTag`)
-            .when_some(server_tag, |d, worn| {
-                let look = crate::ui::settings::server::server_tag::Look { tag: worn.tag.clone(), badge: worn.badge.clone(), colour: worn.colour.clone() };
-                let label = tf("Server tag {0}", &[arg(worn.tag.clone())]);
-                let (st, sid) = (state.clone(), worn.server.clone());
-                let member_of = s.store.servers.contains_key(&worn.server);
-                d.child(
-                    div()
-                        .id("profile-server-tag")
-                        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
-                        // `ServerTagCard`: the server's card, with the way in
-                        .cursor_pointer()
-                        .on_click(move |ev, window, cx| {
-                            let _ = member_of;
-                            super::profile::server_card::open(&st, &sid, ev.position(), window, cx);
-                        })
-                        .child(crate::ui::settings::server::server_tag::pill(&p, &look)),
-                )
+            // (lane profile) the same pill as in chat and the member list (hover,
+            // focus ring, the server's card), in the profile's own ink, and
+            // `marginInlineStart: 6px` on top of the row's 6 px gap
+            .when(server_tag.is_some(), |d| {
+                d.children(user.as_ref().and_then(|u| marks::server_tag_in(&state, tone::fg_primary(), u, "profile")).map(|tag| {
+                    div().flex_none().when(rtl, |d| d.mr(px(6.))).when(!rtl, |d| d.ml(px(6.))).child(tag)
+                }))
             });
         let identity = v_flex().gap(px(4.)).min_w(px(0.)).child(name_row).child(meta);
 
@@ -1101,7 +1129,7 @@ impl Render for ProfileView {
         // a creator's frame round the profile and the effect that plays once
         // over it when it opens
         let frame = looks::frame_url(s, style.as_ref(), moving).map(|url| looks::frame_layer(url, self.frame_clock.clone()));
-        let effect = looks::effect_url(s, style.as_ref(), moving).map(|url| looks::effect_layer(url, if card { 14. } else { 12. }, self.effect_clock.clone()));
+        let effect = looks::effect_url(s, style.as_ref(), moving && (self.preview.is_none() || self.preview_effect)).map(|url| looks::effect_layer(url, if card { 14. } else { 12. }, self.effect_clock.clone()));
         let (_, room_top, room_bottom) = looks::frame_room(style.as_ref(), if card { 360. } else { 460. });
 
         let _: Hsla = surface;

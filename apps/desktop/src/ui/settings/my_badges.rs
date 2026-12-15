@@ -341,7 +341,7 @@ impl Render for MyBadgesPage {
                 let mut r = row(SharedString::from(format!("held-{}", x.id)), name)
                     .icon_el(mark(&x.id, 32., false))
                     .title_extra(title)
-                    .description_el(v_flex().child(description).child(div().mt(px(2.)).text_size(px(12.)).text_color(p.fg_muted).child(meta_line)));
+                    .description_el(v_flex().child(crate::ui::dir_text::says(&description)).child(div().mt(px(2.)).text_size(px(12.)).text_color(p.fg_muted).child(meta_line)));
                 if let Some(g) = &x.grant {
                     let hidden = g["hidden"].as_bool() == Some(true);
                     let (id, view) = (x.id.clone(), cx.entity().downgrade());
@@ -462,7 +462,7 @@ impl Render for MyBadgesPage {
             if let Some(l) = tier_label(*tier) {
                 title = title.child(pill(&p, l, Some(*tier), None));
             }
-            let mut body = v_flex().flex_1().min_w_0().gap(px(3.)).child(title).child(start(div().text_size(px(13.)).line_height(px(17.)).text_color(p.fg_secondary)).child(earn(id)));
+            let mut body = v_flex().flex_1().min_w_0().gap(px(3.)).child(title).child(start(div().text_size(px(13.)).line_height(px(17.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(earn(id))));
             if open && program_of(id).is_some() {
                 let st = self.state.clone();
                 let me = cx.entity().downgrade();

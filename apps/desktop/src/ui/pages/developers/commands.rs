@@ -53,6 +53,13 @@ use crate::ui::{arg, is_rtl, tf};
 /// the server is asked again.
 static CACHE: LazyLock<Mutex<HashMap<String, Vec<Value>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// (lane accounts) The bots' commands read belong to the account left.
+pub fn forget_cache() {
+    if let Ok(mut c) = CACHE.lock() {
+        c.clear();
+    }
+}
+
 /// `usePermissionNames` (OAuth.tsx): the permissions a bot or a command asks for.
 pub fn permission_names() -> Vec<(i64, String)> {
     [

@@ -1003,8 +1003,13 @@ impl Render for WebhooksPanel {
                     for hook in list {
                         let mut description = div().child(Self::facts(s, hook));
                         if Self::made_by_bot(s, &hook.creator_id) {
-                            description = description
-                                .child(layout::chip(&p, t("Bot").into_owned()).mt(px(4.)));
+                            // (lane badges) ServerWebhooks.tsx: `BotLabel` of the creator
+                            let u = s.store.users.get(&hook.creator_id);
+                            description = description.child(div().flex().mt(px(4.)).child(crate::ui::profile::bot_label(
+                                u.is_some_and(|u| u.official_bot),
+                                u.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
+                                &hook.id,
+                            )));
                         }
                         let url = hook
                             .avatar
