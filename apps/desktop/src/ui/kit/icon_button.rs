@@ -126,7 +126,7 @@ impl IconButton {
 }
 
 impl RenderOnce for IconButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = tokens(cx);
         let clear = gpui::transparent_black();
         let side = match (self.variant, self.size) {
@@ -222,6 +222,21 @@ impl RenderOnce for IconButton {
         let name = self.icon;
         let on_click = self.on_click.clone();
         let tip = self.tooltip.clone();
+        // IconButton.tsx: `transition: var(--transitions-fast) all`
+        // (120ms cubic-bezier(0.2, 0, 0, 1)) on the fill
+        let (ht, sensor) = if enabled {
+            let (ht, sensor) = super::presence::hover(
+                (self.id.clone(), "ib-hover"),
+                super::motion::FAST_MS as u32,
+                super::presence::Curve::Standard,
+                window,
+                cx,
+            );
+            (ht, Some(sensor))
+        } else {
+            (0., None)
+        };
+        let bg = super::presence::lerp_paint(bg, hover, ht);
         div()
             .id(self.id)
             .group(group.clone())
@@ -239,7 +254,6 @@ impl RenderOnce for IconButton {
             .when(self.disabled, |d| d.cursor_not_allowed())
             .when(enabled, |d| {
                 d.cursor_pointer()
-                    .hover(move |s| s.bg(hover))
                     .active(move |s| s.bg(active))
                     .focus_visible(move |s| s.shadow(focus_ring(focus)))
             })
@@ -265,5 +279,6 @@ impl RenderOnce for IconButton {
                 d.on_click(move |e, w, cx| f(e, w, cx))
             })
             .when_some(tip, |d, text| d.tooltip(tooltip(text)))
+            .children(sensor)
     }
 }

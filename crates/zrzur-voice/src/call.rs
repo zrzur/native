@@ -141,6 +141,9 @@ fn remote_muted(p: &RemoteParticipant) -> bool {
 
 pub struct Call {
     pub channel: String,
+    /// The voice server's address (its node: "Voice server" in the
+    /// connection details)
+    pub url: String,
     room: Arc<Room>,
     mic: LocalAudioTrack,
     engine: Option<audio::Engine>,
@@ -450,6 +453,7 @@ impl Call {
 
         Ok(Self {
             channel,
+            url: url.to_owned(),
             room,
             mic,
             engine,
@@ -539,6 +543,21 @@ impl Call {
     /// The runtime the call runs on
     pub fn runtime(&self) -> tokio::runtime::Handle {
         self.rt.clone()
+    }
+
+    /// One reading of the call's statistics and what each track is, for
+    /// the connection details (`own`: the quality our screen is shared at).
+    /// Run it on the call's runtime.
+    pub fn read_stats(
+        &self,
+        own: Option<crate::stats::Target>,
+    ) -> impl std::future::Future<Output = Option<(crate::stats::Snapshot, HashMap<String, crate::stats::Label>)>> + Send + 'static + use<> {
+        let room = self.room.clone();
+        async move {
+            let snapshot = crate::stats::snapshot(&room).await?;
+            let labels = crate::stats::labels(&room, own);
+            Some((snapshot, labels))
+        }
     }
 
     /// Your own connection quality now

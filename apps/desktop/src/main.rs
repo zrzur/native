@@ -7,10 +7,17 @@
 
 #[cfg(debug_assertions)]
 mod devtools;
+#[cfg(debug_assertions)]
+mod features_dev;
 mod assets;
 mod errors;
+mod image_cache;
+mod game_mode;
 mod logic;
+mod media;
+mod desktop;
 mod notify;
+mod overlay;
 mod platform;
 mod runtime;
 mod session;
@@ -41,6 +48,8 @@ fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,zrzur=info")).init();
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     // crash log, one copy at a time (a second start hands over its link), app id
+    // (lane overlay) a restart waits for the old copy to end (desktop/mod.rs)
+    desktop::wait_if_relaunched();
     if !platform::early() {
         return;
     }
@@ -68,12 +77,26 @@ fn main() {
             let platform_state = state.clone();
             #[cfg(debug_assertions)]
             devtools::start(state.clone(), cx);
+            // below-normal priority while a full-screen game is in front (game_mode.rs)
+            game_mode::start(cx);
+            // the game overlay and what you play (overlay/mod.rs)
+            overlay::init(state.clone(), cx);
             let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(940.), px(560.))),
                 titlebar: Some(TitlebarOptions { title: Some("Zrzur".into()), ..TitleBar::title_bar_options() }),
                 ..TitleBar::window_options()
+            };
+            // (lane overlay) "Zrzur title bar" off: the system's (desktop/mod.rs)
+            let options = if desktop::started().custom_frame {
+                options
+            } else {
+                WindowOptions {
+                    titlebar: Some(TitlebarOptions { title: Some("Zrzur".into()), appears_transparent: false, traffic_light_position: None }),
+                    app_owns_titlebar_drag: false,
+                    ..options
+                }
             };
             let opened = cx.open_window(options, move |window, cx| {
                 let view = cx.new(|cx| ui::ZrzurApp::new(state.clone(), window, cx));
@@ -82,7 +105,11 @@ fn main() {
             // links, the update check (platform/mod.rs)
             cx.spawn(async move |cx: &mut gpui::AsyncApp| match opened.await {
                 Ok(handle) => {
-                    let _ = cx.update(|cx| platform::start(platform_state, handle.into(), cx));
+                    let _ = cx.update(|cx| {
+                        // (lane overlay) the tray icon, close to the tray (desktop/tray.rs)
+                        desktop::tray::start(platform_state.clone(), handle.into(), cx);
+                        platform::start(platform_state, handle.into(), cx)
+                    });
                 }
                 Err(e) => log::error!("window not opened: {e}"),
             })

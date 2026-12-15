@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <!-- Zrzur camera background "Raspberry": original artwork, AGPL-3.0 with the web app -->
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3D0820"/>
+      <stop offset="0.55" stop-color="#5A0B2C"/>
+      <stop offset="1" stop-color="#1A0611"/>
+    </linearGradient>
+    <radialGradient id="a" cx="0.2" cy="0.25" r="0.6">
+      <stop offset="0" stop-color="#E0195F" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#E0195F" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b" cx="0.85" cy="0.7" r="0.55">
+      <stop offset="0" stop-color="#FF7AA8" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FF7AA8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="c" cx="0.55" cy="1.05" r="0.5">
+      <stop offset="0" stop-color="#6E3BD1" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#6E3BD1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFF1F6" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#FFF1F6" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#FFF1F6" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#base)"/>
+  <rect width="1280" height="720" fill="url(#a)"/>
+  <rect width="1280" height="720" fill="url(#b)"/>
+  <rect width="1280" height="720" fill="url(#c)"/>
+  <path d="M-80 470 C 220 330, 520 610, 820 430 S 1240 260, 1380 360 L1380 420 C 1220 340, 1020 480, 820 520 S 260 420, -80 560 Z" fill="url(#sheen)"/>
+  <path d="M-80 250 C 260 140, 520 330, 860 200 S 1260 120, 1380 170 L1380 200 C 1240 160, 1020 250, 860 260 S 300 210, -80 300 Z" fill="url(#sheen)" opacity="0.7"/>
+</svg>

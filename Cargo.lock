@@ -11293,6 +11293,7 @@ dependencies = [
  "dirs",
  "embed-resource",
  "env_logger 0.11.13",
+ "flate2",
  "futures",
  "gpui",
  "gpui-base",
@@ -11303,6 +11304,7 @@ dependencies = [
  "image",
  "keyring",
  "log",
+ "markdown",
  "notify-rust",
  "parking_lot",
  "raw-window-handle",
@@ -11321,6 +11323,7 @@ dependencies = [
  "zrzur-i18n",
  "zrzur-logic",
  "zrzur-markdown",
+ "zrzur-media",
  "zrzur-voice",
 ]
 
@@ -11360,6 +11363,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zrzur-media"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cpal",
+ "futures-util",
+ "log",
+ "parking_lot",
+ "reqwest 0.13.5",
+ "tokio",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "zrzur-types"
 version = "0.1.0"
 dependencies = [
@@ -11392,6 +11409,7 @@ dependencies = [
  "symphonia",
  "tokio",
  "windows 0.62.2",
+ "windows-core 0.62.2",
  "zrzur-core",
 ]
 

@@ -1011,7 +1011,7 @@ impl TeamForm {
                             .hover(|d| d.bg(tok::nav_hover()))
                             .tooltip({
                                 let label = super::tf("Remove {0}", &[kit::s(g.clone())]);
-                                move |window, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+                                move |window, cx| crate::ui::kit::tooltip::tooltip(label.clone())(window, cx)
                             })
                             .child(icon("x", 14., tok::fg_muted()))
                             .on_click(move |_, _, cx| {
@@ -1176,7 +1176,7 @@ impl TeamForm {
                                 .hover(|d| d.bg(tok::nav_hover()))
                                 .tooltip({
                                     let label = super::tf("Remove question {0}", &[kit::n(i as i64 + 1)]);
-                                    move |window, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+                                    move |window, cx| crate::ui::kit::tooltip::tooltip(label.clone())(window, cx)
                                 })
                                 .child(icon("x", 16., tok::fg_secondary()))
                                 .on_click(move |_, _, cx| {

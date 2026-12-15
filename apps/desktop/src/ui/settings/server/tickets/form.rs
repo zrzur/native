@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{Icon, input::{InputEvent, InputState}, tooltip::Tooltip, v_flex};
+use gpui_component::{Icon, input::{InputEvent, InputState}, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::t;
@@ -302,7 +302,7 @@ impl FormBuilder {
     fn tool(&self, p: &Palette, id: String, icon: L, tip: String) -> gpui::Stateful<gpui::Div> {
         parts::toolbar_button(p, SharedString::from(format!("{}-{id}", self.id)), icon, 16.)
             .size(px(30.))
-            .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
     }
 
     fn render_card(&self, i: usize, p: &Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {

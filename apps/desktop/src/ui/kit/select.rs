@@ -155,7 +155,17 @@ impl RenderOnce for Select {
                     })
                 })
             });
-        let menu = is_open.then(|| {
+        // FloatingSelect.tsx: <MotionPresence area="popouts"> (in, and out
+        // with the last options)
+        let shown = super::presence::presence(
+            (self.id.clone(), "menu-motion"),
+            is_open.then_some(()),
+            super::motion::MotionArea::Popouts,
+            true,
+            window,
+            cx,
+        );
+        let menu = shown.map(|(_, frame)| {
             let close = open.clone();
             let selected = self.value.clone();
             let hover = t.float_hover;
@@ -196,7 +206,7 @@ impl RenderOnce for Select {
             });
             deferred(
                 anchored().snap_to_window_with_margin(px(8.)).child(
-                    popover(cx)
+                    frame.apply(popover(cx))
                         .id((self.id.clone(), "menu"))
                         .mt(px(4.))
                         .min_w(px(180.))

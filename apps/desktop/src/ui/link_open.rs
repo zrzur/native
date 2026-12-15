@@ -45,6 +45,12 @@ pub fn open_user_link(url: &str, display: &str, window: &mut Window, cx: &mut Ap
             return;
         }
     }
+    // (lane routes) our own invite, bot, event, server and channel links open in the app (app_links.rs)
+    if let Some(state) = app_state(cx)
+        && crate::ui::app_links::open_in_app(url, &state, window, cx)
+    {
+        return;
+    }
     let Ok(parsed) = Url::parse(url) else { return };
     let saved = crate::logic::stores().lock().link_safety.saved_origins.clone();
     let origin = crate::ui::modals::app_origin();

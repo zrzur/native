@@ -187,12 +187,21 @@ fn ends_text(poll: &v0::Poll) -> String {
             "{n, plural, one {# minute} other {# minutes}}",
             &[("n", (((left + 59) / 60).max(1) as u64).into())],
         )
-    } else if left < 86_400 {
-        crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::ShortTime)
+    } else if left < 86_400 - 60 {
+        // the time of day alone only when it ends today; a poll posted for
+        // 24 hours read "Ends 08:19" (the time it was posted) before
+        let end = chrono::DateTime::from_timestamp_millis(ms).map(|d| d.with_timezone(&chrono::Local).date_naive());
+        let style = if end == Some(chrono::Local::now().date_naive()) {
+            zrzur_markdown::TimestampStyle::ShortTime
+        } else {
+            zrzur_markdown::TimestampStyle::ShortDateTime
+        };
+        crate::ui::time::timestamp(ms / 1000, style).trim().to_owned()
     } else {
+        // a minute of slack: a 24-hour poll is "1 day", as the web's "in a day"
         zrzur_i18n::t_args(
             "{days, plural, one {# day} other {# days}}",
-            &[("days", ((left / 86_400) as u64).into())],
+            &[("days", (((left + 60) / 86_400).max(1) as u64).into())],
         )
     }
 }
@@ -230,7 +239,7 @@ pub fn web_icon(name: &str, size: f32, color: Hsla) -> Img {
                 let start = drawing.find("<svg").and_then(|i| drawing[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);
                 let end = drawing.rfind("</svg>").unwrap_or(drawing.len());
                 let body = drawing[start..end].replace("currentColor", &hex);
-                let s = size * 2.;
+                let s = size; // GPUI draws an SVG picture at 2x its own size already
                 let svg = format!(
                     r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{}"><g stroke-width="1.5">{body}</g></svg>"#,
                     rgba.a
@@ -312,6 +321,23 @@ fn ui(cx: &mut App) -> &mut PollUi {
         cx.set_global(PollUi::default());
     }
     cx.global_mut::<PollUi>()
+}
+
+/// Development builds (lane features, `feat-vote <channel> <message|last>
+/// <answer>`): the same as pressing an answer of a poll card.
+#[cfg(debug_assertions)]
+pub fn dev_press(state: &Entity<AppState>, channel: &str, message: &str, answer: u32, cx: &mut App) {
+    let message = if message == "last" {
+        let s = state.read(cx);
+        s.store
+            .messages
+            .get(channel)
+            .and_then(|c| c.by_id.iter().rev().find(|(_, m)| m.poll.is_some()).map(|(id, _)| id.clone()))
+            .unwrap_or_default()
+    } else {
+        message.to_owned()
+    };
+    press(state, channel, &message, answer, cx);
 }
 
 fn press(state: &Entity<AppState>, channel: &str, message: &str, answer: u32, cx: &mut App) {

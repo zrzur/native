@@ -90,6 +90,14 @@ impl Page {
                 }
                 true
             }
+            // (lane features) `tournament-act <open|checkin|start|finish|register|checkin-me>`
+            "tournament-act" => {
+                if let (Some((_, d)), Some(what)) = (&self.detail, words.first()) {
+                    let what = what.clone();
+                    d.update(cx, |d, cx| d.dev_act(&what, cx));
+                }
+                true
+            }
             "tournament-reload" => {
                 if let Some((_, d)) = &self.detail {
                     d.update(cx, |d, cx| d.reload(cx));

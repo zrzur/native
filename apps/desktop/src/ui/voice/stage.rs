@@ -338,7 +338,7 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
                     Some(tx) => div().child(tx.clone()),
                     None => div().text_color(tok::fg_muted()).child(t("Add a topic").into_owned()),
                 })
-                .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Change the topic").into_owned()).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Change the topic").into_owned()))
                 .on_click(move |_, window, cx| start_edit(&st, &ch, window, cx))
                 .into_any_element()
         }

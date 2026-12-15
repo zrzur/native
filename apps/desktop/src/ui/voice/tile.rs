@@ -9,12 +9,11 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, BoxShadow, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, RenderImage, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage as _, div, img, point, prelude::FluentBuilder, px, rgba,
+    AnyElement, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, RenderImage, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage as _, div, img, prelude::FluentBuilder, px, rgba,
 };
 use gpui_component::{
     h_flex,
-    tooltip::Tooltip,
 };
 use zrzur_i18n::t;
 use zrzur_voice::{Signal, VideoSource};
@@ -79,7 +78,7 @@ fn plate_button(id: SharedString, glyph: &'static str, label: String, off: bool,
         .cursor_pointer()
         .hover(|d| d.bg(rgba(0xffffff29)))
         .child(icon(glyph, 18., color))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(move |_, _, cx| {
             cx.stop_propagation();
             on_click(cx);
@@ -141,7 +140,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
             div()
                 .id(SharedString::from(format!("vc-weak:{}", d.key.0)))
                 .child(icon(if lost { "wifi-slash" } else { "warning" }, 16., tok::status_warning()))
-                .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx)),
+                .tooltip(crate::ui::kit::tooltip::tooltip(label.clone())),
         );
     }
     if let Some(live) = &d.live {
@@ -196,8 +195,6 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
 
     let speaking = !screen && d.speaking;
     let online = tok::presence_online();
-    let mut ring = online;
-    ring.a = 0.25;
     let tile = div()
         .id(id)
         .group(group.clone())
@@ -213,15 +210,6 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         .border_1()
         .border_color(tok::border_subtle())
         .hover(|s| s.border_color(tok::border_strong()))
-        .when(speaking, |s| {
-            s.border_2().border_color(online).shadow(vec![BoxShadow {
-                color: ring,
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(3.),
-                inset: false,
-            }])
-        })
         .when(video, |s| s.bg(gpui::black()))
         .child(body)
         .child(overlay)
@@ -241,17 +229,19 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
                 voice::toggle_focus(key.clone(), cx);
             }
         });
+    // the speaking ring lights at once (90 ms) and fades slowly (300 ms)
+    let ring_id = SharedString::from(format!("vc-ring:{}:{:?}", d.key.0, d.key.1));
     let Some((state, channel)) = d.menu.clone().filter(|_| d.joined && !d.me) else {
-        return tile.into_any_element();
+        return crate::ui::kit::presence::ring(tile.into_any_element(), ring_id, speaking, 12., online);
     };
     // the participant menu (ui/menus): local volume, mute for me, and with
     // the right permissions server mute, deafen, move and disconnect
     let who = d.key.0.clone();
-    tile.on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+    let tile = tile.on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
         cx.stop_propagation();
         crate::ui::menus::open_voice_participant_menu(&state, &channel, &who, screen, ev.position, window, cx);
-    })
-    .into_any_element()
+    });
+    crate::ui::kit::presence::ring(tile.into_any_element(), ring_id, speaking, 12., online)
 }
 
 /// The tile of someone whose picture would show (save data): kept for

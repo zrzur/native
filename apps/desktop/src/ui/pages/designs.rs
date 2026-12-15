@@ -24,7 +24,11 @@
 //! design opens its dialog); playing effects (their still picture shows).
 
 pub mod data;
+// (lane pagesx) Dock.tsx + Mirror.tsx + Scenes.tsx, FlockStage.tsx, TryOn.tsx
+pub mod dock;
+pub mod flock_stage;
 pub mod guide;
+pub mod try_on;
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -35,7 +39,7 @@ use gpui::{
     WeakEntity, Window, div, img, linear_color_stop, linear_gradient, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
-    input::{Input, InputEvent, InputState},
+    input::{Input, InputEvent, InputState, Textarea, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -178,6 +182,8 @@ pub struct Page {
     copied: bool,
     /// `version`: favourites and erased designs ask again
     version: u64,
+    /// (lane pagesx) `TryOnProvider`: what you try on
+    try_on: try_on::TryOn,
     _subs: Vec<Subscription>,
 }
 
@@ -217,6 +223,7 @@ impl Page {
             error: None,
             copied: false,
             version: 0,
+            try_on: Default::default(),
             _subs: subs,
         }
     }
@@ -238,6 +245,25 @@ impl Page {
                 self.asked_query = arg.trim().to_owned();
                 self.shown = data::PAGE_TILES;
                 cx.notify();
+                true
+            }
+            // (lane pagesx) `designs-try <look>`: try a look on (as a tap);
+            // `designs-dock`: open or close the bar's preview; `designs-save`
+            "designs-try" => {
+                if let Some(wear) = data::look_style(arg.trim()) {
+                    try_on::tapped_at(gpui::point(px(400.), px(600.)));
+                    let name = data::look_text(arg.trim()).0;
+                    self.try_on_toggle(wear, Some(name), cx);
+                }
+                true
+            }
+            "designs-dock" => {
+                dock::toggle_open();
+                cx.notify();
+                true
+            }
+            "designs-save" => {
+                self.try_on_save(cx);
                 true
             }
             "designs-more" => {
@@ -501,8 +527,10 @@ impl Page {
 
     // -------------------------------------------------------- wearing
 
+    /// What you are seen in: the try-on draft, else your saved style
+    /// (`tryOn.shown`).
     fn style(&self) -> Value {
-        self.style.clone().unwrap_or_else(|| json!({}))
+        self.try_on.draft.clone().unwrap_or_else(|| self.current())
     }
 
     /// Saves a whole style (`user.edit({ style })`).
@@ -521,7 +549,10 @@ impl Page {
             move |this: &mut Self, r, cx| {
                 this.busy = false;
                 match r {
-                    Ok(user) => this.style = Some(user.get("style").cloned().filter(Value::is_object).unwrap_or(next)),
+                    Ok(user) => {
+                        this.style = Some(user.get("style").cloned().filter(Value::is_object).unwrap_or(next));
+                        this.try_on.draft = None;
+                    }
                     Err(e) => this.error = Some(e),
                 }
                 cx.notify();
@@ -530,9 +561,10 @@ impl Page {
     }
 
     /// A tap on a tile: wears it, or takes it off again.
+    /// (lane pagesx) `useTryOn().toggle`: on you in the dock, saved only
+    /// with its Save.
     fn toggle(&mut self, wear: Value, cx: &mut Context<Self>) {
-        let next = data::toggled(&self.style(), &wear);
-        self.save_style(next, cx);
+        self.try_on_toggle(wear, None, cx);
     }
 
     /// `useWearDesign`: one design field on or off.
@@ -751,7 +783,7 @@ impl Page {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if on { tok::fg_primary() } else { tok::fg_secondary() })
                     .hover(|d| d.text_color(tok::fg_primary()))
-                    .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(hint.clone()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(hint.clone()))
                     .on_click(move |_, _, cx| {
                         let _ = me.update(cx, |v, cx| v.go(if id == "home" { "" } else { id }, cx));
                     })
@@ -801,28 +833,18 @@ impl Page {
         let me = cx.entity().downgrade();
         let p = crate::ui::colors(cx);
         let quiet = self.asked_query.is_empty();
+        // (lane pagesx) `FlockStage`: one lit bird per maker
         let sky = quiet.then(|| {
             let lit = self.wall.creators.len() + 1;
-            v_flex()
-                .w_full()
-                .gap(px(8.))
-                .p(px(32.))
-                .rounded(px(20.))
-                .bg(linear_gradient(180., linear_color_stop(tok::accent().opacity(0.16), 0.), linear_color_stop(tok::box_bg(), 1.)))
-                .border_1()
-                .border_color(tok::card_border())
-                .child(hrow().gap(px(4.)).children((0..lit.min(12)).map(|i| kit::icon("sparkle", 14., tok::accent().opacity(1. - i as f32 * 0.06)))))
-                .child(kit::start(div()).text_size(px(32.)).line_height(px(40.)).font_weight(FontWeight(750.)).text_color(tok::header_primary()).child(t("Pick a bird. Wear its colours.").into_owned()))
-                .child(
-                    kit::start(div())
-                        .max_w(px(560.))
-                        // the narrow column sits at the start of the line (right in Arabic)
-                        .when(crate::ui::is_rtl(), |d| d.self_end())
-                        .text_size(px(16.))
-                        .line_height(px(24.))
-                        .text_color(tok::fg_secondary())
-                        .child(t("Every bird in this flock is a design for your Zrzur profile. Tap one and it lands on you.").into_owned()),
-                )
+            div()
+                .mx(px(-24.))
+                .mt(px(-24.))
+                .child(flock_stage::flock_stage(
+                    lit,
+                    t("Pick a bird. Wear its colours.").into_owned(),
+                    t("Every bird in this flock is a design for your Zrzur profile. Tap one and it lands on you.").into_owned(),
+                    cx,
+                ))
         });
         let mut kinds = hrow().gap(px(6.)).flex_wrap().items_center();
         for (f, label) in Filter::tabs() {
@@ -1145,7 +1167,8 @@ impl Page {
                         art(200., 250.)
                             .id(id)
                             .cursor_pointer()
-                            .on_click(move |_, _, cx| {
+                            .on_click(move |ev, _, cx| {
+                                try_on::tapped_at(ev.position());
                                 let _ = st_me.update(cx, |v, cx| v.toggle(wear.clone(), cx));
                             })
                             .child(style_card(l.1, l.3.first().copied().unwrap_or(0xffffff), font_weight(l.2), avatar_url.clone(), my_name.clone(), &p))
@@ -1174,7 +1197,8 @@ impl Page {
                         art(200., 120.)
                             .id(id)
                             .cursor_pointer()
-                            .on_click(move |_, _, cx| {
+                            .on_click(move |ev, _, cx| {
+                                try_on::tapped_at(ev.position());
                                 let _ = me.update(cx, |v, cx| v.toggle(wear.clone(), cx));
                             })
                             .flex()
@@ -1199,7 +1223,8 @@ impl Page {
                         art(200., 120.)
                             .id(id)
                             .cursor_pointer()
-                            .on_click(move |_, _, cx| {
+                            .on_click(move |ev, _, cx| {
+                                try_on::tapped_at(ev.position());
                                 let _ = me.update(cx, |v, cx| v.toggle(wear.clone(), cx));
                             })
                             .flex()
@@ -1233,7 +1258,8 @@ impl Page {
                             .flex()
                             .items_end()
                             .p(px(10.))
-                            .on_click(move |_, _, cx| {
+                            .on_click(move |ev, _, cx| {
+                                try_on::tapped_at(ev.position());
                                 let _ = me.update(cx, |v, cx| v.toggle(wear.clone(), cx));
                             })
                             .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(gpui::white()).child(data::theme_label(pid))),
@@ -1652,14 +1678,44 @@ impl Render for Page {
                 _ => notice("paint-brush", t("Loading…").into_owned(), None, None),
             },
         };
+        // (lane pagesx) `WithLook` + `Dock`: you beside the gallery on a
+        // wide page, a bar along the bottom on a narrow one (home and walls)
+        let look_shown = matches!(view, View::Home | View::Wall(_));
+        let beside = look_shown && Self::dock_beside(window);
+        let dock = look_shown.then(|| if beside { self.render_dock_side(cx) } else { self.render_dock_bottom(cx) });
+        let flight = self.render_flight(cx);
+        let state = self.state.clone();
+        let scroll = div()
+            .id("designs-scroll")
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .h_full()
+            .overflow_y_scroll()
+            .child(
+                v_flex()
+                    .w_full()
+                    .max_w(px(1280.))
+                    .mx_auto()
+                    .p(px(24.))
+                    .gap(px(24.))
+                    .child(stage)
+                    .child(content)
+                    // (lane pagesx) `OfficialServerLink`, under the pages
+                    .child(super::official_server_link::official_server_link(&state, super::official_server_link::OfficialServer::Designs, cx))
+                    // room for the bar along the bottom
+                    .when(look_shown && !beside, |d| d.pb(px(96.))),
+            );
         super::page().child(
-            div()
-                .id("designs-scroll")
+            gpui_component::h_flex()
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .overflow_y_scroll()
-                .child(v_flex().w_full().max_w(px(1280.)).mx_auto().p(px(24.)).gap(px(24.)).child(stage).child(content)),
+                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+                .child(scroll)
+                .children(dock)
+                .children(flight),
         )
     }
 }
@@ -1793,7 +1849,7 @@ impl Render for DesignDialog {
                 .text_size(px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .tooltip(move |window, cx| {
-                    gpui_component::tooltip::Tooltip::new(if favourite { t("Remove from favourites") } else { t("Add to favourites") }.into_owned()).build(window, cx)
+                    crate::ui::kit::tooltip::tooltip(if favourite { t("Remove from favourites") } else { t("Add to favourites") }.into_owned())(window, cx)
                 })
                 .on_click(move |_, _, cx| {
                     let _ = me.update(cx, |v, cx| v.favourite(cx));
@@ -1863,7 +1919,8 @@ pub fn open_erase(window: &mut Window, cx: &mut App, state: &Entity<AppState>, i
         id,
         name,
         version,
-        reason: cx.new(|cx| InputState::new(window, cx)),
+        // `TextField rows={3}`
+        reason: cx.new(|cx| TextareaState::new(window, cx).rows(3)),
         tried: false,
         busy: false,
         error: None,
@@ -1877,7 +1934,7 @@ pub struct EraseDialog {
     id: String,
     name: String,
     version: Option<i64>,
-    reason: Entity<InputState>,
+    reason: Entity<TextareaState>,
     tried: bool,
     busy: bool,
     error: Option<String>,
@@ -1946,7 +2003,7 @@ impl Render for EraseDialog {
                     .child(first)
                     .child(t("The creator is told why, with a statement of reasons they can appeal.").into_owned())
                     .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(t("Reason for the creator").into_owned()))
-                    .child(Input::new(&self.reason))
+                    .child(Textarea::new(&self.reason))
                     .child(
                         div()
                             .text_size(px(12.))

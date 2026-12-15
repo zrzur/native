@@ -124,8 +124,11 @@ impl Size {
 /// click on the backdrop does not close it (Escape and the X still do).
 pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent: bool, view: Entity<V>) {
     let width = size.width();
+    // Dialog.tsx: MotionPresence area "modals" (off unless Animations are on)
+    let entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, _| {
         dialog
+            .entrance(entrance)
             .w(px(width))
             .p_0()
             .close_button(false)

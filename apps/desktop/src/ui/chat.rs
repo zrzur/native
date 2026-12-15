@@ -27,7 +27,6 @@ use gpui_component::{
     input::{InputEvent, Paste, Textarea, TextareaState},
     progress::Progress,
     spinner::Spinner,
-    tooltip::Tooltip,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -77,6 +76,10 @@ pub mod tokens {
     /// --z-mention-pill
     pub fn mention_pill() -> Hsla {
         rgba(255, 122, 168, 0.20)
+    }
+    /// `--z-bg-raised` #191B2A
+    pub fn bg_raised() -> Hsla {
+        hex(0x191B2A)
     }
     /// --z-border-subtle
     pub fn border_subtle() -> Hsla {
@@ -231,8 +234,8 @@ pub mod icons {
             } else {
                 body
             };
-            // render at twice the size so the edges stay smooth
-            let s = size * 2.;
+            // at its own size: GPUI draws SVG pictures at 2x (smooth edges)
+            let s = size; // GPUI draws an SVG picture at 2x its own size already
             format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}">{body}</g></svg>"#
             )
@@ -252,7 +255,7 @@ pub mod icons {
     /// The server owner's crown badge.
     pub fn owner_badge(size: f32) -> Img {
         let pic = cached(format!("owner|{size}"), || {
-            OWNER.replacen(r#"width="48" height="48""#, &format!(r#"width="{0}" height="{0}""#, size * 2.), 1)
+            OWNER.replacen(r#"width="48" height="48""#, &format!(r#"width="{0}" height="{0}""#, size), 1)
         });
         img(pic).size(px(size)).flex_none()
     }
@@ -331,7 +334,12 @@ impl IconBtn {
             )
     }
     fn build(self) -> gpui::Stateful<gpui::Div> {
-        let glyph = self.glyph();
+        self.build_glyph(|g| g.into_any_element())
+    }
+    /// [`Self::build`] with the glyph passed through `wrap` (the send
+    /// arrow's flight).
+    fn build_glyph(self, wrap: impl FnOnce(gpui::Div) -> AnyElement) -> gpui::Stateful<gpui::Div> {
+        let glyph = wrap(self.glyph());
         let tip = self.tooltip.clone();
         div()
             .id(self.id.clone())
@@ -344,7 +352,7 @@ impl IconBtn {
             .rounded(px(self.radius))
             .cursor_pointer()
             .when_some(self.hover_bg, |d, bg| d.hover(move |s| s.bg(bg)))
-            .when_some(tip, |d, text| d.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx)))
+            .when_some(tip, |d, text| d.tooltip(crate::ui::kit::tooltip::tooltip(text.clone())))
             .child(glyph)
     }
 }
@@ -396,6 +404,8 @@ pub struct ChatView {
     composer: Entity<TextareaState>,
     reply_to: Option<String>,
     editing: Option<String>,
+    /// `EditMessage`: the message's own editor while it is being edited
+    edit_box: Option<(Entity<TextareaState>, gpui::Subscription)>,
     /// Parsed message text, keyed by id, with the text it was parsed from.
     parsed: HashMap<String, (String, Document)>,
     /// Files waiting in the composer.
@@ -423,6 +433,12 @@ pub struct ChatView {
     /// Shows this one channel and does not follow the route (the chat
     /// beside a voice call, `for_channel`)
     fixed: bool,
+    /// (lane voicex) the room chat beside a call: no header and no member
+    /// list (the room chat panel has its own head), the box full width
+    bare: bool,
+    /// the account's age was asked for (the message-request banner's
+    /// `minor`), once per view
+    age_asked: bool,
     _subs: Vec<Subscription>,
     _typing_timer: Task<()>,
 }
@@ -441,6 +457,13 @@ impl ChatView {
 
     /// A chat that always shows `channel` and does not follow the route:
     /// the room's linked text channel beside a voice call.
+    /// (lane voicex) `for_channel` drawn bare: the room chat beside a call
+    pub fn room_chat(state: Entity<AppState>, channel: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut view = Self::for_channel(state, channel, window, cx);
+        view.bare = true;
+        view
+    }
+
     pub fn for_channel(state: Entity<AppState>, channel: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let ch = channel.clone();
         state.update(cx, |s, cx| s.load_messages(ch, cx));
@@ -457,6 +480,15 @@ impl ChatView {
             if ev.visible_range.start < 5 {
                 weak.update(cx, |this, cx| this.load_older(cx)).ok();
             }
+            // (lane routes) a history opened by a jump loads newer pages (ui/jump.rs)
+            weak.update(cx, |this, cx| {
+                if ev.visible_range.end + 5 >= this.rows.len()
+                    && let Some(ch) = this.channel.clone()
+                {
+                    crate::ui::jump::load_newer(&this.state, &ch, cx);
+                }
+            })
+            .ok();
         });
 
         let subs = vec![
@@ -464,7 +496,7 @@ impl ChatView {
                 InputEvent::PressEnter { shift: false, .. } => {
                     let text = input.read(cx).value().to_string();
                     if let Some(ch) = this.channel.clone() {
-                        if this.editing.is_none() && crate::ui::interactions::run_typed_command(&this.state, &ch, &text, cx) {
+                        if crate::ui::interactions::run_typed_command(&this.state, &ch, &text, cx) {
                             input.update(cx, |s, cx| s.set_value("", window, cx));
                             return;
                         }
@@ -495,7 +527,7 @@ impl ChatView {
                                 true
                             }
                         };
-                        if changed && !value.is_empty() && this.editing.is_none() {
+                        if changed && !value.is_empty() {
                             this.state.update(cx, |s, _| s.typing(&c));
                         }
                     }
@@ -519,6 +551,7 @@ impl ChatView {
                     this.restore_draft(window, cx);
                     this.reply_to = None;
                     this.editing = None;
+                    this.edit_box = None;
                     this.files.clear();
                     this.file_error = None;
                     this.picker = None;
@@ -557,6 +590,7 @@ impl ChatView {
             composer,
             reply_to: None,
             editing: None,
+            edit_box: None,
             parsed: HashMap::new(),
             files: Vec::new(),
             file_error: None,
@@ -571,6 +605,8 @@ impl ChatView {
             search: None,
             forum: None,
             fixed: fixed.is_some(),
+            bare: false,
+            age_asked: false,
             _subs: subs,
             _typing_timer: typing_timer,
         };
@@ -628,7 +664,7 @@ impl ChatView {
 
     /// Adds files to the composer, after the size and count checks.
     fn add_files(&mut self, files: Vec<ComposerFile>, cx: &mut Context<Self>) {
-        if files.is_empty() || !self.can_upload(cx) || self.editing.is_some() {
+        if files.is_empty() || !self.can_upload(cx) {
             return;
         }
         let (max_size, max_count) = self.state.read(cx).attachment_limits();
@@ -824,6 +860,20 @@ impl ChatView {
                     .nth(n - 1);
                 cx.notify();
             }
+            // (lane chatfx) `edit-last`: the inline editor on my last message
+            "edit-last" => {
+                let Some(channel) = self.channel.clone() else { return };
+                let found = {
+                    let s = self.state.read(cx);
+                    let me = s.store.me.clone().unwrap_or_default();
+                    s.store.messages.get(&channel).and_then(|l| {
+                        l.by_id.values().filter(|m| m.author == me).max_by(|a, b| a.id.cmp(&b.id)).map(|m| (m.id.clone(), m.content.clone().unwrap_or_default()))
+                    })
+                };
+                if let Some((id, text)) = found {
+                    self.start_edit(id, text, window, cx);
+                }
+            }
             "focus-composer" => self.composer.update(cx, |s, cx| s.focus(window, cx)),
             "type" => {
                 let text = arg.to_owned();
@@ -840,7 +890,7 @@ impl ChatView {
                     let channel = self.channel.clone().unwrap_or_default();
                     s.store.messages.get(&channel).and_then(|l| {
                         l.by_id.values().rev().find_map(|m| {
-                            m.attachments.as_ref()?.iter().find(|f| f.content_type.starts_with("image/")).and_then(|f| viewer_for(s, f))
+                            m.attachments.as_ref()?.iter().find(|f| f.content_type.starts_with("image/")).and_then(|f| viewer_for(s, f, &channel))
                         })
                     })
                 };
@@ -853,28 +903,185 @@ impl ChatView {
                 self.viewer = None;
                 cx.notify();
             }
+            // (lane chatfx) `save-data on|off`
+            "save-data" => {
+                super::embeds::set_save_data(arg.trim() == "on", cx);
+                cx.notify();
+            }
+            // (lane chatfx) a local copy of the last message with sample
+            // embeds and a masked link, to look at the embed cards; nothing
+            // is sent
+            "fake-embeds" => {
+                let Some(channel) = self.channel.clone() else { return };
+                let files = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).map(|u| u.to_string()).unwrap_or_default();
+                let embeds = serde_json::json!([
+                    { "type": "Website", "url": "https://example.com/article", "site_name": "Example", "title": "A website card",
+                      "description": "The words of a link preview, as the site wrote them.", "colour": "#5865F2",
+                      "image": { "url": format!("{files}/missing"), "width": 640, "height": 360, "size": "Large" } },
+                    { "type": "Text", "title": "A bot card :smile:", "url": "https://example.com/bot",
+                      "description": "**Bold** words and a [masked link](https://example.com/real).", "colour": "#E91E63",
+                      "author": { "name": "Bot author" },
+                      "fields": [ { "name": "One", "value": "1", "inline": true }, { "name": "Two", "value": "2", "inline": true },
+                                  { "name": "Wide", "value": "a field of its own" } ],
+                      "footer": { "text": "Footer" } },
+                    { "type": "Text", "title": "بطاقة بالعربية", "description": "وصف قصير للبطاقة." },
+                    { "type": "Image", "url": "https://media.tenor.com/abc/x.gif", "width": 300, "height": 200, "size": "Large" }
+                ]);
+                let embeds: Option<Vec<v0::Embed>> = serde_json::from_value(embeds).ok();
+                self.state.update(cx, |s, cx| {
+                    let Some(list) = s.store.messages.get_mut(&channel) else { return };
+                    let Some(mut m) = list.by_id.values().next_back().cloned() else { return };
+                    let mut id: Vec<char> = m.id.chars().collect();
+                    if let Some(last) = id.last_mut() {
+                        *last = 'Z';
+                    }
+                    m.id = id.into_iter().collect();
+                    m.content = Some("[click here](https://example.com/real) and https://zrzur.com".into());
+                    m.attachments = None;
+                    m.embeds = embeds;
+                    list.insert(m);
+                    cx.notify();
+                });
+                self.rebuild(cx);
+            }
             _ => {}
         }
     }
 
-    fn submit(&mut self, text: &str, cx: &mut Context<Self>) {
-        let Some(channel) = self.channel.clone() else { return };
-        if let Some(id) = self.editing.take() {
-            let text = text.trim().to_owned();
-            if !text.is_empty() {
-                self.state.update(cx, |s, cx| s.edit_message(&channel, &id, &text, cx));
+    /// `setEditingMessage(message)`: the message's text in its own editor,
+    /// focused; the composer keeps its draft.
+    fn start_edit(&mut self, id: String, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let ed = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 12).submit_on_enter(true));
+        ed.update(cx, |s, cx| {
+            s.set_value(text, window, cx);
+            s.focus(window, cx);
+        });
+        let sub = cx.subscribe_in(&ed, window, |this, _, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { shift: false, .. } = ev {
+                this.save_edit(window, cx);
             }
-            cx.notify();
+        });
+        self.editing = Some(id);
+        self.edit_box = Some((ed, sub));
+        cx.notify();
+    }
+
+    /// `CHAT_CANCEL_EDITING`: back to the message box.
+    fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.editing = None;
+        self.edit_box = None;
+        self.composer.update(cx, |s, cx| s.focus(window, cx));
+        cx.notify();
+    }
+
+    /// `saveMessage`: the same text closes; empty text asks to delete it.
+    fn save_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(channel), Some(id), Some((ed, _))) = (self.channel.clone(), self.editing.clone(), self.edit_box.as_ref()) else { return };
+        let text = ed.read(cx).value().trim().to_owned();
+        if text.is_empty() {
+            crate::ui::modals::message::open_delete_message(window, cx, &self.state, &channel, &id);
             return;
         }
+        let same = self.state.read(cx).store.messages.get(&channel).and_then(|l| l.by_id.get(&id)).and_then(|m| m.content.clone()).as_deref()
+            == Some(text.as_str());
+        if !same {
+            self.state.update(cx, |s, cx| s.edit_message(&channel, &id, &text, cx));
+        }
+        self.cancel_edit(window, cx);
+    }
+
+    /// `EditMessage`: the editor (`EditorBox`: surface-container-highest,
+    /// radius 8, padding 8) and "Escape to cancel · Enter to save".
+    fn edit_element(&self, ed: &Entity<TextareaState>, p: &Palette, cx: &Context<Self>) -> AnyElement {
+        let bg = crate::ui::frame::mix(crate::ui::frame::tok::fg_muted(), crate::ui::frame::tok::bg_frame(), 0.15);
+        let help = tf("Escape to <0>cancel</0> · Enter to <1>save</1>", &[]);
+        // the two tagged words are links (`Action`: 600, primary colour)
+        let mut parts: Vec<AnyElement> = Vec::new();
+        let mut rest: &str = &help;
+        while let Some(open) = rest.find('<') {
+            let Some(close_tag) = rest[open..].find('>').map(|i| open + i) else { break };
+            let tag = &rest[open + 1..close_tag];
+            let end_marker = format!("</{tag}>");
+            let Some(end) = rest[close_tag..].find(&end_marker).map(|i| close_tag + i) else { break };
+            // the spaces between the pieces become the row's gap
+            if !rest[..open].trim().is_empty() {
+                parts.push(div().child(rest[..open].trim().to_owned()).into_any_element());
+            }
+            let word = rest[close_tag + 1..end].trim().to_owned();
+            let save = tag == "1";
+            parts.push(
+                div()
+                    .id(SharedString::from(format!("edit-action-{tag}")))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.accent_text)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, window, cx| if save { this.save_edit(window, cx) } else { this.cancel_edit(window, cx) }))
+                    .child(word)
+                    .into_any_element(),
+            );
+            rest = &rest[end + end_marker.len()..];
+        }
+        if !rest.trim().is_empty() {
+            parts.push(div().child(rest.trim().to_owned()).into_any_element());
+        }
+        v_flex()
+            .w_full()
+            .gap(px(4.))
+            .child(
+                div()
+                    .id("edit-box")
+                    .w_full()
+                    .min_w_0()
+                    .bg(bg)
+                    .rounded(px(8.))
+                    .p(px(8.))
+                    .text_size(px(16.))
+                    .line_height(px(22.4))
+                    .text_color(p.fg_primary)
+                    .capture_action(cx.listener(|this, _: &gpui_component::input::Escape, window, cx| {
+                        cx.stop_propagation();
+                        this.cancel_edit(window, cx);
+                    }))
+                    .child(Textarea::new(ed).appearance(false).text_size(px(16.)).line_height(px(22.4))),
+            )
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap(px(4.))
+                    .when(super::is_rtl(), |d| d.flex_row_reverse())
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .text_color(p.fg_secondary)
+                    .children(parts),
+            )
+            .into_any_element()
+    }
+
+    fn submit(&mut self, text: &str, cx: &mut Context<Self>) {
+        let Some(channel) = self.channel.clone() else { return };
         let files: Vec<_> = std::mem::take(&mut self.files).into_iter().map(|f| f.file).collect();
         if text.trim().is_empty() && files.is_empty() {
             return;
         }
+        // (lane motion) the send arrow flies off (micro.ts flySend)
+        crate::ui::kit::presence::bump_send();
         self.file_error = None;
-        let replies = self.reply_to.take().map(|id| vec![(id, true)]).unwrap_or_default();
+        let replies = self
+            .reply_to
+            .take()
+            .map(|id| {
+                let mention = crate::ui::messages::reply_preview::mention(&id, cx);
+                vec![(id, mention)]
+            })
+            .unwrap_or_default();
+        // "Send silently" is for the next message only (the draft's flag)
+        let text = if draft_silent(&channel) && !crate::ui::message_extras::typed_silent(text) {
+            format!("@silent {text}")
+        } else {
+            text.to_owned()
+        };
         crate::logic::stores().lock().update("draft", |st| st.draft.clear_draft(&channel));
-        self.state.update(cx, |s, cx| s.send_with_files(&channel, text, replies, files, cx));
+        self.state.update(cx, |s, cx| s.send_with_files(&channel, &text, replies, files, cx));
         self.list.scroll_to_end();
         cx.notify();
     }
@@ -915,6 +1122,11 @@ impl ChatView {
         } else {
             self.rows = new_rows;
             self.list.reset(self.rows.len());
+        }
+        // (lane routes) a waiting jump scrolls to its row (ui/jump.rs)
+        if let Some(ch) = self.channel.clone() {
+            let keys: Vec<String> = self.rows.iter().map(Row::key).collect();
+            crate::ui::jump::after_rebuild(&ch, &keys, &self.list, cx);
         }
         cx.notify();
     }
@@ -978,7 +1190,21 @@ impl ChatView {
         let el = match row {
             Row::Start => self.render_start(&p, cx),
             Row::Day(id) => message_divider(&time::day_label(&id), &p),
-            Row::Message { id, head } => self.render_message(&id, head, &p, window, cx),
+            // blocked / ignored runs fold into one row (messages/folds.rs)
+            Row::Message { id, head } => {
+                use crate::ui::messages::folds::{Fold, fold};
+                let ch = self.channel.clone().unwrap_or_default();
+                match fold(&self.state, &ch, &id, &self.list, &p, cx) {
+                    Fold::Message => {
+                        let el = self.render_message(&id, head, &p, window, cx);
+                        let el = crate::ui::kit::presence::jump_flash(el, &id, p.accent, crate::ui::kit::rtl());
+                        crate::ui::kit::presence::arrival_enter(el, &id, cx)
+                    }
+                    Fold::Hide => div().into_any_element(),
+                    Fold::Row(el) => el,
+                    Fold::Above(el) => v_flex().child(el).child(self.render_message(&id, true, &p, window, cx)).into_any_element(),
+                }
+            }
             Row::Pending(nonce) => self.render_pending(&nonce, &p, cx),
         };
         // `main` pads the list 12 px on each side; the list ends 26 px
@@ -1048,6 +1274,11 @@ impl ChatView {
             .or_else(|| {
                 crate::ui::invite_card::message_invite_code(&content)
                     .map(|code| crate::ui::invite_card::render(&self.state, &code, window, cx))
+            })
+            // a bot link alone: its bot card (messages/bot_invite.rs)
+            .or_else(|| {
+                crate::ui::messages::bot_invite::message_bot_link(&content)
+                    .map(|(bot, perms)| crate::ui::messages::bot_invite::render(&self.state, &bot, perms, window, cx))
             });
 
         let s = state.read(cx);
@@ -1056,6 +1287,12 @@ impl ChatView {
         let me = s.store.me.clone().unwrap_or_default();
         let rtl = super::is_rtl();
 
+        // SystemMessageIcon + SystemMessage / RaidAlert / PollEnded (messages/system.rs)
+        if m.system.is_some()
+            && let Some(row) = crate::ui::messages::system::row(&state, &channel, id, p, cx)
+        {
+            return row;
+        }
         if let Some(system) = &m.system {
             return h_flex()
                 .py(px(2.))
@@ -1079,7 +1316,14 @@ impl ChatView {
         };
         let doc = &self.parsed[id].1;
         let ctx = Ctx { store: &s.store, server: server.as_deref(), p, key: id };
-        let body = if gift.is_some() { gift } else if content.is_empty() { None } else { Some(markdown::render(&ctx, doc)) };
+        // `isOnlyGIF()`: a message that is one GIF or media link shows only it
+        let only_media = super::embeds::is_only_media(&content, m.embeds.as_deref());
+        let body = if gift.is_some() { gift } else if content.is_empty() || only_media { None } else { Some(markdown::render(&ctx, doc)) };
+        // `EditMessage` in place of the text while this message is edited
+        let body = match (&self.editing, &self.edit_box) {
+            (Some(e), Some((ed, _))) if e == id => Some(self.edit_element(ed, p, cx)),
+            _ => body,
+        };
 
         let mine = m.author == me;
         let can_manage = can(&s.store, &channel, Permission::ManageMessages);
@@ -1104,17 +1348,23 @@ impl ChatView {
         // MessageReply.tsx: the line above a reply
         let reply_line = m.replies.as_ref().and_then(|r| r.first()).map(|rid| {
             let replied = s.store.messages.get(&channel).and_then(|l| l.by_id.get(rid));
-            let (who, colour, pic, text) = match replied {
-                Some(r) => (
-                    s.store.display_name(&r.author, server.as_deref()),
-                    server.as_deref().and_then(|sv| role_colour(s, sv, &r.author)),
-                    user_avatar(s, &r.author, server.as_deref()),
-                    zrzur_markdown::parse(r.content.as_deref().unwrap_or_default()).plain_text(),
-                ),
-                None => (String::new(), None, None, String::new()),
-            };
+            // `mention`: the reply pings its author ("@" before the name)
+            let mention = m.mentions.as_ref().zip(replied).is_some_and(|(ms, r)| ms.contains(&r.author));
+            let blocked = replied
+                .and_then(|r| s.store.users.get(&r.author))
+                .is_some_and(|u| u.relationship == v0::RelationshipStatus::Blocked);
             let strong = tokens::border_strong();
-            h_flex()
+            // the elbow from the avatar column up to the reply
+            let elbow = div()
+                .flex_none()
+                .self_end()
+                .w(px(24.))
+                .h(px(10.))
+                .when(!rtl, |d| d.ml(px(29.)).mr(px(4.)).border_l(px(2.)).rounded_tl(px(6.)))
+                .when(rtl, |d| d.mr(px(29.)).ml(px(4.)).border_r(px(2.)).rounded_tr(px(6.)))
+                .border_t(px(2.))
+                .border_color(strong);
+            let line = h_flex()
                 .h(px(20.))
                 .overflow_hidden()
                 .min_w_0()
@@ -1123,29 +1373,58 @@ impl ChatView {
                 .line_height(px(20.))
                 .text_color(p.fg_secondary)
                 .when(rtl, |d| d.flex_row_reverse())
-                // the spine from the avatar up to the reply
-                .child(
-                    div()
-                        .flex_none()
-                        .self_end()
-                        .w(px(24.))
-                        .h(px(10.))
-                        .when(!rtl, |d| d.ml(px(29.)).mr(px(4.)).border_l(px(2.)).rounded_tl(px(6.)))
-                        .when(rtl, |d| d.mr(px(29.)).ml(px(4.)).border_r(px(2.)).rounded_tr(px(6.)))
-                        .border_t(px(2.))
-                        .border_color(strong),
-                )
-                .child(
-                    h_flex()
-                        .gap(px(4.))
-                        .flex_none()
-                        .child(avatar(pic, 14., p, None))
-                        .child(div().text_color(colour.unwrap_or(p.fg_secondary)).child(who)),
-                )
-                .child(div().min_w_0().truncate().child(text.lines().next().unwrap_or_default().to_owned()))
+                .child(elbow)
+                // (lane routes) a click jumps to the message replied to (ui/jump.rs)
+                .id(SharedString::from(format!("reply-line:{}:{rid}", m.id)))
+                .cursor_pointer()
+                .on_click({
+                    let (st, ch, to) = (self.state.clone(), channel.clone(), rid.clone());
+                    move |_, _, cx| crate::ui::jump::jump_to(&st, &ch, &to, cx)
+                });
+            match replied {
+                _ if blocked => line.child(t("Blocked user").into_owned()),
+                None => line.child(t("Message not loaded, click to jump").into_owned()),
+                Some(r) => {
+                    let who = s.store.display_name(&r.author, server.as_deref());
+                    let colour = server.as_deref().and_then(|sv| role_colour(s, sv, &r.author));
+                    let pic = user_avatar(s, &r.author, server.as_deref());
+                    // `renderReplyContent`: one line, at most 128 characters
+                    let mut text = zrzur_markdown::parse(r.content.as_deref().unwrap_or_default()).plain_text().replace('\n', " ");
+                    if text.chars().count() > 128 {
+                        text = text.chars().take(128).collect::<String>() + "...";
+                    }
+                    let files = r.attachments.as_ref().filter(|a| !a.is_empty()).map(|a| {
+                        h_flex()
+                            .flex_none()
+                            .gap(px(4.))
+                            .italic()
+                            .when(rtl, |d| d.flex_row_reverse())
+                            .child(icons::filled("file", 16., p.fg_secondary))
+                            .child(if a.len() > 1 { t("Sent multiple attachments") } else { t("Sent an attachment") }.into_owned())
+                    });
+                    line.child(
+                        h_flex()
+                            .gap(px(4.))
+                            .flex_none()
+                            .when(rtl, |d| d.flex_row_reverse())
+                            .child(avatar(pic, 14., p, None))
+                            .child(div().text_color(colour.unwrap_or(p.fg_secondary)).child(if mention { format!("@{who}") } else { who })),
+                    )
+                    .child(
+                        h_flex()
+                            .min_w_0()
+                            .gap(px(8.))
+                            .when(rtl, |d| d.flex_row_reverse())
+                            .children(files)
+                            .when(!text.trim().is_empty(), |d| d.child(div().min_w_0().truncate().child(text))),
+                    )
+                }
+            }
         });
 
         let attachments = m.attachments.clone().unwrap_or_default();
+        // Zrzur Shield for pictures and videos (messages/shield.rs)
+        let shield = crate::ui::messages::shield::shield_for(&self.state, &channel, &m.author, cx);
         let files: Vec<AnyElement> = attachments
             .iter()
             .enumerate()
@@ -1159,8 +1438,8 @@ impl ChatView {
                 };
                 Some(div().flex_none().when(!rtl, |d| d.self_start()).when(rtl, |d| d.self_end()).flex().on_mouse_down(MouseButton::Right, on_menu).child(if matches!(f.metadata, v0::Metadata::Image { .. }) || f.content_type.starts_with("image/") {
                     let (w, h) = fit_message_media(&f.metadata);
-                    let viewer = viewer_for(s, f);
-                    div()
+                    let viewer = viewer_for(s, f, &channel);
+                    let picture = div()
                         .id(SharedString::from(format!("img:{id}:{ix}")))
                         .flex_none()
                         .w(px(w))
@@ -1173,8 +1452,32 @@ impl ChatView {
                                 this.open_viewer(v, window, cx);
                             }
                         }))
-                        .child(img(SharedString::from(url)).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain))
-                        .into_any_element()
+                        .map(|d| {
+                            // Save data: the picture waits for a tap (`HeldMedia`)
+                            if super::embeds::holds(&f.id, cx) {
+                                let gif = f.content_type == "image/gif" || f.content_type == "image/apng";
+                                d.child(super::embeds::held_media(p, format!("held:{id}:{ix}"), f.id.clone(), gif, false, None, Some(f.size as u64)))
+                            } else {
+                                let picture = img(SharedString::from(url.clone())).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain);
+                                d.child(crate::ui::kit::presence::image_in(picture, &url))
+                            }
+                        })
+                        .when(is_spoiler(f), |d| d.relative().child(spoiler_cover(&f.id, "Image", cx)))
+                        .into_any_element();
+                    crate::ui::messages::shield::shielded(&f.id, shield, w, h, picture, p, cx)
+                } else if let Some(player) = crate::ui::messages::media::attachment(f, &url, p, cx) {
+                    // VoiceMessage / MediaPlayer (messages/media.rs), the video under the shield
+                    if matches!(f.metadata, v0::Metadata::Video { .. }) {
+                        let (w, h) = fit_message_media(&f.metadata);
+                        let player = if is_spoiler(f) {
+                            div().relative().child(player).child(spoiler_cover(&f.id, "Video", cx)).into_any_element()
+                        } else {
+                            player
+                        };
+                        crate::ui::messages::shield::shielded(&f.id, shield, w, h, player, p, cx)
+                    } else {
+                        player
+                    }
                 } else {
                     let text = matches!(f.metadata, v0::Metadata::Text);
                     let preview = text.then(|| self.previews.get(&f.id).cloned()).flatten();
@@ -1187,11 +1490,15 @@ impl ChatView {
         let reactions = (!m.reactions.is_empty()).then(|| {
             let chips = m.reactions.iter().map(|(emoji, users)| {
                 let active = users.contains(&me);
-                let label = if emoji.len() == 26 && emoji.chars().all(|c| c.is_ascii_alphanumeric()) {
-                    format!(":{}:", s.store.emojis.get(emoji).map(|e| e.name.as_str()).unwrap_or("emoji"))
-                } else {
-                    emoji.clone()
+                // a custom emoji shows its picture (`EmojiBox` img, 18 px)
+                let custom = (emoji.len() == 26 && emoji.chars().all(|c| c.is_ascii_alphanumeric()))
+                    .then(|| markdown::custom_emoji_url(emoji))
+                    .flatten();
+                let label: AnyElement = match custom {
+                    Some(url) => img(SharedString::from(url)).size(px(18.)).object_fit(ObjectFit::Contain).into_any_element(),
+                    None => emoji.clone().into_any_element(),
                 };
+                let chip_hover = p.fg_primary.opacity(0.12);
                 let st = state.clone();
                 let (ch, mid, em) = (channel.clone(), id.to_owned(), emoji.clone());
                 let colour = if active { p.accent_text } else { p.fg_secondary };
@@ -1207,7 +1514,7 @@ impl ChatView {
                     .cursor_pointer()
                     .text_color(colour)
                     .when(active, |d| d.bg(p.fg_primary.opacity(0.10)).border_color(p.accent))
-                    .when(!active, |d| d.bg(p.fg_primary.opacity(0.07)).border_color(gpui::transparent_black()))
+                    .when(!active, |d| d.bg(p.fg_primary.opacity(0.07)).border_color(gpui::transparent_black()).hover(move |d| d.bg(chip_hover)))
                     .on_click(move |_, _, cx| st.update(cx, |s, cx| s.toggle_reaction(&ch, &mid, &em, cx)))
                     .child(
                         div()
@@ -1240,7 +1547,7 @@ impl ChatView {
                     .hover(|d| d.border_color(tokens::border_strong()))
                     .bg(p.fg_primary.opacity(0.07))
                     .cursor_pointer()
-                    .tooltip(|window, cx| Tooltip::new(t("Add reaction").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Add reaction").into_owned()))
                     .on_click(move |_, window, cx| {
                         let rid = rid.clone();
                         weak.update(cx, |this, cx| this.toggle_picker(PickerTarget::React(rid), window, cx)).ok();
@@ -1282,6 +1589,17 @@ impl ChatView {
             }
         };
         let user_menu2 = user_menu.clone();
+        // a click on the name or the picture: the profile card (`floatingUserMenus`)
+        let user_card = {
+            let (st, uid, sv) = (state.clone(), m.author.clone(), server.clone());
+            move |ev: &MouseDownEvent, window: &mut Window, cx: &mut gpui::App| {
+                cx.stop_propagation();
+                let anchor = if crate::ui::is_rtl() { gpui::Anchor::TopRight } else { gpui::Anchor::TopLeft };
+                crate::ui::profile::open_card_at(window, cx, &st, &uid, sv.clone(), ev.position, anchor);
+            }
+        };
+        let user_card2 = user_card.clone();
+        let author_official = s.store.users.get(&m.author).is_some_and(|u| u.official);
         let name_row = head.then(|| {
             h_flex()
                 .h(px(24.))
@@ -1297,9 +1615,13 @@ impl ChatView {
                         .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(name_color)
+                        .cursor_pointer()
+                        .on_mouse_down(MouseButton::Left, user_card)
                         .on_mouse_down(MouseButton::Right, user_menu)
                         .child(name),
                 )
+                // `OfficialLabel` beside an official account's name
+                .when(author_official, |d| d.child(crate::ui::profile::official_label()))
                 .when(new_user, |d| {
                     d.child(
                         div()
@@ -1307,7 +1629,7 @@ impl ChatView {
                             .flex_none()
                             .w(px(16.))
                             .h(px(20.))
-                            .tooltip(|window, cx| Tooltip::new(t("New to Zrzur").into_owned()).build(window, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(t("New to Zrzur").into_owned()))
                             .child(icons::filled("sprout", 16., tokens::hex(0x999DB2))),
                     )
                 })
@@ -1330,14 +1652,48 @@ impl ChatView {
         let thread = crate::ui::panels::threads::thread_chip(&self.state, &channel, &m.id, cx);
         let bot_header = crate::ui::interactions::message_header(&self.state, m, server.as_deref(), cx);
         let select = crate::ui::message_extras::select_overlay(&self.state, &channel, &m.id, cx);
+        // MessageEmbeds (embeds.rs): after the files, as in Message.tsx
+        let embeds = {
+            let view = cx.weak_entity();
+            let on_view: super::embeds::OnView = std::rc::Rc::new(move |v: Viewer, window: &mut Window, cx: &mut gpui::App| {
+                view.update(cx, |this, cx| this.open_viewer(v, window, cx)).ok();
+            });
+            let menu_for = actions.clone();
+            let on_menu: super::embeds::OnMenu =
+                std::rc::Rc::new(move |f, at, window: &mut Window, cx: &mut gpui::App| menu_for.open_menu(Some(f), at, window, cx));
+            // `canRemoveLinkPreviews`: the author, or anyone who may
+            // manage messages; never on official messages
+            let official = s.store.users.get(&m.author).is_some_and(|u| u.official);
+            let can_remove = !official
+                && m.embeds.as_ref().is_some_and(|e| e.iter().any(|e| !matches!(e, v0::Embed::Text(_))))
+                && (mine || can_manage);
+            let ectx = super::embeds::EmbedCtx {
+                s,
+                channel: &channel,
+                key: id,
+                server: server.as_deref(),
+                p,
+                on_view,
+                on_menu,
+                state: state.clone(),
+                held: super::embeds::held_set(cx),
+                can_remove,
+                app: cx,
+            };
+            super::embeds::message_embeds(&ectx, m.embeds.as_deref())
+        };
+        // Message.tsx order: text, files, embeds; then the poll, a game
+        // invite and the bot components
         let inner = v_flex()
             .min_w_0()
             .gap(px(4.))
             .children(body)
-            .children(poll)
+            .children(crate::ui::messages::sticker::view(&self.state, id, m.sticker.as_ref(), p, cx))
             .children(files)
-            .children(components)
-            .children(invite);
+            .children(embeds)
+            .children(poll)
+            .children(invite)
+            .children(components);
         // ForwardedFrame: the note above, the copy in a frame
         let inner = match &m.forwarded {
             Some(origin) => {
@@ -1375,7 +1731,7 @@ impl ChatView {
                 .flex()
                 .justify_center()
                 .pt(px(2.))
-                .child(div().on_mouse_down(MouseButton::Right, user_menu2).child(avatar(picture, 36., p, None)))
+                .child(div().cursor_pointer().on_mouse_down(MouseButton::Left, user_card2).on_mouse_down(MouseButton::Right, user_menu2).child(avatar(picture, 36., p, None)))
         } else {
             div()
                 .w(px(60.))
@@ -1392,7 +1748,17 @@ impl ChatView {
         let toolbar = hovered.then(|| message_toolbar(&actions, p));
         let menu_actions = actions.clone();
         let hover_id = id.to_owned();
-        let hover_bg = tokens::message_hover();
+        // Container.tsx: the hover background eases in and out (120 ms ease)
+        let hover_t = crate::ui::kit::presence::tween(
+            SharedString::from(format!("msg-hover:{id}")),
+            if hovered { 1. } else { 0. },
+            120,
+            crate::ui::kit::presence::Curve::Ease,
+            window,
+            cx,
+        );
+        let mut hover_bg = tokens::message_hover();
+        hover_bg.a *= hover_t;
         let row = v_flex()
             .id(SharedString::from(format!("msg:{id}")))
             .group("msg")
@@ -1404,8 +1770,7 @@ impl ChatView {
             .when(rtl, |d| d.border_r(px(2.)))
             .border_color(if mentioned { tokens::mention_bar() } else { gpui::transparent_black() })
             .when(mentioned, |d| d.bg(tokens::mention_bg()))
-            .when(!mentioned && hovered, |d| d.bg(hover_bg))
-            .when(!mentioned, |d| d.hover(move |d| d.bg(hover_bg)))
+            .when(!mentioned && hover_t > 0., |d| d.bg(hover_bg))
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered && this.hovered.as_deref() != Some(hover_id.as_str()) {
                     this.hovered = Some(hover_id.clone());
@@ -1546,7 +1911,7 @@ impl ChatView {
             .when(rtl, |d| d.mr(px(-6.)).flex_row_reverse())
             .rounded(px(6.))
             .cursor_pointer()
-            .tooltip(|window, cx| Tooltip::new(t("Toggle main sidebar").into_owned()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Toggle main sidebar").into_owned()))
             .child(
                 div()
                     .opacity(0.45)
@@ -1562,6 +1927,15 @@ impl ChatView {
             .line_height(px(20.))
             .text_color(p.fg_primary)
             .child(name);
+        // `isOfficialChannel`: a DM with an official account wears `OfficialLabel`
+        let official_dm = matches!(s.store.channels.get(&channel), Some(c @ v0::Channel::DirectMessage { .. }) if s.store.dm_partner(c).is_some_and(|u| u.official));
+        let title = h_flex()
+            .flex_none()
+            .gap(px(6.))
+            .items_center()
+            .when(rtl, |d| d.flex_row_reverse())
+            .child(title)
+            .when(official_dm, |d| d.child(crate::ui::profile::official_label()));
 
         let settings = (can_settings).then(|| {
             let (st, ch) = (state.clone(), channel.clone());
@@ -1669,33 +2043,41 @@ impl ChatView {
         let s = self.state.read(cx);
         let channel = self.channel.clone().unwrap_or_default();
         let can_send = can(&s.store, &channel, Permission::SendMessage);
-        let can_upload = can_send && can(&s.store, &channel, Permission::UploadFiles) && self.editing.is_none();
+        let can_upload = can_send && can(&s.store, &channel, Permission::UploadFiles);
         // Composition.tsx `canPoll`: polls on for this server, and the
         // person may post rich content and start polls here
         let can_poll = can_send
             && s.config.as_ref().is_some_and(|c| c.feature("polls"))
             && can(&s.store, &channel, Permission::SendEmbeds)
-            && can(&s.store, &channel, Permission::CreatePolls)
-            && self.editing.is_none();
+            && can(&s.store, &channel, Permission::CreatePolls);
         let server = s.current_server();
         let rtl = super::is_rtl();
         let focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let has_text = !self.composer.read(cx).value().trim().is_empty();
 
-        let banner = match (&self.editing, &self.reply_to) {
-            (Some(_), _) => Some((t("Edit").into_owned(), true)),
-            (None, Some(rid)) => {
-                let who = s
-                    .store
-                    .messages
-                    .get(&channel)
-                    .and_then(|l| l.by_id.get(rid))
-                    .map(|m| s.store.display_name(&m.author, server))
-                    .unwrap_or_default();
-                Some((zrzur_i18n::t_args("Replying to {name}", &[("name", arg(who))]), false))
+        // MessageReplyPreview in place of the reply banner (messages/reply_preview.rs)
+        // (editing happens in the message itself: `EditMessage`)
+        let reply_strip = match &self.reply_to {
+            Some(rid) => {
+                let w = cx.weak_entity();
+                Some(crate::ui::messages::reply_preview::preview(
+                    &self.state,
+                    &channel,
+                    rid,
+                    p,
+                    move |_, cx| {
+                        w.update(cx, |this, cx| {
+                            this.reply_to = None;
+                            cx.notify();
+                        })
+                        .ok();
+                    },
+                    cx,
+                ))
             }
-            _ => None,
+            None => None,
         };
+        let banner: Option<(String, bool)> = None;
         let weak = cx.weak_entity();
 
         // CompositionInfo.tsx: who is typing
@@ -1773,30 +2155,92 @@ impl ChatView {
                 .on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.pick_files(window, cx)).ok();
                 })
-                // a right-click offers a file or a poll where polls can be posted
-                .when(can_poll, |d| {
-                    d.on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
-                        let (w3, st2, ch2) = (w2.clone(), st.clone(), ch.clone());
-                        let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, _| {
-                            let w4 = w3.clone();
-                            let (st3, ch3) = (st2.clone(), ch2.clone());
-                            crate::ui::menus::Menu::new(vec![
-                                crate::ui::menus::Item::new("composer-upload", t("Upload file").into_owned())
-                                    .icon("file")
-                                    .on(move |window, cx| {
-                                        w4.update(cx, |this, cx| this.pick_files(window, cx)).ok();
-                                    })
-                                    .into(),
+                // a right-click offers a file, a poll where polls can be
+                // posted, "Send silently" and "Schedule message"
+                .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
+                    let (w3, st2, ch2) = (w2.clone(), st.clone(), ch.clone());
+                    let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, cx| {
+                        let w4 = w3.clone();
+                        let (st3, ch3) = (st2.clone(), ch2.clone());
+                        let mut entries: Vec<crate::ui::menus::Entry> = vec![
+                            crate::ui::menus::Item::new("composer-upload", t("Upload file").into_owned())
+                                .icon("file")
+                                .on(move |window, cx| {
+                                    w4.update(cx, |this, cx| this.pick_files(window, cx)).ok();
+                                })
+                                .into(),
+                        ];
+                        if can_poll {
+                            entries.push(
                                 crate::ui::menus::Item::new("composer-create-poll", t("Create poll").into_owned())
                                     .icon("poll")
                                     .on(move |window, cx| {
                                         crate::ui::modals::poll::open_create_poll(window, cx, &st3, &ch3);
                                     })
                                     .into(),
-                            ])
-                        });
-                        crate::ui::menus::open_at(ev.position, Some(&st), build, window, cx);
-                    })
+                            );
+                        }
+                        // `canSchedule`: not a bot, not Saved Notes
+                        let s = st2.read(cx);
+                        let me_bot = s.store.me.as_deref().and_then(|me| s.store.users.get(me)).is_some_and(|u| u.bot.is_some());
+                        let saved = matches!(s.store.channels.get(&ch2), Some(v0::Channel::SavedMessages { .. }));
+                        if !me_bot && !saved {
+                            let silent = draft_silent(&ch2);
+                            let (ch4, w7) = (ch2.clone(), w3.clone());
+                            entries.push(
+                                crate::ui::menus::Item::new(
+                                    "composer-silent",
+                                    if silent { t("Send with notifications") } else { t("Send silently") }.into_owned(),
+                                )
+                                .icon(if silent { "bell" } else { "bell-slash" })
+                                .on(move |_, cx| {
+                                    set_draft_silent(&ch4, !silent);
+                                    w7.update(cx, |_, cx| cx.notify()).ok();
+                                })
+                                .into(),
+                            );
+                            // draft not empty and no files: the text goes out later
+                            let (text, has_files, reply) = w3
+                                .read_with(cx, |this, cx| (this.composer.read(cx).value().to_string(), !this.files.is_empty(), this.reply_to.clone()))
+                                .unwrap_or_default();
+                            if !text.trim().is_empty() && !has_files {
+                                let (st5, ch5, w5) = (st2.clone(), ch2.clone(), w3.clone());
+                                entries.push(
+                                    crate::ui::menus::Item::new("composer-schedule", t("Schedule message").into_owned())
+                                        .icon("clock")
+                                        .on(move |window, cx| {
+                                            let replies: Vec<serde_json::Value> =
+                                                reply.iter().map(|id| serde_json::json!({ "id": id, "mention": true })).collect();
+                                            let (w6, st6) = (w5.clone(), st5.clone());
+                                            let done: crate::ui::modals::schedule::OnDone = std::rc::Rc::new(move |window, cx| {
+                                                // `onScheduled`: the box empties
+                                                w6.update(cx, |this, cx| {
+                                                    this.composer.update(cx, |s, cx| s.set_value(String::new(), window, cx));
+                                                    this.reply_to = None;
+                                                    cx.notify();
+                                                })
+                                                .ok();
+                                                ensure_scheduled(&st6, true, cx);
+                                            });
+                                            crate::ui::modals::schedule::open_schedule_message(
+                                                window,
+                                                cx,
+                                                &st5,
+                                                &ch5,
+                                                &text,
+                                                draft_silent(&ch5),
+                                                replies,
+                                                None,
+                                                Some(done),
+                                            );
+                                        })
+                                        .into(),
+                                );
+                            }
+                        }
+                        crate::ui::menus::Menu::new(entries)
+                    });
+                    crate::ui::menus::open_at(ev.position, Some(&st), build, window, cx);
                 })
         });
         // polls: their own button while the box is empty
@@ -1817,26 +2261,53 @@ impl ChatView {
             // SilentMark: `@silent` typed; pressing it takes the word out
             let text = self.composer.read(cx).value().to_string();
             let composer = self.composer.downgrade();
-            let silent = crate::ui::message_extras::silent_mark(false, &text, move |window, cx| {
+            // pressing it turns "Send silently" off (`setDraft({ silent: false })`)
+            // and takes a typed `@silent` out
+            let (silent_ch, silent_view) = (channel.clone(), weak.clone());
+            let silent = crate::ui::message_extras::silent_mark(draft_silent(&channel), &text, move |window, cx| {
+                set_draft_silent(&silent_ch, false);
+                silent_view.update(cx, |_, cx| cx.notify()).ok();
                 composer
                     .update(cx, |s, cx| {
                         let v = s.value().to_string();
-                        let rest = v.get(7..).unwrap_or_default().trim_start().to_owned();
-                        s.set_value(rest, window, cx);
+                        if crate::ui::message_extras::typed_silent(&v) {
+                            let rest = v.get(7..).unwrap_or_default().trim_start().to_owned();
+                            s.set_value(rest, window, cx);
+                        }
+                        cx.notify();
                     })
                     .ok();
+            });
+            // ScheduledMark: this channel's scheduled messages
+            let (count, failed) = scheduled_count(&channel, cx);
+            let (st_s, ch_s) = (self.state.clone(), channel.clone());
+            let scheduled = crate::ui::message_extras::scheduled_mark(count, failed, move |window, cx| {
+                crate::ui::modals::schedule::open_scheduled_messages(window, cx, &st_s, &ch_s);
+                ensure_scheduled(&st_s, true, cx);
             });
             h_flex()
                 .flex_none()
                 .when(rtl, |d| d.flex_row_reverse())
+                .children(scheduled)
                 .children(silent)
                 .children(poll_button)
-                .child(IconBtn::new("composer-gif", "gif", 40., 22.).tooltip(t("Open GIF picker").into_owned()).build())
-                .child(IconBtn::new("composer-sticker", "sticker", 40., 22.).tooltip(t("Open sticker picker").into_owned()).build())
+                // GIF / sticker sides of the media picker (messages/media_picker.rs)
+                .child(IconBtn::new("composer-gif", "gif", 40., 22.).tooltip(t("Open GIF picker").into_owned()).build().on_click({
+                    let (st, ch) = (self.state.clone(), channel.clone());
+                    move |_, window, cx| crate::ui::messages::media_picker::toggle(&st, &ch, crate::ui::messages::media_picker::Side::Gif, window, cx)
+                }))
+                .child(IconBtn::new("composer-sticker", "sticker", 40., 22.).tooltip(t("Open sticker picker").into_owned()).build().on_click({
+                    let (st, ch) = (self.state.clone(), channel.clone());
+                    move |_, window, cx| crate::ui::messages::media_picker::toggle(&st, &ch, crate::ui::messages::media_picker::Side::Sticker, window, cx)
+                }))
                 .child(emoji.build().on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.toggle_picker(PickerTarget::Composer, window, cx)).ok();
                 }))
-                .child(IconBtn::new("composer-mic", "microphone", 40., 22.).tooltip(t("Record a voice message").into_owned()).build())
+                .child(IconBtn::new("composer-mic", "microphone", 40., 22.).tooltip(t("Record a voice message").into_owned()).build().on_click({
+                    // VoiceRecorder (messages/recorder.rs)
+                    let ch = channel.clone();
+                    move |_, _, cx| crate::ui::messages::recorder::open(&ch, cx)
+                }))
         });
         let ready = has_text || has_files;
         let send = can_send.then(|| {
@@ -1848,7 +2319,7 @@ impl ChatView {
                 .size(px(40.))
                 .when(!ready, |d| d.opacity(0.4))
                 .child(
-                    btn.build()
+                    btn.build_glyph(|g| crate::ui::kit::presence::fly_send(g, cx))
                         .when(ready, |d| d.bg(tokens::accent_fill()).hover(|d| d.bg(p.accent_hover)))
                         .on_click(move |_, window, cx| {
                             w.update(cx, |this, cx| {
@@ -1888,7 +2359,18 @@ impl ChatView {
                 .text_size(px(13.))
                 .line_height(px(18.))
                 .text_color(p.fg_muted)
-                .child(div().min_w_0().truncate().child(text))
+                // CompositionInfo.tsx `Typing`: the flock rising and falling,
+                // the line rising in (zRiseIn 160ms)
+                .child(crate::ui::kit::presence::rise_in(
+                    h_flex()
+                        .min_w_0()
+                        .gap(px(8.))
+                        .items_center()
+                        .child(crate::ui::kit::presence::flock_dots("typing-flock", true, p.fg_muted))
+                        .child(div().min_w_0().truncate().child(text)),
+                    "typing-rise",
+                    160,
+                ))
         });
 
         let paste_view = weak.clone();
@@ -1913,6 +2395,7 @@ impl ChatView {
             .pb(px(8.))
             .children(typing_bar)
             .children(file_error)
+            .children(reply_strip)
             .when_some(banner, |d, (text, editing)| {
                 d.child(
                     h_flex()
@@ -1986,6 +2469,7 @@ impl ChatView {
                     .children(send),
             )
             .children(picker)
+            .children(crate::ui::messages::media_picker::overlay(&channel, cx))
             .into_any_element()
     }
 }
@@ -2167,9 +2651,13 @@ pub fn channel_name(s: &AppState, channel: &str) -> String {
 /// The web's `<Time format="calendar">` (dayjs calendar): "Today at 22:42",
 /// "Yesterday at …", "Last Monday at …", else the date.
 pub fn calendar_time(id: &str) -> String {
+    calendar_ms(time::ulid_ms(id)).unwrap_or_else(|| time::message_time(id))
+}
+
+/// [`calendar_time`] for a time in Unix milliseconds.
+pub fn calendar_ms(ms: i64) -> Option<String> {
     use chrono::{Datelike, Local, TimeZone};
-    let ms = time::ulid_ms(id);
-    let Some(t0) = Local.timestamp_millis_opt(ms).single() else { return time::message_time(id) };
+    let t0 = Local.timestamp_millis_opt(ms).single()?;
     let today = Local::now().date_naive();
     let days = (today - t0.date_naive()).num_days();
     let pattern = match days {
@@ -2201,7 +2689,7 @@ pub fn calendar_time(id: &str) -> String {
             rest = &rest[c.len_utf8()..];
         }
     }
-    out
+    Some(out)
 }
 
 fn role_colour(s: &AppState, server: &str, user: &str) -> Option<gpui::Hsla> {
@@ -2348,31 +2836,67 @@ impl Render for ChatView {
                 cx,
             )
         };
-        let minor = false;
+        // `isUnder18()`: the account's age from `GET /auth/account/`
+        // (`age.mature_access` "minor"; the native app has no `band`)
+        if dm_like_request(&self.state, &channel, cx) && !self.age_asked {
+            self.age_asked = true;
+            crate::ui::gates::refresh_age(&self.state, cx);
+        }
+        let minor = crate::ui::gates::mature_access(cx) == crate::ui::gates::Mature::Minor;
+        ensure_scheduled(&self.state, false, cx);
         let request = crate::ui::message_extras::message_request_banner(&self.state, &channel, minor, cx);
         let replaced = crate::ui::message_extras::selection_bar(&self.state, &channel, cx)
             .or_else(|| crate::ui::interactions::bot_stopped(&self.state, &channel, cx));
         let composer = match replaced {
             Some(el) => el,
             None if rules_locked => div().into_any_element(),
+            // VoiceRecorder docked in the message box's place (messages/recorder.rs)
+            None if crate::ui::messages::recorder::is_open(&channel, cx) => {
+                crate::ui::messages::recorder::dock(&self.state, &channel, &p, cx).unwrap_or_else(|| div().into_any_element())
+            }
             None => self.render_composer(&p, window, cx),
         };
         let ephemeral = crate::ui::interactions::ephemeral_messages(&self.state, &channel, &mut self.docs, cx);
         let beside = crate::ui::panels::beside(&channel, cx);
-        let members = members_shown(cx).then(|| super::members::panel(&self.state, cx)).flatten();
+        // (lane motion) MotionPresence area "panels", appear=false: it
+        // slides in and out from the end when toggled, not on arrival
+        let members = crate::ui::kit::presence::presence(
+            "members-panel-motion",
+            members_shown(cx).then_some(()),
+            crate::ui::kit::motion::MotionArea::Panels,
+            false,
+            window,
+            cx,
+        )
+        .and_then(|(_, frame)| {
+            let panel = super::members::panel(&self.state, cx)?;
+            Some(frame.apply(div().flex_none().h_full().flex()).child(panel).into_any_element())
+        });
         let rtl = super::is_rtl();
         let dm_like = matches!(
             self.state.read(cx).store.channels.get(&channel),
             Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. })
         );
         let call = if dm_like { crate::ui::voice::dm_call::render(&self.state, &channel, window, cx) } else { None };
+        // JumpToBottom / NewMessages (messages/bars.rs)
+        let (jump_bar, new_bar) = if is_forum || loading {
+            (None, None)
+        } else {
+            (
+                crate::ui::messages::bars::jump_to_bottom(&self.state, &channel, &self.list, &p, cx),
+                crate::ui::messages::bars::new_messages(&self.state, &channel, &self.list, &p, cx),
+            )
+        };
+        // AutoComplete above the message box (messages/autocomplete.rs)
+        let ac_popup = crate::ui::messages::autocomplete::popup(&self.state, &channel, &self.composer, window, cx);
 
         // TextChannel.tsx: the header over the whole width, then the
         // conversation and the member sidebar side by side
+        let bare = self.bare;
         v_flex()
             .size_full()
             .bg(p.bg_chat)
-            .child(header)
+            .when(!bare, |d| d.child(header))
             .child(
                 h_flex()
                     .flex_1()
@@ -2385,19 +2909,25 @@ impl Render for ChatView {
                             .min_w_0()
                             .h_full()
                             .children(call)
+                            .children(new_bar)
                             .child(if let Some(forum) = forum {
                                 div().flex_1().min_h_0().w_full().child(forum).into_any_element()
                             } else if loading {
+                                // HistoryScroller's Placeholders: rows of
+                                // grey messages from the bottom, shimmering
                                 div()
                                     .flex_1()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .text_color(p.fg_muted)
-                                    .child(t("Loading…").into_owned())
+                                    .min_h_0()
+                                    .w_full()
+                                    .px(px(12.))
+                                    .child(crate::ui::kit::skeleton::messages("history-skeleton", 30, true, cx))
                                     .into_any_element()
                             } else {
-                                list(self.list.clone(), cx.processor(Self::render_row)).flex_1().w_full().into_any_element()
+                                list(self.list.clone(), cx.processor(|this, ix, window, cx| {
+                                    // the rows' pictures in the app's bounded cache (image_cache.rs)
+                                    let row = this.render_row(ix, window, cx);
+                                    crate::image_cache::held(row, cx)
+                                })).flex_1().w_full().into_any_element()
                             })
                             .when(!is_forum, |d| {
                                 d.children(ephemeral)
@@ -2405,13 +2935,18 @@ impl Render for ChatView {
                                     .children(start_bar)
                                     .children(picker)
                                     .children(request)
+                                    .children(jump_bar)
+                                    .children(ac_popup)
                                     .child(composer)
                             }),
                     )
-                    .children(beside)
-                    .children(members),
+                    .children(beside.filter(|_| !bare))
+                    .children(members.filter(|_| !bare)),
             )
             .children(viewer)
+            // FileDropAnywhereCollector's dimmed screen (messages/drop.rs)
+            .relative()
+            .child(crate::ui::messages::drop::overlay(cx))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.add_paths(paths.paths().to_vec(), cx)))
             .drag_over::<ExternalPaths>({
                 let tint = p.accent.opacity(0.08);
@@ -2472,15 +3007,7 @@ impl MessageActions {
     fn edit(&self, window: &mut Window, cx: &mut gpui::App) {
         let (id, text) = (self.id.clone(), self.text.clone());
         self.view
-            .update(cx, |this, cx| {
-                this.editing = Some(id);
-                this.files.clear();
-                this.composer.update(cx, |s, cx| {
-                    s.set_value(text, window, cx);
-                    s.focus(window, cx);
-                });
-                cx.notify();
-            })
+            .update(cx, |this, cx| this.start_edit(id, text, window, cx))
             .ok();
     }
 
@@ -2547,7 +3074,7 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
                 a5.open_menu(None, at, window, cx)
             }),
     );
-    h_flex()
+    let bar = h_flex()
         .absolute()
         .top(px(-16.))
         .when(rtl, |d| d.left(px(16.)))
@@ -2572,27 +3099,151 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
         .child(tool("reply", "arrow-bend-up-left", t("Reply").into_owned(), false).on_click(move |_, window, cx| a2.reply(window, cx)))
         .when(a.mine, |d| d.child(tool("edit", "pencil-simple", t("Edit").into_owned(), false).on_click(move |_, window, cx| a3.edit(window, cx))))
         .when(a.can_delete, |d| d.child(tool("delete", "trash", t("Delete").into_owned(), true).on_click(move |_, _, cx| a4.delete(cx))))
-        .child(more)
+        .child(more);
+    // Container.tsx: the toolbar rises in when the pointer arrives
+    // (zRiseIn 110ms cubic-bezier(0.2, 0, 0, 1); still on reduced motion)
+    crate::ui::kit::presence::css_once(
+        bar,
+        SharedString::from(format!("tool-rise:{}", a.id)),
+        110,
+        crate::ui::kit::presence::Curve::Standard,
+        |d, t| d.top(px(-16. + 4. * (1. - t))).opacity(t),
+    )
+}
+
+// ------------------------------------------- send silently, scheduled
+
+/// The draft's "Send silently" (`draft().silent`).
+fn draft_silent(channel: &str) -> bool {
+    crate::logic::stores().lock().draft.get_draft(channel).silent.unwrap_or(false)
+}
+
+/// `setDraft(channel, { silent })`
+fn set_draft_silent(channel: &str, on: bool) {
+    let ch = channel.to_owned();
+    crate::logic::stores().lock().update("draft", move |st| {
+        st.draft.set_draft(&ch, Some(zrzur_logic::state::draft::DraftData { silent: Some(on), ..Default::default() }))
+    });
+}
+
+/// `scheduledStore`: every scheduled message of the account, as last fetched.
+#[derive(Default)]
+struct ScheduledList(zrzur_logic::text::scheduled_store::ScheduledStore);
+impl gpui::Global for ScheduledList {}
+
+/// `forChannel(...)`: how many are scheduled here, and how many failed.
+fn scheduled_count(channel: &str, cx: &gpui::App) -> (usize, usize) {
+    let Some(list) = cx.try_global::<ScheduledList>() else { return (0, 0) };
+    let mine = zrzur_logic::text::scheduled_model::for_channel(&list.0.all, channel);
+    let failed = mine.iter().filter(|m| m.state == zrzur_logic::text::scheduled_model::ScheduledState::Failed).count();
+    (mine.len(), failed)
+}
+
+/// `File.isSpoiler`: uploaded as `SPOILER_<name>`.
+fn is_spoiler(f: &v0::File) -> bool {
+    f.filename.starts_with("SPOILER_")
+}
+
+/// The spoilers shown in this visit (`Spoiler`'s `shown`).
+#[derive(Default)]
+struct ShownSpoilers(std::collections::HashSet<String>);
+impl gpui::Global for ShownSpoilers {}
+
+/// `Spoiler`: covers the picture or video until clicked, the words on a
+/// light pill (inverse surface) in the middle. GPUI has no backdrop blur:
+/// the cover is a near-opaque dark layer (`brightness(.2)`).
+fn spoiler_cover(file: &str, _kind: &str, cx: &gpui::App) -> AnyElement {
+    if cx.try_global::<ShownSpoilers>().is_some_and(|s| s.0.contains(file)) {
+        return div().into_any_element();
+    }
+    let file = file.to_owned();
+    div()
+        .id(SharedString::from(format!("spoiler:{file}")))
+        .absolute()
+        .inset_0()
+        .rounded(px(10.))
+        .bg(tokens::hex(0x0A0B12).opacity(0.96))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            cx.default_global::<ShownSpoilers>().0.insert(file.clone());
+            window.refresh();
+        })
+        .child(
+            div()
+                .p(px(9.6))
+                .rounded(px(12.))
+                .bg(tokens::hex(0xE5E6EF))
+                .text_color(tokens::hex(0x191B2A))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_size(px(14.))
+                .shadow(vec![gpui::BoxShadow {
+                    color: gpui::black().opacity(0.27),
+                    offset: gpui::point(px(0.), px(0.)),
+                    blur_radius: px(8.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .child(t("Click to show spoiler").into_owned()),
+        )
         .into_any_element()
 }
 
-/// The viewer for an image attachment.
-fn viewer_for(s: &AppState, f: &v0::File) -> Option<Viewer> {
-    let url = file_url(s, f)?;
-    let (width, height) = match &f.metadata {
-        v0::Metadata::Image { width, height, .. } => (*width as f32, *height as f32),
-        _ => (800., 600.),
+/// `refreshScheduled`: after a scheduled message was made, edited, sent
+/// now or cancelled (modals/schedule.rs calls it); the mark counts again.
+pub fn refresh_scheduled(state: &Entity<AppState>, cx: &mut gpui::App) {
+    ensure_scheduled(state, true, cx);
+}
+
+/// `loadScheduledOnce` (or, `force`, `refreshScheduled`).
+fn ensure_scheduled(state: &Entity<AppState>, force: bool, cx: &mut gpui::App) {
+    let me = state.read(cx).store.me.clone();
+    let Some(api) = state.read(cx).api.clone() else { return };
+    if !cx.has_global::<ScheduledList>() {
+        cx.set_global(ScheduledList::default());
+    }
+    let go = {
+        let list = &mut cx.global_mut::<ScheduledList>().0;
+        if force {
+            me.is_some()
+        } else {
+            list.should_load(me.as_deref())
+        }
     };
-    Some(Viewer {
-        original: format!("{url}/original"),
-        url,
-        name: f.filename.clone(),
-        size: human_size(f.size),
-        width,
-        height,
-        // the image viewer's right-click menu (lane dlgmsg)
-        menu: Some(crate::ui::menus::message::MenuFile::Attachment(f.clone())),
-        ..Default::default()
+    if !go {
+        return;
+    }
+    let st = state.clone();
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        let r = crate::runtime::run(async move { api.scheduled_messages().await }).await;
+        let _ = cx.update(|cx| {
+            let answer = match r {
+                Ok(Ok(v)) => serde_json::from_value::<zrzur_logic::text::scheduled_store::ScheduledAnswer>(v).ok(),
+                _ => None,
+            };
+            let list = &mut cx.global_mut::<ScheduledList>().0;
+            match answer {
+                Some(a) => list.refreshed(&a),
+                None if !force => list.load_failed(),
+                None => {}
+            }
+            st.update(cx, |_, cx| cx.notify());
+        });
     })
+    .detach();
+}
+
+/// A conversation that may be a message request (a direct message).
+fn dm_like_request(state: &Entity<AppState>, channel: &str, cx: &gpui::App) -> bool {
+    matches!(state.read(cx).store.channels.get(channel), Some(v0::Channel::DirectMessage { .. }))
+}
+
+/// The viewer for an image attachment, with its channel for the viewer's
+/// right-click menu.
+fn viewer_for(s: &AppState, f: &v0::File, channel: &str) -> Option<Viewer> {
+    Viewer::file(s, f, Some(channel))
 }
 

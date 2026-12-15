@@ -268,11 +268,15 @@ impl Render for AppearancePage {
         v_flex()
             .w_full()
             .gap(px(28.))
+            // lane setx: `LivePreview` (the web keeps it unmounted)
+            .child(super::appearance_preview::preview(cx))
             .child(theme.render(&p))
             .child(colours.render(&p))
             .child(layout.render(&p))
             .child(fonts.render(&p))
             .child(emoji.render(&p))
+            // AppearanceMenu.tsx: <AnimationSettings /> after Emoji
+            .child(super::animations::animations_section(&p, cx))
     }
 }
 

@@ -1060,6 +1060,17 @@ impl EventsPage {
         );
     }
 
+    /// (lane features, debug builds) the same as pressing an answer button
+    pub fn dev_answer(&mut self, server: &str, event: &str, answer: &str, cx: &mut Context<Self>) {
+        let next = match answer {
+            "Going" => "Going",
+            "Maybe" => "Maybe",
+            "NotGoing" => "NotGoing",
+            _ => return,
+        };
+        self.answer(server, event, next, cx);
+    }
+
     fn answer(&mut self, server: &str, event: &str, next: &'static str, cx: &mut Context<Self>) {
         if self.sending.is_some() {
             return;

@@ -93,6 +93,8 @@ pub struct VoiceState {
     pub screen_full: Option<VideoKey>,
     /// Your screen share, and a start or stop on its way
     share: Option<screen::Share>,
+    /// The computer's sound sent with the share ("Share audio")
+    share_audio: Option<zrzur_voice::loopback::SystemAudio>,
     pub share_busy: bool,
     /// Your camera in the call, and a start or stop on its way
     camera: Option<zrzur_voice::camera::Camera>,
@@ -214,6 +216,7 @@ impl VoiceState {
             fullscreen: false,
             screen_full: None,
             share: None,
+            share_audio: None,
             share_busy: false,
             camera: None,
             camera_busy: false,
@@ -248,10 +251,33 @@ impl VoiceState {
         self.share.as_ref().map(|s| (s.sent_size(), s.limit))
     }
 
+    /// The address of the voice server the call is on
+    pub fn call_url(&self) -> Option<String> {
+        self.voice.call().map(|c| c.url.clone())
+    }
+
+    /// One reading of the call's statistics (`ui::voice::connection`)
+    pub fn read_stats(
+        &self,
+    ) -> Option<
+        impl std::future::Future<
+            Output = Option<(zrzur_voice::stats::Snapshot, HashMap<String, zrzur_voice::stats::Label>)>,
+        > + Send
+        + 'static
+        + use<>,
+    > {
+        let own = self.share.as_ref().map(|s| zrzur_voice::stats::Target {
+            width: s.limit.width,
+            height: s.limit.height,
+            fps: Some(s.limit.fps as f64),
+        });
+        self.voice.call().map(|c| c.read_stats(own))
+    }
+
     /// The people's media, yours included
     pub fn media_of(&self, user: &str) -> Media {
         if self.me.as_deref() == Some(user) {
-            return Media { camera: false, screen: self.share.is_some(), screen_audio: false };
+            return Media { camera: false, screen: self.share.is_some(), screen_audio: self.share_audio.is_some() };
         }
         self.media.get(user).copied().unwrap_or_default()
     }
@@ -313,12 +339,18 @@ impl VoiceState {
 
     fn run_video(&mut self, cx: &mut Context<Self>) {
         self._video = Some(cx.spawn(async move |this, cx| {
+            // 30 a second while a tile is drawn; twice a second while no
+            // video is on screen (minimised, another page, a game in front)
+            let mut wait = 33;
             loop {
-                cx.background_executor().timer(Duration::from_millis(33)).await;
-                let go = this.update(cx, |vs, cx| vs.pump_video(cx));
-                if !matches!(go, Ok(true)) {
-                    break;
-                }
+                cx.background_executor().timer(Duration::from_millis(wait)).await;
+                let go = this.update(cx, |vs, cx| {
+                    let go = vs.pump_video(cx);
+                    let shown = vs.seen.is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
+                    (go, shown)
+                });
+                let Ok((true, shown)) = go else { break };
+                wait = if shown { 33 } else { 500 };
             }
         }));
     }
@@ -372,6 +404,13 @@ impl VoiceState {
         self.voice.mic_test_running()
     }
 
+    /// (lane setx) The audio state the microphone thread reads: push to
+    /// talk, push to mute and the manual threshold are set on it
+    /// (`ui::settings::voice_live`).
+    pub fn shared(&self) -> std::sync::Arc<zrzur_voice::Shared> {
+        self.voice.shared().clone()
+    }
+
     pub fn in_call(&self, channel: &str) -> bool {
         self.channel.as_deref() == Some(channel)
     }
@@ -412,12 +451,16 @@ impl VoiceState {
     fn end_call(&mut self, cx: &mut App) {
         self.attempt += 1;
         let share = self.share.take();
+        let share_audio = self.share_audio.take();
         let camera = self.camera.take();
         if let Some(call) = self.voice.detach() {
             let room = call.room();
             crate::runtime::runtime().spawn(async move {
                 if let Some(share) = share {
                     share.end(&room).await;
+                }
+                if let Some(audio) = share_audio {
+                    audio.end(&room).await;
                 }
                 if let Some(camera) = camera {
                     camera.end(&room).await;
@@ -551,6 +594,10 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     if v.read(cx).channel.as_deref() == Some(channel) {
         return;
     }
+    // a new call starts with the connection details closed
+    crate::ui::voice::connection::close(cx);
+    // while you share in it, stills of your screen for the channel list
+    crate::ui::voice::still::watch(state, channel, cx);
     // a sound someone plays in the call must be known: its server's list
     crate::ui::voice::soundboard::preload(state, channel, cx);
     let s = state.read(cx);
@@ -632,6 +679,7 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
 
 /// Leave the call (if any).
 pub fn leave(cx: &mut App) {
+    crate::ui::voice::connection::close(cx);
     let Some(v) = get(cx) else { return };
     let in_call = v.read(cx).channel.is_some();
     v.update(cx, |vs, cx| {
@@ -811,7 +859,7 @@ pub fn set_soundboard_open(open: bool, cx: &mut App) {
 /// (`GET /billing/entitlements`); the basic one when unknown.
 pub async fn share_limit(api: Option<zrzur_core::Api>) -> screen::Limit {
     let Some(api) = api else { return screen::Limit::BASIC };
-    match crate::runtime::run(async move { api.get::<serde_json::Value>("/billing/entitlements").await }).await {
+    match crate::runtime::run(async move { api.billing_entitlements::<serde_json::Value>(None).await }).await {
         Ok(Ok(v)) => screen::Limit::from_entitlements(&v),
         _ => screen::Limit::BASIC,
     }
@@ -838,6 +886,10 @@ pub fn start_share(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, co
                 match started {
                     Ok(Ok(share)) if vs.channel == channel && vs.voice.in_call() => {
                         vs.share = Some(share);
+                        // "Share audio": what the computer plays goes with it
+                        if crate::ui::modals::voice_dialogs::screen_share_saved().audio && zrzur_voice::loopback::supported() {
+                            vs.start_share_audio(cx);
+                        }
                         // played and dropped at its end
                         if let Some(s) = crate::logic::sounds::can_play(SoundKey::StreamStart)
                             .then(|| play_sound(STREAM_START, &output, false))
@@ -899,8 +951,10 @@ pub fn toggle_camera(cx: &mut App) {
         let videos = call.videos();
         let me = vs.me.clone().unwrap_or_default();
         let channel = vs.channel.clone();
+        // (lane setx) the camera chosen in Settings › Camera (empty: the first)
+        let device = crate::ui::settings::voice_prefs::get().preferred_video_device;
         cx.spawn(async move |this, cx| {
-            let started = crate::runtime::run(async move { zrzur_voice::camera::start(&room, "", Some((videos, me))).await }).await;
+            let started = crate::runtime::run(async move { zrzur_voice::camera::start(&room, &device, Some((videos, me))).await }).await;
             let _ = this.update(cx, |vs, cx| {
                 vs.camera_busy = false;
                 match started {
@@ -929,11 +983,45 @@ pub fn stop_share(cx: &mut App) {
 }
 
 impl VoiceState {
+    fn start_share_audio(&mut self, cx: &mut Context<Self>) {
+        let Some(call) = self.voice.call() else { return };
+        let room = call.room();
+        cx.spawn(async move |this, cx| {
+            let started = crate::runtime::run(async move { zrzur_voice::loopback::start(&room).await }).await;
+            let _ = this.update(cx, |vs, cx| match started {
+                // still sharing: keep it; else it ends with the drop
+                Ok(Ok(audio)) if vs.share.is_some() => {
+                    vs.share_audio = Some(audio);
+                    cx.notify();
+                }
+                Ok(Ok(audio)) => {
+                    if let Some(call) = vs.voice.call() {
+                        let room = call.room();
+                        crate::runtime::runtime().spawn(async move { audio.end(&room).await });
+                    }
+                }
+                Ok(Err(e)) | Err(e) => log::warn!("share audio: {e:#}"),
+            });
+        })
+        .detach();
+    }
+
+    /// The computer's sound goes with your share now
+    pub fn sharing_audio(&self) -> bool {
+        self.share_audio.is_some()
+    }
+
     fn end_share(&mut self, cx: &mut Context<Self>) {
         let Some(share) = self.share.take() else { return };
+        let audio = self.share_audio.take();
         if let Some(call) = self.voice.call() {
             let room = call.room();
-            crate::runtime::runtime().spawn(async move { share.end(&room).await });
+            crate::runtime::runtime().spawn(async move {
+                share.end(&room).await;
+                if let Some(audio) = audio {
+                    audio.end(&room).await;
+                }
+            });
         }
         if let Some(s) = crate::logic::sounds::can_play(SoundKey::StreamEnd)
             .then(|| play_sound(STREAM_END, &self.voice.settings().output, false))
@@ -1129,4 +1217,25 @@ pub fn start_call(state: &Entity<AppState>, channel: &str, cx: &mut App) {
         vs.outgoing = Some(Outgoing { channel: channel.to_owned(), ringing: others, at: Some(Instant::now()), ..Default::default() });
     });
     join(state, channel, cx);
+}
+
+/// Dev builds: `voice-go <name> [join]` opens the first channel called
+/// `name` (in any server) and, with `join`, joins its call: the lanes have
+/// no channel ids at hand.
+pub fn dev_go(state: &Entity<AppState>, rest: &str, cx: &mut App) {
+    let mut it = rest.split_whitespace();
+    let name = it.next().unwrap_or_default().to_owned();
+    let join_too = it.next() == Some("join");
+    let found = state.read(cx).store.channels.iter().find_map(|(id, c)| match c {
+        v0::Channel::TextChannel { name: n, server, .. } if *n == name => Some((server.clone(), id.clone())),
+        _ => None,
+    });
+    let Some((server, channel)) = found else {
+        log::warn!("voice-go: no channel named {name}");
+        return;
+    };
+    state.update(cx, |s, cx| s.navigate(crate::state::Route::Channel { server, channel: channel.clone() }, cx));
+    if join_too {
+        join(state, &channel, cx);
+    }
 }

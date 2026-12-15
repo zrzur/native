@@ -13,7 +13,6 @@ use gpui::{
 use gpui_component::{
     WindowExt as _, h_flex,
     input::{Input, InputEvent, InputState},
-    tooltip::Tooltip,
     v_flex,
 };
 use reqwest::Method;
@@ -375,7 +374,7 @@ fn square(id: SharedString, glyph: &'static str, label: String, danger: bool, bu
         .cursor_pointer()
         .when(busy, |d| d.opacity(0.5))
         .child(icon(glyph, 16., if danger { tok::danger() } else { tok::fg_primary() }))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
 }
 
 fn tag(text: String) -> AnyElement {

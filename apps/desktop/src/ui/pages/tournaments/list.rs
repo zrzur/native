@@ -39,6 +39,9 @@ pub struct TournamentList {
     error: Option<Fail>,
     play: HashMap<String, Play>,
     perks: Value,
+    /// the server's tournaments switch when last loaded: turned on or off
+    /// while this list is kept, it loads again (the web remounts it)
+    enabled_seen: Option<bool>,
 }
 
 impl TournamentList {
@@ -55,6 +58,7 @@ impl TournamentList {
             error: None,
             play: HashMap::new(),
             perks: Value::Null,
+            enabled_seen: None,
         };
         this.reload(cx);
         // how far live tournaments have played, every minute
@@ -208,6 +212,13 @@ pub fn can_manage(state: &AppState, server: &str) -> bool {
 
 impl Render for TournamentList {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let enabled = self.state.read(cx).store.servers.get(&self.server).map(|sv| sv.tournaments.as_ref().is_some_and(|x| x.enabled));
+        if enabled.is_some() && enabled != self.enabled_seen && !self.loading {
+            if self.enabled_seen.is_some() {
+                self.reload(cx);
+            }
+            self.enabled_seen = enabled;
+        }
         let p = crate::ui::colors(cx);
         let st = self.state.read(cx);
         let organiser = can_manage(st, &self.server);

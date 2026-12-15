@@ -10,7 +10,7 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder, px,
 };
-use gpui_component::{tooltip::Tooltip, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_logic::state::ordering::ResolvedEntry;
 use zrzur_i18n::t;
@@ -54,7 +54,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         entry("home", if home_selected { Bar::Selected } else { Bar::None }, rtl)
             .group("rail-home")
             .cursor_pointer()
-            .tooltip(move |window, cx| Tooltip::new(home_tip.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(home_tip.clone()))
             .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
             .child(
                 div()
@@ -146,7 +146,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         list = list.child(
             entry(SharedString::from(format!("rail-dm:{id}")), Bar::None, rtl)
                 .cursor_pointer()
-                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(id.clone()), cx)))
                 .child(with_badge(square_avatar(url, &name, 48.), mentions, true, rtl)),
         );
@@ -196,7 +196,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             .text_color(tok::icon_neutral())
             .hover(|d| d.bg(tok::bg_raised()).text_color(tok::fg_primary()))
             .active(|d| d.bg(tok::nav_selected()))
-            .tooltip(|window, cx| Tooltip::new(t("Create or join a server").into_owned()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Create or join a server").into_owned()))
             .on_click(move |_, window, cx| {
                 super::modals::add_server(window, cx, &st);
             })
@@ -209,7 +209,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         entry("rail-discover", if discover_selected { Bar::Selected } else { Bar::None }, rtl)
             .group("rail-discover")
             .cursor_pointer()
-            .tooltip(|window, cx| Tooltip::new(t("Find new servers to join").into_owned()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Find new servers to join").into_owned()))
             .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Discover, cx)))
             .child(
                 div()
@@ -243,7 +243,7 @@ fn server_entry(state: &Entity<AppState>, s: &AppState, id: &str, current: Optio
     Some(
         reorderable(entry(SharedString::from(format!("rail-server:{id}")), bar, rtl), state, top.then_some(drag), id)
             .cursor_pointer()
-            .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(name.clone()))
             .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&open_id, cx)))
             .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
                 cx.stop_propagation();
@@ -325,7 +325,7 @@ fn folder_entry(
     };
     let head = reorderable(entry(SharedString::from(format!("rail-folder:{id}")), bar, rtl), state, Some(drag), id)
         .cursor_pointer()
-        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
         .on_click(move |_, window, _| {
             crate::logic::stores().lock().update("server-folders", |st| st.server_folders.toggle(&fid));
             window.refresh();
@@ -415,7 +415,7 @@ fn entry(id: impl Into<gpui::ElementId>, bar: Bar, rtl: bool) -> gpui::Stateful<
         Bar::None => (0., tok::unread()),
     };
     div()
-        .id(id)
+        .id(id.clone())
         .group(group.clone())
         .relative()
         .flex_none()
@@ -424,17 +424,16 @@ fn entry(id: impl Into<gpui::ElementId>, bar: Bar, rtl: bool) -> gpui::Stateful<
         .flex()
         .items_center()
         .justify_center()
-        .child(
-            div()
-                .absolute()
-                .top(px((48. - h) / 2.))
-                .when(rtl, |d| d.right(px(-9.)).rounded_l(px(4.)))
-                .when(!rtl, |d| d.left(px(-9.)).rounded_r(px(4.)))
-                .w(px(3.))
-                .h(px(h))
-                .bg(color)
-                .when(bar != Bar::Selected, |d| d.group_hover(group, |d| d.top(px(14.)).h(px(20.)))),
-        )
+        // the bar grows with a small overshoot (220ms bouncy, colour 160ms)
+        .child(crate::ui::kit::presence::EdgePill::new(
+            (id, "edge"),
+            h,
+            (bar != Bar::Selected).then_some(20.),
+            color,
+            48.,
+            9.,
+            rtl,
+        ))
 }
 
 /// The mention count (or the unread dot) on the top-end corner of a 48 px
@@ -448,12 +447,14 @@ fn with_badge(picture: AnyElement, mentions: usize, dot: bool, rtl: bool) -> Any
     } else {
         (tok::unread(), None)
     };
-    // 15 px badge, 3 px cut-out ring in the frame colour
+    // 15 px badge, 3 px cut-out ring in the frame colour; it pops in
+    // (Unreads.tsx zBadgePop, here a fade)
+    let kind = if text.is_some() { "count" } else { "dot" };
     div()
         .relative()
         .size(px(48.))
         .child(picture)
-        .child(
+        .child(crate::ui::kit::presence::badge_pop(
             div()
                 .absolute()
                 .top(px(-3.))
@@ -472,7 +473,9 @@ fn with_badge(picture: AnyElement, mentions: usize, dot: bool, rtl: bool) -> Any
                 .text_size(px(10.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .children(text),
-        )
+            "rail",
+            kind,
+        ))
         .into_any_element()
 }
 

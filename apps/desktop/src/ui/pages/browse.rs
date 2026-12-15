@@ -208,7 +208,7 @@ fn bar_button(id: &'static str, icon: L, label: String) -> gpui::Stateful<gpui::
         .cursor_pointer()
         .text_color(tok::fg_secondary())
         .hover(|d| d.bg(tok::rgba(240, 241, 248, 0.07)).text_color(tok::fg_primary()))
-        .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .child(Icon::new(icon).size(px(18.)))
 }
 
@@ -247,7 +247,7 @@ impl Render for Page {
             .whitespace_nowrap()
             .tooltip({
                 let full = readable(&current);
-                move |window, cx| gpui_component::tooltip::Tooltip::new(full.clone()).build(window, cx)
+                move |window, cx| crate::ui::kit::tooltip::tooltip(full.clone())(window, cx)
             })
             .child(Icon::new(L::Lock).size(px(14.)).text_color(tok::fg_muted()))
             .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(host))

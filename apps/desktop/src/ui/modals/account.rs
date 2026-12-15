@@ -2592,8 +2592,7 @@ impl Render for SwitchAccounts {
                         })
                 })
                 .tooltip(|window, cx| {
-                    gpui_component::tooltip::Tooltip::new(t("Log out").into_owned())
-                        .build(window, cx)
+                    crate::ui::kit::tooltip::tooltip(t("Log out").into_owned())(window, cx)
                 })
                 .child(Icon::new(L::LogOut).size(px(18.)));
             list = list.child(

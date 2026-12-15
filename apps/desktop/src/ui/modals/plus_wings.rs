@@ -125,7 +125,7 @@ impl SuperchargeServer {
         let id2 = id.clone();
         cx.spawn(async move |this, cx| {
             let info = crate::runtime::run(async move {
-                api.get::<v0::ServerSuperchargeInfo>(&format!("/billing/servers/{}", zrzur_core::api::seg(&id))).await
+                api.billing_server::<v0::ServerSuperchargeInfo>(&id).await
             })
             .await;
             let perks = crate::runtime::run(async move {
@@ -166,7 +166,7 @@ impl SuperchargeServer {
                 &self.state.clone(),
                 window,
                 cx,
-                move |api| async move { api.post::<v0::BillingOverview>("/billing/supercharges", &body).await.map_err(api_err) },
+                move |api| async move { api.billing_supercharge::<v0::BillingOverview>(&body).await.map_err(api_err) },
                 |this: &mut Self, r, _, cx| {
                     this.pending = false;
                     match r {
@@ -1053,7 +1053,7 @@ impl SuperchargeTeam {
             .or_else(|| mine.iter().find(|s| (s.server_id.is_some() || s.team_id.is_some()) && s.team_id.as_deref() != Some(&self.team_id)));
         let Some(wing) = wing else { return };
         let body = serde_json::json!({ "team": self.team_id, "supercharge": wing.id });
-        self.call(window, cx, move |api| async move { api.post::<v0::BillingOverview>("/billing/supercharges", &body).await.map_err(api_err) });
+        self.call(window, cx, move |api| async move { api.billing_supercharge::<v0::BillingOverview>(&body).await.map_err(api_err) });
     }
 
     fn take_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {

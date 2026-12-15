@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, tooltip::Tooltip, v_flex};
+use gpui_component::{h_flex, v_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -132,7 +132,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .when(rtl, |d| d.flex_row_reverse())
         .cursor_pointer()
         .hover(|d| d.bg(tok::fg_primary().opacity(0.06)))
-        .tooltip(|window, cx| Tooltip::new(t("Profile and status").into_owned()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(t("Profile and status").into_owned()))
         // (lane menus) the account menu (`UserMenu`) opens above it
         .relative()
         .child(crate::ui::menus::account::card_probe())
@@ -225,7 +225,7 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .rounded(px(12.))
                 .cursor_pointer()
                 .hover(|d| d.bg(tok::fg_primary().opacity(0.06)))
-                .tooltip(|window, cx| Tooltip::new(t("Profile and status").into_owned()).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Profile and status").into_owned()))
                 // (lane menus) the account menu (`UserMenu`) opens above it
                 .relative()
                 .child(crate::ui::menus::account::card_probe())
@@ -267,7 +267,7 @@ fn control(id: &'static str, glyph: &'static str, label: String, danger: bool, d
         .when(disabled, |d| d.opacity(0.5))
         .when(!disabled, |d| d.cursor_pointer())
         .when(!danger && !disabled, |d| d.hover(|d| d.text_color(tok::icon_active())))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .child(icon(glyph, 20.))
 }
 
@@ -288,8 +288,16 @@ fn chevron(id: &'static str, label: String, state: &Entity<AppState>) -> gpui::S
         .cursor_pointer()
         .text_color(tok::fg_muted())
         .hover(|d| d.text_color(tok::fg_primary()).bg(tok::fg_primary().opacity(0.08)))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
-        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("voice".into()), cx)))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
+        // (lane pagesx) `DeviceMenu`: the device, the volume, the voice settings
+        .on_click(move |ev, window, cx| {
+            let kind = if id == "dock-mic-settings" {
+                crate::ui::pages::device_menu::DeviceKind::Input
+            } else {
+                crate::ui::pages::device_menu::DeviceKind::Output
+            };
+            crate::ui::pages::device_menu::open(kind, ev.position(), &st, window, cx)
+        })
         .child(icon("caret-up", 12.))
 }
 

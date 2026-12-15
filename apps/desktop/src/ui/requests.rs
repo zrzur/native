@@ -172,7 +172,8 @@ pub fn spam_folder(state: &Entity<AppState>, cx: &App, row: impl Fn(&str) -> Any
         .mt(px(8.))
         .min_h(px(40.))
         .px(px(8.))
-        .gap(px(6.))
+        // `--gap-sm`
+        .gap(px(4.))
         .items_center()
         .rounded(px(8.))
         .cursor_pointer()

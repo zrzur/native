@@ -228,7 +228,7 @@ pub fn tile(
                 .hover(|d| d.bg(p.danger))
                 .tooltip({
                     let label = super::tf("Remove {0}", &[super::arg(name)]);
-                    move |window, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+                    move |window, cx| crate::ui::kit::tooltip::tooltip(label.clone())(window, cx)
                 })
                 .on_click(move |_, window, cx| on_remove(window, cx))
                 .child(Icon::new(L::X).size(px(12.))),

@@ -22,6 +22,8 @@ notify-rust = "4.19"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "unstable-locales"] }
 zrzur-bidi = { path = "../../crates/zrzur-bidi" }
 zrzur-voice = { path = "../../crates/zrzur-voice" }
+# the app's own audio/video player engine (Media Foundation; lane media)
+zrzur-media = { path = "../../crates/zrzur-media" }
 # video frames of a call as GPUI images (already built for gpui)
 image = { version = "0.25", default-features = false }
 # the ready event covers drawn to PNG for upload (already built for gpui)
@@ -47,6 +49,9 @@ futures = "0.3"
 reqwest = { workspace = true }
 dirs = { workspace = true }
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native-sync-persistent", "crypto-rust"] }
+# devportal docs: the bundled pages (deflate) and their Markdown tree (both already in Cargo.lock)
+flate2 = "1.1"
+markdown = "=1.0.0"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Security"] }

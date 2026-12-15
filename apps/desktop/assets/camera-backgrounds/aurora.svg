@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <!-- Zrzur camera background "Aurora": original artwork, AGPL-3.0 with the web app -->
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#060B14"/>
+      <stop offset="0.7" stop-color="#0B1A24"/>
+      <stop offset="1" stop-color="#0A0F16"/>
+    </linearGradient>
+    <linearGradient id="band1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3DE0B0" stop-opacity="0"/>
+      <stop offset="0.6" stop-color="#3DE0B0" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#3DE0B0" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="band2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7A6CF0" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#7A6CF0" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#7A6CF0" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="band3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2FB8D8" stop-opacity="0"/>
+      <stop offset="0.6" stop-color="#2FB8D8" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#2FB8D8" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="haze" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#3DE0B0" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#3DE0B0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ridge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0E1A22"/>
+      <stop offset="1" stop-color="#05080C"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#night)"/>
+  <rect width="1280" height="720" fill="url(#haze)"/>
+  <path d="M-60 120 C 200 60, 380 260, 640 180 S 1080 40, 1340 140 L1340 420 C 1080 330, 860 470, 640 410 S 180 300, -60 380 Z" fill="url(#band1)"/>
+  <path d="M-60 60 C 240 150, 460 40, 760 110 S 1160 220, 1340 90 L1340 300 C 1140 400, 900 260, 700 320 S 220 260, -60 330 Z" fill="url(#band2)"/>
+  <path d="M-60 220 C 160 170, 420 330, 700 260 S 1120 190, 1340 280 L1340 470 C 1100 420, 880 520, 640 480 S 160 420, -60 480 Z" fill="url(#band3)"/>
+  <g fill="#EAF6FF">
+    <circle cx="120" cy="70" r="1.3" opacity="0.6"/>
+    <circle cx="420" cy="40" r="1" opacity="0.5"/>
+    <circle cx="980" cy="60" r="1.4" opacity="0.6"/>
+    <circle cx="1190" cy="210" r="1.1" opacity="0.45"/>
+    <circle cx="260" cy="300" r="1" opacity="0.35"/>
+    <circle cx="860" cy="330" r="1.2" opacity="0.4"/>
+  </g>
+  <path d="M0 560 L120 500 L210 540 L330 470 L450 535 L560 490 L690 550 L800 480 L930 540 L1040 500 L1160 550 L1280 505 L1280 720 L0 720 Z" fill="url(#ridge)"/>
+</svg>

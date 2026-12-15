@@ -28,6 +28,9 @@ pub mod features;
 pub mod invites;
 pub mod joining;
 pub mod layout;
+// lane setx
+pub mod category_card;
+pub mod verified_server;
 pub mod lobby;
 pub mod members;
 pub mod overview;
@@ -206,6 +209,25 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
     out
 }
 
+/// (lane routes) A page the sidebar hides (Tickets, Applications,
+/// Tournaments, Lobby, Wings while off): the web still finds its entry
+/// among the hidden ones for the page's title and description.
+pub fn hidden_entry(page: &str) -> Option<Entry> {
+    Some(match resolve(page).as_str() {
+        "tickets" => e("tickets", L::Ticket, t_ctx("server-settings", "Tickets").into(), "Ticket rooms, panels, kinds, the first message and every rule."),
+        "applications" => e(
+            "applications",
+            L::FileUser,
+            t_ctx("server applications", "Applications").into(),
+            "Forms members fill in to apply, who reviews them, and the roles given on acceptance.",
+        ),
+        "tournaments" => e("tournaments", L::Trophy, t("Tournaments").into(), "Switching tournaments on, and what new ones start with."),
+        "lobby" => e("lobby", L::House, t_ctx("server-settings", "Lobby").into(), "What new members see first."),
+        "wings" => e("wings", L::Feather, t_ctx("server-settings", "Wings").into(), "The server's level and its perks."),
+        _ => return None,
+    })
+}
+
 /// The full list without a person's permissions (the frame's older call).
 pub fn groups() -> Vec<Group> {
     use zrzur_i18n::t_ctx;
@@ -352,4 +374,28 @@ pub fn page(state: Entity<AppState>, server: String, page: String, window: &mut 
         p if p == "apps" || p.starts_with("apps/") => cx.new(|cx| apps::AppsPage::new(state, server, window, cx)).into(),
         _ => cx.new(|cx| overview::OverviewPage::new(state, server, window, cx)).into(),
     }
+}
+
+/// `LimitHint` inside Server Settings ("Up to 5" and, below the top level,
+/// the lock): its lock opens this server's Wings page (`navigate("wings")`).
+pub fn wings_limit_hint(
+    state: &gpui::Entity<crate::state::AppState>,
+    server: &str,
+    key: &str,
+    only_raised: bool,
+    cx: &mut gpui::App,
+) -> Option<gpui::AnyElement> {
+    let perks = crate::ui::pages::perks::server_perks(state, server, cx);
+    let (max, raised) = perks.limit_of(key);
+    if only_raised && !raised {
+        return None;
+    }
+    let (st, sv) = (state.clone(), server.to_owned());
+    let open: std::rc::Rc<dyn Fn(&mut gpui::Window, &mut gpui::App)> = std::rc::Rc::new(move |_, cx| {
+        let sv = sv.clone();
+        st.update(cx, |s, cx| {
+            s.open_settings(crate::state::SettingsTarget::Server { server: sv, page: "wings".into() }, cx)
+        })
+    });
+    crate::ui::pages::perks::limit_hint(state, max, raised, Some(server.to_owned()), Some(open))
 }

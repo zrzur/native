@@ -341,9 +341,13 @@ fn stat(
 }
 
 impl Render for InsightsPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let page = cx.entity();
+        // the settings column: up to 920 wide less its 40px sides, beside the
+        // settings sidebar and the close column
+        let content = (f32::from(window.viewport_size().width) - 510.).clamp(220., 840.);
+        let columns = (((content + 12.) / 232.).floor() as usize).max(1);
         let value = self
             .cache
             .get(&self.range)
@@ -472,10 +476,8 @@ impl Render for InsightsPage {
                         }))
                     }
                 };
-                let grid = hrow()
-                    .w_full()
-                    .flex_wrap()
-                    .gap(px(12.))
+                // `Grid`: repeat(auto-fill, minmax(220px, 1fr)), gap 12
+                let grid = Cells::default()
                     .child(stat(
                         &p,
                         "members",
@@ -529,7 +531,7 @@ impl Render for InsightsPage {
                         "voice_minutes",
                         false,
                     ));
-                body = body.child(grid);
+                body = body.child(grid.rows(columns));
 
                 // where joins came from
                 let src = v.get("join_sources").cloned().unwrap_or(Value::Null);
@@ -638,7 +640,7 @@ impl Render for InsightsPage {
                     }
                     channels = channels.child(list);
                 }
-                body = body.child(hrow().w_full().flex_wrap().gap(px(12.)).child(sources).child(channels)).child(muted(
+                body = body.child(Cells::default().child(sources).child(channels).rows(if content >= 532. { 2 } else { 1 })).child(muted(
                     &p,
                     t("Only totals, never who. Every count from 1 to 4 except the member total shows as “fewer than 5”, bots are not counted as active members or in voice time, and messages count only in channels you can see. Counts are kept for 90 days.")
                         .into_owned(),
@@ -646,5 +648,35 @@ impl Render for InsightsPage {
             }
         }
         page_stack().child(anchor(&p, "insights", None, None, None, body))
+    }
+}
+
+/// A CSS grid of equal columns (`repeat(auto-fill, minmax(.., 1fr))`, gap
+/// 12) as rows that stretch their cells, mirrored in right-to-left.
+#[derive(Default)]
+struct Cells(Vec<gpui::AnyElement>);
+
+impl Cells {
+    fn child(mut self, cell: impl IntoElement) -> Self {
+        self.0.push(cell.into_any_element());
+        self
+    }
+
+    fn rows(self, columns: usize) -> gpui::Div {
+        let columns = columns.max(1);
+        let mut out = v_flex().w_full().gap(px(12.));
+        let mut cells = self.0.into_iter().peekable();
+        while cells.peek().is_some() {
+            let mut row = hrow().w_full().items_stretch().gap(px(12.));
+            for i in 0..columns {
+                let cell = div().flex_1().flex_basis(px(0.)).min_w_0().flex().flex_col();
+                row = row.child(match (i, cells.next()) {
+                    (_, Some(c)) => cell.child(c),
+                    _ => cell,
+                });
+            }
+            out = out.child(row);
+        }
+        out
     }
 }

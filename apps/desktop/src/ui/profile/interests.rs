@@ -150,7 +150,7 @@ fn chip_button(id: SharedString, label: String, tip: Option<String>, on: impl Fn
         .text_size(px(12.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(super::tone::fg_primary())
-        .when_some(tip, |d, tip| d.tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx)))
+        .when_some(tip, |d, tip| d.tooltip(crate::ui::kit::tooltip::tooltip(tip.clone())))
         .on_click(move |_, window, cx| on(window, cx))
         .child(label)
 }
@@ -176,7 +176,7 @@ fn name_line(id: SharedString, name: String, url: Option<String>, tip: String) -
             .id(id)
             .cursor_pointer()
             .hover(|d| d.underline())
-            .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
             .on_click(move |_, window, cx| crate::ui::interactions::open_link(&url, window, cx))
             .child(name)
             .into_any_element(),
@@ -263,7 +263,7 @@ fn games_panel(state: &gpui::Entity<AppState>, s: &AppState, g: &v0::ProfileGame
                     let tip = format!("{} · {}", a.name, a.game);
                     div()
                         .id(SharedString::from(format!("achievement-{i}")))
-                        .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
                         .child(tile(steam_image(s, a.icon_url.as_ref()), &a.name, 32., false))
                 }))),
         );
@@ -445,7 +445,7 @@ fn connection_panel(s: &AppState, c: &v0::ProfileConnection, ui: &Ui, set: &Set)
                             .justify_center()
                             .cursor_pointer()
                             .hover(|d| d.bg(super::tone::nav_hover()))
-                            .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
                             .on_click(move |_, _, cx| {
                                 crate::ui::modals::copy(cx, tag.clone());
                                 set(Box::new(|u| u.copied = true), cx);

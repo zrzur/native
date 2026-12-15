@@ -71,12 +71,19 @@ fn fallback_avatar(url: Option<String>, name: &str, size: f32, cx: &App) -> gpui
 /// The web's `create_server` / `create_or_join_server` dialogs (both open
 /// `CreateServerFlow`). Its template and import steps are `lib/*` of the
 /// frame lane; this is the flow's own-server step.
-pub fn open_create_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<AddServer> {
+pub fn open_create_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<super::server_flow::CreateServerFlow> {
     add_server(window, cx, state)
 }
 
-/// "Make your server": name your own server, or go to joining with an invite.
-pub fn add_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<AddServer> {
+/// "Make your server": the whole flow (pick a start, who it is for, make it
+/// yours; lane pagesx, `server_flow.rs`).
+pub fn add_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<super::server_flow::CreateServerFlow> {
+    super::server_flow::open(window, cx, state)
+}
+
+/// The own-server step alone (before the flow was ported).
+#[allow(dead_code)]
+pub fn add_server_own(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<AddServer> {
     let view = cx.new(|cx| AddServer::new(state.clone(), window, cx));
     frame::open(window, cx, Size::Px(440), false, view.clone());
     view.read(cx).name.clone().update(cx, |s, cx| s.focus(window, cx));

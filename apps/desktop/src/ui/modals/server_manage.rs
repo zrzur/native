@@ -726,13 +726,21 @@ impl ServerIdentity {
             multiple: false,
             prompt: Some(t("Change server avatar").into_owned().into()),
         });
+        let max = crate::ui::settings::server::layout::upload_limit(self.state.read(cx), "avatars");
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(path) = paths.into_iter().next()
             {
-                let _ = this.update(cx, |this, cx| {
-                    this.avatar = Pic::Picked(path);
-                    cx.notify();
+                // `cropProcess`: square, round mask, "Crop avatar"
+                let weak = this.clone();
+                let _ = this.update_in(cx, |_, window, cx| {
+                    let options = crate::ui::modals::crop::CropOptions::avatar().max_size(max);
+                    crate::ui::modals::crop::crop_then(path, options, window, cx, move |path, _, cx| {
+                        let _ = weak.update(cx, |this, cx| {
+                            this.avatar = Pic::Picked(path);
+                            cx.notify();
+                        });
+                    });
                 });
             }
         })

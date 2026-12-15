@@ -5,22 +5,37 @@
 //!
 //! The shell draws [`Pages`] for every route [`owns`] says is ours.
 
+pub mod activity_intro;
+pub mod ad_label;
 pub mod applications;
 pub mod badge_data;
 pub mod badges;
 pub mod browse;
 pub mod calendar;
+pub mod design_bits;
 pub mod designs;
 pub mod developers;
+pub mod device_menu;
 pub mod event_links;
 pub mod event_side;
 pub mod events;
+pub mod game_join_notices;
 pub mod leagues;
+pub mod loading_screen;
+pub mod live_profiles;
 pub mod lobby;
+pub mod official_server_link;
 pub mod perks;
+pub mod profile_tournaments;
 pub mod relative;
+pub mod server_home;
+pub mod server_rows;
+pub mod service_return;
 pub mod support;
+pub mod teams_off;
 pub mod tickets;
+pub mod tournament_bits;
+pub mod tournament_system;
 pub mod tournaments;
 pub mod video;
 
@@ -50,6 +65,7 @@ pub fn owns(route: &Route) -> bool {
             | Route::Video { .. }
             | Route::EventLink { .. }
             | Route::EventInvitation { .. }
+            | Route::ConnectionReturn { .. }
     )
 }
 
@@ -165,6 +181,15 @@ impl Pages {
                 cx.notify();
             }
             "my-events" => state.update(cx, |s, cx| s.navigate(Route::MyEvents, cx)),
+            // (lane pagesx) `service-return <zrzur://connections/…/return?…>`
+            "service-return" => service_return::dev(&state, arg, cx),
+            // (lane pagesx) `server-named <name>`: open a server by its name
+            "server-named" => state.update(cx, |s, cx| {
+                let id = s.store.servers.values().find(|v| v.name == arg.trim()).map(|v| v.id.clone());
+                if let Some(id) = id {
+                    s.open_server(&id, cx);
+                }
+            }),
             // `event-link <name-code>` / `event-invite <code>`
             "event-link" => state.update(cx, |s, cx| s.navigate(Route::EventLink { path: first.unwrap_or_default() }, cx)),
             "event-invite" => state.update(cx, |s, cx| s.navigate(Route::EventInvitation { code: first.unwrap_or_default() }, cx)),
@@ -177,6 +202,13 @@ impl Pages {
             "events-tab" => {
                 let tab = first.unwrap_or_default();
                 self.events.update(cx, |v, cx| v.set_tab_name(&tab, cx));
+            }
+            // (lane features) `events-answer <server> <event> <Going|Maybe|NotGoing>`
+            "events-answer" => {
+                let answer = arg.split_whitespace().nth(2).unwrap_or_default().to_owned();
+                if let (Some(server), Some(event)) = (first.clone(), second.clone()) {
+                    self.events.update(cx, |v, cx| v.dev_answer(&server, &event, &answer, cx));
+                }
             }
             "my-events-tab" => {
                 let tab = first.unwrap_or_default();
@@ -212,6 +244,7 @@ impl Render for Pages {
             Route::Browse { .. } => self.browse.clone().into_any_element(),
             Route::Video { .. } => self.video.clone().into_any_element(),
             Route::EventLink { .. } | Route::EventInvitation { .. } => self.event_link.clone().into_any_element(),
+            Route::ConnectionReturn { .. } => service_return::render(&self.state, _window, cx).into_any_element(),
             _ => div().into_any_element(),
         }
     }
@@ -314,6 +347,67 @@ pub fn problem_box() -> gpui::Div {
 /// `Note`: 13/20 secondary.
 pub fn note(text: impl Into<SharedString>) -> gpui::Div {
     super::home_kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(text.into()))
+}
+
+/// `PromoteCta` of `settings/shared/Discoverable.tsx`: megaphone, title and
+/// line, and the Promote button (`promote_server` / `promote_bot`). Shown by
+/// the callers while billing is on and the server or bot is listed.
+pub fn promote_cta(on_promote: impl Fn(&mut Window, &mut gpui::App) + 'static) -> gpui::Stateful<gpui::Div> {
+    use crate::ui::modals::plus::{premium, premium_fill};
+    let fill = premium_fill();
+    let hover = gpui::Hsla { l: (fill.l * 1.06).min(1.), ..fill };
+    hrow()
+        .id("discover-promote")
+        .w_full()
+        .items_center()
+        .gap(px(12.))
+        .py(px(14.))
+        .px(px(16.))
+        .rounded(px(16.))
+        .border_1()
+        .border_color(tok::card_border())
+        .bg(tok::box_bg())
+        .child(gpui_component::Icon::new(gpui_kit_assets::IconName::Megaphone).flex_none().size(px(20.)).text_color(premium()))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .child(super::home_kit::start(
+                    div()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(tok::fg_primary())
+                        .child(zrzur_i18n::t("Promote on Discover").into_owned()),
+                ))
+                .child(super::home_kit::start(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .text_color(tok::fg_secondary())
+                        .child(zrzur_i18n::t("Move it up the list or take a place in the top row.").into_owned()),
+                )),
+        )
+        .child(
+            div()
+                .id("discover-promote-button")
+                .flex_none()
+                .h(px(34.))
+                .px(px(16.))
+                .flex()
+                .items_center()
+                .rounded(px(10.))
+                .bg(fill)
+                .hover(move |d| d.bg(hover))
+                .cursor_pointer()
+                .text_size(px(13.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(gpui::white())
+                .whitespace_nowrap()
+                .child(zrzur_i18n::t("Promote").into_owned())
+                .on_click(move |_, window, cx| on_promote(window, cx)),
+        )
 }
 
 /// `SkeletonCard`: 112 high, radius 14, `--z-bg-raised`.

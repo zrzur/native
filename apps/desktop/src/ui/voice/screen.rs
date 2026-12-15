@@ -5,8 +5,8 @@
 //! allows and what the picture is tuned for. The capture itself is
 //! `zrzur_voice::screen` (WebRTC's capturer: Windows Graphics Capture).
 //!
-//! "Share audio" is left out: the desktop app does not send the computer's
-//! sound yet, and the web hides the box where it can't keep that promise.
+//! "Share audio" (Windows): what the computer plays goes with the share,
+//! this app's own sound left out (`zrzur_voice::loopback`).
 
 use std::sync::Arc;
 
@@ -34,6 +34,24 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
         return;
     }
     let state = state.clone();
+    // (lane setx) "Ask every time" off (Settings › Screen share): no picker,
+    // the main screen at the saved quality and content
+    let saved = crate::ui::modals::voice_dialogs::screen_share_saved();
+    if !saved.ask {
+        let api = state.read(cx).api.clone();
+        cx.spawn(async move |cx| {
+            let limit = voice::share_limit(api).await;
+            let offered = limit.offered();
+            let quality = crate::ui::settings::voice_prefs::resolve_quality(&offered, &saved.quality).unwrap_or(Limit::BASIC);
+            let content = match saved.content {
+                crate::ui::modals::voice_dialogs::ScreenShareContent::Detail => Content::Detail,
+                crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
+            };
+            let _ = cx.update(|cx| voice::start_share(Kind::Screen, None, quality, content, cx));
+        })
+        .detach();
+        return;
+    }
     cx.defer(move |cx| {
         let Some(window) = cx.active_window() else { return };
         let _ = window.update(cx, |_, window, cx| open(&state, window, cx));
@@ -43,7 +61,9 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
 /// Open the picker
 pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Entity<Picker> {
     let view = cx.new(|cx| Picker::new(state.clone(), cx));
-    crate::ui::modals::show(window, cx, Some(t("Share your screen").into_owned()), 760., view.clone());
+    // the title is drawn by the picker itself, at the reading start (the
+    // dialog's own title sat under its close button in Arabic)
+    crate::ui::modals::show(window, cx, None, 760., view.clone());
     crate::ui::modals::dev_view(cx, &view, Picker::dev);
     view
 }
@@ -60,31 +80,52 @@ pub struct Picker {
     qualities: Vec<Limit>,
     quality: usize,
     content: Content,
+    /// "Share audio" (Windows: the computer's sound, this app left out)
+    audio: bool,
     started: bool,
 }
 
 impl Picker {
     fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        // the screens and windows, with a picture of each (off the UI thread)
+        // the screens and windows, with a picture of each (off the UI
+        // thread), read again every few seconds while the picker is open:
+        // the previews stay live and new windows appear
         cx.spawn(async move |this, cx| {
-            let list = cx.background_executor().spawn(async { zrzur_voice::screen::sources() }).await;
-            let _ = this.update(cx, |p, cx| {
-                let shown: Vec<Shown> = list
-                    .into_iter()
-                    .map(|source| {
-                        let thumb = source.thumb.as_ref().and_then(|(w, h, px)| {
-                            image::RgbaImage::from_raw(*w, *h, px.clone()).map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])))
-                        });
-                        Shown { source: Source { thumb: None, ..source }, thumb }
-                    })
-                    .collect();
-                p.chosen = shown.first().map(|s| (s.source.kind, s.source.id));
-                if let Some((k, _)) = p.chosen {
-                    p.tab = k;
+            loop {
+                let list = cx.background_executor().spawn(async { zrzur_voice::screen::sources() }).await;
+                let alive = this.update(cx, |p, cx| {
+                    let shown: Vec<Shown> = list
+                        .into_iter()
+                        .map(|source| {
+                            let thumb = source.thumb.as_ref().and_then(|(w, h, px)| {
+                                image::RgbaImage::from_raw(*w, *h, px.clone()).map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])))
+                            });
+                            Shown { source: Source { thumb: None, ..source }, thumb }
+                        })
+                        .collect();
+                    let first = p.sources.is_none();
+                    let kept = p.chosen.filter(|(k, id)| shown.iter().any(|s| s.source.kind == *k && s.source.id == *id));
+                    if first {
+                        p.chosen = shown.first().map(|s| (s.source.kind, s.source.id));
+                        if let Some((k, _)) = p.chosen {
+                            p.tab = k;
+                        }
+                    } else if kept.is_none() {
+                        // the chosen window closed: the first one of the tab
+                        p.chosen = shown.iter().find(|s| s.source.kind == p.tab).or(shown.first()).map(|s| (s.source.kind, s.source.id));
+                    }
+                    for old in p.sources.replace(shown).unwrap_or_default() {
+                        if let Some(t) = old.thumb {
+                            cx.drop_image(t, None);
+                        }
+                    }
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    break;
                 }
-                p.sources = Some(shown);
-                cx.notify();
-            });
+                cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
+            }
         })
         .detach();
         // the qualities your account allows
@@ -93,8 +134,20 @@ impl Picker {
             let limit = voice::share_limit(api).await;
             let _ = this.update(cx, |p, cx| {
                 p.qualities = limit.offered();
-                // 1080p 30 when offered (the web's default), else the best
-                p.quality = p.qualities.iter().position(|q| q.height == 1080 && q.fps == 30).unwrap_or(0);
+                // `offeredQuality`: the saved one when offered, else the
+                // nearest one below it (720p 30 when nothing was saved)
+                let saved = crate::ui::modals::voice_dialogs::screen_share_saved().quality;
+                let rank = |q: &Limit| (q.height, q.fps);
+                let wanted = p.qualities.iter().position(|q| q.name() == saved);
+                let below = || {
+                    let target = saved.trim_end_matches(char::is_numeric).trim_end_matches('p').parse::<u32>().ok();
+                    let fps = saved.rsplit('p').next().and_then(|f| f.parse::<u32>().ok());
+                    match (target, fps) {
+                        (Some(h), Some(f)) => p.qualities.iter().position(|q| rank(q) <= (h, f)),
+                        _ => None,
+                    }
+                };
+                p.quality = wanted.or_else(below).unwrap_or(p.qualities.len().saturating_sub(1));
                 cx.notify();
             });
         })
@@ -108,7 +161,10 @@ impl Picker {
             }
         })
         .detach();
-        Self { sources: None, chosen: None, tab: Kind::Screen, qualities: vec![Limit::BASIC], quality: 0, content: Content::Motion, started: false }
+        Self { sources: None, chosen: None, tab: Kind::Screen, qualities: vec![Limit::BASIC], quality: 0, content: match crate::ui::modals::voice_dialogs::screen_share_saved().content {
+            crate::ui::modals::voice_dialogs::ScreenShareContent::Detail => Content::Detail,
+            crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
+        }, audio: crate::ui::modals::voice_dialogs::screen_share_saved().audio, started: false }
     }
 
     /// Development commands: `tab screen|window`, `pick <n>`, `start`
@@ -123,6 +179,12 @@ impl Picker {
                 }
             }
             "start" => self.start(window, cx),
+            "audio" => self.audio = arg != "off",
+            "quality" => {
+                if let Some(i) = self.qualities.iter().position(|q| q.name() == arg) {
+                    self.quality = i;
+                }
+            }
             _ => {}
         }
         cx.notify();
@@ -150,6 +212,15 @@ impl Picker {
         }
         self.started = true;
         let limit = self.qualities.get(self.quality).copied().unwrap_or(Limit::BASIC);
+        // the choice is kept for the next share (and Settings › Voice)
+        let mut saved = crate::ui::modals::voice_dialogs::screen_share_saved();
+        saved.quality = limit.name();
+        saved.content = match self.content {
+            Content::Detail => crate::ui::modals::voice_dialogs::ScreenShareContent::Detail,
+            Content::Motion => crate::ui::modals::voice_dialogs::ScreenShareContent::Motion,
+        };
+        saved.audio = self.audio;
+        crate::ui::modals::voice_dialogs::save_screen_share(&saved);
         voice::start_share(kind, Some(id), limit, self.content, cx);
         window.close_dialog(cx);
     }
@@ -269,8 +340,9 @@ impl Picker {
 
 impl Render for Picker {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rtl = crate::ui::is_rtl();
         // tabs
-        let mut tabs = h_flex().gap(px(24.)).border_b_1().border_color(tok::border_subtle());
+        let mut tabs = h_flex().gap(px(24.)).when(rtl, |d| d.flex_row_reverse()).border_b_1().border_color(tok::border_subtle());
         for (kind, name, glyph) in [(Kind::Screen, t("Screens"), "monitor"), (Kind::Window, t("Windows"), "squares-four")] {
             let selected = self.tab == kind;
             let fg = if selected { tok::fg_primary() } else { tok::fg_muted() };
@@ -287,6 +359,7 @@ impl Render for Picker {
                     .text_color(fg)
                     .cursor_pointer()
                     .hover(|d| d.text_color(tok::fg_secondary()))
+                    .when(rtl, |d| d.flex_row_reverse())
                     .child(icon(glyph, 18., fg))
                     .child(name.into_owned())
                     .child(
@@ -347,7 +420,7 @@ impl Render for Picker {
             let ids: Vec<(Kind, u64)> = shown.iter().map(|s| (s.source.kind, s.source.id)).collect();
             let mut grid = v_flex().id("share-grid").h(px(356.)).gap(px(8.)).overflow_y_scroll();
             for row in ids.chunks(cols) {
-                let mut r = h_flex().gap(px(8.)).items_start();
+                let mut r = h_flex().gap(px(8.)).items_start().when(rtl, |d| d.flex_row_reverse());
                 for key in row {
                     if let Some(s) = self.sources.iter().flatten().find(|s| (s.source.kind, s.source.id) == *key) {
                         r = r.child(self.card(s, cx));
@@ -367,9 +440,9 @@ impl Render for Picker {
         };
 
         // quality and "optimise for"
-        let label = |s: &str| div().text_color(tok::fg_muted()).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).line_height(px(16.)).child(t(s).into_owned());
+        let label = |s: &str| div().when(rtl, |d| d.text_right()).text_color(tok::fg_muted()).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).line_height(px(16.)).child(t(s).into_owned());
         let quality = if self.qualities.len() > 1 {
-            let mut row = h_flex().gap(px(6.));
+            let mut row = h_flex().gap(px(6.)).when(rtl, |d| d.flex_row_reverse());
             for (i, q) in self.qualities.iter().enumerate() {
                 let name = q.label();
                 let (size, rate) = name.split_once(" · ").map(|(a, b)| (a.to_owned(), Some(b.to_owned()))).unwrap_or((name.clone(), None));
@@ -387,6 +460,7 @@ impl Render for Picker {
         } else {
             h_flex()
                 .gap(px(8.))
+                .when(rtl, |d| d.flex_row_reverse())
                 .min_h(px(44.))
                 .text_color(tok::fg_secondary())
                 .text_size(px(13.))
@@ -394,7 +468,7 @@ impl Render for Picker {
                 .child(self.qualities.first().map(|q| q.label()).unwrap_or_default())
                 .into_any_element()
         };
-        let mut contents = h_flex().gap(px(6.));
+        let mut contents = h_flex().gap(px(6.)).when(rtl, |d| d.flex_row_reverse());
         for (value, name, glyph) in [(Content::Detail, t("Text and slides"), "text-aa"), (Content::Motion, t("Video and games"), "game-controller")] {
             let selected = self.content == value;
             let child = h_flex()
@@ -409,19 +483,58 @@ impl Render for Picker {
                 cx.notify();
             })));
         }
-        let panel = div().rounded(px(16.)).bg(tok::box_bg()).border_1().border_color(tok::border_subtle()).child(
+        // the sound of the computer (Windows only: the system's loopback)
+        let sound = zrzur_voice::loopback::supported().then(|| {
+            let me = cx.entity().downgrade();
+            let p = crate::ui::colors(cx);
+            h_flex()
+                .gap(px(12.))
+                .when(rtl, |d| d.flex_row_reverse())
+                .px(px(16.))
+                .py(px(12.))
+                .border_t_1()
+                .border_color(tok::border_subtle())
+                .child(div().flex_none().size(px(36.)).flex().items_center().justify_center().rounded(px(10.)).bg(p.hover).child(icon("speaker-high", 18., tok::fg_secondary())))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .when(rtl, |d| d.items_end())
+                        .child(div().text_color(tok::fg_primary()).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).line_height(px(20.)).child(t("Share audio").into_owned()))
+                        .child(div().text_color(tok::fg_muted()).text_size(px(13.)).line_height(px(18.)).child(t("Others hear what plays on your computer.").into_owned())),
+                )
+                .child(crate::ui::settings::parts::toggle(&p, "share-audio", self.audio, move |on, _, cx| {
+                    let _ = me.update(cx, |picker, cx| {
+                        picker.audio = on;
+                        cx.notify();
+                    });
+                }))
+        });
+        let panel = v_flex().rounded(px(16.)).bg(tok::box_bg()).border_1().border_color(tok::border_subtle()).child(
             h_flex()
                 .gap(px(16.))
                 .px(px(16.))
                 .py(px(14.))
                 .items_start()
+                .when(rtl, |d| d.flex_row_reverse())
                 .child(v_flex().flex_1().min_w_0().gap(px(8.)).child(label("Quality")).child(quality))
                 .child(v_flex().flex_1().min_w_0().gap(px(8.)).child(label("Optimise for")).child(contents)),
-        );
+        )
+        .children(sound);
 
         let can_start = self.chosen.is_some() && !self.started;
         v_flex()
             .gap(px(16.))
+            .child(
+                div()
+                    .w_full()
+                    .when(rtl, |d| d.text_right().pl(px(32.)))
+                    .when(!rtl, |d| d.pr(px(32.)))
+                    .text_size(px(18.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(tok::fg_primary())
+                    .child(t("Share your screen").into_owned()),
+            )
             .child(tabs)
             .child(body)
             .child(panel)
@@ -429,6 +542,7 @@ impl Render for Picker {
                 h_flex()
                     .justify_end()
                     .gap(px(8.))
+                    .when(rtl, |d| d.flex_row_reverse())
                     .child(Button::new("share-cancel").ghost().label(t("Cancel").into_owned()).on_click(|_, window, cx| window.close_dialog(cx)))
                     .child(
                         Button::new("share-start")

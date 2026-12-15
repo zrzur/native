@@ -6,6 +6,8 @@
 pub mod channel;
 pub mod kit;
 pub mod server;
+pub mod server_flow;
+pub mod server_import;
 // lane dlgmsg
 pub mod bots;
 pub mod frame;
@@ -26,6 +28,10 @@ pub mod voice_dialogs;
 // lane plus
 pub mod plus;
 pub mod plus_wings;
+// lane chatfx
+pub mod crop;
+// lane routes
+pub mod profile_roles;
 
 /// (lane dlgsrv) `modal <name> [args…]` for this lane's dialogs that
 /// `shell.rs` does not name itself; each file answers for its own.
@@ -40,6 +46,7 @@ pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, st
         || voice_dialogs::dev_open(name, args, window, cx, state)
         || plus::dev_open(name, args, window, cx, state)
         || plus_wings::dev_open(name, args, window, cx, state)
+        || crop::dev_open(name, args, window, cx, state)
 }
 
 use gpui::{
@@ -55,7 +62,10 @@ pub use server::{add_server, create_invite, invite_preview, join_server, leave_s
 
 /// Opens `view` in a dialog with an optional title.
 pub fn show<V: Render>(window: &mut Window, cx: &mut App, title: Option<String>, width: f32, view: Entity<V>) {
+    // MotionPresence area "modals": follows the Animations switch
+    let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = dialog.entrance(motion_entrance);
         let dialog = dialog.w(px(width)).child(view.clone());
         match &title {
             Some(t) => dialog.title(SharedString::from(t.clone())),

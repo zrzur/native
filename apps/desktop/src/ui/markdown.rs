@@ -43,6 +43,9 @@ struct Runs {
     text: String,
     styles: Vec<(Range<usize>, HighlightStyle)>,
     links: Vec<(Range<usize>, String)>,
+    /// each link's address and the words it shows (`RenderAnchor`'s
+    /// `children`): a masked link `[text](url)` warns on click
+    shown: Vec<(String, String)>,
 }
 
 impl Runs {
@@ -84,10 +87,40 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
             }
             // elements.ts `inlineCodeStyles`: fg-primary on fg-primary 10%
             Inline::Code(code) => out.push(code, merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.10)), color: Some(p.fg_primary), ..Default::default() })),
+            // (lane routes) anchors.tsx `internalLink`: a link to one of our
+            // channels shows as a pill, `#name` (voice: 🔊), "› 💬" for a
+            // message; a channel we cannot see is "Private channel", unlinked
+            Inline::Link { url, .. } if let Some((channel, message)) = super::app_links::channel_link(url) => {
+                let label = match cx.store.channels.get(&channel) {
+                    Some(v0::Channel::TextChannel { name, voice, .. }) => {
+                        Some(format!("{}{name}", if voice.is_some() { "🔊 " } else { "#" }))
+                    }
+                    Some(v0::Channel::Group { name, .. }) => Some(format!("#{name}")),
+                    Some(v0::Channel::DirectMessage { recipients, .. }) => {
+                        let me = cx.store.me.as_deref().unwrap_or_default();
+                        let other = recipients.iter().find(|r| r.as_str() != me).or(recipients.first());
+                        Some(format!("@{}", other.map(|u| cx.store.display_name(u, None)).unwrap_or_default()))
+                    }
+                    Some(_) => Some(zrzur_i18n::t("Notes").into_owned()),
+                    None => None,
+                };
+                match label {
+                    Some(label) => {
+                        let start = out.text.len();
+                        let label = if message.is_some() { format!("{label} › 💬") } else { label };
+                        out.push(&label, mention(p, style));
+                        out.links.push((start..out.text.len(), url.clone()));
+                        // the pill's words are not a masked address: no warning
+                        out.shown.push((url.clone(), url.clone()));
+                    }
+                    None => out.push(&format!("#{}", zrzur_i18n::t("Private channel")), mention(p, style)),
+                }
+            }
             Inline::Link { url, children, .. } => {
                 let start = out.text.len();
                 inlines(cx, children, merge(style, HighlightStyle { color: Some(p.link), ..Default::default() }), out);
                 out.links.push((start..out.text.len(), url.clone()));
+                out.shown.push((url.clone(), out.text[start..].to_owned()));
             }
             Inline::UserMention(id) => out.push(&format!("@{}", cx.store.display_name(id, cx.server)), mention(p, style)),
             Inline::RoleMention(id) => {
@@ -125,7 +158,7 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
 /// `:smile:` → 😀: a shorthand of the emoji list (ui/emoji_data.rs, the
 /// web's `emojiMapping.json`) written in text shows as its emoji, as the
 /// web's composer puts it in. Unknown names stay as written.
-fn shortcodes(text: &str) -> std::borrow::Cow<'_, str> {
+pub fn shortcodes(text: &str) -> std::borrow::Cow<'_, str> {
     use std::collections::HashMap;
     use std::sync::LazyLock;
     static MAP: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
@@ -187,22 +220,64 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
     let base = match dir {
         Direction::Rtl => zrzur_bidi::BaseDirection::Fixed(zrzur_bidi::Direction::Rtl),
         Direction::Ltr => zrzur_bidi::BaseDirection::Fixed(zrzur_bidi::Direction::Ltr),
+        // a block with one direction for all its lines (an embed field)
+        Direction::Auto if BLOCK_FIXED.with(|f| f.get()) => {
+            zrzur_bidi::BaseDirection::Fixed(if fallback_rtl() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr })
+        }
         Direction::Auto => zrzur_bidi::BaseDirection::Auto {
-            fallback: if super::is_rtl() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr },
+            fallback: if fallback_rtl() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr },
         },
     };
+    let shown = std::rc::Rc::new(runs.shown);
     BidiText::new(SharedString::from(id), SharedString::from(runs.text))
         .base(base)
         .highlights(runs.styles)
         .links(runs.links)
         // every link goes through link_safety::link_click and the web's
-        // link warning (LinkWarning.tsx); gift links open the redeem dialog
-        .on_link_click(|url, window, cx: &mut App| {
+        // link warning (LinkWarning.tsx, "You clicked on" when the words
+        // shown are not the address); gift links open the redeem dialog
+        .on_link_click(move |url, window, cx: &mut App| {
             if zrzur_markdown::is_allowed_link(url) {
-                super::link_open::open_user_link(url, url, window, cx);
+                let display = shown.iter().find(|(u, _)| u == url).map(|(_, d)| d.as_str()).unwrap_or(url);
+                super::link_open::open_user_link(url, display, window, cx);
             }
         })
         .into_any_element()
+}
+
+thread_local! {
+    /// The direction a paragraph without letters reads in, while
+    /// [`with_block_dir`] runs (else the interface's).
+    static BLOCK_DIR: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// Every paragraph takes the block's direction ([`with_fixed_dir`]).
+    static BLOCK_FIXED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Renders a block whose lines all read in one direction (`dir="auto"` on
+/// the block, as the web's embed field: its name and value share it).
+pub fn with_fixed_dir<R>(rtl: bool, f: impl FnOnce() -> R) -> R {
+    let before = BLOCK_FIXED.with(|d| d.replace(true));
+    let out = with_block_dir(rtl, f);
+    BLOCK_FIXED.with(|d| d.set(before));
+    out
+}
+
+fn fallback_rtl() -> bool {
+    BLOCK_DIR.with(|d| d.get()).unwrap_or_else(super::is_rtl)
+}
+
+/// Renders inside a block with its own `dir` (an embed card): paragraphs
+/// without letters ("1", "2") follow the block, not the interface.
+pub fn with_block_dir<R>(rtl: bool, f: impl FnOnce() -> R) -> R {
+    let before = BLOCK_DIR.with(|d| d.replace(Some(rtl)));
+    let out = f();
+    BLOCK_DIR.with(|d| d.set(before));
+    out
+}
+
+/// A custom emoji's picture, `{files}/emojis/:id` (reactions use it too).
+pub fn custom_emoji_url(id: &str) -> Option<String> {
+    files_url().map(|f| format!("{f}/emojis/{id}"))
 }
 
 /// `RenderCustomEmoji` (plugins/customEmoji.tsx): a paragraph that holds
@@ -219,7 +294,7 @@ fn with_custom_emoji(cx: &Ctx, id: &str, items: &[Inline], dir: Direction, big: 
     let rtl = match dir {
         Direction::Rtl => true,
         Direction::Ltr => false,
-        Direction::Auto => super::is_rtl(),
+        Direction::Auto => fallback_rtl(),
     };
     let mut row = h_flex().flex_wrap().items_center().when(rtl, |d| d.flex_row_reverse());
     let mut run: Vec<Inline> = Vec::new();

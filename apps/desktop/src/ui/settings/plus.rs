@@ -99,7 +99,7 @@ impl SubscriptionsPage {
     fn edit_plus(&mut self, body: serde_json::Value, cx: &mut Context<Self>) {
         self.run(
             cx,
-            move |api| Box::pin(async move { api.patch::<v0::BillingOverview>("/billing/plus", &body).await }),
+            move |api| Box::pin(async move { api.billing_edit_plus::<v0::BillingOverview>(&body).await }),
             |_, o, cx| {
                 cx.default_global::<billing::Billing>().overview = Some(o);
                 cx.refresh_windows();
@@ -112,11 +112,7 @@ impl SubscriptionsPage {
             cx,
             move |api| {
                 Box::pin(async move {
-                    api.patch::<v0::BillingOverview>(
-                        &format!("/billing/supercharges/{}", zrzur_core::api::seg(&id)),
-                        &body,
-                    )
-                    .await
+                    api.billing_edit_supercharge::<v0::BillingOverview>(&id, &body).await
                 })
             },
             |_, o, cx| {
@@ -131,8 +127,7 @@ impl SubscriptionsPage {
             cx,
             |api| {
                 Box::pin(async move {
-                    api.post::<v0::BillingPortal>("/billing/portal", &serde_json::json!({}))
-                        .await
+                    api.billing_portal::<v0::BillingPortal>().await
                 })
             },
             |v, portal, cx| {

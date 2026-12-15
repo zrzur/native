@@ -139,7 +139,6 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
 /// in `UpdateSlot`, before the window buttons), or nothing.
 pub fn title_bar_button(cx: &App) -> Option<AnyElement> {
     use crate::ui::settings::parts::{Variant, button};
-    use gpui_component::tooltip::Tooltip;
     use zrzur_i18n::t;
 
     let found = pending()?;
@@ -155,7 +154,7 @@ pub fn title_bar_button(cx: &App) -> Option<AnyElement> {
                     .h(px(28.))
                     .px(px(10.))
                     .text_size(px(13.))
-                    .tooltip(|window, cx| Tooltip::new(t("A new version of Zrzur is ready").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("A new version of Zrzur is ready").into_owned()))
                     .on_click(move |_, _, cx| cx.open_url(&found.url)),
             )
             .into_any_element(),

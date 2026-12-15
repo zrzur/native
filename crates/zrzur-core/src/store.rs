@@ -206,26 +206,45 @@ impl Store {
         self.users.values().filter(|u| u.relationship == RelationshipStatus::Incoming).collect()
     }
 
-    /// A server's sidebar: channels outside categories first (no title),
-    /// then each category in order, as the web's `ServerSidebar` shows them.
-    /// Channels that do not exist (yet) are left out.
+    /// A server's sidebar as the web's `ServerSidebar` builds it with
+    /// `orderedCategories` (`zrzur_logic::nav::ordering::ordered_categories`;
+    /// the same steps are kept here because zrzur-core does not depend on
+    /// zrzur-logic): the "default" group (stored or not) first, with no
+    /// title, holding its stored channels plus every channel no category
+    /// claims in the server's order; then every other stored category in its
+    /// order. A stored "default" with no known channel is dropped. Channels
+    /// that do not exist (yet) are left out.
     pub fn server_layout(&self, server: &Server) -> Vec<(Option<(String, String)>, Vec<String>)> {
+        const DEFAULT_ID: &str = "default";
+        let exists = |c: &String| self.channels.contains_key(c);
+        let known: Vec<&String> = server.channels.iter().filter(|c| exists(c)).collect();
+        let known_set: HashSet<&String> = known.iter().copied().collect();
         let categories = server.categories.clone().unwrap_or_default();
-        let in_category: HashSet<&String> = categories.iter().flat_map(|c| c.channels.iter()).collect();
-        let mut out = Vec::new();
-        let loose: Vec<String> = server
-            .channels
+        let claimed: HashSet<&String> = categories.iter().flat_map(|c| c.channels.iter()).collect();
+        let mut seen = HashSet::new();
+        let uncategorised: Vec<String> = known
             .iter()
-            .filter(|c| !in_category.contains(c) && self.channels.contains_key(*c))
-            .cloned()
+            .filter(|c| !claimed.contains(**c) && seen.insert(**c))
+            .map(|c| (*c).clone())
             .collect();
-        if !loose.is_empty() {
-            out.push((None, loose));
+        let mut default: Vec<String> = Vec::new();
+        let mut rest = Vec::new();
+        for cat in &categories {
+            let list: Vec<String> = cat.channels.iter().filter(|c| exists(c)).cloned().collect();
+            if cat.id == DEFAULT_ID {
+                if cat.channels.iter().any(|c| known_set.contains(c)) {
+                    default.extend(list);
+                }
+                continue;
+            }
+            rest.push((Some((cat.id.clone(), cat.title.clone())), list));
         }
-        for cat in categories {
-            let list: Vec<String> = cat.channels.into_iter().filter(|c| self.channels.contains_key(c)).collect();
-            out.push((Some((cat.id, cat.title)), list));
+        default.extend(uncategorised);
+        let mut out = Vec::new();
+        if !default.is_empty() {
+            out.push((None, default));
         }
+        out.extend(rest);
         out
     }
 

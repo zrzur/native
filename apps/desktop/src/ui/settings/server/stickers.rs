@@ -313,8 +313,23 @@ impl StickersPage {
         page
     }
 
+    /// (lane routes) `StickerList own`: an empty server is your own stickers
+    /// (`/users/@me/stickers`, User settings > Profile > My stickers).
+    fn own(&self) -> bool {
+        self.server.is_empty()
+    }
+
+    /// The stickers' route: the server's, or your own.
+    fn base(&self) -> String {
+        if self.own() {
+            "/users/@me/stickers".to_owned()
+        } else {
+            format!("/servers/{}/stickers", zrzur_core::api::seg(&self.server))
+        }
+    }
+
     fn load(&mut self, cx: &mut Context<Self>) {
-        let path = format!("/servers/{}/stickers", zrzur_core::api::seg(&self.server));
+        let path = self.base();
         api_call(
             &self.state,
             cx,
@@ -440,7 +455,7 @@ impl StickersPage {
         let name = self.name.read(cx).value().trim().to_owned();
         let description = self.description.read(cx).value().trim().to_owned();
         let emoji = self.emoji.read(cx).value().trim().to_owned();
-        let server = self.server.clone();
+        let stickers = self.base();
         self.busy = true;
         self.error = None;
         cx.notify();
@@ -464,11 +479,7 @@ impl StickersPage {
                 if !emoji.is_empty() {
                     body["emoji"] = emoji.into();
                 }
-                let route = format!(
-                    "/servers/{}/stickers/{}",
-                    zrzur_core::api::seg(&server),
-                    zrzur_core::api::seg(&id)
-                );
+                let route = format!("{stickers}/{}", zrzur_core::api::seg(&id));
                 api.put::<Sticker>(&route, &body).await
             },
             |this: &mut Self, r, cx| {
@@ -491,11 +502,7 @@ impl StickersPage {
     fn remove(&mut self, id: String, cx: &mut Context<Self>) {
         self.confirming = None;
         self.error = None;
-        let route = format!(
-            "/servers/{}/stickers/{}",
-            zrzur_core::api::seg(&self.server),
-            zrzur_core::api::seg(&id)
-        );
+        let route = format!("{}/{}", self.base(), zrzur_core::api::seg(&id));
         api_call(
             &self.state,
             cx,
@@ -526,7 +533,8 @@ impl Render for StickersPage {
         let p = colors(cx);
         let s = self.state.read(cx);
         // Manage Customisation (emoji) covers stickers too
-        let needs = (!have(s, &self.server, bits::MANAGE_CUSTOMISATION)
+        let needs = (!self.own()
+            && !have(s, &self.server, bits::MANAGE_CUSTOMISATION)
             && !have(s, &self.server, bits::MANAGE_STICKERS))
         .then_some(Need::ManageStickers);
         let files = s.config.as_ref().and_then(|c| c.files_url());
@@ -565,7 +573,7 @@ impl Render for StickersPage {
                     .into_any_element(),
                 None => Icon::new(L::Image).size(px(28.)).into_any_element(),
             })
-            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
             .when(tile_disabled, |d| d.opacity(0.5))
             .when(!tile_disabled, |d| {
                 d.cursor_pointer()
@@ -586,6 +594,9 @@ impl Render for StickersPage {
             });
         let hint_line = match &self.error {
             Some(e) => hint(&p, e.clone(), true),
+            None if full && self.own() => {
+                hint(&p, t("All your sticker places are used. Remove a sticker, or get Zrzur Plus for more.").into_owned(), false)
+            }
             None if full => hint(&p, t("All sticker slots are used. Remove a sticker, or add Wings to the server for more.").into_owned(), false),
             None if !emoji_valid => hint(&p, t("Use a single emoji.").into_owned(), false),
             None => hint(
@@ -666,6 +677,8 @@ impl Render for StickersPage {
                     ("1", (self.limit as i64).into()),
                 ],
             )
+        } else if self.own() {
+            t("Your own stickers: send them in any chat, larger than emoji.").into_owned()
         } else {
             t("Pictures members send on their own, larger than emoji.").into_owned()
         };
@@ -732,11 +745,10 @@ impl Render for StickersPage {
                         18.,
                     )
                     .tooltip(move |w, cx| {
-                        gpui_component::tooltip::Tooltip::new(t_args(
+                        crate::ui::kit::tooltip::tooltip(t_args(
                             "Remove {0}",
                             &[("0", name.clone().into())],
-                        ))
-                        .build(w, cx)
+                        ))(w, cx)
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.confirming = Some(b.clone());
@@ -753,7 +765,7 @@ impl Render for StickersPage {
                     v_flex()
                         .id(SharedString::from(format!("sticker-{sid}")))
                         .tooltip(move |w, cx| {
-                            gpui_component::tooltip::Tooltip::new(alt.clone()).build(w, cx)
+                            crate::ui::kit::tooltip::tooltip(alt.clone())(w, cx)
                         })
                         .w(px(132.))
                         .items_center()

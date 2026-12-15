@@ -846,11 +846,10 @@ impl Render for SoundboardPage {
                                 18.,
                             )
                             .tooltip(move |w, cx| {
-                                gpui_component::tooltip::Tooltip::new(t_args(
+                                crate::ui::kit::tooltip::tooltip(t_args(
                                     "Listen to {0}",
                                     &[("0", name.clone().into())],
-                                ))
-                                .build(w, cx)
+                                ))(w, cx)
                             })
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.listen(&a, volume, cx)),

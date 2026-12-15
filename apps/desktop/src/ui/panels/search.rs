@@ -1688,8 +1688,7 @@ impl Render for SearchBox {
                         .cursor_pointer()
                         .hover(|s| s.bg(z::bg_raised()))
                         .tooltip(|window, cx| {
-                            gpui_component::tooltip::Tooltip::new(t("Clear search").into_owned())
-                                .build(window, cx)
+                            crate::ui::kit::tooltip::tooltip(t("Clear search").into_owned())(window, cx)
                         })
                         .on_click(move |_, window, cx| {
                             w.update(cx, |this, cx| {

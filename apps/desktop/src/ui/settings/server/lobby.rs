@@ -1770,7 +1770,10 @@ impl Render for LobbyPage {
 /// The `ColourPicker` dialog: the palette and "Default"; Done closes it.
 fn open_picker(window: &mut Window, cx: &mut App, title: String, on_pick: impl Fn(Option<String>, &mut Window, &mut App) + 'static) {
     let on_pick: Rc<dyn Fn(Option<String>, &mut Window, &mut App)> = Rc::new(on_pick);
+    // MotionPresence area "modals": follows the Animations switch
+    let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, cx| {
+        let dialog = dialog.entrance(motion_entrance);
         let p = colors(cx);
         let mut grid = v_flex().gap(px(4.));
         for line in PALETTE {

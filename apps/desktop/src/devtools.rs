@@ -40,6 +40,12 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| crate::ui::panels::dev(&state, cmd, &rest, cx));
                     continue;
                 }
+                // lane overlay (overlay/mod.rs): `overlay on|off|open|close|toggle|
+                // preview|toast <text>|corner <n>|pin <widget>|always on|off|state`
+                if cmd == "overlay" {
+                    let _ = cx.update(|cx| crate::overlay::dev(&rest, cx));
+                    continue;
+                }
                 // the design kit (ui/kit): `kit [section]`, `kit-theme <preset>`,
                 // `kit-motion on|off|reduced`
                 if cmd == "kit" || cmd.starts_with("kit-") {
@@ -79,7 +85,19 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         }
                         "voice-sounds" => crate::ui::voice::soundboard::toggle(&state, cx),
                         "voice-call" => crate::voice::start_call(&state, &rest, cx),
+                        "voice-go" => crate::voice::dev_go(&state, &rest, cx),
+                        "voice-details" => crate::ui::voice::connection::toggle(&state, cx),
                         _ => {}
+                    });
+                    continue;
+                }
+                // (lane voicex) in-app tabs and Screen layout: `tabs on|off|open <path>|
+                // activate <n>|close <n>|split [n]|unsplit|swap|focus side|main|back|forward|reopen`,
+                // `screen-parts force [off]|chat|rooms|call|stream|split <n> [kind]|fold <n>|kind <n> <kind>|place <n> <path>|pick <n>`
+                if cmd == "tabs" || cmd == "screen-parts" {
+                    let _ = cx.update(|cx| match cmd {
+                        "tabs" => crate::ui::tabs::dev(&rest, cx),
+                        _ => crate::ui::screen_parts::dev(&rest, cx),
                     });
                     continue;
                 }
@@ -108,6 +126,34 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // `menu-user <id> [server] [channel]`, `menu-sub <row>`… (menus/dev.rs)
                 if cmd.starts_with("menu-") {
                     let _ = cx.update(|cx| crate::ui::menus::dev::dev(&state, cmd, &rest, cx));
+                    continue;
+                }
+                // the app's own player (media/): `media-test <url-or-path>`,
+                // `media-test-cmd play|pause|seek <s>|mute|vol <v>`
+                if cmd == "media-test" || cmd == "media-test-cmd" {
+                    let _ = cx.update(|cx| {
+                        if cmd == "media-test" {
+                            crate::media::player::open_test(rest.clone(), cx)
+                        } else {
+                            crate::media::player::test_cmd(&rest, cx)
+                        }
+                    });
+                    continue;
+                }
+                // lane features (features_dev.rs): `feat-api <METHOD> <path> [json]`
+                if cmd.starts_with("feat-") {
+                    let _ = cx.update(|cx| crate::features_dev::dev(&state, cmd, &rest, cx));
+                    continue;
+                }
+                // lane msgx (ui/messages/dev.rs): `msgx-open`, `msgx-gif`,
+                // `msgx-sticker`, `msgx-rec`, `msgx-close`, `msgx-type <text>`
+                if cmd.starts_with("msgx-") {
+                    let _ = cx.update(|cx| crate::ui::messages::dev::dev(&state, cmd, &rest, cx));
+                    continue;
+                }
+                // lane setx (ui/settings/setx_dev.rs): `setx-age`, `setx-program <program> [target]`
+                if cmd.starts_with("setx-") {
+                    let _ = cx.update(|cx| crate::ui::settings::setx_dev::dev(&state, cmd, &rest, cx));
                     continue;
                 }
                 if cmd == "quit" {

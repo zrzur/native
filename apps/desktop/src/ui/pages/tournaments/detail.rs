@@ -761,6 +761,9 @@ impl Detail {
                         .border_2()
                         .border_color(tok::box_bg())
                         .child(parts::game_art(st, tv, 84., 16.)),
+                ).children(
+                    // (lane pagesx) `EntryStamp`, pressed onto the game's picture
+                    super::super::tournament_bits::entry_stamp(tv, entry.as_ref(), crate::ui::kit::motion::reduced(cx)),
                 ),
             )
             .child(

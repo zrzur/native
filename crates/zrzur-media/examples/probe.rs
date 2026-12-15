@@ -1,0 +1,83 @@
+//! Play files headless and print what happens:
+//!   cargo run -p zrzur-media --example probe -- <file-or-url>... [--secs N] [--size WxH]
+use std::time::{Duration, Instant};
+use zrzur_media::{Engine, Kind, State};
+
+fn main() {
+    env_logger_lite();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut secs = 3.0;
+    let mut size = (640u32, 360u32);
+    let mut files = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--secs" => secs = it.next().unwrap().parse().unwrap(),
+            "--size" => {
+                let s = it.next().unwrap();
+                let (w, h) = s.split_once('x').unwrap();
+                size = (w.parse().unwrap(), h.parse().unwrap());
+            }
+            _ => files.push(a.clone()),
+        }
+    }
+    for f in files {
+        let e = Engine::new(f.clone(), Kind::Video, "");
+        e.set_display_size(size.0, size.1);
+        e.set_volume(0.05);
+        let t0 = Instant::now();
+        e.play();
+        let mut frames = 0;
+        let mut first = None;
+        let mut last_size = (0, 0);
+        while t0.elapsed().as_secs_f64() < secs {
+            std::thread::sleep(Duration::from_millis(5));
+            if let Some(fr) = e.take_frame() {
+                frames += 1;
+                last_size = (fr.width, fr.height);
+                first.get_or_insert(t0.elapsed());
+            }
+            if matches!(e.state(), State::Failed | State::Ended) {
+                break;
+            }
+        }
+        println!(
+            "{f}: state {:?}, dur {:.2}, pos {:.2}, video {:?} -> frames {frames} at {:?}, first after {:?}",
+            e.state(), e.duration(), e.position(), e.video_size(), last_size, first
+        );
+        // seek and pause check
+        if e.state() == State::Playing {
+            e.seek(e.duration() / 2.0);
+            std::thread::sleep(Duration::from_millis(500));
+            println!("   after seek to half: pos {:.2}", e.position());
+            e.pause();
+            std::thread::sleep(Duration::from_millis(300));
+            let p = e.position();
+            std::thread::sleep(Duration::from_millis(500));
+            println!("   paused: {:?} pos {:.2} -> {:.2}", e.state(), p, e.position());
+            if let Ok(h) = std::env::var("PROBE_HOLD") {
+                std::thread::sleep(Duration::from_secs(h.parse().unwrap_or(10)));
+                let before = e.position();
+                e.play();
+                let t = Instant::now();
+                let mut n = 0;
+                while t.elapsed() < Duration::from_secs(2) {
+                    std::thread::sleep(Duration::from_millis(5));
+                    if e.take_frame().is_some() { n += 1; }
+                }
+                println!("   resumed: {:?} pos {:.2} -> {:.2}, {n} frames in 2 s", e.state(), before, e.position());
+            }
+        }
+    }
+}
+
+fn env_logger_lite() {
+    struct L;
+    impl log::Log for L {
+        fn enabled(&self, m: &log::Metadata) -> bool { m.level() <= log::Level::Info }
+        fn log(&self, r: &log::Record) { if self.enabled(r.metadata()) { eprintln!("[{}] {}", r.level(), r.args()); } }
+        fn flush(&self) {}
+    }
+    let _ = log::set_logger(&L);
+    log::set_max_level(log::LevelFilter::Info);
+}

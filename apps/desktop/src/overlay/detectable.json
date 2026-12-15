@@ -1,0 +1,1792 @@
+[
+  {
+    "id": "game.counter-strike-2",
+    "name": "Counter-Strike 2",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "cs2.exe"
+      ],
+      "linux": [
+        "cs2"
+      ]
+    },
+    "hint": [
+      "steamapps"
+    ],
+    "url": "https://store.steampowered.com/app/730/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/730/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 730 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.dota-2",
+    "name": "Dota 2",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "dota2.exe"
+      ],
+      "mac": [
+        "dota2"
+      ],
+      "linux": [
+        "dota2"
+      ]
+    },
+    "hint": [
+      "steamapps"
+    ],
+    "url": "https://store.steampowered.com/app/570/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/570/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 570 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.team-fortress-2",
+    "name": "Team Fortress 2",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "tf_win64.exe",
+        "tf.exe"
+      ],
+      "linux": [
+        "tf_linux64"
+      ]
+    },
+    "hint": [
+      "steamapps"
+    ],
+    "url": "https://store.steampowered.com/app/440/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/440/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 440 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.deadlock",
+    "name": "Deadlock",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "deadlock.exe"
+      ]
+    },
+    "hint": [
+      "steamapps"
+    ],
+    "url": "https://store.steampowered.com/app/1422450/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1422450/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1422450 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.apex-legends",
+    "name": "Apex Legends",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "r5apex.exe",
+        "r5apex_dx12.exe"
+      ]
+    },
+    "hint": [
+      "apex"
+    ],
+    "url": "https://store.steampowered.com/app/1172470/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1172470/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1172470 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.valorant",
+    "name": "VALORANT",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "VALORANT-Win64-Shipping.exe"
+      ]
+    },
+    "hint": [
+      "riot games"
+    ],
+    "url": "https://playvalorant.com/",
+    "icon": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news/cbf4460132cdfeb2a97fad5f9dd25ba0bc058f76-128x128.png",
+    "iconSource": "Riot Games, playvalorant.com site icon"
+  },
+  {
+    "id": "game.league-of-legends",
+    "name": "League of Legends",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "League of Legends.exe"
+      ],
+      "mac": [
+        "LeagueofLegends"
+      ]
+    },
+    "hint": [
+      "riot games",
+      "league of legends"
+    ],
+    "url": "https://www.leagueoflegends.com/",
+    "icon": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/content_organization_live/fe7ae6c859e8c5a66324d6eea597f23bdc1f354a-104x104.png",
+    "iconSource": "Riot Games, leagueoflegends.com site icon"
+  },
+  {
+    "id": "game.fortnite",
+    "name": "Fortnite",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "FortniteClient-Win64-Shipping.exe"
+      ]
+    },
+    "hint": [
+      "fortnite"
+    ],
+    "url": "https://www.fortnite.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Fortnite_logo_padded.svg/250px-Fortnite_logo_padded.svg.png",
+    "iconSource": "Wikimedia Commons File:Fortnite logo padded.svg (Public domain)"
+  },
+  {
+    "id": "game.rocket-league",
+    "name": "Rocket League",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "RocketLeague.exe"
+      ]
+    },
+    "hint": [
+      "rocketleague",
+      "rocket league"
+    ],
+    "url": "https://store.steampowered.com/app/252950/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/252950/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 252950 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.minecraft",
+    "name": "Minecraft",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Minecraft.Windows.exe",
+        "MinecraftLauncher.exe"
+      ],
+      "mac": [
+        "Minecraft"
+      ],
+      "linux": [
+        "minecraft-launcher"
+      ]
+    },
+    "hint": [
+      "minecraft"
+    ],
+    "url": "https://www.minecraft.net/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Minecraft_cube.svg/250px-Minecraft_cube.svg.png",
+    "iconSource": "Wikimedia Commons File:Minecraft cube.svg (Public domain)"
+  },
+  {
+    "id": "game.roblox",
+    "name": "Roblox",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "RobloxPlayerBeta.exe"
+      ],
+      "mac": [
+        "RobloxPlayer"
+      ]
+    },
+    "hint": [
+      "roblox"
+    ],
+    "url": "https://www.roblox.com/",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/2/29/Roblox_Icon_Transparent.png",
+    "iconSource": "Wikimedia Commons File:Roblox Icon Transparent.png (Public domain)"
+  },
+  {
+    "id": "game.gta-v",
+    "name": "Grand Theft Auto V",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "GTA5.exe",
+        "GTA5_Enhanced.exe"
+      ]
+    },
+    "hint": [
+      "grand theft auto v",
+      "gtav",
+      "gta v"
+    ],
+    "url": "https://store.steampowered.com/app/271590/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/271590/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 271590 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.red-dead-redemption-2",
+    "name": "Red Dead Redemption 2",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "RDR2.exe"
+      ]
+    },
+    "hint": [
+      "red dead redemption 2"
+    ],
+    "url": "https://store.steampowered.com/app/1174180/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1174180/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1174180 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.overwatch-2",
+    "name": "Overwatch 2",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Overwatch.exe"
+      ]
+    },
+    "hint": [
+      "overwatch"
+    ],
+    "url": "https://store.steampowered.com/app/2357570/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/2357570/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 2357570 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.world-of-warcraft",
+    "name": "World of Warcraft",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Wow.exe",
+        "WowClassic.exe"
+      ],
+      "mac": [
+        "World of Warcraft"
+      ]
+    },
+    "hint": [
+      "world of warcraft"
+    ],
+    "url": "https://worldofwarcraft.blizzard.com/"
+  },
+  {
+    "id": "game.hearthstone",
+    "name": "Hearthstone",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Hearthstone.exe"
+      ],
+      "mac": [
+        "Hearthstone"
+      ]
+    },
+    "hint": [
+      "hearthstone"
+    ],
+    "url": "https://hearthstone.blizzard.com/",
+    "icon": "https://blz-contentstack-images.akamaized.net/v3/assets/blt9c12f249ac15c7ec/blt2cbf3f08528a78f9/6a4d481c515519530f5fad21/favicon.ico",
+    "iconSource": "Blizzard Entertainment, official site icon (transparent)"
+  },
+  {
+    "id": "game.diablo-iv",
+    "name": "Diablo IV",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Diablo IV.exe"
+      ]
+    },
+    "hint": [
+      "diablo iv"
+    ],
+    "url": "https://store.steampowered.com/app/2344520/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/2344520/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 2344520 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.call-of-duty",
+    "name": "Call of Duty",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "cod.exe",
+        "cod24-cod.exe"
+      ]
+    },
+    "hint": [
+      "call of duty"
+    ],
+    "url": "https://store.steampowered.com/app/1938090/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1938090/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1938090 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.pubg",
+    "name": "PUBG: Battlegrounds",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "TslGame.exe"
+      ]
+    },
+    "hint": [
+      "pubg"
+    ],
+    "url": "https://store.steampowered.com/app/578080/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/578080/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 578080 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.rainbow-six-siege",
+    "name": "Rainbow Six Siege",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "RainbowSix.exe",
+        "RainbowSix_Vulkan.exe"
+      ]
+    },
+    "hint": [
+      "rainbow six"
+    ],
+    "url": "https://store.steampowered.com/app/359550/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/359550/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 359550 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.elden-ring",
+    "name": "Elden Ring",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "eldenring.exe"
+      ]
+    },
+    "hint": [
+      "elden ring"
+    ],
+    "url": "https://store.steampowered.com/app/1245620/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1245620/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1245620 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.baldurs-gate-3",
+    "name": "Baldur's Gate 3",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "bg3.exe",
+        "bg3_dx11.exe"
+      ],
+      "mac": [
+        "Baldur's Gate 3"
+      ]
+    },
+    "hint": [
+      "baldurs gate 3",
+      "baldur's gate 3"
+    ],
+    "url": "https://store.steampowered.com/app/1086940/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1086940/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1086940 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.cyberpunk-2077",
+    "name": "Cyberpunk 2077",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Cyberpunk2077.exe"
+      ]
+    },
+    "hint": [
+      "cyberpunk 2077"
+    ],
+    "url": "https://store.steampowered.com/app/1091500/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1091500/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1091500 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.the-witcher-3",
+    "name": "The Witcher 3: Wild Hunt",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "witcher3.exe"
+      ]
+    },
+    "hint": [
+      "witcher 3"
+    ],
+    "url": "https://store.steampowered.com/app/292030/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/292030/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 292030 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.terraria",
+    "name": "Terraria",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Terraria.exe"
+      ],
+      "mac": [
+        "Terraria"
+      ],
+      "linux": [
+        "Terraria"
+      ]
+    },
+    "hint": [
+      "terraria"
+    ],
+    "url": "https://store.steampowered.com/app/105600/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/105600/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 105600 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.stardew-valley",
+    "name": "Stardew Valley",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Stardew Valley.exe",
+        "StardewModdingAPI.exe"
+      ],
+      "mac": [
+        "Stardew Valley"
+      ],
+      "linux": [
+        "StardewValley"
+      ]
+    },
+    "hint": [
+      "stardew valley"
+    ],
+    "url": "https://store.steampowered.com/app/413150/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/413150/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 413150 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.among-us",
+    "name": "Among Us",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Among Us.exe"
+      ]
+    },
+    "hint": [
+      "among us"
+    ],
+    "url": "https://store.steampowered.com/app/945360/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/945360/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 945360 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.fall-guys",
+    "name": "Fall Guys",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "FallGuys_client_game.exe"
+      ]
+    },
+    "hint": [
+      "fallguys",
+      "fall guys"
+    ],
+    "url": "https://store.steampowered.com/app/1097150/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1097150/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1097150 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.genshin-impact",
+    "name": "Genshin Impact",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "GenshinImpact.exe",
+        "YuanShen.exe"
+      ]
+    },
+    "hint": [
+      "genshin impact"
+    ],
+    "url": "https://genshin.hoyoverse.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/Genshin_Impact_wordmark.svg/250px-Genshin_Impact_wordmark.svg.png",
+    "iconSource": "Wikimedia Commons File:Genshin Impact wordmark.svg (Public domain)"
+  },
+  {
+    "id": "game.honkai-star-rail",
+    "name": "Honkai: Star Rail",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "StarRail.exe"
+      ]
+    },
+    "hint": [
+      "star rail"
+    ],
+    "url": "https://hsr.hoyoverse.com/"
+  },
+  {
+    "id": "game.rust",
+    "name": "Rust",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "RustClient.exe"
+      ]
+    },
+    "hint": [
+      "steamapps"
+    ],
+    "url": "https://store.steampowered.com/app/252490/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/252490/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 252490 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.valheim",
+    "name": "Valheim",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "valheim.exe"
+      ],
+      "linux": [
+        "valheim.x86_64"
+      ]
+    },
+    "hint": [
+      "steamapps"
+    ],
+    "url": "https://store.steampowered.com/app/892970/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/892970/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 892970 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.palworld",
+    "name": "Palworld",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Palworld-Win64-Shipping.exe"
+      ]
+    },
+    "hint": [
+      "palworld"
+    ],
+    "url": "https://store.steampowered.com/app/1623730/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1623730/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1623730 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.helldivers-2",
+    "name": "Helldivers 2",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "helldivers2.exe"
+      ]
+    },
+    "hint": [
+      "helldivers"
+    ],
+    "url": "https://store.steampowered.com/app/553850/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/553850/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 553850 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.marvel-rivals",
+    "name": "Marvel Rivals",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Marvel-Win64-Shipping.exe"
+      ]
+    },
+    "hint": [
+      "marvel"
+    ],
+    "url": "https://store.steampowered.com/app/2767030/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/2767030/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 2767030 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.ea-sports-fc",
+    "name": "EA SPORTS FC",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "FC25.exe",
+        "FC26.exe"
+      ]
+    },
+    "hint": [
+      "fc 25",
+      "fc 26",
+      "fc25",
+      "fc26"
+    ],
+    "url": "https://www.ea.com/games/ea-sports-fc"
+  },
+  {
+    "id": "game.efootball",
+    "name": "eFootball",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "eFootball.exe"
+      ]
+    },
+    "hint": [
+      "efootball"
+    ],
+    "url": "https://store.steampowered.com/app/1665460/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1665460/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1665460 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.dead-by-daylight",
+    "name": "Dead by Daylight",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "DeadByDaylight-Win64-Shipping.exe"
+      ]
+    },
+    "hint": [
+      "dead by daylight"
+    ],
+    "url": "https://store.steampowered.com/app/381210/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/381210/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 381210 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.warframe",
+    "name": "Warframe",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Warframe.x64.exe"
+      ]
+    },
+    "hint": [
+      "warframe"
+    ],
+    "url": "https://store.steampowered.com/app/230410/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/230410/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 230410 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.path-of-exile-2",
+    "name": "Path of Exile 2",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "PathOfExile.exe",
+        "PathOfExileSteam.exe"
+      ]
+    },
+    "hint": [
+      "path of exile"
+    ],
+    "url": "https://store.steampowered.com/app/2694490/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/2694490/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 2694490 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.lethal-company",
+    "name": "Lethal Company",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Lethal Company.exe"
+      ]
+    },
+    "hint": [
+      "lethal company"
+    ],
+    "url": "https://store.steampowered.com/app/1966720/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1966720/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1966720 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.phasmophobia",
+    "name": "Phasmophobia",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "Phasmophobia.exe"
+      ]
+    },
+    "hint": [
+      "phasmophobia"
+    ],
+    "url": "https://store.steampowered.com/app/739630/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/739630/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 739630 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.sea-of-thieves",
+    "name": "Sea of Thieves",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "SoTGame.exe"
+      ]
+    },
+    "hint": [
+      "sea of thieves",
+      "seaofthieves"
+    ],
+    "url": "https://store.steampowered.com/app/1172620/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1172620/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1172620 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.the-sims-4",
+    "name": "The Sims 4",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "TS4_x64.exe"
+      ],
+      "mac": [
+        "The Sims 4"
+      ]
+    },
+    "hint": [
+      "sims 4"
+    ],
+    "url": "https://store.steampowered.com/app/1222670/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1222670/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1222670 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.age-of-empires-ii",
+    "name": "Age of Empires II: Definitive Edition",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "AoE2DE_s.exe"
+      ]
+    },
+    "hint": [
+      "aoe2de",
+      "age of empires ii"
+    ],
+    "url": "https://store.steampowered.com/app/813780/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/813780/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 813780 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.civilization-vi",
+    "name": "Sid Meier's Civilization VI",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "CivilizationVI.exe",
+        "CivilizationVI_DX12.exe"
+      ],
+      "mac": [
+        "Civ6"
+      ],
+      "linux": [
+        "Civ6"
+      ]
+    },
+    "hint": [
+      "civilization vi"
+    ],
+    "url": "https://store.steampowered.com/app/289070/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/289070/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 289070 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.osu",
+    "name": "osu!",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "osu!.exe"
+      ]
+    },
+    "hint": [
+      "osu"
+    ],
+    "url": "https://osu.ppy.sh/",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Osu%21_Logo_2016.svg/250px-Osu%21_Logo_2016.svg.png",
+    "iconSource": "Wikimedia Commons File:Osu! Logo 2016.svg (Public domain)"
+  },
+  {
+    "id": "game.geometry-dash",
+    "name": "Geometry Dash",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "GeometryDash.exe"
+      ]
+    },
+    "hint": [
+      "geometry dash"
+    ],
+    "url": "https://store.steampowered.com/app/322170/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/322170/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 322170 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.hollow-knight",
+    "name": "Hollow Knight",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "hollow_knight.exe"
+      ],
+      "mac": [
+        "Hollow Knight"
+      ],
+      "linux": [
+        "hollow_knight.x86_64"
+      ]
+    },
+    "hint": [
+      "hollow knight"
+    ],
+    "url": "https://store.steampowered.com/app/367520/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/367520/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 367520 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.factorio",
+    "name": "Factorio",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "factorio.exe"
+      ],
+      "mac": [
+        "factorio"
+      ],
+      "linux": [
+        "factorio"
+      ]
+    },
+    "hint": [
+      "factorio"
+    ],
+    "url": "https://store.steampowered.com/app/427520/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/427520/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 427520 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.satisfactory",
+    "name": "Satisfactory",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "FactoryGameSteam-Win64-Shipping.exe",
+        "FactoryGameEGS-Win64-Shipping.exe"
+      ]
+    },
+    "hint": [
+      "satisfactory"
+    ],
+    "url": "https://store.steampowered.com/app/526870/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/526870/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 526870 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.euro-truck-simulator-2",
+    "name": "Euro Truck Simulator 2",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "eurotrucks2.exe"
+      ],
+      "mac": [
+        "eurotrucks2"
+      ],
+      "linux": [
+        "eurotrucks2"
+      ]
+    },
+    "hint": [
+      "euro truck simulator 2"
+    ],
+    "url": "https://store.steampowered.com/app/227300/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/227300/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 227300 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.war-thunder",
+    "name": "War Thunder",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "aces.exe"
+      ]
+    },
+    "hint": [
+      "war thunder"
+    ],
+    "url": "https://store.steampowered.com/app/236390/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/236390/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 236390 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.world-of-tanks",
+    "name": "World of Tanks",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "WorldOfTanks.exe"
+      ]
+    },
+    "hint": [
+      "world_of_tanks",
+      "world of tanks"
+    ],
+    "url": "https://store.steampowered.com/app/1407200/",
+    "icon": "https://shared.steamstatic.com/store_item_assets/steam/apps/1407200/library_600x900.jpg",
+    "iconSource": "Steam store library capsule of app 1407200 (Valve CDN), publisher artwork"
+  },
+  {
+    "id": "game.mobile-legends",
+    "name": "Mobile Legends: Bang Bang",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "MobileLegends.exe"
+      ]
+    },
+    "hint": [
+      "mobile legends"
+    ],
+    "url": "https://m.mobilelegends.com/"
+  },
+  {
+    "id": "game.free-fire",
+    "name": "Free Fire",
+    "category": "game",
+    "kind": "Playing",
+    "exe": {
+      "win": [
+        "FreeFireTH.exe"
+      ]
+    },
+    "hint": [
+      "free fire"
+    ],
+    "url": "https://ff.garena.com/",
+    "icon": "https://cdn.wildflamestudio.com/common/web_event/common/images/logo.png",
+    "iconSource": "Garena, ff.garena.com site icon"
+  },
+  {
+    "id": "app.visual-studio-code",
+    "name": "Visual Studio Code",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Code.exe"
+      ],
+      "mac": [
+        "Electron",
+        "Code"
+      ],
+      "linux": [
+        "code"
+      ]
+    },
+    "hint": [
+      "microsoft vs code",
+      "visual studio code.app",
+      "/usr/share/code",
+      "/opt/visual-studio-code",
+      "/snap/code"
+    ],
+    "url": "https://code.visualstudio.com/",
+    "icon": "https://code.visualstudio.com/assets/apple-touch-icon.png",
+    "iconSource": "Microsoft, code.visualstudio.com site icon"
+  },
+  {
+    "id": "app.visual-studio",
+    "name": "Visual Studio",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "devenv.exe"
+      ]
+    },
+    "hint": [
+      "microsoft visual studio"
+    ],
+    "url": "https://visualstudio.microsoft.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/Visual_Studio_Icon_2022.svg/250px-Visual_Studio_Icon_2022.svg.png",
+    "iconSource": "Wikimedia Commons File:Visual Studio Icon 2022.svg (Public domain)"
+  },
+  {
+    "id": "app.intellij-idea",
+    "name": "IntelliJ IDEA",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "idea64.exe"
+      ],
+      "mac": [
+        "idea"
+      ],
+      "linux": [
+        "idea.sh",
+        "idea"
+      ]
+    },
+    "hint": [
+      "intellij idea",
+      "idea"
+    ],
+    "url": "https://www.jetbrains.com/idea/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/IntelliJ_IDEA_Icon.svg/250px-IntelliJ_IDEA_Icon.svg.png",
+    "iconSource": "Wikimedia Commons File:IntelliJ IDEA Icon.svg (Public domain)"
+  },
+  {
+    "id": "app.android-studio",
+    "name": "Android Studio",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "studio64.exe"
+      ],
+      "mac": [
+        "studio"
+      ],
+      "linux": [
+        "studio.sh",
+        "studio"
+      ]
+    },
+    "hint": [
+      "android studio"
+    ],
+    "url": "https://developer.android.com/studio",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Android_Studio_icon_%282023%29.svg/250px-Android_Studio_icon_%282023%29.svg.png",
+    "iconSource": "Wikimedia Commons File:Android Studio icon (2023).svg (CC BY 2.5)"
+  },
+  {
+    "id": "app.pycharm",
+    "name": "PyCharm",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "pycharm64.exe"
+      ],
+      "mac": [
+        "pycharm"
+      ],
+      "linux": [
+        "pycharm.sh",
+        "pycharm"
+      ]
+    },
+    "hint": [
+      "pycharm"
+    ],
+    "url": "https://www.jetbrains.com/pycharm/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/PyCharm_Icon.svg/250px-PyCharm_Icon.svg.png",
+    "iconSource": "Wikimedia Commons File:PyCharm Icon.svg (Public domain)"
+  },
+  {
+    "id": "app.google-chrome",
+    "name": "Google Chrome",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "chrome.exe"
+      ],
+      "mac": [
+        "Google Chrome"
+      ],
+      "linux": [
+        "chrome"
+      ]
+    },
+    "hint": [
+      "google/chrome",
+      "google chrome.app",
+      "/opt/google/chrome"
+    ],
+    "browser": true,
+    "url": "https://www.google.com/chrome/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Google_Chrome_icon_%28February_2022%29.svg/250px-Google_Chrome_icon_%28February_2022%29.svg.png",
+    "iconSource": "Wikimedia Commons File:Google Chrome icon (February 2022).svg (Public domain)"
+  },
+  {
+    "id": "app.microsoft-edge",
+    "name": "Microsoft Edge",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "msedge.exe"
+      ],
+      "mac": [
+        "Microsoft Edge"
+      ],
+      "linux": [
+        "msedge"
+      ]
+    },
+    "hint": [
+      "microsoft/edge",
+      "microsoft edge.app",
+      "/opt/microsoft/msedge"
+    ],
+    "browser": true,
+    "url": "https://www.microsoft.com/edge",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Microsoft_Edge_logo_%282019%29.svg/250px-Microsoft_Edge_logo_%282019%29.svg.png",
+    "iconSource": "Wikimedia Commons File:Microsoft Edge logo (2019).svg (MIT)"
+  },
+  {
+    "id": "app.firefox",
+    "name": "Firefox",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "firefox.exe"
+      ],
+      "mac": [
+        "firefox"
+      ],
+      "linux": [
+        "firefox",
+        "firefox-bin"
+      ]
+    },
+    "hint": [
+      "mozilla firefox",
+      "firefox.app",
+      "firefox"
+    ],
+    "browser": true,
+    "url": "https://www.firefox.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/Firefox_logo%2C_2019.svg/250px-Firefox_logo%2C_2019.svg.png",
+    "iconSource": "Wikimedia Commons File:Firefox logo, 2019.svg (MPL 2)"
+  },
+  {
+    "id": "app.brave",
+    "name": "Brave",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "brave.exe"
+      ],
+      "mac": [
+        "Brave Browser"
+      ],
+      "linux": [
+        "brave"
+      ]
+    },
+    "hint": [
+      "bravesoftware",
+      "brave browser.app",
+      "brave"
+    ],
+    "browser": true,
+    "url": "https://brave.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Brave_lion_icon.svg/250px-Brave_lion_icon.svg.png",
+    "iconSource": "Wikimedia Commons File:Brave lion icon.svg (MPL 2)"
+  },
+  {
+    "id": "app.opera",
+    "name": "Opera",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "opera.exe"
+      ],
+      "mac": [
+        "Opera"
+      ],
+      "linux": [
+        "opera"
+      ]
+    },
+    "hint": [
+      "opera"
+    ],
+    "browser": true,
+    "url": "https://www.opera.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Opera_2015_icon.svg/250px-Opera_2015_icon.svg.png",
+    "iconSource": "Wikimedia Commons File:Opera 2015 icon.svg (Public domain)"
+  },
+  {
+    "id": "app.photoshop",
+    "name": "Adobe Photoshop",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Photoshop.exe"
+      ],
+      "mac": [
+        "Adobe Photoshop 2025",
+        "Adobe Photoshop 2026"
+      ]
+    },
+    "hint": [
+      "adobe"
+    ],
+    "url": "https://www.adobe.com/products/photoshop.html",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Adobe_Photoshop_CC_icon.svg/250px-Adobe_Photoshop_CC_icon.svg.png",
+    "iconSource": "Wikimedia Commons File:Adobe Photoshop CC icon.svg (Public domain)"
+  },
+  {
+    "id": "app.illustrator",
+    "name": "Adobe Illustrator",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Illustrator.exe"
+      ],
+      "mac": [
+        "Adobe Illustrator"
+      ]
+    },
+    "hint": [
+      "adobe"
+    ],
+    "url": "https://www.adobe.com/products/illustrator.html",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Adobe_Illustrator_CC_icon.svg/250px-Adobe_Illustrator_CC_icon.svg.png",
+    "iconSource": "Wikimedia Commons File:Adobe Illustrator CC icon.svg (Public domain)"
+  },
+  {
+    "id": "app.premiere-pro",
+    "name": "Adobe Premiere Pro",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Adobe Premiere Pro.exe"
+      ],
+      "mac": [
+        "Adobe Premiere Pro 2025",
+        "Adobe Premiere Pro 2026"
+      ]
+    },
+    "hint": [
+      "adobe"
+    ],
+    "url": "https://www.adobe.com/products/premiere.html",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Adobe_Premiere_Pro_CC_icon.svg/250px-Adobe_Premiere_Pro_CC_icon.svg.png",
+    "iconSource": "Wikimedia Commons File:Adobe Premiere Pro CC icon.svg (Public domain)"
+  },
+  {
+    "id": "app.after-effects",
+    "name": "Adobe After Effects",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "AfterFX.exe"
+      ],
+      "mac": [
+        "After Effects"
+      ]
+    },
+    "hint": [
+      "adobe"
+    ],
+    "url": "https://www.adobe.com/products/aftereffects.html",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cb/Adobe_After_Effects_CC_icon.svg/250px-Adobe_After_Effects_CC_icon.svg.png",
+    "iconSource": "Wikimedia Commons File:Adobe After Effects CC icon.svg (Public domain)"
+  },
+  {
+    "id": "app.blender",
+    "name": "Blender",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "blender.exe"
+      ],
+      "mac": [
+        "Blender"
+      ],
+      "linux": [
+        "blender"
+      ]
+    },
+    "hint": [
+      "blender"
+    ],
+    "url": "https://www.blender.org/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Blender_logo_no_text.svg/250px-Blender_logo_no_text.svg.png",
+    "iconSource": "Wikimedia Commons File:Blender logo no text.svg (Public domain)"
+  },
+  {
+    "id": "app.figma",
+    "name": "Figma",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Figma.exe"
+      ],
+      "mac": [
+        "Figma"
+      ]
+    },
+    "hint": [
+      "figma"
+    ],
+    "url": "https://www.figma.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Figma-logo.svg/250px-Figma-logo.svg.png",
+    "iconSource": "Wikimedia Commons File:Figma-logo.svg (Public domain)"
+  },
+  {
+    "id": "app.gimp",
+    "name": "GIMP",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "gimp-2.10.exe",
+        "gimp-3.0.exe",
+        "gimp.exe"
+      ],
+      "mac": [
+        "gimp"
+      ],
+      "linux": [
+        "gimp",
+        "gimp-2.10",
+        "gimp-3.0"
+      ]
+    },
+    "hint": [
+      "gimp"
+    ],
+    "url": "https://www.gimp.org/",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/The_GIMP_icon_-_gnome.svg/250px-The_GIMP_icon_-_gnome.svg.png",
+    "iconSource": "Wikimedia Commons File:The GIMP icon - gnome.svg (GPL)"
+  },
+  {
+    "id": "app.krita",
+    "name": "Krita",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "krita.exe"
+      ],
+      "mac": [
+        "krita"
+      ],
+      "linux": [
+        "krita"
+      ]
+    },
+    "hint": [
+      "krita"
+    ],
+    "url": "https://krita.org/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Krita-logo-plain.svg/250px-Krita-logo-plain.svg.png",
+    "iconSource": "Wikimedia Commons File:Krita-logo-plain.svg (CC BY 2.5)"
+  },
+  {
+    "id": "app.inkscape",
+    "name": "Inkscape",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "inkscape.exe"
+      ],
+      "mac": [
+        "inkscape"
+      ],
+      "linux": [
+        "inkscape"
+      ]
+    },
+    "hint": [
+      "inkscape"
+    ],
+    "url": "https://inkscape.org/",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Inkscape_Logo.svg/250px-Inkscape_Logo.svg.png",
+    "iconSource": "Wikimedia Commons File:Inkscape Logo.svg (CC BY-SA 3.0)"
+  },
+  {
+    "id": "app.davinci-resolve",
+    "name": "DaVinci Resolve",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Resolve.exe"
+      ],
+      "mac": [
+        "Resolve"
+      ],
+      "linux": [
+        "resolve"
+      ]
+    },
+    "hint": [
+      "davinci resolve",
+      "blackmagic"
+    ],
+    "url": "https://www.blackmagicdesign.com/products/davinciresolve",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/90/DaVinci_Resolve_17_logo.svg/250px-DaVinci_Resolve_17_logo.svg.png",
+    "iconSource": "Wikimedia Commons File:DaVinci Resolve 17 logo.svg (Public domain)"
+  },
+  {
+    "id": "app.obs-studio",
+    "name": "OBS Studio",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "obs64.exe"
+      ],
+      "mac": [
+        "obs",
+        "OBS"
+      ],
+      "linux": [
+        "obs"
+      ]
+    },
+    "hint": [
+      "obs-studio",
+      "obs.app",
+      "obs"
+    ],
+    "url": "https://obsproject.com/",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d3/OBS_Studio_Logo.svg/250px-OBS_Studio_Logo.svg.png",
+    "iconSource": "Wikimedia Commons File:OBS Studio Logo.svg (Public domain)"
+  },
+  {
+    "id": "app.audacity",
+    "name": "Audacity",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Audacity.exe"
+      ],
+      "mac": [
+        "Audacity"
+      ],
+      "linux": [
+        "audacity"
+      ]
+    },
+    "hint": [
+      "audacity"
+    ],
+    "url": "https://www.audacityteam.org/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Audacity_4_Symbol.svg/250px-Audacity_4_Symbol.svg.png",
+    "iconSource": "Wikimedia Commons File:Audacity 4 Symbol.svg (Public domain)"
+  },
+  {
+    "id": "app.unity",
+    "name": "Unity Editor",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Unity.exe"
+      ],
+      "mac": [
+        "Unity"
+      ],
+      "linux": [
+        "Unity"
+      ]
+    },
+    "hint": [
+      "unity"
+    ],
+    "url": "https://unity.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Unity_2021.svg/250px-Unity_2021.svg.png",
+    "iconSource": "Wikimedia Commons File:Unity 2021.svg (Public domain)"
+  },
+  {
+    "id": "app.unreal-editor",
+    "name": "Unreal Editor",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "UnrealEditor.exe"
+      ],
+      "mac": [
+        "UnrealEditor"
+      ],
+      "linux": [
+        "UnrealEditor"
+      ]
+    },
+    "hint": [
+      "epic games",
+      "unreal"
+    ],
+    "url": "https://www.unrealengine.com/",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/da/Unreal_Engine_Logo.svg/250px-Unreal_Engine_Logo.svg.png",
+    "iconSource": "Wikimedia Commons File:Unreal Engine Logo.svg (Public domain)"
+  },
+  {
+    "id": "app.godot",
+    "name": "Godot Engine",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Godot.exe",
+        "Godot_v4.exe"
+      ],
+      "mac": [
+        "Godot"
+      ],
+      "linux": [
+        "godot",
+        "godot4"
+      ]
+    },
+    "hint": [
+      "godot"
+    ],
+    "url": "https://godotengine.org/",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/Godot_icon.svg/250px-Godot_icon.svg.png",
+    "iconSource": "Wikimedia Commons File:Godot icon.svg (CC BY 4.0)"
+  },
+  {
+    "id": "app.notion",
+    "name": "Notion",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Notion.exe"
+      ],
+      "mac": [
+        "Notion"
+      ]
+    },
+    "hint": [
+      "notion"
+    ],
+    "url": "https://www.notion.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/Notion-logo.svg/250px-Notion-logo.svg.png",
+    "iconSource": "Wikimedia Commons File:Notion-logo.svg (Public domain)"
+  },
+  {
+    "id": "app.obsidian",
+    "name": "Obsidian",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "Obsidian.exe"
+      ],
+      "mac": [
+        "Obsidian"
+      ],
+      "linux": [
+        "obsidian"
+      ]
+    },
+    "hint": [
+      "obsidian"
+    ],
+    "url": "https://obsidian.md/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/2023_Obsidian_logo.svg/250px-2023_Obsidian_logo.svg.png",
+    "iconSource": "Wikimedia Commons File:2023 Obsidian logo.svg (CC BY 4.0)"
+  },
+  {
+    "id": "app.libreoffice",
+    "name": "LibreOffice",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "soffice.exe"
+      ],
+      "mac": [
+        "soffice"
+      ],
+      "linux": [
+        "soffice.bin"
+      ]
+    },
+    "hint": [
+      "libreoffice"
+    ],
+    "url": "https://www.libreoffice.org/",
+    "icon": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/48/LibreOffice_7.5_Main_Icon.svg/250px-LibreOffice_7.5_Main_Icon.svg.png",
+    "iconSource": "Wikimedia Commons File:LibreOffice 7.5 Main Icon.svg (MPL 2)"
+  },
+  {
+    "id": "app.microsoft-word",
+    "name": "Microsoft Word",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "WINWORD.EXE"
+      ],
+      "mac": [
+        "Microsoft Word"
+      ]
+    },
+    "hint": [
+      "microsoft office",
+      "microsoft word.app"
+    ],
+    "url": "https://www.microsoft.com/microsoft-365/word",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Microsoft_Office_Word_%282025%E2%80%93present%29.svg/250px-Microsoft_Office_Word_%282025%E2%80%93present%29.svg.png",
+    "iconSource": "Wikimedia Commons File:Microsoft Office Word (2025–present).svg (Public domain)"
+  },
+  {
+    "id": "app.microsoft-excel",
+    "name": "Microsoft Excel",
+    "category": "app",
+    "kind": "Using",
+    "exe": {
+      "win": [
+        "EXCEL.EXE"
+      ],
+      "mac": [
+        "Microsoft Excel"
+      ]
+    },
+    "hint": [
+      "microsoft office",
+      "microsoft excel.app"
+    ],
+    "url": "https://www.microsoft.com/microsoft-365/excel",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Microsoft_Office_Excel_%282025%E2%80%93present%29.svg/250px-Microsoft_Office_Excel_%282025%E2%80%93present%29.svg.png",
+    "iconSource": "Wikimedia Commons File:Microsoft Office Excel (2025–present).svg (Public domain)"
+  },
+  {
+    "id": "app.spotify",
+    "name": "Spotify",
+    "category": "app",
+    "kind": "Listening",
+    "exe": {
+      "win": [
+        "Spotify.exe"
+      ],
+      "mac": [
+        "Spotify"
+      ],
+      "linux": [
+        "spotify"
+      ]
+    },
+    "hint": [
+      "spotify"
+    ],
+    "url": "https://www.spotify.com/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Spotify_icon.svg/250px-Spotify_icon.svg.png",
+    "iconSource": "Wikimedia Commons File:Spotify icon.svg (Public domain)"
+  },
+  {
+    "id": "app.vlc",
+    "name": "VLC media player",
+    "category": "app",
+    "kind": "Watching",
+    "exe": {
+      "win": [
+        "vlc.exe"
+      ],
+      "mac": [
+        "VLC"
+      ],
+      "linux": [
+        "vlc"
+      ]
+    },
+    "hint": [
+      "videolan",
+      "vlc"
+    ],
+    "url": "https://www.videolan.org/vlc/",
+    "icon": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/VLC_Icon.svg/250px-VLC_Icon.svg.png",
+    "iconSource": "Wikimedia Commons File:VLC Icon.svg (GPL)"
+  }
+]

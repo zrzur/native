@@ -57,6 +57,9 @@ pub enum Route {
     EventLink { path: String },
     /// (lane pages) `/e/join/:code`: an invitation to an event (ui/pages/event_links.rs)
     EventInvitation { code: String },
+    /// (lane pagesx) `/connections/:service/return`: a linked account
+    /// finishing after the service's sign-in page (ui/pages/service_return.rs)
+    ConnectionReturn { service: String },
 }
 
 /// Which settings are open, and on which page.
@@ -361,14 +364,29 @@ impl AppState {
             }
             GatewayEvent::Event(e) => {
                 if let zrzur_core::types::EventV1::Message(m) = e.as_ref() {
+                    // (lane motion) someone else's message rises in (Messages.tsx)
+                    if self.store.me.as_deref() != Some(m.author.as_str()) {
+                        crate::ui::kit::presence::mark_arrival(&m.id);
+                    }
                     let focused = cx.active_window().is_some();
                     let open = self.current_channel();
                     if let Some((title, body)) = crate::logic::notifications::for_message(&self.store, m, open.as_deref(), focused, true, cx) {
+                        // (lane overlay) also over the game for a few seconds
+                        crate::overlay::note(title.clone(), body.clone(), m.author.clone(), m.channel.clone(), cx);
                         crate::notify::show(title, body);
                     }
                 }
+                // (lane overlay) what you play: Ready, privacy, refusals
+                crate::overlay::activity::on_gateway(&e, cx);
                 // DM and group calls ringing (voice.rs)
                 crate::voice::on_gateway(&e, self.store.me.as_deref(), cx);
+                // open profiles follow their person (lane pagesx, LiveProfiles)
+                crate::ui::pages::live_profiles::on_gateway(&e);
+                // Ask to Join notices (lane pagesx, GameJoinNotices), after this update
+                if matches!(e.as_ref(), zrzur_core::types::EventV1::GameJoinRequest(_) | zrzur_core::types::EventV1::GameJoinAnswer { .. }) {
+                    let (ev, me) = (e.clone(), cx.entity());
+                    cx.defer(move |cx| crate::ui::pages::game_join_notices::on_gateway(&ev, &me, cx));
+                }
                 // soundboard sounds played in your call, and its list (ui/voice/soundboard.rs)
                 crate::ui::voice::soundboard::on_gateway(&e, self.config.as_ref().and_then(|c| c.files_url()), cx);
                 // bots' answers, forms and progress (ui/interactions, lane panels)
@@ -386,6 +404,15 @@ impl AppState {
                         self.phase = Phase::Ready;
                         self.open_cache();
                         self.route_after_ready();
+                        // (lane setx) the account notices and the voice choices
+                        // (push to talk, keys in games, manual sensitivity)
+                        let me = cx.entity();
+                        cx.defer(move |cx| {
+                            crate::ui::settings::account_notices::username_notice(&me, cx);
+                            crate::ui::settings::account_notices::change_request_notice(&me, cx);
+                            crate::ui::settings::voice_live::start(&me, cx);
+                            crate::ui::settings::birth_month::set_gate_prompt(&me, cx);
+                        });
                         // synced settings: fetch on connect, then send what waits
                         if let Some(api) = self.api.clone() {
                             // (lane wiring) one sender at a time: a newer session stops this one
@@ -467,6 +494,8 @@ impl AppState {
             }
             Route::Leagues { .. } | Route::Designs { .. } | Route::Developers { .. } | Route::Browse { .. } | Route::Video { .. } => true,
             Route::EventLink { .. } | Route::EventInvitation { .. } => true,
+            // nothing to finish after a restart
+            Route::ConnectionReturn { .. } => false,
         };
         if !valid {
             self.route = Route::Friends;
@@ -492,6 +521,11 @@ impl AppState {
     }
 
     pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
+        // (lane voicex) split view with the side focused: the side tab goes there
+        if crate::ui::tabs::divert(&route) {
+            cx.notify();
+            return;
+        }
         if let Route::Channel { server, channel } = &route {
             self.last_channel.insert(server.clone(), channel.clone());
         }
@@ -526,6 +560,14 @@ impl AppState {
         }
     }
 
+    /// (lane overlay) Sends one message on the socket, if connected
+    /// (`SetActivity` from overlay/activity.rs).
+    pub fn socket_send(&self, message: zrzur_core::types::ClientMessage) {
+        if let Some(s) = &self.socket {
+            s.send(message);
+        }
+    }
+
     pub fn first_text_channel(&self, server: &str) -> Option<String> {
         let s = self.store.servers.get(server)?;
         self.store.server_layout(s)
@@ -540,6 +582,14 @@ impl AppState {
 
     /// Fetches the newest page when the channel is not live in the store.
     pub fn load_messages(&mut self, channel: String, cx: &mut Context<Self>) {
+        // (lane routes) a jump opened the channel on the history around a
+        // message (ui/jump.rs); opened otherwise, it goes back to the present
+        if crate::ui::jump::take_skip(&channel, cx) {
+            return;
+        }
+        if crate::ui::jump::drop_detached(&channel, cx) {
+            self.store.messages.remove(&channel);
+        }
         if self.store.messages.get(&channel).is_some_and(|l| l.at_end) {
             self.ack_current(cx);
             return;
@@ -603,6 +653,13 @@ impl AppState {
         let Some(newest) = self.store.messages.get(&channel).and_then(|l| l.newest()).map(str::to_owned) else {
             return;
         };
+        // NewMessages: the last read mark as the channel opened (messages/bars.rs)
+        crate::ui::messages::bars::note_last_read(
+            &channel,
+            self.store.is_unread(&channel),
+            self.store.unreads.get(&channel).and_then(|u| u.last_id.clone()),
+            _cx,
+        );
         if !self.store.is_unread(&channel) && self.store.mention_count(&channel) == 0 {
             return;
         }

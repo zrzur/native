@@ -1,0 +1,498 @@
+//! (lane voicex) The tab bar in the title bar, ported from the web's
+//! `components/app/interface/desktop/tabs/TabStrip.tsx`: back and forward
+//! over the server rail (where the mark was), the tabs sharing the width
+//! (each at most 232 px, at least 96), and + for a new one. A tab shows its
+//! place's picture, its name, and for a tab behind the others its mentions,
+//! an unread dot, or the running time of the call it is in. Right click:
+//! the tab's menu; on the bar: the bar's menu. Middle click closes. A tab
+//! dragged moves along the row; pulled down into the page it opens there in
+//! split view. In Arabic the bar mirrors and starts at the right.
+
+use std::cell::{Cell, RefCell};
+
+use gpui::{
+    AnyElement, App, Bounds, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, StatefulInteractiveElement,
+    Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
+};
+use gpui_component::h_flex;
+use zrzur_i18n::{Arg, t, t_args};
+use zrzur_logic::state::tabs_logic::{MAX_TABS, Tab, tab_path};
+
+use crate::state::AppState;
+use crate::ui::frame::tok;
+use crate::ui::menus::icons::icon;
+use crate::ui::menus::{Build, Entry, Item, Menu, open_at};
+
+/// `callTime`: "12:05" or "1:02:03"
+pub fn call_time(ms: u64) -> String {
+    let s = ms / 1000;
+    let (h, m) = (s / 3600, (s % 3600) / 60);
+    if h > 0 { format!("{h}:{m:02}:{:02}", s % 60) } else { format!("{m}:{:02}", s % 60) }
+}
+
+#[derive(Clone)]
+struct Drag {
+    id: String,
+    x: f32,
+    y: f32,
+    moved: bool,
+}
+
+thread_local! {
+    /// each tab on screen (for the drag)
+    static PLACES: RefCell<Vec<(String, Bounds<Pixels>)>> = const { RefCell::new(Vec::new()) };
+    static BAR: Cell<Option<Bounds<Pixels>>> = const { Cell::new(None) };
+    static DRAG: RefCell<Option<Drag>> = const { RefCell::new(None) };
+    /// the tab is pulled into the page: split view on release
+    static DROP: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What a tab behind the others has going on
+#[derive(Default)]
+struct News {
+    since: Option<u64>,
+    mentions: usize,
+    unread: bool,
+}
+
+fn news(s: &AppState, tab: &Tab, cx: &App) -> News {
+    use crate::state::Route;
+    match super::path_route(tab_path(tab)) {
+        Route::Channel { channel, .. } | Route::Conversation(channel) => {
+            let since = crate::voice::get(cx).and_then(|v| {
+                let vs = v.read(cx);
+                vs.in_call(&channel).then_some(vs.joined_at).flatten().map(|at| at.elapsed().as_millis() as u64)
+            });
+            let muted = crate::ui::menus::prefs::is_muted(cx, &s.store, &channel);
+            News { since, mentions: s.store.mention_count(&channel), unread: !muted && s.store.is_unread(&channel) }
+        }
+        Route::Server(server) => {
+            let (unread, mentions) = s.store.server_unread(&server);
+            News { since: None, mentions, unread }
+        }
+        _ => News::default(),
+    }
+}
+
+fn icon_button(id: &'static str, glyph: &'static str, size: f32, box_size: f32, enabled: bool) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .size(px(box_size))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .when(!enabled, |d| d.opacity(0.35))
+        .when(enabled, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())))
+        .child(icon(glyph, size, tok::fg_secondary()))
+}
+
+fn menu_for(state: &gpui::Entity<AppState>, tab: &Tab) -> Build {
+    let (st, tab) = (state.clone(), tab.clone());
+    std::rc::Rc::new(move |_, _| {
+        let _ = &st;
+        let all = super::tabs();
+        let count = all.as_ref().map(|t| t.tabs.len()).unwrap_or(0);
+        let split = all.as_ref().and_then(|t| t.split.clone());
+        let active = all.as_ref().map(|t| t.active.clone()).unwrap_or_default();
+        let parts = crate::ui::screen_parts::on();
+        let rtl = crate::ui::is_rtl();
+        let path = tab_path(&tab).to_owned();
+        let video = path.starts_with("/video");
+        let id = tab.id.clone();
+        let mut e = vec![];
+        let i = id.clone();
+        e.push(Entry::Item(
+            Item::new("tab-pin", if tab.pinned { t("Unpin tab") } else { t("Pin tab") }.into_owned())
+                .icon("push-pin")
+                .on(move |_, cx| super::pin(&i, cx)),
+        ));
+        if !super::full() && !video {
+            let i = id.clone();
+            e.push(Entry::Item(Item::new("tab-dup", t("Duplicate tab").into_owned()).icon("copy").on(move |_, cx| super::duplicate(&i, cx))));
+        }
+        let split_label = || if parts { t("Open in a part") } else { t("Open in split view") }.into_owned();
+        if count == 1 {
+            e.push(Entry::Item(Item::new("tab-split", split_label()).icon("split-view").on(|_, cx| super::split(None, cx))));
+            e.push(Entry::Item(Item::new("tab-new", t("New tab").into_owned()).icon("plus").on(|_, cx| super::open_home(cx))));
+        }
+        if count > 1 {
+            if split.is_some() && (id == active || Some(&id) == split.as_ref()) {
+                e.push(Entry::Item(Item::new("tab-swap", t("Swap sides").into_owned()).icon("arrows-left-right").on(|_, cx| super::swap(cx))));
+                e.push(Entry::Item(
+                    Item::new("tab-unsplit", if parts { t("One tab only") } else { t("Close split view") }.into_owned())
+                        .icon("split-view")
+                        .on(|_, cx| super::close_split(cx)),
+                ));
+            } else {
+                let i = id.clone();
+                e.push(Entry::Item(Item::new("tab-split", split_label()).icon("split-view").on(move |_, cx| super::split(Some(&i), cx))));
+            }
+            e.push(Entry::Divider);
+            let i = id.clone();
+            e.push(Entry::Item(Item::new("tab-close", t("Close tab").into_owned()).icon("x").on(move |_, cx| super::close(&i, cx))));
+            let i = id.clone();
+            e.push(Entry::Item(Item::new("tab-close-others", t("Close other tabs").into_owned()).on(move |_, cx| super::close_others(&i, cx))));
+            let i = id.clone();
+            e.push(Entry::Item(
+                Item::new("tab-close-right", if rtl { t("Close tabs to the left") } else { t("Close tabs to the right") }.into_owned())
+                    .on(move |_, cx| super::close_right(&i, cx)),
+            ));
+        }
+        if super::can_reopen() {
+            e.push(Entry::Divider);
+            e.push(Entry::Item(
+                Item::new("tab-reopen", t("Reopen closed tab").into_owned()).icon("arrow-counter-clockwise").on(|_, cx| super::reopen(cx)),
+            ));
+        }
+        let mut menu = Menu::new(e);
+        menu.min_w = 220.;
+        menu
+    })
+}
+
+fn bar_menu() -> Build {
+    std::rc::Rc::new(move |_, _| {
+        let parts = crate::ui::screen_parts::on();
+        let split = super::tabs().is_some_and(|t| t.split.is_some());
+        let mut e = vec![];
+        if !super::full() {
+            e.push(Entry::Item(Item::new("bar-new", t("New tab").into_owned()).icon("plus").on(|_, cx| super::open_home(cx))));
+        }
+        if super::can_reopen() {
+            e.push(Entry::Item(
+                Item::new("bar-reopen", t("Reopen closed tab").into_owned()).icon("arrow-counter-clockwise").on(|_, cx| super::reopen(cx)),
+            ));
+        }
+        if split {
+            e.push(Entry::Item(Item::new("bar-swap", t("Swap sides").into_owned()).icon("arrows-left-right").on(|_, cx| super::swap(cx))));
+            e.push(Entry::Item(
+                Item::new("bar-unsplit", if parts { t("One tab only") } else { t("Close split view") }.into_owned())
+                    .icon("split-view")
+                    .on(|_, cx| super::close_split(cx)),
+            ));
+        } else {
+            e.push(Entry::Item(
+                Item::new("bar-split", if parts { t("A second tab in a part") } else { t("Split view") }.into_owned())
+                    .icon("split-view")
+                    .on(|_, cx| super::split(None, cx)),
+            ));
+        }
+        let mut menu = Menu::new(e);
+        menu.min_w = 220.;
+        menu
+    })
+}
+
+/// The tab under `x` (not counting the dragged one), and its index
+fn index_at(x: f32, dragged: &str) -> Option<usize> {
+    PLACES.with(|p| {
+        let p = p.borrow();
+        p.iter().position(|(id, b)| id != dragged && x >= f32::from(b.origin.x) && x <= f32::from(b.origin.x + b.size.width))
+    })
+}
+
+/// The bar while tabs are on (the title bar draws it instead of the place
+/// in its centre); `None` while they are off or settings are open
+pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
+    let all = super::tabs()?;
+    let state = super::state()?;
+    let s = state.read(cx);
+    if s.settings.is_some() {
+        return None;
+    }
+    let rtl = crate::ui::is_rtl();
+    let split = all.split.clone();
+    let side_focus = all.side_focus == Some(true);
+    let count = all.tabs.len();
+    let dragging = DRAG.with(|d| d.borrow().as_ref().filter(|d| d.moved).map(|d| d.id.clone()));
+
+    // back and forward, as wide as the rail
+    let nav = h_flex()
+        .flex_none()
+        .w(px(crate::theme::sizes::RAIL - 10.))
+        .justify_center()
+        .gap(px(2.))
+        .child(
+            icon_button("tabs-back", if rtl { "arrow-right" } else { "arrow-left" }, 16., 28., super::can_go(-1))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Go back").into_owned()))
+                .on_click(|_, _, cx| super::go(-1, cx)),
+        )
+        .child(
+            icon_button("tabs-forward", if rtl { "arrow-left" } else { "arrow-right" }, 16., 28., super::can_go(1))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Go forward").into_owned()))
+                .on_click(|_, _, cx| super::go(1, cx)),
+        );
+
+    let mut strip = h_flex().id("tabs-strip").relative().flex_1().min_w_0().h_full().gap(px(6.)).overflow_hidden().when(rtl, |d| d.flex_row_reverse());
+    PLACES.with(|p| p.borrow_mut().clear());
+    for tab in &all.tabs {
+        let id = tab.id.clone();
+        let front = all.active == id;
+        let side = split.as_deref() == Some(id.as_str());
+        let focused = split.is_some() && if side_focus { side } else { front };
+        let l = super::label(s, tab_path(tab), true);
+        let n = if front || side { News::default() } else { news(s, tab, cx) };
+        let in_call = n.since.is_some();
+        let fg = if in_call {
+            crate::ui::colors(cx).success
+        } else if front || side {
+            tok::fg_primary()
+        } else {
+            tok::fg_muted()
+        };
+        let group: gpui::SharedString = format!("tab:{id}").into();
+        let picture: AnyElement = match (&l.image, l.icon) {
+            (Some(url), _) if l.server_name.is_some() || matches!(super::path_route(tab_path(tab)), crate::state::Route::Server(_)) => {
+                crate::ui::frame::square_avatar(url.clone(), &l.name, 20.)
+            }
+            (Some(url), _) => crate::ui::avatar::avatar(url.clone(), 20., &crate::ui::colors(cx), None),
+            (None, Some(i)) => icon(i, 16., fg).into_any_element(),
+            (None, None) => crate::ui::frame::square_avatar(None, &l.name, 20.),
+        };
+        let title = match &l.server_name {
+            Some(sv) => format!("{} · {sv}", l.name),
+            None => l.name.clone(),
+        };
+        let end: Option<AnyElement> = if let Some(ms) = n.since {
+            Some(div().flex_none().pr(px(4.)).text_size(px(12.)).text_color(fg).child(call_time(ms)).into_any_element())
+        } else if n.mentions > 0 {
+            let text = if n.mentions > 99 { "99+".to_owned() } else { n.mentions.to_string() };
+            Some(
+                div()
+                    .flex_none()
+                    .min_w(px(16.))
+                    .h(px(16.))
+                    .px(px(4.))
+                    .rounded(px(8.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(11.))
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(gpui::white())
+                    .bg(tok::mention_badge())
+                    .child(text)
+                    .into_any_element(),
+            )
+        } else if n.unread {
+            Some(div().flex_none().size(px(8.)).mx(px(4.)).rounded_full().bg(tok::fg_primary()).into_any_element())
+        } else {
+            None
+        };
+        let closable = !tab.pinned && count > 1;
+        let (st_menu, tab_menu) = (state.clone(), tab.clone());
+        let (i_down, i_mid, i_close, i_move) = (id.clone(), id.clone(), id.clone(), id.clone());
+        let item = div()
+            .id(gpui::SharedString::from(format!("tab-{id}")))
+            .group(group.clone())
+            .relative()
+            .flex()
+            .items_center()
+            .flex_basis(px(232.))
+            .flex_shrink_1()
+            .min_w(px(96.))
+            .h(px(32.))
+            .rounded(px(9.))
+            .text_color(fg)
+            .when(rtl, |d| d.flex_row_reverse())
+            .when(front || side, |d| d.bg(tok::bg_sidebar()).border_1().border_color(tok::border_subtle()))
+            .when(!(front || side), |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+            .when(dragging.as_deref() == Some(id.as_str()), |d| d.bg(tok::bg_raised()).shadow_lg())
+            .tooltip(crate::ui::kit::tooltip::tooltip(title))
+            // split view: the side the person works in, a quiet line under its tab
+            .when(focused, |d| {
+                d.child(div().absolute().left(px(12.)).right(px(12.)).bottom(px(-4.)).h(px(2.)).rounded(px(2.)).bg(tok::fg_muted().opacity(0.6)))
+            })
+            .child(
+                canvas(move |b, _, _| PLACES.with(|p| p.borrow_mut().push((i_move.clone(), b))), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .gap(px(8.))
+                    .when(!rtl, |d| d.pl(px(12.)).pr(px(6.)))
+                    .when(rtl, |d| d.pr(px(12.)).pl(px(6.)).flex_row_reverse())
+                    .text_size(px(13.))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .when(side, |d| d.child(icon("split-view", 13., tok::fg_muted())))
+                    .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(picture))
+                    .when(l.server_name.is_some(), |d| {
+                        d.child(icon(if in_call || l.voice { "speaker-high" } else { "hash" }, 14., if in_call { fg } else { tok::fg_muted() }))
+                    })
+                    .child(div().flex_1().min_w_0().truncate().child(l.name.clone()))
+                    .children(end),
+            )
+            .when(closable, |d| {
+                d.child(
+                    div()
+                        .id(gpui::SharedString::from(format!("tab-x-{id}")))
+                        .flex_none()
+                        .size(px(22.))
+                        .when(!rtl, |d| d.mr(px(3.)))
+                        .when(rtl, |d| d.ml(px(3.)))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(tok::nav_hover()))
+                        .when(!front, |d| d.opacity(0.).group_hover(group.clone(), |d| d.opacity(1.)))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Close tab").into_owned()))
+                        .child(icon("x", 13., tok::fg_muted()))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            super::close(&i_close, cx)
+                        }),
+                )
+            })
+            // a tab switches on press, as in a browser
+            .on_mouse_down(MouseButton::Left, move |ev, _, cx| {
+                DRAG.with(|d| {
+                    *d.borrow_mut() = Some(Drag { id: i_down.clone(), x: f32::from(ev.position.x), y: f32::from(ev.position.y), moved: false })
+                });
+                super::activate(&i_down, cx);
+            })
+            .on_mouse_down(MouseButton::Middle, move |_, _, cx| {
+                cx.stop_propagation();
+                super::close(&i_mid, cx)
+            })
+            .on_mouse_down(MouseButton::Right, move |ev, window, cx| {
+                cx.stop_propagation();
+                open_at(ev.position, Some(&st_menu), menu_for(&st_menu, &tab_menu), window, cx)
+            });
+        strip = strip.child(item);
+    }
+    let full = count >= MAX_TABS;
+    strip = strip.child(
+        icon_button("tabs-new", "plus", 16., 30., !full)
+            .when(!rtl, |d| d.ml(px(4.)))
+            .when(rtl, |d| d.mr(px(4.)))
+            .tooltip(crate::ui::kit::tooltip::tooltip(
+                if full { t("You can have up to 9 tabs") } else { t("New tab") }.into_owned(),
+            ))
+            .on_click(move |_, _, cx| {
+                if !full {
+                    super::open_home(cx)
+                }
+            }),
+    );
+
+    // dragging: the whole window follows the pointer
+    let drag = DRAG.with(|d| d.borrow().is_some()).then(|| {
+        let size = window.viewport_size();
+        let drop_area = DROP.with(Cell::get).then(|| {
+            // the end half of the page
+            let w = size.width / 2.;
+            let left = if rtl { px(0.) } else { size.width - w };
+            div()
+                .absolute()
+                .left(left)
+                .top(px(32.))
+                .w(w)
+                .h(size.height - px(32.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .rounded(px(12.))
+                .border_2()
+                .border_color(tok::accent())
+                .bg(tok::accent().opacity(0.12))
+                .text_color(tok::fg_primary())
+                .text_size(px(14.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .child(icon("split-view", 28., tok::fg_primary()))
+                .child(t("Drop to open in split view").into_owned())
+        });
+        deferred(
+            anchored().position(point(px(0.), px(0.))).child(
+                div()
+                    .id("tabs-drag")
+                    .relative()
+                    .w(size.width)
+                    .h(size.height)
+                    .children(drop_area)
+                    .on_mouse_move(|ev, _, cx| {
+                        let Some(mut d) = DRAG.with(|d| d.borrow().clone()) else { return };
+                        if !ev.dragging() {
+                            DRAG.with(|d| d.borrow_mut().take());
+                            DROP.with(|d| d.set(false));
+                            cx.refresh_windows();
+                            return;
+                        }
+                        let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
+                        if !d.moved && (x - d.x).abs() < 5. && (y - d.y).abs() < 5. {
+                            return;
+                        }
+                        d.moved = true;
+                        let below = BAR.with(Cell::get).is_some_and(|b| y > f32::from(b.origin.y + b.size.height) + 24.);
+                        let many = super::tabs().is_some_and(|t| t.tabs.len() > 1);
+                        DROP.with(|c| c.set(below && many));
+                        if !(below && many)
+                            && let Some(to) = index_at(x, &d.id)
+                        {
+                            super::move_to(&d.id, to as i64, cx);
+                        }
+                        DRAG.with(|c| *c.borrow_mut() = Some(d));
+                        cx.refresh_windows();
+                    })
+                    .on_mouse_up(MouseButton::Left, |_, _, cx| {
+                        let d = DRAG.with(|d| d.borrow_mut().take());
+                        if DROP.with(|c| c.replace(false))
+                            && let Some(d) = d
+                        {
+                            super::split(Some(&d.id), cx);
+                        }
+                        cx.refresh_windows();
+                    }),
+            ),
+        )
+        .with_priority(4)
+    });
+
+    let st_bar = state.clone();
+    Some(
+        h_flex()
+            .id("tabs-bar")
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .gap(px(6.))
+            .px(px(4.))
+            .when(rtl, |d| d.flex_row_reverse())
+            .child(canvas(|b, _, _| BAR.with(|c| c.set(Some(b))), |_, _, _, _| {}).absolute().size_full())
+            .child(nav)
+            .child(strip)
+            .on_mouse_down(MouseButton::Right, move |ev, window, cx| open_at(ev.position, Some(&st_bar), bar_menu(), window, cx))
+            .children(drag)
+            .into_any_element(),
+    )
+}
+
+/// The call's time ticks once a second while a tab behind shows it
+pub fn ticks() -> bool {
+    super::tabs().is_some()
+}
+
+#[allow(dead_code)]
+fn mentions_label(n: usize) -> String {
+    t_args("{0, plural, one {# mention} other {# mentions}}", &[("0", Arg::Int(n as i64))])
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn call_time() {
+        assert_eq!(super::call_time(65_000), "1:05");
+        assert_eq!(super::call_time(3_723_000), "1:02:03");
+    }
+}

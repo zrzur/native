@@ -20,7 +20,6 @@ use gpui::{
 use gpui_component::{
     button::{Button, ButtonVariants as _},
     h_flex,
-    tooltip::Tooltip,
     v_flex,
 };
 use zrzur_core::models as v0;
@@ -275,7 +274,7 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_selected()))
                         .child(icon("video-camera", 20., tok::fg_primary()))
-                        .tooltip(|window, cx| Tooltip::new(t("Join with video").into_owned()).build(window, cx))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Join with video").into_owned()))
                         // joins, then the camera starts once the call is up
                         .on_click(move |_, _, cx| voice::join_with_video(&st, &ch, cx)),
                 )
@@ -305,7 +304,7 @@ fn corner_button(id: &'static str, glyph: &'static str, label: String, on: impl 
         .cursor_pointer()
         .hover(|d| d.bg(tok::bg_raised()))
         .child(icon(glyph, 18., tok::fg_secondary()))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(move |_, _, cx| on(cx))
         .into_any_element()
 }
@@ -421,7 +420,7 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
             .bg(bg)
             .cursor_pointer()
             .child(icon(glyph, 18., fg))
-            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
             .on_click(move |_, _, cx| on(cx))
     };
     let neutral = crate::ui::frame::mix(tok::fg_primary(), tok::bg_raised(), 0.10);

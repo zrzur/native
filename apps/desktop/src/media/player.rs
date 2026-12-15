@@ -1,0 +1,547 @@
+//! A minimal player element on the engine: `MediaPlayer.tsx` +
+//! `media-player.css` (video: the picture, the big play button while
+//! paused, the seek bar and the toolbar on a dark fade that hides after
+//! 2.5 s still while playing; audio: one quiet row), with the web's keys
+//! (Space/K, arrows, M, F) and full screen in a window of its own sharing
+//! the same engine. The chat's players are lane msgx's
+//! (`ui/messages/media.rs`); this one is for `media-test <url-or-path>`.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    AnyElement, App, AppContext as _, BoxShadow, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Task, Window, WindowBounds, WindowOptions, canvas, div, linear_color_stop, linear_gradient, point, px,
+};
+use zrzur_i18n::t;
+
+use super::{Engine, Kind, State, media_time};
+use crate::ui::chat::tokens;
+use crate::ui::menus::icons;
+
+pub struct Player {
+    src: String,
+    engine: Engine,
+    fullscreen: bool,
+    idle: bool,
+    _idle_timer: Option<Task<()>>,
+    volume_open: bool,
+    dragging: Option<Drag>,
+    seek_box: Rc<Cell<gpui::Bounds<gpui::Pixels>>>,
+    volume_box: Rc<Cell<gpui::Bounds<gpui::Pixels>>>,
+    focus: FocusHandle,
+    focused_once: bool,
+    _release: Option<gpui::Subscription>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Drag {
+    Seek,
+    Volume,
+}
+
+/// Audio files by name (the rest open as video; a file without a picture
+/// shows the audio row once opened)
+fn kind_of(src: &str) -> Kind {
+    match zrzur_media::extension(None, src) {
+        "mp3" | "ogg" | "wav" | "m4a" | "flac" => Kind::Audio,
+        _ => Kind::Video,
+    }
+}
+
+impl Player {
+    pub fn new(src: String, kind: Kind, fullscreen: bool, cx: &mut Context<Self>) -> Self {
+        super::sync_output(cx);
+        let engine = super::engine(&src, kind);
+        // duration and the first picture, as `preload="metadata"`
+        engine.preload();
+        super::wake(cx);
+        if fullscreen {
+            // the inline view of the same file stops steering the frame size
+            super::set_fullscreen_src(Some(src.clone()), cx);
+        }
+        let release = fullscreen.then(|| {
+            cx.on_release(|_, cx| super::set_fullscreen_src(None, cx))
+        });
+        Player {
+            src,
+            engine,
+            fullscreen,
+            idle: false,
+            _idle_timer: None,
+            volume_open: false,
+            dragging: None,
+            seek_box: Rc::new(Cell::new(Default::default())),
+            volume_box: Rc::new(Cell::new(Default::default())),
+            focus: cx.focus_handle(),
+            focused_once: false,
+            _release: release,
+        }
+    }
+
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
+    pub fn is_fullscreen(&self) -> bool {
+        self.fullscreen
+    }
+
+    fn video(&self) -> bool {
+        self.engine.has_video()
+    }
+
+    fn toggle_play(&mut self, cx: &mut Context<Self>) {
+        self.engine.toggle();
+        super::wake(cx);
+        self.wake_controls(cx);
+        cx.notify();
+    }
+
+    fn seek_to(&mut self, secs: f64, cx: &mut Context<Self>) {
+        if self.engine.duration() > 0.0 {
+            self.engine.seek(secs);
+            super::wake(cx);
+            cx.notify();
+        }
+    }
+
+    /// `wake()`: the controls show, then fade after 2.5 s still
+    fn wake_controls(&mut self, cx: &mut Context<Self>) {
+        if self.idle {
+            self.idle = false;
+            cx.notify();
+        }
+        self._idle_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(2500)).await;
+            let _ = this.update(cx, |p, cx| {
+                p.idle = true;
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Full screen: the same engine in a borderless window over the whole
+    /// display; from there, back.
+    pub fn toggle_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fullscreen {
+            window.remove_window();
+            return;
+        }
+        let bounds = window.display(cx).map(|d| d.bounds()).unwrap_or_else(|| window.bounds());
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Fullscreen(bounds)),
+            titlebar: None,
+            ..Default::default()
+        };
+        let src = self.src.clone();
+        let kind = if self.video() { Kind::Video } else { Kind::Audio };
+        // the task must live on: dropping it cancels the window
+    cx.open_window(options, move |window, cx| {
+            let view = cx.new(|cx| Player::new(src, kind, true, cx));
+            view.read(cx).focus.clone().focus(window, cx);
+            cx.new(|cx| gpui_component::Root::new(view, window, cx))
+        })
+        .detach();
+    }
+
+    fn seek_at(&mut self, x: gpui::Pixels, cx: &mut Context<Self>) {
+        let b = self.seek_box.get();
+        let w = f32::from(b.size.width).max(1.0);
+        let mut f = ((f32::from(x) - f32::from(b.origin.x)) / w).clamp(0.0, 1.0);
+        if crate::ui::is_rtl() {
+            f = 1.0 - f;
+        }
+        let d = self.engine.duration();
+        self.seek_to(d * f as f64, cx);
+    }
+
+    fn volume_at(&mut self, y: gpui::Pixels, cx: &mut Context<Self>) {
+        // the vertical slider: 10 px padding top and bottom, top is loud
+        let b = self.volume_box.get();
+        let h = (f32::from(b.size.height) - 20.0).max(1.0);
+        let v = 1.0 - ((f32::from(y) - f32::from(b.origin.y) - 10.0) / h).clamp(0.0, 1.0);
+        self.engine.set_volume(v);
+        self.engine.set_muted(false);
+        cx.notify();
+    }
+
+    fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let pos = self.engine.position();
+        match ev.keystroke.key.as_str() {
+            "space" | "k" => self.toggle_play(cx),
+            "left" => self.seek_to(pos - 5.0, cx),
+            "right" => self.seek_to(pos + 5.0, cx),
+            "m" => {
+                self.engine.set_muted(!self.engine.muted());
+                cx.notify();
+            }
+            "f" if self.video() => self.toggle_fullscreen(window, cx),
+            "escape" if self.fullscreen => window.remove_window(),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    /// `.z-media-player button` (the web's aria-label is not drawn)
+    fn button(&self, id: &str, icon: &'static str, filled: bool, fg: gpui::Hsla) -> gpui::Stateful<gpui::Div> {
+        let hover = tokens::rgba(134, 143, 190, 0.2);
+        div()
+            .id(SharedString::from(format!("{id}:{}", self.src)))
+            .flex_none()
+            .size(px(30.))
+            .rounded(px(6.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(move |d| d.bg(hover))
+            .child(if filled { icons::filled(icon, 18., fg) } else { icons::icon(icon, 18., fg) })
+    }
+
+    fn seek_bar(&self, accent: gpui::Hsla, cx: &mut Context<Self>) -> AnyElement {
+        let d = self.engine.duration();
+        let known = d.is_finite() && d > 0.0;
+        let progress = if known { (self.engine.position() / d).clamp(0.0, 1.0) as f32 } else { 0.0 };
+        let rtl = crate::ui::is_rtl();
+        let track = tokens::rgba(169, 177, 200, 0.25);
+        let bx = self.seek_box.clone();
+        div()
+            .id(SharedString::from(format!("media-seek:{}", self.src)))
+            .relative()
+            .w_full()
+            .h(px(18.))
+            .flex()
+            .items_center()
+            .when(known, |d| d.cursor_pointer())
+            .when(!known, |d| d.opacity(0.4))
+            .child(canvas(move |b, _, _| bx.set(b), |_, _, _, _| {}).absolute().inset_0())
+            .child(
+                div().relative().w_full().h(px(3.)).rounded(px(10.)).bg(track).child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .when(!rtl, |d| d.left_0())
+                        .when(rtl, |d| d.right_0())
+                        .w(gpui::relative(progress))
+                        .rounded(px(10.))
+                        .bg(accent),
+                ),
+            )
+            .child(
+                // the thumb: 9 px, #c8cede
+                div()
+                    .absolute()
+                    .top(px(4.5))
+                    .size(px(9.))
+                    .rounded_full()
+                    .bg(tokens::hex(0xC8CEDE))
+                    .when(!rtl, |d| d.left(gpui::relative(progress)).ml(px(-4.5)))
+                    .when(rtl, |d| d.right(gpui::relative(progress)).mr(px(-4.5))),
+            )
+            .when(known, |d| {
+                d.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|p, ev: &MouseDownEvent, _, cx| {
+                        p.dragging = Some(Drag::Seek);
+                        p.seek_at(ev.position.x, cx);
+                    }),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn volume(&self, fg: gpui::Hsla, cx: &mut Context<Self>) -> AnyElement {
+        let muted = self.engine.muted() || self.engine.volume() == 0.0;
+        let level = if self.engine.muted() { 0.0 } else { self.engine.volume() };
+        let bx = self.volume_box.clone();
+        let popup = div()
+            .id(SharedString::from(format!("media-volume:{}", self.src)))
+            .absolute()
+            .bottom_full()
+            .right_0()
+            .w(px(28.))
+            .h(px(86.))
+            .py(px(10.))
+            .rounded(px(6.))
+            .bg(tokens::hex(0x161922))
+            .flex()
+            .justify_center()
+            .cursor_pointer()
+            .child(canvas(move |b, _, _| bx.set(b), |_, _, _, _| {}).absolute().inset_0())
+            .child(
+                div().relative().w(px(3.)).h_full().rounded(px(10.)).bg(tokens::rgba(169, 177, 200, 0.25)).child(
+                    div()
+                        .absolute()
+                        .bottom(gpui::relative(level))
+                        .mb(px(-4.5))
+                        .left(px(-3.))
+                        .size(px(9.))
+                        .rounded_full()
+                        .bg(tokens::hex(0xC8CEDE)),
+                ),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|p, ev: &MouseDownEvent, _, cx| {
+                    p.dragging = Some(Drag::Volume);
+                    p.volume_at(ev.position.y, cx);
+                    cx.stop_propagation();
+                }),
+            );
+        div()
+            .id(SharedString::from(format!("media-volume-group:{}", self.src)))
+            .relative()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .on_hover(cx.listener(|p, on: &bool, _, cx| {
+                p.volume_open = *on || p.dragging == Some(Drag::Volume);
+                cx.notify();
+            }))
+            .child(
+                self.button("media-mute", if muted { "speaker-slash" } else { "speaker-high" }, false, fg)
+                    .on_click(cx.listener(|p, _, _, cx| {
+                        p.engine.set_muted(!p.engine.muted());
+                        cx.notify();
+                    })),
+            )
+            .when(self.volume_open, |d| d.child(popup))
+            .into_any_element()
+    }
+}
+
+impl Render for Player {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.fullscreen && !self.focused_once {
+            // the keys (Escape, Space, F) work at once in the fullscreen window
+            self.focused_once = true;
+            self.focus.clone().focus(window, cx);
+        }
+        let p = crate::ui::colors(cx);
+        let state = self.engine.state();
+        let playing = self.engine.wants_play() && matches!(state, State::Playing | State::Loading);
+        let failed = state == State::Failed;
+        let video = self.video();
+        let idle = playing && self.idle && video;
+        let current = self.engine.position();
+        let duration = self.engine.duration();
+        let fg = if video { tokens::hex(0xF5F6FF) } else { p.fg_primary };
+
+        let play_btn = self
+            .button("media-play", if failed { "arrow-clockwise" } else if playing { "pause" } else { "play" }, !failed, fg)
+            .when(!video, |d| {
+                // audio: the round play button
+                d.size(px(32.)).rounded_full().border_1().border_color(p.border_soft).bg(p.card)
+            })
+            .on_click(cx.listener(|p, _, _, cx| p.toggle_play(cx)));
+        let rtl = crate::ui::is_rtl();
+        let time = div()
+            .flex_none()
+            .when(video, |d| d.flex_1())
+            // the text starts at the inline start (the right in Arabic)
+            .when(video && rtl, |d| d.justify_end())
+            .min_w_0()
+            .whitespace_nowrap()
+            .text_size(px(11.))
+            .flex()
+            .when(failed, |d| d.child(t("Try again").into_owned()))
+            .when(!failed, |d| {
+                d.child(media_time(current)).child(div().opacity(0.65).child(format!(" / {}", media_time(duration))))
+            });
+        let seek = self.seek_bar(p.accent, cx);
+        let volume = self.volume(fg, cx);
+        let full = video.then(|| {
+            self.button("media-full", if self.fullscreen { "arrows-in" } else { "arrows-out" }, false, fg)
+                .on_click(cx.listener(|p, _, window, cx| p.toggle_fullscreen(window, cx)))
+        });
+
+        let root = div()
+            .id(SharedString::from(format!("media-player:{}", self.src)))
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
+            .relative()
+            .w_full()
+            .min_w_0()
+            .overflow_hidden()
+            .text_color(fg)
+            .on_mouse_move(cx.listener(|p, ev: &MouseMoveEvent, _, cx| {
+                match (p.dragging, ev.pressed_button) {
+                    (Some(Drag::Seek), Some(MouseButton::Left)) => p.seek_at(ev.position.x, cx),
+                    (Some(Drag::Volume), Some(MouseButton::Left)) => p.volume_at(ev.position.y, cx),
+                    (Some(_), _) => p.dragging = None,
+                    _ => {}
+                }
+                p.wake_controls(cx);
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|p, _, _, _| p.dragging = None));
+
+        if !video {
+            // `.z-media-player--audio`: one row, transparent
+            return root
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(9.))
+                        .py(px(2.))
+                        .min_h(px(36.))
+                        .when(rtl, |d| d.flex_row_reverse())
+                        .child(play_btn)
+                        .child(time)
+                        .child(div().flex_1().min_w(px(28.)).child(seek))
+                        .child(volume),
+                )
+                .into_any_element();
+        }
+
+        let picture = super::surface(&self.src, window, cx);
+        let big_play = (!playing && !failed).then(|| {
+            div().absolute().inset_0().flex().items_center().justify_center().child(
+                div()
+                    .id(SharedString::from(format!("media-bigplay:{}", self.src)))
+                    .size(px(60.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(p.accent)
+                    .hover(|d| d.bg(p.accent_hover))
+                    .shadow(vec![BoxShadow {
+                        color: gpui::black().opacity(0.45),
+                        offset: point(px(0.), px(8.)),
+                        blur_radius: px(28.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }])
+                    .cursor_pointer()
+                    .child(icons::filled("play", 26., gpui::white()))
+                    .on_click(cx.listener(|p, _, _, cx| p.toggle_play(cx))),
+            )
+        });
+        root.size_full()
+            .bg(tokens::hex(0x080A10))
+            .when(!self.fullscreen, |d| d.rounded(px(12.)))
+            .child(
+                div()
+                    .id(SharedString::from(format!("media-surface:{}", self.src)))
+                    .absolute()
+                    .inset_0()
+                    .child(picture)
+                    .on_click(cx.listener(|p, _, _, cx| p.toggle_play(cx))),
+            )
+            .children(big_play)
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .pt(px(24.))
+                    .px(px(10.))
+                    .pb(px(6.))
+                    .when(idle, |d| d.opacity(0.))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(gpui::transparent_black(), 0.),
+                        linear_color_stop(tokens::rgba(8, 10, 18, 0.92), 1.),
+                    ))
+                    .flex()
+                    .flex_col()
+                    .child(seek)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .min_h(px(32.))
+                            .when(rtl, |d| d.flex_row_reverse())
+                            .child(play_btn)
+                            .child(time)
+                            .child(volume)
+                            .children(full),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+/// `media-test <url-or-path>`: a window with the player (720 x 460 for a
+/// video, 480 x 120 for a sound), playing at once.
+pub fn open_test(src: String, cx: &mut App) {
+    let kind = kind_of(&src);
+    let size = if kind == Kind::Video { gpui::size(px(720.), px(460.)) } else { gpui::size(px(480.), px(120.)) };
+    let bounds = gpui::Bounds::centered(None, size, cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(gpui::TitlebarOptions { title: Some("media-test".into()), ..Default::default() }),
+        ..Default::default()
+    };
+    log::info!("media-test {src}");
+    *LAST_TEST.lock() = src.clone();
+    // the task must live on: dropping it cancels the window
+    cx.open_window(options, move |window, cx| {
+        let view: Entity<Player> = cx.new(|cx| Player::new(src, kind, false, cx));
+        view.read(cx).focus.clone().focus(window, cx);
+        let shell = cx.new(|_| TestShell { player: view.clone() });
+        cx.new(|cx| gpui_component::Root::new(shell, window, cx))
+    })
+    .detach();
+}
+
+/// The file of the last `media-test` window
+static LAST_TEST: parking_lot::Mutex<String> = parking_lot::Mutex::new(String::new());
+
+/// `media-test-cmd play|pause|seek <s>|mute|vol <0..1>|full`: drives the
+/// last test player opened (for the lane's checks)
+pub fn test_cmd(rest: &str, cx: &mut App) {
+    let mut it = rest.split_whitespace();
+    let what = it.next().unwrap_or("");
+    let arg = it.next().and_then(|a| a.parse::<f64>().ok()).unwrap_or(0.0);
+    let last = LAST_TEST.lock().clone();
+    if let Some(e) = super::peek(&last) {
+        match what {
+            "play" => e.play(),
+            "pause" => e.pause(),
+            "seek" => e.seek(arg),
+            "mute" => e.set_muted(!e.muted()),
+            "vol" => e.set_volume(arg as f32),
+            "info" => log::info!(
+                "media-test: {:?} at {:.2} / {:.2} s, serial {}, volume {} muted {}, video {:?}",
+                e.state(),
+                e.position(),
+                e.duration(),
+                e.serial(),
+                e.volume(),
+                e.muted(),
+                e.video_size()
+            ),
+            _ => {}
+        }
+    }
+    super::wake(cx);
+    cx.refresh_windows();
+}
+
+struct TestShell {
+    player: Entity<Player>,
+}
+
+impl Render for TestShell {
+    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = crate::ui::colors(cx);
+        let video = self.player.read(cx).video();
+        div()
+            .size_full()
+            .bg(p.bg_chat)
+            .p(px(16.))
+            .flex()
+            .flex_col()
+            .justify_center()
+            .child(div().when(video, |d| d.flex_1()).w_full().child(self.player.clone()))
+    }
+}

@@ -14,15 +14,20 @@ use super::tokens;
 
 pub struct Tooltip {
     text: SharedString,
+    /// a new number per tooltip, so each one plays its enter animation
+    serial: usize,
 }
+
+static SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 impl Render for Tooltip {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
         // GPUI places the tooltip at the pointer; a small gap keeps it off
         // the anchor as `offset(5)` does on the web
-        div().pt(px(5.)).child(
-            div()
+        // FloatingManager's MotionPresence, area "tooltips" (rise 110ms
+        // settle); GPUI removes tooltips itself, so only the enter plays
+        let card = div()
                 .max_w(px(260.))
                 .py(px(6.))
                 .px(px(10.))
@@ -35,8 +40,13 @@ impl Render for Tooltip {
                 .border_1()
                 .border_color(t.popover_border)
                 .shadow(t.popover_lift())
-                .child(self.text.clone()),
-        )
+                .child(self.text.clone());
+        div().pt(px(5.)).child(super::motion::enter(
+            card,
+            ("kit-tooltip", self.serial),
+            super::motion::MotionArea::Tooltips,
+            cx,
+        ))
     }
 }
 
@@ -45,7 +55,10 @@ pub fn tooltip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text: SharedString = text.into();
-    move |_, cx| cx.new(|_| Tooltip { text: text.clone() }).into()
+    move |_, cx| {
+        let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        cx.new(|_| Tooltip { text: text.clone(), serial }).into()
+    }
 }
 
 /// The tooltip's box on its own (for a gallery or a pinned hint).

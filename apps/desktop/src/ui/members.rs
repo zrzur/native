@@ -129,7 +129,17 @@ pub fn panel(state: &Entity<AppState>, cx: &App) -> Option<gpui::AnyElement> {
                     .cursor_pointer()
                     .when(rtl, |d| d.flex_row_reverse())
                     .hover(|d| d.bg(p.hover))
-                    .on_click(move |_, window, cx| super::profile::open(window, cx, &st, &open_uid, Some(sid.clone())))
+                    // `floatingUserMenus`: the card beside the row (`UserCard`)
+                    .on_click(move |ev, window, cx| super::profile::open_card_at(
+                        window,
+                        cx,
+                        &st,
+                        &open_uid,
+                        Some(sid.clone()),
+                        // beside the list, never over it
+                        gpui::point(if rtl { ev.position().x + gpui::px(24.) } else { ev.position().x - gpui::px(24.) }, ev.position().y),
+                        if rtl { gpui::Anchor::TopLeft } else { gpui::Anchor::TopRight },
+                    ))
                     .on_mouse_down(gpui::MouseButton::Right, move |ev: &gpui::MouseDownEvent, window, cx| {
                         crate::ui::menus::open_user_menu(
                             &st2,
@@ -175,7 +185,7 @@ pub fn panel(state: &Entity<AppState>, cx: &App) -> Option<gpui::AnyElement> {
                                                 .id(gpui::SharedString::from(format!("owner:{uid}")))
                                                 .flex_none()
                                                 .tooltip(|window, cx| {
-                                                    gpui_component::tooltip::Tooltip::new(t("Server owner").into_owned()).build(window, cx)
+                                                    crate::ui::kit::tooltip::tooltip(t("Server owner").into_owned())(window, cx)
                                                 })
                                                 .child(icons::owner_badge(16.)),
                                         )

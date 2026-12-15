@@ -672,7 +672,10 @@ pub fn confirm(
         on_confirm: Rc::new(on_confirm),
     });
     let v = view.clone();
+    // MotionPresence area "modals": follows the Animations switch
+    let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = dialog.entrance(motion_entrance);
         dialog
             .w(px(440.))
             .p_0()

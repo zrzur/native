@@ -19,7 +19,6 @@ use gpui_component::{
     Icon,
     input::{InputEvent, InputState},
     menu::{PopupMenu, PopupMenuItem},
-    tooltip::Tooltip,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -874,7 +873,7 @@ impl MembersPage {
             None => user_avatar(s, &uid, Some(&self.server)),
         };
         let handle = user
-            .map(|u| format!("{}#{}", u.username, u.discriminator))
+            .map(|u| format!("{}{}", u.username, zrzur_logic::common::user_tag::user_tag(Some(u.discriminator.as_str()), false)))
             .unwrap_or_default();
         let until = m.timeout.as_ref().map(unix).filter(|t| *t > now());
         let warning = p.warning;
@@ -926,7 +925,7 @@ impl MembersPage {
                                         .items_center()
                                         .text_color(warning)
                                         .tooltip(move |w, cx| {
-                                            Tooltip::new(tip.clone()).build(w, cx)
+                                            crate::ui::kit::tooltip::tooltip(tip.clone())(w, cx)
                                         })
                                         .child(Icon::new(L::Clock).size(px(12.)))
                                         .child(t("Timed out").into_owned()),
@@ -967,7 +966,7 @@ impl MembersPage {
                     .cursor_pointer()
                     .text_color(p.fg_muted)
                     .hover(move |d| d.text_color(danger).bg(hover))
-                    .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
                         page.update(cx, |this, cx| {
@@ -1014,7 +1013,7 @@ impl MembersPage {
                     .text_color(p.fg_secondary)
                     .cursor_pointer()
                     .hover(move |d| d.text_color(hover_fg))
-                    .tooltip(|w, cx| Tooltip::new(t("Edit roles").into_owned()).build(w, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Edit roles").into_owned()))
                     .on_click(move |_, w, cx| {
                         hooks::open(
                             Dialog::UserProfileRoles {
@@ -1039,7 +1038,7 @@ impl MembersPage {
                 18.,
             )
             .rounded(px(6.))
-            .tooltip(|w, cx| Tooltip::new(t("Member actions").into_owned()).build(w, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Member actions").into_owned()))
             .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, w, cx| {
                 cx.stop_propagation();
                 Self::open_menu(&st, &sid, member.clone(), ev.position, w, cx)
@@ -1152,7 +1151,7 @@ impl MembersPage {
                         .unwrap_or_default();
                     let tag = user
                         .as_ref()
-                        .map(|u| format!("#{}", u.discriminator))
+                        .map(|u| zrzur_logic::common::user_tag::user_tag(Some(u.discriminator.as_str()), false))
                         .unwrap_or_default();
                     let reason = ban
                         .reason

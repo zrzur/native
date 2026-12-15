@@ -421,10 +421,18 @@ pub fn render(
 
     // the votes
     let votes = {
-        let mut b = box_().child(box_title(L::ListChecks, t("Votes").into_owned()));
+        // `BoxHead`: the title, then `LevelLock` while the votes are locked
+        // and the server is below the top level
+        let lock = (votes_locked && below_top(&perks))
+            .then(|| crate::ui::pages::perks::level_lock(&state, Some(server.to_owned()), None, None));
+        let mut b = box_().child(
+            hrow()
+                .items_center()
+                .gap(px(8.))
+                .child(box_title(L::ListChecks, t("Votes").into_owned()).flex_1().min_w_0())
+                .children(lock),
+        );
         if votes_locked {
-            // (`LevelLock` sits beside the title while the server is below the top level)
-            let _ = below_top(&perks);
             b = b.child(muted(
                 t("Reviewers' votes and private notes come with Level 3.").into_owned(),
             ));

@@ -24,7 +24,7 @@ use gpui::{
     ImageFormat, Img, InteractiveElement, IntoElement, ParentElement, Render, Rgba, SharedString,
     StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, tooltip::Tooltip, v_flex};
+use gpui_component::{h_flex, v_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -118,8 +118,8 @@ pub mod icons {
                             &format!("class=\"z-shape\" fill=\"{color}\" fill-opacity=\"0.32\""),
                         );
                     }
-                    // twice the size, so the edges stay smooth
-                    let s = size * 2.;
+                    // at its own size: GPUI draws SVG pictures at 2x (smooth edges)
+                    let s = size; // GPUI draws an SVG picture at 2x its own size already
                     let svg = format!(
                         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}">{body}</g></svg>"#
                     );
@@ -604,7 +604,7 @@ pub fn top_button(
         .rounded(px(10.))
         .cursor_pointer()
         .hover(|s| s.bg(z::nav_hover()))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(on_click)
         .child(
             div()
@@ -841,8 +841,13 @@ pub fn message_link(
         .py(px(6.))
         .cursor_pointer()
         .hover(|s| s.bg(z::message_hover()))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
-        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(route.clone(), cx)))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
+        // (lane routes) to the message itself, with the highlight (ui/jump.rs)
+        .on_click({
+            let (ch, id) = (m.channel.clone(), m.id.clone());
+            let _ = route;
+            move |_, _, cx| crate::ui::jump::jump_to(&st, &ch, &id, cx)
+        })
         .child(super::avatar::avatar(picture, 36., p, None))
         .child(
             v_flex()

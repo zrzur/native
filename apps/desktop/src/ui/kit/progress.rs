@@ -22,7 +22,7 @@ const STEPS: usize = 30;
 fn frame(size: f32, color: Hsla, step: usize) -> Arc<Image> {
     let (c, a) = css_hex(color);
     cached(format!("spinner|{size}|{c}|{a}|{step}"), || {
-        let s = size * 2.;
+        let s = size; // GPUI draws an SVG picture at 2x its own size already
         let deg = step as f32 * 360. / STEPS as f32;
         // a CSS border ring: the top quarter in the full colour, its ends on
         // the diagonals as a browser draws border corners

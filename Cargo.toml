@@ -9,6 +9,7 @@ members = [
     "crates/zrzur-cache",
     "crates/zrzur-voice",
     "crates/zrzur-logic",
+    "crates/zrzur-media",
     "apps/desktop",
 ]
 

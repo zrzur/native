@@ -9,7 +9,7 @@ use gpui::{
     ParentElement, PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage,
     WeakEntity, Window, div, img, prelude::FluentBuilder, px,
 };
-use gpui_component::{Icon, WindowExt as _, input::InputState, menu::PopupMenuItem, tooltip::Tooltip, v_flex};
+use gpui_component::{Icon, WindowExt as _, input::InputState, menu::PopupMenuItem, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_core::api::seg;
@@ -73,7 +73,10 @@ pub(super) fn api_err(e: impl ToString) -> zrzur_core::ApiError {
 
 /// The dialog chrome every dialog of these pages shares.
 pub(super) fn open_view<V: Render>(window: &mut Window, cx: &mut App, view: Entity<V>, width: f32) {
+    // MotionPresence area "modals": follows the Animations switch
+    let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = dialog.entrance(motion_entrance);
         dialog.w(px(width)).p_0().close_button(false).bg(gpui::rgb(0x11121C)).border_1().rounded(px(16.)).child(view.clone())
     });
 }
@@ -749,7 +752,7 @@ impl WebhooksPanel {
         if let Some(url) = hook.url.clone() {
             actions = actions.child(
                 parts::toolbar_button(p, SharedString::from(format!("wh-copy-{id}")), L::Copy, 18.)
-                    .tooltip(|window, cx| Tooltip::new(t("Copy address").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Copy address").into_owned()))
                     .on_click(move |_, _, cx| Self::copy_address(&url, cx)),
             );
         }
@@ -758,24 +761,24 @@ impl WebhooksPanel {
         actions = actions
             .child(
                 parts::toolbar_button(p, SharedString::from(format!("wh-edit-{id}")), L::Pencil, 18.)
-                    .tooltip(|window, cx| Tooltip::new(t("Edit").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Edit").into_owned()))
                     .on_click(cx.listener(move |this, _, window, cx| this.start_edit(h1.clone(), window, cx))),
             )
             .child(
                 parts::toolbar_button(p, SharedString::from(format!("wh-test-{id}")), L::Send, 18.)
-                    .tooltip(|window, cx| Tooltip::new(t("Send test").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Send test").into_owned()))
                     .when(testing, |d| d.opacity(0.5))
                     .when(!testing, |d| d.on_click(cx.listener(move |this, _, _, cx| this.send_test(&h2, cx)))),
             )
             .child(
                 parts::toolbar_button(p, SharedString::from(format!("wh-renew-{id}")), L::RefreshCw, 18.)
-                    .tooltip(|window, cx| Tooltip::new(t("New address").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("New address").into_owned()))
                     .on_click(cx.listener(move |this, _, window, cx| this.ask_renew(h3.clone(), window, cx))),
             )
             .child(
                 // toolbar_button already has its hover (a second one panics)
                 parts::toolbar_button(p, SharedString::from(format!("wh-delete-{id}")), L::Trash, 18.)
-                    .tooltip(|window, cx| Tooltip::new(t("Delete").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Delete").into_owned()))
                     .on_click(cx.listener(move |this, _, window, cx| this.ask_remove(h4.clone(), window, cx))),
             );
         row(SharedString::from(format!("wh-{id}")), hook.name.clone()).icon_el(pic).description_el(description).control(actions).into_any_element()

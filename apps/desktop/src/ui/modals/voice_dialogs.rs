@@ -1241,8 +1241,7 @@ impl Render for RoomControls {
                                 }
                                 .into_owned();
                                 move |window, cx| {
-                                    gpui_component::tooltip::Tooltip::new(tip.clone())
-                                        .build(window, cx)
+                                    crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
                                 }
                             })
                             .on_click(cx.listener(
@@ -1274,8 +1273,7 @@ impl Render for RoomControls {
                             .tooltip({
                                 let tip = t("Remove from the room").into_owned();
                                 move |window, cx| {
-                                    gpui_component::tooltip::Tooltip::new(tip.clone())
-                                        .build(window, cx)
+                                    crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
                                 }
                             })
                             .on_click(cx.listener(move |this, _, window, cx| {

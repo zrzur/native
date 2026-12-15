@@ -12,7 +12,6 @@ use gpui_component::{
     Disableable as _, Icon, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
-    tooltip::Tooltip,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -71,7 +70,7 @@ fn action(id: &'static str, glyph: &'static str, label: String, disabled: bool, 
             d.cursor_pointer().hover(|d| d.text_color(tok::fg_primary()).bg(tok::fg_primary().opacity(0.12)))
         })
         .when(!disabled && pressed, |d| d.cursor_pointer())
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .child(icon(glyph, 20.))
 }
 
@@ -141,9 +140,13 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             .cursor_pointer()
             .hover(|d| d.bg(tok::fg_primary().opacity(0.06)))
     };
+    let details_open = super::voice::connection::is_open();
     Some(
         v_flex()
+            .relative()
             .flex_none()
+            .child(super::voice::connection::probe())
+            .children(super::voice::connection::render(state, cx))
             .gap(px(6.))
             .pt(px(8.))
             .pb(px(10.))
@@ -164,9 +167,20 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             .when(rtl, |d| d.items_end())
                             .child(
                                 target("voice-status")
-                                    .tooltip(|window, cx| Tooltip::new(t("Connection details").into_owned()).build(window, cx))
+                                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Connection details").into_owned()))
+                                    // like Discord: "Voice connected" opens the connection's details
+                                    .when(details_open, |d| d.bg(tok::fg_primary().opacity(0.06)))
+                                    .on_click({
+                                        let st = state.clone();
+                                        move |_, _, cx| {
+                                            if !not_ready {
+                                                super::voice::connection::toggle(&st, cx)
+                                            }
+                                        }
+                                    })
                                     .child(
                                         h_flex()
+                                            .min_w_0()
                                             .gap(px(6.))
                                             .when(rtl, |d| d.flex_row_reverse())
                                             .text_size(px(13.))
@@ -174,12 +188,14 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(color)
                                             .child(signal_bars(vs.phase, vs.signal, 16.))
-                                            .child(status_text.into_owned()),
+                                            .child(status_text.into_owned())
+                                            // the voice server this call is on ("Frankfurt")
+                                            .children(super::voice::connection::region_name(state, cx)),
                                     ),
                             )
                             .child(
                                 target("voice-location")
-                                    .tooltip(|window, cx| Tooltip::new(t("Return to voice channel").into_owned()).build(window, cx))
+                                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Return to voice channel").into_owned()))
                                     .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(route.clone(), cx)))
                                     .child(
                                         div()
@@ -203,7 +219,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             .justify_center()
                             .cursor_pointer()
                             .text_color(tok::danger())
-                            .tooltip(|window, cx| Tooltip::new(t("Disconnect").into_owned()).build(window, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Disconnect").into_owned()))
                             .on_click(|_, _, cx| voice::leave(cx))
                             .child(icon("phone-disconnect-filled", 20.)),
                     ),
@@ -257,6 +273,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                                 let st = state.clone();
                                 move |_, _, cx| {
                                     if !soundboard_disabled {
+                                        super::voice::connection::close(cx);
                                         super::voice::soundboard::toggle(&st, cx)
                                     }
                                 }
@@ -275,7 +292,10 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             )
                             .on_click({
                                 let st = state.clone();
-                                move |_, window, cx| super::voice::rooms::open(&st, window, cx)
+                                move |_, window, cx| {
+                                    super::voice::connection::close(cx);
+                                    super::voice::rooms::open(&st, window, cx)
+                                }
                             }),
                         )
                     }),

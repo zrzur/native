@@ -25,7 +25,7 @@ use gpui::{
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::{tooltip::Tooltip, v_flex};
+use gpui_component::{v_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -486,7 +486,7 @@ pub fn scheduled_mark(
             .rounded(px(8.))
             .cursor_pointer()
             .hover(|s| s.bg(z::bg_raised()))
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
             .on_click(move |_, window, cx| on_open(window, cx))
             .child(icon("clock", 20., colour))
             .child(
@@ -542,7 +542,7 @@ pub fn silent_mark(
             .rounded(px(8.))
             .cursor_pointer()
             .hover(|s| s.bg(z::bg_raised()))
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
             .on_click(move |_, window, cx| on_off(window, cx))
             .child(icon("bell-slash", 20., z::icon_muted()))
             .into_any_element(),
@@ -847,9 +847,14 @@ pub fn forwarded_frame(
                 .cursor_pointer()
                 .truncate()
                 .hover(|s| s.underline())
-                .on_click(move |_, _, cx| {
-                    let route = route.clone();
-                    st.update(cx, |s, cx| s.navigate(route, cx));
+                // (lane routes) to the original message, with the highlight (ui/jump.rs)
+                .on_click({
+                    let ch = match &route {
+                        Route::Channel { channel, .. } | Route::Conversation(channel) => channel.clone(),
+                        _ => String::new(),
+                    };
+                    let id = origin.message.clone();
+                    move |_, _, cx| crate::ui::jump::jump_to(&st, &ch, &id, cx)
                 })
                 .child(tf(
                     "From {0} · {1}",

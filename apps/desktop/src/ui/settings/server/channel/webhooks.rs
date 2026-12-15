@@ -441,7 +441,10 @@ impl WebhooksPanel {
         let weak = cx.entity().downgrade();
         let state = self.state.clone();
         let view = cx.new(|cx| EditWebhook::new(state, hook, icon, channels, weak, window, cx));
+        // MotionPresence area "modals": follows the Animations switch
+        let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
         window.open_dialog(cx, move |dialog, _, _| {
+            let dialog = dialog.entrance(motion_entrance);
             dialog
                 .w(px(440.))
                 .p_0()
@@ -457,7 +460,10 @@ impl WebhooksPanel {
 /// "Address of {name}": the address, shown once.
 fn open_fresh(window: &mut Window, cx: &mut gpui::App, name: String, url: String) {
     let view = cx.new(|cx| Fresh::new(name, url, window, cx));
+    // MotionPresence area "modals": follows the Animations switch
+    let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = dialog.entrance(motion_entrance);
         dialog
             .w(px(440.))
             .p_0()
@@ -1037,7 +1043,7 @@ impl Render for WebhooksPanel {
                                         _ => t("Delete"),
                                     }
                                     .into_owned();
-                                    move |window, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+                                    move |window, cx| crate::ui::kit::tooltip::tooltip(label.clone())(window, cx)
                                 })
                                 .on_click(move |_, window, cx| {
                                     let _ = w.update(cx, |this, cx| f(this, window, cx));

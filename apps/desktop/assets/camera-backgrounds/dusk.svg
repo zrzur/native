@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <!-- Zrzur camera background "Dusk": original artwork, AGPL-3.0 with the web app -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0D0E1F"/>
+      <stop offset="0.55" stop-color="#1B1D3A"/>
+      <stop offset="1" stop-color="#2A1F45"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.78" cy="0.86" r="0.62">
+      <stop offset="0" stop-color="#F03C78" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#7A0E39" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#7A0E39" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cool" cx="0.12" cy="0.18" r="0.55">
+      <stop offset="0" stop-color="#4C5BD4" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#4C5BD4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141528"/>
+      <stop offset="1" stop-color="#0A0B12"/>
+    </linearGradient>
+    <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1D1F38"/>
+      <stop offset="1" stop-color="#11121C"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <rect width="1280" height="720" fill="url(#cool)"/>
+  <rect width="1280" height="720" fill="url(#glow)"/>
+  <g fill="#F7F8FC">
+    <circle cx="164" cy="96" r="1.6" opacity="0.7"/>
+    <circle cx="312" cy="58" r="1.2" opacity="0.5"/>
+    <circle cx="452" cy="140" r="1.4" opacity="0.55"/>
+    <circle cx="618" cy="72" r="1" opacity="0.45"/>
+    <circle cx="742" cy="164" r="1.5" opacity="0.6"/>
+    <circle cx="884" cy="48" r="1.2" opacity="0.5"/>
+    <circle cx="1010" cy="120" r="1.6" opacity="0.65"/>
+    <circle cx="1148" cy="70" r="1.1" opacity="0.45"/>
+    <circle cx="1220" cy="188" r="1.3" opacity="0.5"/>
+    <circle cx="92" cy="232" r="1" opacity="0.4"/>
+    <circle cx="540" cy="236" r="1.1" opacity="0.4"/>
+  </g>
+  <circle cx="1004" cy="214" r="38" fill="#FFE1EC" opacity="0.92"/>
+  <circle cx="1004" cy="214" r="64" fill="#FFC4DA" opacity="0.12"/>
+  <path d="M0 520 C 180 470, 330 500, 470 470 S 760 420, 920 470 S 1160 520, 1280 480 L1280 720 L0 720 Z" fill="url(#hill2)"/>
+  <path d="M0 600 C 160 560, 300 590, 470 568 S 800 530, 980 580 S 1180 610, 1280 590 L1280 720 L0 720 Z" fill="url(#hill)"/>
+</svg>

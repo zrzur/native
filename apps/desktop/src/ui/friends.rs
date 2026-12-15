@@ -16,7 +16,6 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
-    tooltip::Tooltip,
     v_flex,
 };
 use zrzur_core::models::{Presence, RelationshipStatus, User};
@@ -238,7 +237,7 @@ impl Render for FriendsView {
             .text_size(px(15.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(gpui::white())
-            .tooltip(|window, cx| Tooltip::new(t("Add friend").into_owned()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Add friend").into_owned()))
             .on_click(move |_, window, cx| open_add_friend(window, cx, &st))
             .child(icon("user-plus", 16., gpui::white()))
             // the words come with room (the main area is 900 wide or more)
@@ -457,7 +456,7 @@ impl FriendsView {
         let act = |key: &str, ic: &'static str, tip: String, hover: gpui::Hsla, action: Option<Relation>| {
             let (st, uid) = (self.state.clone(), uid.clone());
             kit::round_action(SharedString::from(format!("friend-{key}-{uid}")), ic, hover)
-                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
                 .on_click(move |_, _, cx| {
                     cx.stop_propagation();
                     st.update(cx, |s, cx| match action {

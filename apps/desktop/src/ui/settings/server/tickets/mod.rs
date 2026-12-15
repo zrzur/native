@@ -1015,7 +1015,7 @@ impl TicketsPage {
                     let tip = t("Remove this kind").into_owned();
                     d.child(
                         parts::toolbar_button(p, SharedString::from(format!("tickets-kind-remove-{id}")), L::Trash, 18.)
-                            .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
                             .on_click(move |_, _, cx| {
                                 let _ = pg1.update(cx, |this, cx| this.remove_kind(&remove_id, cx));
                             }),

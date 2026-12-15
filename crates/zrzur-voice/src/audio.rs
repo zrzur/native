@@ -45,6 +45,9 @@ const CALM_FRAMES: u32 = 1000;
 const CATCH_UP_ABOVE: usize = 4;
 /// Push to talk stays open this long after the key is let go
 const PTT_RELEASE_MS: u128 = 200;
+/// The manual threshold keeps the microphone open this long after the last
+/// loud enough sound (`GATE_HOLD_MS` of the web's voiceGate.ts)
+const GATE_HOLD_MS: u128 = 300;
 /// Your own voice in the settings test (never a real person's id)
 const LOOPBACK: &str = "\u{0}loopback";
 /// Bits of `Shared::device_trouble`: a device that is not working now
@@ -206,6 +209,14 @@ pub struct Shared {
     /// Push to talk: the microphone also needs the key held
     pub ptt_mode: AtomicBool,
     pub ptt_open: AtomicBool,
+    /// How long push to talk stays open after the key is let go, ms
+    ptt_release_ms: AtomicU32,
+    /// Push to mute: the microphone is off while the key is held
+    pub mute_held: AtomicBool,
+    /// Manual sensitivity (the web's `inputSensitivityAuto` off): only
+    /// sound at or over this level (dBFS, f32 bits) opens the microphone
+    manual_gate: AtomicBool,
+    threshold_db: AtomicU32,
     pub deafened: AtomicBool,
     pub rnnoise: AtomicBool,
     /// The AI level: DeepFilterNet 3 cleans the voice (RNNoise still tells
@@ -239,6 +250,10 @@ impl Shared {
             transmit: AtomicBool::new(true),
             ptt_mode: AtomicBool::new(false),
             ptt_open: AtomicBool::new(false),
+            ptt_release_ms: AtomicU32::new(PTT_RELEASE_MS as u32),
+            mute_held: AtomicBool::new(false),
+            manual_gate: AtomicBool::new(false),
+            threshold_db: AtomicU32::new((-50f32).to_bits()),
             deafened: AtomicBool::new(false),
             rnnoise: AtomicBool::new(false),
             deep: AtomicBool::new(false),
@@ -259,6 +274,30 @@ impl Shared {
 
     pub fn level(&self) -> f32 {
         f32::from_bits(self.level.load(Ordering::Relaxed))
+    }
+
+    /// Push to talk on or off, and how long it stays open after the key
+    /// is let go (the web's `pttReleaseDelay`: 0 to 1000 ms).
+    pub fn set_push_to_talk(&self, on: bool, release_ms: u32) {
+        self.ptt_mode.store(on, Ordering::Relaxed);
+        self.ptt_release_ms.store(release_ms.min(2000), Ordering::Relaxed);
+        if !on {
+            self.ptt_open.store(false, Ordering::Relaxed);
+        }
+    }
+
+    /// The talk key is held (`true`) or let go.
+    pub fn set_talk_key(&self, down: bool) {
+        self.ptt_open.store(down, Ordering::Relaxed);
+    }
+
+    /// The manual input threshold in dBFS, or `None` for automatic (the
+    /// gate of the noise level decides, as before).
+    pub fn set_threshold(&self, threshold_db: Option<f32>) {
+        self.manual_gate.store(threshold_db.is_some(), Ordering::Relaxed);
+        if let Some(db) = threshold_db {
+            self.threshold_db.store(db.clamp(-100.0, 0.0).to_bits(), Ordering::Relaxed);
+        }
     }
 
     /// MIC_DOWN / SPEAKERS_DOWN while a device is not working
@@ -1156,6 +1195,8 @@ fn clean_mic(
     // push to talk lets go a moment after the key: the cleaning is up to
     // 30 ms behind the key, and the last syllable often comes as you let go
     let mut ptt_seen = Instant::now() - Duration::from_secs(10);
+    // the last frame over the manual threshold
+    let mut threshold_seen = Instant::now();
     let mut chain = MicChain::new();
     while let Ok(samples) = raw.recv() {
         // what the speakers played since the last frame, for the echo
@@ -1181,9 +1222,23 @@ fn clean_mic(
         if shared.ptt_open.load(Ordering::Relaxed) {
             ptt_seen = Instant::now();
         }
+        let ptt = shared.ptt_mode.load(Ordering::Relaxed);
+        let release = shared.ptt_release_ms.load(Ordering::Relaxed) as u128;
+        // manual sensitivity (voice activity only): over the threshold opens
+        // the microphone, which stays open GATE_HOLD_MS after (voiceGate.ts)
+        if !ptt && shared.manual_gate.load(Ordering::Relaxed) {
+            let db = if rms > 0.0 { 20.0 * rms.log10() } else { -100.0 };
+            if db >= f32::from_bits(shared.threshold_db.load(Ordering::Relaxed)) {
+                threshold_seen = Instant::now();
+            }
+        } else {
+            threshold_seen = Instant::now();
+        }
         let open = shared.transmit.load(Ordering::Relaxed)
             && !shared.deafened.load(Ordering::Relaxed)
-            && (!shared.ptt_mode.load(Ordering::Relaxed) || ptt_seen.elapsed().as_millis() < PTT_RELEASE_MS);
+            && !shared.mute_held.load(Ordering::Relaxed)
+            && (!ptt || ptt_seen.elapsed().as_millis() < release.max(1))
+            && threshold_seen.elapsed().as_millis() < GATE_HOLD_MS;
         if open && rms > 0.012 {
             last_voice = Instant::now();
         }

@@ -589,7 +589,7 @@ impl Render for HomeView {
                 grid = grid.child(
                     server_tile(SharedString::from(format!("home-server-{}", server.id)), unread)
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&sid, cx)))
-                        .child(square_avatar(url, &server.name, 48.))
+                        .child(super::frame::square_avatar_on(url, &server.name, 48., tok::bg_raised()))
                         .child(tile_label(&server.name, unread)),
                 );
             }
@@ -647,7 +647,7 @@ impl Render for HomeView {
                         .active(|d| d.bg(tok::nav_selected()))
                         .tooltip({
                             let tip = super::tf("Message {0}", &[super::arg(fname.clone())]);
-                            move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                            move |window, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
                         })
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_dm(&fid, cx)))
                         .child(avatar(
@@ -701,8 +701,10 @@ impl Render for HomeView {
                     .on_click(move |_, _, cx| st2.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx))),
             )
             .child(
-                quiet("home-developers", "code", t("Developer Portal").into_owned()).on_click(|_, _, cx| {
-                    cx.open_url(&format!("{}/developers", super::modals::app_origin()));
+                quiet("home-developers", "code", t("Developer Portal").into_owned()).on_click({
+                    // the web navigates in the app (`/developers`)
+                    let st = self.state.clone();
+                    move |_, _, cx| st.update(cx, |s, cx| s.navigate(crate::state::Route::Developers { path: vec![] }, cx))
                 }),
             );
         content = content.child(footer);

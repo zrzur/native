@@ -13,7 +13,7 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, Window, canvas, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, tooltip::Tooltip, v_flex};
+use gpui_component::{h_flex, v_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 use zrzur_voice::{Signal, VideoSource};
@@ -251,7 +251,7 @@ fn toolbar_button(id: &'static str, glyph: &'static str, label: String, on: impl
         .cursor_pointer()
         .hover(|d| d.bg(tok::nav_hover()))
         .child(icon(glyph, 20., tok::icon_neutral()))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(move |_, _, cx| on(cx))
         .into_any_element()
 }
@@ -285,7 +285,7 @@ fn control(id: &'static str, glyph: &'static str, label: String, tone: Tone, dis
         .when(disabled, |d| d.opacity(0.4).cursor_not_allowed())
         .when(!disabled, |d| d.cursor_pointer().hover(move |d| d.bg(hover)))
         .child(icon(glyph, 22., fg))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(move |_, _, cx| {
             if !disabled {
                 on(cx)
@@ -386,7 +386,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
                     .bg(bg)
                     .cursor_pointer()
                     .child(icon(if locked { "lock-simple" } else { "lock-simple-open" }, 22., fg))
-                    .tooltip(|window, cx| Tooltip::new(t("Room controls").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Room controls").into_owned()))
                     .on_click(move |_, window, cx| super::rooms::open(&st5, window, cx)),
             )
         })

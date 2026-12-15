@@ -133,6 +133,58 @@ pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, Stri
     }
 }
 
+/// (lane setx) The settings' camera test (`CameraTestOptions.tsx`): the
+/// camera opened outside a call, its picture only to `videos` under `key`
+/// (camera source); nothing is published or recorded. Ends when dropped.
+pub struct CameraTest {
+    stop: Arc<AtomicBool>,
+}
+
+impl CameraTest {
+    /// The camera stopped by itself (unplugged, or taken by another app)
+    pub fn ended(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for CameraTest {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Open the camera (`device`: its name; empty: the first) for the test.
+/// Blocks until it gives a first answer (at most 10 s): call it off the UI
+/// thread.
+pub fn test(device: &str, videos: Arc<Videos>, key: String) -> anyhow::Result<CameraTest> {
+    let source = NativeVideoSource::new(VideoResolution { width: CAMERA_WIDTH, height: CAMERA_HEIGHT }, false);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    {
+        let stop = stop.clone();
+        let device = device.to_owned();
+        std::thread::Builder::new().name("camera-test".into()).spawn(move || {
+            #[cfg(windows)]
+            mf::run(&device, &source, &stop, Some((videos.clone(), key.clone())), ready_tx);
+            #[cfg(not(windows))]
+            {
+                let _ = (&device, &source, &stop);
+                let _ = ready_tx.send(Err("Camera unavailable".into()));
+            }
+            videos.remove(&key, VideoSource::Camera);
+            stop.store(true, Ordering::Relaxed);
+        })?;
+    }
+    match ready_rx.recv_timeout(Duration::from_secs(10)) {
+        Ok(Ok(())) => Ok(CameraTest { stop }),
+        Ok(Err(why)) => anyhow::bail!(why),
+        Err(_) => {
+            stop.store(true, Ordering::Relaxed);
+            anyhow::bail!("The camera didn't start in time.")
+        }
+    }
+}
+
 /// Sends frames: the full one into the call, a small one to your tile
 struct Sink<'a> {
     source: &'a NativeVideoSource,

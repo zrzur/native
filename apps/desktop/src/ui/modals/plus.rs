@@ -168,11 +168,11 @@ pub fn refresh(state: &Entity<AppState>, cx: &mut App) {
         let result = crate::runtime::run(async move {
             let plans: v0::BillingPlans = api.get("/billing/plans").await?;
             let overview = if plans.available || plans.perks_available {
-                Some(api.get::<v0::BillingOverview>("/billing/@me").await?)
+                Some(api.billing_overview::<v0::BillingOverview>().await?)
             } else {
                 None
             };
-            let entitlements = api.get::<v0::Entitlements>("/billing/entitlements").await.ok();
+            let entitlements = api.billing_entitlements::<v0::Entitlements>(None).await.ok();
             Ok::<_, zrzur_core::ApiError>((plans, overview, entitlements))
         })
         .await;
@@ -2099,7 +2099,7 @@ impl MoveSupercharge {
             &self.state.clone(),
             window,
             cx,
-            move |api| async move { api.post::<v0::BillingOverview>("/billing/supercharges", &body).await.map_err(api_err) },
+            move |api| async move { api.billing_supercharge::<v0::BillingOverview>(&body).await.map_err(api_err) },
             |this: &mut Self, r, window, cx| {
                 this.pending = false;
                 match r {

@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, App, BoxShadow, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, hsla, point, px,
 };
-use gpui_component::{WindowExt as _, h_flex, tooltip::Tooltip, v_flex};
+use gpui_component::{WindowExt as _, h_flex, v_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::{Arg, t, t_args};
 
@@ -40,7 +40,7 @@ fn answer(id: SharedString, glyph: &'static str, label: String, bg: gpui::Hsla, 
         .cursor_pointer()
         .hover(|d| d.opacity(0.9))
         .child(icon(glyph, 20., fg))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(move |_, _, cx| on(cx))
         .into_any_element()
 }

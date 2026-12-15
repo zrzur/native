@@ -493,7 +493,9 @@ impl Render for TournamentsPage {
                     16.,
                     FontWeight::NORMAL,
                     p.fg_secondary,
-                )));
+                )))
+                // `LimitHint {...referees()}` (TournamentsSettings.tsx)
+                .children(super::wings_limit_hint(&self.state, &self.server, "tournament_referees", false, cx));
             let public = self.draft.public_by_default;
             let pp = cx.entity().downgrade();
             let pp2 = pp.clone();

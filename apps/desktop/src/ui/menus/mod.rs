@@ -398,9 +398,25 @@ impl MenuHost {
 
 impl Render for MenuHost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(open) = self.open.as_ref() else { return div().into_any_element() };
-        let (serial, at, build, hovered, sub, sub_bounds) =
-            (open.serial, open.at, open.build.clone(), open.hovered, open.sub, open.sub_bounds.clone());
+        // FloatingManager's MotionPresence, area "contextMenus": the menu
+        // fades in, and out with its last content (ignoring the pointer)
+        let shown = self.open.as_ref().map(|o| (o.serial, o.at, o.build.clone()));
+        let key = shown.as_ref().map(|s| s.0).unwrap_or(self.serial);
+        let Some(((serial, at, build), frame)) = crate::ui::kit::presence::presence(
+            ("context-menu-motion", key as usize),
+            shown,
+            crate::ui::kit::motion::MotionArea::ContextMenus,
+            true,
+            window,
+            cx,
+        ) else {
+            return div().into_any_element();
+        };
+        let leaving = self.open.is_none();
+        let (hovered, sub, sub_bounds) = match self.open.as_ref() {
+            Some(open) => (open.hovered, open.sub, open.sub_bounds.clone()),
+            None => (None, None, Rc::new(Cell::new(None))),
+        };
         let menu = build(window, cx);
         if menu.entries.is_empty() {
             return div().into_any_element();
@@ -460,6 +476,19 @@ impl Render for MenuHost {
                                 cx.notify();
                             }
                         }));
+                        // ContextMenu.tsx: the submenu's <Motion> (opacity 0, x -4 →
+                        // 120ms ease-out; still when motion is still)
+                        let panel = crate::ui::kit::presence::micro(
+                            panel,
+                            SharedString::from(format!("menu-sub-in-{serial}-{ix}")),
+                            120,
+                            crate::ui::kit::presence::Curve::EaseOut,
+                            cx,
+                            move |d, t| {
+                                let k = 1. - t;
+                                (if sub_left { d.mr(px(5. + 4. * k)) } else { d.ml(px(5. - 4. * k)) }).opacity(t)
+                            },
+                        );
                         row = row.child(panel);
                     } else {
                         sub_bounds.set(None);
@@ -496,7 +525,9 @@ impl Render for MenuHost {
                 .anchor(menu_anchor)
                 .position(at)
                 .snap_to_window_with_margin(px(8.))
-                .child(div().occlude().child(body)),
+                .child(frame.apply(div().relative()).occlude().child(body).when(leaving, |d| {
+                    d.child(div().id("context-menu-leaving").absolute().top_0().left_0().size_full().occlude())
+                })),
         )
         .with_priority(200)
         .into_any_element()

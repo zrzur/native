@@ -17,7 +17,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use serde_json::Value;
-use zrzur_core::api::seg;
 
 use super::super::home_kit::{self as kit, hrow, tok};
 use crate::state::{AppState, SettingsTarget};
@@ -145,9 +144,9 @@ pub fn load_perks(state: &Entity<AppState>, server: &str, force: bool, cx: &mut 
     });
     let Some(api) = state.read(cx).api.clone() else { return };
     let sv = server.to_owned();
-    let path = format!("/servers/{}/perks", seg(server));
+    let id = server.to_owned();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let r = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+        let r = crate::runtime::run(async move { api.server_perks::<Value>(&id).await }).await;
         let _ = cx.update(|cx| match r {
             Ok(Ok(v)) => keep_perks(&sv, perks_of(&v), cx),
             _ => {
@@ -197,7 +196,7 @@ pub fn level_lock(
         .hover(|d| d.text_color(tok::fg_primary()))
         .tooltip({
             let text = crate::ui::tf("Needs a server at level {0}. Open Wings", &[level.into()]);
-            move |window, cx| gpui_component::tooltip::Tooltip::new(text.clone()).build(window, cx)
+            move |window, cx| crate::ui::kit::tooltip::tooltip(text.clone())(window, cx)
         })
         .on_click(move |_, window, cx| {
             cx.stop_propagation();

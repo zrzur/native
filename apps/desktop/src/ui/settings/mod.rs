@@ -15,6 +15,8 @@
 
 pub mod account;
 pub mod appearance;
+// lane motion: AnimationSettings.tsx "Animations" section (wire into appearance)
+pub mod animations;
 pub mod blocked;
 // lane plus: Your subscriptions (registered in `page()` by the settings lane)
 pub mod plus;
@@ -27,8 +29,36 @@ pub mod notifications;
 pub mod pages;
 pub mod privacy;
 pub mod profile;
+pub mod profile_extras;
+pub mod profile_look;
+pub mod server_profiles;
 pub mod server;
 pub mod sessions;
+// lane setx
+pub mod setx_kit;
+pub mod connected_apps;
+pub mod screen_layout;
+pub mod voice_prefs;
+pub mod voice_sensitivity;
+pub mod voice_screen;
+pub mod voice_camera;
+pub mod voice_keys;
+pub mod reports;
+pub mod my_badges;
+pub mod bug_report;
+pub mod activity;
+pub mod account_notices;
+pub mod event_notices;
+pub mod voice_live;
+pub mod connections;
+pub mod programs;
+pub mod appearance_preview;
+pub mod birth_month;
+pub mod data_table;
+pub mod setx_dev;
+pub mod voice_ptt;
+// lane routes
+pub mod support;
 
 use std::collections::HashMap;
 
@@ -221,9 +251,25 @@ impl SettingsView {
                 "blocked" => cx.new(|cx| blocked::BlockedPage::new(state, cx)).into(),
                 "appearance" => cx.new(|cx| appearance::AppearancePage::new(state, cx)).into(),
                 "language" => cx.new(|cx| language::LanguagePage::new(state, cx)).into(),
-                "notifications" => cx.new(notifications::NotificationsPage::new).into(),
+                // lane setx: with "Events" (`EventNotices`) under it
+                "notifications" => cx.new(|cx| event_notices::NotificationsWithEvents::new(state, cx)).into(),
                 "voice" => cx.new(|cx| crate::ui::voice_settings::VoiceSettingsPage::new(state, cx)).into(),
                 "native" => cx.new(|cx| native::NativePage::new(state, cx)).into(),
+                // lane setx
+                "connected-apps" => cx.new(|cx| connected_apps::ConnectedAppsPage::new(state, cx)).into(),
+                "screen-layout" => cx.new(|cx| screen_layout::ScreenLayoutPage::new(state, window, cx)).into(),
+                "camera" => cx.new(|cx| voice_camera::CameraPage::new(state, cx)).into(),
+                "screen" => cx.new(|cx| voice_screen::ScreenSharePage::new(state, cx)).into(),
+                "game-keys" => cx.new(|cx| voice_keys::GameKeysPage::new(state, cx)).into(),
+                "reports" => cx.new(|cx| reports::ReportsPage::new(state, cx)).into(),
+                "badges" => cx.new(|cx| my_badges::MyBadgesPage::new(state, cx)).into(),
+                "feedback/report" => cx.new(|cx| bug_report::BugReportPage::new(state, window, cx)).into(),
+                "activity" => cx.new(|cx| activity::ActivityPage::new(state, cx)).into(),
+                "connections" => cx.new(|cx| connections::ConnectionsPage::new(state, cx)).into(),
+                // lane routes: `StickerList own` (no server: your own stickers)
+                "stickers" => cx.new(|cx| server::stickers::StickersPage::new(state, String::new(), window, cx)).into(),
+                // lane routes: Contact support, a new ticket, one ticket
+                other if support::is_support(other) => support::page(state, other, window, cx),
                 "plus" | "subscriptions" => plus::page(state, p, window, cx),
                 other => cx.new(|cx| pages::StaticPage::new(state, other.to_owned(), cx)).into(),
             },
@@ -251,7 +297,14 @@ impl SettingsView {
     fn sub_title(&self, cx: &gpui::App) -> Option<String> {
         let s = self.state.read(cx);
         match &self.target {
-            SettingsTarget::User(_) => None,
+            // lane setx: pages reached from another page (`UserSettings.tsx` title())
+            SettingsTarget::User(page) => match page.as_str() {
+                "screen-layout" => Some(t("Screen layout").into_owned()),
+                "feedback/report" => Some(t("Report a bug").into_owned()),
+                // lane routes: pages under Contact support
+                other if other.starts_with("support/") => support::title(other),
+                _ => None,
+            },
             SettingsTarget::Server { server, page } => server::form_title(cx, server, page).or_else(|| server::title(s, server, page)),
             SettingsTarget::Channel { channel, page } => server::channel::title(s, channel, page),
         }
@@ -335,7 +388,8 @@ impl SettingsView {
             SettingsTarget::Server { server, .. } => server_card(p, &self.state, server, cx).into_any_element(),
             SettingsTarget::Channel { channel, .. } => {
                 let s = self.state.read(cx);
-                server::channel::card(s, p, channel).into_any_element()
+                // lane setx: a category's own card (`CategoryCard`)
+                server::category_card::card(s, p, channel).unwrap_or_else(|| server::channel::card(s, p, channel).into_any_element())
             }
         };
         // Column gap="s" around the card and an empty div: 6 below the card
@@ -381,7 +435,11 @@ impl SettingsView {
     /// the page; the action rail with the close button.
     fn content(&self, p: &Palette, groups: &[Group], page: AnyView, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let rtl = is_rtl();
-        let owner = self.owner(groups);
+        let hidden = match (&self.target, self.owner(groups)) {
+            (SettingsTarget::Server { page, .. }, None) => server::hidden_entry(page),
+            _ => None,
+        };
+        let owner = self.owner(groups).or(hidden.as_ref());
         let sub = self.sub_title(cx);
         let description = if sub.is_some() { None } else { owner.and_then(|e| e.description.clone()) };
         let title = sub.or_else(|| owner.map(|e| e.label.clone())).unwrap_or_default();
@@ -417,6 +475,15 @@ impl SettingsView {
             column = column.child(v_flex().w_full().gap(px(15.)).child(bar).child(body));
         }
         column = column.child(div().min_h(px(80.)));
+        // Content.tsx: each settings page animates in when it opens
+        // (area "settings": glide 180ms; only with Animations on)
+        let column = crate::ui::kit::presence::enter_on_change(
+            column.mb(px(40.)),
+            "settings-page-motion",
+            self.page_id(),
+            crate::ui::kit::motion::MotionArea::Settings,
+            cx,
+        );
 
         let state = self.state.clone();
         let _ = cx;
@@ -441,7 +508,7 @@ impl SettingsView {
                     .min_w_0()
                     .h_full()
                     .overflow_y_scroll()
-                    .child(div().w_full().px(px(40.)).pt(px(32.)).pb(px(32.)).child(column.mb(px(40.)))),
+                    .child(div().w_full().px(px(40.)).pt(px(32.)).pb(px(32.)).child(column)),
             )
             .child(
                 v_flex()
@@ -536,8 +603,18 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
                     s.close_settings(cx);
                     s.sign_out(cx);
                 }
-                "whats-new" => cx.open_url("https://zrzur.com/blog"),
-                "developers" => cx.open_url("https://zrzur.com/developers"),
+                // (lane routes) `whatsNewUrl`: the blog in the reader's language
+                "whats-new" => {
+                    let code = zrzur_i18n::locale().code().to_ascii_lowercase();
+                    let base = code.split(['-', '_']).next().unwrap_or_default();
+                    let lang = if ["ar", "de", "fr", "es", "ru", "zh"].contains(&base) { format!("/{base}") } else { String::new() };
+                    cx.open_url(&format!("https://zrzur.com{lang}/blog"));
+                }
+                // (lane routes) the web navigates to /developers in the app
+                "developers" => {
+                    s.close_settings(cx);
+                    s.navigate(crate::state::Route::Developers { path: vec![] }, cx);
+                }
                 _ => {
                     let next = match &target {
                         SettingsTarget::User(_) => SettingsTarget::User(id.to_owned()),

@@ -60,10 +60,9 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
     let volume = section(t("Volume"))
         .row(row("vs-in-vol", t("Input volume")).icon(L::Mic).control(volume(&p, "vs-in-vol-s", settings.input_volume, true)))
         .row(row("vs-out-vol", t("Output volume")).icon(L::Volume2).control(volume(&p, "vs-out-vol-s", settings.output_volume, false)));
-    // `PushToTalkOptions`: voice activity is the one mode here
-    let talking = section(t("Talking")).row(
-        row("vs-mode", t("Input mode")).icon(L::Mic).control(select(&p, "vs-mode-s", t("Voice activity"), 220., |m, _, _| m)),
-    );
+    // `PushToTalkOptions` (lane setx: input mode, push-to-talk key, or the
+    // input sensitivity under voice activity)
+    let talking = section(t("Talking")).rows(super::settings::voice_ptt::rows(&p, _state, cx));
     let processing = section(t("Voice processing")).row(
         row("vs-ns", t("Noise suppression"))
             .icon(L::AudioWaveform)

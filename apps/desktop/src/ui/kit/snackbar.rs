@@ -22,7 +22,6 @@ use super::{
     button::{Button, ButtonSize, ButtonVariant},
     hrow,
     icon::icon,
-    motion::{self, MotionArea},
     tokens,
     tooltip::tooltip,
 };
@@ -47,6 +46,8 @@ pub struct SnackbarItem {
     /// ms; None = 5000 without an action, never with one
     pub auto_close: Option<u64>,
     id: u64,
+    /// fading out (`data-visible="false"`), removed 160 ms later
+    leaving: bool,
 }
 
 impl SnackbarItem {
@@ -58,6 +59,7 @@ impl SnackbarItem {
             placement: SnackbarPlacement::Bottom,
             auto_close: None,
             id: 0,
+            leaving: false,
         }
     }
     pub fn action(
@@ -114,13 +116,28 @@ impl Snackbars {
         cx.refresh_windows();
         id
     }
-    /// `dismiss`
+    /// `dismiss`: the toast fades out (`setVisible(false)`) and goes 160 ms
+    /// later (`setTimeout(onClose, 160)`), as on the web.
     pub fn dismiss(id: u64, cx: &mut App) {
         if let Some(s) = cx.try_global::<Snackbars>()
-            && s.items.iter().any(|i| i.id == id)
+            && s.items.iter().any(|i| i.id == id && !i.leaving)
         {
-            cx.global_mut::<Snackbars>().items.retain(|i| i.id != id);
+            if let Some(i) = cx.global_mut::<Snackbars>().items.iter_mut().find(|i| i.id == id) {
+                i.leaving = true;
+            }
             cx.refresh_windows();
+            cx.spawn(async move |cx: &mut AsyncApp| {
+                cx.background_executor().timer(Duration::from_millis(160)).await;
+                cx.update(|cx| {
+                    if let Some(s) = cx.try_global::<Snackbars>()
+                        && s.items.iter().any(|i| i.id == id)
+                    {
+                        cx.global_mut::<Snackbars>().items.retain(|i| i.id != id);
+                        cx.refresh_windows();
+                    }
+                });
+            })
+            .detach();
         }
     }
 }
@@ -199,7 +216,23 @@ pub fn snackbar_host(cx: &App) -> Option<AnyElement> {
         .w(px(420.))
         .max_w_full()
         .child(snackbar_toast(&item, cx));
-    let toast = motion::enter(toast, ("kit-snack", item.id), MotionArea::Popouts, cx);
+    // Snackbar.tsx `Toast`: a CSS transition (whatever the Animations
+    // switch says): opacity and translateY(8px) → 0, 200ms
+    // cubic-bezier(0.2, 0, 0, 1); leaving runs it back. Reduced motion: no
+    // movement.
+    let still = super::presence::css_still();
+    let leaving = item.leaving;
+    let toast = super::presence::css_once(
+        toast,
+        (if leaving { "kit-snack-out" } else { "kit-snack-in" }, item.id as usize),
+        200,
+        super::presence::Curve::Standard,
+        move |el, t| {
+            let v = if leaving { 1. - t } else { t };
+            let y = if still { 0. } else { 8. * (1. - v) };
+            el.opacity(v).relative().top(px(y))
+        },
+    );
     Some(
         div()
             .absolute()

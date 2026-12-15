@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use gpui::{
     Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, StyledImage, Window, div, img, px,
+    Styled, StyledImage, Window, div, img, prelude::FluentBuilder as _, px,
 };
 use gpui_component::{WindowExt as _, v_flex};
 use serde_json::Value;
@@ -102,7 +102,13 @@ struct Tile {
     note: String,
     picture: Option<gpui::AnyElement>,
     path: Vec<String>,
+    /// a wide design (a nameplate) at its real shape: a row of its own,
+    /// above the square ones, once all are shown
+    wide: Option<gpui::AnyElement>,
 }
+
+/// The square a worn design is drawn in (`Stage`, aspect 1:1)
+const STAGE: f32 = 96.;
 
 /// `ProfileTilesMore`: "Show more" / "Show less"
 fn more(id: &'static str, open: bool, on: impl Fn(&mut gpui::App) + 'static) -> gpui::Stateful<gpui::Div> {
@@ -121,8 +127,41 @@ fn more(id: &'static str, open: bool, on: impl Fn(&mut gpui::App) + 'static) -> 
 
 /// `ProfileTiles`: rows of three equal tiles; the first row unless all.
 fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
-    let shown: Vec<Tile> = if all { list } else { list.into_iter().take(ROW).collect() };
     let mut grid = v_flex().gap(px(8.));
+    // all shown: the wide ones first, one under the other at the full width
+    let shown: Vec<Tile> = if all {
+        let (wide, square): (Vec<Tile>, Vec<Tile>) = list.into_iter().partition(|t| t.wide.is_some());
+        for tile in wide {
+            let (st, path) = (state.clone(), tile.path.clone());
+            grid = grid.child(
+                v_flex()
+                    .id(SharedString::from(format!("design-wide-{}", tile.key)))
+                    .w_full()
+                    .gap(px(6.))
+                    .p(px(8.))
+                    .rounded(px(10.))
+                    .bg(tone::bg_raised())
+                    .cursor_pointer()
+                    .hover(|d| d.bg(tone::nav_hover()))
+                    .on_click(move |_, window, cx| {
+                        window.close_dialog(cx);
+                        let path = path.clone();
+                        st.update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
+                    })
+                    .children(tile.wide)
+                    .child(
+                        row()
+                            .gap(px(6.))
+                            .text_size(px(12.))
+                            .child(div().truncate().font_weight(FontWeight::SEMIBOLD).text_color(tone::fg_primary()).child(tile.name))
+                            .child(div().truncate().text_color(tone::fg_muted()).child(tile.note)),
+                    ),
+            );
+        }
+        square
+    } else {
+        list.into_iter().take(ROW).collect()
+    };
     let mut rest = shown.into_iter().peekable();
     while rest.peek().is_some() {
         let chunk: Vec<Tile> = rest.by_ref().take(ROW).collect();
@@ -147,7 +186,7 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
                         let path = path.clone();
                         st.update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
                     })
-                    .child(div().w_full().h(px(48.)).flex().items_center().justify_center().children(tile.picture))
+                    .child(div().w_full().h(px(STAGE)).flex().items_center().justify_center().children(tile.picture))
                     .child(
                         div()
                             .w_full()
@@ -202,6 +241,7 @@ pub fn creations(state: &Entity<AppState>, s: &AppState, d: &Designs, toggle: im
                 note: t("Free").into_owned(),
                 picture: picture(still(s, file)),
                 path: vec![id],
+                wide: None,
             })
         })
         .collect();
@@ -215,6 +255,7 @@ pub fn wearing(
     s: &AppState,
     user: &v0::User,
     d: &Designs,
+    p: &crate::theme::Palette,
     toggle: impl Fn(&mut gpui::App) + 'static,
 ) -> Option<gpui::Div> {
     let style = user.style.as_ref()?;
@@ -223,56 +264,161 @@ pub fn wearing(
         Some(id) => vec![id.to_owned()],
         None => vec![fallback.to_owned()],
     };
+    let named = |r: &str, label: &str| {
+        let n = name_of(r);
+        if !n.is_empty() {
+            n
+        } else if r.starts_with("c:") {
+            t(label).into_owned()
+        } else {
+            t("None").into_owned()
+        }
+    };
+    let base = s.config.as_ref().and_then(|c| c.files_url()).map(|b| b.trim_end_matches('/').to_owned());
+    let effect_still = |file: Option<&str>| Some(format!("{}/effects/{}", base.clone()?, file.filter(|f| safe_id(f))?));
+    let shown = user.display_name.clone().unwrap_or_else(|| user.username.clone());
+    let face = crate::ui::avatar::user_avatar(s, &user.id, None);
+    let p = *p;
+    let theme = tone::current();
     let mut list: Vec<Tile> = Vec::new();
     if let Some(r) = &style.nameplate {
+        let plate = still(s, style.nameplate_file.as_deref());
+        // `WornPlate`: their avatar and name on the plate's art (448 × 84)
+        let wide = gpui::div()
+            .relative()
+            .w_full()
+            .h(px(64.))
+            .rounded(px(10.))
+            .overflow_hidden()
+            .when_some(plate.clone(), |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Cover)))
+            .child(
+                row()
+                    .size_full()
+                    .px(px(12.))
+                    .gap(px(12.))
+                    .items_center()
+                    .child(crate::ui::avatar::avatar(face.clone(), 40., &p, None))
+                    .child(div().truncate().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(gpui::white()).child(shown.clone())),
+            )
+            .into_any_element();
         list.push(Tile {
             key: "nameplate".into(),
-            name: name_of(r),
+            name: named(r, "Community nameplate"),
             note: t("Nameplate").into_owned(),
-            picture: picture(still(s, style.nameplate_file.as_deref())),
+            picture: picture(plate),
             path: path_of(r, "nameplates"),
+            wide: Some(wide),
         });
     }
     if let Some(r) = &style.decoration {
+        // `WornDecoration`: on their own avatar, the art 1.5 times it
+        let deco = still(s, style.decoration_file.as_deref());
+        let size = 56.;
         list.push(Tile {
             key: "decoration".into(),
-            name: name_of(r),
+            name: named(r, "Community decoration"),
             note: t("Decoration").into_owned(),
-            picture: picture(still(s, style.decoration_file.as_deref())),
+            picture: Some(
+                div()
+                    .relative()
+                    .size(px(size * 1.5))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(crate::ui::avatar::avatar(face.clone(), size, &p, None))
+                    .when_some(deco, |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain)))
+                    .into_any_element(),
+            ),
             path: path_of(r, "decorations"),
+            wide: None,
         });
     }
     if let Some(r) = &style.profile_frame {
+        // `WornFrame`: the frame round a small copy of their card, the whole
+        // of it fitted to the square (the template: 400 × 510, the card at
+        // 30,70 and 340 × 400)
+        let frame = still(s, style.profile_frame_file.as_deref());
+        let (fh, fw) = (STAGE, STAGE * 400. / 510.);
+        let (cw, ch) = (fw * 340. / 400., fh * 400. / 510.);
+        let (cx0, cy0) = ((STAGE - fw) / 2. + fw * 30. / 400., fh * 70. / 510.);
+        let band = theme.as_ref().map_or(p.accent, |th| th.top);
+        let mini = v_flex()
+            .absolute()
+            .left(px(cx0))
+            .top(px(cy0))
+            .w(px(cw))
+            .h(px(ch))
+            .rounded(px(6.))
+            .overflow_hidden()
+            .bg(tone::bg_raised())
+            .child(div().w_full().h(px(ch * 0.3)).bg(band))
+            .child(div().ml(px(6.)).mt(px(-10.)).child(crate::ui::avatar::avatar(face.clone(), 20., &p, None)))
+            .child(div().mx(px(6.)).mt(px(4.)).truncate().text_size(px(8.)).font_weight(FontWeight::BOLD).text_color(tone::fg_primary()).child(shown.clone()))
+            .child(div().mx(px(6.)).mt(px(4.)).h(px(4.)).w(px(cw * 0.6)).rounded(px(2.)).bg(tone::fg_muted().opacity(0.3)))
+            .child(div().mx(px(6.)).mt(px(3.)).h(px(4.)).w(px(cw * 0.35)).rounded(px(2.)).bg(tone::fg_muted().opacity(0.3)));
         list.push(Tile {
             key: "frame".into(),
-            name: name_of(r),
+            name: named(r, "Community frame"),
             note: t("Profile frame").into_owned(),
-            picture: picture(still(s, style.profile_frame_file.as_deref())),
+            picture: Some(
+                div()
+                    .relative()
+                    .size(px(STAGE))
+                    .child(mini)
+                    .when_some(frame, |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain)))
+                    .into_any_element(),
+            ),
             path: path_of(r, "frames"),
+            wide: None,
         });
     }
     if let Some(r) = &style.effect {
+        // `WornEffect` at rest: its still, in a window onto the card
+        let pic = effect_still(style.effect_file.as_deref()).map(|u| {
+            div()
+                .size(px(STAGE))
+                .rounded(px(6.))
+                .overflow_hidden()
+                .bg(tone::bg_raised())
+                .child(img(SharedString::from(u)).size_full().object_fit(ObjectFit::Cover))
+                .into_any_element()
+        });
         list.push(Tile {
             key: "effect".into(),
-            name: name_of(r),
+            name: if r.starts_with("c:") { named(r, "Community effect") } else { t("No effect").into_owned() },
             note: t("Effect").into_owned(),
-            picture: picture(still(s, style.effect_file.as_deref())),
+            picture: pic,
             path: path_of(r, "effects"),
+            wide: None,
         });
     }
+    // `wearsNameStyle`: a font, an effect or colours of their own
     let font = style.name_font.clone().filter(|f| f != "default");
-    if font.is_some() || !style.name_colour.is_empty() {
-        let colour = tone::name_colour(user, tone::current().as_ref()).unwrap_or_else(tone::fg_primary);
-        let shown = user.display_name.clone().unwrap_or_else(|| user.username.clone());
+    if font.is_some() || style.name_effect.as_deref().is_some_and(|e| !e.is_empty()) || !style.name_colour.is_empty() {
+        let inks: Vec<gpui::Hsla> = style.name_colour.iter().filter_map(|c| crate::ui::chat::css_colour(c)).collect();
+        let weight = font
+            .as_deref()
+            .and_then(|f| crate::ui::pages::designs::data::NAME_FONTS.iter().find(|(id, _)| *id == f))
+            .map_or(FontWeight::BOLD, |(_, w)| FontWeight(*w as f32));
         list.push(Tile {
             key: "name".into(),
             name: match &font {
-                Some(f) => f.clone(),
-                None => t("Colours").into_owned(),
+                Some(f) => crate::ui::pages::designs::data::font_label(f),
+                None if !style.name_colour.is_empty() => t("Colours").into_owned(),
+                None => crate::ui::pages::designs::data::font_label("default"),
             },
             note: t("Name style").into_owned(),
-            picture: Some(div().truncate().text_size(px(16.)).font_weight(FontWeight::BOLD).text_color(colour).child(shown).into_any_element()),
+            picture: Some(
+                div()
+                    .max_w_full()
+                    .truncate()
+                    .text_size(px(20.))
+                    .font_weight(weight)
+                    .child(crate::ui::settings::profile_look::painted_name(&shown, &inks, tone::fg_primary()))
+                    .into_any_element(),
+            ),
             path: vec![if font.is_some() { "name" } else { "colours" }.to_owned()],
+            wide: None,
         });
     }
     if list.is_empty() {

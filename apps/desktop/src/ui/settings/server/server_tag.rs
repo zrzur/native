@@ -769,12 +769,11 @@ impl ServerTagPage {
         }
         let draft = self.draft(cx);
         let Some(api) = self.start(cx) else { return };
-        let path = self.path();
-        let body =
-            json!({ "tag": { "tag": draft.tag, "badge": draft.badge, "colour": draft.colour } });
+        let server = self.server.clone();
+        let tag = json!({ "tag": draft.tag, "badge": draft.badge, "colour": draft.colour });
         self.call(
             cx,
-            async move { api.patch::<Value>(&path, &body).await },
+            async move { api.server_set_tag::<Value>(&server, &tag).await },
             move |this, r, cx| {
                 if this.finish(&r, cx) {
                     this.stored = r.ok().as_ref().and_then(tag_of_server).or(Some(draft));
@@ -787,13 +786,10 @@ impl ServerTagPage {
     /// `remove`: `PATCH /servers/:id` `{ remove: ["Tag"] }`
     fn remove(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.start(cx) else { return };
-        let path = self.path();
+        let server = self.server.clone();
         self.call(
             cx,
-            async move {
-                api.patch::<Value>(&path, &json!({ "remove": ["Tag"] }))
-                    .await
-            },
+            async move { api.server_remove_tag::<Value>(&server).await },
             |this, r, cx| {
                 if this.finish(&r, cx) {
                     this.stored = None;
@@ -899,7 +895,7 @@ impl ServerTagPage {
             tint,
         )
         .child(badge(value, None, 32.))
-        .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(w, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(cx.listener(move |this, _, _, cx| this.pick_badge(value, cx)))
         .into_any_element()
     }
@@ -1368,7 +1364,7 @@ impl Render for ServerTagPage {
                 .child(badge(&self.badge, Some(&c), 32.))
                 .tooltip({
                     let c = c.clone();
-                    move |w, cx| gpui_component::tooltip::Tooltip::new(c.clone()).build(w, cx)
+                    move |w, cx| crate::ui::kit::tooltip::tooltip(c.clone())(w, cx)
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.colour = pick.clone();
@@ -1390,7 +1386,7 @@ impl Render for ServerTagPage {
                         .bg(tint),
                 )
                 .tooltip(|w, cx| {
-                    gpui_component::tooltip::Tooltip::new(t("Tag colour").into_owned()).build(w, cx)
+                    crate::ui::kit::tooltip::tooltip(t("Tag colour").into_owned())(w, cx)
                 })
                 .on_click(cx.listener(|this, _, window, cx| this.custom_colour(window, cx)))
                 .into_any_element(),

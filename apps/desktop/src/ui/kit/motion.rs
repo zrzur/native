@@ -440,8 +440,20 @@ impl MotionSettings {
         if !self.active() {
             return None;
         }
-        resolve_motion(a, ph, &self.area(a), self.reduced())
+        resolve_motion(a, ph, &self.area(a), self.reduced()).map(|mut m| {
+            m.duration = slow(m.duration as u64) as u32;
+            m
+        })
     }
+}
+
+/// Testing aid: `ZRZUR_MOTION_SLOW=<n>` plays every animation n times
+/// slower, so a screenshot can catch it half-way. 1 otherwise.
+pub fn slow(ms: u64) -> u64 {
+    static F: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    ms * *F.get_or_init(|| {
+        std::env::var("ZRZUR_MOTION_SLOW").ok().and_then(|v| v.parse().ok()).filter(|n: &u64| *n >= 1).unwrap_or(1)
+    })
 }
 
 /// Whether the system asks for less motion (Windows: "Animation effects"
@@ -472,16 +484,135 @@ pub fn system_reduced() -> bool {
     false
 }
 
-/// The Motion store in effect.
+/// The Motion store in effect: the global set by [`set_settings`], else the
+/// saved `motion` store (`<data dir>/state/motion.json`, the web's
+/// `state.motion`), read once.
 pub fn settings(cx: &App) -> MotionSettings {
-    cx.try_global::<MotionSettings>()
-        .cloned()
-        .unwrap_or_default()
+    if let Some(s) = cx.try_global::<MotionSettings>() {
+        return s.clone();
+    }
+    static SAVED: std::sync::OnceLock<MotionSettings> = std::sync::OnceLock::new();
+    SAVED
+        .get_or_init(|| from_store(&crate::logic::stores().lock().motion))
+        .clone()
 }
 
+/// Sets the Motion store and saves it (the web's `setMode` / `setReduce` /
+/// area edits), then redraws.
 pub fn set_settings(s: MotionSettings, cx: &mut App) {
+    crate::logic::stores().lock().update("motion", |st| to_store(&s, &mut st.motion));
     cx.set_global(s);
     cx.refresh_windows();
+}
+
+const AREA_KEYS: [(MotionArea, &str); 11] = [
+    (MotionArea::Servers, "servers"),
+    (MotionArea::Channels, "channels"),
+    (MotionArea::Settings, "settings"),
+    (MotionArea::Popouts, "popouts"),
+    (MotionArea::ContextMenus, "contextMenus"),
+    (MotionArea::Tooltips, "tooltips"),
+    (MotionArea::Messages, "messages"),
+    (MotionArea::ChannelList, "channelList"),
+    (MotionArea::Modals, "modals"),
+    (MotionArea::Backdrop, "backdrop"),
+    (MotionArea::Panels, "panels"),
+];
+
+fn phase_from(p: &zrzur_logic::state::motion::PhaseSettings, d: PhaseSettings) -> PhaseSettings {
+    use MotionDirection as D;
+    use MotionEasing as E;
+    use MotionStyle as S;
+    PhaseSettings {
+        style: match p.style.as_str() {
+            "none" => S::None,
+            "fade" => S::Fade,
+            "slide" => S::Slide,
+            "scale" => S::Scale,
+            "blur" => S::Blur,
+            "rise" => S::Rise,
+            "glide" => S::Glide,
+            "pop" => S::Pop,
+            "unfold" => S::Unfold,
+            _ => d.style,
+        },
+        duration: (p.duration.clamp(0., MAX_DURATION as f64)) as u32,
+        easing: match p.easing.as_str() {
+            "smooth" => E::Smooth,
+            "settle" => E::Settle,
+            "accelerate" => E::Accelerate,
+            "even" => E::Even,
+            "bouncy" => E::Bouncy,
+            "linear" => E::Linear,
+            _ => d.easing,
+        },
+        direction: match p.direction.as_str() {
+            "up" => D::Up,
+            "down" => D::Down,
+            "start" => D::Start,
+            "end" => D::End,
+            _ => d.direction,
+        },
+    }
+}
+
+fn phase_to(p: &PhaseSettings, out: &mut zrzur_logic::state::motion::PhaseSettings) {
+    out.style = format!("{:?}", p.style).to_lowercase();
+    out.duration = p.duration as f64;
+    out.easing = format!("{:?}", p.easing).to_lowercase();
+    out.direction = format!("{:?}", p.direction).to_lowercase();
+}
+
+/// The kit's settings from the saved store.
+pub fn from_store(m: &zrzur_logic::state::motion::Motion) -> MotionSettings {
+    let mode = match m.mode.as_str() {
+        "on" => MotionMode::On,
+        "auto" => MotionMode::Auto,
+        _ => MotionMode::Off,
+    };
+    let reduce = match m.reduce.as_str() {
+        "on" => ReduceMotion::On,
+        "off" => ReduceMotion::Off,
+        _ => ReduceMotion::System,
+    };
+    let areas = AREA_KEYS
+        .iter()
+        .map(|(a, key)| {
+            let d = area_definition(*a).2;
+            let s = m.areas.get(*key).map(|x| AreaSettings {
+                enabled: x.enabled,
+                enter: phase_from(&x.enter, d.enter),
+                exit: phase_from(&x.exit, d.exit),
+            });
+            (*a, s.unwrap_or(d))
+        })
+        .collect();
+    MotionSettings { mode, reduce, areas }
+}
+
+fn to_store(s: &MotionSettings, m: &mut zrzur_logic::state::motion::Motion) {
+    let mode = match s.mode {
+        MotionMode::On => "on",
+        MotionMode::Auto => "auto",
+        MotionMode::Off => "off",
+    };
+    if m.mode != mode {
+        m.set_mode(mode);
+    }
+    m.reduce = match s.reduce {
+        ReduceMotion::On => "on",
+        ReduceMotion::Off => "off",
+        ReduceMotion::System => "system",
+    }
+    .to_owned();
+    for (a, key) in AREA_KEYS {
+        if let Some(out) = m.areas.get_mut(key) {
+            let v = s.area(a);
+            out.enabled = v.enabled;
+            phase_to(&v.enter, &mut out.enter);
+            phase_to(&v.exit, &mut out.exit);
+        }
+    }
 }
 
 /// Whether small movements stay still (`useStillMotion`, micro.ts): the

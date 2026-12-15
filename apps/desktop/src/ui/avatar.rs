@@ -65,9 +65,10 @@ pub fn default_avatar_index(user: &str) -> usize {
 }
 
 /// The default picture of an account with none of its own (an embedded
-/// asset path).
+/// asset path): a 256 px WebP drawn once from the web's SVG, since GPUI
+/// rasterises an SVG picture at twice its 512 px size (4 MB each).
 pub fn default_avatar_for(user: &str) -> String {
-    format!("frame/avatars/{}.svg", AVATARS[default_avatar_index(user)])
+    format!("frame/avatars/{}.webp", AVATARS[default_avatar_index(user)])
 }
 
 /// The web's `withDefaultAvatar`: the server's default picture becomes ours
@@ -88,11 +89,30 @@ pub fn initials(name: &str) -> String {
     super::frame::initials(name)
 }
 
+/// The address of an avatar or server icon for a picture drawn `px` wide:
+/// the file server's small preview (96 px, `?size=small`, the one the web
+/// asks for while saving data) when that is sharp enough at 2x, else the
+/// ordinary one (256 px). Avatar and icon previews are still frames either
+/// way. Other addresses are left alone.
+pub fn at_display_size(url: &str, px: f32) -> String {
+    if px > 48. || !url.starts_with("http") || url.contains('?') || url.ends_with("/original") {
+        return url.to_owned();
+    }
+    let path = url.splitn(4, '/').nth(3).unwrap_or("");
+    let mut parts = path.rsplit('/');
+    let (Some(id), Some(tag)) = (parts.next(), parts.next()) else { return url.to_owned() };
+    if matches!(tag, "avatars" | "icons") && !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        format!("{url}?size=small")
+    } else {
+        url.to_owned()
+    }
+}
+
 /// Round avatar with an optional presence dot.
 pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Hsla>) -> AnyElement {
     let ring = p.bg_sidebar;
     let picture = match url.map(with_default_avatar) {
-        Some(u) => img(SharedString::from(u))
+        Some(u) => img(SharedString::from(at_display_size(&u, size)))
             .size(px(size))
             .rounded_full()
             .object_fit(ObjectFit::Cover)

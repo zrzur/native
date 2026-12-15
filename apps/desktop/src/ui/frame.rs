@@ -114,6 +114,12 @@ pub fn initials(input: &str) -> String {
 /// the image, else the initials on `surface-container-low`. The web draws it
 /// in a 32-unit box, so radius 10 and type 12 px scale with the size.
 pub fn square_avatar(url: Option<String>, name: &str, size: f32) -> AnyElement {
+    square_avatar_on(url, name, size, tok::bg_sidebar())
+}
+
+/// `square_avatar` where the page sets `surface-container-low` to another
+/// colour (the home page's server tiles use `--z-bg-raised`).
+pub fn square_avatar_on(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla) -> AnyElement {
     let k = size / 32.;
     let radius = px(10. * k);
     match url {
@@ -128,7 +134,7 @@ pub fn square_avatar(url: Option<String>, name: &str, size: f32) -> AnyElement {
             .flex_none()
             .rounded(radius)
             .overflow_hidden()
-            .bg(tok::bg_sidebar())
+            .bg(fallback_bg)
             .flex()
             .items_center()
             .justify_center()
@@ -230,6 +236,9 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
     };
 
     let maximised = window.is_maximized();
+    // (lane voicex) in-app tabs: the tab bar takes the mark's and the centre's place
+    let strip = state.and_then(|_| crate::ui::tabs::strip::render(window, cx));
+    let has_strip = strip.is_some();
     let control = |id: &'static str, area: WindowControlArea, name: &'static str, size: f32, close: bool| {
         div()
             .id(id)
@@ -257,24 +266,26 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
         .items_center()
         .bg(bg)
         .when(super::is_rtl(), |d| d.flex_row_reverse())
+        .children(strip)
         .child(
             div()
                 .id("title-drag")
                 .flex_1()
+                .when(has_strip, |d| d.flex_none().w(px(40.)))
                 .h_full()
                 .flex()
                 .items_center()
                 .when(super::is_rtl(), |d| d.flex_row_reverse())
                 .window_control_area(WindowControlArea::Drag)
                 // the mark at the start, 24 px with 12 px on each side
-                .child(
+                .when(!has_strip, |d| d.child(
                     img("frame/titlebar-mark.png")
                         .size(px(24.))
                         .flex_none()
                         .mx(px(12.))
                         .rounded_full()
                         .object_fit(gpui::ObjectFit::Contain),
-                ),
+                )),
         )
         .child(
             h_flex()
@@ -293,7 +304,7 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
                 .child(control("win-close", WindowControlArea::Close, "x", 16., true)),
         )
         // the centre, on the middle of the window whatever the sides hold
-        .child(
+        .when(!has_strip, |d| d.child(
             div()
                 .absolute()
                 .top_0()
@@ -303,7 +314,7 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
                 .items_center()
                 .justify_center()
                 .child(div().max_w(window.viewport_size().width * 0.5).child(centre)),
-        )
+        ))
 }
 
 /// Labels of the window buttons (for tooltips one day; kept with the bar).

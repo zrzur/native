@@ -35,6 +35,7 @@
 //! | components/layout/{Column,Row,Main,Header}.tsx  | [`layout`]                             |
 //! | components/navigation/*                         | [`navigation`]                         |
 //! | motion/presets.ts, micro.ts, engine.ts          | [`motion`]                             |
+//! | motion/MotionPresence.tsx, CSS transitions/loops | [`presence`]                          |
 //! | countryFlags.ts, emojis.ts                      | [`emojis`]                             |
 //! | (all of it, in every state)                     | [`gallery`] (dev command `kit`)        |
 //!
@@ -70,6 +71,8 @@ pub mod line_tabs;
 pub mod list;
 pub mod menu;
 pub mod motion;
+pub mod presence;
+pub mod skeleton;
 pub mod navigation;
 pub mod progress;
 pub mod radio;

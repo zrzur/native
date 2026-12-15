@@ -23,6 +23,11 @@
 //! command editor, the profile editor (avatar, banner, bio) and privileged
 //! intents of General/Bot, and the permission ticks of Install and Sign-in link.
 
+pub mod commands;
+pub mod docs;
+pub mod intents;
+pub mod verification;
+
 use std::rc::Rc;
 
 use gpui::{
@@ -140,6 +145,12 @@ pub struct Page {
     copied: Option<String>,
     error: Option<String>,
     busy: bool,
+    /// the docs portal, made the first time a docs page opens
+    docs: Option<Entity<docs::DocsPortal>>,
+    /// the open bot's own tabs (rebuilt for each bot)
+    verification: Option<Entity<verification::VerificationTab>>,
+    intents: Option<Entity<intents::IntentsPanel>>,
+    command_editor: Option<Entity<commands::CommandsTab>>,
 }
 
 impl Page {
@@ -178,6 +189,10 @@ impl Page {
             copied: None,
             error: None,
             busy: false,
+            docs: None,
+            verification: None,
+            intents: None,
+            command_editor: None,
         }
     }
 
@@ -220,8 +235,14 @@ impl Page {
     }
 
     /// A bot opens: its record (links), commands and sign-in settings.
-    fn open(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn open(&mut self, b: &Bot, window: &mut Window, cx: &mut Context<Self>) {
+        let id = b.id.as_str();
         self.open_bot = Some(id.to_owned());
+        let st = self.state.clone();
+        let (bid, bv, uv) = (b.id.clone(), b.bot.clone(), b.user.clone());
+        self.verification = Some(cx.new(|cx| verification::VerificationTab::new(st.clone(), bid.clone(), bv, uv, window, cx)));
+        self.intents = Some(cx.new(|cx| intents::IntentsPanel::new(st.clone(), bid.clone(), window, cx)));
+        self.command_editor = Some(cx.new(|cx| commands::CommandsTab::new(st, bid, window, cx)));
         self.secret = None;
         self.error = None;
         self.copied = None;
@@ -418,7 +439,7 @@ impl Page {
 
     fn render_bot(&mut self, bot: Bot, tab: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.open_bot.as_deref() != Some(bot.id.as_str()) {
-            self.open(&bot.id, window, cx);
+            self.open(&bot, window, cx);
         }
         let st = self.state.clone();
         let back = hrow()
@@ -456,10 +477,11 @@ impl Page {
         }
         let body = match tab {
             "bot" => self.tab_access(&bot, cx),
-            "commands" => self.tab_commands(&bot, cx),
+            "commands" => self.command_editor.clone().map(|e| e.into_any_element()).unwrap_or_else(|| div().into_any_element()),
             "install" => self.tab_install(&bot, cx),
             "oauth2" => self.tab_oauth(&bot, cx),
-            "verification" | "discover" => self.tab_on_web(&bot, tab, cx),
+            "verification" => self.verification.clone().map(|e| e.into_any_element()).unwrap_or_else(|| div().into_any_element()),
+            "discover" => self.tab_on_web(&bot, tab, cx),
             _ => self.tab_general(&bot, cx),
         };
         let error = self.error.clone().map(|e| div().text_size(px(13.)).text_color(tok::danger()).child(e));
@@ -479,7 +501,7 @@ impl Page {
             .text_size(px(12.))
             .text_color(tok::fg_muted())
             .hover(|d| d.text_color(tok::fg_primary()))
-            .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Copy application ID").into_owned()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Copy application ID").into_owned()))
             .on_click(move |_, _, cx| {
                 let _ = this.update(cx, |v, cx| v.copy("id", value.clone(), cx));
             })
@@ -634,7 +656,7 @@ impl Page {
         let id = bot.id.clone();
         let id2 = bot.id.clone();
         let username = js(&bot.user, "username").unwrap_or("").to_owned();
-        section(t("Connection").into_owned())
+        let connection = section(t("Connection").into_owned())
             .description(t("The token signs in as your bot. Never share it or show it on screen.").into_owned())
             .row(
                 row("developers-token", t("Reset token").into_owned())
@@ -652,8 +674,9 @@ impl Page {
                     .on_click(move |window, cx| {
                         super::super::modals::bots::open_interactions_endpoint(window, cx, &st2, &id2);
                     }),
-            )
-            .render(&p)
+            );
+        // `PrivilegedIntents`
+        v_flex().gap(px(24.)).child(connection.render(&p)).children(self.intents.clone()).into_any_element()
     }
 
     /// `Commands`: the list of the bot's global commands.
@@ -893,11 +916,30 @@ impl Page {
     fn tab_on_web(&mut self, bot: &Bot, tab: &str, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let url = format!("{}/developers/{}/{}", super::super::modals::app_origin(), seg(&bot.id), tab);
-        super::problem_box()
+        let on_web = super::problem_box()
             .child(parts::icon_button(&p, "developers-on-web", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), Variant::Tonal).on_click(move |_, window, cx| {
                 crate::ui::interactions::open_link(&url, window, cx);
-            }))
-            .into_any_element()
+            }));
+        // `Discoverable`'s `PromoteCta` for a listed bot (`promote_bot`)
+        let listed = bot.bot.get("discoverable").and_then(Value::as_bool).unwrap_or(false);
+        if tab != "discover" || !listed {
+            return on_web.into_any_element();
+        }
+        super::super::modals::plus::ensure(&self.state, cx);
+        if !super::super::modals::plus::billing_available(cx) {
+            return on_web.into_any_element();
+        }
+        let target = super::super::modals::promote::PromoteTarget {
+            bot: true,
+            id: bot.id.clone(),
+            name: bot.name(),
+            icon: bot.user.get("avatar").filter(|a| !a.is_null()).and_then(|a| kit::file_url_of(self.state.read(cx), a, "avatars")),
+        };
+        let st = self.state.clone();
+        let cta = super::promote_cta(move |window, cx| {
+            super::super::modals::promote::open_promote(window, cx, &st, target.clone());
+        });
+        v_flex().w_full().gap(px(16.)).child(on_web).child(cta).into_any_element()
     }
 }
 
@@ -977,18 +1019,13 @@ impl Render for Page {
         if !self.asked {
             self.load_bots(cx);
         }
-        let body: AnyElement = if path.first().map(String::as_str) == Some("docs") {
-            // the documentation is its own site: it opens in the browser
-            let rest: String = path[1..].iter().map(|p| format!("/{}", seg(p))).collect();
-            let p = crate::ui::colors(cx);
-            v_flex()
-                .gap(px(16.))
-                .child(muted(t("Guides, tutorials and the full Bot API reference.").into_owned()))
-                .child(div().child(parts::icon_button(&p, "developers-docs-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), Variant::Filled).on_click(
-                    move |_, window, cx| open_docs(&rest, window, cx),
-                )))
-                .into_any_element()
-        } else {
+        if path.first().map(String::as_str) == Some("docs") {
+            // `DocsPortal`: the documentation, inside the app
+            let st = self.state.clone();
+            let docs = self.docs.get_or_insert_with(|| cx.new(|cx| docs::DocsPortal::new(st, window, cx))).clone();
+            return docs.into_any_element();
+        }
+        let body: AnyElement = {
             let selected = path.first().and_then(|id| match &self.bots {
                 Load::Done(b) => b.iter().find(|b| &b.id == id).cloned(),
                 _ => None,
@@ -1014,6 +1051,6 @@ impl Render for Page {
             .border_color(tok::border_subtle())
             .child(kit::icon("code", 22., tok::icon_muted()))
             .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::header_primary()).child(t("Developer Portal").into_owned()));
-        super::page().child(header).child(super::body("developers-body", body))
+        super::page().child(header).child(super::body("developers-body", body)).into_any_element()
     }
 }

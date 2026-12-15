@@ -109,7 +109,7 @@ fn crest_svg(c: &Crest, size: f32) -> String {
         _ => ink,
     };
     let (_, outline, y, scale) = *shape;
-    let s = size * 2.;
+    let s = size; // GPUI draws an SVG picture at 2x its own size already
     let mut o = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 64 64"><path d="{outline}" fill="{frame}"/>"#
     );
@@ -182,7 +182,7 @@ fn crest_svg(c: &Crest, size: f32) -> String {
 /// A badge symbol alone (`TeamBadge`), in `color`, on the 24 grid.
 fn badge_svg(name: &str, size: f32, color: &str) -> String {
     let b = data::BADGES.iter().find(|b| b.0 == badge_of(name)).unwrap_or(&data::BADGES[0]);
-    let s = size * 2.;
+    let s = size; // GPUI draws an SVG picture at 2x its own size already
     let mut o = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="{color}"><path d="{}" fill-rule="evenodd"/>"#,
         b.1
@@ -236,7 +236,7 @@ pub fn shape_outline(shape: &str, size: f32, color: &str) -> gpui::Img {
     let key = format!("shape|{shape}|{size}|{color}");
     img(cached(key, || {
         let d = data::SHAPE_PATHS.iter().find(|s| s.0 == shape).map(|s| s.1).unwrap_or("");
-        let s = size * 2.;
+        let s = size; // GPUI draws an SVG picture at 2x its own size already
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 64 64"><path d="{d}" fill="{color}"/></svg>"#
         )

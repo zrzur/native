@@ -131,6 +131,8 @@ pub(super) fn name_of<T: serde::Serialize>(v: &T) -> String {
 /// The page for `joining`, `joining/requests`, `discovery` and `insights`.
 pub struct JoiningPage {
     inner: AnyView,
+    /// (lane setx) Discovery: the Verified Server section under it
+    verified: Option<AnyView>,
 }
 
 impl JoiningPage {
@@ -141,6 +143,10 @@ impl JoiningPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let verified: Option<AnyView> = (page == "discovery").then(|| {
+            let (state, server) = (state.clone(), server.clone());
+            cx.new(|cx| super::verified_server::VerifiedServer::new(state, server, cx)).into()
+        });
         let inner: AnyView = match page.as_str() {
             "joining/requests" => cx
                 .new(|cx| requests::JoinRequests::new(state, server, window, cx))
@@ -153,13 +159,13 @@ impl JoiningPage {
                 .into(),
             _ => cx.new(|cx| Joining::new(state, server, window, cx)).into(),
         };
-        Self { inner }
+        Self { inner, verified }
     }
 }
 
 impl Render for JoiningPage {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div().w_full().child(self.inner.clone())
+        gpui_component::v_flex().w_full().gap(px(32.)).child(self.inner.clone()).children(self.verified.clone())
     }
 }
 

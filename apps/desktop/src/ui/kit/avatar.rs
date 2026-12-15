@@ -127,7 +127,7 @@ impl RenderOnce for Avatar {
             (t.md_surface_container_low, t.md_on_surface)
         };
         let face = match self.src {
-            Some(u) => img(u)
+            Some(u) => img(SharedString::from(crate::ui::avatar::at_display_size(&u, size)))
                 .size_full()
                 .rounded(px(radius))
                 .object_fit(gpui::ObjectFit::Cover)

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <!-- Zrzur camera background "Studio": original artwork, AGPL-3.0 with the web app -->
+  <defs>
+    <radialGradient id="paper" cx="0.5" cy="0.42" r="0.75">
+      <stop offset="0" stop-color="#E9E4DC"/>
+      <stop offset="0.55" stop-color="#CFC7BB"/>
+      <stop offset="1" stop-color="#8F877B"/>
+    </radialGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#3A332B" stop-opacity="0.35"/>
+    </linearGradient>
+    <radialGradient id="light" cx="0.32" cy="0.22" r="0.45">
+      <stop offset="0" stop-color="#FFF8EE" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFF8EE" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#paper)"/>
+  <rect width="1280" height="720" fill="url(#light)"/>
+  <rect y="430" width="1280" height="290" fill="url(#floor)"/>
+</svg>

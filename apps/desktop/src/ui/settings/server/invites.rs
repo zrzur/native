@@ -17,7 +17,6 @@ use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState},
     menu::{PopupMenu, PopupMenuItem},
-    tooltip::Tooltip,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -913,8 +912,7 @@ impl InvitesPage {
             .rounded(px(8.))
             .when(!has_channel, |d| {
                 d.opacity(0.5).tooltip(|w, cx| {
-                    Tooltip::new(t("Create a channel before inviting others!").into_owned())
-                        .build(w, cx)
+                    crate::ui::kit::tooltip::tooltip(t("Create a channel before inviting others!").into_owned())(w, cx)
                 })
             })
             .when(has_channel, |d| {
@@ -1005,7 +1003,7 @@ impl InvitesPage {
                                     18.,
                                 )
                                 .tooltip(|w, cx| {
-                                    Tooltip::new(t("Copy invite link").into_owned()).build(w, cx)
+                                    crate::ui::kit::tooltip::tooltip(t("Copy invite link").into_owned())(w, cx)
                                 })
                                 .on_click(move |_, _, cx| {
                                     crate::ui::modals::copy(
@@ -1022,7 +1020,7 @@ impl InvitesPage {
                                     18.,
                                 )
                                 .tooltip(|w, cx| {
-                                    Tooltip::new(t("Delete invite").into_owned()).build(w, cx)
+                                    crate::ui::kit::tooltip::tooltip(t("Delete invite").into_owned())(w, cx)
                                 })
                                 .on_click(move |_, w, cx| {
                                     delete_page.update(cx, |this, cx| {

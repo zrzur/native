@@ -759,7 +759,16 @@ impl Form {
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
-            let _ = this.update(cx, |this, cx| this.upload(path, cx));
+            // `cropProcess({ ratio: 1, ratioLabel: Square, allowModeToggle: false })` (lane chatfx)
+            let _ = cx.update(|cx| {
+                let Some(window) = cx.active_window() else { return };
+                let _ = window.update(cx, |_, window, cx| {
+                    let options = crate::ui::modals::crop::CropOptions::new(1., zrzur_i18n::t("Square").into_owned()).fixed();
+                    crate::ui::modals::crop::crop_then(path, options, window, cx, move |path, _, cx| {
+                        let _ = this.update(cx, |this, cx| this.upload(path, cx));
+                    });
+                });
+            });
         })
         .detach();
     }
@@ -1397,7 +1406,7 @@ impl Form {
                             .rounded(px(6.))
                             .cursor_pointer()
                             .hover(|d| d.bg(tok::nav_hover()))
-                            .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Use the name only").into_owned()).build(window, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Use the name only").into_owned()))
                             .child(kit::icon("x", 16., tok::fg_secondary()))
                             .on_click(move |_, _, cx| {
                                 let _ = this.update(cx, |f, cx| {
@@ -1898,7 +1907,7 @@ impl Form {
                             .rounded(px(10.))
                             .when(locked, |d| d.opacity(0.4))
                             .when(!locked, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())))
-                            .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Remove question").into_owned()).build(window, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Remove question").into_owned()))
                             .child(gpui_component::Icon::new(gpui_kit_assets::IconName::Trash).size(px(16.)).text_color(tok::fg_secondary()))
                             .on_click(move |_, _, cx| {
                                 let _ = w_del.update(cx, |f, cx| {

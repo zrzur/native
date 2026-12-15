@@ -12,14 +12,18 @@
 //!
 //! `ui::voice_channel` is the page of a voice channel (`VoiceChannel.tsx`).
 
+pub mod connection;
 pub mod dm_call;
 pub mod float;
+pub mod preview;
 pub mod ringing;
 pub mod room;
 pub mod screen;
 pub mod rooms;
 pub mod soundboard;
+pub mod streamer;
 pub mod stage;
+pub mod still;
 pub mod tile;
 
 use std::cell::RefCell;
@@ -91,7 +95,7 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
                 let start = drawing.find("<svg").and_then(|i| drawing[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);
                 let end = drawing.rfind("</svg>").unwrap_or(drawing.len());
                 let body = drawing[start..end].replace("currentColor", &hex);
-                let s = size * 2.;
+                let s = size; // GPUI draws an SVG picture at 2x its own size already
                 let svg = format!(
                     r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{}"><g stroke-width="1.5">{body}</g></svg>"#,
                     c.a

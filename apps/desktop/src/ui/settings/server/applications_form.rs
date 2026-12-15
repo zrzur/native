@@ -1602,6 +1602,9 @@ impl Render for ApplicationFormPage {
                     p.fg_muted,
                 )),
         );
+        // the builder counts the questions; this only offers more
+        // (`<Show when={questionLimit().raised}><LimitHint …>`)
+        let qs = qs.children(super::wings_limit_hint(&self.state, &self.server, "application_questions", true, cx));
         main = main.child(anchor(
             &p,
             "questions",
@@ -1617,6 +1620,7 @@ impl Render for ApplicationFormPage {
         ));
 
         // When accepted, reviewers, who can apply
+        let roles_hint = super::wings_limit_hint(&self.state, &self.server, "application_roles", false, cx);
         let s_ = self.state.read(cx);
         let rank = if is_owner(s_, &self.server) {
             None
@@ -1676,7 +1680,9 @@ impl Render for ApplicationFormPage {
                 Some(t("When accepted").into_owned().into()),
                 Some(t("These roles are given at once, and the applicant gets a message.").into_owned().into()),
                 None,
-                parts::untitled().child(div().w_full().p(px(16.)).child(accept)).render(&p),
+                parts::untitled()
+                    .child(v_flex().w_full().gap(px(8.)).p(px(16.)).child(accept).children(roles_hint))
+                    .render(&p),
             ))
             .child(anchor(
                 &p,

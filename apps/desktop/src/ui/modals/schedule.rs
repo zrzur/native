@@ -628,6 +628,8 @@ impl ScheduleMessage {
                 this.busy = false;
                 match r {
                     Ok(_) => {
+                        // chat's scheduled mark counts again (lane chatfx)
+                        crate::ui::chat::refresh_scheduled(&this.state, cx);
                         if let Some(f) = this.on_scheduled.clone() {
                             f(window, cx);
                         }
@@ -894,7 +896,11 @@ impl ScheduledMessages {
             move |this: &mut Self, r, _, cx| {
                 this.busy = None;
                 match r {
-                    Ok(()) => this.all.retain(|x| sv(x, "_id") != id),
+                    Ok(()) => {
+                    this.all.retain(|x| sv(x, "_id") != id);
+                    // chat's scheduled mark counts again (lane chatfx)
+                    crate::ui::chat::refresh_scheduled(&this.state, cx);
+                }
                     Err(e) => this.error = Some(e),
                 }
                 cx.notify();
@@ -911,7 +917,11 @@ impl ScheduledMessages {
         super::call(&self.state, window, cx, move |api| async move { api.cancel_scheduled_message(&id2).await }, move |this: &mut Self, r, _, cx| {
             this.busy = None;
             match r {
-                Ok(()) => this.all.retain(|x| sv(x, "_id") != id),
+                Ok(()) => {
+                    this.all.retain(|x| sv(x, "_id") != id);
+                    // chat's scheduled mark counts again (lane chatfx)
+                    crate::ui::chat::refresh_scheduled(&this.state, cx);
+                }
                 Err(e) => this.error = Some(e),
             }
             cx.notify();
@@ -960,7 +970,7 @@ impl Render for ScheduledMessages {
                     d.child(
                         div()
                             .id(("scheduled-silent", i))
-                            .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Sent silently: no one is notified").into_owned()).build(window, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Sent silently: no one is notified").into_owned()))
                             .child(Icon::new(L::BellOff).size(px(16.)).text_color(icon_color)),
                     )
                 });

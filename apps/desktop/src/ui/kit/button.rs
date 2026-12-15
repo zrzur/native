@@ -255,7 +255,7 @@ pub fn look(variant: ButtonVariant, cx: &App) -> Look {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = tokens(cx);
         let variant = match self.group {
             Some(_) => {
@@ -338,6 +338,23 @@ impl RenderOnce for Button {
         let on_click = self.on_click.clone();
         let spinner_color = fg;
         let content_hidden = self.loading;
+        // Button.tsx: `transition: background-color, border-color, color
+        // var(--z-motion-fast) var(--z-ease-standard)` (none on reduced motion)
+        let (ht, sensor) = if enabled {
+            let (ht, sensor) = super::presence::hover(
+                (self.id.clone(), "btn-hover"),
+                super::motion::FAST_MS as u32,
+                super::presence::Curve::Standard,
+                window,
+                cx,
+            );
+            (ht, Some(sensor))
+        } else {
+            (0., None)
+        };
+        let bg = super::presence::lerp_paint(bg, hover, ht);
+        let border = super::presence::lerp_color(lk.border, hover_border, ht);
+        let fg_now = super::presence::lerp_color(fg, hover_fg, ht);
         hrow()
             .id(self.id.clone())
             .group(group.clone())
@@ -357,19 +374,18 @@ impl RenderOnce for Button {
             .rounded_br(px(br))
             .rounded_bl(px(bl))
             .border_1()
-            .border_color(lk.border)
+            .border_color(border)
             .bg(bg)
             .text_size(px(font))
             .line_height(px(20.))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(fg)
+            .text_color(fg_now)
             .whitespace_nowrap()
             .when(self.disabled, |d| {
                 d.opacity(t.disabled_opacity).cursor_not_allowed()
             })
             .when(enabled, |d| {
                 d.cursor_pointer()
-                    .hover(move |s| s.bg(hover).border_color(hover_border).text_color(hover_fg))
                     .active(move |s| s.bg(pressed))
                     .focus_visible(move |s| s.shadow(focus_ring(focus)))
             })
@@ -392,5 +408,6 @@ impl RenderOnce for Button {
                         d.child(icon_el(i))
                     })
             })
+            .children(sensor)
     }
 }

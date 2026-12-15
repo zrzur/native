@@ -185,7 +185,7 @@ pub fn mark(id: &str, size: f32, key: &str) -> Option<AnyElement> {
             .id(SharedString::from(format!("badge-{key}-{id}")))
             .size(px(size))
             .flex_shrink_0()
-            .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
             .child(img(pic).size(px(size)))
             .into_any_element(),
     )

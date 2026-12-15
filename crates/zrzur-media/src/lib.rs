@@ -1,0 +1,394 @@
+//! Zrzur's own audio and video player engine (no UI, no GPUI): the web's
+//! `<video>`/`<audio>` element under `MediaPlayer.tsx` and `VoiceMessage.tsx`.
+//!
+//! One thread per player, started at the first `play()` / `preload()`:
+//! Media Foundation decodes (the graphics card when there is one) and
+//! scales the picture to the size it is drawn at; the sound goes to the
+//! speakers through cpal and is the clock the picture follows. Paused, the
+//! thread sleeps on a condition variable and the speaker stream is stopped:
+//! no CPU at all. Exactly one decoded frame is held at a time
+//! ([`Engine::take_frame`] moves it out).
+//!
+//! The API is described for the UI lanes in `native-test/inv/media-api.md`.
+
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
+
+use parking_lot::{Condvar, Mutex};
+
+mod fetch;
+#[cfg(windows)]
+mod mf;
+pub mod output;
+#[cfg(windows)]
+mod player;
+
+pub use fetch::extension;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Video,
+    Audio,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum State {
+    /// nothing fetched or decoded yet (the web's preload="none")
+    Idle = 0,
+    /// fetching or opening
+    Loading = 1,
+    Playing = 2,
+    Paused = 3,
+    Ended = 4,
+    /// could not be fetched or played (the web's PlaybackFailure)
+    Failed = 5,
+}
+
+impl State {
+    fn from_u8(v: u8) -> State {
+        match v {
+            1 => State::Loading,
+            2 => State::Playing,
+            3 => State::Paused,
+            4 => State::Ended,
+            5 => State::Failed,
+            _ => State::Idle,
+        }
+    }
+}
+
+/// One decoded picture, BGRA, rows packed (`width * 4` bytes each), opaque
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+}
+
+/// What the UI asks for; the player thread takes it
+pub(crate) struct Ctl {
+    pub play: bool,
+    pub load: bool,
+    pub seek: Option<f64>,
+    pub display: (u32, u32),
+    pub display_changed: bool,
+    pub visible: bool,
+    pub visible_changed: bool,
+    pub device: String,
+    pub quit: bool,
+}
+
+pub(crate) struct Shared {
+    pub src: String,
+    pub kind: Kind,
+    pub ctl: Mutex<Ctl>,
+    pub cv: Condvar,
+    state: AtomicU8,
+    duration: AtomicU64,
+    position: AtomicU64,
+    buffered: AtomicU64,
+    serial: AtomicU64,
+    pub frame: Mutex<Option<Frame>>,
+    pub natural: Mutex<Option<(u32, u32)>>,
+    pub has_video: AtomicBool,
+    pub queue: Arc<output::Queue>,
+    /// let go of its decoders while paused (see player.rs)
+    pub suspended: AtomicBool,
+}
+
+fn f(v: &AtomicU64) -> f64 {
+    f64::from_bits(v.load(Ordering::Relaxed))
+}
+
+impl Shared {
+    pub fn set_state(&self, s: State) {
+        if self.state.swap(s as u8, Ordering::Relaxed) != s as u8 {
+            self.bump();
+        }
+    }
+    pub fn state(&self) -> State {
+        State::from_u8(self.state.load(Ordering::Relaxed))
+    }
+    pub fn bump(&self) {
+        self.serial.fetch_add(1, Ordering::Relaxed);
+    }
+    pub fn set_duration(&self, d: f64) {
+        self.duration.store(d.to_bits(), Ordering::Relaxed);
+    }
+    pub fn set_position(&self, p: f64) {
+        self.position.store(p.to_bits(), Ordering::Relaxed);
+    }
+    pub fn set_buffered(&self, b: f64) {
+        self.buffered.store(b.to_bits(), Ordering::Relaxed);
+    }
+    pub fn duration(&self) -> f64 {
+        f(&self.duration)
+    }
+    pub fn position(&self) -> f64 {
+        f(&self.position)
+    }
+}
+
+/// Owns the thread: the last [`Engine`] clone gone, it quits
+struct Handle {
+    shared: Arc<Shared>,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        self.shared.ctl.lock().quit = true;
+        self.shared.cv.notify_all();
+        // not joined: a decode in progress ends by itself, and the UI
+        // thread must never wait on it
+    }
+}
+
+/// The one player playing now (the web's `voicePlayback.takeTurn`)
+static CURRENT: Mutex<Option<Weak<Shared>>> = Mutex::new(None);
+
+/// A player. Cheap to clone; Send + Sync.
+#[derive(Clone)]
+pub struct Engine {
+    h: Arc<Handle>,
+}
+
+impl Engine {
+    /// Nothing is fetched or decoded until [`Engine::play`] or
+    /// [`Engine::preload`]. `output_device`: the speakers' name as Voice &
+    /// Video lists it (empty: the system's).
+    pub fn new(src: impl Into<String>, kind: Kind, output_device: &str) -> Engine {
+        let shared = Arc::new(Shared {
+            src: src.into(),
+            kind,
+            ctl: Mutex::new(Ctl {
+                play: false,
+                load: false,
+                seek: None,
+                display: (854, 480),
+                display_changed: false,
+                visible: true,
+                visible_changed: false,
+                device: output_device.to_owned(),
+                quit: false,
+            }),
+            cv: Condvar::new(),
+            state: AtomicU8::new(State::Idle as u8),
+            duration: AtomicU64::new(0f64.to_bits()),
+            position: AtomicU64::new(0f64.to_bits()),
+            buffered: AtomicU64::new(0f64.to_bits()),
+            serial: AtomicU64::new(1),
+            frame: Mutex::new(None),
+            natural: Mutex::new(None),
+            has_video: AtomicBool::new(kind == Kind::Video),
+            queue: output::Queue::new(1.0),
+            suspended: AtomicBool::new(false),
+        });
+        Engine { h: Arc::new(Handle { shared, thread: Mutex::new(None) }) }
+    }
+
+    fn s(&self) -> &Shared {
+        &self.h.shared
+    }
+
+    fn ensure_thread(&self) {
+        let mut t = self.h.thread.lock();
+        if t.is_none() {
+            let shared = self.h.shared.clone();
+            *t = std::thread::Builder::new()
+                .name("media".into())
+                .spawn(move || {
+                    #[cfg(windows)]
+                    player::run(&shared);
+                    #[cfg(not(windows))]
+                    shared.set_state(State::Failed);
+                })
+                .ok();
+        }
+    }
+
+    fn change(&self, f: impl FnOnce(&mut Ctl)) {
+        f(&mut self.s().ctl.lock());
+        self.s().cv.notify_all();
+    }
+
+    /// Fetch and open now (duration, size, first picture), decode nothing more
+    pub fn preload(&self) {
+        if self.state() == State::Idle {
+            self.s().set_state(State::Loading);
+        }
+        self.change(|c| c.load = true);
+        self.ensure_thread();
+    }
+
+    /// Play; after a failure it loads again (the web's "Try again"); at
+    /// the end it starts over. Pauses any other player.
+    pub fn play(&self) {
+        {
+            let mut cur = CURRENT.lock();
+            if let Some(other) = cur.as_ref().and_then(Weak::upgrade)
+                && !Arc::ptr_eq(&other, &self.h.shared)
+            {
+                other.ctl.lock().play = false;
+                other.cv.notify_all();
+            }
+            *cur = Some(Arc::downgrade(&self.h.shared));
+        }
+        match self.state() {
+            State::Failed | State::Idle => self.s().set_state(State::Loading),
+            State::Ended => self.change(|c| c.seek = Some(0.0)),
+            _ => {}
+        }
+        self.change(|c| {
+            c.load = true;
+            c.play = true;
+        });
+        self.ensure_thread();
+    }
+
+    pub fn pause(&self) {
+        self.change(|c| c.play = false);
+    }
+
+    pub fn toggle(&self) {
+        if self.s().ctl.lock().play && self.state() != State::Ended && self.state() != State::Failed {
+            self.pause();
+        } else {
+            self.play();
+        }
+    }
+
+    /// Whether play was asked (the web's `!media.paused`)
+    pub fn wants_play(&self) -> bool {
+        self.s().ctl.lock().play
+    }
+
+    /// Jump to `secs` (clamped to 0..duration); paused, the picture there
+    /// is shown.
+    pub fn seek(&self, secs: f64) {
+        let d = self.duration();
+        let t = if d > 0.0 { secs.clamp(0.0, d) } else { secs.max(0.0) };
+        self.s().set_position(t);
+        // a suspended player opens again to show the picture there
+        let wake = self.s().suspended.load(Ordering::Relaxed);
+        self.change(|c| {
+            c.seek = Some(t);
+            c.load |= wake;
+        });
+        self.s().bump();
+    }
+
+    pub fn set_volume(&self, v: f32) {
+        self.s().queue.volume.store(v.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.s().bump();
+    }
+
+    pub fn set_muted(&self, m: bool) {
+        self.s().queue.muted.store(m, Ordering::Relaxed);
+        self.s().bump();
+    }
+
+    pub fn volume(&self) -> f32 {
+        f32::from_bits(self.s().queue.volume.load(Ordering::Relaxed))
+    }
+
+    pub fn muted(&self) -> bool {
+        self.s().queue.muted.load(Ordering::Relaxed)
+    }
+
+    /// Seconds; 0 while unknown
+    pub fn duration(&self) -> f64 {
+        self.s().duration()
+    }
+
+    /// Seconds
+    pub fn position(&self) -> f64 {
+        self.s().position()
+    }
+
+    /// 0..1 of the file fetched (a local file: 1 once opened)
+    pub fn buffered(&self) -> f64 {
+        f(&self.s().buffered)
+    }
+
+    pub fn state(&self) -> State {
+        self.s().state()
+    }
+
+    /// Whether the file has a picture (known once opened; before that, the
+    /// kind given)
+    pub fn has_video(&self) -> bool {
+        self.s().has_video.load(Ordering::Relaxed)
+    }
+
+    /// The picture's natural size, once opened
+    pub fn video_size(&self) -> Option<(u32, u32)> {
+        *self.s().natural.lock()
+    }
+
+    /// The size the picture is drawn at, in device pixels: frames come out
+    /// at most this size (shape kept), never larger.
+    pub fn set_display_size(&self, w: u32, h: u32) {
+        let mut c = self.s().ctl.lock();
+        // small jitters of layout do not re-open the pipeline
+        let (ow, oh) = c.display;
+        if (ow as i64 - w as i64).abs() < 8 && (oh as i64 - h as i64).abs() < 8 {
+            return;
+        }
+        c.display = (w.max(2), h.max(2));
+        c.display_changed = true;
+        drop(c);
+        self.s().cv.notify_all();
+    }
+
+    /// Off screen the picture is not decoded (the sound goes on, as in the
+    /// web); back on screen it lines up with the sound again.
+    pub fn set_visible(&self, on: bool) {
+        let mut c = self.s().ctl.lock();
+        if c.visible != on {
+            c.visible = on;
+            c.visible_changed = true;
+            drop(c);
+            self.s().cv.notify_all();
+        }
+    }
+
+    /// Speakers for the next load
+    pub fn set_output_device(&self, name: &str) {
+        self.s().ctl.lock().device = name.to_owned();
+    }
+
+    /// Changes with every new frame and state change
+    pub fn serial(&self) -> u64 {
+        self.s().serial.load(Ordering::Relaxed)
+    }
+
+    /// The newest frame, moved out (one frame buffer exists at a time)
+    pub fn take_frame(&self) -> Option<Frame> {
+        self.s().frame.lock().take()
+    }
+}
+
+/// The web's `mediaTime()`: "m:ss", "0:00" for anything not a time
+pub fn media_time(value: f64) -> String {
+    if !value.is_finite() || value < 0.0 {
+        return "0:00".into();
+    }
+    let s = value.floor() as u64;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_time_as_the_web() {
+        assert_eq!(media_time(0.0), "0:00");
+        assert_eq!(media_time(5.9), "0:05");
+        assert_eq!(media_time(65.0), "1:05");
+        assert_eq!(media_time(3725.0), "62:05");
+        assert_eq!(media_time(f64::NAN), "0:00");
+        assert_eq!(media_time(-1.0), "0:00");
+    }
+}

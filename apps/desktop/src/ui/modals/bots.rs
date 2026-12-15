@@ -101,9 +101,9 @@ fn plain(s: &str) -> String {
     super::plain(s)
 }
 
-/// `userTag`: `username#discriminator`.
+/// `userHandle`: `username`, with `#1234` only for an old tag (not `0000`).
 fn user_tag(user: &v0::User) -> String {
-    format!("{}#{}", user.username, user.discriminator)
+    zrzur_logic::common::user_tag::user_handle(Some(user.username.as_str()), Some(user.discriminator.as_str()), false)
 }
 
 /// The URL of a file id in a bucket (`avatars`, `banners`, `icons`).

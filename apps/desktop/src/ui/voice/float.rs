@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, App, BoxShadow, Entity, InteractiveElement, IntoElement, ObjectFit, ParentElement, StatefulInteractiveElement, Styled,
     StyledImage as _, Window, div, hsla, img, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, tooltip::Tooltip, v_flex};
+use gpui_component::{h_flex, v_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -124,7 +124,7 @@ fn small(id: &'static str, glyph: &'static str, label: String, fg: gpui::Hsla, b
         .when(disabled, |d| d.opacity(0.4))
         .when(!disabled, |d| d.cursor_pointer())
         .child(icon(glyph, 18., fg))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {
             if !disabled {
@@ -230,7 +230,7 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
         .rounded(px(8.))
         .cursor_pointer()
         .child(inner)
-        .tooltip(|window, cx| Tooltip::new(t("Return to voice channel").into_owned()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(t("Return to voice channel").into_owned()))
         .on_click(move |_, _, cx| {
             // the end of a drag is not a click
             if DRAG.with(|d| d.get()).is_none() {

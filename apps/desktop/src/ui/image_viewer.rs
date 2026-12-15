@@ -27,7 +27,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, StyledImage, Window, anchored, deferred, div, img, point, prelude::FluentBuilder,
     px,
 };
-use gpui_component::{tooltip::Tooltip, v_flex};
+use gpui_component::{v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -268,7 +268,7 @@ pub fn render(
         .when(viewer.kind == ViewerKind::File, |d| {
             d.child(
                 tool("image-viewer-download", L::Download)
-                    .tooltip(|window, cx| Tooltip::new(t("Download").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Download").into_owned()))
                     .on_click(move |_, window, cx| super::link_open::open_file_link(&original, window, cx)),
             )
         })
@@ -281,7 +281,7 @@ pub fn render(
         })
         .child(
             tool("image-viewer-close", L::X)
-                .tooltip(|window, cx| Tooltip::new(t("Close").into_owned()).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
                 .on_click(move |_, window, cx| close_animated(&c_button, window, cx)),
         );
 

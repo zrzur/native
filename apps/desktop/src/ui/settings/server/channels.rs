@@ -7,7 +7,7 @@ use gpui::{
     Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{Sizable, tooltip::Tooltip, v_flex};
+use gpui_component::{Sizable, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::json;
 use zrzur_core::models as v0;
@@ -178,7 +178,7 @@ fn tool(
     // toolbar_button has its own hover; a second `.hover` panics in gpui
     parts::toolbar_button(p, id, icon, 18.)
         .size(px(36.))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
 }
 
 impl Render for ChannelsPage {

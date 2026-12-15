@@ -24,7 +24,6 @@ use gpui::{
 use gpui_component::{
     Icon, WindowExt as _,
     input::{InputEvent, InputState, MoveDown, MoveUp},
-    tooltip::Tooltip,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -1308,7 +1307,7 @@ impl Render for Interests {
                         d.cursor_pointer()
                             .hover(move |d| d.bg(hover_bg).border_color(hover_border))
                     })
-                    .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(tooltip.clone()))
                     .when(!busy, |d| {
                         d.on_click(cx.listener(move |this, _, window, cx| {
                             this.answer(q_id.clone(), o_id.clone(), assigned, window, cx)

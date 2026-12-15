@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, tooltip::Tooltip, v_flex};
+use gpui_component::{h_flex, v_flex};
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, Perms};
 use zrzur_i18n::t;
@@ -286,7 +286,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                     .flex()
                     .cursor_pointer()
                     .text_color(tok::icon_muted())
-                    .tooltip(|window, cx| Tooltip::new(t("Create a new group").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Create a new group").into_owned()))
                     .on_click(move |_, window, cx| {
                         super::modals::create_group(window, cx, &st);
                     })
@@ -367,6 +367,8 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
     let open = id.clone();
     let (mst, mid) = (state.clone(), id.clone());
     let partner_id = if group { None } else { s.store.dm_partner(channel).map(|u| u.id.clone()) };
+    // `isOfficialChannel`: a DM with an official account says so
+    let official = !group && s.store.dm_partner(channel).is_some_and(|u| u.official);
     menu_button(SharedString::from(format!("conv:{id}")), attention, avatar(url, 32., &p, presence), true)
         .h(px(44.))
         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(open.clone()), cx)))
@@ -376,7 +378,14 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
                 .min_w_0()
                 .justify_center()
                 .when(super::is_rtl(), |d| d.items_end())
-                .child(div().truncate().child(name))
+                .child(
+                    gpui_component::h_flex()
+                        .min_w_0()
+                        .gap(px(4.))
+                        .when(super::is_rtl(), |d| d.flex_row_reverse())
+                        .child(div().truncate().child(name))
+                        .when(official, |d| d.child(crate::ui::profile::official_label())),
+                )
                 .when(!line.is_empty(), |d| {
                     d.child(div().truncate().text_size(px(12.)).line_height(px(18.)).font_weight(FontWeight::NORMAL).child(line))
                 }),
@@ -433,8 +442,11 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         });
     // the server's events, first row
     list = list.children(super::pages::events::events_link(state, server_id, cx));
+    // (lane pagesx) `TournamentsLink`, then the Lobby, then `ServerStats`
+    list = list.children(super::pages::server_rows::tournaments_link(state, server_id, cx));
     list = list.children(super::pages::lobby::lobby_link(state, server_id, cx));
     list = list.children(super::pages::lobby::rules_link(state, server_id, cx));
+    list = list.children(super::pages::server_rows::server_stats(state, server_id, cx));
 
     for (category, channels) in s.store.server_layout(server) {
         let channels: Vec<String> = channels
@@ -487,9 +499,19 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .cursor_pointer()
                             .on_click({
                                 let cid = cat_id.clone();
-                                move |_, window, _| {
-                                    crate::logic::stores().lock().update("layout", |st| st.layout.toggle_section_state(&cid, true));
-                                    window.refresh();
+                                // useListToggle("channelList"): the leaving rows animate
+                                // out first, the new ones in (when Animations are on)
+                                move |_, _, cx| {
+                                    let c = cid.clone();
+                                    crate::ui::kit::presence::list_toggle(
+                                        &format!("cat:{cid}"),
+                                        crate::ui::kit::motion::MotionArea::ChannelList,
+                                        open,
+                                        move |_| {
+                                            crate::logic::stores().lock().update("layout", |st| st.layout.toggle_section_state(&c, true));
+                                        },
+                                        cx,
+                                    );
                                 }
                             })
                             .text_size(px(12.))
@@ -513,12 +535,32 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                     }),
             );
         }
+        let toggle_key = category.as_ref().map(|(cid, _)| format!("cat:{cid}"));
+        let mut moving = 0;
         for id in channels {
             let active = current.as_deref() == Some(id.as_str());
-            if !open && !active && !s.store.is_unread(&id) {
+            let kept = active || s.store.is_unread(&id);
+            if !open && !kept {
                 continue;
             }
-            section = section.child(channel_entry(state, s, server_id, &id, active, cx));
+            let row = channel_entry(state, s, server_id, &id, active, cx);
+            match &toggle_key {
+                Some(key) => {
+                    let ix = moving;
+                    if !kept {
+                        moving += 1;
+                    }
+                    section = section.child(crate::ui::kit::presence::list_item(
+                        div().child(row),
+                        key,
+                        crate::ui::kit::motion::MotionArea::ChannelList,
+                        ix,
+                        kept,
+                        cx,
+                    ));
+                }
+                None => section = section.child(row),
+            }
         }
         list = list.child(section);
     }
@@ -554,6 +596,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                     .justify_start()
                     .when(super::is_rtl(), |d| d.flex_row_reverse())
                     .cursor_pointer()
+                    // `ServerStatusBadges` before the name, xs (16 px)
+                    .children(crate::ui::profile::server_status_badges(server.flags as u32, 16., "server-sidebar"))
                     .child(
                         div()
                             .flex_1()
@@ -682,7 +726,7 @@ fn tool_button(id: SharedString, glyph: &str, label: String) -> gpui::Stateful<g
         .cursor_pointer()
         .text_color(tok::fg_muted())
         .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .child(icon(glyph, 16.))
 }
 
@@ -745,7 +789,7 @@ fn occupancy(count: usize, maximum: Option<usize>, rtl: bool) -> Option<AnyEleme
             .text_color(if full { tok::status_warning() } else { tok::fg_secondary() })
             .bg(super::frame::mix(tok::fg_primary(), tok::bg_raised(), 0.08))
             .when(rtl, |d| d.flex_row_reverse())
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
             .child(cell(count))
             .children(maximum.map(|m| {
                 cell(m)
@@ -886,4 +930,13 @@ fn server_info(state: &Entity<AppState>, server: &str) -> std::rc::Rc<dyn Fn(&mu
     std::rc::Rc::new(move |window, cx| {
         crate::ui::modals::server_manage::open_server_info(window, cx, &st, &id);
     })
+}
+
+/// (lane voicex) The channel list of `server` (Home's list without one),
+/// for the split view's side and Screen layout's channel-list part.
+pub fn channel_list(state: &Entity<AppState>, server: Option<&str>, cx: &App) -> AnyElement {
+    match server {
+        Some(server) => server_list(state, server, cx).into_any_element(),
+        None => home_list(state, cx).into_any_element(),
+    }
 }

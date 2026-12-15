@@ -14,7 +14,6 @@ use gpui::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, Window, div, px,
 };
-use gpui_component::tooltip::Tooltip;
 use reqwest::Method;
 use serde_json::Value;
 use zrzur_core::api::{Extra, seg};
@@ -281,7 +280,7 @@ pub fn ticket_actions(state: &Entity<AppState>, channel: &str, cx: &App) -> Opti
                 .justify_center()
                 .cursor_pointer()
                 .hover(|d| d.bg(tok::nav_hover()))
-                .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
                 .on_click(move |_, window, cx| run_ticket_action(&st, &ch, action, window, cx))
                 .child(gpui_component::Icon::new(action.icon()).size(px(20.)).text_color(color)),
         );

@@ -408,7 +408,7 @@ pub(crate) fn header(state: &Entity<AppState>, back: TeamsPage, label: String, t
                 .rounded(px(6.))
                 .cursor_pointer()
                 .hover(|d| d.bg(tok::nav_hover()))
-                .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
                 .on_click(move |_, _, cx| open_team(&st, cx, back.clone()))
                 // the arrow points back along the line: the other way in Arabic
                 .child(div().when(rtl, |d| d.flex().flex_row_reverse()).child(if rtl {

@@ -14,6 +14,9 @@ pub mod outbox;
 pub mod patch;
 pub mod permissions;
 pub mod routes;
+pub mod routes_setx;
+pub mod routes_pagesx;
+pub mod routes_routes;
 pub mod store;
 
 pub use api::{Api, ApiError};

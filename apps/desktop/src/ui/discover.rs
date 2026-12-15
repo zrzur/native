@@ -1245,10 +1245,13 @@ impl Render for DiscoverView {
             }
 
             // the topics as words
+            // `Words` (wider than 601: wrap, gap 4px 24px; 8px above, 4px block padding)
             let mut words = div()
                 .flex()
                 .flex_wrap()
-                .gap_x(px(16.))
+                .mt(px(8.))
+                .py(px(4.))
+                .gap_x(px(24.))
                 .gap_y(px(4.))
                 .when(super::is_rtl(), |d| d.flex_row_reverse());
             let word = |id: Option<&str>, label: String, current: bool, v: Entity<Self>| {
@@ -1256,9 +1259,12 @@ impl Render for DiscoverView {
                 div()
                     .id(SharedString::from(format!("discover-word-{}", id.as_deref().unwrap_or("all"))))
                     .cursor_pointer()
-                    .text_size(px(20.))
-                    .line_height(px(28.))
-                    .font_weight(FontWeight::BOLD)
+                    .flex()
+                    .items_center()
+                    .min_h(px(44.))
+                    .text_size(px(18.))
+                    .line_height(px(24.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if current { tok::fg_primary() } else { tok::fg_muted() })
                     .hover(|d| d.text_color(tok::fg_primary()))
                     .on_click(move |_, _, cx| {
@@ -1531,13 +1537,16 @@ impl DiscoverView {
             .text_size(px(14.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(gpui::white())
-            .on_click(move |_, _, cx| {
-                let url = if bot {
-                    format!("{}/developers", super::modals::app_origin())
-                } else {
-                    "https://zrzur.com/legal/discover-guidelines".to_owned()
-                };
-                cx.open_url(&url);
+            .on_click({
+                let st = self.state.clone();
+                move |_, _, cx| {
+                    if bot {
+                        // the web navigates in the app (`/developers`)
+                        st.update(cx, |s, cx| s.navigate(crate::state::Route::Developers { path: vec![] }, cx));
+                    } else {
+                        cx.open_url("https://zrzur.com/legal/discover-guidelines");
+                    }
+                }
             })
             .child(if bot { t("Developer Portal") } else { t("Discover rules") }.into_owned())
             .child(icon("arrow-square-out", 16., gpui::white()));

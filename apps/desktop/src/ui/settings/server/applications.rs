@@ -308,6 +308,8 @@ impl ApplicationsPage {
 impl Render for ApplicationsPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
+        // `LimitHint` under the forms (`formLimit()`), its lock to Wings
+        let forms_hint = super::wings_limit_hint(&self.state, &self.server, "application_forms", false, cx);
         let s = self.state.read(cx);
         let needs = missing(s, &self.server, Need::ManageServer);
         let can = have(s, &self.server, bits::MANAGE_SERVER);
@@ -493,6 +495,10 @@ impl Render for ApplicationsPage {
                     .on_click(move |_, cx| navigate(&st, &sv, &format!("applications/{fid}"), cx)),
                 );
             }
+        }
+        if let Some(hint) = forms_hint {
+            // `<Inside data-compact>`: the hint on its own line in the card
+            list = list.child(div().w_full().px(px(16.)).py(px(10.)).child(hint));
         }
         let mut body = v_flex()
             .w_full()

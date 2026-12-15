@@ -17,7 +17,6 @@ use gpui::{
 use gpui_component::{
     h_flex,
     input::{Input, InputEvent, InputState},
-    tooltip::Tooltip,
     v_flex,
 };
 use serde_json::Value;
@@ -321,7 +320,7 @@ impl Render for ThreadsPanel {
                         .rounded(px(8.))
                         .cursor_pointer()
                         .hover(|s| s.bg(z::bg_raised()))
-                        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
                         .on_click(move |_, window, cx| {
                             crate::ui::forum::open_create_thread(&st, &ch, None, window, cx)
                         })
@@ -785,7 +784,7 @@ pub fn thread_chip(
                 s.bg(z::rgba(0x1d, 0x1e, 0x2b, 1.))
                     .border_color(z::border_strong())
             })
-            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
             .on_click(move |_, window, cx| show_thread(&st, &tid, window, cx))
             .child(
                 row()

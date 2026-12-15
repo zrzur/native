@@ -37,28 +37,40 @@ impl Limit {
     /// What everyone may share (the server's default without Plus or a level)
     pub const BASIC: Limit = Limit { width: 1280, height: 720, fps: 30 };
 
-    /// From `GET /billing/entitlements`: `video_resolution: [w, h]`, `video_framerate`
+    /// From `GET /billing/entitlements`: `video_resolution: [w, h]` (0 =
+    /// no limit), `video_framerate`
     pub fn from_entitlements(v: &serde_json::Value) -> Limit {
         let res = v["video_resolution"].as_array();
-        let w = res.and_then(|r| r.first()).and_then(|x| x.as_u64()).unwrap_or(1280) as u32;
-        let h = res.and_then(|r| r.get(1)).and_then(|x| x.as_u64()).unwrap_or(720) as u32;
+        let side = |i: usize, default: u64, max: u32| match res.and_then(|r| r.get(i)).and_then(|x| x.as_u64()).unwrap_or(default) {
+            0 => max,
+            n => (n as u32).min(max),
+        };
+        let (w, h) = (side(0, 1280, 3840), side(1, 720, 2160));
         let fps = v["video_framerate"].as_u64().unwrap_or(30) as u32;
-        Limit { width: w.clamp(320, 3840), height: h.clamp(240, 2160), fps: fps.clamp(5, 120) }
+        Limit { width: w.max(320), height: h.max(240), fps: fps.clamp(5, 120) }
     }
 
     /// The qualities offered within the limit, best first (the web's
-    /// `getEnabledScreenShareQualities`: 720p 30, 1080p 30/60, 1440p 60,
-    /// 4K 60 as far as the account allows)
+    /// `screenShareQualities`: 720p 30 always; 1080p 30 where the size
+    /// allows it, 1080p 60 from a 60 FPS limit, 1080p 120 from 120)
     pub fn offered(self) -> Vec<Limit> {
-        let all = [
-            Limit { width: 3840, height: 2160, fps: 60 },
-            Limit { width: 2560, height: 1440, fps: 60 },
-            Limit { width: 1920, height: 1080, fps: 60 },
-            Limit { width: 1920, height: 1080, fps: 30 },
-            Limit { width: 1280, height: 720, fps: 30 },
-        ];
-        let list: Vec<Limit> = all.into_iter().filter(|q| q.height <= self.height && q.width <= self.width && q.fps <= self.fps).collect();
-        if list.is_empty() { vec![Limit::BASIC] } else { list }
+        let mut list = Vec::new();
+        if self.width >= 1920 && self.height >= 1080 {
+            if self.fps >= 120 {
+                list.push(Limit { width: 1920, height: 1080, fps: 120 });
+            }
+            if self.fps >= 60 {
+                list.push(Limit { width: 1920, height: 1080, fps: 60 });
+            }
+            list.push(Limit { width: 1920, height: 1080, fps: 30 });
+        }
+        list.push(Limit::BASIC);
+        list
+    }
+
+    /// The web's quality name: "720p30", "1080p60"…
+    pub fn name(self) -> String {
+        format!("{}p{}", self.height, self.fps)
     }
 
     /// The bits a second: a little above the web app's, so a fast game
@@ -79,8 +91,7 @@ impl Limit {
 
     /// "1080p · 60 FPS" (the web's quality names)
     pub fn label(self) -> String {
-        let size = if self.height >= 2160 { "4K".to_owned() } else { format!("{}p", self.height) };
-        format!("{size} · {} FPS", self.fps)
+        format!("{}p · {} FPS", self.height, self.fps)
     }
 }
 
@@ -413,6 +424,8 @@ mod tests {
         assert_eq!(Limit::from_entitlements(&serde_json::json!({})), Limit::BASIC);
         assert_eq!(l.label(), "1080p · 60 FPS");
         assert_eq!(l.offered().len(), 3);
+        let unlimited = Limit::from_entitlements(&serde_json::json!({"video_resolution": [0, 0], "video_framerate": 120}));
+        assert_eq!(unlimited.offered().first().map(|q| q.label()).unwrap(), "1080p · 120 FPS");
         assert_eq!(Limit::BASIC.offered(), vec![Limit::BASIC]);
     }
 }

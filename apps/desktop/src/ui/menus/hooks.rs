@@ -177,6 +177,14 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
         Dialog::RemoveMember { group, user } => {
             modals::moderation::open_remove_member(window, cx, state, &group, &user);
         }
+        // (lane routes) `CategorySettings.tsx` opens like a channel's settings
+        Dialog::CategorySettings { category, .. } => {
+            state.update(cx, |s, cx| s.open_settings(SettingsTarget::Channel { channel: category, page: "overview".into() }, cx));
+        }
+        // (lane routes) `UserProfileRoles.tsx`
+        Dialog::UserProfileRoles { server, user } => {
+            modals::profile_roles::open_user_profile_roles(window, cx, state, &server, &user);
+        }
         other => missing(other),
     }
 }

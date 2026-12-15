@@ -162,8 +162,10 @@ pub fn pin_entry(state: &Entity<AppState>, channel: &str, cx: &App) -> Entry {
         .icon("push_pin")
         .on(move |window, cx| {
             if !prefs::toggle_pin(&st, &c, cx) {
-                let text = t("You can pin up to {PINS_MAX} chats and channels. Unpin one first.")
-                    .replace("{PINS_MAX}", &prefs::PINS_MAX.to_string());
+                let text = zrzur_i18n::t_args(
+                    "You can pin up to {PINS_MAX} chats and channels. Unpin one first.",
+                    &[("PINS_MAX", zrzur_i18n::Arg::Int(prefs::PINS_MAX as i64))],
+                );
                 use gpui_component::WindowExt as _;
                 window.push_notification(gpui_component::notification::Notification::new().message(text), cx);
             }

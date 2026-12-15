@@ -23,8 +23,11 @@ pub mod audio;
 mod call;
 #[cfg(feature = "camera")]
 pub mod camera;
+pub mod keys;
+pub mod loopback;
 pub mod screen;
 pub mod sound;
+pub mod stats;
 pub mod video;
 
 use std::collections::HashMap;

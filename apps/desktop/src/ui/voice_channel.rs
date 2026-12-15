@@ -17,7 +17,7 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, tooltip::Tooltip, v_flex};
+use gpui_component::{h_flex, v_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -120,7 +120,7 @@ fn header(name: &str) -> AnyElement {
                 .hover(|d| d.bg(tok::nav_hover()))
                 .when(open, |d| d.bg(tok::nav_selected()))
                 .child(icon("chat-circle", 20., if open { tok::fg_primary() } else { tok::icon_neutral() }))
-                .tooltip(|window, cx| Tooltip::new(t("Room chat").into_owned()).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Room chat").into_owned()))
                 .on_click(|_, _, cx| toggle_chat(cx)),
         )
         .into_any_element()
@@ -194,7 +194,7 @@ fn room_chat(state: &Entity<AppState>, room: &str, chat: AnyElement, p: &crate::
                             .cursor_pointer()
                             .hover(|d| d.bg(tok::nav_hover()))
                             .child(icon("arrow-square-out", 18., tok::fg_secondary()))
-                            .tooltip(|window, cx| Tooltip::new(t("Open the channel").into_owned()).build(window, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Open the channel").into_owned()))
                             .on_click(move |_, _, cx| {
                                 let route = crate::state::Route::Channel { server: server.clone(), channel: target.clone() };
                                 st.update(cx, |s, cx| s.navigate(route, cx));
@@ -212,7 +212,7 @@ fn room_chat(state: &Entity<AppState>, room: &str, chat: AnyElement, p: &crate::
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_hover()))
                         .child(icon("x", 18., tok::fg_secondary()))
-                        .tooltip(|window, cx| Tooltip::new(t("Close room chat").into_owned()).build(window, cx))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Close room chat").into_owned()))
                         .on_click(|_, _, cx| toggle_chat(cx)),
                 ),
         )
@@ -397,7 +397,7 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_hover()))
                         .child(icon(if mic_on { "microphone" } else { "microphone-slash" }, 20., if mic_on { tok::fg_primary() } else { tok::danger() }))
-                        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
                         .on_click(move |_, _, cx| voice::toggle_mute(&st2, cx)),
                 )
                 .child(join_button("vc-join", true, t("Join call").into_owned())),
@@ -408,38 +408,7 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
 /// The people in a voice channel, for the sidebar under the channel's row
 /// (nothing when nobody is there).
 pub fn sidebar_participants(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyElement> {
-    let (list, _) = people(state, channel, cx);
-    if list.is_empty() {
-        return None;
-    }
-    let p = colors(cx);
-    let s = state.read(cx);
-    let server = server_of(s, channel);
-    let mut col = v_flex().pl(px(28.)).gap_0p5().pb_1();
-    for person in list {
-        let name = s.store.display_name(&person.id, server.as_deref());
-        let url = user_avatar(s, &person.id, server.as_deref());
-        let ring = if person.speaking { p.live } else { gpui::transparent_black() };
-        let sharing = voice::get(cx).is_some_and(|v| v.read(cx).media_of(&person.id).screen)
-            || s.store.voice.get(channel).and_then(|l| l.iter().find(|v| v.id == person.id)).is_some_and(|v| v.screensharing);
-        col = col.child(
-            h_flex()
-                .id(SharedString::from(format!("vc-side:{}", person.id)))
-                .h(px(28.))
-                .px_1()
-                .gap_2()
-                .rounded(px(6.))
-                .text_sm()
-                .text_color(if person.speaking { p.header_primary } else { p.channels_default })
-                .hover(|d| d.bg(p.hover))
-                .child(div().rounded_full().border_2().border_color(ring).child(avatar(url, 20., &p, None)))
-                .child(div().flex_1().min_w_0().truncate().child(name))
-                .when(person.muted, |d| d.child(icon("microphone-slash", 14., p.fg_muted)))
-                .when(person.deafened, |d| d.child(icon("headphones-slash", 14., p.fg_muted)))
-                .when(sharing, |d| d.child(icon("monitor-arrow-up", 14., p.fg_muted))),
-        );
-    }
-    Some(col.into_any_element())
+    super::voice::preview::render(state, channel, cx)
 }
 
 /// Is this channel a voice channel? (the shell shows [`render`] for it)

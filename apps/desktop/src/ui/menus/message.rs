@@ -381,17 +381,12 @@ fn entries(state: &Entity<AppState>, target: &MessageMenuTarget, cx: &mut App) -
             Item::new("save-message", if saved { t("Remove from saved") } else { t("Save message") }.into_owned())
                 .glyph(Glyph::Icon("bookmark-simple"))
                 .on(move |_, cx| {
-                    let path = format!("/users/@me/saved/{}", zrzur_core::api::seg(&m));
-                    let mid = m.clone();
+                    let (mid, target) = (m.clone(), m.clone());
                     if saved {
-                        call::<Value>(
+                        call::<()>(
                             &st,
                             cx,
-                            move |api| {
-                                Box::pin(async move {
-                                    api.request::<Value>(reqwest::Method::DELETE, &path, None, &zrzur_core::api::Extra::default()).await
-                                })
-                            },
+                            move |api| Box::pin(async move { api.home_unsave(&target).await }),
                             move |w, cx| {
                                 mark_saved([mid], false);
                                 notify(w, cx, t("Removed from saved messages.").into_owned());
@@ -401,11 +396,7 @@ fn entries(state: &Entity<AppState>, target: &MessageMenuTarget, cx: &mut App) -
                         call::<Value>(
                             &st,
                             cx,
-                            move |api| {
-                                Box::pin(async move {
-                                    api.request::<Value>(reqwest::Method::PUT, &path, None, &zrzur_core::api::Extra::default()).await
-                                })
-                            },
+                            move |api| Box::pin(async move { api.home_save(&target).await }),
                             move |w, cx| {
                                 mark_saved([mid], true);
                                 notify(w, cx, t("Saved. Only you see your saved messages.").into_owned());

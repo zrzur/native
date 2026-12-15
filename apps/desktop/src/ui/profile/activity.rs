@@ -163,7 +163,7 @@ fn link_chip(id: SharedString, label: String, url: String, ltr: bool) -> gpui::S
         .text_size(px(13.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(super::tone::fg_primary())
-        .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
         .on_click(move |_, window, cx| crate::ui::interactions::open_link(&url, window, cx))
         .child(icons::icon("arrow-square-out", 14., super::tone::fg_primary()))
         .child(div().truncate().when(ltr, |d| d.text_left()).child(label))
@@ -230,7 +230,7 @@ pub fn render(
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .text_color(super::tone::fg_muted())
-                            .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(source.clone()).build(window, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(source.clone()))
                             .child(when),
                     ),
             );

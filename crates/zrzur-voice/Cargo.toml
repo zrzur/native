@@ -26,10 +26,13 @@ serde_json = { workspace = true }
 # soundboard sounds (the server takes mp3, ogg and wav): pure Rust, only these codecs
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "ogg", "vorbis", "wav", "pcm"] }
 
-# the camera through Media Foundation (part of Windows; the same windows
-# version the workspace already builds)
+# the camera through Media Foundation, and the computer's sound for "Share
+# audio" (WASAPI process loopback); part of Windows, the same windows
+# version the workspace already builds
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_Media_Audio", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Threading", "Win32_Security", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+# `#[implement]` (the loopback's completion handler) names this crate
+windows-core = "0.62"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

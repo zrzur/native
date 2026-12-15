@@ -45,7 +45,12 @@ impl StaticPage {
     fn switch(&self, key: &'static str, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let page = cx.entity();
-        toggle(&p, SharedString::from(format!("sw-{key}")), self.flags.get(key).copied().unwrap_or(false), move |v, _, cx| {
+        // Save data lives in a global the chat reads (lane chatfx)
+        let on = if key == "save_data" { crate::ui::embeds::save_data(cx) } else { self.flags.get(key).copied().unwrap_or(false) };
+        toggle(&p, SharedString::from(format!("sw-{key}")), on, move |v, _, cx| {
+            if key == "save_data" {
+                crate::ui::embeds::set_save_data(v, cx);
+            }
             page.update(cx, |this, cx| {
                 this.flags.insert(key, v);
                 cx.notify();
@@ -345,7 +350,7 @@ impl StaticPage {
                 parts::toolbar_button(p, SharedString::from(format!("kb-reset-{g}-{i}")), L::RotateCcw, 16.)
                     .tooltip({
                         let tip = zrzur_i18n::t_args("Reset {0} to the default", &[("0", crate::ui::arg(t(title).into_owned()))]);
-                        move |w, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
+                        move |w, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(w, cx)
                     })
                     .on_click(move |_, _, cx| {
                         // `resetShortcut`
@@ -531,14 +536,17 @@ impl StaticPage {
                     row("fb-bug", t("Report a bug"))
                         .icon(L::Bug)
                         .description(t("Send a bug or a private security report to the Zrzur team and follow its status. Verified reports earn Bug Hunter."))
-                        .navigational(),
+                        .navigational()
+                        // lane setx: the bug report form
+                        .on_click(self.go("feedback/report")),
                 )
                 .row(
                     row("fb-idea", t("Suggest a feature or send feedback"))
                         .icon(L::MessageSquareText)
                         .description(t("Write to the Zrzur team. Your message is read by people and you get the answer in Contact support."))
                         .navigational()
-                        .on_click(self.go("support")),
+                        // lane routes: Feedback.tsx starts the ticket on its topic
+                        .on_click(self.go("support/new/feature")),
                 )
                 .render(p),
         )
@@ -588,7 +596,7 @@ impl Render for StaticPage {
             "sounds" => super::notifications::sounds(&p),
             "activity" => self.empty(&p, L::Activity, "Not shared."),
             "connected-apps" => self.empty(&p, L::Bot, "No apps are connected to your account."),
-            "server-profiles" => self.empty(&p, L::UsersRound, "You're not in any servers yet"),
+            "server-profiles" => super::server_profiles::render(&self.state, &p, cx),
             "badges" => self.empty(&p, L::Award, "No badges yet. Each one below says how to earn it."),
             "stickers" => self.empty(&p, L::Sticker, "No stickers yet"),
             "camera" => self.empty(&p, L::Video, "Camera"),

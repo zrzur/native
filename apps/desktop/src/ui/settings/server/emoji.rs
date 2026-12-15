@@ -178,14 +178,22 @@ impl EmojiPage {
             multiple: false,
             prompt: Some(t("Choose emoji image").into_owned().into()),
         });
+        let max = upload_limit(self.state.read(cx), "emojis");
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(path) = paths.into_iter().next()
             {
-                let _ = this.update(cx, |this, cx| {
-                    this.file = Some(path);
-                    this.error = None;
-                    cx.notify();
+                // `cropProcess({ ratio: 1, ratioLabel: Square, dialogTitle: Crop emoji })`
+                let weak = this.clone();
+                let _ = this.update_in(cx, |_, window, cx| {
+                    let options = crate::ui::modals::crop::CropOptions::emoji().max_size(max);
+                    crate::ui::modals::crop::crop_then(path, options, window, cx, move |path, _, cx| {
+                        let _ = weak.update(cx, |this, cx| {
+                            this.file = Some(path);
+                            this.error = None;
+                            cx.notify();
+                        });
+                    });
                 });
             }
         })
@@ -522,7 +530,7 @@ impl Render for EmojiPage {
                     18.,
                 )
                 .tooltip(|w, cx| {
-                    gpui_component::tooltip::Tooltip::new(t("Edit emoji").into_owned()).build(w, cx)
+                    crate::ui::kit::tooltip::tooltip(t("Edit emoji").into_owned())(w, cx)
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_rename(e1.clone(), window, cx);
@@ -534,8 +542,7 @@ impl Render for EmojiPage {
                         L::Trash,
                     )
                     .tooltip(|w, cx| {
-                        gpui_component::tooltip::Tooltip::new(t("Delete emoji").into_owned())
-                            .build(w, cx)
+                        crate::ui::kit::tooltip::tooltip(t("Delete emoji").into_owned())(w, cx)
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_delete(e2.clone(), window, cx)

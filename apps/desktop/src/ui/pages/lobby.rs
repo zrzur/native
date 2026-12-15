@@ -1282,7 +1282,7 @@ impl Page {
                             .cursor_pointer()
                             .hover(|d| d.bg(tok::nav_hover()))
                             .tooltip(move |window, cx| {
-                                gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                                crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
                             })
                             .on_click(move |_, window, cx| {
                                 crate::ui::profile::open(window, cx, &st, &uid, Some(sv.clone()))
@@ -1739,8 +1739,7 @@ impl Render for Page {
             actions = actions.child(
                 action_button("lobby-edit", false)
                     .tooltip(|window, cx| {
-                        gpui_component::tooltip::Tooltip::new(t("Edit lobby").into_owned())
-                            .build(window, cx)
+                        crate::ui::kit::tooltip::tooltip(t("Edit lobby").into_owned())(window, cx)
                     })
                     .on_click(move |_, _, cx| {
                         let target = SettingsTarget::Server {

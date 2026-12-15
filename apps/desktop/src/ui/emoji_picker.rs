@@ -228,7 +228,7 @@ impl EmojiPicker {
                             .hover(|d| d.bg(p.box_top))
                             .tooltip({
                                 let name = format!(":{}:", pick.name());
-                                move |window, cx| gpui_component::tooltip::Tooltip::new(name.clone()).build(window, cx)
+                                move |window, cx| crate::ui::kit::tooltip::tooltip(name.clone())(window, cx)
                             })
                             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(PickerEvent::Picked(pick2.clone()))))
                             .child(glyph)
@@ -277,7 +277,7 @@ impl Render for EmojiPicker {
                 .pb_2()
                 .into_any_element()
         };
-        v_flex()
+        let root = v_flex()
             .id("emoji-picker")
             .track_focus(&self.focus)
             .w(px(WIDTH))
@@ -322,7 +322,15 @@ impl Render for EmojiPicker {
                         Icon::new(L::Search).size(px(16.)).text_color(p.fg_muted).into_any_element()
                     }),
             )
-            .child(list)
+            .child(list);
+        // the picker is a popout (MotionPresence area "popouts"): it plays
+        // in once per opening (a new picker each time)
+        crate::ui::kit::motion::enter(
+            root,
+            ("emoji-picker-in", cx.entity_id().as_u64() as usize),
+            crate::ui::kit::motion::MotionArea::Popouts,
+            cx,
+        )
     }
 }
 

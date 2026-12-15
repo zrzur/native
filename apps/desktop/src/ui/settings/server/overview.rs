@@ -13,9 +13,10 @@ use gpui::{
 };
 use gpui_component::{
     Icon, WindowExt as _,
-    input::{Input, InputState},
+    input::{InputState, Textarea, TextareaState},
     v_flex,
 };
+use gpui::Focusable as _;
 use gpui_kit_assets::IconName as L;
 use serde_json::json;
 use zrzur_core::models as v0;
@@ -42,54 +43,75 @@ impl Pic {
         match self {
             Pic::Stored(Some(u)) => Some(img(SharedString::from(u.clone()))),
             Pic::Picked(p) => Some(img(p.clone())),
-            Pic::Preset(i) => Some(img(preset_image(*i))),
+            Pic::Preset(i) => Some(img(preset_image_of(*i, false))),
             Pic::Stored(None) => None,
         }
     }
 }
 
-/// `bannerPresets.ts` `BANNER_PRESETS`: the ready-made scenes (1920 × 1080
-/// vector art, the web's `public/banners`) with their loading colour.
-const PRESETS: [(&str, u32, &[u8]); 8] = [
-    ("aurora", 0x0a1d38, include_bytes!("../../../../assets/banners/aurora.svg")),
-    ("dunes", 0xff9a5c, include_bytes!("../../../../assets/banners/dunes.svg")),
-    ("ocean", 0x6b3a7d, include_bytes!("../../../../assets/banners/ocean.svg")),
-    ("mist", 0x7aaba7, include_bytes!("../../../../assets/banners/mist.svg")),
-    ("city", 0x24114a, include_bytes!("../../../../assets/banners/city.svg")),
-    ("space", 0x1a0f3d, include_bytes!("../../../../assets/banners/space.svg")),
-    ("rose", 0x3a0c2a, include_bytes!("../../../../assets/banners/rose.svg")),
-    ("lake", 0xbcd3f0, include_bytes!("../../../../assets/banners/lake.svg")),
+/// `bannerPresets.ts` `BANNER_PRESETS`: the ready-made scenes (the web's
+/// `public/banners`, 1920 × 1080) with their loading colour. Shipped as
+/// ready pictures, drawn once offline from the web's SVGs: a 1920 × 1080
+/// WebP to upload (and to show once picked) and a 480 × 270 one for the
+/// picker. Nothing is rasterised at run time (an SVG picture costs GPUI
+/// 2× its own size: ~33 MB a scene).
+macro_rules! preset {
+    ($name:literal, $colour:literal) => {
+        (
+            $name,
+            $colour,
+            include_bytes!(concat!("../../../../assets/banners/", $name, ".webp")) as &[u8],
+            include_bytes!(concat!("../../../../assets/banners/", $name, "-thumb.webp")) as &[u8],
+        )
+    };
+}
+const PRESETS: [(&str, u32, &[u8], &[u8]); 8] = [
+    preset!("aurora", 0x0a1d38),
+    preset!("dunes", 0xff9a5c),
+    preset!("ocean", 0x6b3a7d),
+    preset!("mist", 0x7aaba7),
+    preset!("city", 0x24114a),
+    preset!("space", 0x1a0f3d),
+    preset!("rose", 0x3a0c2a),
+    preset!("lake", 0xbcd3f0),
 ];
 
 thread_local! {
-    static PRESET_IMAGES: std::cell::RefCell<Vec<Option<std::sync::Arc<gpui::Image>>>> = std::cell::RefCell::new(vec![None; PRESETS.len()]);
+    static PRESET_IMAGES: std::cell::RefCell<Vec<Option<std::sync::Arc<gpui::Image>>>> = std::cell::RefCell::new(vec![None; PRESETS.len() * 2]);
 }
 
-/// A preset as a GPUI picture (parsed once).
-fn preset_image(i: usize) -> std::sync::Arc<gpui::Image> {
+/// A preset as a GPUI picture: the small one for the picker (`thumb`), the
+/// large one for the picked banner's preview. Made once; decoded on first use.
+fn preset_image_of(i: usize, thumb: bool) -> std::sync::Arc<gpui::Image> {
     let i = i % PRESETS.len();
+    let slot = i * 2 + usize::from(thumb);
     PRESET_IMAGES.with(|cache| {
-        cache.borrow_mut()[i].get_or_insert_with(|| std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, PRESETS[i].2.to_vec()))).clone()
+        cache.borrow_mut()[slot]
+            .get_or_insert_with(|| {
+                let bytes = if thumb { PRESETS[i].3 } else { PRESETS[i].2 };
+                std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Webp, bytes.to_vec()))
+            })
+            .clone()
     })
 }
 
-/// `presetFile`: the preset drawn at 1920 × 1080, to upload like any
-/// banner (the web draws a WebP; a PNG here, which the file server takes).
-fn preset_png(i: usize) -> Option<Vec<u8>> {
-    use resvg::{tiny_skia, usvg};
-    let tree = usvg::Tree::from_data(PRESETS[i % PRESETS.len()].2, &usvg::Options::default()).ok()?;
-    let size = tree.size();
-    let mut pixmap = tiny_skia::Pixmap::new(1920, 1080)?;
-    let transform = tiny_skia::Transform::from_scale(1920. / size.width(), 1080. / size.height());
-    resvg::render(&tree, transform, &mut pixmap.as_mut());
-    pixmap.encode_png().ok()
+/// The picker's small picture of a preset.
+fn preset_image(i: usize) -> std::sync::Arc<gpui::Image> {
+    preset_image_of(i, true)
+}
+
+/// `presetFile`: the preset at 1920 × 1080, uploaded like any banner (a
+/// WebP, as the web draws it).
+fn preset_file(i: usize) -> (Vec<u8>, String) {
+    let (name, _, full, _) = PRESETS[i % PRESETS.len()];
+    (full.to_vec(), format!("banner-{name}.webp"))
 }
 
 pub struct OverviewPage {
     state: Entity<AppState>,
     server: String,
     name: Entity<InputState>,
-    description: Entity<InputState>,
+    description: Entity<TextareaState>,
     stored: (String, String),
     icon: Pic,
     stored_icon: Pic,
@@ -114,12 +136,15 @@ impl OverviewPage {
     pub fn new(state: Entity<AppState>, server: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (n, d, icon, banner) = stored_of(state.read(cx), &server);
         let name = cx.new(|cx| InputState::new(window, cx).default_value(n.clone()));
+        // `TextField autosize min-rows={3}`
         let description = cx.new(|cx| {
-            InputState::new(window, cx).default_value(d.clone()).placeholder(t("This server is about...").into_owned())
+            TextareaState::new(window, cx)
+                .auto_grow(3, 20)
+                .default_value(d.clone())
+                .placeholder(t("This server is about...").into_owned())
         });
-        for input in [&name, &description] {
-            cx.observe(input, |_, _, cx| cx.notify()).detach();
-        }
+        cx.observe(&name, |_, _, cx| cx.notify()).detach();
+        cx.observe(&description, |_, _, cx| cx.notify()).detach();
         cx.observe_in(&state, window, |this: &mut Self, _, window, cx| {
             this.follow(window, cx);
             cx.notify();
@@ -260,10 +285,7 @@ impl OverviewPage {
                 let mut body = body;
                 for (key, tag, pic) in uploads {
                     let (bytes, filename) = match pic {
-                        Pic::Preset(i) => {
-                            let png = preset_png(i).ok_or_else(|| zrzur_core::ApiError::Decode("banner".into()))?;
-                            (png, format!("banner-{}.png", PRESETS[i % PRESETS.len()].0))
-                        }
+                        Pic::Preset(i) => preset_file(i),
                         Pic::Picked(path) => {
                             let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
                             let filename = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "image.png".into());
@@ -300,17 +322,26 @@ impl OverviewPage {
     fn pick(&mut self, banner: bool, window: &mut Window, cx: &mut Context<Self>) {
         let prompt = if banner { t("Change server banner") } else { t("Change server icon") };
         let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(prompt.into_owned().into()) });
+        let max = super::layout::upload_limit(self.state.read(cx), if banner { "banners" } else { "icons" });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await
                 && let Some(path) = paths.into_iter().next()
             {
-                let _ = this.update(cx, |this, cx| {
-                    if banner {
-                        this.banner = Pic::Picked(path);
-                    } else {
-                        this.icon = Pic::Picked(path);
-                    }
-                    cx.notify();
+                // `cropProcess`: the icon round and square, the banner 16:9
+                let weak = this.clone();
+                let _ = this.update_in(cx, |_, window, cx| {
+                    use crate::ui::modals::crop::{CropOptions, crop_then};
+                    let options = if banner { CropOptions::server_banner() } else { CropOptions::server_icon() }.max_size(max);
+                    crop_then(path, options, window, cx, move |path, _, cx| {
+                        let _ = weak.update(cx, |this, cx| {
+                            if banner {
+                                this.banner = Pic::Picked(path);
+                            } else {
+                                this.icon = Pic::Picked(path);
+                            }
+                            cx.notify();
+                        });
+                    });
                 });
             }
         })
@@ -459,7 +490,7 @@ impl OverviewPage {
                         .bg(gpui::rgb(PRESETS[i].1))
                         .cursor_pointer()
                         .hover(move |d| d.border_color(hover))
-                        .tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(zrzur_i18n::t_args("Use banner {0}", &[("0", (i + 1).to_string().into())])).build(w, cx))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(zrzur_i18n::t_args("Use banner {0}", &[("0", (i + 1).to_string().into())])))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.banner = Pic::Preset(i);
                             cx.notify();
@@ -568,8 +599,8 @@ fn remove_corner(
 
 /// A `TextField` with `autosize` rows: the same frame as [`field`] with a
 /// multi-line input.
-fn textarea_field(p: &Palette, id: &'static str, label: String, input: &Entity<InputState>, max: usize, window: &Window, cx: &App) -> impl IntoElement {
-    let focus = layout::focused(input, window, cx);
+fn textarea_field(p: &Palette, id: &'static str, label: String, input: &Entity<TextareaState>, max: usize, window: &Window, cx: &App) -> impl IntoElement {
+    let focus = input.read(cx).focus_handle(cx).is_focused(window);
     let len = input.read(cx).value().chars().count();
     let hover = parts::field_border_hover();
     v_flex()
@@ -598,12 +629,15 @@ fn textarea_field(p: &Palette, id: &'static str, label: String, input: &Entity<I
                 .when(!focus, |d| d.hover(move |d| d.border_color(hover)))
                 .text_size(px(15.))
                 .text_color(p.fg_primary)
-                .child(Input::new(input).appearance(false).w_full()),
+                .child(Textarea::new(input).appearance(false).w_full()),
         )
 }
 
 fn open_dialog(window: &mut Window, cx: &mut App, view: Entity<OwnerDialog>) {
+    // MotionPresence area "modals": follows the Animations switch
+    let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = dialog.entrance(motion_entrance);
         dialog.w(px(380.)).p_0().close_button(false).bg(gpui::rgb(0x11121C)).border_1().rounded(px(16.)).child(view.clone())
     });
 }

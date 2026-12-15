@@ -38,7 +38,7 @@ impl AccountPage {
         let owns_servers = state.read(cx).store.servers.values().any(|s| s.owner == me);
         api_call(&state, cx, |api| async move { api.account().await }, |this: &mut Self, r, cx| {
             if let Ok(v) = r {
-                this.birth = v.get("birth_month").and_then(|e| e.as_str()).map(str::to_owned);
+                this.birth = v.pointer("/age/birth_month").or(v.get("birth_month")).and_then(|e| e.as_str()).map(str::to_owned);
             }
             cx.notify();
         });
@@ -186,7 +186,7 @@ fn month_year(s: &str) -> String {
 }
 
 impl Render for AccountPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let s = self.state.read(cx);
         let me = s.store.me().cloned();
@@ -230,12 +230,20 @@ impl Render for AccountPage {
                         .on_click(move |_, window, cx| { crate::ui::modals::account::open_edit_password(window, cx, &st3); }),
                 ),
             )
-            .row(row("acc-birth", t("Month and year of birth")).icon(L::Cake).description(birth_desc).control(row_button(
-                &p,
-                "acc-birth-change",
-                t("Change"),
-                Variant::Tonal,
-            )));
+            .row(row("acc-birth", t("Month and year of birth")).icon(L::Cake).description(birth_desc).control({
+                // lane setx: `AgeSettings` editing (birth_month.rs)
+                let (st4, current, me) = (self.state.clone(), self.birth.clone(), cx.entity().downgrade());
+                row_button(&p, "acc-birth-change", t("Change"), Variant::Tonal).on_click(move |_, window, cx| {
+                    let me = me.clone();
+                    let changed: std::rc::Rc<dyn Fn(Option<String>, &mut gpui::App)> = std::rc::Rc::new(move |v, cx| {
+                        let _ = me.update(cx, |this: &mut AccountPage, cx| {
+                            this.birth = v;
+                            cx.notify();
+                        });
+                    });
+                    super::birth_month::open_age_dialog(&st4, current.clone(), changed, window, cx);
+                })
+            }));
 
         // ---- StreamerModeSection (kept on this device on the web; not in
         // the native client yet: shown as off)
@@ -244,7 +252,7 @@ impl Render for AccountPage {
             .row(
                 row("acc-streamer", t("Hide private details"))
                     .icon(L::EyeOff)
-                    .description(t("Shortcut: <0>{0}</0>").replace("<0>{0}</0>", "Ctrl+Shift+L"))
+                    .description(zrzur_i18n::t_args("Shortcut: <0>{0}</0>", &[("0", zrzur_i18n::Arg::Str("Ctrl+Shift+L".into()))]).replace("<0>", "").replace("</0>", ""))
                     .control(parts::toggle(&p, "acc-streamer-t", false, |_, _, _| {})),
             )
             .row(
@@ -290,8 +298,7 @@ impl Render for AccountPage {
                             })
                             .when(recovery == Some(true), |d| {
                                 d.tooltip(|window, cx| {
-                                    gpui_component::tooltip::Tooltip::new(t("Replaces your current codes").into_owned())
-                                        .build(window, cx)
+                                    crate::ui::kit::tooltip::tooltip(t("Replaces your current codes").into_owned())(window, cx)
                                 })
                             }),
                     ),
@@ -322,8 +329,11 @@ impl Render for AccountPage {
                     .control(row_button(&p, "acc-delete-btn", t("Delete"), Variant::Danger).when(self.owns_servers, |d| d.opacity(0.5))),
             );
 
+        // lane setx: `ChangeRequests` under the summary
+        let requests = super::account_notices::change_requests(&self.state, window, cx);
         parts::page()
             .child(summary)
+            .child(requests)
             .child(info.render(&p))
             .child(streamer.render(&p))
             .child(security.render(&p))
@@ -377,12 +387,15 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
                                 .gap(px(6.))
                                 .items_center()
                                 .child(Icon::new(L::Cake).size(px(14.)).text_color(parts::icon_muted()))
-                                .child(text(t("Member since {0}").replace("{0}", &since), 12., 18., FontWeight::NORMAL, p.fg_muted)),
+                                .child(text(zrzur_i18n::t_args("Member since {0}", &[("0", zrzur_i18n::Arg::Str(since.trim().to_owned().into()))]), 12., 18., FontWeight::NORMAL, p.fg_muted)),
                         ),
                 )
                 .when(edit, |d| {
                     d.child(
-                        div().self_center().child(
+                        // the web's `& > button { align-self: center }` misses it
+                        // (its parent is the `display: contents` EditSlot), so the
+                        // button sits at the top of the row
+                        div().child(
                             parts::icon_button(p, "summary-edit-profile", L::Pencil, t("Edit profile"), Variant::Tonal)
                                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("profile".into()), cx))),
                         ),

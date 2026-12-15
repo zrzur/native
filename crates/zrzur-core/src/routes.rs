@@ -1293,3 +1293,168 @@ impl Api {
         self.post(&format!("/channels/{}/invites", seg(channel)), body).await
     }
 }
+
+// lane apipages: the routes the web calls that were still missing here
+// (savedStore.ts, serverTags.ts, leagues.ts, billing.ts). Answers are generic
+// so callers read them typed (`v0::…`) or leniently (`Value`), as the web does.
+impl Api {
+    /// `PUT /users/@me/saved/:message` (savedStore `saveMessage`).
+    pub async fn home_save(&self, message: &str) -> Result<Value> {
+        self.request(Method::PUT, &format!("/users/@me/saved/{}", seg(message)), None, &Extra::default()).await
+    }
+
+    // ------------------------------------------------- server tags and perks
+
+    /// `PATCH /servers/:id` `{ tag }` (serverTags `setTag`).
+    pub async fn server_set_tag<T: serde::de::DeserializeOwned>(&self, server: &str, tag: &Value) -> Result<T> {
+        self.patch(&format!("/servers/{}", seg(server)), &json!({ "tag": tag })).await
+    }
+
+    /// `PATCH /servers/:id` `{ remove: ["Tag"] }` (serverTags `removeTag`).
+    pub async fn server_remove_tag<T: serde::de::DeserializeOwned>(&self, server: &str) -> Result<T> {
+        self.patch(&format!("/servers/{}", seg(server)), &json!({ "remove": ["Tag"] })).await
+    }
+
+    /// `GET /servers/:id/perks`: level, Wings and what each level unlocks.
+    pub async fn server_perks<T: serde::de::DeserializeOwned>(&self, server: &str) -> Result<T> {
+        self.get(&format!("/servers/{}/perks", seg(server))).await
+    }
+
+    /// `PUT /servers/:id/perks/:perk`: turn a perk on.
+    pub async fn server_perk_on(&self, server: &str, perk: &str) -> Result<Value> {
+        self.request(Method::PUT, &format!("/servers/{}/perks/{}", seg(server), seg(perk)), None, &Extra::default()).await
+    }
+
+    /// `DELETE /servers/:id/perks/:perk`: turn a perk off.
+    pub async fn server_perk_off(&self, server: &str, perk: &str) -> Result<Value> {
+        self.request(Method::DELETE, &format!("/servers/{}/perks/{}", seg(server), seg(perk)), None, &Extra::default()).await
+    }
+
+    /// `PUT /servers/:id/perks` `{ order }`: the order of the perks.
+    pub async fn server_perks_order(&self, server: &str, order: &[String]) -> Result<Value> {
+        self.put(&format!("/servers/{}/perks", seg(server)), &json!({ "order": order })).await
+    }
+
+    /// `GET /servers/:id/profile`: the server's public profile (tag included).
+    pub async fn server_profile(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/profile", seg(server))).await
+    }
+
+    /// `GET /users/@me/server_tags`: the server tags you may wear.
+    pub async fn my_server_tags(&self) -> Result<Value> {
+        self.get("/users/@me/server_tags").await
+    }
+
+    /// `PATCH /users/@me` `{ server_tag }` or `{ remove: ["ServerTag"] }`:
+    /// wear a server's tag, or none.
+    pub async fn wear_server_tag(&self, server: Option<&str>) -> Result<Value> {
+        let body = match server {
+            Some(id) => json!({ "server_tag": id }),
+            None => json!({ "remove": ["ServerTag"] }),
+        };
+        self.patch("/users/@me", &body).await
+    }
+
+    // --------------------------------------------------------------- leagues
+
+    /// `GET /leagues?game&region&state`: the seasons (leagueApi `list`).
+    pub async fn leagues(&self, game: Option<&str>, region: Option<&str>, state: Option<&str>) -> Result<Value> {
+        let q = query_pairs(&[
+            ("game", game.map(str::to_owned)),
+            ("region", region.map(str::to_owned)),
+            ("state", state.map(str::to_owned)),
+        ]);
+        self.get(&format!("/leagues{q}")).await
+    }
+
+    /// `GET /leagues/:season?limit&offset`: one season's table.
+    pub async fn league_table(&self, season: &str, limit: u32, offset: u32) -> Result<Value> {
+        self.get(&format!("/leagues/{}?limit={limit}&offset={offset}", seg(season))).await
+    }
+
+    /// `GET /leagues/:season/teams/:team`: a team's row and results.
+    pub async fn league_team(&self, season: &str, team: &str) -> Result<Value> {
+        self.get(&format!("/leagues/{}/teams/{}", seg(season), seg(team))).await
+    }
+
+    /// `GET /teams/:id/leagues`: a team's league marks.
+    pub async fn team_leagues(&self, team: &str) -> Result<Value> {
+        self.get(&format!("/teams/{}/leagues", seg(team))).await
+    }
+
+    // ------------------------------------------------ billing (billing.ts)
+
+    /// `GET /billing/entitlements[?server=]`: what you may do right now.
+    pub async fn billing_entitlements<T: serde::de::DeserializeOwned>(&self, server: Option<&str>) -> Result<T> {
+        match server {
+            Some(s) => self.get(&format!("/billing/entitlements?server={}", seg(s))).await,
+            None => self.get("/billing/entitlements").await,
+        }
+    }
+
+    /// `GET /billing/@me`: your Plus, Wings and orders overview.
+    pub async fn billing_overview<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
+        self.get("/billing/@me").await
+    }
+
+    /// `GET /billing/orders`
+    pub async fn billing_orders<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
+        self.get("/billing/orders").await
+    }
+
+    /// `GET /billing/orders/:id[?refresh=true]`
+    pub async fn billing_order<T: serde::de::DeserializeOwned>(&self, id: &str, refresh: bool) -> Result<T> {
+        let q = if refresh { "?refresh=true" } else { "" };
+        self.get(&format!("/billing/orders/{}{q}", seg(id))).await
+    }
+
+    /// `DELETE /billing/orders/:id`: cancel an unpaid order.
+    pub async fn billing_cancel_order(&self, id: &str) -> Result<Value> {
+        self.request(Method::DELETE, &format!("/billing/orders/{}", seg(id)), None, &Extra::default()).await
+    }
+
+    /// `POST /billing/orders/:id/withdraw`
+    pub async fn billing_withdraw_order(&self, id: &str) -> Result<Value> {
+        self.request(Method::POST, &format!("/billing/orders/{}/withdraw", seg(id)), None, &Extra::default()).await
+    }
+
+    /// `POST /billing/portal`: the payment provider's customer portal.
+    pub async fn billing_portal<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
+        self.request(Method::POST, "/billing/portal", None, &Extra::default()).await
+    }
+
+    /// `PATCH /billing/plus` `{ hide_badge?, cancel_at_period_end? }`
+    pub async fn billing_edit_plus<T: serde::de::DeserializeOwned>(&self, body: &Value) -> Result<T> {
+        self.patch("/billing/plus", body).await
+    }
+
+    /// `POST /billing/supercharges` `{ server? | team?, supercharge? }`: place Wings.
+    pub async fn billing_supercharge<T: serde::de::DeserializeOwned>(&self, body: &Value) -> Result<T> {
+        self.post("/billing/supercharges", body).await
+    }
+
+    /// `PATCH /billing/supercharges/:id` `{ cancel_at_period_end?, unplace? }`
+    pub async fn billing_edit_supercharge<T: serde::de::DeserializeOwned>(&self, id: &str, body: &Value) -> Result<T> {
+        self.patch(&format!("/billing/supercharges/{}", seg(id)), body).await
+    }
+
+    /// `GET /billing/servers/:id`: a server's Wings.
+    pub async fn billing_server<T: serde::de::DeserializeOwned>(&self, server: &str) -> Result<T> {
+        self.get(&format!("/billing/servers/{}", seg(server))).await
+    }
+
+    /// `GET /billing/gifts`: gift links you bought.
+    pub async fn billing_gifts<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
+        self.get("/billing/gifts").await
+    }
+
+    /// `GET /billing/gifts/:code`: what a gift link gives.
+    pub async fn billing_gift<T: serde::de::DeserializeOwned>(&self, code: &str) -> Result<T> {
+        self.get(&format!("/billing/gifts/{}", seg(code))).await
+    }
+
+    /// `POST /billing/gifts/:code/redeem`
+    pub async fn billing_redeem_gift<T: serde::de::DeserializeOwned>(&self, code: &str) -> Result<T> {
+        self.request(Method::POST, &format!("/billing/gifts/{}/redeem", seg(code)), None, &Extra::default()).await
+    }
+}

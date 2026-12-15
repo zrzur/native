@@ -168,8 +168,7 @@ impl Page {
         let wanted = self.tab;
         self.list_asked = Some(wanted);
         self.list = Load::Loading;
-        let path = format!("/leagues?state={wanted}");
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, move |api| async move { api.leagues(None, None, Some(wanted)).await }, move |this: &mut Self, r, cx| {
             // only the newest request fills the list
             if this.list_asked != Some(wanted) {
                 return;
@@ -190,8 +189,8 @@ impl Page {
         } else {
             self.more = true;
         }
-        let path = format!("/leagues/{}?limit={PAGE}&offset={offset}", seg(&id));
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        let season = id.clone();
+        kit::load(&self.state, cx, move |api| async move { api.league_table(&season, PAGE as u32, offset as u32).await }, move |this: &mut Self, r, cx| {
             this.more = false;
             if this.season_asked.as_deref() != Some(id.as_str()) {
                 return;
@@ -493,14 +492,14 @@ impl Page {
                 .child(
                     div()
                         .id("league-played-head")
-                        .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Tournaments played this season").into_owned()).build(window, cx))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Tournaments played this season").into_owned()))
                         .child(head_cell(t_ctx("league table", "Played").into_owned(), 64.)),
                 )
                 .child(head_cell(t("Titles").into_owned(), 56.))
                 .child(
                     div()
                         .id("league-top4-head")
-                        .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Places 1 to 4").into_owned()).build(window, cx))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Places 1 to 4").into_owned()))
                         .child(head_cell(t("Top 4").into_owned(), 56.)),
                 ),
         );
@@ -685,7 +684,7 @@ impl Render for Page {
                         .justify_center()
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::rgba(240, 241, 248, 0.07)))
-                        .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Back to leagues").into_owned()).build(window, cx))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Back to leagues").into_owned()))
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Leagues { season: None }, cx)))
                         // the arrow turns round in right-to-left
                         .child(kit::icon("caret-left", 20., tok::fg_secondary())),

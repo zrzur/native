@@ -14,13 +14,22 @@
 //! Open it from anywhere with [`open`]. Its "..." is the user menu
 //! (`crate::ui::menus::open_user_menu` with `from_profile`).
 
-mod activity;
-mod badges;
+pub mod activity;
+pub mod badges;
 mod bot;
+mod card;
+mod chip_row;
 mod designs;
 mod interests;
-mod sections;
+mod looks;
+mod marks;
+pub mod server_card;
+pub(crate) mod sections;
 mod tone;
+
+pub use card::{close as close_card, is_open as card_is_open, overlay as card_overlay};
+#[allow(unused_imports)]
+pub use marks::{official_label, server_status_badges};
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -58,8 +67,45 @@ pub fn is_open_for(user: &str, _cx: &App) -> bool {
 /// Opens the profile of `user`, as a member of `server` when given.
 pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &str, server: Option<String>) {
     crate::ui::menus::close(cx);
-    let view = cx.new(|cx| ProfileView::new(state.clone(), user.to_owned(), server, window, cx));
-    window.open_dialog(cx, move |dialog, _, _| dialog.w(px(460.)).centered().p_0().close_button(false).child(view.clone()));
+    card::close(cx);
+    let view = cx.new(|cx| ProfileView::new(state.clone(), user.to_owned(), server, false, window, cx));
+    // MotionPresence area "modals": follows the Animations switch
+    let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
+    window.open_dialog(cx, move |dialog, window, cx| {
+        // a framed profile keeps its frame's sides on screen too
+        let (x, _, _) = view.read(cx).frame_room(cx);
+        let room = if x > 0. { 2. * (x + 12.) } else { 0. };
+        let width = px(460.).min(window.viewport_size().width - px(room)).max(px(280.));
+        dialog.entrance(motion_entrance).w(width).centered().p_0().close_button(false).child(view.clone())
+    });
+}
+
+/// Opens the profile card (`UserCard`) of `user` at `at` (window
+/// coordinates: beside the name or picture that was clicked), as a member of
+/// `server` when given. Needs [`card_overlay`] in the window root.
+pub fn open_card(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &str, server: Option<String>, at: gpui::Point<gpui::Pixels>) {
+    open_card_at(window, cx, state, user, server, at, gpui::Anchor::TopLeft)
+}
+
+/// [`open_card`] with the card's corner that sits at `at`: the member list
+/// opens it on the reading start side of the row (`left-start`), so
+/// `TopRight` there (`TopLeft` in Arabic).
+pub fn open_card_at(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    user: &str,
+    server: Option<String>,
+    at: gpui::Point<gpui::Pixels>,
+    anchor: gpui::Anchor,
+) {
+    crate::ui::menus::close(cx);
+    // official accounts are not people: no card (`floatingUserMenus`)
+    if state.read(cx).store.user(user).is_some_and(|u| u.official) {
+        return;
+    }
+    let view = cx.new(|cx| ProfileView::new(state.clone(), user.to_owned(), server, true, window, cx));
+    card::show(view, at, anchor, window, cx);
 }
 
 /// A request's answer.
@@ -93,19 +139,36 @@ pub struct ProfileView {
     bot: bot::Bot,
     /// A creator's designs and what they wear
     designs: designs::Designs,
+    /// The small card beside a name (`UserCard`) instead of the full profile
+    card: bool,
+    /// About me opened past its four lines (`ProfileBio` Show more)
+    bio_open: bool,
+    /// chip rows opened past "+N more" (`ProfileChipRow`): links, roles
+    chips_open: (bool, bool),
+    /// When it opened: the second click of a double-click lands on the card
+    /// and must not go on to the full profile
+    opened: std::time::Instant,
+    /// When the frame's and the effect's files arrived (their clocks)
+    frame_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
+    effect_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
     _subs: Vec<Subscription>,
 }
 
 impl Drop for ProfileView {
     fn drop(&mut self) {
-        let u = self.user.clone();
-        OPEN.with(|o| o.borrow_mut().remove(&u));
+        if !self.card {
+            let u = self.user.clone();
+            OPEN.with(|o| o.borrow_mut().remove(&u));
+        }
     }
 }
 
 impl ProfileView {
-    fn new(state: Entity<AppState>, user: String, server: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        OPEN.with(|o| o.borrow_mut().insert(user.clone()));
+    fn new(state: Entity<AppState>, user: String, server: Option<String>, card: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // the card's "..." still offers View full profile
+        if !card {
+            OPEN.with(|o| o.borrow_mut().insert(user.clone()));
+        }
         let name = state.read(cx).store.user(&user).map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone())).unwrap_or_default();
         let message = cx.new(|cx| InputState::new(window, cx).placeholder(tf("Message @{0}", &[arg(name)])));
         let note_input = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 6).placeholder(t("Add a note").into_owned()));
@@ -141,6 +204,12 @@ impl ProfileView {
             interests: Default::default(),
             bot: Default::default(),
             designs: Default::default(),
+            card,
+            bio_open: false,
+            chips_open: (false, false),
+            opened: std::time::Instant::now(),
+            frame_clock: Default::default(),
+            effect_clock: Default::default(),
             _subs: subs,
         };
         this.load(window, cx);
@@ -242,7 +311,7 @@ impl ProfileView {
                             s.navigate(Route::Conversation(id), cx);
                         });
                         message.update(cx, |m, cx| m.set_value("", window, cx));
-                        window.close_dialog(cx);
+                        this.dismiss(window, cx);
                     }
                     Ok(Err(e)) => state.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx)),
                     Err(e) => state.update(cx, |s, cx| s.show_error(e.to_string(), cx)),
@@ -290,6 +359,47 @@ impl ProfileView {
         })
         .detach();
     }
+
+    /// Closes the card or the dialog (`onClose`)
+    fn dismiss(&self, window: &mut Window, cx: &mut App) {
+        if self.card {
+            card::close(cx);
+        } else {
+            window.close_dialog(cx);
+        }
+    }
+
+    /// The card's banner or picture: the full profile (`openFull`), never
+    /// on the second click of the double-click that opened the card
+    fn open_full(this: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let v = this.read(cx);
+        if v.opened.elapsed() < std::time::Duration::from_millis(450) {
+            return;
+        }
+        let (state, user, server) = (v.state.clone(), v.user.clone(), v.server.clone());
+        card::close(cx);
+        open(window, cx, &state, &user, server);
+    }
+
+    /// The room the worn frame takes round this profile (`FramedCard fit`)
+    fn frame_room(&self, cx: &App) -> (f32, f32, f32) {
+        let s = self.state.read(cx);
+        let locked = matches!(&self.profile, Load::Ready(pr) if pr.private) && s.store.me.as_deref() != Some(self.user.as_str());
+        if locked {
+            return (0., 0., 0.);
+        }
+        let style = s.store.user(&self.user).and_then(|u| u.style.as_ref());
+        looks::frame_room(style, if self.card { 360. } else { 460. })
+    }
+}
+
+/// Closes the card or the full profile's dialog
+fn close_profile(card: bool, window: &mut Window, cx: &mut App) {
+    if card {
+        card::close(cx);
+    } else {
+        window.close_dialog(cx);
+    }
 }
 
 /// Small square buttons on the banner's edge (`edgeButton`) and the filled
@@ -308,7 +418,7 @@ fn edge_button(id: &'static str, icon: &'static str, tip: String, on: impl Fn(&C
         .bg(tone::bg_raised())
         .cursor_pointer()
         .hover(|d| d.bg(tone::nav_hover()))
-        .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
         .on_click(on)
         .child(icons::icon(icon, 18., colour))
 }
@@ -363,10 +473,12 @@ impl Render for ProfileView {
         let member = server.as_ref().and_then(|sv| s.store.member(sv, &uid)).cloned();
         let name = s.store.display_name(&uid, server.as_deref());
         let surface = p.boxed;
+        let card = self.card;
+        let style = if locked { None } else { user.as_ref().and_then(|u| u.style.clone()) };
+        let moving = looks::motion(cx);
 
-        // ---- banner (ProfileBanner, size full)
-        let banner_h = 152.;
-        let ring = 92.;
+        // ---- banner (ProfileBanner: the card's 3:1 of 360 px, the full 3:1 of 460)
+        let (banner_h, ring, pic_size) = if card { (120., 88., 80.) } else { (152., 92., 84.) };
         let inset = 16.;
         let banner_url = if locked { None } else { profile.as_ref().and_then(|pr| pr.background.as_ref()).and_then(|f| file_url(s, f)) };
         let banner = {
@@ -383,11 +495,20 @@ impl Render for ProfileView {
             };
             let file = if locked { None } else { profile.as_ref().and_then(|pr| pr.background.clone()) };
             let entity = cx.entity().downgrade();
-            base.when_some(file, |d, file| {
-                d.cursor_pointer().on_click(move |_, window, cx| {
-                    let _ = entity.update(cx, |this, cx| this.view(&file, window, cx));
+            if card {
+                // the card's banner opens the full profile (`clickBanner`)
+                base.cursor_pointer().on_click(move |_, window, cx| {
+                    if let Some(this) = entity.upgrade() {
+                        Self::open_full(&this, window, cx);
+                    }
                 })
-            })
+            } else {
+                base.when_some(file, |d, file| {
+                    d.cursor_pointer().on_click(move |_, window, cx| {
+                        let _ = entity.update(cx, |this, cx| this.view(&file, window, cx));
+                    })
+                })
+            }
         };
         let no_dot = official || locked;
         let avatar_url = user_avatar(s, &uid, server.as_deref());
@@ -416,16 +537,25 @@ impl Render for ProfileView {
             .flex()
             .items_center()
             .justify_center()
-            .when_some(avatar_file, |d, file| {
+            .when(card, |d| {
+                let entity = entity.clone();
+                d.cursor_pointer().on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    if let Some(this) = entity.upgrade() {
+                        Self::open_full(&this, window, cx);
+                    }
+                })
+            })
+            .when_some(avatar_file.filter(|_| !card), |d, file| {
                 d.cursor_pointer().on_click(move |_, window, cx| {
                     cx.stop_propagation();
                     let _ = entity.update(cx, |this, cx| this.view(&file, window, cx));
                 })
             })
-            .child(avatar(avatar_url, 84., &p, (!no_dot).then(|| presence_of(&p, user.as_ref()))))
+            .child(avatar(avatar_url, pic_size, &p, (!no_dot).then(|| presence_of(&p, user.as_ref()))))
             // AvatarDecoration: a creator's picture, 1.5x the avatar, centred on it
             .when_some(decoration, |d, url| {
-                let size = 84. * 1.5;
+                let size = pic_size * 1.5;
                 d.child(
                     img(SharedString::from(url))
                         .absolute()
@@ -442,7 +572,7 @@ impl Render for ProfileView {
         if is_self {
             let (st, sv) = (state.clone(), server.clone());
             actions = actions.child(text_button("edit-profile", Some("pencil-simple"), t("Edit profile").into_owned(), false, move |_, window, cx| {
-                window.close_dialog(cx);
+                close_profile(card, window, cx);
                 match &sv {
                     Some(sv) => crate::ui::menus::hooks::open(
                         crate::ui::menus::hooks::Dialog::ServerIdentity { server: sv.clone(), user: st.read(cx).store.me.clone().unwrap_or_default() },
@@ -464,7 +594,7 @@ impl Render for ProfileView {
             if relation != R::Blocked {
                 let (st, u) = (state.clone(), uid.clone());
                 actions = actions.child(text_button("message", Some("chat-circle"), t("Message").into_owned(), !public_bot, move |_, window, cx| {
-                    window.close_dialog(cx);
+                    close_profile(card, window, cx);
                     st.update(cx, |s, cx| s.open_dm(&u, cx));
                 }));
             }
@@ -496,6 +626,29 @@ impl Render for ProfileView {
                 open_user_menu(&st, target, ev.position(), window, cx);
             }));
         }
+        // the card's edge has Add friend alone (`ProfileAddFriend`); the rest
+        // is in its corner and its foot
+        if card {
+            actions = h_flex().gap(px(8.));
+            if relation == R::None && !bot && !is_self {
+                let (st, tag) = (state.clone(), user.as_ref().map(|u| format!("{}#{}", u.username, u.discriminator)).unwrap_or_default());
+                actions = actions.child(edge_button("add-friend", "user-plus", t("Add friend").into_owned(), move |_, _, cx| {
+                    st.update(cx, |s, cx| s.relation(Relation::Request, &tag, cx))
+                }));
+            }
+        }
+        // a bot's main action in the card, under the name (`Actions compact`):
+        // the buttons share the width
+        let compact = (card && bot && !is_self && bot::is_public(&self.bot)).then(|| {
+            let (st, u) = (state.clone(), uid.clone());
+            h_flex().w_full().gap(px(8.)).child(
+                text_button("add-bot", Some("plus"), t("Add bot").into_owned(), false, move |_, window, cx| {
+                    crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
+                })
+                .flex_1()
+                .justify_center(),
+            )
+        });
         let edge = h_flex()
             .w_full()
             .items_start()
@@ -538,13 +691,13 @@ impl Render for ProfileView {
         }
         .unwrap_or(if theme.is_some() { tone::fg_primary() } else { p.header_primary });
         let mut name_group = h_flex().gap(px(6.)).min_w(px(0.)).when(rtl, |d| d.flex_row_reverse()).child(
-            div().min_w(px(0.)).truncate().text_size(px(22.)).line_height(px(28.)).font_weight(FontWeight::BOLD).text_color(name_colour).child(name.clone()),
+            div().min_w(px(0.)).truncate().text_size(px(if card { 18. } else { 22. })).line_height(px(if card { 24. } else { 28. })).font_weight(FontWeight::BOLD).text_color(name_colour).child(name.clone()),
         );
         if official {
             name_group = name_group.child(
                 div()
                     .id("official-mark")
-                    .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Official").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Official").into_owned()))
                     .child(icons::icon("shield-check", 18., tone::fg_primary())),
             );
         }
@@ -567,11 +720,11 @@ impl Render for ProfileView {
                         .gap(px(4.))
                         .when(!rtl, |d| d.ml_auto())
                         .when(rtl, |d| d.mr_auto())
-                        .children(badge_list.iter().filter_map(|id| badges::mark(id, 22., "profile"))),
+                        .children(badge_list.iter().filter_map(|id| badges::mark(id, 20., "profile"))),
                 )
             });
         let server_tag = if locked { None } else { user.as_ref().and_then(|u| u.server_tag.clone()).filter(|w| !w.tag.is_empty()) };
-        let handle = user.as_ref().map(|u| (u.username.clone(), format!("#{}", u.discriminator))).unwrap_or_default();
+        let handle = user.as_ref().map(|u| (u.username.clone(), zrzur_logic::common::user_tag::user_tag(Some(u.discriminator.as_str()), false))).unwrap_or_default();
         let copy_text = format!("{}{}", handle.0, handle.1);
         let copied_name = self.copied == Some("username");
         let entity = cx.entity().downgrade();
@@ -588,7 +741,7 @@ impl Render for ProfileView {
                     .id("profile-username")
                     .cursor_pointer()
                     .tooltip(move |window, cx| {
-                        gpui_component::tooltip::Tooltip::new(if copied_name { t("Copied!") } else { t("Copy username") }.into_owned()).build(window, cx)
+                        crate::ui::kit::tooltip::tooltip(if copied_name { t("Copied!") } else { t("Copy username") }.into_owned())(window, cx)
                     })
                     .on_click(move |_, _, cx| {
                         let text = copy_text.clone();
@@ -607,13 +760,12 @@ impl Render for ProfileView {
                 d.child(
                     div()
                         .id("profile-server-tag")
-                        .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx))
-                        // the web's card about the server: here a server you are in opens
-                        .when(member_of, |d| {
-                            d.cursor_pointer().on_click(move |_, window, cx| {
-                                window.close_dialog(cx);
-                                st.update(cx, |s, cx| s.open_server(&sid, cx));
-                            })
+                        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
+                        // `ServerTagCard`: the server's card, with the way in
+                        .cursor_pointer()
+                        .on_click(move |ev, window, cx| {
+                            let _ = member_of;
+                            super::profile::server_card::open(&st, &sid, ev.position(), window, cx);
                         })
                         .child(crate::ui::settings::server::server_tag::pill(&p, &look)),
                 )
@@ -660,15 +812,68 @@ impl Render for ProfileView {
                     "about" => {
                         if let Some(doc) = &self.bio {
                             let ctx = super::markdown::Ctx { store: &s.store, server: server.as_deref(), p: &p, key: "profile-bio" };
+                            // `ProfileBio`: 13/20 in the second ink, four whole
+                            // lines until Show more; how many lines the text
+                            // takes is reckoned from its length at this width
+                            let per_line = if card { 50 } else { 66 };
+                            let lines: usize = pr
+                                .content
+                                .as_deref()
+                                .unwrap_or_default()
+                                .lines()
+                                .map(|l| l.chars().count().div_ceil(per_line).max(1))
+                                .sum();
+                            let long = lines > 4;
+                            let open = self.bio_open;
+                            let weak = cx.entity().downgrade();
                             parts.push(
                                 sections::section(Some(t("About me").into_owned()))
-                                    .child(div().text_size(px(14.)).text_color(tone::fg_primary()).child(super::markdown::render(&ctx, doc)))
+                                    .child(
+                                        div()
+                                            .text_size(px(13.))
+                                            .line_height(px(20.))
+                                            .text_color(tone::fg_secondary())
+                                            .when(long && !open, |d| d.max_h(px(80.)).overflow_hidden())
+                                            .child(super::markdown::render(&ctx, doc)),
+                                    )
+                                    .when(long, |d| {
+                                        d.child(
+                                            div()
+                                                .id("profile-bio-more")
+                                                .min_h(px(24.))
+                                                .flex()
+                                                .items_center()
+                                                .when(rtl, |d| d.justify_end())
+                                                .cursor_pointer()
+                                                .text_size(px(13.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(tone::fg_primary())
+                                                .on_click(move |_, _, cx| {
+                                                    let _ = weak.update(cx, |this, cx| {
+                                                        this.bio_open = !this.bio_open;
+                                                        cx.notify();
+                                                    });
+                                                })
+                                                .child(if open { t("Show less") } else { t("Show more") }.into_owned()),
+                                        )
+                                    })
                                     .into_any_element(),
                             );
                         }
                     }
                     "links" => {
-                        if let Some(links) = sections::links(&pr.links) {
+                        let weak = cx.entity().downgrade();
+                        let fit = chip_row::Fit {
+                            room: if card { 328. } else { 428. },
+                            open: self.chips_open.0,
+                            on_more: std::rc::Rc::new(move |cx: &mut App| {
+                                let _ = weak.update(cx, |this, cx| {
+                                    this.chips_open.0 = true;
+                                    cx.notify();
+                                });
+                            }),
+                        };
+                        if let Some(links) = sections::links(&pr.links, window, fit) {
                             parts.push(links.into_any_element());
                         }
                     }
@@ -693,7 +898,7 @@ impl Render for ProfileView {
                             });
                         };
                         if let Some(u) = &user
-                            && let Some(part) = designs::wearing(&state, s, u, &self.designs, toggle)
+                            && let Some(part) = designs::wearing(&state, s, u, &self.designs, &p, toggle)
                         {
                             parts.push(part.into_any_element());
                         }
@@ -718,7 +923,19 @@ impl Render for ProfileView {
                 parts.push(commands.into_any_element());
             }
             if let (Some(sv), Some(m)) = (&server, &member)
-                && let Some(roles) = sections::roles(&state, s, sv, m, window)
+                && let Some(roles) = sections::roles(&state, s, sv, m, window, card.then(|| {
+                    let weak = cx.entity().downgrade();
+                    chip_row::Fit {
+                        room: 328.,
+                        open: self.chips_open.1,
+                        on_more: std::rc::Rc::new(move |cx: &mut App| {
+                            let _ = weak.update(cx, |this, cx| {
+                                this.chips_open.1 = true;
+                                cx.notify();
+                            });
+                        }),
+                    }
+                }))
             {
                 parts.push(roles.into_any_element());
             }
@@ -740,7 +957,8 @@ impl Render for ProfileView {
                 parts.push(sections::joined(s, &uid, server.as_deref(), member.as_ref()).into_any_element());
             }
         }
-        if !is_self {
+        // the full profile adds the note after the sections; the card has none
+        if !is_self && !card {
             parts.push(self.note.render().into_any_element());
         }
         // a line between sections, never before the first
@@ -765,19 +983,42 @@ impl Render for ProfileView {
             .border_t_1()
             .border_color(tone::border_subtle())
             .when(!is_self && relation != R::Blocked, |d| {
+                // `MessageBox`: the input and its send button in one 40 px box
+                let empty = self.message.read(cx).value().trim().is_empty() || self.sending;
+                let focused = gpui::Focusable::focus_handle(self.message.read(cx), cx).is_focused(window);
                 d.child(
                     h_flex()
-                        .gap(px(8.))
-                        .child(div().flex_1().child(Input::new(&self.message).disabled(self.sending)))
+                        .h(px(40.))
+                        .gap(px(4.))
+                        // the input keeps its own 12 px inline padding
+                        .pr(px(4.))
+                        .rounded(px(10.))
+                        .bg(tone::bg_raised())
+                        .border_1()
+                        .border_color(if focused { super::menus::look::focus() } else { tone::border_subtle() })
+                        .when(rtl, |d| d.flex_row_reverse())
+                        .child(div().flex_1().min_w(px(0.)).text_size(px(13.)).child(Input::new(&self.message).appearance(false).disabled(self.sending)))
                         .child({
                             let entity = cx.entity().downgrade();
-                            edge_button("send", "paper-plane-tilt", t("Send").into_owned(), move |_, window, cx| {
-                                let _ = entity.update(cx, |this, cx| this.send(window, cx));
-                            })
+                            let muted = tok::icon_muted();
+                            div()
+                                .id("send")
+                                .size(px(32.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(6.))
+                                .when(empty, |d| d.opacity(0.4))
+                                .when(!empty, |d| d.cursor_pointer())
+                                .tooltip(crate::ui::kit::tooltip::tooltip(t("Send").into_owned()))
+                                .on_click(move |_, window, cx| {
+                                    let _ = entity.update(cx, |this, cx| this.send(window, cx));
+                                })
+                                .child(icons::icon("paper-plane-tilt", 18., if empty { muted } else { tone::accent_text() }))
                         }),
                 )
             })
-            .child(
+            .when(!card, |d| d.child(
                 h_flex()
                     .id("profile-user-id")
                     .flex_wrap()
@@ -788,7 +1029,7 @@ impl Render for ProfileView {
                     .line_height(px(16.))
                     .text_color(tone::fg_muted())
                     .hover(|d| d.text_color(tone::fg_primary()))
-                    .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Copy user ID").into_owned()).build(window, cx))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Copy user ID").into_owned()))
                     .on_click(move |_, _, cx| {
                         let text = id_text.clone();
                         let _ = entity.update(cx, |this, cx| this.copy("id", text, cx));
@@ -797,28 +1038,60 @@ impl Render for ProfileView {
                     .child(div().font_family("monospace").child(uid.clone()))
                     .child(icons::icon("copy", 12., tone::fg_muted()))
                     .when(copied_id, |d| d.child(t("Copied!").into_owned())),
-            );
+            ));
+        // your own card has no foot (Edit profile is in its "..." menu)
+        let show_foot = !card || (!is_self && relation != R::Blocked);
 
-        let close = div()
-            .id("profile-close")
-            .absolute()
-            .top(px(12.))
-            .when(rtl, |d| d.left(px(12.)))
-            .when(!rtl, |d| d.right(px(12.)))
-            .size(px(32.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(10.))
-            .border_1()
-            .border_color(gpui::white().opacity(0.18))
-            .bg(gpui::black().opacity(0.42))
-            .hover(|d| d.bg(gpui::black().opacity(0.58)))
-            .cursor_pointer()
-            .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Close (Esc)").into_owned()).build(window, cx))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, window, cx| window.close_dialog(cx))
-            .child(icons::icon("x", 18., gpui::white()));
+        // `cornerButton`: white on dark glass, readable on any banner
+        let corner_button = |id: &'static str, icon: &'static str, tip: String| {
+            div()
+                .id(id)
+                .size(px(32.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(10.))
+                .border_1()
+                .border_color(gpui::white().opacity(0.18))
+                .bg(gpui::black().opacity(0.42))
+                .hover(|d| d.bg(gpui::black().opacity(0.58)))
+                .active(|d| d.bg(gpui::black().opacity(0.70)))
+                .cursor_pointer()
+                .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(icons::icon(icon, 18., gpui::white()))
+        };
+        // the card's corner: edit (someone else's server identity you may
+        // change), "...", close (`ProfileCornerActions`)
+        let mut close = h_flex().absolute().top(px(12.)).gap(px(8.)).when(rtl, |d| d.left(px(12.)).flex_row_reverse()).when(!rtl, |d| d.right(px(12.)));
+        if card {
+            if !is_self
+                && let Some(sv) = &server
+                && member.is_some()
+                && {
+                    use crate::ui::menus::perm;
+                    use zrzur_core::permissions::Permission as P;
+                    (perm::server(s, sv, P::ManageNicknames) || perm::server(s, sv, P::RemoveAvatars)) && perm::inferior_to_me(s, sv, &uid)
+                }
+            {
+                let (st, sv, u) = (state.clone(), sv.clone(), uid.clone());
+                close = close.child(corner_button("profile-edit", "pencil-simple", t("Edit profile").into_owned()).on_click(move |_, window, cx| {
+                    card::close(cx);
+                    crate::ui::menus::hooks::open(crate::ui::menus::hooks::Dialog::ServerIdentity { server: sv.clone(), user: u.clone() }, window, cx, &st);
+                }));
+            }
+            let (st, u, sv) = (state.clone(), uid.clone(), server.clone());
+            close = close.child(corner_button("profile-more", "dots-three", t("More").into_owned()).on_click(move |ev, window, cx| {
+                let target = UserMenuTarget { user: u.clone(), server: sv.clone(), from_profile: true, ..Default::default() };
+                open_user_menu(&st, target, ev.position(), window, cx);
+            }));
+        }
+        close = close.child(corner_button("profile-close", "x", t("Close (Esc)").into_owned()).on_click(move |_, window, cx| close_profile(card, window, cx)));
+        // a creator's frame round the profile and the effect that plays once
+        // over it when it opens
+        let frame = looks::frame_url(s, style.as_ref(), moving).map(|url| looks::frame_layer(url, self.frame_clock.clone()));
+        let effect = looks::effect_url(s, style.as_ref(), moving).map(|url| looks::effect_layer(url, if card { 14. } else { 12. }, self.effect_clock.clone()));
+        let (_, room_top, room_bottom) = looks::frame_room(style.as_ref(), if card { 360. } else { 460. });
 
         let _: Hsla = surface;
         // the placeholders follow a language change while the profile is open
@@ -829,26 +1102,50 @@ impl Render for ProfileView {
             self.message.update(cx, |i, cx| i.set_placeholder(message_hint, window, cx));
             self.note.input().update(cx, |i, cx| i.set_placeholder(note_hint, window, cx));
         }
-        let out = div()
+        let viewport_h = window.viewport_size().height;
+        // the profile and its frame fit the window (`FramedCard fit`)
+        let max_h = if card {
+            px(640.).min(viewport_h - px(room_top.max(4.) + room_bottom.max(4.) + 24.))
+        } else {
+            // `UserProfile` Base: centred, so each side keeps the larger
+            // room and 12 px; no frame: 98 px
+            let framed = room_top > 0. || room_bottom > 0.;
+            let room = if framed { 2. * room_top.max(room_bottom) + 24. } else { 98. };
+            px(760.).min(viewport_h - px(room)).max(px(160.))
+        };
+        let inner = div()
             .relative()
             .when(rtl, |d| d.text_right())
             .w_full()
-            .rounded(px(12.))
+            .rounded(px(if card { 14. } else { 12. }))
             .overflow_hidden()
             .bg(surface)
+            .when(card, |d| d.bg(super::menus::look::popover_bg()))
             .when_some(theme, |d, t| d.bg(gpui::linear_gradient(180., gpui::linear_color_stop(t.top, 0.), gpui::linear_color_stop(t.bottom, 1.))))
             .child(
                 v_flex()
                     .id("profile-main")
                     .w_full()
-                    .max_h(px(760.).min(window.viewport_size().height - px(98.)))
+                    .max_h(max_h)
                     .overflow_y_scroll()
                     // the web's `& > * { flex-shrink: 0 }`: the column scrolls, its parts never squeeze
                     .child(div().flex_shrink_0().relative().w_full().child(banner).child(pic))
                     .child(edge.flex_shrink_0())
-                    .child(v_flex().flex_shrink_0().gap(px(12.)).pt(px(4.)).px(px(16.)).pb(px(12.)).child(identity).child(body))
-                    .child(foot),
+                    .child(
+                        v_flex()
+                            .flex_shrink_0()
+                            .gap(px(12.))
+                            .pt(px(4.))
+                            .px(px(16.))
+                            .pb(px(if card { 16. } else { 12. }))
+                            .child(identity)
+                            .children(compact)
+                            .child(body),
+                    )
+                    .when(show_foot, |d| d.child(foot)),
             )
+            // the effect over the content (z-index 1), under the corner (2)
+            .when_some(effect, |d, e| d.child(e))
             .child(close)
             .when_some(self.viewer.as_ref(), |d, v| {
                 let weak = cx.weak_entity();
@@ -859,6 +1156,14 @@ impl Render for ProfileView {
                     });
                 }))
             });
+        // the card: 360 px on the popover's surface, its border and lift;
+        // the frame beside it, never clipped by it
+        let out = div()
+            .relative()
+            .when(card, |d| d.w(px(360.)).rounded(px(14.)).border_1().border_color(super::menus::look::popover_border()).shadow(super::menus::look::shadow()))
+            .when(!card, |d| d.w_full())
+            .child(inner)
+            .when_some(frame, |d, f| d.child(f));
         tone::set(None);
         out
     }

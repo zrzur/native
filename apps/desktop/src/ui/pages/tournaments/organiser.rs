@@ -39,6 +39,25 @@ pub struct OrgState {
 }
 
 impl Detail {
+    /// (lane features, debug builds) the same as pressing an organiser step
+    /// (`open|checkin|start|finish`) or "Register" / "Check in" as a player.
+    pub fn dev_act(&mut self, what: &str, cx: &mut Context<Self>) {
+        let base = data::one(&self.server, &self.tid);
+        match what {
+            "open" | "checkin" | "start" | "finish" => {
+                self.run_org(Method::POST, format!("{base}/state"), Some(json!({ "to": what })), cx)
+            }
+            "register" => self.run_entry(
+                Method::POST,
+                format!("{base}/register"),
+                Some(json!({ "answers": [], "accept_rules": false })),
+                cx,
+            ),
+            "checkin-me" => self.run_entry(Method::POST, format!("{base}/checkin"), None, cx),
+            _ => {}
+        }
+    }
+
     fn run_org(&mut self, method: Method, path: String, body: Option<Value>, cx: &mut Context<Self>) {
         if self.org.pending {
             return;

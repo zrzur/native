@@ -334,7 +334,7 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
     let pic = cached(format!("icon|{name}|{size}|{c}|{alpha}"), || {
         let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
         let body = inner(drawing).replace("currentColor", &c);
-        let s = size * 2.;
+        let s = size; // GPUI draws an SVG picture at 2x its own size already
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="1.5">{body}</g></svg>"#
         )
@@ -348,7 +348,7 @@ pub fn mood(name: &str, size: f32, color: Hsla) -> Img {
     let (c, alpha) = css_hex(color);
     let pic = cached(format!("mood|{name}|{size}|{c}|{alpha}"), || {
         let svg = MOODS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
-        let s = size * 2.;
+        let s = size; // GPUI draws an SVG picture at 2x its own size already
         svg.replacen("<svg ", &format!(r#"<svg width="{s}" height="{s}" opacity="{alpha}" "#), 1)
             .replace("#FFFFFF", &c)
             .replace("#ffffff", &c)
@@ -441,7 +441,7 @@ pub fn page_header(icon_name: &'static str) -> gpui::Div {
         .when(rtl, |d| d.mr(px(-6.)))
         .rounded(px(6.))
         .cursor_pointer()
-        .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Toggle main sidebar").into_owned()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(t("Toggle main sidebar").into_owned()))
         .child(
             div()
                 .opacity(0.45)

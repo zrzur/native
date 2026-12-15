@@ -1,0 +1,33 @@
+[package]
+name = "zrzur-media"
+description = "Zrzur's own audio and video player engine without a UI: Media Foundation decoding (hardware when there is), frames at display size, PCM to the speakers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# the speakers, as the voice crate and the app's sounds (already in Cargo.lock)
+cpal = "0.18"
+parking_lot = { workspace = true }
+log = { workspace = true }
+anyhow = { workspace = true }
+# a URL is fetched to a temp file (already built for zrzur-core)
+reqwest = { workspace = true }
+tokio = { workspace = true }
+futures-util = { workspace = true }
+
+# Media Foundation and Direct3D 11 (part of Windows; the windows version the
+# workspace already builds for the camera): no codec library is shipped
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+] }

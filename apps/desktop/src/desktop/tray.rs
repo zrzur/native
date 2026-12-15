@@ -1,0 +1,459 @@
+//! The tray icon next to the clock (the Tauri app's `tray.rs` and
+//! `badge.rs`): click it to open Zrzur; its menu has Open Zrzur, Mute,
+//! Deafen and Exit; its tooltip and a red dot on the icon show the unread
+//! count (the web's `Sidebar.tsx` badge: unread conversations, friend
+//! requests and mentions in servers). With "Keep running when the window is
+//! closed", closing the window hides it here instead of quitting.
+//!
+//! Windows: `Shell_NotifyIconW` on a thread of its own with a message-only
+//! window; the menu is `TrackPopupMenu`. Nothing is drawn per frame: the
+//! icon changes only when the count does.
+
+use std::sync::Mutex;
+
+use futures::StreamExt as _;
+use gpui::{AnyWindowHandle, App, AsyncApp, Entity};
+use zrzur_i18n::t;
+
+use crate::state::AppState;
+
+/// What the tray thread shows (set from the app, read on the thread)
+#[derive(Clone, Default)]
+struct Shown {
+    unread: usize,
+    open: String,
+    mute: String,
+    deafen: String,
+    exit: String,
+}
+
+static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
+
+/// What the person picked in the tray
+#[derive(Clone, Copy, Debug)]
+enum Cmd {
+    Open,
+    Mute,
+    Deafen,
+    Exit,
+}
+
+/// The unread count of the badge (`Sidebar.tsx` `badgeCount`): unread
+/// conversations and mentions in server channels, muted ones left out
+/// (`isMuted` for conversations, `isChannelMuted` for server channels, as
+/// the web does), plus incoming friend requests
+fn badge_count(s: &AppState) -> usize {
+    use zrzur_core::models::{Channel, RelationshipStatus};
+    use zrzur_logic::state::notification_options::ChannelRef;
+    let store = &s.store;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let stores = crate::logic::stores().lock();
+    let mutes = &stores.notifications;
+    let conversations = store
+        .channels
+        .iter()
+        .filter(|(id, c)| {
+            let kind = match c {
+                Channel::DirectMessage { active: true, .. } => "DirectMessage",
+                Channel::Group { .. } => "Group",
+                _ => return false,
+            };
+            let ch = ChannelRef { id: id.as_str(), channel_type: kind, server_id: None, parent_id: None };
+            store.is_unread(id) && !mutes.is_muted_channel(&ch, now)
+        })
+        .count();
+    let requests = store.users.values().filter(|u| matches!(u.relationship, RelationshipStatus::Incoming)).count();
+    let mentions: usize = store
+        .channels
+        .iter()
+        .filter(|(id, c)| matches!(c, Channel::TextChannel { .. }) && !mutes.is_channel_muted(id, now))
+        .map(|(id, _)| store.mention_count(id))
+        .sum();
+    conversations + requests + mentions
+}
+
+fn labels(unread: usize) -> Shown {
+    Shown {
+        unread,
+        open: t("Open Zrzur").into_owned(),
+        mute: t("Mute").into_owned(),
+        deafen: t("Deafen").into_owned(),
+        exit: t("Exit").into_owned(),
+    }
+}
+
+/// After the main window opened (main.rs): the icon, the close-to-tray
+/// rule, the badge, and "Start in the tray"
+pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
+    if !cfg!(windows) {
+        return;
+    }
+    *SHOWN.lock().unwrap() = Some(labels(0));
+    let (tx, mut rx) = futures::channel::mpsc::unbounded::<Cmd>();
+    imp::spawn(tx);
+
+    // closing hides the window while "Keep running when the window is
+    // closed" is on (read at each close: the page can change it)
+    let _ = window.update(cx, |_, w, cx| {
+        w.on_window_should_close(cx, |w, _| {
+            if super::load().minimise_to_tray {
+                imp::hide(crate::overlay::win::hwnd_of(w));
+                false
+            } else {
+                true
+            }
+        });
+        if super::start_hidden() {
+            imp::hide(crate::overlay::win::hwnd_of(w));
+        }
+    });
+
+    // the badge follows the app state (only a changed count reaches the icon)
+    let mut last = usize::MAX;
+    cx.observe(&state, move |state, cx| {
+        let n = badge_count(state.read(cx));
+        if n != last {
+            last = n;
+            if let Some(s) = SHOWN.lock().unwrap().as_mut() {
+                *s = labels(n);
+            }
+            imp::refresh();
+        }
+    })
+    .detach();
+
+    let st = state.clone();
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        while let Some(cmd) = rx.next().await {
+            let _ = cx.update(|cx| match cmd {
+                Cmd::Open => show(window, cx),
+                Cmd::Mute => crate::voice::toggle_mute(&st, cx),
+                Cmd::Deafen => crate::voice::toggle_deafen(&st, cx),
+                Cmd::Exit => {
+                    imp::remove();
+                    cx.quit()
+                }
+            });
+        }
+    })
+    .detach();
+}
+
+/// The window back from the tray, in front
+pub fn show(window: AnyWindowHandle, cx: &mut App) {
+    // shown and brought forward on the Win32 worker (tray.rs imp::show)
+    let _ = window.update(cx, |_, w, _| imp::show(crate::overlay::win::hwnd_of(w)));
+}
+
+#[cfg(windows)]
+mod imp {
+    use super::{Cmd, SHOWN};
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+    use windows_sys::Win32::UI::Shell::{
+        NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    const WM_TRAY: u32 = WM_APP + 1;
+    const WM_REFRESH: u32 = WM_APP + 2;
+    const ID_OPEN: usize = 1;
+    const ID_MUTE: usize = 2;
+    const ID_DEAFEN: usize = 3;
+    const ID_EXIT: usize = 4;
+
+    static HWND_TRAY: AtomicIsize = AtomicIsize::new(0);
+    static TX: std::sync::OnceLock<futures::channel::mpsc::UnboundedSender<Cmd>> = std::sync::OnceLock::new();
+    static TASKBAR_CREATED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    static ICONS: std::sync::Mutex<(isize, isize)> = std::sync::Mutex::new((0, 0));
+
+    #[repr(C)]
+    struct BitmapInfoHeader {
+        size: u32,
+        width: i32,
+        height: i32,
+        planes: u16,
+        bit_count: u16,
+        compression: u32,
+        size_image: u32,
+        x_ppm: i32,
+        y_ppm: i32,
+        clr_used: u32,
+        clr_important: u32,
+    }
+
+    #[link(name = "gdi32")]
+    unsafe extern "system" {
+        fn CreateDIBSection(dc: *mut c_void, info: *const BitmapInfoHeader, usage: u32, bits: *mut *mut c_void, section: *mut c_void, offset: u32) -> *mut c_void;
+        fn CreateBitmap(w: i32, h: i32, planes: u32, bits: u32, data: *const c_void) -> *mut c_void;
+        fn DeleteObject(obj: *mut c_void) -> i32;
+        fn GetDIBits(dc: *mut c_void, bmp: *mut c_void, start: u32, lines: u32, bits: *mut c_void, info: *mut BitmapInfoHeader, usage: u32) -> i32;
+        fn CreateCompatibleDC(dc: *mut c_void) -> *mut c_void;
+        fn DeleteDC(dc: *mut c_void) -> i32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetModuleHandleW(name: *const u16) -> *mut c_void;
+    }
+
+    // (these need more `windows-sys` features than the app turns on)
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct ICONINFO {
+        fIcon: i32,
+        xHotspot: u32,
+        yHotspot: u32,
+        hbmMask: *mut c_void,
+        hbmColor: *mut c_void,
+    }
+
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct WNDCLASSW {
+        style: u32,
+        lpfnWndProc: Option<unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT>,
+        cbClsExtra: i32,
+        cbWndExtra: i32,
+        hInstance: *mut c_void,
+        hIcon: *mut c_void,
+        hCursor: *mut c_void,
+        hbrBackground: *mut c_void,
+        lpszMenuName: *const u16,
+        lpszClassName: *const u16,
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetIconInfo(icon: HICON, info: *mut ICONINFO) -> i32;
+        fn CreateIconIndirect(info: *const ICONINFO) -> HICON;
+        fn RegisterClassW(class: *const WNDCLASSW) -> u16;
+    }
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// The app's icon (resource 1, as GPUI loads it), small
+    unsafe fn app_icon() -> HICON {
+        unsafe {
+            let cx = GetSystemMetrics(SM_CXSMICON);
+            let cy = GetSystemMetrics(SM_CYSMICON);
+            LoadImageW(GetModuleHandleW(std::ptr::null()), 1 as *const u16, IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR) as HICON
+        }
+    }
+
+    /// The icon with a red dot at its bottom corner (unread)
+    unsafe fn dotted(base: HICON) -> HICON {
+        unsafe {
+            let mut info: ICONINFO = std::mem::zeroed();
+            if base.is_null() || GetIconInfo(base, &mut info) == 0 || info.hbmColor.is_null() {
+                return base;
+            }
+            let dc = CreateCompatibleDC(std::ptr::null_mut());
+            let mut head: BitmapInfoHeader = std::mem::zeroed();
+            head.size = std::mem::size_of::<BitmapInfoHeader>() as u32;
+            GetDIBits(dc, info.hbmColor as _, 0, 0, std::ptr::null_mut(), &mut head, 0);
+            let (w, h) = (head.width, head.height.abs());
+            let mut out = base;
+            if w > 0 && h > 0 {
+                head.height = -h;
+                head.bit_count = 32;
+                head.compression = 0;
+                let mut px = vec![0u32; (w * h) as usize];
+                if GetDIBits(dc, info.hbmColor as _, 0, h as u32, px.as_mut_ptr() as _, &mut head, 0) != 0 {
+                    // a red dot (#F23F42) with a dark ring, lower right
+                    let r = w as f32 * 0.25;
+                    let (cxp, cyp) = (w as f32 - r - 0.5, h as f32 - r - 0.5);
+                    for y in 0..h {
+                        for x in 0..w {
+                            let d = ((x as f32 - cxp).powi(2) + (y as f32 - cyp).powi(2)).sqrt();
+                            if d <= r {
+                                px[(y * w + x) as usize] = 0xFFF2_3F42;
+                            } else if d <= r + 1.2 {
+                                px[(y * w + x) as usize] = 0xFF11_1214;
+                            }
+                        }
+                    }
+                    let mut bits: *mut c_void = std::ptr::null_mut();
+                    let color = CreateDIBSection(dc, &head, 0, &mut bits, std::ptr::null_mut(), 0);
+                    if !color.is_null() && !bits.is_null() {
+                        std::ptr::copy_nonoverlapping(px.as_ptr(), bits as *mut u32, px.len());
+                        let mask = CreateBitmap(w, h, 1, 1, std::ptr::null());
+                        let made = ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };
+                        let icon = CreateIconIndirect(&made);
+                        if !icon.is_null() {
+                            out = icon;
+                        }
+                        DeleteObject(mask);
+                        DeleteObject(color);
+                    }
+                }
+            }
+            DeleteDC(dc);
+            DeleteObject(info.hbmColor as _);
+            if !info.hbmMask.is_null() {
+                DeleteObject(info.hbmMask as _);
+            }
+            out
+        }
+    }
+
+    unsafe fn notify(hwnd: HWND, op: u32) {
+        unsafe {
+            let shown = SHOWN.lock().unwrap().clone().unwrap_or_default();
+            let (plain, dot) = *ICONS.lock().unwrap();
+            let mut data: NOTIFYICONDATAW = std::mem::zeroed();
+            data.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
+            data.hWnd = hwnd;
+            data.uID = 1;
+            data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+            data.uCallbackMessage = WM_TRAY;
+            data.hIcon = (if shown.unread > 0 && dot != 0 { dot } else { plain }) as HICON;
+            // the count reads left to right in every language
+            let tip = if shown.unread > 0 { format!("Zrzur (\u{2066}{}\u{2069})", shown.unread) } else { "Zrzur".to_owned() };
+            for (i, c) in tip.encode_utf16().take(data.szTip.len() - 1).enumerate() {
+                data.szTip[i] = c;
+            }
+            Shell_NotifyIconW(op, &data);
+        }
+    }
+
+    unsafe fn menu(hwnd: HWND) {
+        unsafe {
+            // the words in the app's language now (it may have changed)
+            let unread = SHOWN.lock().unwrap().as_ref().map(|s| s.unread).unwrap_or(0);
+            let shown = super::labels(unread);
+            let m = CreatePopupMenu();
+            for (id, label) in [(ID_OPEN, &shown.open), (ID_MUTE, &shown.mute), (ID_DEAFEN, &shown.deafen)] {
+                AppendMenuW(m, MF_STRING, id, wide(label).as_ptr());
+            }
+            AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
+            AppendMenuW(m, MF_STRING, ID_EXIT, wide(&shown.exit).as_ptr());
+            let mut pt: POINT = std::mem::zeroed();
+            GetCursorPos(&mut pt);
+            // the menu closes when clicked elsewhere only if its window is in front
+            SetForegroundWindow(hwnd);
+            let rtl = zrzur_i18n::locale().is_rtl();
+            let flags = TPM_RETURNCMD | TPM_RIGHTBUTTON | if rtl { TPM_LAYOUTRTL } else { 0 };
+            let picked = TrackPopupMenu(m, flags, pt.x, pt.y, 0, hwnd, std::ptr::null()) as usize;
+            DestroyMenu(m);
+            let cmd = match picked {
+                ID_OPEN => Some(Cmd::Open),
+                ID_MUTE => Some(Cmd::Mute),
+                ID_DEAFEN => Some(Cmd::Deafen),
+                ID_EXIT => Some(Cmd::Exit),
+                _ => None,
+            };
+            if let (Some(cmd), Some(tx)) = (cmd, TX.get()) {
+                let _ = tx.unbounded_send(cmd);
+            }
+        }
+    }
+
+    unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        unsafe {
+            if msg == WM_TRAY {
+                match lp as u32 {
+                    WM_LBUTTONUP => {
+                        if let Some(tx) = TX.get() {
+                            let _ = tx.unbounded_send(Cmd::Open);
+                        }
+                    }
+                    WM_RBUTTONUP | WM_CONTEXTMENU => menu(hwnd),
+                    _ => {}
+                }
+                return 0;
+            }
+            if msg == WM_REFRESH {
+                notify(hwnd, NIM_MODIFY);
+                return 0;
+            }
+            // Explorer started again: the icon must be added again
+            if msg != 0 && msg == TASKBAR_CREATED.load(Ordering::Relaxed) {
+                notify(hwnd, NIM_ADD);
+                return 0;
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+    }
+
+    pub fn spawn(tx: futures::channel::mpsc::UnboundedSender<Cmd>) {
+        let _ = TX.set(tx);
+        let _ = std::thread::Builder::new().name("zrzur-tray".into()).spawn(|| unsafe {
+            let class = wide("ZrzurNativeTray");
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(proc),
+                hInstance: GetModuleHandleW(std::ptr::null()) as _,
+                lpszClassName: class.as_ptr(),
+                ..std::mem::zeroed()
+            };
+            RegisterClassW(&wc);
+            TASKBAR_CREATED.store(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()), Ordering::Relaxed);
+            let hwnd = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, HWND_MESSAGE, std::ptr::null_mut(), wc.hInstance, std::ptr::null());
+            if hwnd.is_null() {
+                log::warn!("tray: no window");
+                return;
+            }
+            let plain = app_icon();
+            *ICONS.lock().unwrap() = (plain as isize, dotted(plain) as isize);
+            HWND_TRAY.store(hwnd as isize, Ordering::Relaxed);
+            notify(hwnd, NIM_ADD);
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        });
+    }
+
+    pub fn refresh() {
+        let h = HWND_TRAY.load(Ordering::Relaxed);
+        if h != 0 {
+            unsafe { PostMessageW(h as HWND, WM_REFRESH, 0, 0) };
+        }
+    }
+
+    pub fn remove() {
+        let h = HWND_TRAY.load(Ordering::Relaxed);
+        if h != 0 {
+            unsafe { notify(h as HWND, NIM_DELETE) };
+        }
+    }
+
+    /// Hidden from another thread: GPUI may be in the middle of an update
+    /// (the close handler is), and ShowWindow sends the window messages
+    pub fn hide(hwnd: isize) {
+        if hwnd != 0 {
+            crate::overlay::win::later(move || unsafe {
+                ShowWindow(hwnd as HWND, SW_HIDE);
+            });
+        }
+    }
+
+    pub fn show(hwnd: isize) {
+        if hwnd != 0 {
+            crate::overlay::win::later(move || unsafe {
+                if IsIconic(hwnd as HWND) != 0 {
+                    ShowWindow(hwnd as HWND, SW_RESTORE);
+                } else {
+                    ShowWindow(hwnd as HWND, SW_SHOW);
+                }
+                SetForegroundWindow(hwnd as HWND);
+            });
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod imp {
+    use super::Cmd;
+    pub fn spawn(_tx: futures::channel::mpsc::UnboundedSender<Cmd>) {}
+    pub fn refresh() {}
+    pub fn remove() {}
+    pub fn hide(_hwnd: isize) {}
+    pub fn show(_hwnd: isize) {}
+}

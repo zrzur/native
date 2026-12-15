@@ -18,7 +18,6 @@ use gpui::{
 use gpui_component::{
     Sizable as _, WindowExt as _,
     input::{Input, InputEvent, InputState},
-    tooltip::Tooltip,
     v_flex,
 };
 use serde_json::Value;
@@ -59,7 +58,10 @@ impl View {
 /// this server it is the mentions alone.
 pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, view: View) {
     let panel = cx.new(|cx| Inbox::new(state.clone(), view, window, cx));
+    // MotionPresence area "modals": follows the Animations switch
+    let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = dialog.entrance(motion_entrance);
         dialog
             .w(px(480.))
             .p_0()
@@ -748,6 +750,8 @@ impl Inbox {
         }
 
         let st = self.state.clone();
+        // (lane routes) the web's "jump": the message itself, with the highlight (ui/jump.rs)
+        let jump = (channel.clone(), id.clone());
         let target = match server {
             Some(server) => Route::Channel { server, channel },
             None => Route::Conversation(channel),
@@ -763,8 +767,8 @@ impl Inbox {
             .cursor_pointer()
             .hover(|d| d.bg(tok::nav_hover()))
             .on_click(move |_, window, cx| {
-                let route = target.clone();
-                st.update(cx, |s, cx| s.navigate(route, cx));
+                let _ = &target;
+                crate::ui::jump::jump_to(&st, &jump.0, &jump.1, cx);
                 window.close_all_dialogs(cx);
             })
             .child(if more {
@@ -990,7 +994,7 @@ fn entry_action(id: String, name: &'static str, label: String) -> gpui::Stateful
         .justify_center()
         .cursor_pointer()
         .hover(|d| d.bg(tok::slate1()))
-        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .child(
             div().relative().size(px(20.)).child(icon(name, 20., tok::icon_neutral())).child(
                 div()

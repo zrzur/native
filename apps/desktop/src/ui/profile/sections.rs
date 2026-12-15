@@ -179,13 +179,32 @@ fn link_name(host: &str) -> String {
 }
 
 /// `ProfileLinks`: safe links as chips; a press goes through the link warning.
-pub fn links(list: &[String]) -> Option<gpui::Div> {
-    let safe: Vec<(String, String)> = list.iter().filter_map(|l| link_host(l).map(|h| (l.clone(), h))).collect();
+pub fn links(list: &[String], window: &Window, fit: super::chip_row::Fit) -> Option<gpui::Div> {
+    let mut safe: Vec<(String, String)> = list.iter().filter_map(|l| link_host(l).map(|h| (l.clone(), h))).collect();
     if safe.is_empty() {
         return None;
     }
     let one = safe.len() == 1;
-    let row = row().flex_wrap().gap(px(8.)).children(safe.into_iter().enumerate().map(|(i, (url, host))| {
+    // `ProfileChipRow`: one row; the rest behind "+N more"
+    let widths: Vec<f32> = safe
+        .iter()
+        .map(|(_, host)| {
+            let name = link_name(host);
+            let mut w = super::chip_row::text_width(window, &name, FontWeight::SEMIBOLD).min(110.) + 14. + 4. + 26.;
+            if one && name != link_domain(host) {
+                w += 4. + super::chip_row::text_width(window, &link_domain(host), FontWeight::NORMAL);
+            }
+            w
+        })
+        .collect();
+    let mut hidden = 0;
+    if !fit.open
+        && let Some(keep) = super::chip_row::fits(&widths, fit.room)
+    {
+        hidden = safe.len() - keep;
+        safe.truncate(keep);
+    }
+    let row = row().when(fit.open, |d| d.flex_wrap()).when(!fit.open, |d| d.overflow_hidden()).gap(px(8.)).children(safe.into_iter().enumerate().map(|(i, (url, host))| {
         let name = link_name(&host);
         let domain = link_domain(&host);
         let show_site = one && name != domain;
@@ -194,12 +213,14 @@ pub fn links(list: &[String]) -> Option<gpui::Div> {
             .id(SharedString::from(format!("profile-link-{i}")))
             .cursor_pointer()
             .hover(|d| d.bg(super::tone::nav_hover()))
-            .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(url.clone()).build(window, cx))
+            .tooltip(crate::ui::kit::tooltip::tooltip(url.clone()))
             .on_click(move |_, window, cx| crate::ui::interactions::open_link(&open, window, cx))
             .child(icons::icon("link", 14., super::tone::fg_primary()))
             .child(div().max_w(px(110.)).truncate().font_weight(FontWeight::SEMIBOLD).child(name))
             .when(show_site, |d| d.child(div().font_weight(FontWeight::NORMAL).text_color(super::tone::fg_muted()).child(domain)))
-    }));
+            .flex_none()
+    }))
+    .when(hidden > 0, |d| d.child(super::chip_row::more("profile-links-more", hidden, fit.on_more.clone())));
     Some(section(Some(t("Links").into_owned())).child(row))
 }
 
@@ -207,7 +228,7 @@ pub fn links(list: &[String]) -> Option<gpui::Div> {
 
 /// `ProfileRoles` (full): "Roles in {server}", best role first; someone who
 /// may change them takes one off with its x and gives one with +.
-pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::Member, _window: &Window) -> Option<gpui::Div> {
+pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::Member, window: &Window, fit: Option<super::chip_row::Fit>) -> Option<gpui::Div> {
     let sv = s.store.servers.get(server)?;
     let me = s.store.me.clone().unwrap_or_default();
     let is_self = member.id.user == me;
@@ -222,6 +243,17 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
         return None;
     }
     let owner = perm::is_owner(s, server);
+    // `ProfileChipRow` (`all` on the full profile): the card folds the rest
+    let mut hidden = 0;
+    if let Some(fit) = fit.as_ref().filter(|f| !f.open) {
+        let widths: Vec<f32> = list.iter().map(|(_, r)| super::chip_row::text_width(window, &r.name, FontWeight::MEDIUM) + 12. + 4. + 26.).collect();
+        let room = fit.room - if editable { 28. + super::chip_row::GAP } else { 0. };
+        if let Some(keep) = super::chip_row::fits(&widths, room) {
+            hidden = list.len() - keep;
+            list.truncate(keep);
+        }
+    }
+    let folded = fit.as_ref().is_some_and(|f| !f.open);
     let chips = list.into_iter().map(|(id, role)| {
         let colour = role.colour.as_deref().and_then(crate::ui::chat::css_colour).unwrap_or(super::tone::fg_muted());
         let can_give = editable && (owner || (role.rank as f64) > my_rank);
@@ -237,7 +269,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tf("Remove {0}", &[arg(name.clone())])).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(tf("Remove {0}", &[arg(name.clone())])))
                 .on_click(move |_, _, cx| remove_role(&st, &sid, &uid, &roles, &rid, cx))
                 .into_any_element()
         } else {
@@ -245,7 +277,10 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
         };
         chip().child(dot).child(div().truncate().child(role.name.clone())).into_any_element()
     });
-    let mut row = row().flex_wrap().gap(px(8.)).children(chips);
+    let mut row = row().when(!folded, |d| d.flex_wrap()).gap(px(8.)).children(chips);
+    if let Some(fit) = fit.filter(|_| hidden > 0) {
+        row = row.child(super::chip_row::more("profile-roles-more", hidden, fit.on_more));
+    }
     if editable {
         let (st, sid, uid) = (state.clone(), server.to_owned(), member.id.user.clone());
         row = row.child(
@@ -253,7 +288,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                 .id("role-add")
                 .cursor_pointer()
                 .hover(|d| d.bg(super::tone::nav_hover()))
-                .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Add role").into_owned()).build(window, cx))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Add role").into_owned()))
                 .on_click(move |_, window, cx| {
                     crate::ui::menus::hooks::open(
                         crate::ui::menus::hooks::Dialog::UserProfileRoles { server: sid.clone(), user: uid.clone() },

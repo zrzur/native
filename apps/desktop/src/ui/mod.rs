@@ -6,6 +6,8 @@ pub mod chat;
 pub mod composer_files;
 pub mod dock;
 pub mod emoji_data;
+// lane chatfx: message embeds
+pub mod embeds;
 pub mod emoji_picker;
 pub mod image_viewer;
 pub mod frame;
@@ -20,6 +22,9 @@ pub mod discover;
 pub mod teams;
 pub mod language_names;
 pub mod link_open;
+// lane routes
+pub mod app_links;
+pub mod jump;
 pub mod discover_art;
 pub mod discover_page;
 pub mod discover_tournaments;
@@ -44,11 +49,15 @@ pub mod voice;
 pub mod voice_channel;
 pub mod voice_panel;
 pub mod voice_settings;
+// (lane voicex) in-app tabs and split view; Screen layout's parts
+pub mod screen_parts;
+pub mod tabs;
 // lane panels: side panels, forum, gates, bot interactions, message extras
 pub mod forum;
 pub mod gates;
 pub mod interactions;
 pub mod message_extras;
+pub mod messages;
 pub mod panels;
 // lane kit: the shared design kit (one source of truth for every screen)
 pub mod kit;
@@ -198,7 +207,7 @@ impl Render for ZrzurApp {
                 login.clone().into_any_element()
             }
             Phase::Starting | Phase::Connecting if self.state.read(cx).store.ready == false => {
-                splash(&p, &t("Connecting…")).into_any_element()
+                pages::loading_screen::loading_screen(p.bg_app, p.fg_muted, cx).into_any_element()
             }
             _ if self.state.read(cx).settings.is_some() => {
                 let target = self.state.read(cx).settings.clone().expect("checked");
@@ -222,6 +231,11 @@ impl Render for ZrzurApp {
                     window.defer(cx, move |window, cx| {
                         crate::ui::modals::invite_preview(window, cx, &st, &code);
                     });
+                }
+                if self.shell.is_none() {
+                    // (lane pagesx) `ActivityIntro`: the one-time activity question
+                    let st = self.state.clone();
+                    window.defer(cx, move |window, cx| pages::activity_intro::maybe_open(&st, window, cx));
                 }
                 let state = self.state.clone();
                 let shell = self.shell.get_or_insert_with(|| cx.new(|cx| shell::Shell::new(state, window, cx)));
@@ -254,7 +268,8 @@ impl Render for ZrzurApp {
             .bg(p.bg_app)
             .text_color(p.fg_primary)
             .font_family(cx.theme().font_family.clone())
-            .child(bar)
+            // (lane overlay) "Zrzur title bar" off: the system draws its own
+            .when(crate::desktop::started().custom_frame, |d| d.child(bar))
             .when_some(error, |d, e| {
                 let state = self.state.clone();
                 d.child(
@@ -272,7 +287,12 @@ impl Render for ZrzurApp {
                         .child(e),
                 )
             })
-            .child(div().flex_1().min_h_0().child(body))
+            // every picture below is held by the app's bounded cache (image_cache.rs)
+            .child(div().flex_1().min_h_0().child(gpui::image_cache(crate::image_cache::shared(cx)).size_full().child(body)))
+            // the profile card beside a name (ui/profile/card.rs)
+            .child(crate::ui::profile::card_overlay(cx))
+            // the server tag's card (ui/profile/server_card.rs), above dialogs
+            .child(crate::ui::profile::server_card::overlay(cx))
             // the context menus (ui/menus): drawn above everything, dialogs included
             .child(menus::overlay(cx))
             // the snackbars (ui/kit): last, over everything

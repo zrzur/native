@@ -17,6 +17,10 @@ pub enum Link {
     Invite(String),
     Server(String),
     Channel { server: String, channel: String },
+    /// (lane pagesx) `zrzur://connections/<service>/return?…`: a service's
+    /// sign-in page sends the person back (`/connections/:service/return`,
+    /// `/connections/steam/return` on the web): the query, decoded
+    ConnectionReturn { service: String, query: Vec<(String, String)> },
 }
 
 fn safe(s: &str) -> bool {
@@ -25,10 +29,11 @@ fn safe(s: &str) -> bool {
 
 pub fn parse(link: &str) -> Option<Link> {
     let rest = link.trim().strip_prefix("zrzur://")?;
-    if rest.contains("..") || rest.contains('%') || rest.contains('@') {
+    let path = rest.split(['?', '#']).next().unwrap_or_default();
+    // the path only: a sign-in return carries encoded fields in its query
+    if path.contains("..") || path.contains('%') || path.contains('@') {
         return None;
     }
-    let path = rest.split(['?', '#']).next().unwrap_or_default();
     let parts: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
     if !parts.iter().all(|p| safe(p)) {
         return None;
@@ -37,6 +42,14 @@ pub fn parse(link: &str) -> Option<Link> {
         ["invite", code] => Some(Link::Invite((*code).to_owned())),
         ["server", id] => Some(Link::Server((*id).to_owned())),
         ["channel", server, channel] => Some(Link::Channel { server: (*server).to_owned(), channel: (*channel).to_owned() }),
+        // (lane setx) `zrzur://app/connections/…`: the return address the
+        // server builds from the origin "zrzur://app" (it appends
+        // "/connections/<service>/return" to an origin)
+        ["connections", service, "return"] | ["app", "connections", service, "return"] => {
+            let query = rest.split_once('?').map(|(_, q)| q.split('#').next().unwrap_or_default()).unwrap_or_default();
+            let query = url::form_urlencoded::parse(query.as_bytes()).into_owned().collect();
+            Some(Link::ConnectionReturn { service: (*service).to_owned(), query })
+        }
         _ => None,
     }
 }
@@ -54,6 +67,7 @@ fn open(link: &Link, state: &Entity<AppState>, window: AnyWindowHandle, cx: &mut
         }
         Link::Server(id) => state.update(cx, |s, cx| s.open_server(&id, cx)),
         Link::Channel { server, channel } => state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx)),
+        Link::ConnectionReturn { service, query } => crate::ui::pages::service_return::open(state, service, query, cx),
     }
 }
 
@@ -108,7 +122,18 @@ mod tests {
         assert_eq!(parse("zrzur://invite/../x"), None);
         assert_eq!(parse("zrzur://invite/a%2Fb"), None);
         assert_eq!(parse("zrzur://evil/x"), None);
+        assert_eq!(
+            parse("zrzur://app/connections/twitch/return?state=s&code=c"),
+            Some(Link::ConnectionReturn { service: "twitch".into(), query: vec![("state".into(), "s".into()), ("code".into(), "c".into())] })
+        );
         assert_eq!(parse("https://invite/x"), None);
         assert_eq!(parse("zrzur://user@invite/x"), None);
+        assert_eq!(
+            parse("zrzur://connections/github/return?state=s1&code=a%2Fb"),
+            Some(Link::ConnectionReturn {
+                service: "github".into(),
+                query: vec![("state".into(), "s1".into()), ("code".into(), "a/b".into())]
+            })
+        );
     }
 }

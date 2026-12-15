@@ -104,8 +104,8 @@ pub fn picture(
             IconStyle::Expressive => 1.75,
             IconStyle::Filled => 2.,
         };
-        // drawn at twice the size so the edges stay smooth
-        let s = size * 2.;
+        // at its own size: GPUI draws SVG pictures at 2x (smooth edges)
+        let s = size; // GPUI draws an SVG picture at 2x its own size already
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}">{body}</g></svg>"#
         )
@@ -153,7 +153,7 @@ pub const RULES_PATH: &str = "M6 2H14A3 3 0 0 1 17 5V14.5A3 3 0 0 1 14 17.5H5V18
 /// `RulesIcon`: the rules book, one solid outline with the tick cut out.
 pub fn rules_icon(size: f32, color: Hsla) -> Img {
     let (c, a) = css_hex(color);
-    let s = size * 2.;
+    let s = size; // GPUI draws an SVG picture at 2x its own size already
     let pic = cached(format!("rules|{size}|{c}|{a}"), || {
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{a}"><path fill="{c}" fill-rule="evenodd" d="{RULES_PATH}"/></svg>"#
@@ -188,7 +188,7 @@ pub fn feather_icon(size: f32, tone: FeatherTone, color: Hsla, muted: Hsla) -> A
         color
     });
     let op = if tone == FeatherTone::Dim { 0.55 } else { 1. } * a;
-    let s = size * 2.;
+    let s = size; // GPUI draws an SVG picture at 2x its own size already
     let pic = cached(format!("feather|{size}|{c}|{op}"), || {
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24"><g fill="{c}" stroke="{c}" stroke-linecap="round" stroke-linejoin="round" opacity="{op}"><path d="{FEATHER_VANE}" stroke-width="0.6"/><path d="{FEATHER_SHAFT}" fill="none" stroke-width="1.4"/></g><path d="{FEATHER_SHAFT}" fill="none" stroke="rgb(0,0,0)" stroke-opacity="0.35" stroke-width="0.7" stroke-linecap="round"/></svg>"#
@@ -234,7 +234,7 @@ const FEATHER_ART: &[(&str, &str)] = &[
 
 /// `DrawnFeather art`: a Plus badge drawing by name (plus, plus_3m … plus_36m).
 pub fn drawn_feather_art(art: &str, size: f32, crop: bool) -> Img {
-    let s = size * 2.;
+    let s = size; // GPUI draws an SVG picture at 2x its own size already
     let pic = cached(format!("drawn|{art}|{size}|{crop}"), || {
         let src = FEATHER_ART
             .iter()
@@ -356,7 +356,7 @@ pub fn mood(name: &str, size: f32, color: Hsla) -> Img {
             .find(|(n, _)| *n == name)
             .map(|(_, s)| *s)
             .unwrap_or("<svg></svg>");
-        let s = size * 2.;
+        let s = size; // GPUI draws an SVG picture at 2x its own size already
         src.replacen(
             "<svg ",
             &format!(r#"<svg width="{s}" height="{s}" opacity="{a}" "#),

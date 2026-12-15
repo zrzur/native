@@ -370,6 +370,10 @@ impl Render for TeamsView {
             cx.set_global(OpenTeam(None));
             self.show(page, window, cx);
         }
+        // (lane pagesx) `TeamsOff`
+        if !super::pages::teams_off::teams_available(&self.state, cx) {
+            return super::pages::teams_off::teams_off();
+        }
         match &self.sub {
             Some(Sub::Team(v)) => return div().size_full().child(v.clone()).into_any_element(),
             Some(Sub::Form(v)) => return div().size_full().child(v.clone()).into_any_element(),

@@ -168,6 +168,8 @@ impl DiscoveryPage {
             saved: false,
         };
         this.fetch(cx);
+        // the Promote block needs to know whether billing is on
+        crate::ui::modals::plus::ensure(&this.state, cx);
         this
     }
 
@@ -563,6 +565,14 @@ impl Render for DiscoveryPage {
                     base = base.child(self.columns(&p, kind, cx));
                 }
             }
+        }
+        // `PromoteCta`: the way into paid promotion once the listing is approved
+        let listed = self.state.read(cx).store.servers.get(&self.server).is_some_and(|sv| sv.discoverable);
+        if crate::ui::modals::plus::billing_available(cx) && listed {
+            let (state, server) = (self.state.clone(), self.server.clone());
+            base = base.child(crate::ui::pages::promote_cta(move |window, cx| {
+                crate::ui::modals::promote::open_promote_server(window, cx, &state, &server);
+            }));
         }
         let in_bar =
             kind != "none" && kind != "denied" && matches!(self.request, Load::Ready(Some(_)));

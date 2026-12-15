@@ -196,13 +196,13 @@ impl WingsPage {
                 controls = controls
                     .child(
                         parts::toolbar_button(p, SharedString::from(format!("perk-up-{id}")), L::ChevronUp, 18.)
-                            .tooltip(|w, cx| gpui_component::tooltip::Tooltip::new(t("Move up").into_owned()).build(w, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Move up").into_owned()))
                             .when(busy || first, |d| d.opacity(0.4))
                             .when(!(busy || first), |d| d.on_click(cx.listener(move |this, _, _, cx| this.move_perk(up.clone(), -1, cx)))),
                     )
                     .child(
                         parts::toolbar_button(p, SharedString::from(format!("perk-down-{id}")), L::ChevronDown, 18.)
-                            .tooltip(|w, cx| gpui_component::tooltip::Tooltip::new(t("Move down").into_owned()).build(w, cx))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Move down").into_owned()))
                             .when(busy || last, |d| d.opacity(0.4))
                             .when(!(busy || last), |d| d.on_click(cx.listener(move |this, _, _, cx| this.move_perk(down.clone(), 1, cx)))),
                     );

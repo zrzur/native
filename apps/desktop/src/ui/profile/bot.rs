@@ -143,7 +143,7 @@ fn link(id: &'static str, label: String, url: String) -> gpui::Stateful<gpui::Di
         .text_size(px(13.))
         .text_color(super::tone::accent_text())
         .hover(|d| d.underline())
-        .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
         .on_click(move |_, window, cx| crate::ui::interactions::open_link(&url, window, cx))
         .child(label)
 }
