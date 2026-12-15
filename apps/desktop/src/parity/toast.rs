@@ -183,32 +183,40 @@ fn xml(t: &Toast, picture: Option<&std::path::Path>) -> String {
 /// by its address so a second message does not fetch it again.
 fn picture(url: &str) -> Option<std::path::PathBuf> {
     let dir = crate::session::data_dir().join("notification-pictures");
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in url.bytes() {
-        hash ^= b as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    let path = dir.join(format!("{hash:016x}.png"));
+    // (secfix) named by SHA-256 of the address: another address cannot be
+    // made to land on (and swap) a cached picture
+    use sha2::Digest as _;
+    let hash: String = sha2::Sha256::digest(url.as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect();
+    let path = dir.join(format!("{hash}.png"));
     if path.exists() {
         return Some(path);
     }
     let bytes: Vec<u8> = if url.starts_with("https://") || url.starts_with("http://") {
         let small = crate::ui::avatar::at_display_size(url, 48.);
+        // (secfix) the shared capped client: same-origin redirects, TLS,
+        // a small picture only (4 MiB, also without a Content-Length)
         let fetch = async move {
-            let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(5)).build().ok()?;
-            let res = client.get(&small).send().await.ok()?.error_for_status().ok()?;
-            // a picture, and a small one
-            if res.content_length().is_some_and(|n| n > 4 * 1024 * 1024) {
-                return None;
-            }
-            res.bytes().await.ok().map(|b| b.to_vec())
+            tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                zrzur_core::net_policy::get_capped(&small, 4 * 1024 * 1024),
+            )
+            .await
+            .ok()?
+            .ok()
         };
         crate::runtime::runtime().block_on(fetch)?
     } else {
         use gpui::AssetSource as _;
         crate::assets::Assets.load(url).ok().flatten()?.into_owned()
     };
-    let image = image::load_from_memory(&bytes).ok()?;
+    // (secfix) decoded within limits: a sender's picture, never a huge one
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    let image = reader.decode().ok()?;
     let image = image.resize_to_fill(96, 96, image::imageops::FilterType::Triangle);
     std::fs::create_dir_all(&dir).ok()?;
     // keep the folder small: start over past a few hundred pictures
@@ -277,8 +285,11 @@ mod linux {
 
     pub(super) fn show(t: &Toast) {
         let mut n = notify_rust::Notification::new();
+        // (secfix) servers that read body markup would draw a sender's
+        // `<a>`/`<img>`: the text is escaped
+        let body = t.body.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         n.summary(&t.title)
-            .body(&t.body)
+            .body(&body)
             .appname("Zrzur")
             .hint(notify_rust::Hint::DesktopEntry(crate::platform::identity::APP_ID.into()))
             .action("default", "Open");

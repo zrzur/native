@@ -37,9 +37,13 @@ mod imp {
 
     use super::super::identity::{APP_ID, wide};
 
-    /// Per user: the pipe namespace is shared by every session
+    /// Per user: the pipe namespace is shared by every session. (secfix)
+    /// The user's SID, not the name (another account may share a name,
+    /// and `%USERNAME%` can be set by anyone)
     fn user() -> String {
-        std::env::var("USERNAME").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).take(32).collect()
+        super::super::pipe_security::user_sid().unwrap_or_else(|| {
+            std::env::var("USERNAME").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).take(32).collect()
+        })
     }
 
     fn pipe_name() -> String {
@@ -58,7 +62,15 @@ mod imp {
                 return true;
             }
             for _ in 0..20 {
-                if let Ok(mut pipe) = std::fs::OpenOptions::new().write(true).open(pipe_name()) {
+                // (secfix) the server may identify us, never act as us
+                use std::os::windows::fs::OpenOptionsExt as _;
+                const SECURITY_SQOS_PRESENT: u32 = 0x0010_0000;
+                const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
+                if let Ok(mut pipe) = std::fs::OpenOptions::new()
+                    .write(true)
+                    .security_qos_flags(SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION)
+                    .open(pipe_name())
+                {
                     let _ = pipe.write_all(message.as_bytes());
                     return false;
                 }
@@ -75,16 +87,25 @@ mod imp {
         std::thread::Builder::new()
             .name("zrzur-instance".into())
             .spawn(move || loop {
+                // (secfix) this user only (an explicit DACL, not the
+                // default one), and the first instance of the name: a pipe
+                // another account made first is never joined
+                const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
+                let security = super::super::pipe_security::OwnerOnly::new();
+                let Some(security) = security else {
+                    log::warn!("single instance: no pipe security");
+                    return;
+                };
                 let pipe: HANDLE = unsafe {
                     CreateNamedPipeW(
                         name.as_ptr(),
-                        PIPE_ACCESS_INBOUND,
+                        PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
                         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                         PIPE_UNLIMITED_INSTANCES,
                         0,
                         4096,
                         0,
-                        std::ptr::null(),
+                        security.as_ptr(),
                     )
                 };
                 if pipe == INVALID_HANDLE_VALUE {

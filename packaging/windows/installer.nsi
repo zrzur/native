@@ -35,6 +35,7 @@ RequestExecutionLevel user
 !include LogicLib.nsh
 !include x64.nsh
 !include FileFunc.nsh
+!include WordFunc.nsh
 !include Win\COM.nsh
 !include Win\Propkey.nsh
 
@@ -79,8 +80,11 @@ Var Relaunch
 ; Ends a running Zrzur from this folder only (never another copy elsewhere)
 !macro StopRunning
   ; the 64-bit PowerShell: a 32-bit one cannot read a 64-bit process's path
+  ; the path inside a single-quoted PowerShell string: a ' in it (a
+  ; profile folder like O'Brien) is doubled, or the command breaks
+  ${WordReplace} "$INSTDIR\zrzur.exe" "'" "''" "+" $R9
   ${DisableX64FSRedirection}
-  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-Process zrzur -ErrorAction SilentlyContinue | Where-Object { $$_.Path -eq '$INSTDIR\zrzur.exe' } | Stop-Process -Force"`
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-Process zrzur -ErrorAction SilentlyContinue | Where-Object { $$_.Path -eq '$R9' } | Stop-Process -Force"`
   Pop $0
   ${EnableX64FSRedirection}
   Sleep 500
@@ -146,7 +150,9 @@ Section "Install"
   WriteRegStr HKCU "Software\Classes\${SCHEME}" "" "URL:${NAME}"
   WriteRegStr HKCU "Software\Classes\${SCHEME}" "URL Protocol" ""
   WriteRegStr HKCU "Software\Classes\${SCHEME}\DefaultIcon" "" "$INSTDIR\zrzur.exe,0"
-  WriteRegStr HKCU "Software\Classes\${SCHEME}\shell\open\command" "" '"$INSTDIR\zrzur.exe" "%1"'
+  ; --url: the app reads only the one argument after it as the link, never
+  ; options (a link with a quote in it cannot add --api)
+  WriteRegStr HKCU "Software\Classes\${SCHEME}\shell\open\command" "" '"$INSTDIR\zrzur.exe" --url "%1"'
 
   ; an existing "open when the computer starts" follows the new exe
   ReadRegStr $0 HKCU "${RUNKEY}" "${APPID}"
@@ -194,7 +200,9 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\${APPID}"
   ; the link scheme only while it still points here (another Zrzur may own it)
   ReadRegStr $0 HKCU "Software\Classes\${SCHEME}\shell\open\command" ""
-  ${If} $0 == '"$INSTDIR\zrzur.exe" "%1"'
+  ${If} $0 == '"$INSTDIR\zrzur.exe" --url "%1"'
+    DeleteRegKey HKCU "Software\Classes\${SCHEME}"
+  ${ElseIf} $0 == '"$INSTDIR\zrzur.exe" "%1"'
     DeleteRegKey HKCU "Software\Classes\${SCHEME}"
   ${EndIf}
   ; settings and the signed-in account (%APPDATA%\Zrzur Native, Credential

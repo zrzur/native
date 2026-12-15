@@ -52,12 +52,15 @@ impl ReqwestHttp {
         let build = |policy| {
             reqwest::Client::builder()
                 .user_agent(ua)
+                .connect_timeout(std::time::Duration::from_secs(10))
                 .redirect(policy)
                 .build()
                 .expect("reqwest client")
         };
         Arc::new(Self {
-            follow: build(reqwest::redirect::Policy::limited(10)),
+            // (secfix) pictures from other sites may move to a CDN, but a
+            // redirect never drops TLS (no http, no file:)
+            follow: build(zrzur_core::net_policy::tls_redirects()),
             no_follow: build(reqwest::redirect::Policy::none()),
             rt,
             user_agent: HeaderValue::from_static(ua),

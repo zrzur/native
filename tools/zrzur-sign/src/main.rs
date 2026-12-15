@@ -4,16 +4,31 @@
 //! and its trusted comment names the version the feed announced.
 //!
 //! ```text
-//! zrzur-sign keygen --out <dir>          new key pair (refuses to overwrite)
-//! zrzur-sign sign --file <installer> --version <v> [--key <file>]
-//!                 [--feed latest.json --platform windows-x86_64 --url <https url>]
-//! zrzur-sign verify --file <installer> --version <v> --pub <file> [--sig <file>]
+//! zrzur-sign keygen --out <dir> [--password-out <file>] [--plain]
+//!                                        new key pair (refuses to overwrite)
+//! zrzur-sign sign --file <installer> --version <v> [--platform windows-x86_64] [--key <file>]
+//!                 [--feed latest.json --url <https url>]
+//! zrzur-sign verify --file <installer> --version <v> --pub <file> [--sig <file>] [--platform <p>]
 //! ```
+//!
+//! `keygen` writes the public key and the secret key encrypted with a new
+//! random password. The password is shown once on the terminal (store it in
+//! the password manager or the CI secret right away) unless
+//! `--password-out <file>` names where to write it; it is never written next
+//! to the key by default. `--plain` also writes the key without a password
+//! (only for a CI secret store that holds it whole). On Unix every file is
+//! made readable by its owner only (0600).
+//!
+//! The trusted comment binds the version and the platform
+//! (`zrzur-update version=<v> platform=<p> file=<name>`): the app takes an
+//! installer only for its own platform. Sign only installers with a
+//! platform name the app knows (`windows-x86_64`, `linux-x86_64`,
+//! `darwin-aarch64`, …), never a portable copy or a tool.
 //!
 //! The secret key comes from `--key <file>` or the `ZRZUR_UPDATE_KEY`
 //! variable (the key file's text, for CI). An encrypted key's password comes
 //! from `--password-file <file>` or `ZRZUR_UPDATE_KEY_PASSWORD`. Nothing
-//! secret is ever printed.
+//! secret is printed, except the new password of `keygen` (once).
 
 use std::collections::HashMap;
 use std::fs;
@@ -60,6 +75,11 @@ fn options(args: &[String]) -> Res<HashMap<String, String>> {
     let mut it = args.iter();
     while let Some(k) = it.next() {
         let key = k.strip_prefix("--").ok_or_else(|| format!("unexpected {k}"))?;
+        // switches without a value
+        if key == "plain" {
+            out.insert(key.to_owned(), "true".to_owned());
+            continue;
+        }
         let value = it.next().ok_or_else(|| format!("--{key} needs a value"))?;
         out.insert(key.to_owned(), value.clone());
     }
@@ -72,11 +92,15 @@ fn need<'a>(o: &'a HashMap<String, String>, k: &str) -> Res<&'a str> {
 
 fn write_new(path: &Path, text: &str) -> Res<()> {
     use std::io::Write as _;
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    // the owner only: a key (even encrypted) is nobody else's to read
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let mut f = options.open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     f.write_all(text.as_bytes()).map_err(|e| e.to_string())
 }
 
@@ -98,11 +122,15 @@ fn keygen(o: &HashMap<String, String>) -> Res<()> {
     let dir = PathBuf::from(need(o, "out")?);
     let name = o.get("name").map(String::as_str).unwrap_or("zrzur-update");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let want_plain = o.contains_key("plain");
     let plain = dir.join(format!("{name}.key"));
     let enc = dir.join(format!("{name}.encrypted.key"));
-    let pw_file = dir.join(format!("{name}.encrypted.key.password.txt"));
+    let pw_file = o.get("password-out").map(PathBuf::from);
     let pubf = dir.join(format!("{name}.pub"));
-    for p in [&plain, &enc, &pw_file, &pubf] {
+    if pw_file.as_deref().is_some_and(|p| p.parent().unwrap_or(Path::new("")).canonicalize().ok() == dir.canonicalize().ok()) {
+        return Err("--password-out must not be next to the encrypted key".into());
+    }
+    for p in [Some(&plain).filter(|_| want_plain), Some(&enc), pw_file.as_ref(), Some(&pubf)].into_iter().flatten() {
         if p.exists() {
             return Err(format!("{} exists: never overwrite a signing key", p.display()));
         }
@@ -135,12 +163,29 @@ fn keygen(o: &HashMap<String, String>) -> Res<()> {
         &format!("untrusted comment: Zrzur desktop update key {keyid}"),
         1,
     );
-    write_new(&plain, &plain_box.to_string())?;
+    let mut wrote = Vec::new();
+    if want_plain {
+        write_new(&plain, &plain_box.to_string())?;
+        wrote.push(plain.clone());
+    }
+    drop(plain_box);
     write_new(&enc, &enc_box.to_string())?;
-    write_new(&pw_file, &format!("{password}\n"))?;
+    wrote.push(enc.clone());
     write_new(&pubf, &pub_text)?;
+    wrote.push(pubf.clone());
     println!("key id {keyid}");
-    for p in [&plain, &enc, &pw_file, &pubf] {
+    match &pw_file {
+        Some(p) => {
+            write_new(p, &format!("{password}\n"))?;
+            wrote.push(p.clone());
+        }
+        None => {
+            // shown once, never saved: into the password manager / CI secret now
+            eprintln!("password of the encrypted key (shown once, not saved; store it now):");
+            eprintln!("{password}");
+        }
+    }
+    for p in &wrote {
         println!("wrote {}", p.display());
     }
     Ok(())
@@ -169,15 +214,19 @@ fn load_secret(o: &HashMap<String, String>) -> Res<SecretKey> {
 }
 
 /// The trusted comment the app requires: it names the version, so an older
-/// signed installer cannot be served as a newer one
-fn trusted_comment(version: &str, file: &Path) -> Res<String> {
+/// signed installer cannot be served as a newer one, and the platform, so
+/// another system's file (or anything that is not an installer) is refused
+fn trusted_comment(version: &str, platform: &str, file: &Path) -> Res<String> {
     let v = version.trim().trim_start_matches('v');
     if v.is_empty() || !v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+')) {
         return Err(format!("bad version {version}"));
     }
+    if platform.is_empty() || !platform.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')) {
+        return Err(format!("bad platform {platform}"));
+    }
     let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("installer");
     let name: String = name.chars().filter(|c| !c.is_whitespace() && !c.is_control()).collect();
-    Ok(format!("zrzur-update version={v} file={name}"))
+    Ok(format!("zrzur-update version={v} platform={platform} file={name}"))
 }
 
 fn sign(o: &HashMap<String, String>) -> Res<()> {
@@ -186,7 +235,8 @@ fn sign(o: &HashMap<String, String>) -> Res<()> {
     let sk = load_secret(o)?;
     let pk = PublicKey::from_secret_key(&sk).map_err(|e| e.to_string())?;
     let data = fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let tc = trusted_comment(version, &file)?;
+    let platform = o.get("platform").map(String::as_str).unwrap_or("windows-x86_64");
+    let tc = trusted_comment(version, platform, &file)?;
     let untrusted = format!("signature from Zrzur update key {}", keyid_hex(pk.keynum()));
     let sig = minisign::sign(Some(&pk), &sk, Cursor::new(&data), Some(&tc), Some(&untrusted)).map_err(|e| e.to_string())?;
     minisign::verify(&pk, &sig, Cursor::new(&data), true, false, false).map_err(|e| e.to_string())?;
@@ -197,7 +247,6 @@ fn sign(o: &HashMap<String, String>) -> Res<()> {
     println!("wrote {}", sig_path.display());
     println!("sha256 {sha}");
     if let Some(feed) = o.get("feed") {
-        let platform = need(o, "platform")?;
         let url = need(o, "url")?;
         if !url.starts_with("https://") {
             return Err("--url must be https".into());
@@ -238,6 +287,11 @@ fn verify(o: &HashMap<String, String>) -> Res<()> {
     let want = format!("version={}", version.trim().trim_start_matches('v'));
     if !tc.split(' ').any(|t| t == want) {
         return Err(format!("signature is good but names another version ({tc})"));
+    }
+    if let Some(p) = o.get("platform")
+        && !tc.split(' ').any(|t| t == format!("platform={p}"))
+    {
+        return Err(format!("signature is good but names another platform ({tc})"));
     }
     println!("OK {}", file.display());
     Ok(())

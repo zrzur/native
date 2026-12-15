@@ -137,6 +137,21 @@ fn d3d() -> Result<(ID3D11Device, IMFDXGIDeviceManager)> {
     }
 }
 
+/// (secfix) The stream's codec is on the list of [`crate::sniff`]: the
+/// subtype must be a FOURCC / wave-format GUID
+/// (`xxxxxxxx-0000-0010-8000-00AA00389B71`) with a listed code.
+fn check_codec(t: &IMFMediaType, video: bool) -> Result<()> {
+    let sub = unsafe { t.GetGUID(&MF_MT_SUBTYPE) }.map_err(|_| anyhow!("the stream has no codec"))?;
+    let base = sub.data2 == 0x0000 && sub.data3 == 0x0010 && sub.data4 == [0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71];
+    let ok = base
+        && if video { crate::sniff::video_codec_allowed(sub.data1) } else { crate::sniff::audio_codec_allowed(sub.data1) };
+    if ok {
+        Ok(())
+    } else {
+        Err(anyhow!("a {} codec this player does not decode ({sub:?})", if video { "video" } else { "sound" }))
+    }
+}
+
 fn major(t: &IMFMediaType) -> Option<GUID> {
     unsafe { t.GetGUID(&MF_MT_MAJOR_TYPE).ok() }
 }
@@ -204,34 +219,54 @@ impl Reader {
             // colour conversion and resizing (on the card with a device)
             a.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)?;
         }
-        let mut guard = StreamGuard(None);
-        let reader = match src {
+        // (secfix) the container is recognised from the file's own first
+        // bytes and only a listed one is opened (crate::sniff); its
+        // extension is the only hint Media Foundation gets, and the content
+        // must match it (no fallback to whatever parser claims the bytes)
+        let mut head = [0u8; crate::sniff::HEAD];
+        let got = match src {
             Src::Path(path) => {
-                unsafe { MFCreateSourceReaderFromURL(&HSTRING::from(*path), &a) }.context("open")?
+                use std::io::Read as _;
+                let mut f = std::fs::File::open(path).context("open")?;
+                let mut n = 0;
+                while n < head.len() {
+                    match f.read(&mut head[n..]).context("open")? {
+                        0 => break,
+                        k => n += k,
+                    }
+                }
+                n
             }
-            Src::Stream(dl) => unsafe {
-                // our byte stream over the download; the name only hints
-                // the format (the content decides)
-                let bs = crate::stream::ByteStream::new(dl.inner.clone());
-                guard.0 = Some(bs.clone());
-                let resolver = MFCreateSourceResolver()?;
-                let mut kind = MF_OBJECT_INVALID;
-                let mut obj = None;
-                resolver
-                    .CreateObjectFromByteStream(
-                        &bs,
-                        &HSTRING::from(dl.hint()),
-                        (MF_RESOLUTION_MEDIASOURCE.0
-                            | MF_RESOLUTION_CONTENT_DOES_NOT_HAVE_TO_MATCH_EXTENSION_OR_MIME_TYPE.0)
-                            as u32,
-                        None,
-                        &mut kind,
-                        &mut obj,
-                    )
-                    .context("open")?;
-                let source: IMFMediaSource = obj.ok_or_else(|| anyhow!("no source"))?.cast()?;
-                MFCreateSourceReaderFromMediaSource(&source, &a).context("open")?
-            },
+            Src::Stream(dl) => {
+                let stop = std::sync::atomic::AtomicBool::new(false);
+                dl.inner.read_at(0, &mut head, &stop).context("open")?
+            }
+        };
+        let container = crate::sniff::container(&head[..got])
+            .ok_or_else(|| anyhow!("not a media file this player opens"))?;
+        let hint = HSTRING::from(format!("media.{}", container.extension()));
+        let mut guard = StreamGuard(None);
+        let reader = unsafe {
+            let bs: IMFByteStream = match src {
+                Src::Path(path) => MFCreateFile(
+                    MF_ACCESSMODE_READ,
+                    MF_OPENMODE_FAIL_IF_NOT_EXIST,
+                    MF_FILEFLAGS_NONE,
+                    &HSTRING::from(*path),
+                )
+                .context("open")?,
+                // our byte stream over the download
+                Src::Stream(dl) => crate::stream::ByteStream::new(dl.inner.clone()),
+            };
+            guard.0 = Some(bs.clone());
+            let resolver = MFCreateSourceResolver()?;
+            let mut kind = MF_OBJECT_INVALID;
+            let mut obj = None;
+            resolver
+                .CreateObjectFromByteStream(&bs, &hint, MF_RESOLUTION_MEDIASOURCE.0 as u32, None, &mut kind, &mut obj)
+                .context("open")?;
+            let source: IMFMediaSource = obj.ok_or_else(|| anyhow!("no source"))?.cast()?;
+            MFCreateSourceReaderFromMediaSource(&source, &a).context("open")?
         };
         let mut r = Reader {
             _stream: guard,
@@ -259,10 +294,19 @@ impl Reader {
                 };
                 match major(&t) {
                     Some(g) if g == MFMediaType_Video && r.video_stream.is_none() => {
+                        // (secfix) a listed codec within the size caps only,
+                        // checked before any decoder is made
+                        check_codec(&t, true)?;
                         r.video_stream = Some(i);
                         r.natural = t.GetUINT64(&MF_MT_FRAME_SIZE).ok().map(split);
+                        if let Some(size) = r.natural
+                            && !crate::sniff::size_allowed(size)
+                        {
+                            return Err(anyhow!("the picture is too large ({}x{})", size.0, size.1));
+                        }
                     }
                     Some(g) if g == MFMediaType_Audio && r.audio_stream.is_none() => {
+                        check_codec(&t, false)?;
                         r.audio_stream = Some(i)
                     }
                     _ => {}
@@ -270,6 +314,15 @@ impl Reader {
             }
             if r.video_stream.is_none() && r.audio_stream.is_none() {
                 return Err(anyhow!("no audio or video in the file"));
+            }
+            if let Ok(v) = r
+                .reader
+                .GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE.0 as u32, &MF_PD_DURATION)
+            {
+                let seconds = v.Anonymous.Anonymous.Anonymous.uhVal as f64 / 1e7;
+                if !crate::sniff::duration_allowed(seconds) {
+                    return Err(anyhow!("the file says it lasts too long"));
+                }
             }
             r.video_on = video && r.video_stream.is_some();
             if let (Some(i), true) = (r.video_stream, video) {
@@ -428,14 +481,27 @@ pub fn copy_video(sample: &IMFSample, size: (u32, u32), out: &mut Vec<u8>) -> Re
     out.resize(row * h, 0);
     unsafe {
         let buffer = sample.GetBufferByIndex(0)?;
-        if let Ok(b2) = buffer.cast::<IMF2DBuffer>() {
+        // (secfix) the 2D lock that also says where the buffer ends: every
+        // row copied must lie inside it (a stale size never over-reads)
+        if let Ok(b2) = buffer.cast::<IMF2DBuffer2>() {
             let mut p: *mut u8 = std::ptr::null_mut();
             let mut pitch = 0i32;
-            b2.Lock2D(&mut p, &mut pitch)?;
-            if !p.is_null() {
-                for y in 0..h {
-                    let src = p.offset(y as isize * pitch as isize);
-                    std::ptr::copy_nonoverlapping(src, out.as_mut_ptr().add(y * row), row);
+            let mut start: *mut u8 = std::ptr::null_mut();
+            let mut len = 0u32;
+            b2.Lock2DSize(MF2DBuffer_LockFlags_Read, &mut p, &mut pitch, &mut start, &mut len)?;
+            if !p.is_null() && !start.is_null() {
+                let (first, end) = (p as isize - start as isize, len as isize);
+                let inside = |y: usize| {
+                    let at = first + y as isize * pitch as isize;
+                    at >= 0 && at + row as isize <= end
+                };
+                if h > 0 && (pitch.unsigned_abs() as usize) >= row && inside(0) && inside(h - 1) {
+                    for y in 0..h {
+                        let src = p.offset(y as isize * pitch as isize);
+                        std::ptr::copy_nonoverlapping(src, out.as_mut_ptr().add(y * row), row);
+                    }
+                } else {
+                    log::warn!("media: a picture larger than its buffer; skipped");
                 }
             }
             let _ = b2.Unlock2D();

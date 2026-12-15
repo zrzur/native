@@ -51510,3 +51510,19 @@ msgstr "لا يعرض «اكتشف» إلا السيرفرات والبوتات 
 msgctxt "discover listing"
 msgid "Not shown on Discover until all three are added."
 msgstr "لن يظهر في «اكتشف» حتى تُضاف الثلاثة كلها."
+
+#: apps/desktop (native)
+msgid "Connect to another server?"
+msgstr "الاتصال بسيرفر آخر؟"
+
+#: apps/desktop (native)
+msgid "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there."
+msgstr "فُتح زرزور على السيرفر {host}، وهو ليس سيرفر زرزور نفسه. لا تتابع إلا إذا كنت تدير هذا السيرفر أو تثق به: بريدك الإلكتروني وكلمة مرورك ورسائلك تذهب إليه."
+
+#: apps/desktop (native)
+msgid "Use Zrzur's server"
+msgstr "استخدم سيرفر زرزور"
+
+#: apps/desktop (native)
+msgid "Server: {host}"
+msgstr "السيرفر: {host}"

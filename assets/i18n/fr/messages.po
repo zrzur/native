@@ -49668,3 +49668,19 @@ msgstr "Découvrir ne liste que les serveurs et bots avec une image, une banniè
 msgctxt "discover listing"
 msgid "Not shown on Discover until all three are added."
 msgstr "Non affiché dans Découvrir tant que les trois ne sont pas ajoutés."
+
+#: apps/desktop (native)
+msgid "Connect to another server?"
+msgstr "Se connecter à un autre serveur ?"
+
+#: apps/desktop (native)
+msgid "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there."
+msgstr "Zrzur a été lancé avec le serveur {host}. Ce n'est pas le serveur de Zrzur. Ne continuez que si vous gérez ce serveur ou lui faites confiance : votre e-mail, votre mot de passe et vos messages y sont envoyés."
+
+#: apps/desktop (native)
+msgid "Use Zrzur's server"
+msgstr "Utiliser le serveur de Zrzur"
+
+#: apps/desktop (native)
+msgid "Server: {host}"
+msgstr "Serveur : {host}"

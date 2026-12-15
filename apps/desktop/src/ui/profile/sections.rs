@@ -535,7 +535,8 @@ impl Note {
     where
         V: NoteHost,
     {
-        let me = state.read(cx).store.me.clone().unwrap_or_default();
+        // (secfix) the account's key (server and user), not the bare user id
+        let me = state.read(cx).open_account_key().unwrap_or_default();
         let key = local_key(&me, them);
         let local = state.update(cx, |s, _| read_local(s, &me, &key));
         let me2 = me.clone();
@@ -581,7 +582,8 @@ impl Note {
         let text: String = text.chars().take(MAX_NOTE).collect();
         self.value = text.clone();
         if !self.synced {
-            let me = state.read(cx).store.me.clone().unwrap_or_default();
+            // (secfix) the account's key (server and user)
+            let me = state.read(cx).open_account_key().unwrap_or_default();
             write_local(&me, &local_key(&me, them), Some(&text));
             return;
         }

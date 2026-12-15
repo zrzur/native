@@ -90,12 +90,14 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
     // (lane accounts) the open one first (`getAccounts`); the others as the
     // list last saw them (`SavedAccount`), never from this account's store
     let open_id = s.store.me.clone();
+    // (secfix) accounts are told apart by `Account::key` (server and user)
+    let open_key = s.open_account_key();
     let accounts: Vec<(String, String, Option<String>)> = s
         .accounts
         .ordered()
         .iter()
         .map(|a| {
-            let own = open_id.as_deref() == Some(a.user_id.as_str());
+            let own = open_id.as_deref() == Some(a.user_id.as_str()) && open_key.as_deref() == Some(a.key());
             let user = own.then(|| s.store.users.get(&a.user_id)).flatten();
             let name = user
                 .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
@@ -104,7 +106,7 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                 .unwrap_or_else(|| "…".to_owned());
             let pic = if user.is_some() { crate::ui::avatar::user_avatar(s, &a.user_id, None) } else { a.avatar.clone() }
                 .or_else(|| Some(crate::ui::avatar::default_avatar_for(&a.user_id)));
-            (a.user_id.clone(), name, pic)
+            (a.key().to_owned(), name, pic)
         })
         .collect();
     let active = s.accounts.current.clone();

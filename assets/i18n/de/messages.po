@@ -51349,3 +51349,19 @@ msgstr "Entdecken listet nur Server und Bots mit Bild, Banner und Beschreibung. 
 msgctxt "discover listing"
 msgid "Not shown on Discover until all three are added."
 msgstr "Wird in Entdecken erst angezeigt, wenn alle drei vorhanden sind."
+
+#: apps/desktop (native)
+msgid "Connect to another server?"
+msgstr "Mit einem anderen Server verbinden?"
+
+#: apps/desktop (native)
+msgid "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there."
+msgstr "Zrzur wurde mit dem Server {host} gestartet. Das ist nicht der Server von Zrzur. Mach nur weiter, wenn du diesen Server betreibst oder ihm vertraust: Deine E-Mail-Adresse, dein Passwort und deine Nachrichten gehen dorthin."
+
+#: apps/desktop (native)
+msgid "Use Zrzur's server"
+msgstr "Server von Zrzur verwenden"
+
+#: apps/desktop (native)
+msgid "Server: {host}"
+msgstr "Server: {host}"

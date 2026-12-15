@@ -92,7 +92,17 @@ fn set_session(token: Option<(String, u64)>) {
 /// the session.
 async fn request(method: Method, path: String, body: Option<Value>) -> Result<Value, u16> {
     let Some((base, _)) = service() else { return Err(0) };
-    let mut req = reqwest::Client::new().request(method, format!("{base}{path}"));
+    // (secfix) the bearer token stays on the service's origin; timeouts
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let client = CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(60))
+            .redirect(zrzur_core::net_policy::same_origin_redirects())
+            .build()
+            .unwrap_or_default()
+    });
+    let mut req = client.request(method, format!("{base}{path}"));
     if let Some(token) = session_token() {
         req = req.bearer_auth(token);
     }

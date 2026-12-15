@@ -12472,6 +12472,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
+ "sha2 0.10.9",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "zrzur-logic",

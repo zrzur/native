@@ -209,7 +209,7 @@ impl AppState {
             self.phase = Phase::SignedOut;
             return;
         };
-        let Some(token) = self.core.token_for(&account.user_id) else {
+        let Some(token) = self.core.token_for(account.key()) else {
             self.phase = Phase::SignedOut;
             return;
         };
@@ -222,7 +222,7 @@ impl AppState {
         self.api_base = account.api.clone();
         // (lane accounts) its own settings and drafts, if it was left for
         // another account last time (an "Add an account" before a restart)
-        if let Some(kept) = crate::accounts::take_kept(&account.user_id) {
+        if let Some(kept) = crate::accounts::take_kept(account.key()) {
             crate::logic::stores().lock().put_account(&kept);
         }
         self.start(token, cx);
@@ -312,17 +312,32 @@ impl AppState {
         cx.notify();
     }
 
+    /// (secfix) The name the open account is kept under on this device
+    /// (`Account::key`: credential store, cache file, cache key). The
+    /// current saved account when it is the open user, else computed from
+    /// the server address and the user id.
+    pub fn open_account_key(&self) -> Option<String> {
+        let me = self.store.me.as_deref()?;
+        match self.accounts.current() {
+            Some(a) if a.user_id == me && zrzur_core::accounts::origin_of(&a.api) == zrzur_core::accounts::origin_of(&self.api_base) => {
+                Some(a.key().to_owned())
+            }
+            _ => Some(zrzur_core::accounts::account_key(&self.api_base, me)),
+        }
+    }
+
     /// Called by the sign-in screen after a successful login.
     pub fn signed_in(&mut self, session: v0::Session, cx: &mut Context<Self>) {
         // accounts dropped past the limit: their local cache (with what they
         // kept) and its key go too
         for old in self.core.remember(&self.api_base, &session) {
-            session::wipe_local_account(&old.user_id);
+            session::wipe_local_account(old.key());
         }
         self.accounts = self.core.accounts();
         self.store = Store::new();
         // (lane accounts) an account signed in again gets back what it kept
-        if let Some(kept) = crate::accounts::take_kept(&session.user_id) {
+        let key = zrzur_core::accounts::account_key(&self.api_base, &session.user_id);
+        if let Some(kept) = crate::accounts::take_kept(&key) {
             crate::logic::stores().lock().put_account(&kept);
         }
         self.start(session.token, cx);
@@ -345,7 +360,7 @@ impl AppState {
     /// (lane accounts) Opens the first other account signed in here, after
     /// the open one ended. False when there is none.
     fn open_next_account(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(next) = self.accounts.ordered().first().map(|a| a.user_id.clone()) else { return false };
+        let Some(next) = self.accounts.ordered().first().map(|a| a.key().to_owned()) else { return false };
         let Some(token) = self.core.token_for(&next) else { return false };
         self.open_account(&next, token, cx);
         true
@@ -393,12 +408,12 @@ impl AppState {
     /// (lane accounts) Makes a saved account the open one with its own
     /// settings and drafts back, and starts it (the web's `openAccount`).
     fn open_account(&mut self, user_id: &str, token: String, cx: &mut Context<Self>) {
+        // (secfix) `user_id` is the account's key (`Account::key`: the user
+        // id on the default server, server and user elsewhere)
         // (secfix) a saved server address must be https (or this computer)
         if !self
             .accounts
-            .list
-            .iter()
-            .find(|a| a.user_id == user_id)
+            .get(user_id)
             .is_none_or(|a| zrzur_core::net_policy::api_url_allowed(&a.api))
         {
             log::warn!("accounts: a saved account's server address is not https; not opened");
@@ -416,7 +431,7 @@ impl AppState {
     /// (lane dlgsrv, SwitchAccounts) Opens another account signed in on
     /// this device (the web's `switchAccount`).
     pub fn switch_account(&mut self, user_id: &str, cx: &mut Context<Self>) {
-        if !self.accounts.list.iter().any(|a| a.user_id == user_id) {
+        if self.accounts.get(user_id).is_none() {
             return;
         }
         let Some(token) = self.core.token_for(user_id) else { return };
@@ -460,14 +475,15 @@ impl AppState {
             }))
         {
             for old in self.core.remember(&self.api_base, &dev) {
-                session::wipe_local_account(&old.user_id);
+                session::wipe_local_account(old.key());
             }
         }
         let Some(user) = self.store.user(&me) else { return };
         let name = user.display_name.clone().unwrap_or_else(|| user.username.clone());
         let username = user.username.clone();
         let avatar = crate::ui::avatar::user_avatar(self, &me, None);
-        self.core.describe_account(&me, &name, &username, avatar.as_deref());
+        let key = self.open_account_key().unwrap_or(me);
+        self.core.describe_account(&key, &name, &username, avatar.as_deref());
         self.accounts = self.core.accounts();
     }
 
@@ -475,7 +491,7 @@ impl AppState {
     /// in on this device but not open (the web's `logoutSavedAccount`).
     pub fn log_out_saved(&mut self, user_id: &str, cx: &mut Context<Self>) {
         // (lane accounts) a lane's development token is shared: never ended
-        if self.accounts.list.iter().any(|a| a.user_id == user_id && crate::accounts::is_dev(a)) {
+        if self.accounts.get(user_id).is_some_and(crate::accounts::is_dev) {
             self.core.forget_account(user_id, true);
         } else {
             self.core.log_out_saved(user_id);
@@ -494,7 +510,8 @@ impl AppState {
         crate::logic::stores().lock().forget_open_account();
         // its cache is wiped below: the drafts' handle on it closes first
         crate::logic::stores().lock().detach_private();
-        let gone = self.accounts.current().map(|a| a.user_id.clone());
+        let open = self.open_account_key();
+        let gone = self.accounts.current().map(|a| a.key().to_owned());
         if let Some(a) = &gone {
             self.core.forget_account(a, false);
         }
@@ -502,8 +519,8 @@ impl AppState {
         if let Some(cache) = self.cache.take() {
             let _ = cache.wipe();
         }
-        if let Some(me) = self.store.me.clone().or(gone) {
-            session::delete_cache_key(&me);
+        if let Some(key) = open.or(gone) {
+            session::delete_cache_key(&key);
         }
         self.last_channel.clear();
         crate::accounts::forget_ui();
@@ -626,7 +643,9 @@ impl AppState {
 
     /// Opens this account's local cache and returns to the last place.
     fn open_cache(&mut self) {
-        let Some(me) = self.store.me.clone() else { return };
+        // (secfix) the cache file and its key are the account's (server and
+        // user), not the bare user id another server could also answer with
+        let Some(me) = self.open_account_key() else { return };
         let dir = session::data_dir().join("cache");
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log::warn!("cache folder: {e}");

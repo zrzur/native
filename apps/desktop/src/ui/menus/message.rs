@@ -171,8 +171,8 @@ fn copy_file(state: &Entity<AppState>, file: v0::File, cx: &mut App) {
     cx.spawn(async move |cx| {
         let fetch = url.clone();
         let result = crate::runtime::run(async move {
-            let bytes = reqwest::get(&fetch).await?.error_for_status()?.bytes().await?;
-            anyhow::Ok(bytes.to_vec())
+            // (secfix) shared capped client (same-origin redirects, TLS)
+            zrzur_core::net_policy::get_capped(&fetch, 100 * 1024 * 1024).await.map_err(anyhow::Error::msg)
         })
         .await;
         match result {

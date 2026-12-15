@@ -271,6 +271,8 @@ impl ConnectionsPage {
         crate::ui::api_call(&self.state, cx, move |api| async move { api.start_connection(id, ORIGIN).await }, move |this: &mut Self, r, cx| {
             match r.map(|v| v["url"].as_str().map(str::to_owned)) {
                 Ok(Some(url)) if url.starts_with("https://") => {
+                    // (secfix) its return link is accepted once, for a while
+                    crate::ui::pages::service_return::started(id, &url);
                     cx.open_url(&url);
                     this.card(id).waiting = true;
                     this.poll(cx);

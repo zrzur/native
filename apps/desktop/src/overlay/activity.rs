@@ -379,6 +379,11 @@ pub struct SeenApp {
     pub name: String,
     pub decided: bool,
     pub blocked: bool,
+    /// (secfix) the program (full path) that reported under this id, as
+    /// the system names the pipe's other end; a report from another
+    /// program under the same id is not shown
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exe: Option<String>,
 }
 
 /// A program added by hand: matched by its file name
@@ -812,6 +817,8 @@ impl Activity {
     fn on_rpc(&mut self, ev: super::rpc::Event, cx: &mut Context<Self>) {
         match ev {
             super::rpc::Event::Activity { conn, client_id, pid, activity } => {
+                // (secfix) `pid` is the pipe's other end as the system names it
+                let exe = pid.and_then(procs::path_of);
                 // the program's file name names a new app
                 let name = if client_id == super::ws::EXTENSION_ID {
                     Some(super::ws::EXTENSION_NAME.to_owned())
@@ -819,14 +826,33 @@ impl Activity {
                     None
                 };
                 let name = name
-                    .or_else(|| pid
-                    .and_then(procs::path_of)
-                    .and_then(|p| std::path::Path::new(&p).file_stem().map(|s| s.to_string_lossy().into_owned())))
+                    .or_else(|| exe
+                    .as_deref()
+                    .and_then(|p| std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().into_owned())))
                     .or_else(|| activity.as_ref().and_then(|a| a.name.clone()))
                     .unwrap_or_else(|| client_id.clone());
-                if !self.choices.apps.iter().any(|a| a.id == client_id) {
-                    self.choices.apps.push(SeenApp { id: client_id.clone(), name: name.clone(), decided: false, blocked: false });
-                    self.save();
+                match self.choices.apps.iter_mut().find(|a| a.id == client_id) {
+                    None => {
+                        self.choices.apps.push(SeenApp {
+                            id: client_id.clone(),
+                            name: name.clone(),
+                            decided: false,
+                            blocked: false,
+                            exe: exe.clone(),
+                        });
+                        self.save();
+                    }
+                    // (secfix) the id was seen from another program: its
+                    // reports are not this app's (the choice stays with the first)
+                    Some(seen) if seen.exe.is_some() && exe.is_some() && !same_path(seen.exe.as_deref(), exe.as_deref()) => {
+                        log::info!("activity: an app id reported from another program; ignored");
+                        return;
+                    }
+                    Some(seen) if seen.exe.is_none() && exe.is_some() => {
+                        seen.exe = exe.clone();
+                        self.save();
+                    }
+                    Some(_) => {}
                 }
                 // the same thing keeps the time it started
                 let before = self.rpc_sources.iter().find(|(c, ..)| *c == conn).map(|(.., a)| (a.name.clone(), a.started_at.clone()));
@@ -846,7 +872,13 @@ impl Activity {
                 // paired on purpose with a code: shown without asking again
                 let id = super::ws::EXTENSION_ID;
                 self.choices.apps.retain(|a| a.id != id);
-                self.choices.apps.push(SeenApp { id: id.into(), name: super::ws::EXTENSION_NAME.into(), decided: true, blocked: false });
+                self.choices.apps.push(SeenApp {
+                    id: id.into(),
+                    name: super::ws::EXTENSION_NAME.into(),
+                    decided: true,
+                    blocked: false,
+                    exe: None,
+                });
                 self.save();
             }
             super::rpc::Event::PairingOver => {}
@@ -857,6 +889,7 @@ impl Activity {
 
     /// The newest report of an app the person allowed
     fn rpc_value(&self) -> Option<Value> {
+        // (secfix) see `same_path`: decisions belong to (id, program)
         let (_, id, name, a) = self
             .rpc_sources
             .iter()
@@ -935,5 +968,14 @@ impl Activity {
     /// The app reports now and is shown
     pub fn app_active(&self, id: &str) -> bool {
         self.rpc_sources.iter().any(|(_, i, ..)| i == id)
+    }
+}
+
+/// (secfix) Two program paths are the same file (Windows paths ignore case).
+fn same_path(a: Option<&str>, b: Option<&str>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) if cfg!(windows) => a.eq_ignore_ascii_case(b),
+        (Some(a), Some(b)) => a == b,
+        _ => false,
     }
 }

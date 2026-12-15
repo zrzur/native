@@ -49668,3 +49668,19 @@ msgstr "Discover solo muestra servidores y bots con imagen, banner y descripció
 msgctxt "discover listing"
 msgid "Not shown on Discover until all three are added."
 msgstr "No aparece en Discover hasta que añadas los tres."
+
+#: apps/desktop (native)
+msgid "Connect to another server?"
+msgstr "¿Conectarte a otro servidor?"
+
+#: apps/desktop (native)
+msgid "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there."
+msgstr "Zrzur se abrió con el servidor {host}. No es el servidor de Zrzur. Continúa solo si gestionas este servidor o confías en él: tu correo, tu contraseña y tus mensajes van allí."
+
+#: apps/desktop (native)
+msgid "Use Zrzur's server"
+msgstr "Usar el servidor de Zrzur"
+
+#: apps/desktop (native)
+msgid "Server: {host}"
+msgstr "Servidor: {host}"

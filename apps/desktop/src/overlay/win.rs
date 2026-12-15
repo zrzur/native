@@ -234,6 +234,10 @@ mod imp {
             if layered {
                 SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
             }
+            // (secfix) message toasts and the chat over a game never end up
+            // in a screen share or a recording of the monitor (Windows 10
+            // 2004+; older systems ignore it)
+            SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
         }
     }
 

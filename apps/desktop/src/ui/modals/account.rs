@@ -2435,11 +2435,9 @@ impl SwitchAccounts {
 
     /// The open account.
     fn active(&self, cx: &App) -> Option<String> {
+        // (secfix) by `Account::key` (server and user)
         let s = self.state.read(cx);
-        s.store
-            .me()
-            .map(|u| u.id.clone())
-            .or_else(|| s.accounts.current.clone())
+        s.open_account_key().or_else(|| s.accounts.current.clone())
     }
 
     fn open(&mut self, user: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -2482,25 +2480,27 @@ impl Render for SwitchAccounts {
         let (accounts, active) = {
             let s = self.state.read(cx);
             let me = s.store.me().map(|u| u.id.clone());
+            // (secfix) each account by `Account::key` (server and user)
+            let open_key = s.open_account_key();
             // the open account first when it was not saved (a development token)
             // (lane accounts) the open one first (`getAccounts`), each as the
             // list last saw it: name, username and avatar (`SavedAccount`)
-            let mut ids: Vec<(String, String, String, Option<String>)> = s
+            let mut ids: Vec<(String, String, String, String, Option<String>)> = s
                 .accounts
                 .ordered()
                 .into_iter()
-                .map(|a| (a.user_id, a.name, a.username, a.avatar))
+                .map(|a| (a.key().to_owned(), a.user_id, a.name, a.username, a.avatar))
                 .collect();
-            if let Some(me) = &me
-                && !ids.iter().any(|(id, ..)| id == me)
+            if let (Some(me), Some(key)) = (&me, &open_key)
+                && !ids.iter().any(|(k, ..)| k == key)
             {
-                ids.insert(0, (me.clone(), String::new(), String::new(), None));
+                ids.insert(0, (key.clone(), me.clone(), String::new(), String::new(), None));
             }
             let list: Vec<(String, String, Option<String>, Option<String>)> = ids
                 .into_iter()
-                .map(|(id, saved, saved_username, saved_avatar)| {
+                .map(|(key, id, saved, saved_username, saved_avatar)| {
                     // only the open account's own user is read from the store
-                    let user = (me.as_deref() == Some(id.as_str())).then(|| s.store.user(&id)).flatten();
+                    let user = (open_key.as_deref() == Some(key.as_str())).then(|| s.store.user(&id)).flatten();
                     let username = user
                         .map(|u| u.username.clone())
                         .or_else(|| Some(saved_username).filter(|n| !n.is_empty()));
@@ -2509,10 +2509,10 @@ impl Render for SwitchAccounts {
                         .or_else(|| Some(saved).filter(|n| !n.is_empty()))
                         .or_else(|| username.clone());
                     let avatar = if user.is_some() { crate::ui::avatar::user_avatar(s, &id, None) } else { saved_avatar };
-                    (id, name.unwrap_or_else(|| "…".into()), username, avatar)
+                    (key, name.unwrap_or_else(|| "…".into()), username, avatar)
                 })
                 .collect();
-            (list, me.or_else(|| s.accounts.current.clone()))
+            (list, open_key.or_else(|| s.accounts.current.clone()))
         };
         let can_add = accounts.len() < MAX_ACCOUNTS;
         let accent_border = crate::ui::frame::mix(p.accent, parts::border_subtle(), 0.45);

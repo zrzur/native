@@ -46,7 +46,12 @@ impl InstanceConfig {
         if f.get("enabled").and_then(Value::as_bool) == Some(false) {
             return None;
         }
-        f.get("url").and_then(Value::as_str).map(|s| s.trim_end_matches('/').to_owned())
+        // (secfix) the session token goes to the file server: https only
+        // (plain http only on this machine, for local development)
+        f.get("url")
+            .and_then(Value::as_str)
+            .map(|s| s.trim_end_matches('/').to_owned())
+            .filter(|u| crate::net_policy::api_url_allowed(u))
     }
 
     /// File server (autumn).
@@ -1519,4 +1524,21 @@ pub mod badges {
 pub mod util {
     pub use super::query_pairs;
     pub use crate::api::{query, seg};
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn service_urls_need_tls() {
+        let config = |url: &str| InstanceConfig {
+            features: json!({ "autumn": { "enabled": true, "url": url }, "january": { "enabled": true, "url": url } }),
+            ..Default::default()
+        };
+        assert_eq!(config("https://cdn.zrzur.com/").files_url().as_deref(), Some("https://cdn.zrzur.com"));
+        assert_eq!(config("http://127.0.0.1:14704").files_url().as_deref(), Some("http://127.0.0.1:14704"));
+        assert_eq!(config("http://files.example.com").files_url(), None);
+        assert_eq!(config("http://files.example.com").proxy_url(), None);
+    }
 }

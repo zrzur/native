@@ -39,17 +39,17 @@ use gpui_component::{Root, TitleBar};
 
 pub const DEFAULT_API: &str = "https://api.zrzur.com";
 
+/// (secfix) The start arguments, split: options only before a link
+/// (`zrzur_core::links::command_line`), so a link cannot add `--api`.
+pub fn command_line() -> zrzur_core::links::CommandLine {
+    zrzur_core::links::command_line(std::env::args().skip(1))
+}
+
+/// `--api <url>` / `ZRZUR_API`: kept for people who host their own server.
+/// Another server than Zrzur's is always named on the sign-in page, and
+/// the first sign-in there asks once (ui/login.rs).
 fn api_from_args() -> String {
-    let mut args = std::env::args().skip(1);
-    let mut chosen = None;
-    while let Some(a) = args.next() {
-        if a == "--api"
-            && let Some(url) = args.next()
-        {
-            chosen = Some(url);
-            break;
-        }
-    }
+    let chosen = command_line().value("--api").map(str::to_owned);
     let chosen = chosen.or_else(|| std::env::var("ZRZUR_API").ok());
     match chosen {
         // https, or http on this computer only (the token goes there)

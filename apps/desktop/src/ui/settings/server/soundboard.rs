@@ -590,11 +590,8 @@ impl SoundboardPage {
         let unreadable = t("This file can't be played as a sound.").into_owned();
         cx.spawn(async move |this, cx| {
             let bytes = crate::runtime::run(async move {
-                let res = reqwest::get(&url).await.map_err(|e| e.to_string())?;
-                res.bytes()
-                    .await
-                    .map(|b| b.to_vec())
-                    .map_err(|e| e.to_string())
+                // (secfix) shared capped client: a soundboard file is small
+                zrzur_core::net_policy::get_capped(&url, 4_000_000).await
             })
             .await;
             let clip = match bytes {

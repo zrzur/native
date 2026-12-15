@@ -51347,3 +51347,19 @@ msgstr "Discover lists only servers and bots with a picture, a banner and a desc
 msgctxt "discover listing"
 msgid "Not shown on Discover until all three are added."
 msgstr "Not shown on Discover until all three are added."
+
+#: apps/desktop (native)
+msgid "Connect to another server?"
+msgstr "Connect to another server?"
+
+#: apps/desktop (native)
+msgid "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there."
+msgstr "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there."
+
+#: apps/desktop (native)
+msgid "Use Zrzur's server"
+msgstr "Use Zrzur's server"
+
+#: apps/desktop (native)
+msgid "Server: {host}"
+msgstr "Server: {host}"

@@ -77,6 +77,7 @@ pub mod routes_pagesx;
 pub mod errors;
 pub mod links;
 pub mod net_policy;
+pub mod revoke;
 pub mod routes_core;
 pub mod routes_routes;
 pub mod routes_privacy;

@@ -42,6 +42,49 @@ struct Return {
 
 static CURRENT: Mutex<Option<Return>> = Mutex::new(None);
 
+/// (secfix) How long a started sign-in waits for its return link.
+const PENDING_FOR: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// (secfix) Sign-ins this device started (service, the flow's `state` when
+/// the start address carried one, when): a return link is accepted only
+/// for one of these, once, within [`PENDING_FOR`]. Kept in memory only.
+static STARTED: Mutex<Vec<(String, Option<String>, std::time::Instant)>> = Mutex::new(Vec::new());
+
+/// The `state` of a service's sign-in address: its own query, or (Steam's
+/// OpenID) the query of the `openid.return_to` address inside it.
+fn state_of(url: &str) -> Option<String> {
+    let u = reqwest::Url::parse(url).ok()?;
+    let pairs: Vec<(String, String)> = u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    if let Some((_, s)) = pairs.iter().find(|(k, _)| k == "state") {
+        return Some(s.clone());
+    }
+    let inner = pairs.iter().find(|(k, _)| k == "openid.return_to").map(|(_, v)| v.clone())?;
+    let inner = reqwest::Url::parse(&inner).ok()?;
+    inner.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned())
+}
+
+/// (secfix) Settings → Connections opened `url` for `service`: its return
+/// link may come back now.
+pub fn started(service: &str, url: &str) {
+    let mut list = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    list.retain(|(s, _, at)| s != service && at.elapsed() < PENDING_FOR);
+    list.push((service.to_owned(), state_of(url), std::time::Instant::now()));
+}
+
+/// (secfix) The return of a sign-in this device started (taken: once).
+fn take_started(service: &str, link_state: &str) -> bool {
+    let mut list = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    list.retain(|(_, _, at)| at.elapsed() < PENDING_FOR);
+    let Some(i) = list
+        .iter()
+        .position(|(s, st, _)| s == service && st.as_deref().is_none_or(|st| st == link_state))
+    else {
+        return false;
+    };
+    list.remove(i);
+    true
+}
+
 /// A `zrzur://connections/<service>/return` link arrived: show the page and
 /// finish the link.
 pub fn open(state: &Entity<AppState>, service: String, query: Vec<(String, String)>, cx: &mut App) {
@@ -52,7 +95,13 @@ pub fn open(state: &Entity<AppState>, service: String, query: Vec<(String, Strin
     let get = |k: &str| query.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone()).unwrap_or_default();
     let link_state = get("state");
     let code = get("code");
-    let status = if service == "steam" {
+    // (secfix) only the return of a sign-in started here, once: a link
+    // from a message or a page cannot finish someone else's connection
+    let ours = take_started(&service, &link_state);
+    let status = if !ours && !query.iter().any(|(k, _)| k == "error") {
+        log::warn!("connections: a return link for a sign-in this device did not start; ignored");
+        Status::Failed(t("Something went wrong").into_owned())
+    } else if service == "steam" {
         Status::Working
     } else if !SERVICE_IDS.contains(&service.as_str()) {
         Status::Failed(t("Something went wrong").into_owned())
@@ -109,6 +158,8 @@ fn open_connections(state: &Entity<AppState>, cx: &mut App) {
 /// the system had passed it.
 pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
     if let Some(crate::platform::links::Link::ConnectionReturn { service, query }) = crate::platform::links::parse(arg) {
+        // the development command stands for a sign-in started here
+        started(&service, "");
         open(state, service, query, cx);
     }
 }

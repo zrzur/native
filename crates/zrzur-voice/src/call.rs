@@ -230,6 +230,12 @@ impl Call {
         bitrate: Bitrate,
         events: mpsc::UnboundedSender<CallEvent>,
     ) -> anyhow::Result<Self> {
+        // (secfix) the join token goes to this address and the signalling
+        // carries the DTLS fingerprints: TLS only (plain ws/http only on
+        // this machine, for local development)
+        if !(zrzur_core::net_policy::ws_url_allowed(url) || zrzur_core::net_policy::api_url_allowed(url)) {
+            anyhow::bail!("the voice server address is not secure (wss/https)");
+        }
         let source = NativeAudioSource::new(AudioSourceOptions::default(), RATE, 1, 100);
         let mic = LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source.clone()));
 

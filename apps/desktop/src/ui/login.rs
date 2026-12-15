@@ -82,6 +82,10 @@ pub struct LoginView {
     passkey_app: Option<String>,
     passkey_error: Option<String>,
     passkey_last: bool,
+    /// (secfix) the server is Zrzur's own, or the person agreed to sign in
+    /// to this other one ([`crate::session::server_approved`]); until then
+    /// the page asks first and nothing is sent there
+    server_ok: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -131,23 +135,10 @@ impl LoginView {
             cx.subscribe_in(&invite, window, enter),
         ];
         auth::dev_link();
-        // what the instance asks of a new account (`GET /`)
-        let base = state.read(cx).api_base.clone();
-        cx.spawn(async move |this, cx| {
-            let config = run(async move { zrzur_core::Api::new(&base).config().await }).await;
-            if let Ok(Ok(config)) = config {
-                let _ = this.update(cx, |this, cx| {
-                    this.captcha = config.captcha_key().is_some_and(|k| !k.is_empty());
-                    this.invite_only = config.feature("invite_only");
-                    this.email_on = config.features.get("email").and_then(serde_json::Value::as_bool).unwrap_or(true);
-                    this.join_by_link = config.feature("join_by_link");
-                    this.files = config.files_url();
-                    this.passkey_app = Some(config.app.clone()).filter(|a| super::passkey_flow::supported(a));
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
+        let server_ok = crate::session::server_approved(&state.read(cx).api_base);
+        if server_ok {
+            Self::load_config(state.clone(), cx);
+        }
         Self {
             state,
             email,
@@ -171,8 +162,105 @@ impl LoginView {
             passkey_app: None,
             passkey_error: None,
             passkey_last: false,
+            server_ok,
             _subs: subs,
         }
+    }
+
+    /// What the instance asks of a new account (`GET /`).
+    fn load_config(state: Entity<AppState>, cx: &mut Context<Self>) {
+        let base = state.read(cx).api_base.clone();
+        cx.spawn(async move |this, cx| {
+            let config = run(async move { zrzur_core::Api::new(&base).config().await }).await;
+            if let Ok(Ok(config)) = config {
+                let _ = this.update(cx, |this, cx| {
+                    this.captcha = config.captcha_key().is_some_and(|k| !k.is_empty());
+                    this.invite_only = config.feature("invite_only");
+                    this.email_on = config.features.get("email").and_then(serde_json::Value::as_bool).unwrap_or(true);
+                    this.join_by_link = config.feature("join_by_link");
+                    this.files = config.files_url();
+                    this.passkey_app = Some(config.app.clone()).filter(|a| super::passkey_flow::supported(a));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// (secfix) The host of the server signed in to, when it is not
+    /// Zrzur's own (shown on every step of the page).
+    fn other_server(&self, cx: &gpui::App) -> Option<String> {
+        let base = self.state.read(cx).api_base.clone();
+        if zrzur_core::accounts::is_default_server(&base) {
+            return None;
+        }
+        Some(reqwest::Url::parse(&base).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or(base))
+    }
+
+    /// (secfix) "Connect to another server?": the person agrees once per
+    /// server, or goes back to Zrzur's own.
+    fn server_prompt(&mut self, p: &Palette, rtl: bool, host: &str, window: &Window, cx: &mut Context<Self>) -> Div {
+        let shown = format!("\u{2068}{host}\u{2069}");
+        let body = zrzur_i18n::t_args(
+            "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there.",
+            &[("host", zrzur_i18n::Arg::from(shown.as_str()))],
+        );
+        let go = self.action_button(
+            "auth-server-continue",
+            p,
+            t("Continue").into_owned(),
+            false,
+            |this, _, _, cx| {
+                let base = this.state.read(cx).api_base.clone();
+                crate::session::approve_server(&base);
+                this.server_ok = true;
+                Self::load_config(this.state.clone(), cx);
+                cx.notify();
+            },
+            cx,
+        );
+        let home = Self::help_link("auth-server-default", p, t("Use Zrzur's server").into_owned()).on_click(cx.listener(
+            |this, _, _, cx| {
+                this.state.update(cx, |s, cx| {
+                    s.api_base = crate::DEFAULT_API.to_owned();
+                    cx.notify();
+                });
+                this.server_ok = true;
+                Self::load_config(this.state.clone(), cx);
+                cx.notify();
+            },
+        ));
+        v_flex()
+            .w_full()
+            .max_w(px(400.))
+            .gap(px(28.))
+            .child(self.heading(p, rtl, t("Connect to another server?").into_owned(), Some(body), window))
+            .child(row(rtl).w_full().child(go))
+            .child(row(rtl).w_full().justify_center().mt(px(-8.)).child(home))
+    }
+
+    fn card(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
+        let host = self.other_server(cx);
+        if let Some(host) = &host
+            && !self.server_ok
+        {
+            return self.server_prompt(p, rtl, host, window, cx);
+        }
+        let inner = self.card_inner(p, rtl, window, cx);
+        let Some(host) = host else { return inner };
+        // (secfix) another server than Zrzur's: always named above the form
+        let shown = format!("\u{2068}{host}\u{2069}");
+        let line = zrzur_i18n::t_args("Server: {host}", &[("host", zrzur_i18n::Arg::from(shown.as_str()))]);
+        v_flex()
+            .w_full()
+            .max_w(px(400.))
+            .gap(px(16.))
+            .child(
+                row(rtl)
+                    .w_full()
+                    .child(text(line, 14., 20., FontWeight::MEDIUM, p.fg_secondary).when(rtl, |d| d.text_right())),
+            )
+            .child(inner)
     }
 
     fn on_submit(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -180,6 +268,10 @@ impl LoginView {
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // (secfix) nothing goes to another server before the person agreed
+        if !self.server_ok {
+            return;
+        }
         if self.busy {
             return;
         }
@@ -304,11 +396,6 @@ fn session_name() -> String {
         Some(os) => zrzur_i18n::t_args(FRIENDLY_NAME, &[("name", DESKTOP_DEVICE.into()), ("os", os.into())]),
         None => zrzur_i18n::t(FRIENDLY_NAME_UNKNOWN).into_owned(),
     }
-}
-
-#[allow(dead_code)]
-fn host_name() -> String {
-    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "this computer".into())
 }
 
 fn open(url: &'static str) -> impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static {
@@ -634,7 +721,7 @@ impl LoginView {
         ))
     }
 
-    fn card(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn card_inner(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
         let ar = rtl;
         let mut card = v_flex().w_full().max_w(px(400.)).gap(px(28.));
         if !matches!(self.flow, Flow::Login) {
@@ -802,7 +889,7 @@ impl LoginView {
         for (i, account) in accounts.into_iter().enumerate() {
             let name = [&account.name, &account.username].into_iter().find(|n| !n.is_empty()).cloned().unwrap_or_else(|| "…".into());
             let label = zrzur_i18n::t_args("Back to {name}", &[("name", zrzur_i18n::Arg::from(format!("\u{2068}{name}\u{2069}").as_str()))]);
-            let user = account.user_id.clone();
+            let user = account.key().to_owned();
             links = links.child(
                 div()
                     .id(("return-to-account", i))

@@ -137,6 +137,8 @@ fn origin(url: &str) -> &str {
 /// The feed: the build's (https), or a test feed on this computer given at
 /// run time
 fn feed() -> Option<String> {
+    // (secfix) development builds only: a release reads the build's feed
+    #[cfg(debug_assertions)]
     if let Ok(f) = std::env::var("ZRZUR_UPDATE_FEED") {
         let f = f.trim();
         if is_loopback_http(f) {
@@ -176,13 +178,16 @@ fn allowed(url: &str, feed: &str) -> bool {
     if is_loopback_http(feed) && is_loopback_http(url) && origin(url) == origin(feed) {
         return true;
     }
-    let Some(rest) = url.strip_prefix("https://") else { return false };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if host.contains('@') || host.contains(':') {
+    // (secfix) read as the HTTP client will (`..` and `%2e` resolved), so
+    // `github.com/zrzur/../evil/` is someone else's GitHub
+    let Ok(u) = reqwest::Url::parse(url) else { return false };
+    if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() || u.port().is_some() {
         return false;
     }
-    let path = &rest[host.len()..];
-    host == "zrzur.com" || host.ends_with(".zrzur.com") || (host == "github.com" && path.starts_with("/zrzur/"))
+    let Some(host) = u.host_str() else { return false };
+    host == "zrzur.com"
+        || host.ends_with(".zrzur.com")
+        || (host == "github.com" && u.path_segments().and_then(|mut p| p.next()) == Some("zrzur"))
 }
 
 fn is_sha256(s: &str) -> bool {
@@ -193,6 +198,12 @@ fn is_sha256(s: &str) -> bool {
 pub fn read_feed(body: &serde_json::Value, current: &str, feed: &str) -> Option<Found> {
     let version = body.get("version")?.as_str()?.to_owned();
     if !newer(&version, current) {
+        return None;
+    }
+    // (secfix) a stable build is offered stable releases only (the version,
+    // with its `-beta.N`, is bound by the signature)
+    let pre = |v: &str| parse_version(v).is_some_and(|(_, pre)| pre);
+    if pre(&version) && !pre(current) {
         return None;
     }
     // (lane xplat) this system's entry (the Tauri updater's keys); never
@@ -348,6 +359,9 @@ async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'st
     let part = dir.join(format!("Zrzur-{safe_version}-setup.part"));
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
+        // (secfix) a stalled server ends the download instead of leaving it
+        // at "Downloading" until the app restarts
+        .read_timeout(Duration::from_secs(60))
         .user_agent(format!("Zrzur/{}", super::identity::VERSION))
         .build()?;
     // the signature first: no signature, no download
@@ -605,6 +619,15 @@ mod tests {
         // someone else's GitHub is not Zrzur's
         let evil3 = serde_json::json!({ "version": "99.0.0", "url": "https://github.com/evil/x/releases/a.exe", "sha256": sha });
         assert_eq!(read_feed(&evil3, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);
+        // (secfix) not even through `..`
+        let evil4 = serde_json::json!({ "version": "99.0.0", "url": "https://github.com/zrzur/../evil/x.exe", "sha256": sha });
+        assert_eq!(read_feed(&evil4, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);
+        let evil5 = serde_json::json!({ "version": "99.0.0", "url": "https://github.com/zrzur/%2e%2e/evil/x.exe", "sha256": sha });
+        assert_eq!(read_feed(&evil5, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);
+        // (secfix) a beta is offered to beta builds only
+        let beta = serde_json::json!({ "version": "26.6.0-beta.1", "url": "https://zrzur.com/a.exe", "sha256": sha });
+        assert!(read_feed(&beta, "26.5.0", FEED_URL).is_none());
+        assert!(read_feed(&beta, "26.5.0-beta.3", FEED_URL).is_some());
         // a loopback download only from a loopback feed, on the same origin
         let local = serde_json::json!({ "version": "99.0.0", "url": "http://127.0.0.1:8765/setup.exe", "sha256": sha });
         assert_eq!(read_feed(&local, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);

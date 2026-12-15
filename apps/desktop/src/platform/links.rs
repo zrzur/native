@@ -13,8 +13,10 @@ use crate::state::{AppState, Route};
 pub use zrzur_core::links::{Link, parse};
 
 /// The link this process was started with, if any
+/// (secfix) `--url <link>` (the registered form) or a bare `zrzur://`
+/// argument (older registrations); see `zrzur_core::links::command_line`.
 pub fn from_args() -> Option<String> {
-    std::env::args().skip(1).find(|a| a.starts_with("zrzur://")).filter(|a| parse(a).is_some())
+    crate::command_line().link.filter(|a| parse(a).is_some())
 }
 
 /// (lane xplat) Links the system hands over itself (macOS sends `zrzur://`

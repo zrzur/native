@@ -25,16 +25,17 @@ $base = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $r
 $env:CARGO_TARGET_DIR = Join-Path $base "zrzur-sign"
 $manifest = Join-Path $root "tools\zrzur-sign\Cargo.toml"
 
-$a = @("sign", "--file", $File, "--version", $Version)
+# the platform is signed too: the app takes only its own system's installer
+$a = @("sign", "--file", $File, "--version", $Version, "--platform", $Platform)
 if ($Key) { $a += @("--key", $Key) }
 if ($PasswordFile) { $a += @("--password-file", $PasswordFile) }
 if ($Feed) {
     if (-not $Url) { throw "-Feed needs -Url" }
-    $a += @("--feed", $Feed, "--platform", $Platform, "--url", $Url)
+    $a += @("--feed", $Feed, "--url", $Url)
 }
 # cargo writes its progress to stderr: not an error for PowerShell
 $ErrorActionPreference = "Continue"
 cargo run --quiet --release --locked --manifest-path $manifest -- @a
 if ($LASTEXITCODE -ne 0) { throw "signing failed" }
-cargo run --quiet --release --locked --manifest-path $manifest -- verify --file $File --version $Version --pub (Join-Path $root "apps\desktop\keys\update.pub")
+cargo run --quiet --release --locked --manifest-path $manifest -- verify --file $File --version $Version --platform $Platform --pub (Join-Path $root "apps\desktop\keys\update.pub")
 if ($LASTEXITCODE -ne 0) { throw "the new signature does not check against apps/desktop/keys/update.pub" }

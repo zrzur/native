@@ -12,6 +12,9 @@ pub mod instance;
 pub mod links;
 // lane passkey: the system's passkey dialog (Windows WebAuthn)
 pub mod passkey;
+/// (secfix) owner-only named pipes, the client at the other end
+#[cfg(windows)]
+pub mod pipe_security;
 pub mod services;
 // lane select: the system spell checker per OS (ui/spellcheck.rs)
 pub mod spell;

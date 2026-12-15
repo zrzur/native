@@ -83,9 +83,12 @@ scripts/sign-update.sh dist/Zrzur-26.6.0-native-windows-x64-setup.exe 26.6.0 \
 This writes `<installer>.minisig`, sets `version` and the platform's `url`,
 `sha256` and `signature` (the `.minisig` file in base64, as the Tauri feed) in
 `latest.json`, and checks the result against `update.pub`. The signed
-trusted comment is `zrzur-update version=<v> file=<name>`; the app refuses a
-signature whose version is not the one the feed announces. With the plain
-`minisign` tool instead: `minisign -S -s <key> -m <file> -t "zrzur-update version=<v> file=<name>"`.
+trusted comment is `zrzur-update version=<v> platform=<p> file=<name>`
+(`--platform`, default `windows-x86_64`); the app refuses a signature whose
+version is not the one the feed announces or whose platform is not its own.
+Sign only installers with a platform name, never a portable copy or a tool.
+A stable build is never offered a `-beta` version. With the plain
+`minisign` tool instead: `minisign -S -s <key> -m <file> -t "zrzur-update version=<v> platform=<p> file=<name>"`.
 A feed entry may give `signature_url` (on the same hosts as `url`) instead of
 `signature`. An entry without a signature opens the download page instead.
 
@@ -94,9 +97,15 @@ A feed entry may give `signature_url` (on the same hosts as `url`) instead of
 - CI: the key goes in as a repository secret `ZRZUR_UPDATE_KEY` (the key
   file's text) and, for the encrypted key, `ZRZUR_UPDATE_KEY_PASSWORD`; the
   script reads both from the environment. Not set up yet.
+- Keys: `zrzur-sign keygen --out <dir>` writes the public key and the
+  encrypted secret key only; the new password is shown once (store it in
+  the password manager or CI secret) unless `--password-out <file>` names a
+  file away from the key. `--plain` also writes an unencrypted copy. Files
+  are owner-only (0600) on Unix.
 - Testing with a local feed: a debug build also trusts the `.pub` file named
   by `ZRZUR_UPDATE_TEST_KEY` (make one with `zrzur-sign keygen --out <dir>
-  --name test`). Release builds ignore it.
+  --name test`) and reads `ZRZUR_UPDATE_FEED` at run time. Release builds
+  ignore both.
 - Replacing the key: add the new `.pub` to `TRUSTED_KEYS`, release with the
   old key, then sign with the new one; drop the old key a release later.
 - Windows Authenticode (above) is a separate, later step: it needs a bought

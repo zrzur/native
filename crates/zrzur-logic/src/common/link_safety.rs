@@ -54,6 +54,17 @@ fn has_scheme(text: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
 }
 
+/// The text reads as a web address: a host whose last label is letters
+/// (`paypal.com`, `www.bank.co.uk/login`), not `v1.2` or `3.14`.
+fn shows_a_domain(text: &str) -> bool {
+    let shown = super::js::js_trim(text);
+    let with_scheme = if has_scheme(shown) { shown.to_string() } else { format!("https://{shown}") };
+    let Ok(named) = Url::parse(&with_scheme) else { return false };
+    let host = named.host_str().unwrap_or("").trim_end_matches('.');
+    let tld = host.rsplit('.').next().unwrap_or("");
+    host.contains('.') && tld.len() >= 2 && (tld.chars().all(|c| c.is_ascii_alphabetic()) || tld.starts_with("xn--"))
+}
+
 fn bare_host(host: &str) -> String {
     let host = host.to_lowercase();
     let host = host.strip_prefix("www.").unwrap_or(&host);
@@ -295,6 +306,9 @@ impl LinkWarning {
         }
         match Url::parse(&self.display) {
             Ok(shown) if shown.as_str() != dest => Scrutiny::OtherAddress,
+            // (secfix) text written as a bare domain (`paypal.com`) that is
+            // not where the link goes gets the strong warning too
+            _ if names_other_site(&self.display, &self.url) && shows_a_domain(&self.display) => Scrutiny::OtherAddress,
             _ => Scrutiny::Words,
         }
     }
@@ -542,6 +556,20 @@ mod tests {
         assert!(!other.can_continue(false));
         assert!(other.can_continue(true));
         assert!(!other.shows_understand_box());
+
+        // schemeless text naming another site: the strong warning too
+        let bare = LinkWarning::new(u("https://evil.example/"), "paypal.com");
+        assert_eq!(bare.scrutiny(), Scrutiny::OtherAddress);
+        assert!(!bare.can_continue(false));
+        let bare_path = LinkWarning::new(u("https://evil.example/"), "www.paypal.com/login");
+        assert_eq!(bare_path.scrutiny(), Scrutiny::OtherAddress);
+        // the same site written without a scheme, or not a domain at all
+        let same_site = LinkWarning::new(u("https://www.example.com/a"), "example.com");
+        assert_eq!(same_site.scrutiny(), Scrutiny::Words);
+        let version = LinkWarning::new(u("https://example.com/"), "v1.2");
+        assert_eq!(version.scrutiny(), Scrutiny::Words);
+        let number = LinkWarning::new(u("https://example.com/"), "3.14");
+        assert_eq!(number.scrutiny(), Scrutiny::Words);
 
         let http = LinkWarning::new(u("http://example.com/"), "http://example.com/");
         assert!(http.insecure() && http.risky());

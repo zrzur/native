@@ -49668,3 +49668,19 @@ msgstr "发现只收录有图片、横幅和描述的服务器和机器人。请
 msgctxt "discover listing"
 msgid "Not shown on Discover until all three are added."
 msgstr "三项全部添加前不会在发现中显示。"
+
+#: apps/desktop (native)
+msgid "Connect to another server?"
+msgstr "连接到其他服务器？"
+
+#: apps/desktop (native)
+msgid "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there."
+msgstr "Zrzur 是以服务器 {host} 启动的。这不是 Zrzur 自己的服务器。只有在你运营或信任这台服务器时才继续：你的邮箱、密码和消息都会发送到那里。"
+
+#: apps/desktop (native)
+msgid "Use Zrzur's server"
+msgstr "使用 Zrzur 的服务器"
+
+#: apps/desktop (native)
+msgid "Server: {host}"
+msgstr "服务器：{host}"

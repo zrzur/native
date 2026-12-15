@@ -8,15 +8,31 @@
 //!   minisign default) are accepted, so the file is hashed while it downloads.
 //! - The trusted comment (itself signed) must name the version the feed
 //!   announced (`version=<v>`), so an older signed installer cannot be passed
-//!   off as a newer one.
+//!   off as a newer one, and this system's installer (`platform=<p>`,
+//!   [`PLATFORM`]), so another system's file or a signed file that is not an
+//!   installer is refused.
 //!
-//! Signing: `tools/zrzur-sign` (or `minisign -S -t "zrzur-update version=<v> file=<name>"`).
+//! Signing: `tools/zrzur-sign` (or `minisign -S -t "zrzur-update version=<v> platform=<p> file=<name>"`).
 //! No GPUI here: the tests run without the app.
 
 /// The public keys an installer may be signed with (minisign `.pub` files).
 /// To replace the key: add the new one here, ship a release signed with the
 /// old one, then sign with the new one and drop the old one later.
 pub const TRUSTED_KEYS: &[&str] = &[include_str!("../../../keys/update.pub")];
+
+/// (secfix) The platform name an installer for this build is signed with
+/// (the feed's platform key, as the Tauri updater names it).
+pub const PLATFORM: &str = if cfg!(windows) {
+    "windows-x86_64"
+} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    "darwin-aarch64"
+} else if cfg!(target_os = "macos") {
+    "darwin-x86_64"
+} else if cfg!(target_arch = "aarch64") {
+    "linux-aarch64"
+} else {
+    "linux-x86_64"
+};
 
 /// Why an update was refused
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +47,8 @@ pub enum SigError {
     Bad,
     /// Good signature, but for another version
     WrongVersion,
+    /// Good signature, but for another system (or not an installer)
+    WrongPlatform,
 }
 
 impl std::fmt::Display for SigError {
@@ -41,6 +59,7 @@ impl std::fmt::Display for SigError {
             SigError::UnknownKey => "signed with an unknown key",
             SigError::Bad => "signature does not match",
             SigError::WrongVersion => "signature is for another version",
+            SigError::WrongPlatform => "signature is for another system",
         })
     }
 }
@@ -70,9 +89,14 @@ impl Default for Prehash {
 }
 
 /// Checks a signature (the `.minisig` text, or that text in base64 as the
-/// Tauri feed carries it) against the file's prehash, the given keys and the
-/// announced version.
+/// Tauri feed carries it) against the file's prehash, the given keys, the
+/// announced version and this system's platform ([`PLATFORM`]).
 pub fn verify(prehash: &[u8; 64], signature: Option<&str>, keys: &[&str], version: &str) -> Result<(), SigError> {
+    verify_for(prehash, signature, keys, version, PLATFORM)
+}
+
+/// [`verify`] for a given platform name.
+pub fn verify_for(prehash: &[u8; 64], signature: Option<&str>, keys: &[&str], version: &str, platform: &str) -> Result<(), SigError> {
     let signature = signature.map(str::trim).filter(|s| !s.is_empty()).ok_or(SigError::Missing)?;
     let text = if signature.contains('\n') {
         signature.to_owned()
@@ -97,6 +121,10 @@ pub fn verify(prehash: &[u8; 64], signature: Option<&str>, keys: &[&str], versio
     let want = format!("version={}", version.trim().trim_start_matches('v'));
     if !sig.trusted_comment.split(' ').any(|t| t == want) {
         return Err(SigError::WrongVersion);
+    }
+    let want = format!("platform={platform}");
+    if !sig.trusted_comment.split(' ').any(|t| t == want) {
+        return Err(SigError::WrongPlatform);
     }
     Ok(())
 }
@@ -306,11 +334,30 @@ mod tests {
     // Throwaway test keys (made with tools/zrzur-sign keygen, never used to
     // sign anything real); the file is "Zrzur update test installer\n".
     const DATA: &[u8] = b"Zrzur update test installer\n";
-    const KEY_A: &str = "untrusted comment: Zrzur desktop update key 0633D7CABEAC094B\nRWRLCay+ytczBkAxjH8l2lPFzutNKmpUAqeSOMeYk/iZ8HgcSo4xPdnw\n";
-    const KEY_B: &str = "untrusted comment: Zrzur desktop update key F6E9966BFD5396DB\nRWTbllP9a5bp9lonwrtFWfpdulr722Qjs+yRIpeQfog7qA/nvtp5lhIj\n";
-    const SIG_A_266: &str = "untrusted comment: signature from Zrzur update key 0633D7CABEAC094B\nRURLCay+ytczBs0bC+JuQrPYXVxyLg6u+ybYbBcMyLUaJFGvuqPjL/N3aqHh4CGoHccmnnjFj4so1xrQ53QU85q3tDFvuP28dwE=\ntrusted comment: zrzur-update version=26.6.0 file=setup.exe\n+Fzwp0a9gedC9iBDCex6p1+lM8bKvEPhAoo9m/M9/suk0l8pk2RttAzdx59vxmQLMWg9OkcP3iOAipi6/P/HDQ==\n";
-    const SIG_A_265: &str = "untrusted comment: signature from Zrzur update key 0633D7CABEAC094B\nRURLCay+ytczBm10gEwHhXRzjA4sYz94MHHcvk7yVTvCaspjixacmaYZ/VuIoHqgTe7QKZb8/dxMa8klIwwizs3PI9B4KGEWFgs=\ntrusted comment: zrzur-update version=26.5.0 file=setup.exe\n9muHK9xdwCSuzVXDaA5Mk07aJm0voAcK8htGcENL3o9ZeGqxSGZG5NLOGooJ7UI4OLBlnBtP2fPlcK7peIgnAw==\n";
-    const SIG_B_266: &str = "untrusted comment: signature from Zrzur update key F6E9966BFD5396DB\nRUTbllP9a5bp9v2azHEUAGbkPCGGP9PooxDoeFfWGcfykewCXDfCIat6vJe2kvNwLocFaHQJe5jwse7mUqRIw5YMVAwkQItjUw4=\ntrusted comment: zrzur-update version=26.6.0 file=setup.exe\nvUzwosv8tHQbcSJhjljprBKaqYDXx4WhvGf8nEoSrKUEtCqfIP9GPT8eJ9z/e3ukXUt2ZuhPzRCAlOtGNXL7CQ==\n";
+    const KEY_A: &str = "untrusted comment: Zrzur desktop update key B0F1F6CA80402176\nRWR2IUCAyvbxsKYpCmOfC+/61iObNX+FCA3fSVC9YH8vXVO2THqt/UHn\n";
+    const KEY_B: &str = "untrusted comment: Zrzur desktop update key B899E2145CEF8BDA\nRWTai+9cFOKZuB2NBkGik2hOedSwRNJpGPwjrkHPQbr5jXG+Jvt3tDRd\n";
+    const SIG_A_266: &str = "untrusted comment: signature from Zrzur update key B0F1F6CA80402176\nRUR2IUCAyvbxsEigf4wI4gL2leToNQ6fMhLN1RQ4nv5iGeHB9/UP0Qp3pGjbCi8NCaOJRk+NIo/6vbiT9ibrWV9oDGTGiVXP5QY=\ntrusted comment: zrzur-update version=26.6.0 platform=windows-x86_64 file=setup.exe\nxz4Bka6Pn2cI6uDsVO7sEFx5NlMMMksiSohcpMw6InbOevcb/d8ncXboRqyzSvLAXKEh6sE1M7YYynhc6h/kCg==\n";
+    const SIG_A_265: &str = "untrusted comment: signature from Zrzur update key B0F1F6CA80402176\nRUR2IUCAyvbxsLPhPa/3tCwGl4WzwUnhwUzpmjtwoLkfCSvsSqrSaAQ1l3SxlEJpS4yWbJKU7ojLoj9/vBresTMz4++RO+9ccQo=\ntrusted comment: zrzur-update version=26.5.0 platform=windows-x86_64 file=setup.exe\nsNDjqg2FZ7bUL76i3EMpLEpZlvDw9BE2Jo4F4iII7ICXK7pdJwpELh24NQwucm2QFN3HsxXWVqP2jHyu3kJ/Aw==\n";
+    const SIG_B_266: &str = "untrusted comment: signature from Zrzur update key B899E2145CEF8BDA\nRUTai+9cFOKZuJ2A+4mYEy/y5CgDJg7QjCBK6srRdQYFV+kDPg7XAdDQEkA/T/+M4h4eVxrF/7kNoDPHRGSTN1Rvpk3rZG+4Jws=\ntrusted comment: zrzur-update version=26.6.0 platform=windows-x86_64 file=setup.exe\nnWLTkcMNINWClQU+PbCWImPlzO17+z8ZzItH6DILNL8KHTU3IIbyohtd7scxKRP1qQPBeJMSyhEQVhDj9v5VAg==\n";
+    // (secfix) the same key and version, signed for another system
+    const SIG_A_266_LINUX: &str = "untrusted comment: signature from Zrzur update key B0F1F6CA80402176\nRUR2IUCAyvbxsCF3sG+ABTKBDPR3ah9jLDb7z8xYiWt51cQ1HfUqqE0+C2DNz1Gpo8pIIFZI8gD/8vm56mR1sq7dwK7gXxZEUAY=\ntrusted comment: zrzur-update version=26.6.0 platform=linux-x86_64 file=setup.exe\n6go/4iVieZ81DUc52rptACxRbq60ZQThUaJZ7v+IKThhueMrVvr8qfwg2q+dFfgx8eLRKDi0JlVd7pgf1OKsDQ==\n";
+    const WIN: &str = "windows-x86_64";
+
+    /// The tests sign for Windows: checked as a Windows build would
+    fn verify(prehash: &[u8; 64], signature: Option<&str>, keys: &[&str], version: &str) -> Result<(), SigError> {
+        verify_for(prehash, signature, keys, version, WIN)
+    }
+
+    #[test]
+    fn platform_bound() {
+        assert_eq!(verify(&hash(DATA), Some(SIG_A_266_LINUX), &[KEY_A], "26.6.0"), Err(SigError::WrongPlatform));
+        assert_eq!(verify_for(&hash(DATA), Some(SIG_A_266_LINUX), &[KEY_A], "26.6.0", "linux-x86_64"), Ok(()));
+        assert_eq!(verify_for(&hash(DATA), Some(SIG_A_266), &[KEY_A], "26.6.0", "linux-x86_64"), Err(SigError::WrongPlatform));
+        // the build's own check uses its own platform
+        if cfg!(windows) {
+            assert_eq!(super::verify(&hash(DATA), Some(SIG_A_266), &[KEY_A], "26.6.0"), Ok(()));
+        }
+    }
 
     fn hash(data: &[u8]) -> [u8; 64] {
         let mut p = Prehash::new();
@@ -345,8 +392,18 @@ mod tests {
             hex(&hash(b"")),
             "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce"
         );
-        // chunking does not change the hash (block edges: 128, 129, 256)
+        // (secfix) many blocks, against a reference (Python's hashlib.blake2b)
         let big: Vec<u8> = (0..1000u32).map(|i| (i * 7) as u8).collect();
+        assert_eq!(
+            hex(&hash(&big)),
+            "b49dc7bf928d7dee879fafc64c1c93088810acc1f4a02264c4c09809c0f3dbc771e25e2dedce3dbbc0640da14af9fe42fb42b02c9fdff701b817f22192b7b2db"
+        );
+        let mib: Vec<u8> = (0..4096).flat_map(|_| 0..=255u8).collect();
+        assert_eq!(
+            hex(&hash(&mib)),
+            "988b9f48e713f594ab9d5bbac2de5f1f04714169d0ff806844089dfed9d7dcad92d90e5c7d9d0676042e059ab231b6839113f2d2b8abf631ee0a49c593d4491d"
+        );
+        // chunking does not change the hash (block edges: 128, 129, 256)
         for cut in [0, 1, 127, 128, 129, 256, 999] {
             let mut p = Prehash::new();
             p.update(&big[..cut]);
@@ -414,7 +471,7 @@ mod tests {
         assert_eq!(verify(&hash(DATA), Some("  "), &[KEY_A], "26.6.0"), Err(SigError::Missing));
         assert_eq!(verify(&hash(DATA), Some("not a signature"), &[KEY_A], "26.6.0"), Err(SigError::Malformed));
         // legacy (not prehashed) signatures are refused
-        let legacy = SIG_A_266.replace("RURL", "RWRL");
+        let legacy = SIG_A_266.replace("RUR2", "RWR2");
         assert_eq!(verify(&hash(DATA), Some(&legacy), &[KEY_A], "26.6.0"), Err(SigError::Malformed));
         let cut: String = SIG_A_266.lines().take(3).collect::<Vec<_>>().join("\n");
         assert_eq!(verify(&hash(DATA), Some(&cut), &[KEY_A], "26.6.0"), Err(SigError::Malformed));

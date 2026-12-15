@@ -266,7 +266,7 @@ impl Download {
 
     /// A name with the file's extension, for Media Foundation's choice of
     /// reader
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[allow(dead_code)]
     pub fn hint(&self) -> String {
         let ext =
             crate::fetch::extension(self.inner.content_type.lock().as_deref(), &self.inner.url);

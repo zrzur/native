@@ -49668,3 +49668,19 @@ msgstr "В «Обзоре» показываются только серверы
 msgctxt "discover listing"
 msgid "Not shown on Discover until all three are added."
 msgstr "Не показывается в «Обзоре», пока не добавлены все три."
+
+#: apps/desktop (native)
+msgid "Connect to another server?"
+msgstr "Подключиться к другому серверу?"
+
+#: apps/desktop (native)
+msgid "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there."
+msgstr "Zrzur запущен с сервером {host}. Это не сервер Zrzur. Продолжайте, только если это ваш сервер или вы ему доверяете: ваша почта, пароль и сообщения отправляются туда."
+
+#: apps/desktop (native)
+msgid "Use Zrzur's server"
+msgstr "Использовать сервер Zrzur"
+
+#: apps/desktop (native)
+msgid "Server: {host}"
+msgstr "Сервер: {host}"

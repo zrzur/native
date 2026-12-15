@@ -125,6 +125,37 @@ fn from_hex(s: &str) -> Option<zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]
     Some(key)
 }
 
+/// (secfix) Servers other than Zrzur's own that the person agreed to sign
+/// in to on this computer (origins, one per line). Zrzur's own server
+/// needs no agreement.
+fn servers_file() -> PathBuf {
+    data_dir().join("servers-allowed")
+}
+
+/// True for Zrzur's own server, or one the person agreed to
+/// ([`approve_server`]).
+pub fn server_approved(api: &str) -> bool {
+    if zrzur_core::accounts::is_default_server(api) {
+        return true;
+    }
+    let origin = zrzur_core::accounts::origin_of(api);
+    std::fs::read_to_string(servers_file()).is_ok_and(|s| s.lines().any(|l| l.trim() == origin))
+}
+
+/// Remembers that the person agreed to sign in to `api`'s server.
+pub fn approve_server(api: &str) {
+    if server_approved(api) {
+        return;
+    }
+    let mut list = std::fs::read_to_string(servers_file()).unwrap_or_default();
+    if !list.is_empty() && !list.ends_with('\n') {
+        list.push('\n');
+    }
+    list.push_str(&zrzur_core::accounts::origin_of(api));
+    list.push('\n');
+    let _ = std::fs::write(servers_file(), list);
+}
+
 /// The chosen interface language, kept outside any account (the sign-in
 /// screen uses it too).
 pub fn save_locale(code: &str) -> std::io::Result<()> {

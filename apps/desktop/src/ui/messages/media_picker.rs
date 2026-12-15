@@ -239,6 +239,9 @@ async fn gif_get<T: serde::de::DeserializeOwned>(url: String, token: Option<Stri
     // no redirects: the token must never follow a redirect to another host
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
+        // (secfix) never left waiting on a stalled answer
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
     let mut req = client.get(&url);

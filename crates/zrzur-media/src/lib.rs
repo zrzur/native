@@ -28,6 +28,8 @@ pub mod output;
 #[cfg(windows)]
 mod player;
 mod stream;
+/// (secfix) which containers and codecs reach the decoders
+pub mod sniff;
 /// voice notes' waveform (`readVoice`), lane msgx; (lane xplat) on every
 /// system, decoding only on Windows so far (see wave.rs)
 pub mod wave;

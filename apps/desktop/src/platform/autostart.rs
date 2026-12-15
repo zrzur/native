@@ -10,7 +10,7 @@ pub const ARG: &str = "--autostart";
 
 /// Was this process started by the system at login?
 pub fn started_at_login() -> bool {
-    std::env::args().any(|a| a == ARG)
+    crate::command_line().has(ARG)
 }
 
 #[cfg(windows)]

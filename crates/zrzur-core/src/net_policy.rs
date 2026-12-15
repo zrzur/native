@@ -36,6 +36,74 @@ pub fn same_origin_redirects() -> reqwest::redirect::Policy {
     })
 }
 
+/// A redirect that never leaves TLS: to `https` (any host), or plain
+/// `http` between addresses on this machine only. For fetches that carry
+/// no token (pictures from other sites, which may sit behind a CDN).
+pub fn redirect_keeps_tls(first: &Url, next: &Url) -> bool {
+    match next.scheme() {
+        "https" => next.host().is_some(),
+        "http" => is_loopback(first) && is_loopback(next),
+        _ => false,
+    }
+}
+
+/// reqwest's redirect policy for [`redirect_keeps_tls`], at most
+/// [`MAX_REDIRECTS`] hops.
+pub fn tls_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let allowed = attempt.previous().first().is_some_and(|first| redirect_keeps_tls(first, attempt.url()));
+        if attempt.previous().len() > MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else if allowed {
+            attempt.follow()
+        } else {
+            attempt.error("redirect to an address without TLS refused")
+        }
+    })
+}
+
+/// (secfix) One client for small files the app fetches by address
+/// (notification pictures, sounds, a file copied to the clipboard): same
+/// origin redirects, timeouts. Use [`get_capped`].
+pub fn small_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent(crate::api::USER_AGENT)
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(60))
+            .redirect(same_origin_redirects())
+            .build()
+            .expect("http client")
+    })
+}
+
+/// (secfix) GET `url` (https, or http on this machine only) with
+/// [`small_client`], the body read up to `max` bytes (refused past it,
+/// with or without a `Content-Length`).
+pub async fn get_capped(url: &str, max: u64) -> Result<Vec<u8>, String> {
+    if !api_url_allowed(url) {
+        return Err("address without TLS refused".into());
+    }
+    let mut res = small_client()
+        .get(url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())?;
+    if res.content_length().is_some_and(|n| n > max) {
+        return Err("too large".into());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+        if (body.len() + chunk.len()) as u64 > max {
+            return Err("too large".into());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 /// The host is this machine (`localhost`, `127.0.0.0/8`, `::1`)
 pub fn is_loopback(url: &Url) -> bool {
     let Some(host) = url.host_str() else {
@@ -124,6 +192,57 @@ mod tests {
         let away = client.get(format!("http://127.0.0.1:{port}/away")).send().await;
         assert!(away.is_err(), "a redirect to another origin is refused");
         assert_eq!(seen.lock().len(), 3);
+    }
+
+    #[test]
+    fn redirects_keep_tls() {
+        let first = u("https://cdn.example/a.png");
+        assert!(redirect_keeps_tls(&first, &u("https://other.example/b.png")));
+        assert!(!redirect_keeps_tls(&first, &u("http://other.example/b.png")));
+        assert!(!redirect_keeps_tls(&first, &u("http://127.0.0.1/b.png")));
+        assert!(!redirect_keeps_tls(&first, &u("file:///C:/x")));
+        assert!(redirect_keeps_tls(&u("http://127.0.0.1:1/a"), &u("http://localhost:2/b")));
+    }
+
+    #[tokio::test]
+    async fn capped_bodies() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        // /small: 5 bytes; /chunked: an endless chunked body; /long: a big Content-Length
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut s, _)) = listener.accept().await else { return };
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 4096];
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    let path = req.split_whitespace().nth(1).unwrap_or("").to_string();
+                    match path.as_str() {
+                        "/small" => {
+                            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello").await;
+                        }
+                        "/long" => {
+                            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 99999999\r\nConnection: close\r\n\r\n").await;
+                        }
+                        _ => {
+                            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n").await;
+                            let chunk = format!("{:x}\r\n{}\r\n", 1024, "x".repeat(1024));
+                            for _ in 0..200 {
+                                if s.write_all(chunk.as_bytes()).await.is_err() {
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        let base = format!("http://127.0.0.1:{port}");
+        assert_eq!(get_capped(&format!("{base}/small"), 100).await.unwrap(), b"hello");
+        assert!(get_capped(&format!("{base}/long"), 1000).await.is_err());
+        assert!(get_capped(&format!("{base}/chunked"), 10_000).await.is_err());
+        assert!(get_capped("http://example.com/x", 10).await.is_err(), "no TLS, not this machine");
     }
 
     #[test]

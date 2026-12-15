@@ -29,25 +29,11 @@ use crate::platform::Platform;
 use crate::routes::InstanceConfig;
 use crate::runtime;
 
-/// Ends a session on the server in the background. While the server cannot
-/// be reached (offline, timeout) it is tried again, a few times over about
-/// an hour, so a token signed out here does not stay valid; an answer from
-/// the server (done, or already invalid) ends it. Only while the app runs.
-fn end_on_server(api: Api) {
-    let _guard = runtime::runtime().enter();
-    runtime::spawn(async move {
-        let waits = [5u64, 30, 120, 600, 1800];
-        for (attempt, wait) in std::iter::once(0).chain(waits).enumerate() {
-            if wait > 0 {
-                tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
-            }
-            match api.logout().await {
-                Err(ApiError::Network(_)) => log::debug!("logout: no answer (try {})", attempt + 1),
-                _ => return,
-            }
-        }
-        log::info!("logout: the server could not be reached; the session stays until it expires");
-    });
+/// Ends a session on the server in the background (secfix: written down
+/// first and retried across restarts until the server confirms, see
+/// [`crate::revoke`]).
+fn end_on_server(platform: &Platform, api: Api, session_id: &str) {
+    crate::revoke::end_on_server(platform.paths.clone(), platform.secure.clone(), api, session_id);
 }
 
 // ------------------------------------------------------------------ events
@@ -370,6 +356,8 @@ impl AppCore {
     fn build(platform: Platform, store: Option<Arc<Mutex<crate::Store>>>) -> (Self, mpsc::UnboundedReceiver<CoreEvent>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let accounts = Accounts::load_from(platform.paths.as_ref());
+        // (secfix) sign-outs the server has not confirmed yet: tried again now
+        crate::revoke::retry_all(platform.paths.clone(), platform.secure.clone());
         let core = Self {
             inner: Arc::new(Inner {
                 platform,
@@ -456,80 +444,110 @@ impl AppCore {
         self.inner.accounts.lock().clone()
     }
 
-    /// The saved token of an account, from the credential store.
-    pub fn token_for(&self, user_id: &str) -> Option<String> {
-        self.inner.platform.secure.get(user_id)
+    /// The saved token of an account (by [`Account::key`]), from the
+    /// credential store.
+    pub fn token_for(&self, key: &str) -> Option<String> {
+        self.inner.platform.secure.get(key)
     }
 
     /// After a sign-in: the token into the credential store, the account
     /// into the list (as the current one), the list saved. An older session
-    /// of the same account on this device is ended on the server first.
-    /// Returns the accounts dropped past the limit (logged out here; the
-    /// caller wipes what it keeps of them locally).
+    /// of the same account on this device (same server, same user) is ended
+    /// on the server first; an account of another server is never touched.
+    /// Returns the accounts dropped (past the limit, or an older entry of
+    /// this account kept under another name), logged out here; the caller
+    /// wipes what it keeps of them locally (by [`Account::key`]).
     pub fn remember(&self, api_base: &str, session: &v0::Session) -> Vec<Account> {
-        let previous = self.inner.accounts.lock().list.iter().find(|a| a.user_id == session.user_id).cloned();
+        let key = crate::accounts::account_key(api_base, &session.user_id);
+        let origin = crate::accounts::origin_of(api_base);
+        let (previous, legacy) = {
+            let accounts = self.inner.accounts.lock();
+            let previous = accounts.get(&key).cloned();
+            // an entry saved before accounts were keyed by server: the same
+            // user on the same server, under the bare user id
+            let legacy = accounts
+                .list
+                .iter()
+                .find(|a| {
+                    a.key.is_empty()
+                        && a.user_id == session.user_id
+                        && a.key() != key
+                        && crate::accounts::origin_of(&a.api) == origin
+                })
+                .cloned();
+            (previous, legacy)
+        };
         if let Some(previous) = previous
             && previous.session_id != session.id
             && previous.session_id != "dev"
-            && let Some(old_token) = self.token_for(&session.user_id)
+            && let Some(old_token) = self.token_for(&key)
             && old_token != session.token
         {
-            end_on_server(Api::new(&previous.api).with_token(Some(&old_token)));
+            end_on_server(&self.inner.platform, Api::new(&previous.api).with_token(Some(&old_token)), &previous.session_id);
         }
-        if let Err(e) = self.inner.platform.secure.set(&session.user_id, &session.token) {
+        if let Err(e) = self.inner.platform.secure.set(&key, &session.token) {
             log::error!("could not store the session in the credential store: {e}");
         }
         let mut accounts = self.inner.accounts.lock();
+        let mut dropped = Vec::new();
+        if let Some(old) = legacy {
+            accounts.list.retain(|a| a.key() != old.key());
+            dropped.push(old);
+        }
         // (lane accounts) `session.name` is the device's name, not the
         // person's: the list learns how the account looks once it is open
         // ([`Self::describe_account`])
-        let dropped = accounts.upsert(Account {
+        dropped.extend(accounts.upsert(Account {
             api: api_base.to_owned(),
             user_id: session.user_id.clone(),
+            key: if key == session.user_id { String::new() } else { key },
             session_id: session.id.clone(),
             name: String::new(),
             username: String::new(),
             avatar: None,
-        });
+        }));
         accounts.save_to(self.inner.platform.paths.as_ref());
         drop(accounts);
         // past the limit: the one not opened longest is logged out here
         for old in &dropped {
             if old.session_id != "dev"
-                && let Some(token) = self.token_for(&old.user_id)
+                && old.session_id != session.id
+                && let Some(token) = self.token_for(old.key())
+                && token != session.token
             {
-                end_on_server(Api::new(&old.api).with_token(Some(&token)));
+                end_on_server(&self.inner.platform, Api::new(&old.api).with_token(Some(&token)), &old.session_id);
             }
-            let _ = self.inner.platform.secure.delete(&old.user_id);
+            let _ = self.inner.platform.secure.delete(old.key());
         }
         dropped
     }
 
     /// (lane accounts) Remembers how the open account looks in the account
     /// list (the web's `describeActive`); saved only when it changed.
-    pub fn describe_account(&self, user_id: &str, name: &str, username: &str, avatar: Option<&str>) {
+    pub fn describe_account(&self, key: &str, name: &str, username: &str, avatar: Option<&str>) {
         let mut accounts = self.inner.accounts.lock();
-        if accounts.describe(user_id, name, username, avatar) {
+        if accounts.describe(key, name, username, avatar) {
             accounts.save_to(self.inner.platform.paths.as_ref());
         }
     }
 
-    /// Makes another saved account the current one (does not start it).
-    pub fn select_account(&self, user_id: &str) -> Option<Account> {
+    /// Makes another saved account (by [`Account::key`]) the current one
+    /// (does not start it).
+    pub fn select_account(&self, key: &str) -> Option<Account> {
         let mut accounts = self.inner.accounts.lock();
-        let account = accounts.list.iter().find(|a| a.user_id == user_id).cloned()?;
-        accounts.current = Some(account.user_id.clone());
+        let account = accounts.get(key).cloned()?;
+        accounts.current = Some(account.key().to_owned());
         accounts.save_to(self.inner.platform.paths.as_ref());
         Some(account)
     }
 
     /// Drops an account (and its token); the current one stays current
     /// unless it is the one dropped (`keep_current` false picks the next).
-    pub fn forget_account(&self, user_id: &str, keep_current: bool) {
+    pub fn forget_account(&self, key: &str, keep_current: bool) {
         let mut accounts = self.inner.accounts.lock();
         let current = accounts.current.clone();
-        accounts.remove_with(user_id, self.inner.platform.secure.as_ref());
-        if keep_current && current.as_deref() != Some(user_id) {
+        accounts.remove_with(key, self.inner.platform.secure.as_ref());
+        if keep_current && current.as_deref() != Some(key) {
             accounts.current = current;
         }
         accounts.save_to(self.inner.platform.paths.as_ref());
@@ -537,12 +555,19 @@ impl AppCore {
 
     /// Logs out of a saved account that is not open (the web's
     /// `logoutSavedAccount`), then forgets it.
-    pub fn log_out_saved(&self, user_id: &str) {
-        let api_base = self.inner.accounts.lock().list.iter().find(|a| a.user_id == user_id).map(|a| a.api.clone());
-        if let (Some(base), Some(token)) = (api_base, self.token_for(user_id)) {
-            end_on_server(Api::new(&base).with_token(Some(&token)));
+    pub fn log_out_saved(&self, key: &str) {
+        let account = self.inner.accounts.lock().get(key).cloned();
+        if let (Some(account), Some(token)) = (account, self.token_for(key)) {
+            end_on_server(&self.inner.platform, Api::new(&account.api).with_token(Some(&token)), &account.session_id);
         }
-        self.forget_account(user_id, true);
+        self.forget_account(key, true);
+    }
+
+    /// (secfix) Tries the sign-outs the server has not confirmed yet again
+    /// (the app calls this when the network is back; the socket's return
+    /// does it too).
+    pub fn retry_sign_outs(&self) {
+        crate::revoke::retry_all(self.inner.platform.paths.clone(), self.inner.platform.secure.clone());
     }
 
     // ------------------------------------------------------------- session
@@ -680,6 +705,7 @@ impl AppCore {
                     }
                     GatewayEvent::Resumed => {
                         core.inner.online.store(true, Ordering::SeqCst);
+                        core.retry_sign_outs();
                         (true, false)
                     }
                     GatewayEvent::Event(e) if matches!(e.as_ref(), crate::types::EventV1::Ready { .. }) => {
@@ -690,6 +716,8 @@ impl AppCore {
                             synced = true;
                             core.run_settings_sync(generation);
                         }
+                        // (secfix) back online: unconfirmed sign-outs again
+                        core.retry_sign_outs();
                         (true, false)
                     }
                     // settings changed on another device (SyncWorker, REMOTE->LOCAL)
@@ -763,7 +791,8 @@ impl AppCore {
     /// then [`Self::stop`].
     pub fn sign_out(&self) {
         if let Some(api) = self.api() {
-            end_on_server(api);
+            let session_id = self.inner.accounts.lock().current().map(|a| a.session_id.clone()).unwrap_or_default();
+            end_on_server(&self.inner.platform, api, &session_id);
         }
         self.stop();
     }
@@ -1238,14 +1267,41 @@ mod tests {
         }))
         .unwrap();
         core.remember("http://api", &session);
-        assert_eq!(core.token_for("U1").as_deref(), Some("T1"));
+        let key = crate::accounts::account_key("http://api", "U1");
+        assert_eq!(core.token_for(&key).as_deref(), Some("T1"));
         assert_eq!(core.accounts().current().map(|a| a.api.as_str()), Some("http://api"));
         // a second core on the same folder sees the list (not the token: memory store)
         let (again, _rx2) = AppCore::new(Platform::plain(dir.clone()));
         assert_eq!(again.accounts().list.len(), 1);
-        core.forget_account("U1", true);
+        core.forget_account(&key, true);
         assert!(core.accounts().list.is_empty());
-        assert!(core.token_for("U1").is_none());
+        assert!(core.token_for(&key).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn another_server_never_reaches_an_account() {
+        let dir = std::env::temp_dir().join(format!("zrzur-core-session-origin-{}", std::process::id()));
+        let (core, _rx) = AppCore::new(Platform::plain(dir.clone()));
+        let session = |id: &str, token: &str| -> v0::Session {
+            serde_json::from_value(serde_json::json!({
+                "_id": id, "user_id": "U1", "token": token, "name": "desk", "last_seen": "2026-12-15T00:00:00Z"
+            }))
+            .unwrap()
+        };
+        core.remember(crate::accounts::DEFAULT_API, &session("S1", "REAL"));
+        // a server answering with the same user id gets an account of its own
+        let dropped = core.remember("https://evil.example", &session("S2", "EVIL"));
+        assert!(dropped.is_empty());
+        assert_eq!(core.token_for("U1").as_deref(), Some("REAL"));
+        let evil = crate::accounts::account_key("https://evil.example", "U1");
+        assert_eq!(core.token_for(&evil).as_deref(), Some("EVIL"));
+        assert_eq!(core.accounts().list.len(), 2);
+        assert_eq!(core.accounts().current().map(|a| a.key().to_owned()), Some(evil.clone()));
+        // nothing of the real account was ended: no sign-out waits for it
+        assert!(crate::revoke::pending(core.platform().paths.as_ref()).is_empty());
+        core.forget_account(&evil, false);
+        assert_eq!(core.accounts().current.as_deref(), Some("U1"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

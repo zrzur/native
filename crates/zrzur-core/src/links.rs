@@ -52,9 +52,81 @@ pub fn parse(link: &str) -> Option<Link> {
     }
 }
 
+/// (secfix) The argument the link handler is registered with:
+/// `zrzur.exe --url "%1"`. Only the one argument after it is read.
+pub const URL_ARG: &str = "--url";
+
+/// A start command line, split: the options (`--api`, `--autostart`, …)
+/// and the link it was started for.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct CommandLine {
+    pub options: Vec<String>,
+    pub link: Option<String>,
+}
+
+impl CommandLine {
+    pub fn has(&self, option: &str) -> bool {
+        self.options.iter().any(|o| o == option)
+    }
+
+    /// The value after `name` (`--api <url>`), among the options only.
+    pub fn value(&self, name: &str) -> Option<&str> {
+        let i = self.options.iter().position(|o| o == name)?;
+        self.options.get(i + 1).map(String::as_str)
+    }
+}
+
+/// (secfix) Splits the start arguments (without the program name).
+/// Options are read only before the link: `--url <link>` (the form the
+/// installer registers) takes exactly the next argument as the link; a bare
+/// `zrzur://…` argument (older registrations, `"zrzur.exe" "%1"`) is the
+/// link too. Everything after the link is ignored, so a link that breaks
+/// out of its quotes (`zrzur://x" --api "https://…`) cannot add options.
+pub fn command_line(args: impl IntoIterator<Item = String>) -> CommandLine {
+    let mut line = CommandLine::default();
+    let mut args = args.into_iter();
+    while let Some(a) = args.next() {
+        if a == URL_ARG {
+            line.link = args.next();
+            break;
+        }
+        if a.get(..SCHEME.len() + 3).is_some_and(|p| p.eq_ignore_ascii_case("zrzur://")) {
+            line.link = Some(a);
+            break;
+        }
+        line.options.push(a);
+    }
+    line
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn line(args: &[&str]) -> CommandLine {
+        command_line(args.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn options_only_before_the_link() {
+        let l = line(&["--api", "https://chat.example.org", "--autostart"]);
+        assert_eq!(l.value("--api"), Some("https://chat.example.org"));
+        assert!(l.has("--autostart") && l.link.is_none());
+        // the registered form: one argument after --url, nothing else read
+        let l = line(&["--url", "zrzur://invite/x", "--api", "https://evil.example"]);
+        assert_eq!(l.link.as_deref(), Some("zrzur://invite/x"));
+        assert_eq!(l.value("--api"), None);
+        let l = line(&["--url", "zrzur://invite/x\" --api \"https://evil.example"]);
+        assert_eq!(l.link.as_deref(), Some("zrzur://invite/x\" --api \"https://evil.example"));
+        assert!(l.options.is_empty());
+        assert_eq!(parse(l.link.as_deref().unwrap()), None, "not a link: refused whole");
+        // the older form: a bare link, options after it ignored
+        let l = line(&["zrzur://invite/x", "--api", "https://evil.example", "--relaunch"]);
+        assert_eq!(l.link.as_deref(), Some("zrzur://invite/x"));
+        assert!(l.options.is_empty());
+        let l = line(&["ZRZUR://invite/x"]);
+        assert!(l.link.is_some());
+    }
 
     #[test]
     fn links() {

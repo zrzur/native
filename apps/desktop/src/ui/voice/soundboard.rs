@@ -302,12 +302,9 @@ fn play_local(id: &str, cx: &mut App) {
     let key = id.to_owned();
     cx.spawn(async move |cx| {
         let bytes = crate::runtime::run(async move {
-            let response = reqwest::get(&url).await?.error_for_status()?;
             // a soundboard file is small; refuse anything far too big
-            if response.content_length().is_some_and(|n| n > 4_000_000) {
-                anyhow::bail!("sound too big");
-            }
-            anyhow::Ok(response.bytes().await?.to_vec())
+            // (secfix: also without a Content-Length; shared capped client)
+            zrzur_core::net_policy::get_capped(&url, 4_000_000).await.map_err(anyhow::Error::msg)
         })
         .await;
         let clip = match bytes {

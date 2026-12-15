@@ -358,6 +358,10 @@ impl Api {
         bytes: &[u8],
         content_type: &str,
     ) -> Result<String> {
+        // (secfix) never send the token to a file server without TLS
+        if !crate::net_policy::api_url_allowed(files_base) {
+            return Err(ApiError::Network("insecure file server address".into()));
+        }
         let url = format!("{}/{}", files_base.trim_end_matches('/'), seg(tag));
         let boundary = multipart_boundary();
         let body = multipart_body(&boundary, filename, content_type, bytes);
