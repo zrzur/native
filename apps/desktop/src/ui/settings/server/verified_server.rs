@@ -82,17 +82,23 @@ impl Render for VerifiedServer {
                 .child(crate::ui::settings::my_badges::mark("server_verified", 32., false))
                 .child(start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(earn))),
         );
-        if let Some(e) = self.eligibility.value() {
-            body = body.child(programs::checklist_box(&p, t("What the server measured").into_owned(), "verified_server", e));
-        }
-        if let Some(apps) = self.applications.clone() {
-            let current = apps.iter().any(|a| !CLOSED.contains(&kit::s(a, "status")));
-            if !current {
-                let (st, server, changed) = (self.state.clone(), self.server.clone(), self.on_change(cx));
-                body = body.child(hrow().child(parts::button(&p, "apply-verified-server", t("Check and apply"), Variant::Tonal).on_click(move |_, window, cx| {
+        let apps = self.applications.clone();
+        let can_apply = apps.as_ref().is_some_and(|apps| !apps.iter().any(|a| !CLOSED.contains(&kit::s(a, "status"))));
+        let mut apply = can_apply.then(|| {
+            let (st, server, changed) = (self.state.clone(), self.server.clone(), self.on_change(cx));
+            parts::button(&p, "apply-verified-server", t("Check and apply"), Variant::Tonal)
+                .on_click(move |_, window, cx| {
                     programs::open_program_dialog(&st, "verified_server", None, Some(server.clone()), changed.clone(), window, cx);
-                })));
-            }
+                })
+                .into_any_element()
+        });
+        if let Some(e) = self.eligibility.value() {
+            body = body.child(programs::checklist_box(&p, t("What the server measured").into_owned(), "verified_server", e, apply.take()));
+        }
+        if let Some(button) = apply {
+            body = body.child(hrow().child(button));
+        }
+        if let Some(apps) = apps {
             if !apps.is_empty() {
                 let changed = self.on_change(cx);
                 body = body.child(programs::applications_section(&p, &self.state, &apps, changed, cx));

@@ -333,7 +333,7 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
 
 /// The checklist in the box look (like Creator Studio's side boxes): title
 /// inside, 20 padding, box surface, border and radius.
-pub fn checklist_box(p: &Palette, title: String, program: &str, eligibility: &Value) -> AnyElement {
+pub fn checklist_box(p: &Palette, title: String, program: &str, eligibility: &Value, action: Option<AnyElement>) -> AnyElement {
     v_flex()
         .w_full()
         .min_w_0()
@@ -343,7 +343,16 @@ pub fn checklist_box(p: &Palette, title: String, program: &str, eligibility: &Va
         .border_1()
         .border_color(frame::box_border())
         .bg(frame::box_bg())
-        .child(start(div().w_full().text_size(px(15.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary)).child(title))
+        .child(
+            // title at the start, the action (e.g. "Check and apply") at the far end (Maher 2026-12-15)
+            hrow()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .child(start(div().flex_1().min_w_0().text_size(px(15.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary)).child(title))
+                .children(action),
+        )
         .child(checklist(p, program, eligibility))
         .into_any_element()
 }
@@ -784,7 +793,7 @@ impl Render for ProgramDialog {
             ));
         }
         if let Some(checks) = self.checks.as_ref().filter(|_| !self.target.is_empty()) {
-            body = body.child(checklist_box(&p, t("What the server measured").into_owned(), self.program, checks));
+            body = body.child(checklist_box(&p, t("What the server measured").into_owned(), self.program, checks, None));
         }
         let can_apply = self.checks.as_ref().is_some_and(|c| c["can_apply"].as_bool() == Some(true));
         let open = self.application.is_some() || (can_apply && !self.target.is_empty());
