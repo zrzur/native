@@ -427,18 +427,16 @@ pub mod api {
         ApiRequest::new(Method::Get, "/billing/gifts", None)
     }
 
-    /// `GET /billing/gifts/:code`: what a gift link gives and whether it can still be redeemed
+    /// `POST /billing/gifts/lookup` `{ code }`: what a gift link gives and
+    /// whether it can still be redeemed. The code goes in the body, never
+    /// in the path, so no proxy log holds it (K35)
     pub fn gift(code: &str) -> ApiRequest {
-        ApiRequest::new(Method::Get, format!("/billing/gifts/{}", enc(code)), None)
+        ApiRequest::new(Method::Post, "/billing/gifts/lookup", Some(json!({ "code": code })))
     }
 
-    /// `POST /billing/gifts/:code/redeem`
+    /// `POST /billing/gifts/redeem` `{ code }` (the code in the body, K35)
     pub fn redeem_gift(code: &str) -> ApiRequest {
-        ApiRequest::new(
-            Method::Post,
-            format!("/billing/gifts/{}/redeem", enc(code)),
-            None,
-        )
+        ApiRequest::new(Method::Post, "/billing/gifts/redeem", Some(json!({ "code": code })))
     }
 }
 
@@ -1057,6 +1055,20 @@ mod tests {
             p[k] = v.clone();
         }
         p
+    }
+
+    #[test]
+    fn gift_codes_go_in_the_body_never_the_path() {
+        let code = "abcdefghjkmnpqrs";
+        let look = api::gift(code);
+        assert_eq!(look.method, Method::Post);
+        assert_eq!(look.path, "/billing/gifts/lookup");
+        assert_eq!(look.body, Some(json!({ "code": code })));
+        let redeem = api::redeem_gift(code);
+        assert_eq!(redeem.method, Method::Post);
+        assert_eq!(redeem.path, "/billing/gifts/redeem");
+        assert_eq!(redeem.body, Some(json!({ "code": code })));
+        assert!(!look.path.contains(code) && !redeem.path.contains(code));
     }
 
     #[test]

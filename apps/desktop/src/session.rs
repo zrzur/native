@@ -25,7 +25,11 @@ pub fn data_dir() -> PathBuf {
         let _ = std::fs::create_dir_all(&dir);
         return dir;
     }
-    let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
+    // never a shared temporary folder: without a per-user folder the app
+    // does not run (fail closed)
+    let base = dirs::data_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join(".local").join("share")))
+        .expect("no per-user data folder (set HOME)");
     let dir = base.join(if cfg!(debug_assertions) { "Zrzur Native (dev)" } else { "Zrzur Native" });
     let _ = std::fs::create_dir_all(&dir);
     dir
@@ -94,6 +98,13 @@ pub fn delete_cache_key(user_id: &str) {
             Err(e) => log::warn!("cache key: {e}"),
         }
     }
+}
+
+/// Everything this device keeps of an account that is gone: its encrypted
+/// cache (with what it kept while not open) and the key of that cache.
+pub fn wipe_local_account(user_id: &str) {
+    let _ = zrzur_cache::Cache::wipe_account(&data_dir().join("cache"), user_id);
+    delete_cache_key(user_id);
 }
 
 fn cache_key_entry(user_id: &str) -> keyring::Result<keyring::Entry> {

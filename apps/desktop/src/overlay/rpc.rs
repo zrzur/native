@@ -100,8 +100,8 @@ impl Server {
 }
 
 /// (lane xplat) Linux and macOS: Unix sockets `zrzur-ipc-0..9` in the
-/// user's run folder (`$XDG_RUNTIME_DIR`, else the per-user temp folder,
-/// where the other chat apps keep theirs), the first free one, readable by
+/// user's run folder (`$XDG_RUNTIME_DIR`, else a 0700 folder in the
+/// user's cache folder), the first free one, readable by
 /// this user only
 #[cfg(unix)]
 impl Server {
@@ -112,7 +112,8 @@ impl Server {
         use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
         use std::sync::Arc;
 
-        let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(std::env::temp_dir);
+        // the user's own folder, never a shared /tmp
+        let dir: PathBuf = crate::platform::instance::run_dir();
         let (path, listener) = (0..10).find_map(|i| {
             let path = dir.join(format!("zrzur-ipc-{i}"));
             // someone answers there: taken

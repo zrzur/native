@@ -123,6 +123,10 @@ pub fn overlay(channel: &str, cx: &App) -> Option<AnyElement> {
 // ------------------------------------------------------------ GIF service
 
 fn gifbox() -> Option<String> {
+    // (secfix) the token goes there: only a development build takes another address
+    if !cfg!(debug_assertions) {
+        return None;
+    }
     std::env::var("ZRZUR_GIFBOX_URL").ok().and_then(|s| service_url(&s))
 }
 

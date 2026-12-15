@@ -313,6 +313,14 @@ impl Cache {
     ) -> Result<Self> {
         let path = database_path(dir, account_id)?;
         std::fs::create_dir_all(dir)?;
+        // the file exists as this user's only before SQLite opens it (its
+        // `-wal`/`-shm` files take the database file's mode)
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&path)?;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        }
         let conn = match connect(&path, cipher.id()) {
             Err(e) if is_damaged(&e) => {
                 log::warn!("cache: damaged file, starting empty: {e}");

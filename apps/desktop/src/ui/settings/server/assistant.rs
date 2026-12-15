@@ -49,6 +49,10 @@ use crate::ui::{api_call, colors};
 /// `resolveAssistant`: (service address, bot id), or None when the page is
 /// switched off.
 pub fn service() -> Option<(String, String)> {
+    // (secfix) the token goes there: only a development build takes an address
+    if !cfg!(debug_assertions) {
+        return None;
+    }
     let url = std::env::var("ZRZUR_ASSISTANT_URL").ok()?.trim().trim_end_matches('/').to_owned();
     let id = std::env::var("ZRZUR_ASSISTANT_BOT_ID").ok()?.trim().to_owned();
     if url.is_empty() || id.is_empty() {

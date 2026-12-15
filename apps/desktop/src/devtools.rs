@@ -100,7 +100,15 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                                 who = crate::voice::get(cx).and_then(|v| v.read(cx).me.clone()).unwrap_or_default();
                             }
                             let src = if it.next() == Some("screen") { zrzur_voice::VideoSource::Screen } else { zrzur_voice::VideoSource::Camera };
-                            crate::voice::toggle_focus((who, src), cx)
+                            // (lane perffix) sets the focus (a screen that starts is
+                            // already focused by itself, so a toggle took it away);
+                            // `voice-focus off`: the grid again
+                            crate::voice::set_focus((who != "off" && !who.is_empty()).then_some((who, src)), cx)
+                        }
+                        // (lane perffix) `voice-screen-full <user>|off`: a shared screen alone (the tile's second click)
+                        "voice-screen-full" => {
+                            let who = rest.trim().to_owned();
+                            crate::voice::toggle_screen_full((who != "off" && !who.is_empty()).then_some((who, zrzur_voice::VideoSource::Screen)), cx)
                         }
                         "voice-sounds" => crate::ui::voice::soundboard::toggle(&state, cx),
                         "voice-call" => crate::voice::start_call(&state, &rest, cx),

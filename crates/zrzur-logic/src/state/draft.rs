@@ -427,6 +427,11 @@ impl Draft {
         self.encrypted_chats = chats.into_iter().collect();
     }
 
+    /// The chats set with [`Draft::set_encrypted_chats`].
+    pub fn encrypted_chat_ids(&self) -> Vec<String> {
+        self.encrypted_chats.iter().cloned().collect()
+    }
+
     /// `getDraft`
     pub fn get_draft(&self, channel_id: &str) -> DraftData {
         self.drafts.get(channel_id).cloned().unwrap_or_default()

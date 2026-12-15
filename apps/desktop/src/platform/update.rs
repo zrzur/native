@@ -20,6 +20,19 @@
 //! (`/S`), and Zrzur starts again when it is done. A file whose SHA-256
 //! does not match is deleted and never run. A feed without a SHA-256 keeps
 //! the old way: the download page opens in the browser.
+//!
+//! (decision K35) The installer must also carry Zrzur's own Ed25519
+//! signature (minisign, [`sig`]): `signature` beside the url (the
+//! `.minisig` file, base64, as the Tauri feed) or `signature_url` (same
+//! host rules as the url). The trusted comment names the version. An
+//! installer without a good signature is deleted and never run; a feed
+//! entry without one is not installed from the app.
+//!
+//! "Restart now" starts the installer itself with its arguments (`/S
+//! /relaunch`), no shell in between; the installer ends this copy, installs
+//! and starts the new one (`packaging/windows/installer.nsi`).
+
+mod sig;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -45,15 +58,30 @@ pub struct Found {
     pub url: String,
     /// The installer's SHA-256 (hex), when the feed gives it
     pub sha256: Option<String>,
+    /// The installer's minisign signature, when the feed gives it
+    pub signature: Option<SigSource>,
 }
 
+/// Where the signature is
+#[derive(Clone, Debug, PartialEq)]
+pub enum SigSource {
+    /// In the feed (`signature`: the `.minisig` text, or it in base64)
+    Inline(String),
+    /// A `.minisig` file (`signature_url`), on an allowed host
+    Url(String),
+}
+
+/// No signature file is this big
+const MAX_SIG_BYTES: usize = 64 * 1024;
+
 impl Found {
-    /// Can it be installed from inside the app? (an installer with its SHA-256)
+    /// Can it be installed from inside the app? (an installer with its
+    /// SHA-256 and its signature)
     pub fn installable(&self) -> bool {
         let file = self.url.split(['?', '#']).next().unwrap_or_default().to_ascii_lowercase();
         // (lane xplat) Linux: an AppImage replaces the running AppImage
         let appimage = file.ends_with(".appimage") && running_appimage().is_some();
-        self.sha256.is_some() && (file.ends_with(".exe") || appimage)
+        self.sha256.is_some() && self.signature.is_some() && (file.ends_with(".exe") || appimage)
     }
 }
 
@@ -190,12 +218,23 @@ pub fn read_feed(body: &serde_json::Value, current: &str, feed: &str) -> Option<
         .filter_map(|entry| Some((entry.get("url")?.as_str()?, entry)))
         .find(|(u, _)| allowed(u, feed));
     match pick {
-        Some((url, entry)) => Some(Found {
-            version,
-            url: url.to_owned(),
-            sha256: entry.get("sha256").and_then(|v| v.as_str()).map(|s| s.trim().to_ascii_lowercase()).filter(|s| is_sha256(s)),
-        }),
-        None => Some(Found { version, url: FALLBACK_PAGE.to_owned(), sha256: None }),
+        Some((url, entry)) => {
+            fn field<'a>(entry: &'a serde_json::Value, k: &str) -> Option<&'a str> {
+                entry.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty())
+            }
+            let signature = match (field(entry, "signature"), field(entry, "signature_url")) {
+                (Some(s), _) if s.len() <= MAX_SIG_BYTES => Some(SigSource::Inline(s.to_owned())),
+                (None, Some(u)) if allowed(u, feed) => Some(SigSource::Url(u.to_owned())),
+                _ => None,
+            };
+            Some(Found {
+                version,
+                url: url.to_owned(),
+                sha256: field(entry, "sha256").map(str::to_ascii_lowercase).filter(|s| is_sha256(s)),
+                signature,
+            })
+        }
+        None => Some(Found { version, url: FALLBACK_PAGE.to_owned(), sha256: None, signature: None }),
     }
 }
 
@@ -263,8 +302,40 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The keys an installer may be signed with: the built-in ones; a
+/// development build also takes a test key (`ZRZUR_UPDATE_TEST_KEY=<.pub
+/// file>`, with the loopback test feed). A release build never does.
+fn trusted_keys() -> Vec<String> {
+    #[allow(unused_mut)]
+    let mut keys: Vec<String> = sig::TRUSTED_KEYS.iter().map(|k| (*k).to_owned()).collect();
+    #[cfg(debug_assertions)]
+    if let Some(k) = std::env::var_os("ZRZUR_UPDATE_TEST_KEY").and_then(|p| std::fs::read_to_string(p).ok()) {
+        keys.push(k);
+    }
+    keys
+}
+
+/// The signature text: from the feed, or fetched (small, allowed host)
+async fn signature_text(client: &reqwest::Client, found: &Found) -> anyhow::Result<String> {
+    match &found.signature {
+        Some(SigSource::Inline(s)) => Ok(s.clone()),
+        Some(SigSource::Url(u)) => {
+            let res = client.get(u).send().await?.error_for_status()?;
+            if res.content_length().is_some_and(|l| l > MAX_SIG_BYTES as u64) {
+                anyhow::bail!("signature too big");
+            }
+            let bytes = res.bytes().await?;
+            if bytes.len() > MAX_SIG_BYTES {
+                anyhow::bail!("signature too big");
+            }
+            Ok(String::from_utf8(bytes.to_vec())?)
+        }
+        None => Err(sig::SigError::Missing.into()),
+    }
+}
+
 /// Downloads the installer into the data folder, hashing it on the way;
-/// `Ok(path)` only when the SHA-256 matches
+/// `Ok(path)` only when the SHA-256 matches and Zrzur's signature checks out
 async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'static) -> anyhow::Result<PathBuf> {
     use sha2::Digest as _;
     use std::io::Write as _;
@@ -279,6 +350,8 @@ async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'st
         .connect_timeout(Duration::from_secs(15))
         .user_agent(format!("Zrzur/{}", super::identity::VERSION))
         .build()?;
+    // the signature first: no signature, no download
+    let signature = signature_text(&client, &found).await?;
     let mut res = client.get(&found.url).send().await?.error_for_status()?;
     let total = res.content_length();
     if total.is_some_and(|t| t > MAX_BYTES) {
@@ -286,6 +359,7 @@ async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'st
     }
     let mut file = std::fs::File::create(&part)?;
     let mut hasher = sha2::Sha256::new();
+    let mut prehash = sig::Prehash::new();
     let mut done = 0u64;
     while let Some(chunk) = res.chunk().await? {
         done += chunk.len() as u64;
@@ -295,6 +369,7 @@ async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'st
             anyhow::bail!("installer too big");
         }
         hasher.update(&chunk);
+        prehash.update(&chunk);
         file.write_all(&chunk)?;
         progress(done, total);
     }
@@ -304,6 +379,12 @@ async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'st
     if got != expected {
         let _ = std::fs::remove_file(&part);
         anyhow::bail!("sha256 does not match");
+    }
+    let keys = trusted_keys();
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    if let Err(e) = sig::verify(&prehash.finish(), Some(&signature), &keys, &found.version) {
+        let _ = std::fs::remove_file(&part);
+        anyhow::bail!("update refused: {e}");
     }
     let _ = std::fs::remove_file(&path);
     std::fs::rename(&part, &path)?;
@@ -386,15 +467,12 @@ fn restart(installer: PathBuf, cx: &mut App) {
     let Some(exe) = relaunch_target() else { return };
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        // wait two seconds for this copy to end, install, start the new one
-        let line = format!(
-            "/C \"ping -n 3 127.0.0.1 >nul & \"{}\" /S & start \"\" \"{}\"\"",
-            installer.display(),
-            exe.display()
-        );
-        match std::process::Command::new("cmd.exe").raw_arg(line).creation_flags(CREATE_NO_WINDOW).spawn() {
+        // the checked installer itself, its arguments as arguments (no
+        // command line for a shell to read): it waits for this copy to end
+        // (ending it if it has not), installs silently and starts the new
+        // one (`/relaunch`, packaging/windows/installer.nsi)
+        let _ = exe;
+        match std::process::Command::new(&installer).args(["/S", "/relaunch"]).spawn() {
             Ok(_) => cx.quit(),
             Err(e) => log::warn!("installer not started: {e}"),
         }
@@ -503,12 +581,23 @@ mod tests {
         let sha = "060481e95bd9b6a7183a3e32e1758ae8aadb428aedf49554634ca61442a15ad7";
         let body = serde_json::json!({
             "version": "26.6.0",
-            "platforms": { "windows-x86_64": { "url": "https://github.com/zrzur/desktop/releases/download/v26.6.0/Zrzur-setup.exe", "sha256": sha } }
+            "platforms": { "windows-x86_64": { "url": "https://github.com/zrzur/desktop/releases/download/v26.6.0/Zrzur-setup.exe", "sha256": sha, "signature": "c2ln" } }
         });
         let f = read_feed(&body, "26.5.0", FEED_URL).unwrap();
         assert!(f.url.starts_with("https://github.com/zrzur/"));
         assert_eq!(f.sha256.as_deref(), Some(sha));
+        assert_eq!(f.signature, Some(SigSource::Inline("c2ln".into())));
         assert!(f.installable());
+        // (K35) no signature: never installed from the app
+        let unsigned = serde_json::json!({ "version": "99.0.0", "url": "https://zrzur.com/a.exe", "sha256": sha });
+        let f = read_feed(&unsigned, "26.5.0", FEED_URL).unwrap();
+        assert_eq!(f.signature, None);
+        assert!(!f.installable());
+        // a signature file only from an allowed host
+        let by_url = serde_json::json!({ "version": "99.0.0", "url": "https://zrzur.com/a.exe", "sha256": sha, "signature_url": "https://zrzur.com/a.exe.minisig" });
+        assert_eq!(read_feed(&by_url, "26.5.0", FEED_URL).unwrap().signature, Some(SigSource::Url("https://zrzur.com/a.exe.minisig".into())));
+        let evil_sig = serde_json::json!({ "version": "99.0.0", "url": "https://zrzur.com/a.exe", "sha256": sha, "signature_url": "https://evil.example/a.minisig" });
+        assert_eq!(read_feed(&evil_sig, "26.5.0", FEED_URL).unwrap().signature, None);
         let evil = serde_json::json!({ "version": "99.0.0", "url": "https://evil.example/x.exe" });
         assert_eq!(read_feed(&evil, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);
         let evil2 = serde_json::json!({ "version": "99.0.0", "url": "https://zrzur.com@evil.example/" });

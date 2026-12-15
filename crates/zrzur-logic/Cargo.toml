@@ -12,4 +12,6 @@ serde_json = { workspace = true }
 log = { workspace = true }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 url = "2.5"
+# common/zip_read.rs: designs out of a ZIP (already in Cargo.lock)
+flate2 = "1.1"
 icu_normalizer = "2"

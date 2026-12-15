@@ -16,6 +16,7 @@
 
 pub mod crash_notice;
 #[cfg(debug_assertions)]
+#[cfg(debug_assertions)]
 mod dev;
 pub mod history;
 pub mod idle;

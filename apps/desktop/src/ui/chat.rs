@@ -776,8 +776,9 @@ impl ChatView {
             let result = async {
                 let mut res = client.get(&url, gpui::http_client::AsyncBody::empty(), true).await?;
                 anyhow::ensure!(res.status().is_success(), "status {}", res.status());
+                // (secfix) only the start is shown: never more than 256 KB read
                 let mut bytes = Vec::new();
-                res.body_mut().read_to_end(&mut bytes).await?;
+                res.body_mut().take(256 << 10).read_to_end(&mut bytes).await?;
                 Ok::<_, anyhow::Error>(String::from_utf8_lossy(&bytes).into_owned())
             }
             .await;

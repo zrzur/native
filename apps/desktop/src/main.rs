@@ -41,14 +41,25 @@ pub const DEFAULT_API: &str = "https://api.zrzur.com";
 
 fn api_from_args() -> String {
     let mut args = std::env::args().skip(1);
+    let mut chosen = None;
     while let Some(a) = args.next() {
         if a == "--api"
             && let Some(url) = args.next()
         {
-            return url;
+            chosen = Some(url);
+            break;
         }
     }
-    std::env::var("ZRZUR_API").unwrap_or_else(|_| DEFAULT_API.to_owned())
+    let chosen = chosen.or_else(|| std::env::var("ZRZUR_API").ok());
+    match chosen {
+        // https, or http on this computer only (the token goes there)
+        Some(url) if zrzur_core::net_policy::api_url_allowed(&url) => url,
+        Some(_) => {
+            log::warn!("api: the address given is not https (nor this computer); using the default");
+            DEFAULT_API.to_owned()
+        }
+        None => DEFAULT_API.to_owned(),
+    }
 }
 
 fn main() {

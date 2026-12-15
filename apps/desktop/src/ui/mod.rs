@@ -6,6 +6,7 @@ pub mod bidi_text;
 pub mod selection;
 // lane select: spell checking in text fields (Windows spell checker)
 pub mod spellcheck;
+#[cfg(debug_assertions)]
 pub mod selection_dev;
 pub mod chat;
 pub mod composer_files;

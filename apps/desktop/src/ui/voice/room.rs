@@ -28,15 +28,21 @@ use crate::voice::{self, Notice, Phase, VoiceState};
 thread_local! {
     /// The call area's size (`--vc-w`, `--vc-h`), measured when drawn
     static AREA: Cell<(f32, f32)> = const { Cell::new((800., 450.)) };
+    /// (lane perffix) the place of a shared screen shown alone
+    static FULL_AREA: Cell<(f32, f32)> = const { Cell::new((800., 450.)) };
 }
 
 /// Measures the element it fills; a new size draws the window again
 fn measure() -> impl IntoElement {
+    measure_into(&AREA)
+}
+
+fn measure_into(slot: &'static std::thread::LocalKey<Cell<(f32, f32)>>) -> impl IntoElement {
     canvas(
-        |bounds, window, _| {
+        move |bounds, window, _| {
             let size = (bounds.size.width / px(1.), bounds.size.height / px(1.));
-            if AREA.with(|a| a.get()) != size {
-                AREA.with(|a| a.set(size));
+            if slot.with(|a| a.get()) != size {
+                slot.with(|a| a.set(size));
                 window.refresh();
             }
         },
@@ -44,6 +50,12 @@ fn measure() -> impl IntoElement {
     )
     .absolute()
     .inset_0()
+}
+
+/// The largest `ratio`-shaped box inside `w` x `h`
+fn fit_in(w: f32, h: f32, ratio: f32) -> (f32, f32) {
+    let (w, h) = (w.max(1.), h.max(1.));
+    if w / h > ratio { (h * ratio, h) } else { (w, w / ratio) }
 }
 
 /// The tiles of the call: each person (you first), and right after them
@@ -437,7 +449,6 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
             .child(tile::render(d, w, h, p))
             .into_any_element();
     }
-    let _ = window.viewport_size();
     let others_label = if vs.show_bar { t("Hide others") } else { t("Show others") }.into_owned();
     let full_label = if fullscreen { t("Exit full screen") } else { t("Full screen") }.into_owned();
     let channel = vs.channel.clone();

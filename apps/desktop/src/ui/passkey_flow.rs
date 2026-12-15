@@ -88,6 +88,10 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, Failure> + Se
 pub async fn sign_in_assertion(api: Api, app: String, hwnd: isize) -> Result<PasskeyAssertion, PasskeyError> {
     let origin = origin_of(&app)?;
     let challenge = api.passkey_sign_in_challenge().await.map_err(PasskeyError::Api)?;
+    // (secfix) only this instance's own relying party
+    if !routes::rp_matches(&challenge.rp_id, &app, api.base()) {
+        return Err(PasskeyError::Device(Failure::Unsupported));
+    }
     let options = logic::get_options(&logic_challenge(&challenge))
         .ok_or(PasskeyError::Device(Failure::Failed("challenge".into())))?;
     let sent = challenge.challenge.clone();
@@ -106,6 +110,10 @@ pub async fn sign_in_assertion(api: Api, app: String, hwnd: isize) -> Result<Pas
 pub async fn add_passkey(api: Api, app: String, hwnd: isize, ticket: String, name: String) -> Result<routes::PasskeyInfo, PasskeyError> {
     let origin = origin_of(&app)?;
     let challenge = api.passkey_register_challenge(&ticket).await.map_err(PasskeyError::Api)?;
+    // (secfix) only this instance's own relying party
+    if !routes::rp_matches(&challenge.rp_id, &app, api.base()) {
+        return Err(PasskeyError::Device(Failure::Unsupported));
+    }
     let options = logic::create_options(&logic_challenge(&challenge))
         .ok_or(PasskeyError::Device(Failure::Failed("challenge".into())))?;
     let sent = challenge.challenge.clone();

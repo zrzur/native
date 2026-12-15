@@ -3,7 +3,7 @@ use serde::{Serialize, Deserialize};
 
 use super::events::Ping;
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize)]
 #[serde(tag = "type")]
 #[allow(clippy::large_enum_variant)]
 pub enum ClientMessage {
@@ -42,4 +42,46 @@ pub enum ClientMessage {
         #[serde(default)]
         activity: Option<revolt_models::v0::DataActivity>,
     },
+}
+
+/// Zrzur: by hand, so a logged message never shows the session token
+impl std::fmt::Debug for ClientMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ClientMessage::Authenticate { intents, resumable, .. } => f
+                .debug_struct("Authenticate")
+                .field("token", &"<redacted>")
+                .field("intents", intents)
+                .field("resumable", resumable)
+                .finish(),
+            ClientMessage::Resume { session_id, seq, .. } => f
+                .debug_struct("Resume")
+                .field("token", &"<redacted>")
+                .field("session_id", session_id)
+                .field("seq", seq)
+                .finish(),
+            ClientMessage::BeginTyping { channel } => f.debug_struct("BeginTyping").field("channel", channel).finish(),
+            ClientMessage::EndTyping { channel } => f.debug_struct("EndTyping").field("channel", channel).finish(),
+            ClientMessage::Subscribe { server_id } => f.debug_struct("Subscribe").field("server_id", server_id).finish(),
+            ClientMessage::Ping { data, responded } => {
+                f.debug_struct("Ping").field("data", data).field("responded", responded).finish()
+            }
+            ClientMessage::SetActivity { source, activity } => {
+                f.debug_struct("SetActivity").field("source", source).field("activity", activity).finish()
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod redact_tests {
+    use super::*;
+
+    #[test]
+    fn debug_hides_the_token() {
+        let m = ClientMessage::Authenticate { token: "secret-token".into(), intents: None, resumable: true };
+        assert!(!format!("{m:?}").contains("secret-token"));
+        let m = ClientMessage::Resume { token: "secret-token".into(), session_id: "s".into(), seq: 1 };
+        assert!(!format!("{m:?}").contains("secret-token"));
+    }
 }

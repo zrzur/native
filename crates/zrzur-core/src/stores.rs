@@ -1,5 +1,7 @@
 //! The web's `State` (`components/state/index.tsx`): every store, saved in
-//! `<data dir>/state/<key>.json` with the web's write delay, and the
+//! `<data dir>/state/<key>.json` with the web's write delay (drafts and
+//! unsent messages excepted: only in the account's encrypted storage, see
+//! [`PRIVATE_KEYS`]), and the
 //! settings sync to the server (`SyncWorker.tsx`). Moved from the desktop
 //! app's `logic/mod.rs` (lane core, step 7): the folder comes from the
 //! platform ([`crate::platform::Paths`]), the device's languages from the
@@ -27,12 +29,25 @@ use zrzur_logic::state::{
     server_folders::ServerFolders, settings::Settings, sounds::Sounds, tabs::Tabs, theme::Theme,
 };
 
+/// Stores holding what the person writes (drafts and unsent messages):
+/// never in a plain file. They are saved only through the open account's
+/// private sink ([`Stores::attach_private`]: the desktop's encrypted
+/// account cache) and live in memory only while there is none. A plain
+/// `state/draft.json` of an older version is read once at start, moved into
+/// the sink when it is attached, and deleted.
+pub const PRIVATE_KEYS: [&str; 1] = ["draft"];
+
+/// Saves a private store's value; true when it was kept.
+pub type PrivateSink = Box<dyn Fn(&str, &Value) -> bool + Send>;
+
 /// Every store of the web's `State` that the native app keeps (not `auth`:
 /// sessions live in [`crate::accounts`] and the platform's credential store; not
 /// `screenLayout`/`voice`: the voice lane owns those).
 pub struct Stores {
     disk: Disk,
     queue: WriteQueue,
+    /// Where [`PRIVATE_KEYS`] are saved (the open account's encrypted cache)
+    private: Option<PrivateSink>,
     pub sync: Sync,
     // unsynced
     pub draft: Draft,
@@ -119,8 +134,37 @@ impl Stores {
             release_notes: hydrate(&disk),
             server_folders: hydrate(&disk),
             queue: WriteQueue::default(),
+            private: None,
             disk,
         }
+    }
+
+    /// The open account's private storage is ready: `saved` gives what it
+    /// holds for a key. Drafts in memory that are not empty (brought back
+    /// with the account, or an older version's plain file) win and are
+    /// written there; else the saved ones are loaded. The plain file goes.
+    pub fn attach_private(&mut self, sink: PrivateSink, saved: impl Fn(&str) -> Option<Value>) {
+        let empty = self.draft.for_disk() == Draft::default_value().for_disk();
+        if empty && let Some(value) = saved("draft") {
+            let chats = self.draft.encrypted_chat_ids();
+            self.draft = StoreKind::clean(&value);
+            self.draft.set_encrypted_chats(chats);
+        }
+        self.private = Some(sink);
+        for key in PRIVATE_KEYS {
+            self.persist(key);
+        }
+    }
+
+    /// The open account is closed: what waits is saved, then the private
+    /// storage is let go (before the account's cache is closed or wiped).
+    pub fn detach_private(&mut self) {
+        if self.private.is_some() {
+            for key in PRIVATE_KEYS {
+                self.persist(key);
+            }
+        }
+        self.private = None;
     }
 
     /// `state.set(key, ...)`: run `change` on the stores, then queue the
@@ -141,6 +185,16 @@ impl Stores {
     }
 
     fn persist(&self, key: &str) {
+        if PRIVATE_KEYS.contains(&key) {
+            let value = with_store!(self; key, |s| s.for_disk(), return);
+            // no plain file: only the private sink, else memory only
+            if let Some(sink) = &self.private
+                && sink(key, &value)
+            {
+                self.disk.remove(key);
+            }
+            return;
+        }
         let value = if key == SyncStore::KEY {
             to_value(&self.sync.store)
         } else {
@@ -283,6 +337,44 @@ mod tests {
         // an unsynced store does not go up
         s.update("draft", |_| ());
         assert!(s.take_sync_payload().is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn drafts_never_in_a_plain_file() {
+        use std::sync::Arc;
+        let dir = std::env::temp_dir().join(format!("zrzur-core-stores-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // an older version left a plain draft file
+        let disk = Disk::new(dir.clone());
+        let old = serde_json::json!({"drafts": {"c1": {"content": "hello"}}});
+        disk.set("draft", &old).unwrap();
+        let mut s = Stores::load(Disk::new(dir.clone()), &["en".to_owned()]);
+        assert!(s.draft.has_draft("c1"), "read once from the old file");
+        // no private sink: a change stays in memory, nothing on disk
+        s.update("draft", |s| s.draft.set_draft("c2", Default::default()));
+        s.flush_all();
+        // attached: memory goes to the sink, the plain file is deleted
+        let saved: Arc<parking_lot::Mutex<Option<Value>>> = Default::default();
+        let to = saved.clone();
+        s.attach_private(
+            Box::new(move |_, v| {
+                *to.lock() = Some(v.clone());
+                true
+            }),
+            |_| None,
+        );
+        assert!(!dir.join("draft.json").exists());
+        assert!(saved.lock().as_ref().is_some_and(|v| v.to_string().contains("hello")));
+        s.update("draft", |_| ());
+        s.flush_all();
+        assert!(!dir.join("draft.json").exists());
+        // the next account: empty memory loads what its storage holds
+        s.detach_private();
+        s.draft = Draft::default_value();
+        s.attach_private(Box::new(|_, _| true), |_| Some(old.clone()));
+        assert!(s.draft.has_draft("c1"));
+        s.detach_private();
         let _ = std::fs::remove_dir_all(dir);
     }
 }

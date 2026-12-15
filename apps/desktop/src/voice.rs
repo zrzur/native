@@ -679,6 +679,17 @@ pub fn toggle_focus(key: VideoKey, cx: &mut App) {
     });
 }
 
+/// (lane perffix) One tile large (or none), off the whole window (dev command)
+pub fn set_focus(key: Option<VideoKey>, cx: &mut App) {
+    let v = entity(cx);
+    v.update(cx, |vs, cx| {
+        vs.focus = key;
+        vs.screen_full = None;
+        vs.show_bar = true;
+        cx.notify();
+    });
+}
+
 pub fn toggle_show_bar(cx: &mut App) {
     let v = entity(cx);
     v.update(cx, |vs, cx| {
@@ -735,8 +746,26 @@ pub async fn share_limit(api: Option<zrzur_core::Api>) -> screen::Limit {
     }
 }
 
-/// Start sharing a screen or window in the call
+/// Start sharing a screen or window in the call, without the computer's
+/// sound (it is asked for on each share: [`start_share_with`])
 pub fn start_share(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, content: screen::Content, cx: &mut App) {
+    start_share_with(kind, id, limit, content, false, cx);
+}
+
+/// The computer's sound joins the share running now (the share's own
+/// "Share audio", asked each time; off by default)
+pub fn turn_on_share_audio(cx: &mut App) {
+    let v = entity(cx);
+    v.update(cx, |vs, cx| {
+        if vs.share.is_some() && vs.share_audio.is_none() && zrzur_voice::loopback::supported() {
+            vs.start_share_audio(cx);
+        }
+    });
+}
+
+/// [`start_share`]; `audio`: the computer's sound goes with it (chosen for
+/// this share only)
+pub fn start_share_with(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, content: screen::Content, audio: bool, cx: &mut App) {
     let v = entity(cx);
     v.update(cx, |vs, cx| {
         let Some(call) = vs.session.voice.call() else { return };
@@ -758,8 +787,8 @@ pub fn start_share(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, co
                 match started {
                     Ok(Ok(share)) if vs.session.channel == channel && vs.session.voice.in_call() => {
                         vs.share = Some(share);
-                        // "Share audio": what the computer plays goes with it
-                        if crate::ui::modals::voice_dialogs::screen_share_saved().audio && zrzur_voice::loopback::supported() {
+                        // "Share audio" (chosen for this share): what the computer plays goes with it
+                        if audio && zrzur_voice::loopback::supported() {
                             vs.start_share_audio(cx);
                         }
                         // played and dropped at its end

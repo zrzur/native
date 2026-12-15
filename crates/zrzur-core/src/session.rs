@@ -29,6 +29,27 @@ use crate::platform::Platform;
 use crate::routes::InstanceConfig;
 use crate::runtime;
 
+/// Ends a session on the server in the background. While the server cannot
+/// be reached (offline, timeout) it is tried again, a few times over about
+/// an hour, so a token signed out here does not stay valid; an answer from
+/// the server (done, or already invalid) ends it. Only while the app runs.
+fn end_on_server(api: Api) {
+    let _guard = runtime::runtime().enter();
+    runtime::spawn(async move {
+        let waits = [5u64, 30, 120, 600, 1800];
+        for (attempt, wait) in std::iter::once(0).chain(waits).enumerate() {
+            if wait > 0 {
+                tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+            }
+            match api.logout().await {
+                Err(ApiError::Network(_)) => log::debug!("logout: no answer (try {})", attempt + 1),
+                _ => return,
+            }
+        }
+        log::info!("logout: the server could not be reached; the session stays until it expires");
+    });
+}
+
 // ------------------------------------------------------------------ events
 
 /// Why an action failed.
@@ -441,8 +462,20 @@ impl AppCore {
     }
 
     /// After a sign-in: the token into the credential store, the account
-    /// into the list (as the current one), the list saved.
-    pub fn remember(&self, api_base: &str, session: &v0::Session) {
+    /// into the list (as the current one), the list saved. An older session
+    /// of the same account on this device is ended on the server first.
+    /// Returns the accounts dropped past the limit (logged out here; the
+    /// caller wipes what it keeps of them locally).
+    pub fn remember(&self, api_base: &str, session: &v0::Session) -> Vec<Account> {
+        let previous = self.inner.accounts.lock().list.iter().find(|a| a.user_id == session.user_id).cloned();
+        if let Some(previous) = previous
+            && previous.session_id != session.id
+            && previous.session_id != "dev"
+            && let Some(old_token) = self.token_for(&session.user_id)
+            && old_token != session.token
+        {
+            end_on_server(Api::new(&previous.api).with_token(Some(&old_token)));
+        }
         if let Err(e) = self.inner.platform.secure.set(&session.user_id, &session.token) {
             log::error!("could not store the session in the credential store: {e}");
         }
@@ -461,15 +494,15 @@ impl AppCore {
         accounts.save_to(self.inner.platform.paths.as_ref());
         drop(accounts);
         // past the limit: the one not opened longest is logged out here
-        for old in dropped {
-            if let Some(token) = self.token_for(&old.user_id) {
-                let api = Api::new(&old.api).with_token(Some(&token));
-                runtime::spawn(async move {
-                    let _ = api.logout().await;
-                });
+        for old in &dropped {
+            if old.session_id != "dev"
+                && let Some(token) = self.token_for(&old.user_id)
+            {
+                end_on_server(Api::new(&old.api).with_token(Some(&token)));
             }
             let _ = self.inner.platform.secure.delete(&old.user_id);
         }
+        dropped
     }
 
     /// (lane accounts) Remembers how the open account looks in the account
@@ -507,10 +540,7 @@ impl AppCore {
     pub fn log_out_saved(&self, user_id: &str) {
         let api_base = self.inner.accounts.lock().list.iter().find(|a| a.user_id == user_id).map(|a| a.api.clone());
         if let (Some(base), Some(token)) = (api_base, self.token_for(user_id)) {
-            let api = Api::new(&base).with_token(Some(&token));
-            runtime::spawn(async move {
-                let _ = api.logout().await;
-            });
+            end_on_server(Api::new(&base).with_token(Some(&token)));
         }
         self.forget_account(user_id, true);
     }
@@ -630,6 +660,12 @@ impl AppCore {
             *core.inner.config.write() = Some(config.clone());
             let ws = config.ws.clone();
             core.emit(generation, CoreEvent::Config(Box::new(config)));
+            // the token goes over this socket: wss only (ws on this machine)
+            if !crate::net_policy::ws_url_allowed(&ws) {
+                log::warn!("events socket: the server's address is not wss; not opened");
+                core.emit(generation, CoreEvent::StartFailed(Failure::Api(ApiError::Network("insecure events address".into()))));
+                return;
+            }
             let (handle, mut events) = gateway::spawn(&ws, &token, ready);
             *core.inner.socket.lock() = Some(handle);
             let mut synced = false;
@@ -723,12 +759,11 @@ impl AppCore {
         self.inner.outbox.lock().clear();
     }
 
-    /// Logs out on the server (fire and forget), then [`Self::stop`].
+    /// Logs out on the server (in the background, retried while offline),
+    /// then [`Self::stop`].
     pub fn sign_out(&self) {
         if let Some(api) = self.api() {
-            runtime::spawn(async move {
-                let _ = api.logout().await;
-            });
+            end_on_server(api);
         }
         self.stop();
     }

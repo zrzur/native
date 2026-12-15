@@ -1448,14 +1448,15 @@ impl Api {
         self.get("/billing/gifts").await
     }
 
-    /// `GET /billing/gifts/:code`: what a gift link gives.
+    /// `POST /billing/gifts/lookup` `{ code }`: what a gift link gives. The
+    /// code goes in the body, never in the path, so no proxy log holds it (K35).
     pub async fn billing_gift<T: serde::de::DeserializeOwned>(&self, code: &str) -> Result<T> {
-        self.get(&format!("/billing/gifts/{}", seg(code))).await
+        self.post("/billing/gifts/lookup", &serde_json::json!({ "code": code })).await
     }
 
-    /// `POST /billing/gifts/:code/redeem`
+    /// `POST /billing/gifts/redeem` `{ code }` (the code in the body, K35)
     pub async fn billing_redeem_gift<T: serde::de::DeserializeOwned>(&self, code: &str) -> Result<T> {
-        self.request(Method::POST, &format!("/billing/gifts/{}/redeem", seg(code)), None, &Extra::default()).await
+        self.post("/billing/gifts/redeem", &serde_json::json!({ "code": code })).await
     }
 }
 

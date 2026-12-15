@@ -34,6 +34,10 @@ use gpui::http_client::{
     http::HeaderValue,
 };
 
+/// Most bytes one answer to GPUI may have (pictures, icons); a larger one
+/// is refused instead of filling memory
+const MAX_BODY: u64 = 100 << 20;
+
 /// GPUI's HTTP client (avatars, icons, attachments) on reqwest.
 pub struct ReqwestHttp {
     follow: reqwest::Client,
@@ -97,6 +101,10 @@ impl HttpClient for ReqwestHttp {
                 }
             };
 
+            // only web addresses: no file:, data: or other schemes
+            if !matches!(parts.uri.scheme_str(), Some("https" | "http")) {
+                anyhow::bail!("only http(s) addresses are fetched");
+            }
             let joined = rt.spawn(async move {
                 let mut rb = client
                     .request(parts.method, parts.uri.to_string())
@@ -105,10 +113,19 @@ impl HttpClient for ReqwestHttp {
                 if let Some(t) = timeout {
                     rb = rb.timeout(t);
                 }
-                let resp = rb.send().await?;
+                let mut resp = rb.send().await?;
                 let status = resp.status();
                 let headers = resp.headers().clone();
-                let body = resp.bytes().await?;
+                if resp.content_length().is_some_and(|n| n > MAX_BODY) {
+                    anyhow::bail!("answer too large");
+                }
+                let mut body = Vec::new();
+                while let Some(chunk) = resp.chunk().await? {
+                    if (body.len() + chunk.len()) as u64 > MAX_BODY {
+                        anyhow::bail!("answer too large");
+                    }
+                    body.extend_from_slice(&chunk);
+                }
                 anyhow::Ok((status, headers, body))
             });
             let (status, headers, body) = joined.await??;

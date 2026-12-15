@@ -754,24 +754,10 @@ fn picture_format(content_type: &str) -> Option<ImageFormat> {
     })
 }
 
-/// A file name safe to save under (no folders, no reserved characters).
+/// A file name safe to save under (no folders, no reserved characters, no
+/// device names, no invisible characters).
 fn safe_name(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|c| {
-            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let cleaned = cleaned.trim().trim_matches('.').to_owned();
-    if cleaned.is_empty() {
-        "file".into()
-    } else {
-        cleaned
-    }
+    zrzur_logic::common::file_name::safe_file_name(name, "file")
 }
 
 /// `AnswerFiles`: pictures as tiles that open larger in place, every other
@@ -874,6 +860,7 @@ pub fn answer_files(
                             let result = crate::runtime::run(async move {
                                 let bytes = bytes_of(api, url).await?;
                                 std::fs::write(&path, &bytes)?;
+                                let _ = zrzur_logic::common::file_name::mark_from_internet(&path);
                                 anyhow::Ok(())
                             })
                             .await;

@@ -34,6 +34,7 @@ impl Shell {
         let teams = cx.new(|cx| super::teams::TeamsView::new(state.clone(), window, cx));
         let pages = cx.new(|cx| super::pages::Pages::new(state.clone(), window, cx));
         super::pages::support::start_notices(&state, window, cx);
+        #[cfg(debug_assertions)]
         cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
             if let StateEvent::Dev(d) = ev {
                 this.dev(&d.name, &d.arg, window, cx);
@@ -51,6 +52,7 @@ impl Shell {
     /// `modal <name> [args]`, `dlg <cmd> [arg]` (to the dialog opened last),
     /// `profile <user> [server]`, `ack-server <id>`, `ack-channel <id>`,
     /// `close-dialog`.
+    #[cfg(debug_assertions)]
     fn dev(&mut self, name: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.state.clone();
         let mut it = arg.split_whitespace();

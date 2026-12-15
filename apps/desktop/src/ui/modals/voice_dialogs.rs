@@ -1579,7 +1579,8 @@ impl Default for ScreenShareSaved {
             quality: "720p30".into(),
             content: ScreenShareContent::Motion,
             ask: true,
-            audio: true,
+            // the computer's sound: off until chosen for a share (K35)
+            audio: false,
         }
     }
 }

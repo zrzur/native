@@ -213,6 +213,12 @@ impl AppState {
             self.phase = Phase::SignedOut;
             return;
         };
+        // (secfix) a saved server address must be https (or this computer)
+        if !zrzur_core::net_policy::api_url_allowed(&account.api) {
+            log::warn!("accounts: a saved account's server address is not https; not opened");
+            self.phase = Phase::SignedOut;
+            return;
+        }
         self.api_base = account.api.clone();
         // (lane accounts) its own settings and drafts, if it was left for
         // another account last time (an "Add an account" before a restart)
@@ -308,7 +314,11 @@ impl AppState {
 
     /// Called by the sign-in screen after a successful login.
     pub fn signed_in(&mut self, session: v0::Session, cx: &mut Context<Self>) {
-        self.core.remember(&self.api_base, &session);
+        // accounts dropped past the limit: their local cache (with what they
+        // kept) and its key go too
+        for old in self.core.remember(&self.api_base, &session) {
+            session::wipe_local_account(&old.user_id);
+        }
         self.accounts = self.core.accounts();
         self.store = Store::new();
         // (lane accounts) an account signed in again gets back what it kept
@@ -366,6 +376,7 @@ impl AppState {
     /// (lane accounts) Nothing of the account left stays in memory: its
     /// store, cache, places, outbox copy and the UI's own per-account parts.
     fn reset_account_state(&mut self) {
+        crate::logic::stores().lock().detach_private();
         self.cache = None;
         self.api = None;
         self.store = Store::new();
@@ -382,6 +393,17 @@ impl AppState {
     /// (lane accounts) Makes a saved account the open one with its own
     /// settings and drafts back, and starts it (the web's `openAccount`).
     fn open_account(&mut self, user_id: &str, token: String, cx: &mut Context<Self>) {
+        // (secfix) a saved server address must be https (or this computer)
+        if !self
+            .accounts
+            .list
+            .iter()
+            .find(|a| a.user_id == user_id)
+            .is_none_or(|a| zrzur_core::net_policy::api_url_allowed(&a.api))
+        {
+            log::warn!("accounts: a saved account's server address is not https; not opened");
+            return;
+        }
         let Some(account) = self.core.select_account(user_id) else { return };
         if let Some(kept) = crate::accounts::take_kept(user_id) {
             crate::logic::stores().lock().put_account(&kept);
@@ -437,7 +459,9 @@ impl AppState {
                 "_id": "dev", "user_id": me, "token": token, "name": "dev", "last_seen": "2026-12-15T00:00:00Z"
             }))
         {
-            self.core.remember(&self.api_base, &dev);
+            for old in self.core.remember(&self.api_base, &dev) {
+                session::wipe_local_account(&old.user_id);
+            }
         }
         let Some(user) = self.store.user(&me) else { return };
         let name = user.display_name.clone().unwrap_or_else(|| user.username.clone());
@@ -468,6 +492,8 @@ impl AppState {
         // (lane accounts) nothing the account set or was writing stays for
         // the next one (synced settings back to defaults, drafts gone)
         crate::logic::stores().lock().forget_open_account();
+        // its cache is wiped below: the drafts' handle on it closes first
+        crate::logic::stores().lock().detach_private();
         let gone = self.accounts.current().map(|a| a.user_id.clone());
         if let Some(a) = &gone {
             self.core.forget_account(a, false);
@@ -627,6 +653,21 @@ impl AppState {
                 }
                 if let Ok(Some(last)) = cache.get_value::<HashMap<String, String>>("last_channel") {
                     self.last_channel = last;
+                }
+                // (secfix) drafts and unsent messages are saved only here, in
+                // this account's encrypted cache (a handle of its own)
+                let own = zrzur_cache::Cache::open_with(
+                    &dir,
+                    &me,
+                    zrzur_cache::Options::default(),
+                    Box::new(zrzur_cache::XChaCha::new(&key)),
+                );
+                if let Ok(own) = own {
+                    let own = parking_lot::Mutex::new(own);
+                    crate::logic::stores().lock().attach_private(
+                        Box::new(move |k, v| own.lock().set_value(&format!("store:{k}"), v).is_ok()),
+                        |k| cache.get_value::<serde_json::Value>(&format!("store:{k}")).ok().flatten(),
+                    );
                 }
                 self.cache = Some(cache);
             }
@@ -863,6 +904,7 @@ impl AppState {
     }
 
     /// Hands a development command to the views (debug builds only).
+    #[cfg(debug_assertions)]
     pub fn dev(&mut self, command: DevCommand, cx: &mut Context<Self>) {
         match command.name.as_str() {
             "settings" => {

@@ -215,7 +215,8 @@ pub fn download(
         .enable_all()
         .build()?;
     rt.block_on(async {
-        let client = reqwest::Client::builder().build()?;
+        // the shared client: same-origin redirects only
+        let client = crate::stream::client()?;
         let resp = client
             .get(crate::stream::target(url))
             .send()

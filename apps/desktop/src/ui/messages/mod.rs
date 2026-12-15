@@ -21,6 +21,7 @@
 pub mod autocomplete;
 pub mod bars;
 pub mod bot_invite;
+#[cfg(debug_assertions)]
 pub mod dev;
 pub mod drop;
 pub mod folds;

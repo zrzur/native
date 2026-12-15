@@ -34,71 +34,46 @@ const NAME_MAX: usize = 32;
 
 // ------------------------------------------------------------- zip.ts
 
-/// `ZipEntry`
-#[derive(Clone, Debug, PartialEq)]
-pub struct ZipEntry {
-    pub path: String,
-    pub method: u16,
-    pub size: u64,
-    pub packed: u64,
-    /// where the local header starts
-    pub at: u64,
+/// `ZipEntry`, `listZip`, `readZipEntry`: in `zrzur_logic::common::zip_read`
+/// (read straight from the file, sizes checked, unpacking capped, CRC).
+pub use zrzur_logic::common::zip_read::ZipEntry;
+use zrzur_logic::common::zip_read::{list_zip, read_entry};
+
+/// Most bytes all of a pack's pictures may take in memory together
+const PACK_MAX_BYTES: u64 = 1 << 30;
+
+/// A pack read off the UI thread: each design's entry, type, bytes,
+/// picture size and picture
+struct Read1 {
+    entry: ZipEntry,
+    mime: &'static str,
+    data: Option<Vec<u8>>,
+    size: Option<(u32, u32)>,
+    picture: Option<Arc<Image>>,
 }
 
-fn u16_at(b: &[u8], at: usize) -> Option<u16> {
-    b.get(at..at + 2).map(|x| u16::from_le_bytes([x[0], x[1]]))
-}
-
-fn u32_at(b: &[u8], at: usize) -> Option<u32> {
-    b.get(at..at + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
-}
-
-/// `listZip`: the files in the central directory (folders left out).
-pub fn list_zip(b: &[u8]) -> Option<Vec<ZipEntry>> {
-    // the end record: the last `PK\x05\x06` within the comment's reach
-    let from = b.len().saturating_sub(22 + 0xFFFF);
-    let end = (from..b.len().saturating_sub(21)).rev().find(|&i| u32_at(b, i) == Some(0x0605_4b50))?;
-    let count = u16_at(b, end + 10)? as usize;
-    let mut at = u32_at(b, end + 16)? as usize;
-    let mut out = Vec::with_capacity(count);
-    for _ in 0..count {
-        if u32_at(b, at)? != 0x0201_4b50 {
-            return None;
-        }
-        let method = u16_at(b, at + 10)?;
-        let packed = u32_at(b, at + 20)? as u64;
-        let size = u32_at(b, at + 24)? as u64;
-        let name_len = u16_at(b, at + 28)? as usize;
-        let extra = u16_at(b, at + 30)? as usize;
-        let comment = u16_at(b, at + 32)? as usize;
-        let local = u32_at(b, at + 42)? as u64;
-        let name = b.get(at + 46..at + 46 + name_len)?;
-        let path = String::from_utf8_lossy(name).replace('\\', "/");
-        if !path.ends_with('/') {
-            out.push(ZipEntry { path, method, size, packed, at: local });
-        }
-        at += 46 + name_len + extra + comment;
+/// `Err(true)`: a ZIP that cannot be read; `Err(false)`: not a ZIP
+fn read_pack(path: &std::path::Path) -> Result<(Vec<Read1>, bool), bool> {
+    let Ok(mut file) = std::fs::File::open(path) else { return Err(false) };
+    let mut magic = [0u8; 2];
+    let zip = file.read_exact(&mut magic).is_ok() && &magic == b"PK";
+    let mut file = std::io::BufReader::new(file);
+    let Some(entries) = list_zip(&mut file) else { return Err(zip) };
+    let wanted: Vec<ZipEntry> = entries.into_iter().filter(|e| !is_junk(&e.path) && type_of_path(&e.path).is_some()).collect();
+    let cut = wanted.len() > PACK_MAX_ITEMS;
+    let mut left = PACK_MAX_BYTES;
+    let mut out = vec![];
+    for entry in wanted.into_iter().take(PACK_MAX_ITEMS) {
+        let mime = type_of_path(&entry.path).unwrap_or("image/png");
+        let data = (mime != "video/webm").then(|| read_entry(&mut file, &entry, left)).flatten();
+        left = left.saturating_sub(data.as_ref().map_or(0, |d| d.len() as u64));
+        let size = data.as_ref().map(|d| {
+            image::ImageReader::new(std::io::Cursor::new(d)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok()).unwrap_or((0, 0))
+        });
+        let picture = data.as_ref().and_then(|d| super::picture_format(d).map(|f| Arc::new(Image::from_bytes(f, d.clone()))));
+        out.push(Read1 { entry, mime, data, size, picture });
     }
-    Some(out)
-}
-
-/// `readZipEntry`: stored or deflated.
-pub fn read_entry(b: &[u8], e: &ZipEntry) -> Option<Vec<u8>> {
-    let at = e.at as usize;
-    if u32_at(b, at)? != 0x0403_4b50 {
-        return None;
-    }
-    let start = at + 30 + u16_at(b, at + 26)? as usize + u16_at(b, at + 28)? as usize;
-    let data = b.get(start..start + e.packed as usize)?;
-    match e.method {
-        0 => Some(data.to_vec()),
-        8 => {
-            let mut out = Vec::with_capacity(e.size as usize);
-            flate2::read::DeflateDecoder::new(data).read_to_end(&mut out).ok()?;
-            Some(out)
-        }
-        _ => None,
-    }
+    Ok((out, cut))
 }
 
 // ------------------------------------------------------------- packModel.ts
@@ -375,31 +350,42 @@ impl Pack {
         .detach();
     }
 
-    /// `open`: read the ZIP, list its designs, read each picture's size.
+    /// `open`: read the ZIP, list its designs, read each picture's size
+    /// (off the UI thread; only the designs' own bytes are held).
     pub fn open(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sending {
+        if self.sending || self.reading {
             return;
         }
         self.failure = None;
         self.finished = false;
         self.shown = None;
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let bytes = std::fs::read(&path).unwrap_or_default();
-        let Some(entries) = list_zip(&bytes) else {
-            self.rows.clear();
-            self.archive = None;
-            let zip = bytes.starts_with(b"PK");
-            self.failure = Some(if zip { t("This ZIP can't be read. It may be damaged.") } else { t("That isn't a ZIP file.") }.into_owned());
-            cx.notify();
-            return;
-        };
-        let wanted: Vec<ZipEntry> = entries.into_iter().filter(|e| !is_junk(&e.path) && type_of_path(&e.path).is_some()).collect();
-        self.cut = wanted.len() > PACK_MAX_ITEMS;
-        self.archive = Some(name);
         self.reading = true;
+        cx.notify();
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let task = cx.background_spawn(async move { read_pack(&path) });
+        cx.spawn_in(window, async move |this, cx| {
+            let read = task.await;
+            let _ = this.update_in(cx, |this, window, cx| this.opened(name, read, window, cx));
+        })
+        .detach();
+    }
+
+    fn opened(&mut self, name: String, read: Result<(Vec<Read1>, bool), bool>, window: &mut Window, cx: &mut Context<Self>) {
+        self.reading = false;
+        let (designs, cut) = match read {
+            Ok(r) => r,
+            Err(zip) => {
+                self.rows.clear();
+                self.archive = None;
+                self.failure = Some(if zip { t("This ZIP can't be read. It may be damaged.") } else { t("That isn't a ZIP file.") }.into_owned());
+                cx.notify();
+                return;
+            }
+        };
+        self.cut = cut;
+        self.archive = Some(name);
         let mut rows = vec![];
-        for entry in wanted.into_iter().take(PACK_MAX_ITEMS) {
-            let mime = type_of_path(&entry.path).unwrap_or("image/png");
+        for Read1 { entry, mime, data, size, picture } in designs {
             let title = name_of_path(&entry.path);
             let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
             self._subs.push(cx.subscribe_in(&input, window, |_: &mut Self, st, ev: &InputEvent, window, cx| {
@@ -412,11 +398,6 @@ impl Pack {
                     cx.notify();
                 }
             }));
-            let data = (mime != "video/webm").then(|| read_entry(&bytes, &entry)).flatten();
-            let size = data.as_ref().map(|d| {
-                image::ImageReader::new(std::io::Cursor::new(d)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok()).unwrap_or((0, 0))
-            });
-            let picture = data.as_ref().and_then(|d| super::picture_format(d).map(|f| Arc::new(Image::from_bytes(f, d.clone()))));
             rows.push(Row {
                 folder_kind: kind_of_path(&entry.path),
                 entry,
@@ -432,7 +413,6 @@ impl Pack {
             });
         }
         self.rows = rows;
-        self.reading = false;
         if self.rows.is_empty() {
             self.failure = Some(t("No designs in this ZIP. Use PNG, GIF, WebP or WebM files.").into_owned());
         }
@@ -975,40 +955,5 @@ mod tests {
         assert_eq!(kind_of_shape(1024, 1024), Some("decorations"));
     }
 
-    #[test]
-    fn zip_stored() {
-        // one stored file "a.txt" = "hi"
-        let mut z = vec![];
-        let name = b"a.txt";
-        let crc = 0u32;
-        z.extend(0x0403_4b50u32.to_le_bytes());
-        z.extend([20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        z.extend(crc.to_le_bytes());
-        z.extend(2u32.to_le_bytes());
-        z.extend(2u32.to_le_bytes());
-        z.extend((name.len() as u16).to_le_bytes());
-        z.extend(0u16.to_le_bytes());
-        z.extend(name);
-        z.extend(b"hi");
-        let cd = z.len() as u32;
-        z.extend(0x0201_4b50u32.to_le_bytes());
-        z.extend([20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        z.extend(crc.to_le_bytes());
-        z.extend(2u32.to_le_bytes());
-        z.extend(2u32.to_le_bytes());
-        z.extend((name.len() as u16).to_le_bytes());
-        z.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        z.extend(0u32.to_le_bytes());
-        z.extend(name);
-        let size = z.len() as u32 - cd;
-        z.extend(0x0605_4b50u32.to_le_bytes());
-        z.extend([0, 0, 0, 0, 1, 0, 1, 0]);
-        z.extend(size.to_le_bytes());
-        z.extend(cd.to_le_bytes());
-        z.extend([0, 0]);
-        let list = list_zip(&z).unwrap();
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].path, "a.txt");
-        assert_eq!(read_entry(&z, &list[0]).unwrap(), b"hi");
-    }
+    // the ZIP reader's tests (stored, deflated, CRC, caps): zrzur_logic::common::zip_read
 }

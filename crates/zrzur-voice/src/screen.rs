@@ -206,16 +206,33 @@ fn thumbnail(kind: Kind, id: u64) -> Option<(u32, u32, Vec<u8>)> {
 /// A share going on: stopping it takes the picture out of the call
 pub struct Share {
     stop: Arc<AtomicBool>,
+    /// The capture thread is over (its last tiny frames sent)
+    done: Arc<AtomicBool>,
     sid: TrackSid,
     pub limit: Limit,
     /// The size sent now (`w << 16 | h`)
     sent: Arc<AtomicU32>,
 }
 
+/// (lane perffix) The size of the last frames a share sends before it goes
+const TINY: (u32, u32) = (64, 36);
+
 impl Share {
     /// Take the screen out of the call
     pub async fn end(self, room: &Room) {
         self.stop.store(true, Ordering::Relaxed);
+        // (lane perffix) WebRTC keeps the sender of an unpublished track, and
+        // with it the encoder at the share's size (OpenH264's screen mode
+        // holds many reference pictures: ~45 MB at 1080p, and it went on
+        // repeating the last picture: CPU). The capture thread ends with a
+        // few tiny black frames, so what stays behind is 64 x 36.
+        for _ in 0..50 {
+            if self.done.load(Ordering::Relaxed) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
         let _ = room.local_participant().unpublish_track(&self.sid).await;
     }
 
@@ -293,12 +310,13 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
     let source = NativeVideoSource::new(VideoResolution { width: limit.width, height: limit.height }, true);
     let stop = Arc::new(AtomicBool::new(false));
     let sent = Arc::new(AtomicU32::new(0));
+    let done = Arc::new(AtomicBool::new(false));
 
     // the capturer lives on its own thread (it is not Send); it says at once
     // whether the screen can be taken
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     {
-        let (source, stop, sent) = (source.clone(), stop.clone(), sent.clone());
+        let (source, stop, sent, done) = (source.clone(), stop.clone(), sent.clone(), done.clone());
         std::thread::Builder::new().name("screen-share".into()).spawn(move || {
             let mut options = DesktopCapturerOptions::new(kind.capture());
             options.set_include_cursor(true);
@@ -309,7 +327,12 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
             // on a Mac the system's own picker asks which screen (and the
             // permission to record it): no source is chosen here
             let list = if cfg!(target_os = "macos") { Vec::new() } else { capturer.get_source_list() };
-            let chosen = id.and_then(|id| list.iter().find(|s| s.id() == id).cloned()).or(list.first().cloned());
+            // the one picked, or (nothing picked) the first; a picked window
+            // that is gone never falls back to something else
+            let chosen = match id {
+                Some(id) => list.iter().find(|s| s.id() == id).cloned(),
+                None => list.first().cloned(),
+            };
             if chosen.is_none() && !cfg!(target_os = "macos") {
                 let _ = ready_tx.send(Err("No screen found to share.".into()));
                 return;
@@ -359,11 +382,30 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
                     next = now;
                 }
             }
-            if let Ok(s) = sender.lock()
-                && let Some((videos, me)) = &s.preview
-            {
-                videos.remove(me, VideoSource::Screen);
+            // (lane perffix) the capturer (and its frames) go now
+            drop(capturer);
+            if let Ok(s) = sender.lock() {
+                if let Some((videos, me)) = &s.preview {
+                    videos.remove(me, VideoSource::Screen);
+                }
+                if let Ok(mut l) = s.last.lock() {
+                    *l = None;
+                }
+                // (lane perffix) a few tiny black frames before the track is
+                // unpublished: the encoder WebRTC keeps behind shrinks to them
+                // (see `Share::end`)
+                for _ in 0..4 {
+                    let frame = VideoFrame {
+                        rotation: VideoRotation::VideoRotation0,
+                        timestamp_us: s.started.elapsed().as_micros() as i64,
+                        frame_metadata: None,
+                        buffer: I420Buffer::new_black(TINY.0, TINY.1),
+                    };
+                    s.source.capture_frame(&frame);
+                    std::thread::sleep(Duration::from_millis(40));
+                }
             }
+            done.store(true, Ordering::Relaxed);
         })?;
     }
     match tokio::task::spawn_blocking(move || ready_rx.recv_timeout(Duration::from_secs(10))).await? {
@@ -395,7 +437,7 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
         ..Default::default()
     };
     match room.local_participant().publish_track(LocalTrack::Video(track), options).await {
-        Ok(publication) => Ok(Share { stop, sid: publication.sid(), limit, sent }),
+        Ok(publication) => Ok(Share { stop, done, sid: publication.sid(), limit, sent }),
         Err(e) => {
             stop.store(true, Ordering::Relaxed);
             anyhow::bail!("The call doesn't allow sharing your screen here ({e}).")

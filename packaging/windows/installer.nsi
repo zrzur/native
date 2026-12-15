@@ -72,6 +72,10 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 !insertmacro MUI_LANGUAGE "Russian"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
+; 1 when started by the app's "Restart now" (apps/desktop/src/platform/update.rs
+; runs setup.exe /S /relaunch, no shell in between)
+Var Relaunch
+
 ; Ends a running Zrzur from this folder only (never another copy elsewhere)
 !macro StopRunning
   ; the 64-bit PowerShell: a 32-bit one cannot read a 64-bit process's path
@@ -150,14 +154,28 @@ Section "Install"
     WriteRegStr HKCU "${RUNKEY}" "${APPID}" '"$INSTDIR\zrzur.exe" --autostart'
   ${EndIf}
 
-  ; open Zrzur, as Discord's installer does (not for a silent install)
+  ; open Zrzur, as Discord's installer does (not for a silent install,
+  ; except the app's own update: /S /relaunch)
   ${IfNot} ${Silent}
     Exec '"$INSTDIR\zrzur.exe"'
+  ${ElseIf} $Relaunch == 1
+    Exec '"$INSTDIR\zrzur.exe" --relaunch'
   ${EndIf}
 SectionEnd
 
+; Started by the app's "Restart now" (setup.exe /S /relaunch, see Relaunch
+; above): give the app two seconds to end by itself (StopRunning ends it
+; otherwise), start it again when done
 Function .onInit
   SetShellVarContext current
+  StrCpy $Relaunch 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/relaunch" $1
+  ${IfNot} ${Errors}
+    StrCpy $Relaunch 1
+    Sleep 2000
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit

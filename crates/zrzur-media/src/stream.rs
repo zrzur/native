@@ -109,7 +109,7 @@ fn throttle() -> Option<f64> {
 /// Linux while the app starts), which every poster paid before its first
 /// byte. No idle pool: each download runs on its own short-lived runtime,
 /// and a pooled connection dies with the runtime that opened it.
-fn client() -> Result<reqwest::Client> {
+pub(crate) fn client() -> Result<reqwest::Client> {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     if let Some(c) = CLIENT.get() {
         return Ok(c.clone());
@@ -118,9 +118,29 @@ fn client() -> Result<reqwest::Client> {
     let c = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .pool_max_idle_per_host(0)
+        .redirect(same_origin_redirects())
         .build()?;
     log::debug!("media: HTTP client made in {} ms", t.elapsed().as_millis());
     Ok(CLIENT.get_or_init(|| c).clone())
+}
+
+/// A redirect is followed only on the origin the request started on (the
+/// file server's own `/original` → `/<name>`); another site stops it.
+pub(crate) fn redirect_allowed(first: &reqwest::Url, next: &reqwest::Url) -> bool {
+    first.origin() == next.origin()
+}
+
+fn same_origin_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let allowed = attempt.previous().first().is_some_and(|first| redirect_allowed(first, attempt.url()));
+        if attempt.previous().len() > 10 {
+            attempt.error("too many redirects")
+        } else if allowed {
+            attempt.follow()
+        } else {
+            attempt.error("redirect to another site refused")
+        }
+    })
 }
 
 /// Where a URL ended up after redirects (the file server answers
@@ -848,6 +868,16 @@ mod com {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redirects_stay_on_origin() {
+        let u = |s: &str| reqwest::Url::parse(s).unwrap();
+        let first = u("https://cdn.zrzur.com/attachments/1/original");
+        assert!(redirect_allowed(&first, &u("https://cdn.zrzur.com/attachments/1/a.mp4")));
+        assert!(!redirect_allowed(&first, &u("https://evil.example/a.mp4")));
+        assert!(!redirect_allowed(&first, &u("http://cdn.zrzur.com/a.mp4")));
+        assert!(!redirect_allowed(&first, &u("https://cdn.zrzur.com:444/a.mp4")));
+    }
 
     #[test]
     fn ranges_merge() {

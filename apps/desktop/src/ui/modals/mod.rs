@@ -35,6 +35,7 @@ pub mod profile_roles;
 
 /// (lane dlgsrv) `modal <name> [args…]` for this lane's dialogs that
 /// `shell.rs` does not name itself; each file answers for its own.
+#[cfg(debug_assertions)]
 pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, state: &Entity<crate::state::AppState>) -> bool {
     server::dev_open(name, args, window, cx, state)
         || channel::dev_open(name, args, window, cx, state)
@@ -93,7 +94,8 @@ pub fn set_dev_target(cx: &mut App, f: impl Fn(&str, &str, &mut Window, &mut App
     cx.set_global(DevDialog(Some(std::rc::Rc::new(Box::new(f)))));
 }
 
-/// Sends a development command to the dialog opened last.
+//// Sends a development command to the dialog opened last.
+#[cfg(debug_assertions)]
 pub fn dev_dialog(cmd: &str, arg: &str, window: &mut Window, cx: &mut App) {
     let target = cx.try_global::<DevDialog>().and_then(|d| d.0.clone());
     if let Some(f) = target {
@@ -217,12 +219,20 @@ pub fn copy(cx: &mut App, text: impl Into<String>) {
 /// Where invite links point: the web's `VITE_INVITE_ORIGIN` (zrzur.cc in
 /// Zrzur's builds), short form `https://zrzur.cc/<code>`.
 pub fn invite_origin() -> String {
-    std::env::var("ZRZUR_INVITE_ORIGIN").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "https://zrzur.cc".into())
+    // (secfix) another address only in a development build
+    std::env::var("ZRZUR_INVITE_ORIGIN")
+        .ok()
+        .filter(|s| cfg!(debug_assertions) && !s.trim().is_empty())
+        .unwrap_or_else(|| "https://zrzur.cc".into())
 }
 
 /// The web app's address, for channel links (`instance.href`).
 pub fn app_origin() -> String {
-    std::env::var("ZRZUR_APP_ORIGIN").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "https://zrzur.com".into())
+    // (secfix) another address only in a development build
+    std::env::var("ZRZUR_APP_ORIGIN")
+        .ok()
+        .filter(|s| cfg!(debug_assertions) && !s.trim().is_empty())
+        .unwrap_or_else(|| "https://zrzur.com".into())
 }
 
 /// The link of an invite code (the web's `getInviteLink`).

@@ -2699,7 +2699,8 @@ impl Render for SignedOut {
 // ------------------------------------------------------------------ dev
 
 /// Development command `modal <name> [args]` for the dialogs in this file;
-/// false when the name is not one of them.
+//// false when the name is not one of them.
+#[cfg(debug_assertions)]
 pub fn dev_open(
     name: &str,
     args: &[&str],

@@ -47,7 +47,28 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
                 crate::ui::modals::voice_dialogs::ScreenShareContent::Detail => Content::Detail,
                 crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
             };
-            let _ = cx.update(|cx| voice::start_share(Kind::Screen, None, quality, content, cx));
+            let _ = cx.update(|cx| {
+                voice::start_share(Kind::Screen, None, quality, content, cx);
+                // no picker: the computer's sound is offered here, off until
+                // turned on (asked on each share, K35)
+                if zrzur_voice::loopback::supported()
+                    && let Some(window) = cx.active_window()
+                {
+                    struct ShareAudioNote;
+                    let _ = window.update(cx, |_, window, cx| {
+                        let note = gpui_component::notification::Notification::new()
+                            .id::<ShareAudioNote>()
+                            .message(t("Share audio").into_owned())
+                            .action(|_, _, _| {
+                                Button::new("share-audio-on").label(t("Turn on").into_owned()).on_click(|_, window, cx| {
+                                    voice::turn_on_share_audio(cx);
+                                    window.remove_notification::<ShareAudioNote>(cx);
+                                })
+                            });
+                        window.push_notification(note, cx);
+                    });
+                }
+            });
         })
         .detach();
         return;
@@ -164,7 +185,8 @@ impl Picker {
         Self { sources: None, chosen: None, tab: Kind::Screen, qualities: vec![Limit::BASIC], quality: 0, content: match crate::ui::modals::voice_dialogs::screen_share_saved().content {
             crate::ui::modals::voice_dialogs::ScreenShareContent::Detail => Content::Detail,
             crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
-        }, audio: crate::ui::modals::voice_dialogs::screen_share_saved().audio, started: false }
+        // "Share audio" is asked on each share: off until turned on here (K35)
+        }, audio: false, started: false }
     }
 
     /// Development commands: `tab screen|window`, `pick <n>`, `start`
@@ -219,9 +241,8 @@ impl Picker {
             Content::Detail => crate::ui::modals::voice_dialogs::ScreenShareContent::Detail,
             Content::Motion => crate::ui::modals::voice_dialogs::ScreenShareContent::Motion,
         };
-        saved.audio = self.audio;
         crate::ui::modals::voice_dialogs::save_screen_share(&saved);
-        voice::start_share(kind, Some(id), limit, self.content, cx);
+        voice::start_share_with(kind, Some(id), limit, self.content, self.audio, cx);
         window.close_dialog(cx);
     }
 

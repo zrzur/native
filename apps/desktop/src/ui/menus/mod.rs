@@ -25,6 +25,7 @@
 //! | the dialogs the menus open | [`hooks`] |
 
 pub mod category;
+#[cfg(debug_assertions)]
 pub mod dev;
 pub mod channel;
 pub mod draft_message;
