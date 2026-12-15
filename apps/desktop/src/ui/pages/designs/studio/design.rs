@@ -103,7 +103,8 @@ impl Studio {
     }
 
     /// `communityApi.download`: the creator's own copy, saved where they choose.
-    fn download(&mut self, id: String, cx: &mut Context<Self>) {
+    /// `into`: debug builds write there instead of asking (`studio-download`)
+    pub(crate) fn download(&mut self, id: String, into: Option<std::path::PathBuf>, cx: &mut Context<Self>) {
         let Some(api) = self.state.read(cx).api.clone() else { return };
         let dir = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default();
         cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
@@ -125,8 +126,14 @@ impl Studio {
             // a name safe on every system
             let clean: String = name.chars().map(|c| if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).collect();
             let clean = if clean.trim().trim_matches('.').is_empty() { "design.png".to_owned() } else { clean.trim().to_owned() };
-            let rx = cx.update(|cx| cx.prompt_for_new_path(&dir, Some(&clean)));
-            if let Ok(Ok(Some(path))) = rx.await
+            let path = match into {
+                Some(dir) => Some(dir.join(&clean)),
+                None => {
+                    let rx = cx.update(|cx| cx.prompt_for_new_path(&dir, Some(&clean)));
+                    rx.await.ok().and_then(Result::ok).flatten()
+                }
+            };
+            if let Some(path) = path
                 && std::fs::write(&path, &bytes).is_err()
             {
                 let _ = this.update(cx, |v, cx| {
@@ -218,7 +225,7 @@ pub fn render(studio: &mut Studio, item: Value, window: &mut Window, cx: &mut Co
                 .disabled(busy)
                 .on_click(move |_, _, cx| {
                     let did = did.clone();
-                    let _ = m.update(cx, |v, cx| v.download(did, cx));
+                    let _ = m.update(cx, |v, cx| v.download(did, None, cx));
                 })
                 .into_any_element(),
         );

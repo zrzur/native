@@ -1097,16 +1097,20 @@ impl TeamsDiscover {
         Button::new("discover-team-language")
             .ghost()
             .p_0()
-            .h(px(28.))
+            // a word of the `Words` row: 44 high, never cut
+            .h(px(44.))
+            .flex_none()
             .child(
                 hrow()
+                    .flex_none()
+                    .whitespace_nowrap()
                     .gap(px(4.))
                     .items_center()
                     .text_size(px(18.))
                     .line_height(px(24.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if chosen { tok::fg_primary() } else { tok::fg_muted() })
-                    .child(kit::auto_dir(&label))
+                    .child(div().flex_none().child(crate::ui::dir_text::says_line(label.clone())))
                     .child(icon("caret-down", 16., if chosen { tok::fg_primary() } else { tok::fg_muted() })),
             )
             .dropdown_menu(move |mut menu, _, _| {

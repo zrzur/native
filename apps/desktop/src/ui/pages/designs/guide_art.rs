@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Hsla, Image, ImageFormat, IntoElement, ObjectFit, ParentElement, Styled, StyledImage, div, img,
+    AnyElement, Hsla, Image, ImageFormat, IntoElement, ObjectFit, ParentElement, SharedString, Styled, StyledImage, div, img,
     prelude::FluentBuilder, px, relative,
 };
 use gpui_component::v_flex;
@@ -141,9 +141,8 @@ pub fn template_diagram() -> AnyElement {
     let (room_top, room_side, room_bottom) = (CARD.1, CARD.0, FILE.1 - CARD.3);
     div()
         .relative()
-        .w_full()
-        .max_w(px(320.))
-        .aspect_ratio(vw / vh)
+        .w(px(320.))
+        .h(px(320. * vh / vw))
         .child(img(svg).absolute().inset_0().size_full().object_fit(ObjectFit::Contain))
         .child(number(FILE.0 / 2., CARD.1 / 2. + 12., room_top))
         .child(number(CARD.0 / 2., FILE.1 / 2., room_side))
@@ -160,6 +159,7 @@ pub fn legend() -> AnyElement {
         .w_full()
         .flex()
         .flex_wrap()
+        .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
         .gap_x(px(16.))
         .gap_y(px(8.))
         .text_size(px(13.))
@@ -172,6 +172,16 @@ pub fn legend() -> AnyElement {
         .into_any_element()
 }
 
+/// A line that may wrap, in the page's direction (GPUI wraps an Arabic line
+/// left to right)
+fn line(id: SharedString, text: String) -> AnyElement {
+    if crate::ui::is_rtl() {
+        crate::ui::bidi_text::BidiText::new(id, text).base(zrzur_bidi::BaseDirection::Fixed(zrzur_bidi::Direction::Rtl)).into_any_element()
+    } else {
+        text.into_any_element()
+    }
+}
+
 fn t_(s: &str) -> String {
     t(s).into_owned()
 }
@@ -179,7 +189,7 @@ fn t_(s: &str) -> String {
 /// `Reach`: the room round the card, cards of at least 200
 pub fn reach(rows: &[(&'static str, String, u32)]) -> AnyElement {
     let phone = crate::ui::screens::phone();
-    let mut list = div().w_full().flex().flex_wrap().gap(px(8.));
+    let mut list = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
     for (icon, label, value) in rows {
         list = list.child(
             hrow()
@@ -200,7 +210,8 @@ pub fn reach(rows: &[(&'static str, String, u32)]) -> AnyElement {
 }
 
 /// an eight-point star in 4 px blocks (`STAR`)
-const STAR: [&str; 7] = ["...#...", ".#####.", ".##o##.", "##ooo##", ".##o##.", ".#####.", "...#..."];
+/// (no cross shapes, Maher: the web's star reads as a plus; here a stepped diamond)
+const STAR: [&str; 7] = ["...#...", "..###..", ".##o##.", "##ooo##", ".##o##.", "..###..", "...#..."];
 
 /// `ScaleDemo`: the star at 4, 3 and 2 px a block, on the sidebar's ground
 pub fn scale_demo() -> AnyElement {
@@ -271,6 +282,11 @@ pub enum Kind {
     Specks,
 }
 
+/// a diamond of half-width `r` centred on `cx`, `cy`
+fn diamond(fill: &str, cx: f32, cy: f32, r: f32) -> String {
+    format!(r#"<path {fill} d="M{cx} {}L{} {cy}L{cx} {}L{} {cy}Z"/>"#, cy - r, cx + r, cy + r, cx - r)
+}
+
 fn example_svg(kind: Kind) -> String {
     let t = crate::ui::frame::tok::current();
     let card = paint("fill", t.bg_raised, 1.);
@@ -282,12 +298,11 @@ fn example_svg(kind: Kind) -> String {
     let speck = paint("fill", t.accent_text, 1.);
     let band_rect = format!(r#"<rect {band} x="16" y="22" width="88" height="102" rx="10"/>"#);
     let extra = match kind {
-        Kind::Corners => format!(
-            r#"<path {art} d="M54 8h12v6h6v12h-6v6H54v-6h-6V14h6z"/><path {art} d="M10 16h8v4h4v8h-4v4h-8v-4H6v-8h4z"/><path {art} d="M102 16h8v4h4v8h-4v4h-8v-4h-4v-8h4z"/>{band_rect}"#
-        ),
+        // the web's blocky stars read as crosses: diamonds in the same places
+        Kind::Corners => format!("{}{}{}{band_rect}", diamond(&art, 60., 20., 12.), diamond(&art, 14., 24., 8.), diamond(&art, 106., 24., 8.)),
         Kind::Outline => format!(r#"<rect fill="none" {} stroke-width="6" x="14" y="20" width="92" height="106" rx="12"/>"#, paint("stroke", t.accent_text, 1.)),
-        Kind::Plain => format!(r#"{band_rect}<path {art} d="M52 6h16v8h8v12h-8v6H52v-6h-8V14h8z"/>"#),
-        Kind::Over => format!(r#"{band_rect}<path {bad} d="M58 56h24v8h8v20h-8v8H58v-8h-8V64h8z"/>"#),
+        Kind::Plain => format!("{band_rect}{}", diamond(&art, 60., 19., 13.)),
+        Kind::Over => format!("{band_rect}{}", diamond(&bad, 70., 74., 18.)),
         // the letters "Aa" are text over the picture
         Kind::Letters => band_rect.clone(),
         Kind::Specks => {
@@ -314,12 +329,12 @@ fn example_svg(kind: Kind) -> String {
 }
 
 /// `Examples`: cards of at least 160 (two a row on a phone), each a picture
-/// and a line with a check or a cross-in-circle mark
+/// and a line with a check, or a prohibit sign for a don't (no cross shapes)
 pub fn examples(items: Vec<(Kind, bool, String)>) -> AnyElement {
     let phone = crate::ui::screens::phone();
     let t = crate::ui::frame::tok::current();
     let key = theme_key();
-    let mut grid = div().w_full().flex().flex_wrap().gap(px(12.));
+    let mut grid = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(12.));
     for (kind, good, text) in items {
         let k = kind as u8;
         let svg = picture(format!("example{k}{key}"), || example_svg(kind));
@@ -338,7 +353,7 @@ pub fn examples(items: Vec<(Kind, bool, String)>) -> AnyElement {
                 .text_color(t.accent_fill)
                 .child("Aa")
         });
-        let mark = if good { ("check-circle", t.presence_online) } else { ("x-circle", t.danger) };
+        let mark = if good { ("check-circle", t.presence_online) } else { ("prohibit", t.danger) };
         grid = grid.child(
             v_flex()
                 .when(!phone, |d| d.flex_grow(1.).flex_basis(px(160.)).min_w(px(160.)))
@@ -365,7 +380,7 @@ pub fn examples(items: Vec<(Kind, bool, String)>) -> AnyElement {
                         .line_height(px(20.))
                         .text_color(tok::fg_primary())
                         .child(div().mt(px(2.)).flex_none().child(crate::ui::menus::icons::icon(mark.0, 16., mark.1)))
-                        .child(kit::start(div()).flex_1().min_w_0().child(crate::ui::dir_text::says(text))),
+                        .child(kit::start(div()).flex_1().min_w_0().child(line(SharedString::from(format!("guide-example-{k}")), text))),
                 ),
         );
     }

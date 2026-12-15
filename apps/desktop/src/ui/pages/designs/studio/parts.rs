@@ -179,17 +179,126 @@ pub fn actions_of(item: &Value, read_only: bool) -> Can {
     }
 }
 
-/// `fold`: Arabic marks and Latin accents do not count in a search.
-/// (No NFKD here: the app has no normaliser; a typed combining accent and
-/// every Arabic mark and the tatweel are still dropped.)
+/// `fold`: `normalize("NFKD")`, then Arabic marks, the tatweel and Latin
+/// accents are dropped, and the case. The app has no Unicode normaliser, so
+/// the letters a search meets are decomposed by [`decompose`] (Latin and
+/// Cyrillic accents, Arabic hamza and madda, ligatures, full-width forms).
 pub fn fold(text: &str) -> String {
-    text.chars()
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match decompose(c) {
+            Some(base) => out.push_str(base),
+            None => {
+                let u = c as u32;
+                // full-width ASCII (NFKD: the plain letter)
+                if (0xFF01..=0xFF5E).contains(&u) {
+                    out.extend(char::from_u32(u - 0xFEE0));
+                } else {
+                    out.push(c);
+                }
+            }
+        }
+    }
+    out.chars()
         .filter(|c| {
             let u = *c as u32;
             !((0x300..=0x36F).contains(&u) || (0x64B..=0x65F).contains(&u) || u == 0x670 || u == 0x640)
         })
         .collect::<String>()
         .to_lowercase()
+}
+
+/// The NFKD base of the letters [`fold`] meets (its marks are dropped after).
+fn decompose(c: char) -> Option<&'static str> {
+    match c {
+        'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => Some("A"),
+        'Ç' => Some("C"),
+        'È' | 'É' | 'Ê' | 'Ë' => Some("E"),
+        'Ì' | 'Í' | 'Î' | 'Ï' => Some("I"),
+        'Ñ' => Some("N"),
+        'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' => Some("O"),
+        'Ù' | 'Ú' | 'Û' | 'Ü' => Some("U"),
+        'Ý' => Some("Y"),
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => Some("a"),
+        'ç' => Some("c"),
+        'è' | 'é' | 'ê' | 'ë' => Some("e"),
+        'ì' | 'í' | 'î' | 'ï' => Some("i"),
+        'ñ' => Some("n"),
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' => Some("o"),
+        'ù' | 'ú' | 'û' | 'ü' => Some("u"),
+        'ý' | 'ÿ' => Some("y"),
+        'Ā' | 'Ă' | 'Ą' => Some("A"),
+        'ā' | 'ă' | 'ą' => Some("a"),
+        'Ć' | 'Ĉ' | 'Ċ' | 'Č' => Some("C"),
+        'ć' | 'ĉ' | 'ċ' | 'č' => Some("c"),
+        'Ď' => Some("D"),
+        'ď' => Some("d"),
+        'Ē' | 'Ĕ' | 'Ė' | 'Ę' | 'Ě' => Some("E"),
+        'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => Some("e"),
+        'Ĝ' | 'Ğ' | 'Ġ' | 'Ģ' => Some("G"),
+        'ĝ' | 'ğ' | 'ġ' | 'ģ' => Some("g"),
+        'Ĥ' => Some("H"),
+        'ĥ' => Some("h"),
+        'Ĩ' | 'Ī' | 'Ĭ' | 'Į' | 'İ' => Some("I"),
+        'ĩ' | 'ī' | 'ĭ' | 'į' => Some("i"),
+        'Ĵ' => Some("J"),
+        'ĵ' => Some("j"),
+        'Ķ' => Some("K"),
+        'ķ' => Some("k"),
+        'Ĺ' | 'Ļ' | 'Ľ' => Some("L"),
+        'ĺ' | 'ļ' | 'ľ' => Some("l"),
+        'Ń' | 'Ņ' | 'Ň' => Some("N"),
+        'ń' | 'ņ' | 'ň' => Some("n"),
+        'Ō' | 'Ŏ' | 'Ő' => Some("O"),
+        'ō' | 'ŏ' | 'ő' => Some("o"),
+        'Ŕ' | 'Ŗ' | 'Ř' => Some("R"),
+        'ŕ' | 'ŗ' | 'ř' => Some("r"),
+        'Ś' | 'Ŝ' | 'Ş' | 'Š' => Some("S"),
+        'ś' | 'ŝ' | 'ş' | 'š' => Some("s"),
+        'Ţ' | 'Ť' => Some("T"),
+        'ţ' | 'ť' => Some("t"),
+        'Ũ' | 'Ū' | 'Ŭ' | 'Ů' | 'Ű' | 'Ų' => Some("U"),
+        'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => Some("u"),
+        'Ŵ' => Some("W"),
+        'ŵ' => Some("w"),
+        'Ŷ' => Some("Y"),
+        'ŷ' => Some("y"),
+        'Ÿ' => Some("Y"),
+        'Ź' | 'Ż' | 'Ž' => Some("Z"),
+        'ź' | 'ż' | 'ž' => Some("z"),
+        'Ǎ' => Some("A"),
+        'ǎ' => Some("a"),
+        'Ǐ' => Some("I"),
+        'ǐ' => Some("i"),
+        'Ǒ' => Some("O"),
+        'ǒ' => Some("o"),
+        'Ǔ' => Some("U"),
+        'ǔ' => Some("u"),
+        'Ș' => Some("S"),
+        'ș' => Some("s"),
+        'Ț' => Some("T"),
+        'ț' => Some("t"),
+        'Ё' => Some("Е"),
+        'ё' => Some("е"),
+        'Й' => Some("И"),
+        'й' => Some("и"),
+        // Arabic: madda and hamza above or below decompose to the bare letter
+        'آ' | 'أ' | 'إ' => Some("ا"),
+        'ؤ' => Some("و"),
+        'ئ' => Some("ي"),
+        'ۀ' => Some("ە"),
+        'ۂ' => Some("ہ"),
+        'ۓ' => Some("ے"),
+        // compatibility forms
+        'ﬀ' => Some("ff"),
+        'ﬁ' => Some("fi"),
+        'ﬂ' => Some("fl"),
+        'ﬃ' => Some("ffi"),
+        'ﬄ' => Some("ffl"),
+        'ß' => None,
+        '\u{a0}' => Some(" "),
+        _ => None,
+    }
 }
 
 /// `studioList`
@@ -420,4 +529,18 @@ pub fn count_chip(n: usize) -> AnyElement {
         .text_color(tok::fg_muted())
         .child(num(n as i64))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod fold_tests {
+    use super::fold;
+
+    #[test]
+    fn folds_like_nfkd() {
+        assert_eq!(fold("Café"), "cafe");
+        assert_eq!(fold("وَرْد"), "ورد");
+        assert_eq!(fold("أحمد"), "احمد");
+        assert_eq!(fold("ﬁne ＡＢ"), "fine ab");
+        assert_eq!(fold("Ёлка"), "елка");
+    }
 }

@@ -87,9 +87,11 @@ impl Detail {
             match r {
                 Ok(v) if v.get("round").is_some() => {
                     let mut list = this.matches.take().unwrap_or_default();
-                    data::upsert(&mut list, v);
+                    data::upsert_match(&mut list, v);
                     this.matches = Some(list);
                     this.load_tournament(cx);
+                    // (lane tourney) the answer leaves the reports out: read them again
+                    this.load_matches(cx);
                 }
                 Ok(_) => this.load_matches(cx),
                 Err(e) => this.mv.error = Some(e),
@@ -107,6 +109,8 @@ impl Detail {
             let (a, b) = (a.parse::<i64>().unwrap_or(0), b.parse::<i64>().unwrap_or(0));
             let body = json!({ "score_a": a, "score_b": b, "evidence": self.evidence_ids() });
             self.run_match(Tc::Report { t: self.tr(), m: mid, body }, cx);
+        } else if what == "comment" {
+            self.run_match(Tc::CommentaryMatch(self.tr(), mid), cx);
         } else if let Some(path) = what.strip_prefix("evidence:") {
             self.add_evidence(std::path::PathBuf::from(path), cx);
         }
@@ -364,14 +368,14 @@ impl Detail {
                 let path = Tc::Ready(mt.clone(), mid.clone());
                 b = b
                     .child(
-                        div().child(
+                        div().child(crate::ui::dir_text::says(
                             if team {
                                 t("Your match is ready. Say so when your team is there.")
                             } else {
                                 t("Your match is ready. Say so when you're there.")
                             }
                             .into_owned(),
-                        ),
+                        )),
                     )
                     .child(
                         sp::button(

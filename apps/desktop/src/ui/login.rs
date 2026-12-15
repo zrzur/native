@@ -831,7 +831,8 @@ impl LoginView {
     }
 
     fn top_bar(&mut self, p: &Palette, rtl: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let mark = self.art.mark(30.);
+        // Maher 2026-12-15: the title bar already shows the logo right above; the brand row keeps the word only
+        let _ = &self.art;
         let globe = self.art.icon("globe", 16., p.fg_primary, 0., 0.);
         let caret = self.art.icon("caret-down", 16., quiet_icon(p), 0., 0.);
         let moon = self.art.icon("moon", 20., quiet_icon(p), 0., 0.);
@@ -892,7 +893,6 @@ impl LoginView {
             .items_center()
             .gap(px(10.))
             .min_w_0()
-            .child(picture(mark, 30.))
             .child(text(t("Zrzur").into_owned(), 22., 30., FontWeight::BOLD, p.header_primary).whitespace_nowrap());
         let _ = cx;
         row(rtl)

@@ -437,6 +437,8 @@ pub struct Editor {
     place: &'static str,
     step: &'static str,
     uploaded: Option<(String, String)>,
+    /// G and D on the preview, Ctrl+Enter for Next (the web listens on the window)
+    focus: gpui::FocusHandle,
     _subs: Vec<Subscription>,
 }
 
@@ -528,6 +530,7 @@ impl Editor {
             place: "profile",
             step: "type",
             uploaded: None,
+            focus: cx.focus_handle(),
             _subs: subs,
         };
         me.fix_place();
@@ -983,6 +986,17 @@ impl Editor {
                     self.change_fit(|f| *f = Fit { scale: v[0], x: v[1], y: v[2] }, cx);
                 }
             }
+            // `studio-name <text>`, `studio-description <text>`, `studio-tags <text>`
+            "studio-name" | "studio-description" | "studio-tags" => {
+                let text = arg.to_owned();
+                match name {
+                    "studio-name" => self.name.update(cx, |s, cx| s.set_value(text, window, cx)),
+                    "studio-description" => self.description.update(cx, |s, cx| s.set_value(text, window, cx)),
+                    _ => self.tags.update(cx, |s, cx| s.set_value(text, window, cx)),
+                }
+            }
+            // `studio-save draft|send`: Save draft, or Publish on the last step
+            "studio-save" => self.save(arg == "send", cx),
             "studio-own" => self.rights.own = if arg == "licensed" { Some("licensed") } else { Some("mine") },
             "studio-others" => self.rights.others = Some(arg == "yes"),
             "studio-ai" => self.rights.ai = Some(arg == "yes"),
@@ -1103,6 +1117,7 @@ pub fn render(studio: &mut Studio, place: &Place, window: &mut Window, cx: &mut 
 }
 
 /// `StudioPack`: the head only so far (see the module's note).
+#[allow(dead_code)] // replaced by `pack.rs`
 pub fn render_pack(studio: &mut Studio, _window: &mut Window, cx: &mut Context<Studio>) -> AnyElement {
     let me = cx.entity().downgrade();
     let (leave, back) = (me.clone(), me.clone());
@@ -1317,6 +1332,8 @@ impl Editor {
                         .px(px(20.))
                         .pb(px(20.))
                         .mt(px(-32.))
+                        // `CardBody` aligns to the start: the right in Arabic
+                        .when(crate::ui::is_rtl(), |d| d.items_end())
                         .gap(px(4.))
                         .child(crate::ui::avatar::avatar(avatar.clone(), 64., &p, None))
                         .child(div().mt(px(20.)).text_size(px(18.)).line_height(px(26.)).font_weight(FontWeight::BOLD).text_color(on).child(kit::rtl_line(&name)))
@@ -1387,6 +1404,8 @@ impl Editor {
                             .px(px(20.))
                             .pb(px(20.))
                             .mt(px(-32.))
+                            // `CardBody` aligns to the start: the right in Arabic
+                            .when(crate::ui::is_rtl(), |d| d.items_end())
                             .gap(px(4.))
                             .child(decorated(64.))
                             .child(div().mt(px(20.)).text_size(px(18.)).line_height(px(26.)).font_weight(FontWeight::BOLD).text_color(on).child(kit::rtl_line(&name)))
@@ -1454,13 +1473,14 @@ impl Editor {
                     },
                 };
                 let info = c.reason == Some("frame-moves");
-                let (color, icon, icon_color) = match c.state {
-                    _ if info => (tok::fg_primary(), "info", tok::fg_secondary()),
-                    "ok" => (tok::fg_primary(), "check-circle", tok::success()),
-                    "warn" => (tok::warning(), "warning-circle", tok::warning()),
-                    _ => (tok::danger(), "warning-circle", tok::danger()),
+                // a small status dot before the value, not a circled icon (Maher 2026-12-15)
+                let (color, dot) = match c.state {
+                    _ if info => (tok::fg_primary(), tok::fg_muted()),
+                    "ok" => (tok::fg_primary(), tok::success()),
+                    "warn" => (tok::fg_primary(), tok::warning()),
+                    _ => (tok::danger(), tok::danger()),
                 };
-                let value = hrow().items_center().gap(px(6.)).child(div().child(words)).child(crate::ui::kit::icon(icon, 16., icon_color)).into_any_element();
+                let value = hrow().items_center().gap(px(8.)).child(div().flex_none().size(px(6.)).rounded_full().bg(dot)).child(div().child(words)).into_any_element();
                 (label, value, Some(color))
             })
             .collect();
@@ -1541,6 +1561,40 @@ impl Editor {
             .child(parts::spec_list(rows))
             .when(ask, |d| d.child(parts::panel_text(t("Answer every question to go on."))))
             .into_any_element()
+    }
+
+    /// `dropZone`: a file dropped on the stage is picked (border in the
+    /// focus colour while one is held over it)
+    fn drop_box(&self, cx: &mut Context<Self>) -> gpui::Div {
+        self.stage_box()
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
+                if let Some(path) = paths.paths().first() {
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    if let Ok(bytes) = std::fs::read(path) {
+                        this.pick(name, bytes, window, cx);
+                    }
+                }
+            }))
+            .drag_over::<gpui::ExternalPaths>(|style, _, _, _| style.border_color(tok::focus()))
+    }
+
+    /// `onKey`: Ctrl+Enter goes on; on the preview G shows the guide marks
+    /// (not for effects) and D swaps dark and light. Not while typing.
+    fn key(&mut self, ev: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
+        let k = &ev.keystroke;
+        if (k.modifiers.control || k.modifiers.platform) && k.key == "enter" {
+            self.next(cx);
+            return;
+        }
+        if k.modifiers.control || k.modifiers.platform || k.modifiers.alt || self.step != "preview" {
+            return;
+        }
+        match k.key.as_str() {
+            "g" if !self.is_effect() => self.guides = !self.guides,
+            "d" => self.ground = if self.ground == "dark" { "light" } else { "dark" },
+            _ => return,
+        }
+        cx.notify();
     }
 
     fn stage_box(&self) -> gpui::Div {
@@ -1749,7 +1803,7 @@ impl Render for Editor {
                 let foot = self.picked.as_ref().map(|pk| {
                     hrow().min_h(px(48.)).px(px(16.)).py(px(8.)).items_center().border_t_1().border_color(tok::border_subtle()).text_size(px(13.)).text_color(tok::fg_muted()).child(parts::says(pk.facts.name.clone()))
                 });
-                let stage = self.stage_box().child(drop).children(foot).into_any_element();
+                let stage = self.drop_box(cx).child(drop).children(foot).into_any_element();
                 let st = self.studio.clone();
                 let needs = parts::panel(t("What this type needs").into_owned()).child(super::dialogs::spec_facts(&kind, limits.as_ref())).when(kind == "frames", |d| {
                     d.child(hrow().flex_wrap().gap(px(8.)).child(guide_link("studio-file-frame-guide", me.clone())).child(
@@ -1813,7 +1867,7 @@ impl Render for Editor {
                 });
                 let foot = hrow().w_full().flex_wrap().items_center().justify_between().gap(px(12.)).min_h(px(48.)).px(px(16.)).py(px(8.)).border_t_1().border_color(tok::border_subtle()).text_size(px(13.)).text_color(tok::fg_muted()).child(div().child(size)).children(guide_switch);
                 let preview = self.preview(None, cx);
-                let stage = self.stage_box().child(bar).child(preview).child(foot).into_any_element();
+                let stage = self.drop_box(cx).child(bar).child(preview).child(foot).into_any_element();
                 // the fit panel
                 let fit = self.fit;
                 let slider = |id: &'static str, label: String, min: i32, max: i32, value: i32, unit: &'static str, set: fn(&mut Fit, i32)| {
@@ -2002,7 +2056,7 @@ impl Render for Editor {
         } else if self.dirty {
             Some(div().child(t("Changes not saved yet").into_owned()).into_any_element())
         } else if self.saved_at {
-            Some(hrow().items_center().gap(px(6.)).child(crate::ui::kit::icon("check-circle", 16., tok::success())).child(t("Draft saved").into_owned()).into_any_element())
+            Some(hrow().items_center().gap(px(6.)).child(div().flex_none().size(px(6.)).rounded_full().bg(tok::success())).child(t("Draft saved").into_owned()).into_any_element())
         } else {
             None
         };
@@ -2049,8 +2103,14 @@ impl Render for Editor {
                     })),
             );
 
+        // the preview has no field to type in: its keys work without a click
+        if self.step == "preview" && window.focused(cx).is_none() {
+            window.focus(&self.focus, cx);
+        }
         v_flex()
             .id("studio-editor")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| this.key(ev, cx)))
             .w_full()
             .gap(px(24.))
             .child(crumbs)

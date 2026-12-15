@@ -64,16 +64,25 @@ enum Load {
 // ------------------------------------------------------------------ parts
 
 /// `BannerArea` with `ListingArt`: its own banner, or its portrait in birds.
+thread_local! {
+    /// The window is a phone's (600 px or less) while a page draws
+    static PHONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// `compact`: 760 px wide or less (176 px high there)
 fn banner_area(s: &AppState, item: Option<&Listing>, compact: bool) -> AnyElement {
     let mut area = div()
         .relative()
         .h(px(if compact { 176. } else { 280. }))
         .flex_none()
-        .overflow_hidden()
-        .rounded(px(crate::ui::kit::shape::card()))
-        .border_1()
-        .border_color(tok::card_border());
+        .overflow_hidden();
+    // phones (600 and below): edge to edge, no corners, no side or top edge
+    let phone = PHONE.with(std::cell::Cell::get);
+    area = if phone {
+        area.mx(px(-16.)).border_b_1().border_color(tok::card_border())
+    } else {
+        area.rounded(px(crate::ui::kit::shape::card())).border_1().border_color(tok::card_border())
+    };
     match item {
         None => area = area.bg(tok::box_bg()),
         Some(item) => {
@@ -250,9 +259,8 @@ fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool
                 .items_center()
                 .min_w_0()
                 .child(
-                    kit::auto_dir(&item.name)
+                    div().child(crate::ui::dir_text::auto_line(&item.name))
                         .min_w_0()
-                        .truncate()
                         .text_size(px(if compact { 24. } else { 28. }))
                         .line_height(px(if compact { 32. } else { 36. }))
                         .font_weight(FontWeight::BOLD),
@@ -361,12 +369,46 @@ fn primary(id: &'static str, label: String, disabled: bool) -> gpui::Stateful<gp
         .child(div().min_w_0().truncate().child(label))
 }
 
+/// `PrimaryButton` at 900 px and below: fixed over the page, 16 from the
+/// window's sides and foot, 44 high, with its shadow (always in reach of the
+/// thumb); wider, in its place in the side frame.
+fn thumb_button(button: gpui::Stateful<gpui::Div>, window: &Window) -> AnyElement {
+    let size = window.viewport_size();
+    let (vw, vh) = (f32::from(size.width), f32::from(size.height));
+    if vw > 900. {
+        return button.into_any_element();
+    }
+    gpui::deferred(
+        gpui::anchored()
+            .position_mode(gpui::AnchoredPositionMode::Window)
+            .position(gpui::point(px(16.), px((vh - 16. - 44.).max(0.))))
+            .child(
+                button
+                    .w(px((vw - 32.).max(0.)))
+                    .h(px(44.))
+                    .shadow(vec![gpui::BoxShadow {
+                        color: gpui::hsla(0., 0., 0., 0.45),
+                        offset: gpui::point(px(0.), px(12.)),
+                        blur_radius: px(32.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }]),
+            ),
+    )
+    .with_priority(1)
+    .into_any_element()
+}
+
 /// `Columns`: the page's main column and the side frame (one column when narrow).
 fn columns(window: &Window, main: gpui::Div, aside: gpui::Div) -> AnyElement {
     let wide = f32::from(window.viewport_size().width) > 900.;
     let aside = aside.rounded(px(14.)).border_1().border_color(tok::card_border()).bg(tok::box_bg());
     if wide {
+        // `Columns`: at most 1200 wide, centred
         hrow()
+            .w_full()
+            .max_w(px(1200.))
+            .mx_auto()
             .items_start()
             .gap(px(40.))
             .pb(px(24.))
@@ -374,7 +416,15 @@ fn columns(window: &Window, main: gpui::Div, aside: gpui::Div) -> AnyElement {
             .child(aside.flex_none().w(px(344.)).mt(px(24.)))
             .into_any_element()
     } else {
-        v_flex().gap(px(24.)).pb(px(96.)).child(main).child(aside).into_any_element()
+        v_flex()
+            .w_full()
+            .max_w(px(1200.))
+            .mx_auto()
+            .gap(px(24.))
+            .pb(px(96.))
+            .child(main)
+            .child(aside)
+            .into_any_element()
     }
 }
 
@@ -542,6 +592,7 @@ impl ServerPage {
 impl Render for ServerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let compact = f32::from(window.viewport_size().width) <= 760.;
+        PHONE.with(|p| p.set(f32::from(window.viewport_size().width) <= 600.));
         let go = self.on_go.clone();
         let back = back_link(move |cx| go(Go::Back, cx));
         let s = self.state.read(cx);
@@ -627,7 +678,7 @@ impl Render for ServerPage {
                                 .min_w_0()
                                 .gap(px(2.))
                                 .child(
-                                    kit::auto_dir(&other.name)
+                                    div().child(crate::ui::dir_text::auto_line(&other.name))
                                         .truncate()
                                         .text_size(px(15.))
                                         .font_weight(FontWeight::SEMIBOLD),
@@ -644,17 +695,24 @@ impl Render for ServerPage {
         // ---- the side frame: the way in, the facts, report
         let view = cx.entity();
         let join = self.join;
-        let mut action = side_part();
+        // `data-bare`: on a phone a member's part holds only the floating
+        // button, so it takes no room
+        let narrow = f32::from(window.viewport_size().width) <= 900.;
+        let bare = narrow && member;
+        let mut action = side_part().when(bare, |d| d.p_0());
         if join == Join::Requested || join == Join::Closed {
-            action = action.child(primary(
-                "discover-join",
-                if join == Join::Requested {
-                    t("Waiting for approval")
-                } else {
-                    t("Joining is closed")
-                }
-                .into_owned(),
-                true,
+            action = action.child(thumb_button(
+                primary(
+                    "discover-join",
+                    if join == Join::Requested {
+                        t("Waiting for approval")
+                    } else {
+                        t("Joining is closed")
+                    }
+                    .into_owned(),
+                    true,
+                ),
+                window,
             ));
         } else {
             let label = if member {
@@ -662,7 +720,7 @@ impl Render for ServerPage {
             } else {
                 super::tf("Join {0}", &[kit::s(item.name.clone())])
             };
-            action = action.child(
+            action = action.child(thumb_button(
                 primary("discover-join", label, join == Join::Busy)
                     .when(join == Join::Busy, |d| d.opacity(0.7))
                     .on_click(move |_, _, cx| {
@@ -672,7 +730,8 @@ impl Render for ServerPage {
                             }
                         })
                     }),
-            );
+                window,
+            ));
         }
         if !member {
             let (title, line, tone) = match join {
@@ -740,7 +799,7 @@ impl Render for ServerPage {
             facts.push(fact(t("Language").into_owned(), div().child(language_label(l)).into_any_element()));
         }
         let mut details = side_part()
-            .border_t_1()
+            .when(!bare, |d| d.border_t_1())
             .border_color(tok::card_border())
             .child(side_title(t("Server details").into_owned()))
             .child(facts_list(facts));
@@ -947,6 +1006,7 @@ fn commands_in(description: &str, limit: usize) -> Vec<String> {
 impl Render for BotPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let compact = f32::from(window.viewport_size().width) <= 760.;
+        PHONE.with(|p| p.set(f32::from(window.viewport_size().width) <= 600.));
         let go = self.on_go.clone();
         let back = back_link(move |cx| go(Go::Back, cx));
         let s = self.state.read(cx);
@@ -1011,10 +1071,11 @@ impl Render for BotPage {
         // ---- the side frame
         let st = self.state.clone();
         let bid = item.id.clone();
-        let mut action = side_part().child(primary("discover-add-bot", t("Add to server").into_owned(), false).on_click(
-            move |_, window, cx| {
+        let mut action = side_part().child(thumb_button(
+            primary("discover-add-bot", t("Add to server").into_owned(), false).on_click(move |_, window, cx| {
                 super::modals::bots::open_add_bot(window, cx, &st, &bid, None);
-            },
+            }),
+            window,
         ));
         if s.config.as_ref().is_some_and(|c| c.feature("bot_dms")) {
             let st = self.state.clone();

@@ -94,7 +94,7 @@ impl Detail {
         let mut changed = false;
         if let Some(list) = self.matches.as_mut() {
             for m in news.into_iter().filter(|m| data::s(m, "tournament") == Some(self.tid.as_str())) {
-                data::upsert(list, m);
+                data::upsert_match(list, m);
                 changed = true;
             }
         }
@@ -163,7 +163,7 @@ impl Detail {
             match r {
                 Ok(v) if v.get("round").is_some() => {
                     let mut list = this.matches.take().unwrap_or_default();
-                    data::upsert(&mut list, v);
+                    data::upsert_match(&mut list, v);
                     this.matches = Some(list);
                 }
                 Ok(_) => this.load_matches(cx),

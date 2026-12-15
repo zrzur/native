@@ -608,7 +608,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .text_size(px(15.))
         .line_height(px(24.))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(kit::auto_dir(&item.name).min_w_0().truncate())
+        .child(div().child(crate::ui::dir_text::auto_line(&item.name)).min_w_0().truncate())
         .when_some(listing_badge(item), |d, id| {
             d.children(crate::ui::profile::badges::mark_hover(
                 id,

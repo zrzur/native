@@ -24,9 +24,13 @@ mod designs;
 pub mod dev_seed;
 #[cfg(debug_assertions)]
 pub mod dev_tag;
+#[cfg(debug_assertions)]
+pub mod dev_avatar;
 pub(crate) mod interests;
 pub mod looks;
 mod marks;
+// (lane profile) the colour of the picture for a profile without a banner
+pub(crate) mod avatar_tone;
 pub mod name_style;
 pub mod server_card;
 pub(crate) mod sections;
@@ -489,6 +493,21 @@ impl Render for ProfileView {
         let p = colors(cx);
         let rtl = is_rtl();
         let state = self.state.clone();
+        // (lane profile) `avatarTone`: no banner and no colours of their own,
+        // so the banner (and, natively, the card) take the picture's colour
+        let picture_tone = {
+            let s = state.read(cx);
+            let me = s.store.me.as_deref() == Some(self.user.as_str());
+            let plain = matches!(&self.profile, Load::Ready(pr) if pr.background.is_none() && (me || !pr.private));
+            let mut u = s.store.user(&self.user).cloned();
+            if let (Some(u), Some(st)) = (u.as_mut(), self.preview.as_ref()) {
+                u.style = Some(st.clone());
+            }
+            let themed = u.as_ref().and_then(tone::of).is_some();
+            let sv = self.server.as_deref().filter(|sv| s.store.member(sv, &self.user).is_some());
+            if plain && !themed { avatar_tone::picture_of(s, &self.user, sv) } else { None }
+        }
+        .and_then(|(key, url)| avatar_tone::tone(&state, &key, &url, window, cx));
         let s = state.read(cx);
         let uid = self.user.clone();
         let server = self.server.clone().filter(|sv| s.store.member(sv, &uid).is_some());
@@ -514,6 +533,9 @@ impl Render for ProfileView {
         let member = server.as_ref().and_then(|sv| s.store.member(sv, &uid)).cloned();
         let name = s.store.display_name(&uid, server.as_deref());
         let surface = p.boxed;
+        // the card's own surface (`--z-bg-popover`), the picture's colour in it
+        let base_bg = if self.card { super::menus::look::popover_bg() } else { surface };
+        let card_bg = picture_tone.map_or(base_bg, |t| avatar_tone::surface(t, base_bg));
         let card = self.card;
         let style = if locked { None } else { user.as_ref().and_then(|u| u.style.clone()) };
         let moving = looks::motion(cx);
@@ -528,6 +550,11 @@ impl Render for ProfileView {
                 Some(url) => base.child(img(SharedString::from(url.clone())).w_full().h(px(banner_h)).object_fit(ObjectFit::Cover)),
                 // a themed profile's banner is a faint band over its gradient
                 None if theme.is_some() => base.bg(gpui::white().opacity(0.04)),
+                // `toneBanner`: 160deg, the colour lit at the top corner, deeper below
+                None if picture_tone.is_some() => {
+                    let (from, to) = avatar_tone::banner(picture_tone.unwrap_or_default());
+                    base.bg(gpui::linear_gradient(160., gpui::linear_color_stop(from, 0.), gpui::linear_color_stop(to, 1.)))
+                }
                 None => base.bg(gpui::linear_gradient(
                     135.,
                     gpui::linear_color_stop(tok::bg_raised(), 0.),
@@ -574,7 +601,7 @@ impl Render for ProfileView {
             .when(!rtl, |d| d.left(px(inset)))
             .size(px(ring))
             .rounded_full()
-            .bg(theme.map_or(surface, |t| t.top))
+            .bg(theme.map_or(card_bg, |t| t.top))
             .flex()
             .items_center()
             .justify_center()
@@ -1158,8 +1185,7 @@ impl Render for ProfileView {
             .w_full()
             .rounded(px(if card { 14. } else { 12. }))
             .overflow_hidden()
-            .bg(surface)
-            .when(card, |d| d.bg(super::menus::look::popover_bg()))
+            .bg(card_bg)
             .when_some(theme, |d, t| d.bg(gpui::linear_gradient(180., gpui::linear_color_stop(t.top, 0.), gpui::linear_color_stop(t.bottom, 1.))))
             .child(
                 v_flex()

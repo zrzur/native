@@ -51,7 +51,7 @@ impl Detail {
     pub fn dev_act(&mut self, what: &str, cx: &mut Context<Self>) {
         let base = self.tr();
         match what {
-            "open" | "checkin" | "start" | "finish" => self.run_org(Tc::Step(base, what.to_owned()), cx),
+            "open" | "checkin" | "start" | "finish" | "cancel" => self.run_org(Tc::Step(base, what.to_owned()), cx),
             "register" => self.run_entry(Tc::Register(base, json!({ "answers": [], "accept_rules": false })), cx),
             "checkin-me" => self.run_entry(Tc::CheckIn(base), cx),
             // (lane core) `schedule:agree` or `schedule:<rfc3339>` on the open match
@@ -73,7 +73,7 @@ impl Detail {
                     cx.notify();
                 }
             }
-            w if w == "ready" || w.starts_with("report:") || w.starts_with("evidence:") => self.dev_match(w, cx),
+            w if w == "ready" || w == "comment" || w.starts_with("report:") || w.starts_with("evidence:") => self.dev_match(w, cx),
             // (lane tourney) `referees:<id>,<id>`: pick them in the Manage tab's picker
             w if w.starts_with("referees:") => {
                 let ids: Vec<String> = w["referees:".len()..].split(',').filter(|i| !i.is_empty()).map(str::to_owned).collect();

@@ -357,9 +357,10 @@ impl Page {
                     .items_center()
                     .text_size(px(13.))
                     .line_height(px(20.))
-                    .text_color(online)
-                    .child(crate::ui::menus::icons::icon("check-circle", 16., online))
-                    .child(div().flex_1().child(t("Saved to your profile.").into_owned()))
+                    .text_color(tok::fg_primary())
+                    // a 6 px dot says it went well (Maher: no circled checks as status)
+                    .child(div().flex_none().size(px(6.)).rounded_full().bg(online))
+                    .child(div().flex_1().child(crate::ui::dir_text::says(t("Saved to your profile."))))
                     .child(
                         div()
                             .id("designs-undo")

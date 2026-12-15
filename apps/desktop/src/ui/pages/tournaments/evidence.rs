@@ -128,7 +128,9 @@ impl Detail {
             .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_secondary()).child(t("Screenshots (optional)").into_owned()))
             .child(
                 v_flex()
-                    .items_start()
+                    // `align-items: flex-start`: the start side, the right one in Arabic
+                    .when(!crate::ui::is_rtl(), |d| d.items_start())
+                    .when(crate::ui::is_rtl(), |d| d.items_end())
                     .gap(px(8.))
                     .child(
                         sp::button(&p, "report-add-files", label, Variant::Tonal)
@@ -140,10 +142,10 @@ impl Detail {
                                 let _ = this.update(cx, |v, cx| v.pick_evidence(window, cx));
                             }),
                     )
-                    .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(kit::plain(&zrzur_i18n::t_args(
+                    .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(kit::plain(&zrzur_i18n::t_args(
                         "Up to {MAX_EVIDENCE}. They help a referee if the reports differ.",
                         &[("MAX_EVIDENCE", (MAX_EVIDENCE as i64).into())],
-                    )))),
+                    ))))),
             )
             .when(!self.mv.evidence.is_empty(), |d| d.child(files))
             .into_any_element()

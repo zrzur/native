@@ -1096,6 +1096,26 @@ pub fn upsert(list: &mut Vec<Value>, item: Value) {
     }
 }
 
+/// (lane tourney) A match update into the list. Gateway events and some
+/// answers leave `reports` out (only referees and organisers may read them):
+/// the reports already known stay, so "Reported scores" does not vanish
+/// after a report. The web replaces the match whole (web follow-up).
+pub fn upsert_match(list: &mut Vec<Value>, mut item: Value) {
+    let empty = |v: Option<&Value>| match v {
+        None | Some(Value::Null) => true,
+        Some(Value::Object(o)) => o.values().all(Value::is_null),
+        _ => false,
+    };
+    if empty(item.get("reports"))
+        && let Some(old) = list.iter().find(|x| id(x) == id(&item))
+        && !empty(old.get("reports"))
+        && let Some(o) = item.as_object_mut()
+    {
+        o.insert("reports".into(), old["reports"].clone());
+    }
+    upsert(list, item);
+}
+
 /// `gameName`
 pub fn game_name(t: &Value) -> String {
     t.get("game_ref")

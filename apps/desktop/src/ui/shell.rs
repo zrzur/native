@@ -136,6 +136,9 @@ impl Shell {
             ),
             #[cfg(debug_assertions)]
             "unwear-tag" => super::profile::dev_tag::unwear(&state, cx),
+            // (lane profile) a test picture for the signed-in account: `dev-avatar <path>|clear`
+            #[cfg(debug_assertions)]
+            "dev-avatar" => super::profile::dev_avatar::set(&state, &first, cx),
             "close-dialog" => window.close_all_dialogs(cx),
             // lane routes: a link clicked in a message
             "open-link" => super::link_open::open_user_link(&first, &first, window, cx),

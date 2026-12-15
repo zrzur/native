@@ -22,6 +22,7 @@ mod design;
 mod dialogs;
 pub mod editor;
 mod home;
+mod pack;
 pub mod parts;
 
 use std::cell::RefCell;
@@ -205,6 +206,8 @@ pub struct Studio {
     pub(crate) private: HashMap<String, Load<Arc<Image>>>,
     /// the editor of a new design or a new version
     pub(crate) editor: Option<(Place, Entity<editor::Editor>)>,
+    /// `StudioPack`, while the pack page is open
+    pack: Option<Entity<pack::Pack>>,
     /// debug builds only: `studio-preview` opens the studio for an account
     /// that is not a creator, to check its screens on the local stack
     preview: bool,
@@ -260,6 +263,7 @@ impl Studio {
             name_error: None,
             private: HashMap::new(),
             editor: None,
+            pack: None,
             preview: cfg!(debug_assertions) && PREVIEW.with(std::cell::Cell::get),
             pending: vec![],
             _subs: subs,
@@ -568,10 +572,37 @@ impl Studio {
                 self.mine = Load::Idle;
                 self.standing = Load::Idle;
             }
+            // `studio-action <withdraw|restore|submit|delete>`: on the open design
+            "studio-action" => {
+                if let Place::Design(id) = self.place() {
+                    let which = match arg.trim() {
+                        "withdraw" => Some("archive"),
+                        "restore" => Some("restore"),
+                        "submit" => Some("submit"),
+                        "delete" => Some("delete"),
+                        _ => None,
+                    };
+                    if let Some(which) = which {
+                        self.run_action(which, id, cx);
+                    }
+                }
+            }
+            // `studio-download <dir>`: the open design's copy, saved in <dir>
+            "studio-download" => {
+                if let Place::Design(id) = self.place() {
+                    self.download(id, Some(std::path::PathBuf::from(arg.trim())), cx);
+                }
+            }
             "studio-open" => {
                 let n: usize = arg.trim().parse().unwrap_or(0);
                 if let Some(id) = self.items().get(n).map(|i| s(i, "_id").to_owned()) {
                     self.go(Place::Design(id), cx);
+                }
+            }
+            _ if self.place() == Place::Pack => {
+                if let Some(pk) = self.pack.clone() {
+                    let (name, arg) = (name.to_owned(), arg.to_owned());
+                    window.defer(cx, move |window, cx| pk.update(cx, |p, cx| p.dev(&name, &arg, window, cx)));
                 }
             }
             _ => {
@@ -794,8 +825,22 @@ impl Render for Studio {
             _ => vec![],
         };
         let mine_loading = self.mine.is_loading();
+        if place != Place::Pack {
+            self.pack = None;
+        }
         let body: AnyElement = match &place {
-            Place::Pack if !read_only => editor::render_pack(self, window, cx),
+            Place::Pack if !read_only => {
+                let pk = match self.pack.clone() {
+                    Some(pk) => pk,
+                    None => {
+                        let weak = cx.entity().downgrade();
+                        let pk = cx.new(|cx| pack::Pack::new(self, weak, window, cx));
+                        self.pack = Some(pk.clone());
+                        pk
+                    }
+                };
+                pk.into_any_element()
+            }
             Place::New(_) if !read_only => editor::render(self, &place, window, cx),
             Place::Edit(id, _) if !read_only && self.find(id).is_some() => editor::render(self, &place, window, cx),
             Place::Design(id) if self.find(id).is_some() => {

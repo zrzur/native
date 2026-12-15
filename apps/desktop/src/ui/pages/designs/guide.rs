@@ -96,7 +96,7 @@ fn section_box(title: String, body: Vec<AnyElement>, figure: Option<AnyElement>)
 /// `Facts`: a grid of small cards (`minmax(200px, 1fr)`), the label over the value.
 fn facts(rows: Vec<(String, String)>) -> AnyElement {
     let phone = crate::ui::screens::phone();
-    let mut list = div().w_full().flex().flex_wrap().gap(px(8.));
+    let mut list = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
     for (label, value) in rows {
         list = list.child(
             v_flex()
@@ -117,7 +117,7 @@ fn bullets(items: Vec<String>, numbered: bool, good: Option<&[bool]>) -> AnyElem
     let mut list = v_flex().w_full().gap(px(8.));
     for (i, text) in items.into_iter().enumerate() {
         let mark: AnyElement = match good {
-            Some(g) => kit::icon(if g[i] { "check" } else { "x" }, 16., if g[i] { tok::success() } else { tok::danger() }).into_any_element(),
+            Some(g) => kit::icon(if g[i] { "check" } else { "prohibit" }, 16., if g[i] { tok::success() } else { tok::danger() }).into_any_element(),
             None if numbered => div().w(px(20.)).text_color(tok::fg_muted()).child(format!("{}.", i + 1)).into_any_element(),
             None => div().mt(px(9.)).size(px(5.)).rounded_full().bg(tok::fg_muted()).into_any_element(),
         };
@@ -321,22 +321,27 @@ pub fn render(state: &Entity<AppState>, upload: Option<Box<dyn Fn(&mut gpui::Win
     for (i, (_, name)) in KIT.iter().enumerate() {
         let st = state.clone();
         files = files.child(
+            // `Files`: raised rows, the name 15/600 over a 13/20 line, a small tonal button
             hrow()
-                .gap(px(12.))
+                .gap(px(16.))
                 .items_center()
                 .p(px(12.))
-                .rounded(px(12.))
-                .border_1()
-                .border_color(tok::card_border())
+                .rounded(px(10.))
+                .bg(tok::bg_raised())
                 .child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(*name))
-                        .child(para(kit_texts[i].clone()).text_size(px(13.))),
+                        .gap(px(2.))
+                        .child(kit::start(div()).text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(*name))
+                        .child(kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(kit_texts[i].clone()))),
                 )
                 .child(
-                    parts::button(&p, SharedString::from(format!("frame-kit-{i}")), t("Download").into_owned(), Variant::Tonal)
+                    crate::ui::kit::button::Button::new(SharedString::from(format!("frame-kit-{i}")))
+                        .icon_sized("download-simple", 16.)
+                        .label(t("Download").into_owned())
+                        .size(crate::ui::kit::button::ButtonSize::Sm)
+                        .variant(crate::ui::kit::button::ButtonVariant::Tonal)
                         .on_click(move |_, _, cx| download(&st, name, cx)),
                 ),
         );

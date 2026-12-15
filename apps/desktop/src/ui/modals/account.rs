@@ -2563,21 +2563,8 @@ impl Render for SwitchAccounts {
                                     .child(u),
                             )
                         }),
-                )
-                .when(is_active, |d| {
-                    // the account in use: a filled accent circle with a white check
-                    d.child(
-                        div()
-                            .flex_none()
-                            .size(px(22.))
-                            .rounded_full()
-                            .bg(p.accent)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(Icon::new(L::Check).size(px(14.)).text_color(gpui::white())),
-                    )
-                });
+                );
+                // the account in use shows by its accent border only (Maher 2026-12-15: no check mark)
             // IconButton toolbar xs: 32, radius 6; red on hover, colour only
             let logout = div()
                 .id(("account-logout", i))
