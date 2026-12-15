@@ -1,0 +1,262 @@
+//! One tile of a call (the web's `callCard/ParticipantTile.tsx`): a person
+//! with their avatar or camera, or a shared screen; the speaking ring; the
+//! name plate at the bottom with the weak-connection sign, the stream's
+//! live size, the stream's sound and full-screen buttons, or the person's
+//! voice icons (`VoiceStatefulUserIcons.tsx`). A click shows the tile large
+//! (or back); a large shared screen goes on the whole window on the next
+//! click. Right click: the participant menu (ui/menus).
+
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, BoxShadow, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, RenderImage, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage as _, div, img, point, prelude::FluentBuilder, px, rgba,
+};
+use gpui_component::{
+    h_flex,
+    tooltip::Tooltip,
+};
+use zrzur_i18n::t;
+use zrzur_voice::{Signal, VideoSource};
+
+use super::{icon, tok};
+use crate::theme::Palette;
+use crate::ui::avatar::avatar;
+use crate::voice::{self, VideoKey};
+
+/// Everything a tile shows
+#[derive(Clone)]
+pub struct TileData {
+    pub key: VideoKey,
+    pub name: String,
+    pub avatar: Option<String>,
+    pub me: bool,
+    pub speaking: bool,
+    pub muted: bool,
+    pub deafened: bool,
+    /// You turned this person down to nothing (`getUserMuted`)
+    pub muted_by_you: bool,
+    pub server_muted: bool,
+    pub server_deafened: bool,
+    pub camera: bool,
+    /// They share a screen (an icon on their own tile)
+    pub sharing: bool,
+    pub quality: Option<Signal>,
+    /// The picture (camera or screen), when it arrived
+    pub image: Option<Arc<RenderImage>>,
+    /// The shared screen has sound / you muted it
+    pub stream_audio: bool,
+    pub stream_muted: bool,
+    pub focused: bool,
+    pub screen_full: bool,
+    /// The stream's size now: "1080p 60" style
+    pub live: Option<String>,
+    /// In the call (the menu needs it)
+    pub joined: bool,
+    /// For the participant menu (`VoiceParticipantContextMenu`): the app
+    /// and the call's channel
+    pub menu: Option<(gpui::Entity<crate::state::AppState>, String)>,
+}
+
+impl TileData {
+    pub fn is_screen(&self) -> bool {
+        self.key.1 == VideoSource::Screen
+    }
+}
+
+/// The plate's small round button (`StreamSoundButton`, 28 px)
+fn plate_button(id: SharedString, glyph: &'static str, label: String, off: bool, on_click: impl Fn(&mut gpui::App) + 'static) -> AnyElement {
+    let color = if off { tok::danger() } else { gpui::white() };
+    div()
+        .id(id)
+        .size(px(28.))
+        .my(px(-4.))
+        .mr(px(-6.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .cursor_pointer()
+        .hover(|d| d.bg(rgba(0xffffff29)))
+        .child(icon(glyph, 18., color))
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            on_click(cx);
+        })
+        .into_any_element()
+}
+
+/// `VoiceStatefulUserIcons`: server mute/deafen, muted (by them or you),
+/// deafened, camera, screen share; 16 px
+pub fn user_icons(d: &TileData, color: gpui::Hsla) -> Vec<AnyElement> {
+    let mut out = Vec::new();
+    if d.server_muted {
+        out.push(icon("microphone-slash", 16., tok::danger()).into_any_element());
+    }
+    if d.server_deafened {
+        out.push(icon("speaker-slash", 16., tok::danger()).into_any_element());
+    }
+    if (d.muted || d.muted_by_you) && !d.server_muted {
+        // "You muted this user." in the error colour
+        let c = if d.muted_by_you { tok::danger() } else { color };
+        out.push(icon("microphone-slash", 16., c).into_any_element());
+    }
+    if d.deafened && !d.server_deafened {
+        out.push(icon("headphones-slash", 16., color).into_any_element());
+    }
+    if d.camera {
+        out.push(icon("video-camera", 16., color).into_any_element());
+    }
+    if d.sharing {
+        out.push(icon("monitor-arrow-up", 16., color).into_any_element());
+    }
+    out
+}
+
+/// A tile `w` × `h` px. `focus`: the large one.
+pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
+    let screen = d.is_screen();
+    let video = d.image.is_some();
+    let key = d.key.clone();
+    let id = SharedString::from(format!("vc-tile:{}:{:?}", d.key.0, d.key.1));
+    let group = SharedString::from(format!("vc-group:{}:{:?}", d.key.0, d.key.1));
+
+    // the picture, or the avatar (min(30%, 112 px), at least 48)
+    let body = match &d.image {
+        Some(image) => img(image.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element(),
+        None => {
+            let size = (h * 0.3).min(112.).max(48.);
+            div().size_full().flex().items_center().justify_center().child(avatar(d.avatar.clone(), size, p, None)).into_any_element()
+        }
+    };
+
+    // the name plate
+    let weak = !screen && matches!(d.quality, Some(Signal::Poor) | Some(Signal::Lost));
+    let mut row = h_flex().gap(px(8.)).items_center();
+    if weak {
+        let lost = d.quality == Some(Signal::Lost);
+        let label = if lost { t("Connection lost") } else { t("Weak connection") }.into_owned();
+        row = row.child(
+            div()
+                .id(SharedString::from(format!("vc-weak:{}", d.key.0)))
+                .child(icon(if lost { "wifi-slash" } else { "warning" }, 16., tok::status_warning()))
+                .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx)),
+        );
+    }
+    if let Some(live) = &d.live {
+        row = row.child(div().text_size(px(11.)).font_weight(FontWeight::MEDIUM).opacity(0.85).whitespace_nowrap().child(live.clone()));
+    }
+    if screen {
+        if !d.me && d.stream_audio {
+            let who = d.key.0.clone();
+            let label = if d.stream_muted { t("Unmute stream sound") } else { t("Mute stream sound") }.into_owned();
+            row = row.child(plate_button(
+                SharedString::from(format!("vc-sound:{}", d.key.0)),
+                if d.stream_muted { "speaker-slash" } else { "speaker-high" },
+                label,
+                d.stream_muted,
+                move |cx| voice::toggle_stream_sound(&who, cx),
+            ));
+        }
+        let label = if d.screen_full { t("Exit full screen") } else { t("Full screen") }.into_owned();
+        let k = key.clone();
+        row = row.child(plate_button(
+            SharedString::from(format!("vc-full:{}", d.key.0)),
+            if d.screen_full { "arrows-in" } else { "arrows-out" },
+            label,
+            false,
+            move |cx| voice::toggle_screen_full(Some(k.clone()), cx),
+        ));
+    } else {
+        row = row.children(user_icons(d, gpui::white()));
+    }
+    let plate = h_flex()
+        .min_w_0()
+        .max_w_full()
+        .gap(px(8.))
+        .px(px(10.))
+        .py(px(4.))
+        .rounded(px(10.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(gpui::white())
+        .bg(rgba(0x000000a6))
+        .child(div().min_w_0().truncate().child(d.name.clone()))
+        .child(row);
+    let overlay = div()
+        .absolute()
+        .inset_0()
+        .p(px(10.))
+        .flex()
+        .items_end()
+        .child(plate)
+        // a shared screen shows its plate on hover only
+        .when(screen, |o| o.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.)));
+
+    let speaking = !screen && d.speaking;
+    let online = tok::presence_online();
+    let mut ring = online;
+    ring.a = 0.25;
+    let tile = div()
+        .id(id)
+        .group(group.clone())
+        .relative()
+        .flex_none()
+        .w(px(w))
+        .h(px(h))
+        .overflow_hidden()
+        .rounded(px(12.))
+        .cursor_pointer()
+        .text_color(tok::fg_primary())
+        .bg(if d.screen_full { gpui::black() } else { tok::bg_sidebar() })
+        .border_1()
+        .border_color(tok::border_subtle())
+        .hover(|s| s.border_color(tok::border_strong()))
+        .when(speaking, |s| {
+            s.border_2().border_color(online).shadow(vec![BoxShadow {
+                color: ring,
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(3.),
+                inset: false,
+            }])
+        })
+        .when(video, |s| s.bg(gpui::black()))
+        .child(body)
+        .child(overlay)
+        .on_click({
+            let key = key.clone();
+            let (screen, focused, full) = (screen, d.focused, d.screen_full);
+            move |_, _, cx| {
+                // on the whole window a click no longer moves the tile
+                if full {
+                    return;
+                }
+                // a shared screen already large: the next click puts it on the whole window
+                if screen && focused {
+                    voice::toggle_screen_full(Some(key.clone()), cx);
+                    return;
+                }
+                voice::toggle_focus(key.clone(), cx);
+            }
+        });
+    let Some((state, channel)) = d.menu.clone().filter(|_| d.joined && !d.me) else {
+        return tile.into_any_element();
+    };
+    // the participant menu (ui/menus): local volume, mute for me, and with
+    // the right permissions server mute, deafen, move and disconnect
+    let who = d.key.0.clone();
+    tile.on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+        cx.stop_propagation();
+        crate::ui::menus::open_voice_participant_menu(&state, &channel, &who, screen, ev.position, window, cx);
+    })
+    .into_any_element()
+}
+
+/// The tile of someone whose picture would show (save data): kept for
+/// parity, the desktop app always receives (no "Show camera" hold)
+#[allow(dead_code)]
+pub fn held_label(screen: bool) -> String {
+    if screen { t("Show screen") } else { t("Show camera") }.into_owned()
+}

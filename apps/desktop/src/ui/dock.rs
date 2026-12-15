@@ -1,0 +1,264 @@
+//! The account card floating over the bottom of the rail and the channel
+//! list (the web's `navigation/channels/AccountBar.tsx`: `Bar`,
+//! `AccountRow`, `identity`, `Meta`/`Name`/`StatusLine`, `Controls`,
+//! `controlButton`, `chevronButton`, `MentionCount`), with the call's
+//! voice section above the account row while in a call.
+
+use gpui::{
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
+};
+use gpui_component::{h_flex, tooltip::Tooltip, v_flex};
+use zrzur_core::models as v0;
+use zrzur_i18n::t;
+
+use super::avatar::{avatar, presence_of, user_avatar};
+use super::frame::{icon, tok};
+use crate::state::{AppState, SettingsTarget};
+
+/// `--z-dock-gap`
+pub const GAP: f32 = 8.;
+
+/// The card, placed by the caller (absolute, `GAP` from the bottom and
+/// both sides of the rail + list).
+pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
+    let p = super::colors(cx);
+    let s = state.read(cx);
+    let rtl = super::is_rtl();
+    let me = s.store.me();
+    let name = me.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+    let status = me.map(status_line).unwrap_or_default();
+    let picture = me.and_then(|u| user_avatar(s, &u.id, None));
+    let presence = me.map(|u| presence_of(&p, Some(u)));
+    // unread mentions in every channel
+    let mentions: usize = s.store.channels.keys().map(|c| s.store.mention_count(c)).sum();
+
+    let vs = crate::voice::get(cx).map(|v| v.read(cx));
+    let off_call = vs.is_none_or(|v| v.channel.is_none());
+    let muted = vs.is_some_and(|v| v.muted() || v.deafened());
+    let deafened = vs.is_some_and(|v| v.deafened());
+    let can_speak = vs.is_none_or(|v| v.can_speak);
+    let can_hear = vs.is_none_or(|v| v.can_hear);
+
+    let st = state.clone();
+    let mute_label = if !muted || off_call { t("Mute") } else { t("Unmute") }.into_owned();
+    let mute_tip = if off_call { t("Not connected to voice").into_owned() } else { mute_label.clone() };
+    let deafen_label = if deafened && !off_call { t("Undeafen") } else { t("Deafen") }.into_owned();
+    let deafen_tip = if off_call { t("Not connected to voice").into_owned() } else { deafen_label };
+
+    let controls = h_flex()
+        .flex_none()
+        .when(rtl, |d| d.flex_row_reverse())
+        .gap(px(2.))
+        .child(
+            control("dock-mentions", "at", t("Mentions").into_owned(), false, false)
+                .on_click({
+                    let st = state.clone();
+                    move |_, window, cx| super::inbox::open(window, cx, &st, super::inbox::View::Mentions)
+                })
+                .child(
+                div().when(mentions > 0, |d| {
+                    d.absolute()
+                        .top(px(-3.))
+                        .when(!rtl, |d| d.right(px(-4.)))
+                        .when(rtl, |d| d.left(px(-4.)))
+                        .min_w(px(20.))
+                        .h(px(20.))
+                        .px(px(6.))
+                        .rounded_full()
+                        .border(px(2.))
+                        .border_color(tok::bg_dock())
+                        .bg(tok::mention_badge())
+                        .text_color(gpui::white())
+                        .text_size(px(11.))
+                        .line_height(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(if mentions > 99 { "99+".to_string() } else { mentions.to_string() })
+                }),
+            ),
+        )
+        .child(
+            h_flex()
+                .when(rtl, |d| d.flex_row_reverse())
+                .child({
+                    let st = st.clone();
+                    control(
+                        "dock-mute",
+                        if off_call || !muted { "microphone" } else { "microphone-slash" },
+                        mute_tip,
+                        !off_call && muted,
+                        !can_speak,
+                    )
+                    .when(can_speak && !off_call, |d| d.on_click(move |_, _, cx| crate::voice::toggle_mute(&st, cx)))
+                })
+                .child(chevron("dock-mic-settings", t("Microphone settings").into_owned(), state)),
+        )
+        .child(
+            h_flex()
+                .when(rtl, |d| d.flex_row_reverse())
+                .child({
+                    let st = st.clone();
+                    control(
+                        "dock-deafen",
+                        if !off_call && (deafened || !can_hear) { "headphones-slash" } else { "headphones" },
+                        deafen_tip,
+                        !off_call && (deafened || !can_hear),
+                        !can_hear,
+                    )
+                    .when(can_hear && !off_call, |d| d.on_click(move |_, _, cx| crate::voice::toggle_deafen(&st, cx)))
+                })
+                .child(chevron("dock-sound-settings", t("Sound settings").into_owned(), state)),
+        )
+        .child({
+            let st = st.clone();
+            control("dock-settings", "gear-six", t("User settings").into_owned(), false, false)
+                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx)))
+        });
+
+    // identity: picture, name and status; it opens the profile menu
+    let identity = h_flex()
+        .id("dock-identity")
+        .flex_1()
+        .min_w_0()
+        .gap(px(8.))
+        .px(px(6.))
+        .py(px(4.))
+        .when(!rtl, |d| d.ml(px(-6.)))
+        .when(rtl, |d| d.mr(px(-6.)))
+        .rounded(px(8.))
+        .when(rtl, |d| d.flex_row_reverse())
+        .cursor_pointer()
+        .hover(|d| d.bg(tok::fg_primary().opacity(0.06)))
+        .tooltip(|window, cx| Tooltip::new(t("Profile and status").into_owned()).build(window, cx))
+        .child(avatar_in_dock(picture, presence, &p))
+        .child(
+            v_flex()
+                .min_w_0()
+                .gap(px(1.))
+                .when(rtl, |d| d.items_end())
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(15.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(tok::fg_primary())
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(13.))
+                        .line_height(px(16.))
+                        .text_color(tok::fg_secondary())
+                        .child(status),
+                ),
+        );
+
+    v_flex()
+        .relative()
+        .justify_end()
+        .min_h(px(56.))
+        .rounded(px(12.))
+        .border_1()
+        .border_color(tok::dock_border())
+        // `--z-float-sheen` over `--z-dock-bg`
+        .bg(tok::bg_dock())
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .rounded(px(12.))
+                .bg(linear_gradient(
+                    180.,
+                    linear_color_stop(gpui::white().opacity(0.025), 0.),
+                    linear_color_stop(gpui::white().opacity(0.), 1.),
+                )),
+        )
+        .children(super::voice_panel::render(state, cx))
+        // AccountRow: 54 px, 8 px at the start and 6 at the end
+        .child(
+            h_flex()
+                .h(px(54.))
+                .gap(px(8.))
+                .when(rtl, |d| d.flex_row_reverse())
+                .when(!rtl, |d| d.pl(px(8.)).pr(px(6.)))
+                .when(rtl, |d| d.pr(px(8.)).pl(px(6.)))
+                .child(identity)
+                .child(controls),
+        )
+        .into_any_element()
+}
+
+/// The 44 px picture with its status dot cut out of the dock colour.
+fn avatar_in_dock(picture: Option<String>, presence: Option<gpui::Hsla>, p: &crate::theme::Palette) -> AnyElement {
+    let mut p = *p;
+    // the status dot's cut-out matches the dock, not the channel list
+    p.bg_sidebar = tok::bg_dock();
+    avatar(picture, 44., &p, presence)
+}
+
+/// `controlButton`: 32 x 32, radius 8, `--z-icon-neutral`; hover only
+/// brightens it; red when muted or deafened; half strength when not
+/// allowed.
+fn control(id: &'static str, glyph: &'static str, label: String, danger: bool, disabled: bool) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .relative()
+        .flex_none()
+        .size(px(32.))
+        .rounded(px(8.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(if danger { tok::danger() } else { tok::icon_neutral() })
+        .when(disabled, |d| d.opacity(0.5))
+        .when(!disabled, |d| d.cursor_pointer())
+        .when(!danger && !disabled, |d| d.hover(|d| d.text_color(tok::icon_active())))
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .child(icon(glyph, 20.))
+}
+
+/// `chevronButton`: the 16 x 32 arrow beside the microphone and the
+/// headphones; it opens the voice settings.
+fn chevron(id: &'static str, label: String, state: &Entity<AppState>) -> gpui::Stateful<gpui::Div> {
+    let st = state.clone();
+    div()
+        .id(id)
+        .flex_none()
+        .w(px(16.))
+        .h(px(32.))
+        .ml(px(-4.))
+        .rounded(px(8.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .text_color(tok::fg_muted())
+        .hover(|d| d.text_color(tok::fg_primary()).bg(tok::fg_primary().opacity(0.08)))
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("voice".into()), cx)))
+        .child(icon("caret-up", 12.))
+}
+
+/// The status line: the person's own text, else their presence in words.
+fn status_line(u: &v0::User) -> String {
+    if let Some(text) = u.status.as_ref().and_then(|s| s.text.clone()).filter(|t| !t.is_empty()) {
+        return text;
+    }
+    let presence = u.status.as_ref().and_then(|s| s.presence.as_ref()).map(|p| format!("{p:?}"));
+    match (u.online, presence.as_deref()) {
+        (false, _) => t("Offline"),
+        (true, Some("Busy")) => t("Do not disturb"),
+        (true, Some("Focus")) => t("Focus"),
+        (true, Some("Idle")) => t("Idle"),
+        (true, Some("Invisible")) => t("Invisible"),
+        (true, _) => t("Online"),
+    }
+    .into_owned()
+}

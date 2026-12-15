@@ -1,0 +1,203 @@
+//! Cameras and shared screens in a call, as pictures an app can draw: the
+//! latest frame of each video, turned to BGRA (what GPUI's images take),
+//! made smaller when it is bigger than a tile can show, and at most
+//! [`MAX_FPS`] a second. Only the last frame of each video is kept.
+//!
+//! Videos are received only while the app asks for them
+//! (`Call::set_video`): the call view open. Outside it nothing is
+//! downloaded, as the web app's tiles subscribe only while shown.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use futures_util::StreamExt;
+use livekit::prelude::*;
+use livekit::webrtc::native::yuv_helper;
+use livekit::webrtc::video_frame::{I420Buffer, VideoBuffer};
+use livekit::webrtc::video_stream::native::NativeVideoStream;
+use parking_lot::Mutex;
+
+/// Which picture of a person
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum VideoSource {
+    Camera,
+    Screen,
+}
+
+impl VideoSource {
+    pub fn of(source: TrackSource) -> Option<Self> {
+        match source {
+            TrackSource::Camera => Some(VideoSource::Camera),
+            TrackSource::Screenshare => Some(VideoSource::Screen),
+            _ => None,
+        }
+    }
+}
+
+/// The widest picture kept (a 4K screen is drawn at this size at most:
+/// a tile is never wider, and it keeps memory low)
+pub const MAX_WIDTH: u32 = 1920;
+/// The most pictures a second turned for the screen
+pub const MAX_FPS: u32 = 30;
+
+/// One picture, BGRA, `width * height * 4` bytes
+#[derive(Clone, Debug)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+    /// Grows with each new picture of any video (to see a change)
+    pub serial: u64,
+}
+
+/// The latest picture of every video in the call
+#[derive(Default)]
+pub struct Videos {
+    frames: Mutex<HashMap<(String, VideoSource), Picture>>,
+    serial: AtomicU64,
+}
+
+impl Videos {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn get(&self, id: &str, source: VideoSource) -> Option<Picture> {
+        self.frames.lock().get(&(id.to_owned(), source)).cloned()
+    }
+
+    /// The pictures newer than `since`, taken out (their bytes move to the
+    /// caller: one copy of a picture in memory), and every video there now
+    pub fn take_new(&self, since: u64) -> (Vec<((String, VideoSource), Picture)>, Vec<(String, VideoSource)>) {
+        let mut frames = self.frames.lock();
+        let present = frames.keys().cloned().collect();
+        let new = frames
+            .iter_mut()
+            .filter(|(_, p)| p.serial > since && !p.bgra.is_empty())
+            .map(|(k, p)| (k.clone(), Picture { width: p.width, height: p.height, bgra: std::mem::take(&mut p.bgra), serial: p.serial }))
+            .collect();
+        (new, present)
+    }
+
+    /// Changes with every new picture: nothing new while it stays the same
+    pub fn serial(&self) -> u64 {
+        self.serial.load(Ordering::Relaxed)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.frames.lock().is_empty()
+    }
+
+    pub fn put(&self, id: &str, source: VideoSource, width: u32, height: u32, bgra: Vec<u8>) {
+        let serial = self.serial.fetch_add(1, Ordering::Relaxed) + 1;
+        self.frames.lock().insert((id.to_owned(), source), Picture { width, height, bgra, serial });
+    }
+
+    pub fn remove(&self, id: &str, source: VideoSource) {
+        if self.frames.lock().remove(&(id.to_owned(), source)).is_some() {
+            self.serial.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Everyone's pictures but your own
+    pub fn clear_remote(&self, me: &str) {
+        self.frames.lock().retain(|(id, _), _| id == me);
+        self.serial.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn clear(&self) {
+        self.frames.lock().clear();
+        self.serial.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// The size a picture is kept at: the same shape, at most `max` wide, even
+pub fn fit_width(w: u32, h: u32, max: u32) -> (u32, u32) {
+    if w <= max || w == 0 {
+        return (w & !1, h & !1);
+    }
+    let nh = (h as u64 * max as u64 / w as u64) as u32;
+    (max & !1, (nh & !1).max(2))
+}
+
+/// An I420 picture as BGRA, made at most `max` wide
+pub fn to_bgra(i420: &mut I420Buffer, max: u32) -> (u32, u32, Vec<u8>) {
+    let (w, h) = (i420.width(), i420.height());
+    let (tw, th) = fit_width(w, h, max);
+    let scaled;
+    let src = if (tw, th) != (w, h) && tw >= 2 && th >= 2 {
+        scaled = i420.scale(tw as i32, th as i32);
+        &scaled
+    } else {
+        &*i420
+    };
+    let (w, h) = (src.width(), src.height());
+    let (sy, su, sv) = src.strides();
+    let (y, u, v) = src.data();
+    let mut out = vec![0u8; (w * h * 4) as usize];
+    // libyuv's "ARGB" is B, G, R, A in memory: GPUI's order
+    yuv_helper::i420_to_argb(y, sy, u, su, v, sv, &mut out, w * 4, w as i32, h as i32);
+    (w, h, out)
+}
+
+/// Read a remote video into `videos` until the track ends (the task is
+/// aborted when it is unsubscribed).
+pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSource, videos: Arc<Videos>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        // one frame waiting at most: a slow screen skips, never piles up
+        let mut stream = NativeVideoStream::new(track.rtc_track());
+        let every = Duration::from_secs_f64(1.0 / MAX_FPS as f64);
+        let mut last = Instant::now() - every;
+        while let Some(frame) = stream.next().await {
+            if last.elapsed() < every {
+                continue;
+            }
+            last = Instant::now();
+            let mut i420 = frame.buffer.to_i420();
+            let (w, h, bgra) = to_bgra(&mut i420, MAX_WIDTH);
+            if w >= 2 && h >= 2 {
+                videos.put(&id, source, w, h, bgra);
+            }
+        }
+        videos.remove(&id, source);
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn big_pictures_keep_their_shape() {
+        assert_eq!(fit_width(3840, 2160, 1920), (1920, 1080));
+        assert_eq!(fit_width(1280, 720, 1920), (1280, 720));
+        assert_eq!(fit_width(3441, 1441, 1920), (1920, 804));
+    }
+
+    #[test]
+    fn a_picture_turns_to_bgra() {
+        let mut b = I420Buffer::new(64, 36);
+        let (w, h, px) = to_bgra(&mut b, 32);
+        assert_eq!((w, h), (32, 18));
+        assert_eq!(px.len(), 32 * 18 * 4);
+        // alpha is opaque
+        assert_eq!(px[3], 255);
+    }
+
+    #[test]
+    fn videos_keep_only_the_last_picture() {
+        let v = Videos::new();
+        v.put("a", VideoSource::Screen, 2, 2, vec![0; 16]);
+        let s = v.serial();
+        v.put("a", VideoSource::Screen, 2, 2, vec![1; 16]);
+        assert!(v.serial() > s);
+        assert_eq!(v.get("a", VideoSource::Screen).unwrap().bgra[0], 1);
+        let (new, present) = v.take_new(s);
+        assert_eq!((new.len(), present.len()), (1, 1));
+        assert!(v.take_new(s).0.is_empty());
+        v.clear_remote("me");
+        assert!(v.is_empty());
+    }
+}

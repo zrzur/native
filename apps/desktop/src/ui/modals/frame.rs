@@ -1,0 +1,645 @@
+//! The web's dialog shell (`components/ui/components/design/Dialog.tsx`):
+//!
+//! ```text
+//! [title ............ x]
+//! [description]
+//! [body, scrolls on its own when tall]
+//! [inline error]
+//! [            secondary  primary]
+//! ```
+//!
+//! Every dialog of `components/modal/modals` draws itself with [`Frame`]
+//! inside a gpui-component dialog that [`open`] strips to a bare surface
+//! (`--z-dialog-surface`, 1px `--z-popover-border`, radius 16, the popover
+//! lift). Widths are the web's `size` variants: sm 380, md 440, lg 520,
+//! xl 680. Shared parts of dialog bodies live here too: the web's
+//! `TextField` ([`text_field`]), `DialogSubject` ([`subject`]), `Column`.
+//!
+//! The API is used by both dialog lanes (dlgmsg, dlgsrv); keep it stable.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnimationExt as _, AnyElement, App, BoxShadow, ElementId, Entity, Focusable as _, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Render, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    point, prelude::FluentBuilder, px,
+};
+use gpui_component::{
+    Icon, WindowExt as _,
+    input::{Input, InputState},
+    v_flex,
+};
+use gpui_kit_assets::IconName as L;
+use zrzur_i18n::t;
+
+use crate::theme::Palette;
+use crate::ui::colors;
+use crate::ui::settings::parts::{self, Variant};
+
+// ------------------------------------------------------------ tokens
+
+fn hex(c: u32) -> Hsla {
+    gpui::rgb(c).into()
+}
+
+/// `--z-dialog-surface` in Night (brand shell): `bgFloating` #11121C.
+pub fn surface() -> Hsla {
+    hex(0x11121C)
+}
+/// `--z-popover-border` in Night: `floatBorder` #212335.
+pub fn border() -> Hsla {
+    hex(0x212335)
+}
+/// `--z-dialog-card` in Night: `floatCard` #191B2A.
+pub fn card() -> Hsla {
+    hex(0x191B2A)
+}
+/// `--z-box-bg` #141522.
+pub fn box_bg() -> Hsla {
+    hex(0x141522)
+}
+/// `--z-box-border`: 1px rgb(160 170 255 / 0.08).
+pub fn box_border() -> Hsla {
+    parts::rgba(160, 170, 255, 0.08)
+}
+/// `--z-float-hover` #1F2234.
+pub fn float_hover() -> Hsla {
+    hex(0x1F2234)
+}
+/// `--z-float-button` #20233A.
+pub fn float_button() -> Hsla {
+    hex(0x20233A)
+}
+/// `--z-float-button-hover` #292D45.
+pub fn float_button_hover() -> Hsla {
+    hex(0x292D45)
+}
+/// `--z-float-warning` #F07A9A.
+pub fn float_warning() -> Hsla {
+    hex(0xF07A9A)
+}
+/// `--z-box-radius`: 16.
+pub const BOX_RADIUS: f32 = 16.;
+/// `--z-shape-dialog`: 16.
+pub const DIALOG_RADIUS: f32 = 16.;
+
+/// `--z-popover-lift`: 0 12px 32px rgb(0 0 0 / 0.45).
+pub fn lift() -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: gpui::black().opacity(0.45),
+        offset: point(px(0.), px(12.)),
+        blur_radius: px(32.),
+        spread_radius: px(0.),
+        inset: false,
+    }]
+}
+
+// ------------------------------------------------------------- open
+
+/// The web's `size` variants.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Size {
+    Sm,
+    #[default]
+    Md,
+    Lg,
+    Xl,
+    /// An explicit width in px (the web's `width` prop).
+    Px(u32),
+}
+
+impl Size {
+    pub fn width(self) -> f32 {
+        match self {
+            Size::Sm => 380.,
+            Size::Md => 440.,
+            Size::Lg => 520.,
+            Size::Xl => 680.,
+            Size::Px(w) => w as f32,
+        }
+    }
+}
+
+/// Opens `view` (which renders a [`Frame`]) as a dialog. `persistent`: a
+/// click on the backdrop does not close it (Escape and the X still do).
+pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent: bool, view: Entity<V>) {
+    let width = size.width();
+    window.open_dialog(cx, move |dialog, _, _| {
+        dialog
+            .w(px(width))
+            .p_0()
+            .close_button(false)
+            .overlay_closable(!persistent)
+            .bg(surface())
+            .border_1()
+            .border_color(border())
+            .rounded(px(DIALOG_RADIUS))
+            .shadow(lift())
+            .child(view.clone())
+    });
+}
+
+/// Closes the dialog on top.
+pub fn close(window: &mut Window, cx: &mut App) {
+    window.close_dialog(cx);
+}
+
+// ------------------------------------------------------------ actions
+
+/// `DialogAction.variant`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ActionVariant {
+    Primary,
+    Secondary,
+    Destructive,
+    Success,
+    Text,
+    /// a secondary button with a warning label (Report)
+    Warning,
+}
+
+type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// One button of the footer (`DialogAction`). Without a handler it closes
+/// the dialog (Cancel). A handler runs instead and closes nothing itself:
+/// an async action closes the dialog when its call succeeds.
+#[derive(Clone)]
+pub struct Action {
+    pub text: SharedString,
+    pub icon: Option<L>,
+    pub variant: Option<ActionVariant>,
+    pub disabled: bool,
+    pub loading: bool,
+    pub start: bool,
+    pub on_click: Option<Handler>,
+}
+
+impl Action {
+    pub fn new(text: impl Into<SharedString>) -> Self {
+        Self { text: text.into(), icon: None, variant: None, disabled: false, loading: false, start: false, on_click: None }
+    }
+    /// "Cancel": closes the dialog.
+    pub fn cancel() -> Self {
+        Self::new(t("Cancel").into_owned())
+    }
+    /// "Close": closes the dialog.
+    pub fn close() -> Self {
+        Self::new(t("Close").into_owned())
+    }
+    pub fn icon(mut self, icon: L) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+    pub fn variant(mut self, v: ActionVariant) -> Self {
+        self.variant = Some(v);
+        self
+    }
+    pub fn disabled(mut self, on: bool) -> Self {
+        self.disabled = on;
+        self
+    }
+    pub fn loading(mut self, on: bool) -> Self {
+        self.loading = on;
+        self
+    }
+    /// The action stands apart at the row's start.
+    pub fn start(mut self) -> Self {
+        self.start = true;
+        self
+    }
+    pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(f));
+        self
+    }
+}
+
+/// `DialogTone`: only `danger` changes anything (the main action is red).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Tone {
+    #[default]
+    Neutral,
+    Danger,
+}
+
+// -------------------------------------------------------------- frame
+
+/// The dialog's chrome and layout. Render it from a dialog view.
+#[derive(IntoElement)]
+pub struct Frame {
+    id: ElementId,
+    title: Option<AnyElement>,
+    description: Option<AnyElement>,
+    tone: Tone,
+    show_close: bool,
+    creation: bool,
+    children: Vec<AnyElement>,
+    actions: Vec<Action>,
+    actions_at_end: bool,
+    disabled: bool,
+    error: Option<SharedString>,
+    bare: bool,
+    max_height: f32,
+}
+
+impl Frame {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            title: None,
+            description: None,
+            tone: Tone::Neutral,
+            show_close: true,
+            creation: false,
+            children: Vec::new(),
+            actions: Vec::new(),
+            actions_at_end: false,
+            disabled: false,
+            error: None,
+            bare: false,
+            max_height: 640.,
+        }
+    }
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        let s: SharedString = title.into();
+        self.title = Some(s.into_any_element());
+        self
+    }
+    pub fn title_el(mut self, title: impl IntoElement) -> Self {
+        self.title = Some(title.into_any_element());
+        self
+    }
+    pub fn description(mut self, d: impl Into<SharedString>) -> Self {
+        let s: SharedString = d.into();
+        self.description = Some(s.into_any_element());
+        self
+    }
+    pub fn description_el(mut self, d: impl IntoElement) -> Self {
+        self.description = Some(d.into_any_element());
+        self
+    }
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+    pub fn danger(self) -> Self {
+        self.tone(Tone::Danger)
+    }
+    pub fn show_close(mut self, on: bool) -> Self {
+        self.show_close = on;
+        self
+    }
+    /// `appearance="creation"`: a line above the actions, 20 above and 12
+    /// between the buttons.
+    pub fn creation(mut self) -> Self {
+        self.creation = true;
+        self
+    }
+    pub fn action(mut self, a: Action) -> Self {
+        self.actions.push(a);
+        self
+    }
+    pub fn actions(mut self, a: impl IntoIterator<Item = Action>) -> Self {
+        self.actions.extend(a);
+        self
+    }
+    pub fn actions_at_end(mut self) -> Self {
+        self.actions_at_end = true;
+        self
+    }
+    /// `isDisabled`: every action is disabled (a call is running).
+    pub fn disabled(mut self, on: bool) -> Self {
+        self.disabled = on;
+        self
+    }
+    pub fn error(mut self, e: Option<impl Into<SharedString>>) -> Self {
+        self.error = e.map(Into::into);
+        self
+    }
+    /// No padding: the body lays itself out edge to edge.
+    pub fn bare(mut self) -> Self {
+        self.bare = true;
+        self
+    }
+    /// The tallest the dialog gets (640 by default; 680 for a body that fills).
+    pub fn max_height(mut self, h: f32) -> Self {
+        self.max_height = h;
+        self
+    }
+}
+
+impl ParentElement for Frame {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+fn button_variant(v: ActionVariant) -> Variant {
+    match v {
+        ActionVariant::Primary => Variant::Filled,
+        ActionVariant::Destructive => Variant::Danger,
+        ActionVariant::Success => Variant::Filled,
+        ActionVariant::Secondary | ActionVariant::Warning => Variant::Tonal,
+        ActionVariant::Text => Variant::Text,
+    }
+}
+
+/// The spinning circle of a loading button.
+pub fn spinner(color: Hsla, id: impl Into<ElementId>) -> impl IntoElement {
+    Icon::new(L::LoaderCircle).size(px(16.)).text_color(color).with_animation(
+        id,
+        gpui::Animation::new(std::time::Duration::from_millis(800)).repeat(),
+        |icon, d| icon.transform(gpui::Transformation::rotate(gpui::percentage(d))),
+    )
+}
+
+fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: bool, pair: bool) -> Vec<AnyElement> {
+    let n = actions.len();
+    actions
+        .into_iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let v = a.variant.unwrap_or(if i + 1 == n {
+                if tone == Tone::Danger { ActionVariant::Destructive } else { ActionVariant::Primary }
+            } else {
+                ActionVariant::Secondary
+            });
+            let disabled = a.disabled || a.loading || all_disabled;
+            let fg = match v {
+                ActionVariant::Primary | ActionVariant::Destructive | ActionVariant::Success => gpui::white(),
+                ActionVariant::Warning => float_warning(),
+                ActionVariant::Text => p.fg_secondary,
+                ActionVariant::Secondary => p.fg_primary,
+            };
+            let mut b = parts::button(p, ("dialog-action", i), "", button_variant(v)).h(px(36.)).px(px(16.));
+            if v == ActionVariant::Success {
+                b = b.bg(p.success).text_color(hex(0x0A0B12));
+            }
+            if pair {
+                b = b.flex_1().min_w_0().h(px(40.));
+            }
+            if a.loading {
+                b = b.child(spinner(fg, ("dialog-spin", i)));
+            } else if let Some(icon) = a.icon {
+                b = b.child(Icon::new(icon).size(px(16.)).text_color(fg));
+            }
+            b = b.child(div().text_color(fg).child(a.text.clone()));
+            if a.start {
+                // the row is reversed in RTL, so the margin is on the same side
+                b = b.mr_auto();
+            }
+            if disabled {
+                b.opacity(0.5).cursor_default().into_any_element()
+            } else {
+                let f = a.on_click.clone();
+                b.on_click(move |_, window, cx| match &f {
+                    Some(f) => f(window, cx),
+                    None => window.close_dialog(cx),
+                })
+                .into_any_element()
+            }
+        })
+        .collect()
+}
+
+impl RenderOnce for Frame {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = colors(cx);
+        let viewport = f32::from(window.viewport_size().height);
+        let max_h = (viewport - 96.).min(self.max_height).max(160.);
+        let has_header = self.title.is_some() || self.description.is_some();
+        let has_title = self.title.is_some();
+        let n = self.actions.len();
+        let pair = n == 2 && !self.actions.iter().any(|a| a.start) && !self.actions_at_end;
+        let buttons = if n > 0 { action_buttons(&p, self.actions, self.tone, self.disabled, pair) } else { vec![] };
+        let (end_buttons, bottom_buttons) =
+            if n == 0 { (None, None) } else if self.actions_at_end { (Some(buttons), None) } else { (None, Some(buttons)) };
+        let creation = self.creation;
+        let actions_row = move |buttons: Vec<AnyElement>| {
+            parts::hrow()
+                .w_full()
+                .mt(px(20.))
+                .justify_end()
+                .items_center()
+                .gap(px(if pair || creation { 12. } else { 8. }))
+                .when(creation, |d| d.pt(px(20.)).border_t_1().border_color(parts::border_subtle()))
+                .children(buttons)
+        };
+        let close_hover = p.fg_primary;
+        let rtl = crate::ui::is_rtl();
+        v_flex()
+            .id(self.id)
+            .relative()
+            .w_full()
+            .max_h(px(max_h))
+            .when(!self.bare, |d| d.p(px(20.)))
+            .text_color(p.fg_primary)
+            .when(has_header, |d| {
+                d.child(
+                    parts::hrow()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(14.))
+                        .when(rtl, |d| d.pl(px(36.)))
+                        .when(!rtl, |d| d.pr(px(36.)))
+                        .mb(px(20.))
+                        .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(4.))
+                            .when_some(self.title, |d, title| {
+                                d.child(
+                                    div()
+                                        .text_size(px(18.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .line_height(px(26.))
+                                        .text_color(p.header_primary)
+                                        .child(title),
+                                )
+                            })
+                            .when_some(self.description, |d, desc| {
+                                d.child(div().text_size(px(15.)).line_height(px(24.)).text_color(p.fg_secondary).child(desc))
+                            }),
+                    ),
+                )
+            })
+            .when(self.show_close && has_title, |d| {
+                d.child(
+                    div()
+                        .id("dialog-close")
+                        .absolute()
+                        .top(px(16.))
+                        .when(rtl, |d| d.left(px(16.)))
+                        .when(!rtl, |d| d.right(px(16.)))
+                        .size(px(32.))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .text_color(p.fg_muted)
+                        .hover(move |d| d.bg(float_hover()).text_color(close_hover))
+                        .active(|d| d.bg(float_button_hover()))
+                        .on_click(|_, window, cx| window.close_dialog(cx))
+                        .child(Icon::new(L::X).size(px(18.))),
+                )
+            })
+            .child(
+                div()
+                    .id("dialog-body")
+                    .flex_shrink(1.)
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .text_size(px(15.))
+                    .line_height(px(24.))
+                    .text_color(p.fg_secondary)
+                    .children(self.children)
+                    .when_some(end_buttons, |d, b| d.child(actions_row(b))),
+            )
+            .when_some(self.error, |d, e| {
+                d.child(
+                    parts::hrow()
+                        .flex_none()
+                        .items_start()
+                        .gap(px(8.))
+                        .mt(px(16.))
+                        .px(px(12.))
+                        .py(px(8.))
+                        .rounded(px(BOX_RADIUS))
+                        .bg(box_bg())
+                        .border_1()
+                        .border_color(box_border())
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(p.fg_primary)
+                        .child(Icon::new(L::CircleAlert).size(px(18.)).text_color(p.error))
+                        .child(div().flex_1().min_w_0().child(e)),
+                )
+            })
+            .when_some(bottom_buttons, |d, b| d.child(actions_row(b).flex_none()))
+    }
+}
+
+// ------------------------------------------------------- body parts
+
+/// `Column align`: a centred column, gap 8.
+pub fn column_align() -> gpui::Div {
+    v_flex().w_full().items_center().gap(px(8.))
+}
+
+/// `Column`: a column with gap 8.
+pub fn column() -> gpui::Div {
+    v_flex().w_full().gap(px(8.))
+}
+
+/// `Text` (body): 15/24 in `--z-fg-secondary`, inherited from the body.
+pub fn text(s: impl Into<SharedString>) -> gpui::Div {
+    div().child(s.into())
+}
+
+/// `DialogSubject`: a small card of what an action touches.
+pub fn subject(p: &Palette, icon: impl IntoElement, name: impl Into<SharedString>, small: Option<SharedString>) -> gpui::Div {
+    parts::hrow()
+        .w_full()
+        .items_center()
+        .gap(px(12.))
+        .p(px(12.))
+        .rounded(px(BOX_RADIUS))
+        .bg(box_bg())
+        .border_1()
+        .border_color(box_border())
+        .text_color(p.fg_muted)
+        .child(icon)
+        .child(
+            v_flex()
+                .min_w_0()
+                .gap(px(2.))
+                .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).truncate().child(name.into()))
+                .when_some(small, |d, s| d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(s))),
+        )
+}
+
+/// The web's `TextField`: the label row (13px `--z-fg-secondary`, a counter
+/// on the far side), then the control (44 high, 0 14 padding, radius 10,
+/// `--z-field-bg`, 1px `--z-field-border`, the accent border on focus).
+/// More options: `kit::field`.
+pub fn text_field(
+    window: &Window,
+    cx: &App,
+    label: Option<SharedString>,
+    input: &Entity<InputState>,
+    counter: Option<usize>,
+) -> gpui::Div {
+    let p = colors(cx);
+    let focused = input.read(cx).focus_handle(cx).is_focused(window);
+    let len = input.read(cx).value().chars().count();
+    let hover_border = parts::field_border_hover();
+    v_flex()
+        .w_full()
+        .gap(px(8.))
+        .when(label.is_some() || counter.is_some(), |d| {
+            d.child(
+                parts::hrow()
+                    .w_full()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(if focused { p.fg_primary } else { p.fg_secondary })
+                            .children(label),
+                    )
+                    .when_some(counter, |d, max| {
+                        let near = len * 10 >= max * 9;
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(if near { p.warning } else { p.fg_muted })
+                                .child(format!("{len}/{max}")),
+                        )
+                    }),
+            )
+        })
+        .child(
+            parts::hrow()
+                .id(("field", input.entity_id()))
+                .w_full()
+                .min_h(px(44.))
+                .px(px(14.))
+                .gap(px(10.))
+                .items_center()
+                .rounded(px(10.))
+                .bg(p.field)
+                .border_1()
+                .border_color(if focused { p.accent } else { parts::field_border() })
+                .when(!focused, |d| d.hover(move |d| d.border_color(hover_border)))
+                .text_size(px(15.))
+                .text_color(p.fg_primary)
+                .child(Input::new(input).appearance(false).w_full()),
+        )
+}
+
+/// The helper line under a field (12px muted).
+pub fn helper(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
+    div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(s.into())
+}
+
+/// A field label as the web's `Form2.Select` / `TextField` draw it.
+pub fn field_label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
+    div().text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary).child(s.into())
+}
+
+/// A labelled select (`Form2.Select`): the label above the settings select.
+pub fn select_field(
+    p: &Palette,
+    id: impl Into<ElementId>,
+    label: Option<SharedString>,
+    value: impl Into<SharedString>,
+    width: f32,
+    menu: impl Fn(gpui_component::menu::PopupMenu, &mut Window, &mut gpui::Context<gpui_component::menu::PopupMenu>) -> gpui_component::menu::PopupMenu
+        + 'static,
+) -> gpui::Div {
+    v_flex().w_full().gap(px(8.)).when_some(label, |d, l| d.child(field_label(p, l))).child(parts::select(p, id, value, width, menu))
+}

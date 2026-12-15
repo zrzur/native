@@ -1,0 +1,192 @@
+//! Form parts the dialogs of this lane need beyond the shared frame
+//! (`frame.rs`, the web's `Dialog.tsx`): `Form2.Checkbox`
+//! (`components/ui/components/design/Checkbox.tsx`, drawn as a switch) and
+//! the `TextField` options the frame's `text_field` leaves out (password
+//! with show/hide, disabled, prefix/suffix, a textarea, invalid).
+
+use gpui::Focusable as _;
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+};
+use gpui_component::{
+    input::{Input, InputState},
+    v_flex,
+};
+
+use crate::ui::colors;
+use crate::ui::settings::parts::{self, hrow};
+
+/// `Form2.Checkbox`: the switch (38×22 track, 16px knob) and its 14/18
+/// label in `--z-fg-primary`, 10 apart; 50% when disabled.
+pub fn checkbox(
+    id: impl Into<ElementId>,
+    checked: bool,
+    disabled: bool,
+    label: impl Into<SharedString>,
+    cx: &App,
+    on_change: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let p = colors(cx);
+    let on_change = Rc::new(on_change);
+    let f = on_change.clone();
+    hrow()
+        .id(id)
+        .gap(px(10.))
+        .items_center()
+        .text_color(p.fg_primary)
+        .when(disabled, |d| d.opacity(0.5))
+        .when(!disabled, |d| d.cursor_pointer().on_click(move |_, window, cx| f(!checked, window, cx)))
+        .child(parts::toggle(&p, "switch", checked, move |v, window, cx| {
+            if !disabled {
+                on_change(v, window, cx)
+            }
+        }))
+        .child(div().text_size(px(14.)).line_height(px(18.)).child(label.into()))
+}
+
+/// The web's `TextField` with every option: label row (13 medium, counter
+/// at the far end, 90% of the limit in `--z-status-warning`), then the
+/// control (44 high, 14 inline padding, radius 10, `--z-field-bg`, 1px
+/// `--z-field-border`, accent when focused, `--z-danger` when invalid).
+pub struct Field {
+    state: Entity<InputState>,
+    id: ElementId,
+    label: Option<SharedString>,
+    max: Option<usize>,
+    disabled: bool,
+    masked: bool,
+    prefix: Option<AnyElement>,
+    suffix: Option<AnyElement>,
+    invalid: bool,
+    helper: Option<SharedString>,
+    multiline: bool,
+}
+
+pub fn field(id: impl Into<ElementId>, state: &Entity<InputState>) -> Field {
+    Field {
+        state: state.clone(),
+        id: id.into(),
+        label: None,
+        max: None,
+        disabled: false,
+        masked: false,
+        prefix: None,
+        suffix: None,
+        invalid: false,
+        helper: None,
+        multiline: false,
+    }
+}
+
+impl Field {
+    pub fn label(mut self, l: impl Into<SharedString>) -> Self {
+        self.label = Some(l.into());
+        self
+    }
+    /// `maxlength` + `counter`
+    pub fn counter(mut self, max: usize) -> Self {
+        self.max = Some(max);
+        self
+    }
+    pub fn disabled(mut self, on: bool) -> Self {
+        self.disabled = on;
+        self
+    }
+    /// `type="password"` with the show/hide eye
+    pub fn password(mut self) -> Self {
+        self.masked = true;
+        self
+    }
+    pub fn prefix(mut self, e: impl IntoElement) -> Self {
+        self.prefix = Some(e.into_any_element());
+        self
+    }
+    pub fn suffix(mut self, e: impl IntoElement) -> Self {
+        self.suffix = Some(e.into_any_element());
+        self
+    }
+    pub fn invalid(mut self, on: bool) -> Self {
+        self.invalid = on;
+        self
+    }
+    pub fn helper(mut self, h: impl Into<SharedString>) -> Self {
+        self.helper = Some(h.into());
+        self
+    }
+    /// a `textarea` (at least 72 high)
+    pub fn multiline(mut self) -> Self {
+        self.multiline = true;
+        self
+    }
+
+    pub fn render(self, window: &Window, cx: &App) -> AnyElement {
+        let p = colors(cx);
+        let st = self.state.read(cx);
+        let len = st.value().chars().count();
+        let focused = st.focus_handle(cx).is_focused(window);
+        let border = if self.invalid {
+            p.error
+        } else if focused {
+            p.accent
+        } else {
+            parts::field_border()
+        };
+        let head = (self.label.is_some() || self.max.is_some()).then(|| {
+            hrow()
+                .w_full()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(if focused { p.fg_primary } else { p.fg_secondary })
+                        .child(self.label.clone().unwrap_or_default()),
+                )
+                .when_some(self.max, |d, max| {
+                    d.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(if len * 10 >= max * 9 { p.warning } else { p.fg_muted })
+                            .child(format!("{len}/{max}")),
+                    )
+                })
+        });
+        let mut input = Input::new(&self.state).appearance(false).disabled(self.disabled).w_full();
+        if self.masked {
+            input = input.mask_toggle();
+        }
+        let hover_border = parts::field_border_hover();
+        v_flex()
+            .w_full()
+            .gap(px(8.))
+            .when_some(head, |d, h| d.child(h))
+            .child(
+                hrow()
+                    .id(self.id)
+                    .w_full()
+                    .gap(px(10.))
+                    .min_h(px(if self.multiline { 72. } else { 44. }))
+                    .px(px(14.))
+                    .when(self.multiline, |d| d.items_start())
+                    .when(!self.multiline, |d| d.items_center())
+                    .rounded(px(10.))
+                    .bg(p.field)
+                    .border_1()
+                    .border_color(border)
+                    .when(!focused && !self.invalid, move |d| d.hover(move |d| d.border_color(hover_border)))
+                    .when(self.disabled, |d| d.opacity(0.5))
+                    .text_size(px(15.))
+                    .text_color(p.fg_primary)
+                    .when_some(self.prefix, |d, e| d.child(div().flex_none().text_size(px(14.)).text_color(p.fg_muted).child(e)))
+                    .child(div().flex_1().min_w_0().child(input))
+                    .when_some(self.suffix, |d, e| d.child(div().flex_none().text_size(px(14.)).text_color(p.fg_muted).child(e))),
+            )
+            .when_some(self.helper, |d, h| d.child(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(h)))
+            .into_any_element()
+    }
+}

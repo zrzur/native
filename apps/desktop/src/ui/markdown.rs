@@ -4,14 +4,15 @@
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, App, FontStyle, FontWeight, HighlightStyle, InteractiveText, IntoElement, ParentElement, SharedString,
-    StrikethroughStyle, Styled, StyledText, UnderlineStyle, div, prelude::FluentBuilder, px,
+    AnyElement, App, FontStyle, FontWeight, HighlightStyle, IntoElement, ParentElement, SharedString,
+    StrikethroughStyle, Styled, UnderlineStyle, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{h_flex, v_flex};
 use zrzur_core::Store;
 use zrzur_core::models as v0;
 use zrzur_markdown::{Block, Direction, Document, Inline};
 
+use super::bidi_text::BidiText;
 use crate::theme::{MONO_FONT, Palette};
 
 pub struct Ctx<'a> {
@@ -66,7 +67,8 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
             Inline::Spoiler(c) => {
                 inlines(cx, c, merge(style, HighlightStyle { color: Some(p.field), background_color: Some(p.field), ..Default::default() }), out)
             }
-            Inline::Code(code) => out.push(code, merge(style, HighlightStyle { background_color: Some(p.bg_input), color: Some(p.fg_primary), ..Default::default() })),
+            // elements.ts `inlineCodeStyles`: fg-primary on fg-primary 10%
+            Inline::Code(code) => out.push(code, merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.10)), color: Some(p.fg_primary), ..Default::default() })),
             Inline::Link { url, children, .. } => {
                 let start = out.text.len();
                 inlines(cx, children, merge(style, HighlightStyle { color: Some(p.link), ..Default::default() }), out);
@@ -93,7 +95,7 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
             }
             Inline::CommandMention { name, .. } => out.push(&format!("/{name}"), mention(p, style)),
             Inline::Timestamp { unix, style: ts } => {
-                out.push(&super::time::timestamp(*unix, *ts), merge(style, HighlightStyle { background_color: Some(p.field), ..Default::default() }))
+                out.push(&super::time::timestamp(*unix, *ts), merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.10)), color: Some(p.fg_primary), ..Default::default() }))
             }
             Inline::CustomEmoji(id) => {
                 let name = cx.store.emojis.get(id).map(|e| e.name.clone()).unwrap_or_else(|| "emoji".into());
@@ -105,33 +107,41 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
     }
 }
 
+/// plugins/mentions.tsx `mention`: --z-mention-text on --z-mention-pill, 600.
 fn mention(p: &Palette, style: HighlightStyle) -> HighlightStyle {
-    merge(style, HighlightStyle { color: Some(p.mention_text), background_color: Some(p.highlight), font_weight: Some(FontWeight::MEDIUM), ..Default::default() })
+    merge(
+        style,
+        HighlightStyle {
+            color: Some(p.mention_text),
+            background_color: Some(super::chat::tokens::mention_pill()),
+            font_weight: Some(FontWeight::SEMIBOLD),
+            ..Default::default()
+        },
+    )
 }
 
 fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyElement {
     let mut runs = Runs::default();
-    // The paragraph's base direction for the platform shaper: right-to-left
-    // paragraphs are wrapped in RLI … PDI, like `dir="rtl"` on the web.
-    let rtl = dir == Direction::Rtl;
-    if rtl {
-        runs.text.push('\u{2067}');
-    }
     inlines(cx, items, HighlightStyle::default(), &mut runs);
-    if rtl {
-        runs.text.push('\u{2069}');
-    }
-    let styled = StyledText::new(SharedString::from(runs.text)).with_highlights(runs.styles);
-    if runs.links.is_empty() {
-        return styled.into_any_element();
-    }
-    let (ranges, urls): (Vec<_>, Vec<_>) = runs.links.into_iter().unzip();
-    InteractiveText::new(SharedString::from(id), styled)
-        .on_click(ranges, move |ix, _window, cx: &mut App| {
-            if let Some(url) = urls.get(ix)
-                && zrzur_markdown::is_allowed_link(url)
-            {
-                cx.open_url(url);
+    // GPUI lays every line out left to right; BidiText breaks and orders
+    // the paragraph itself, right-to-left paragraphs aligned right.
+    // A block without letters (`Auto`) reads in the interface's direction.
+    let base = match dir {
+        Direction::Rtl => zrzur_bidi::BaseDirection::Fixed(zrzur_bidi::Direction::Rtl),
+        Direction::Ltr => zrzur_bidi::BaseDirection::Fixed(zrzur_bidi::Direction::Ltr),
+        Direction::Auto => zrzur_bidi::BaseDirection::Auto {
+            fallback: if super::is_rtl() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr },
+        },
+    };
+    BidiText::new(SharedString::from(id), SharedString::from(runs.text))
+        .base(base)
+        .highlights(runs.styles)
+        .links(runs.links)
+        // every link goes through link_safety::link_click and the web's
+        // link warning (LinkWarning.tsx); gift links open the redeem dialog
+        .on_link_click(|url, window, cx: &mut App| {
+            if zrzur_markdown::is_allowed_link(url) {
+                super::link_open::open_user_link(url, url, window, cx);
             }
         })
         .into_any_element()
@@ -145,6 +155,10 @@ fn aligned(dir: Direction, el: impl IntoElement) -> gpui::Div {
 fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
     let p = cx.p;
     match b {
+        // a blank line kept by the parser (the web keeps it as `<br>`): one empty line
+        Block::Paragraph { content, .. } if content.iter().all(|i| matches!(i, Inline::LineBreak)) => {
+            div().h(gpui::rems(1.25 * content.len().max(1) as f32 - 0.5)).into_any_element()
+        }
         Block::Paragraph { dir, content } => aligned(*dir, text_element(cx, path, content, *dir)).into_any_element(),
         Block::Subtext { dir, content } => aligned(*dir, text_element(cx, path, content, *dir)).text_xs().text_color(p.fg_muted).into_any_element(),
         Block::Heading { dir, level, content } => {
@@ -156,11 +170,19 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             }
             .into_any_element()
         }
+        // elements.ts `blockquote`: margin 4 0, padding 4 8, radius 8, a
+        // 4 px start border; --md-sys-color-secondary(-container) of zrzurTheme
         Block::Quote { blocks, .. } => v_flex()
-            .pl_3()
+            .my(px(4.))
+            .py(px(4.))
+            .px(px(8.))
+            .rounded(px(8.))
             .gap_1()
-            .border_l_4()
-            .border_color(p.float_divider)
+            .when(!super::is_rtl(), |d| d.border_l_4())
+            .when(super::is_rtl(), |d| d.border_r_4())
+            .border_color(super::chat::tokens::hex(0xC34D80))
+            .bg(super::chat::tokens::hex(0x3D1B34))
+            .text_color(p.fg_secondary)
             .children(blocks.iter().enumerate().map(|(i, b)| block(cx, b, format!("{path}.{i}"))))
             .into_any_element(),
         Block::List { ordered, start, items, .. } => v_flex()
@@ -179,16 +201,18 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
                     .child(v_flex().flex_1().children(item.blocks.iter().enumerate().map(|(j, b)| block(cx, b, format!("{path}.{i}.{j}")))))
             }))
             .into_any_element(),
+        // plugins/Codeblock.tsx: #c9d1d9 on #0d1117, fit-content, padding 8,
+        // margin 4 0, radius 10, always left to right
         Block::CodeBlock { lang, text } => v_flex()
-            .w_full()
-            .p_2()
-            .rounded(px(6.))
-            .bg(p.bg_input)
-            .border_1()
-            .border_color(p.border_soft)
+            .self_start()
+            .max_w_full()
+            .p(px(8.))
+            .my(px(4.))
+            .rounded(px(10.))
+            .bg(super::chat::tokens::hex(0x0D1117))
+            .text_color(super::chat::tokens::hex(0xC9D1D9))
             .font_family(MONO_FONT)
-            .text_sm()
-            .when_some(lang.clone(), |d, l| d.child(div().text_xs().text_color(p.fg_muted).child(l)))
+            .when_some(lang.clone().filter(|_| false), |d, l: String| d.child(l))
             .child(text.trim_end_matches('\n').to_owned())
             .into_any_element(),
         Block::Table { header, rows, .. } => {

@@ -1,0 +1,364 @@
+//! The camera into a call (the web's camera button: `getUserMedia` video,
+//! published as the camera track). On Windows through Media Foundation,
+//! part of the system: no driver or library to install. The reader turns
+//! the camera's own format into NV12; each frame goes to I420 and into the
+//! call, 720p at most, and a small copy to your own tile.
+//!
+//! Other systems: [`devices`] is empty and [`start`] says the camera is not
+//! available.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use livekit::options::{TrackPublishOptions, VideoCodec, VideoEncoding};
+use livekit::prelude::*;
+use livekit::webrtc::video_frame::{I420Buffer, VideoBuffer, VideoFrame, VideoRotation};
+use livekit::webrtc::video_source::native::NativeVideoSource;
+use livekit::webrtc::video_source::{RtcVideoSource, VideoResolution};
+
+use crate::video::{VideoSource, Videos, to_bgra};
+
+/// The size a camera is sent at, at most (the web's 720p default)
+pub const CAMERA_WIDTH: u32 = 1280;
+pub const CAMERA_HEIGHT: u32 = 720;
+pub const CAMERA_FPS: u32 = 30;
+
+/// A camera publishing into the call
+pub struct Camera {
+    stop: Arc<AtomicBool>,
+    sid: TrackSid,
+}
+
+impl Camera {
+    /// Take the camera out of the call
+    pub async fn end(self, room: &Room) {
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = room.local_participant().unpublish_track(&self.sid).await;
+    }
+
+    /// The camera stopped by itself (unplugged, or taken by another app)
+    pub fn ended(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for Camera {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The cameras of this computer, by name
+pub fn devices() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        mf::devices().unwrap_or_default()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
+/// One NV12 frame into an I420 buffer, cut to even sizes
+fn nv12_to_i420(data: &[u8], width: u32, height: u32, stride: u32) -> Option<I420Buffer> {
+    let (w, h) = (width & !1, height & !1);
+    let y_len = (stride * height) as usize;
+    let uv_len = (stride * height / 2) as usize;
+    if w < 2 || h < 2 || data.len() < y_len + uv_len {
+        return None;
+    }
+    let mut out = I420Buffer::new(w, h);
+    let (sy, su, sv) = out.strides();
+    let (dy, du, dv) = out.data_mut();
+    livekit::webrtc::native::yuv_helper::nv12_to_i420(
+        &data[..y_len],
+        stride,
+        &data[y_len..y_len + uv_len],
+        stride,
+        dy,
+        sy,
+        du,
+        su,
+        dv,
+        sv,
+        w as i32,
+        h as i32,
+    );
+    Some(out)
+}
+
+/// Put the camera (`device`: its name; empty: the first) in the call.
+/// `preview`: where your own tile's picture goes.
+pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, String)>) -> anyhow::Result<Camera> {
+    let source = NativeVideoSource::new(VideoResolution { width: CAMERA_WIDTH, height: CAMERA_HEIGHT }, false);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    {
+        let (source, stop) = (source.clone(), stop.clone());
+        let device = device.to_owned();
+        std::thread::Builder::new().name("camera".into()).spawn(move || {
+            #[cfg(windows)]
+            mf::run(&device, &source, &stop, preview, ready_tx);
+            #[cfg(not(windows))]
+            {
+                let _ = (&device, &source, &stop, preview);
+                let _ = ready_tx.send(Err("Camera unavailable".into()));
+            }
+        })?;
+    }
+    match tokio::task::spawn_blocking(move || ready_rx.recv_timeout(Duration::from_secs(10))).await? {
+        Ok(Ok(())) => {}
+        Ok(Err(why)) => anyhow::bail!(why),
+        Err(_) => {
+            stop.store(true, Ordering::Relaxed);
+            anyhow::bail!("The camera didn't start in time.");
+        }
+    }
+    let track = LocalVideoTrack::create_video_track("camera", RtcVideoSource::Native(source));
+    let options = TrackPublishOptions {
+        source: TrackSource::Camera,
+        video_codec: VideoCodec::VP8,
+        video_encoding: Some(VideoEncoding { max_bitrate: 1_700_000, max_framerate: CAMERA_FPS as f64 }),
+        simulcast: false,
+        ..Default::default()
+    };
+    match room.local_participant().publish_track(LocalTrack::Video(track), options).await {
+        Ok(publication) => Ok(Camera { stop, sid: publication.sid() }),
+        Err(e) => {
+            stop.store(true, Ordering::Relaxed);
+            anyhow::bail!("The call doesn't allow your camera here ({e}).")
+        }
+    }
+}
+
+/// Sends frames: the full one into the call, a small one to your tile
+struct Sink<'a> {
+    source: &'a NativeVideoSource,
+    preview: Option<(Arc<Videos>, String)>,
+    started: Instant,
+    count: u32,
+}
+
+impl Sink<'_> {
+    fn send(&mut self, data: &[u8], width: u32, height: u32, stride: u32) {
+        let Some(full) = nv12_to_i420(data, width, height, stride) else { return };
+        let (w, h) = (full.width(), full.height());
+        let mut buffer = if w > CAMERA_WIDTH || h > CAMERA_HEIGHT {
+            let k = (CAMERA_WIDTH as f32 / w as f32).min(CAMERA_HEIGHT as f32 / h as f32);
+            let mut full = full;
+            full.scale(((w as f32 * k) as i32) & !1, ((h as f32 * k) as i32) & !1)
+        } else {
+            full
+        };
+        self.count = self.count.wrapping_add(1);
+        if let Some((videos, me)) = &self.preview
+            && self.count % 3 == 0
+        {
+            let (pw, ph, px) = to_bgra(&mut buffer, 480);
+            videos.put(me, VideoSource::Camera, pw, ph, px);
+        }
+        let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };
+        self.source.capture_frame(&frame);
+    }
+}
+
+#[cfg(windows)]
+mod mf {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Instant;
+
+    use livekit::webrtc::video_source::native::NativeVideoSource;
+    use windows::Win32::Media::MediaFoundation::*;
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+    use windows::core::PWSTR;
+
+    use super::{CAMERA_FPS, CAMERA_HEIGHT, CAMERA_WIDTH, Sink};
+    use crate::video::{VideoSource, Videos};
+
+    /// Media Foundation for this thread, and back when done
+    struct Session;
+
+    impl Session {
+        fn new() -> windows::core::Result<Session> {
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
+            }
+            Ok(Session)
+        }
+    }
+
+    impl Drop for Session {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = MFShutdown();
+                CoUninitialize();
+            }
+        }
+    }
+
+    /// Every camera: (name, its activation)
+    fn list() -> windows::core::Result<Vec<(String, IMFActivate)>> {
+        unsafe {
+            let mut attrs = None;
+            MFCreateAttributes(&mut attrs, 1)?;
+            let attrs = attrs.ok_or_else(|| windows::core::Error::from_hresult(windows::core::HRESULT(-1)))?;
+            attrs.SetGUID(&MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID)?;
+            let mut raw: *mut Option<IMFActivate> = std::ptr::null_mut();
+            let mut count = 0u32;
+            MFEnumDeviceSources(&attrs, &mut raw, &mut count)?;
+            let mut out = Vec::new();
+            if !raw.is_null() {
+                for i in 0..count as usize {
+                    if let Some(activate) = std::ptr::read(raw.add(i)) {
+                        let mut name = PWSTR::null();
+                        let mut len = 0u32;
+                        let text = if activate.GetAllocatedString(&MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &mut name, &mut len).is_ok() {
+                            let t = name.to_string().unwrap_or_default();
+                            CoTaskMemFree(Some(name.0 as *const _));
+                            t
+                        } else {
+                            String::new()
+                        };
+                        out.push((text, activate));
+                    }
+                }
+                CoTaskMemFree(Some(raw as *const _));
+            }
+            Ok(out)
+        }
+    }
+
+    pub fn devices() -> windows::core::Result<Vec<String>> {
+        let _session = Session::new()?;
+        Ok(list()?.into_iter().map(|(n, _)| n).collect())
+    }
+
+    fn open(device: &str) -> Result<(IMFSourceReader, IMFMediaSource, u32, u32), String> {
+        let cameras = list().map_err(|e| e.to_string())?;
+        let (_, activate) = cameras
+            .iter()
+            .find(|(n, _)| !device.is_empty() && n == device)
+            .or(cameras.first())
+            .ok_or_else(|| "No camera found.".to_string())?;
+        unsafe {
+            let source: IMFMediaSource = activate.ActivateObject().map_err(|e| e.to_string())?;
+            let mut attrs = None;
+            MFCreateAttributes(&mut attrs, 1).map_err(|e| e.to_string())?;
+            let attrs = attrs.ok_or("no attributes")?;
+            // the reader converts the camera's own format (MJPG, YUY2...) to NV12
+            attrs.SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1).map_err(|e| e.to_string())?;
+            let reader = MFCreateSourceReaderFromMediaSource(&source, &attrs).map_err(|e| e.to_string())?;
+            let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+            // the native format nearest to 720p at 30 fps
+            let mut best: Option<(IMFMediaType, u32, u32)> = None;
+            let mut i = 0;
+            while let Ok(t) = reader.GetNativeMediaType(stream, i) {
+                i += 1;
+                let Ok(size) = t.GetUINT64(&MF_MT_FRAME_SIZE) else { continue };
+                let (w, h) = ((size >> 32) as u32, size as u32);
+                let rate = t.GetUINT64(&MF_MT_FRAME_RATE).ok().map(|r| ((r >> 32) as u32) / (r as u32).max(1)).unwrap_or(0);
+                if w > CAMERA_WIDTH || h > CAMERA_HEIGHT || (rate != 0 && rate < 15) {
+                    continue;
+                }
+                if best.as_ref().is_none_or(|(_, bw, bh)| w * h > bw * bh) {
+                    best = Some((t, w, h));
+                }
+                if i > 200 {
+                    break;
+                }
+            }
+            if let Some((native, _, _)) = &best {
+                let _ = reader.SetCurrentMediaType(stream, None, native);
+            }
+            let want = MFCreateMediaType().map_err(|e| e.to_string())?;
+            want.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).map_err(|e| e.to_string())?;
+            want.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12).map_err(|e| e.to_string())?;
+            if let Some((_, w, h)) = best {
+                let _ = want.SetUINT64(&MF_MT_FRAME_SIZE, (w as u64) << 32 | h as u64);
+            }
+            let _ = want.SetUINT64(&MF_MT_FRAME_RATE, (CAMERA_FPS as u64) << 32 | 1);
+            reader.SetCurrentMediaType(stream, None, &want).map_err(|e| e.to_string())?;
+            let now = reader.GetCurrentMediaType(stream).map_err(|e| e.to_string())?;
+            let size = now.GetUINT64(&MF_MT_FRAME_SIZE).map_err(|e| e.to_string())?;
+            Ok((reader, source, (size >> 32) as u32, size as u32))
+        }
+    }
+
+    pub fn run(device: &str, source: &NativeVideoSource, stop: &Arc<AtomicBool>, preview: Option<(Arc<Videos>, String)>, ready: std::sync::mpsc::Sender<Result<(), String>>) {
+        let session = match Session::new() {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = ready.send(Err(e.to_string()));
+                return;
+            }
+        };
+        let (reader, media, width, height) = match open(device) {
+            Ok(r) => r,
+            Err(e) => {
+                let _ = ready.send(Err(e));
+                return;
+            }
+        };
+        let _ = ready.send(Ok(()));
+        let mut sink = Sink { source, preview: preview.clone(), started: Instant::now(), count: 0 };
+        let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+        let mut fails = 0u32;
+        while !stop.load(Ordering::Relaxed) {
+            let mut flags = 0u32;
+            let mut sample: Option<IMFSample> = None;
+            let read = unsafe { reader.ReadSample(stream, 0, None, Some(&mut flags), None, Some(&mut sample)) };
+            if read.is_err() || flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 || flags & MF_SOURCE_READERF_ERROR.0 as u32 != 0 {
+                fails += 1;
+                // unplugged, or another app took it: the camera ends
+                if fails > 30 {
+                    log::info!("camera: no more frames");
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(30));
+                continue;
+            }
+            fails = 0;
+            let Some(sample) = sample else { continue };
+            unsafe {
+                let Ok(buffer) = sample.ConvertToContiguousBuffer() else { continue };
+                let mut ptr: *mut u8 = std::ptr::null_mut();
+                let mut len = 0u32;
+                if buffer.Lock(&mut ptr, None, Some(&mut len)).is_ok() && !ptr.is_null() {
+                    let data = std::slice::from_raw_parts(ptr, len as usize);
+                    // rows may be wider than the picture
+                    let stride = if height > 0 { ((len as u64 * 2 / 3) / height as u64) as u32 } else { width };
+                    sink.send(data, width, height, stride.max(width));
+                    let _ = buffer.Unlock();
+                }
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        if let Some((videos, me)) = &preview {
+            videos.remove(me, VideoSource::Camera);
+        }
+        unsafe {
+            let _ = media.Shutdown();
+        }
+        drop(reader);
+        drop(session);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use livekit::webrtc::video_frame::VideoBuffer;
+
+    #[test]
+    fn an_nv12_frame_turns_to_i420() {
+        let (w, h) = (4u32, 4u32);
+        let mut data = vec![16u8; (w * h) as usize];
+        data.extend(vec![128u8; (w * h / 2) as usize]);
+        let out = super::nv12_to_i420(&data, w, h, w).expect("converts");
+        assert_eq!((out.width(), out.height()), (4, 4));
+        assert!(super::nv12_to_i420(&data[..10], w, h, w).is_none());
+    }
+}

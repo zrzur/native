@@ -102,3 +102,23 @@ pub fn delete_token(user_id: &str) -> anyhow::Result<()> {
         Err(e) => Err(e.into()),
     }
 }
+
+/// The chosen interface language, kept outside any account (the sign-in
+/// screen uses it too).
+pub fn save_locale(code: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(data_dir())?;
+    std::fs::write(data_dir().join("locale"), code)
+}
+
+pub fn load_locale() -> Option<String> {
+    std::fs::read_to_string(data_dir().join("locale")).ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+}
+
+pub fn save_text_size(size: f32) -> std::io::Result<()> {
+    std::fs::create_dir_all(data_dir())?;
+    std::fs::write(data_dir().join("text-size"), size.to_string())
+}
+
+pub fn load_text_size() -> Option<f32> {
+    std::fs::read_to_string(data_dir().join("text-size")).ok()?.trim().parse().ok()
+}

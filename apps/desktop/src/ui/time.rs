@@ -43,9 +43,6 @@ pub fn timestamp(unix: i64, style: TimestampStyle) -> String {
 pub fn relative(unix: i64) -> String {
     let secs = Utc::now().timestamp() - unix;
     let mins = secs.abs() / 60;
-    if mins < 1 {
-        return zrzur_i18n::t("just now").into_owned();
-    }
     let t = local(unix);
     if mins < 60 * 24 { fmt(t, "%H:%M") } else { fmt(t, "%e %B %Y") }
 }

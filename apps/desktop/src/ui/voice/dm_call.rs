@@ -1,0 +1,494 @@
+//! A call in a direct message or group, above the conversation and in the
+//! page flow (the web's `dmCall/DmCallGate.tsx`, `DmCallStage.tsx` and the
+//! desktop part of `DmCallRoom.tsx`):
+//!
+//! - others are in a call here, you are not: the join bar (who, for how
+//!   long, Join with video, Join);
+//! - you are in it: the stage (the tiles, and in its corner "Hide others",
+//!   full screen while a screen is shared, and fold), or folded to one line
+//!   (faces, the name, the time, mute, unfold, hang up).
+//!
+//! Mic, screen share and hang up are in the voice card of the sidebar: the
+//! stage keeps only what it alone does.
+
+use std::cell::{Cell, RefCell};
+
+use gpui::{
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, prelude::FluentBuilder, px,
+};
+use gpui_component::{
+    button::{Button, ButtonVariants as _},
+    h_flex,
+    tooltip::Tooltip,
+    v_flex,
+};
+use zrzur_core::models as v0;
+use zrzur_i18n::t;
+use zrzur_voice::VideoSource;
+
+use super::tile;
+use super::{icon, tok};
+use crate::state::AppState;
+use crate::ui::avatar::{avatar, user_avatar};
+use crate::ui::colors;
+use crate::voice::{self, Phase};
+
+/// The stage's height (px) and its limits (`dmCallView.ts`)
+pub const STAGE_MIN: f32 = 160.;
+pub const STAGE_DEFAULT: f32 = 320.;
+
+/// The stage never takes more than this share of the window
+pub const STAGE_MAX_SHARE: f32 = 0.7;
+
+/// The stage's height and whether it is folded, kept on this device
+/// (`dmCallView.ts`: `zrzur:dm-call-stage-height`, `-folded`)
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+struct Prefs {
+    height: f32,
+    folded: bool,
+}
+
+thread_local! {
+    static PREFS: RefCell<Option<Prefs>> = const { RefCell::new(None) };
+    /// A drag of the divider: where it started (y) and the height then
+    static DRAG: Cell<Option<(f32, f32)>> = const { Cell::new(None) };
+}
+
+fn prefs_path() -> std::path::PathBuf {
+    crate::session::data_dir().join("dm-call.json")
+}
+
+fn prefs() -> Prefs {
+    PREFS.with(|p| {
+        *p.borrow_mut().get_or_insert_with(|| {
+            std::fs::read(prefs_path())
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Prefs>(&b).ok())
+                .filter(|p| p.height.is_finite())
+                .unwrap_or(Prefs { height: STAGE_DEFAULT, folded: false })
+        })
+    })
+}
+
+fn set_prefs(next: Prefs, save: bool) {
+    PREFS.with(|p| *p.borrow_mut() = Some(next));
+    if save {
+        let _ = std::fs::create_dir_all(crate::session::data_dir());
+        if let Ok(json) = serde_json::to_vec(&next) {
+            let _ = std::fs::write(prefs_path(), json);
+        }
+    }
+}
+
+/// The largest the stage may be in a view this tall
+pub fn stage_max(view_height: f32) -> f32 {
+    STAGE_MIN.max((view_height * STAGE_MAX_SHARE).floor())
+}
+
+/// Keep a stage height within its limits
+pub fn clamp_stage_height(height: f32, view_height: f32) -> f32 {
+    if !height.is_finite() {
+        return STAGE_DEFAULT;
+    }
+    height.max(STAGE_MIN).min(stage_max(view_height)).round()
+}
+
+fn folded_now() -> bool {
+    prefs().folded
+}
+
+fn set_folded(folded: bool, cx: &mut App) {
+    set_prefs(Prefs { folded, ..prefs() }, true);
+    if let Some(v) = voice::get(cx) {
+        v.update(cx, |_, cx| cx.notify());
+    }
+}
+
+/// The line under the stage: drag it to change the stage's height
+fn divider(view_h: f32) -> AnyElement {
+    let dragging = DRAG.with(|d| d.get()).is_some();
+    div()
+        .id("dm-divider")
+        .group("dm-divider")
+        .relative()
+        .flex_none()
+        .w_full()
+        .h(px(12.))
+        .my(px(-6.))
+        .cursor_row_resize()
+        .child(div().absolute().left_0().right_0().top(px(5.)).h(px(1.)).bg(tok::border_subtle()))
+        .child(
+            div()
+                .absolute()
+                .top(px(4.))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .w(px(40.))
+                        .h(px(4.))
+                        .rounded_full()
+                        .bg(if dragging { tok::fg_muted() } else { tok::border_strong() })
+                        .group_hover("dm-divider", |d| d.bg(tok::fg_muted())),
+                ),
+        )
+        .on_mouse_down(gpui::MouseButton::Left, |ev, window, _| {
+            DRAG.with(|d| d.set(Some((ev.position.y / px(1.), prefs().height))));
+            window.refresh();
+        })
+        .child(
+            gpui::canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    if DRAG.with(|d| d.get()).is_none() {
+                        return;
+                    }
+                    window.on_mouse_event(move |ev: &gpui::MouseMoveEvent, phase, window, _| {
+                        if !phase.bubble() {
+                            return;
+                        }
+                        if let Some((y0, h0)) = DRAG.with(|d| d.get()) {
+                            let h = clamp_stage_height(h0 + ev.position.y / px(1.) - y0, view_h);
+                            if (h - prefs().height).abs() >= 1. {
+                                set_prefs(Prefs { height: h, ..prefs() }, false);
+                                window.refresh();
+                            }
+                        }
+                    });
+                    window.on_mouse_event(|_: &gpui::MouseUpEvent, phase, window, _| {
+                        if phase.bubble() && DRAG.with(|d| d.take()).is_some() {
+                            set_prefs(prefs(), true);
+                            window.refresh();
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .inset_0(),
+        )
+        .into_any_element()
+}
+
+/// "1:05", "1:02:03"
+pub fn call_duration(secs: u64) -> String {
+    let (h, m, s) = (secs / 3600, (secs % 3600) / 60, secs % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+}
+
+/// When the call in this conversation started (the first one in it), as
+/// seconds since then
+fn call_since(state: &AppState, channel: &str) -> Option<u64> {
+    let list = state.store.voice.get(channel)?;
+    let now = chrono::Utc::now();
+    list.iter()
+        .filter_map(|v| serde_json::to_value(&v.joined_at).ok())
+        .filter_map(|j| j.as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()))
+        .map(|d| (now - d.with_timezone(&chrono::Utc)).num_seconds().max(0) as u64)
+        .max()
+}
+
+fn conversation_name(state: &AppState, channel: &str) -> String {
+    let me = state.store.me.clone().unwrap_or_default();
+    match state.store.channels.get(channel) {
+        Some(v0::Channel::Group { name, .. }) => name.clone(),
+        Some(v0::Channel::DirectMessage { recipients, .. }) => {
+            recipients.iter().find(|r| **r != me).map(|r| state.store.display_name(r, None)).unwrap_or_default()
+        }
+        _ => String::new(),
+    }
+}
+
+/// What the conversation shows of a call, above the messages (`DmCallGate`)
+pub fn render(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+    let here = voice::get(cx).is_some_and(|v| v.read(cx).in_call(channel));
+    if here {
+        voice::mark_seen(cx);
+        return Some(if folded_now() { folded(state, channel, cx) } else { stage(state, channel, window, cx) });
+    }
+    let s = state.read(cx);
+    let me = s.store.me.clone().unwrap_or_default();
+    let others = s.store.voice.get(channel).is_some_and(|l| l.iter().any(|v| v.id != me));
+    others.then(|| join_bar(state, channel, cx))
+}
+
+/// Others are in a call here, this device is not
+fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
+    let s = state.read(cx);
+    let p = colors(cx);
+    let ids: Vec<String> = s.store.voice.get(channel).map(|l| l.iter().map(|v| v.id.clone()).collect()).unwrap_or_default();
+    let names = ids.iter().map(|id| s.store.display_name(id, None)).collect::<Vec<_>>().join(&t(", "));
+    let since = call_since(s, channel).map(call_duration);
+    let mut faces = h_flex().flex_none();
+    for (i, id) in ids.iter().take(4).enumerate() {
+        faces = faces.child(div().when(i > 0, |d| d.ml(px(-8.))).child(avatar(user_avatar(s, id, None), 32., &p, None)));
+    }
+    let (st, ch) = (state.clone(), channel.to_owned());
+    let (st2, ch2) = (state.clone(), channel.to_owned());
+    h_flex()
+        .flex_none()
+        .min_h(px(56.))
+        .mx(px(16.))
+        .my(px(8.))
+        .pl(px(12.))
+        .pr(px(8.))
+        .py(px(8.))
+        .gap(px(12.))
+        .rounded(px(16.))
+        .bg(tok::box_bg())
+        .border_1()
+        .border_color(tok::border_subtle())
+        .text_color(tok::fg_primary())
+        .child(faces)
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(div().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(t("In a call").into_owned()))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .text_color(tok::fg_secondary())
+                        .truncate()
+                        .child(match since {
+                            Some(time) => format!("{names} · {time}"),
+                            None => names,
+                        }),
+                ),
+        )
+        .child(
+            h_flex()
+                .flex_none()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .id("dm-join-video")
+                        .size(px(36.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(10.))
+                        .bg(tok::bg_raised())
+                        .cursor_pointer()
+                        .hover(|d| d.bg(tok::nav_selected()))
+                        .child(icon("video-camera", 20., tok::fg_primary()))
+                        .tooltip(|window, cx| Tooltip::new(t("Join with video").into_owned()).build(window, cx))
+                        // joins, then the camera starts once the call is up
+                        .on_click(move |_, _, cx| voice::join_with_video(&st, &ch, cx)),
+                )
+                .child(
+                    Button::new("dm-join")
+                        .primary()
+                        .child(h_flex().gap(px(6.)).child(icon("phone", 18., tok::on_accent())).child(t("Join").into_owned()))
+                        .on_click(move |_, _, cx| voice::join(&st2, &ch2, cx)),
+                ),
+        )
+        .into_any_element()
+}
+
+fn corner_button(id: &'static str, glyph: &'static str, label: String, on: impl Fn(&mut App) + 'static) -> AnyElement {
+    let mut bg = tok::bg_raised();
+    bg.a = 0.88;
+    div()
+        .id(id)
+        .size(px(32.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .border_1()
+        .border_color(tok::border_subtle())
+        .bg(bg)
+        .cursor_pointer()
+        .hover(|d| d.bg(tok::bg_raised()))
+        .child(icon(glyph, 18., tok::fg_secondary()))
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .on_click(move |_, _, cx| on(cx))
+        .into_any_element()
+}
+
+/// The stage: tiles, and the corner buttons on hover
+fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+    let p = colors(cx);
+    let Some(v) = voice::get(cx) else { return div().into_any_element() };
+    let vs = v.read(cx);
+    let list = super::room::tiles(state, vs, cx);
+    let screen_key = list.iter().find(|d| d.key.1 == VideoSource::Screen && !d.me).or(list.iter().find(|d| d.key.1 == VideoSource::Screen)).map(|d| d.key.clone());
+    if vs.screen_full.is_some() {
+        return super::room::render(state, vs, &p, window, cx);
+    }
+    let vw = window.viewport_size().width / px(1.);
+    let vh = window.viewport_size().height / px(1.);
+    let height = clamp_stage_height(prefs().height, vh);
+    let inner_h = height - 32.;
+    let focused = vs.focus.as_ref().and_then(|k| list.iter().find(|d| &d.key == k)).cloned();
+    let others_label = if vs.show_bar { t("Hide others") } else { t("Show others") }.into_owned();
+    let tiles: AnyElement = match focused {
+        Some(big) => {
+            let strip_h = if vs.show_bar { (inner_h * 0.25).max(64.) } else { 0. };
+            let fh = inner_h - strip_h - 12.;
+            let mut strip = h_flex().id("dm-strip").h(px(strip_h)).gap(px(8.)).justify_center().overflow_x_scroll();
+            if vs.show_bar {
+                for d in list.iter().filter(|d| d.key != big.key) {
+                    strip = strip.child(tile::render(d, strip_h * 16. / 9., strip_h, &p));
+                }
+            }
+            v_flex()
+                .flex_1()
+                .min_h_0()
+                .gap(px(12.))
+                .items_center()
+                .child(tile::render(&big, fh * 16. / 9., fh, &p))
+                .child(strip)
+                .into_any_element()
+        }
+        None => {
+            // as many tiles as fit side by side, 16:9, within the stage
+            let n = list.len().max(1) as f32;
+            let h = inner_h.min(((vw * 0.6) / n - 12.) * 9. / 16.).max(80.);
+            let mut row = h_flex().id("dm-tiles").flex_1().min_h_0().gap(px(12.)).justify_center().items_center().overflow_x_scroll();
+            for d in &list {
+                row = row.child(tile::render(d, h * 16. / 9., h, &p));
+            }
+            row.into_any_element()
+        }
+    };
+    let has_focus = vs.focus.is_some();
+    let _ = channel;
+    let stage = v_flex()
+        .id("dm-stage")
+        .group("dm-stage")
+        .relative()
+        .flex_none()
+        .h(px(height))
+        .gap(px(12.))
+        .p(px(16.))
+        .bg(p.bg_chat)
+        .text_color(tok::fg_primary())
+        .overflow_hidden()
+        .child(tiles)
+        .child(
+            h_flex()
+                .absolute()
+                .top(px(12.))
+                .right(px(12.))
+                .gap(px(4.))
+                .opacity(0.)
+                .group_hover("dm-stage", |s| s.opacity(1.))
+                .when(has_focus, |c| c.child(corner_button("dm-others", "users", others_label, |cx| voice::toggle_show_bar(cx))))
+                .when_some(screen_key, |c, key| {
+                    c.child(corner_button("dm-full", "arrows-out", t("Full screen").into_owned(), move |cx| voice::toggle_screen_full(Some(key.clone()), cx)))
+                })
+                .child(corner_button("dm-fold", "caret-up", t("Fold the call").into_owned(), |cx| {
+                    set_folded(true, cx);
+                })),
+        )
+        .into_any_element();
+    v_flex().flex_none().w_full().child(stage).child(divider(vh)).into_any_element()
+}
+
+/// The stage folded to one line
+fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
+    let p = colors(cx);
+    let Some(v) = voice::get(cx) else { return div().into_any_element() };
+    let vs = v.read(cx);
+    let s = state.read(cx);
+    let status = match vs.phase {
+        Phase::Connecting => t("Connecting…").into_owned(),
+        Phase::Reconnecting => t("Reconnecting…").into_owned(),
+        _ if vs.outgoing.as_ref().is_some_and(|o| o.channel == channel && !o.ringing.is_empty()) => t("Ringing…").into_owned(),
+        _ => vs.joined_at.map(|at| call_duration(at.elapsed().as_secs())).unwrap_or_default(),
+    };
+    let mut faces = h_flex().flex_none().gap(px(8.));
+    let me = vs.me.clone().unwrap_or_default();
+    for id in std::iter::once(me).chain(vs.people.iter().map(|p| p.id.clone())) {
+        let ring = if vs.is_speaking(&id) { tok::presence_online() } else { gpui::transparent_black() };
+        faces = faces.child(div().rounded_full().border_2().border_color(ring).child(avatar(user_avatar(s, &id, None), 28., &p, None)));
+    }
+    let unmuted = !(vs.muted() || vs.deafened()) && vs.can_speak;
+    let st = state.clone();
+    let small = |id: &'static str, glyph: &'static str, label: String, fg: gpui::Hsla, bg: gpui::Hsla, on: Box<dyn Fn(&mut App)>| {
+        div()
+            .id(id)
+            .size(px(34.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(bg)
+            .cursor_pointer()
+            .child(icon(glyph, 18., fg))
+            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+            .on_click(move |_, _, cx| on(cx))
+    };
+    let neutral = crate::ui::frame::mix(tok::fg_primary(), tok::bg_raised(), 0.10);
+    h_flex()
+        .flex_none()
+        .h(px(56.))
+        .pl(px(16.))
+        .pr(px(8.))
+        .gap(px(12.))
+        .bg(tok::bg_frame())
+        .border_b_1()
+        .border_color(tok::border_subtle())
+        .text_color(tok::fg_primary())
+        .child(faces)
+        .child(
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(px(8.))
+                .child(div().font_weight(FontWeight::BOLD).truncate().child(conversation_name(s, channel)))
+                .child(div().text_color(tok::fg_secondary()).child(status)),
+        )
+        .child(
+            h_flex()
+                .flex_none()
+                .gap(px(4.))
+                .child(small(
+                    "dm-mic",
+                    if unmuted { "microphone" } else { "microphone-slash" },
+                    if unmuted { t("Mute") } else { t("Unmute") }.into_owned(),
+                    if unmuted { tok::fg_primary() } else { tok::danger() },
+                    if unmuted { neutral } else { tok::danger_muted() },
+                    Box::new(move |cx| voice::toggle_mute(&st, cx)),
+                ))
+                .child(small(
+                    "dm-unfold",
+                    "caret-down",
+                    t("Show the call").into_owned(),
+                    tok::fg_primary(),
+                    neutral,
+                    Box::new(|cx| {
+                        set_folded(false, cx);
+                    }),
+                ))
+                .child(small("dm-leave", "phone-disconnect", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), Box::new(|cx| voice::leave(cx)))),
+        )
+        .into_any_element()
+}
+
+#[allow(dead_code)]
+fn id(s: String) -> SharedString {
+    SharedString::from(s)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn durations_read_like_the_web() {
+        assert_eq!(super::call_duration(0), "0:00");
+        assert_eq!(super::call_duration(65), "1:05");
+        assert_eq!(super::call_duration(3723), "1:02:03");
+    }
+
+    #[test]
+    fn the_stage_keeps_within_its_limits() {
+        assert_eq!(super::clamp_stage_height(50., 1000.), 160.);
+        assert_eq!(super::clamp_stage_height(900., 1000.), 700.);
+        assert_eq!(super::clamp_stage_height(f32::NAN, 1000.), 320.);
+    }
+}

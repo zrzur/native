@@ -1,0 +1,30 @@
+//! `components/state/**`: the persisted stores and the settings sync.
+
+pub mod store;
+pub mod sync;
+pub mod notification_levels;
+pub mod notification_options;
+pub mod draft;
+pub mod ordering;
+pub mod pins;
+pub mod server_folders;
+pub mod keybinds;
+pub mod tab_place;
+pub mod tabs;
+pub mod tabs_keys;
+pub mod tabs_logic;
+pub mod js_number;
+pub mod settings;
+pub mod sounds;
+pub mod theme;
+pub mod layout;
+pub mod link_safety;
+pub mod locale;
+pub mod motion;
+pub mod account_settings;
+pub mod calendar;
+pub mod collectibles;
+pub mod experiments;
+pub mod lobby_steps;
+pub mod outbox_rules;
+pub mod release_notes;

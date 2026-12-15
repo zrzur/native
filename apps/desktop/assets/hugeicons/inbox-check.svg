@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <!-- Applications to review: an open tray with a check dropping in. Zrzur's own drawing. -->
+  <path d="M8.5 5.5H7.18C5.96 5.5 4.88 6.28 4.5 7.44L2.5 13.5V15.5C2.5 18.33 2.5 19.74 3.38 20.62C4.26 21.5 5.67 21.5 8.5 21.5H15.5C18.33 21.5 19.74 21.5 20.62 20.62C21.5 19.74 21.5 18.33 21.5 15.5V13.5L19.5 7.44C19.12 6.28 18.04 5.5 16.82 5.5H15.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="z-shape"/>
+  <path d="M21.5 13.5H16.57C15.73 13.5 15.07 14.2 14.7 14.95C14.3 15.76 13.49 16.5 12 16.5C10.51 16.5 9.7 15.76 9.3 14.95C8.93 14.2 8.27 13.5 7.43 13.5H2.5" stroke="currentColor" stroke-linejoin="round"/>
+  <path d="M9 7L11 9L15 3" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

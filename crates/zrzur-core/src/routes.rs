@@ -659,4 +659,570 @@ impl Api {
     pub async fn delete_emoji(&self, id: &str) -> Result<()> {
         self.delete(&format!("/custom/emoji/{}", seg(id))).await
     }
+
+    // ------------------------------------------------------- voice state
+
+    /// How you are shown in the voice channel you are in (your own mute
+    /// and deafen), `PATCH /channels/:id/voice_state`.
+    pub async fn update_voice_state(&self, channel: &str, data: &v0::DataUpdateOwnVoiceState) -> Result<()> {
+        self.send_empty(Method::PATCH, &format!("/channels/{}/voice_state", seg(channel)), Some(to_json(data)?)).await
+    }
+}
+
+// ------------------------------------------------------------------------
+// Home, inbox, friends' spam folder, Discover and Teams (lane `home`).
+// Routes the web calls by path (`client.api.raw`, `discoverRequest`); the
+// answers are read leniently as JSON, as the web reads them.
+
+/// Builds `?a=1&b=x` from pairs, leaving out empty values (the web's
+/// `discoverRequest` and teams `query`).
+pub fn query_pairs(pairs: &[(&str, Option<String>)]) -> String {
+    let parts: Vec<String> = pairs
+        .iter()
+        .filter_map(|(k, v)| v.as_ref().filter(|v| !v.is_empty()).map(|v| format!("{}={}", seg(k), seg(v))))
+        .collect();
+    if parts.is_empty() { String::new() } else { format!("?{}", parts.join("&")) }
+}
+
+impl Api {
+    /// `GET /users/@me/mentions?limit=`: the last mentions (messages, users).
+    pub async fn home_mentions(&self, limit: u32) -> Result<Value> {
+        self.get(&format!("/users/@me/mentions?limit={limit}")).await
+    }
+
+    /// `GET /users/@me/saved`: the private saved list, a page.
+    pub async fn home_saved(&self, limit: u32, before: Option<i64>, query: Option<&str>) -> Result<Value> {
+        let q = query_pairs(&[
+            ("limit", Some(limit.to_string())),
+            ("before", before.map(|b| b.to_string())),
+            ("query", query.map(str::to_owned)),
+        ]);
+        self.get(&format!("/users/@me/saved{q}")).await
+    }
+
+    /// `DELETE /users/@me/saved/:message`
+    pub async fn home_unsave(&self, message: &str) -> Result<()> {
+        self.delete(&format!("/users/@me/saved/{}", seg(message))).await
+    }
+
+    /// `GET /users/@me/reminders`: reminders with their messages and users.
+    pub async fn home_reminders(&self) -> Result<Value> {
+        self.get("/users/@me/reminders").await
+    }
+
+    /// `DELETE /users/@me/reminders/:id`
+    pub async fn home_remove_reminder(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/users/@me/reminders/{}", seg(id))).await
+    }
+
+    /// `GET /users/@me/friend_requests/spam`: ids of the friend requests in
+    /// the Spam folder.
+    pub async fn home_spam_friend_requests(&self) -> Result<Value> {
+        self.get("/users/@me/friend_requests/spam").await
+    }
+
+    /// `GET /users/@me/events`: the events you answered, in a span.
+    pub async fn home_my_events(&self, from: &str, to: &str, limit: u32) -> Result<Value> {
+        let q = query_pairs(&[
+            ("answer", Some("Any".into())),
+            ("from", Some(from.into())),
+            ("to", Some(to.into())),
+            ("limit", Some(limit.to_string())),
+        ]);
+        self.get(&format!("/users/@me/events{q}")).await
+    }
+
+    /// `GET /users/:id/tournaments`: a person's tournament entries.
+    pub async fn home_user_tournaments(&self, user: &str) -> Result<Value> {
+        self.get(&format!("/users/{}/tournaments", seg(user))).await
+    }
+
+    /// `GET /discover/servers` or `/discover/bots` with the web's filters.
+    pub async fn discover_list(&self, kind: &str, pairs: &[(&str, Option<String>)]) -> Result<Value> {
+        self.get(&format!("/discover/{}{}", seg(kind), query_pairs(pairs))).await
+    }
+
+    /// `GET /discover/servers/:id` or `/discover/bots/:id`
+    pub async fn discover_one(&self, kind: &str, id: &str) -> Result<Value> {
+        self.get(&format!("/discover/{}/{}", seg(kind), seg(id))).await
+    }
+
+    /// `GET /discover/promoted` (servers) or `/discover/promoted/bots`
+    pub async fn discover_promoted(&self, bots: bool) -> Result<Value> {
+        self.get(if bots { "/discover/promoted/bots" } else { "/discover/promoted" }).await
+    }
+
+    /// `POST /discover/:kind/:id/events` `{ kind: "view" | "click" }`
+    pub async fn discover_event(&self, kind: &str, id: &str, action: &str) -> Result<()> {
+        self.send_empty(
+            Method::POST,
+            &format!("/discover/{}/{}/events", seg(kind), seg(id)),
+            Some(json!({ "kind": action })),
+        )
+        .await
+    }
+
+    /// `POST /invites/:server`: join a discoverable server by its id (an
+    /// unstored invite); `{ type: "JoinRequest" }` when it takes requests.
+    pub async fn discover_join(&self, server: &str) -> Result<Value> {
+        self.request(Method::POST, &format!("/invites/{}", seg(server)), None, &Extra::default()).await
+    }
+
+    /// `GET /bots/:id/invite`: a public bot, for adding it to a server.
+    pub async fn discover_public_bot(&self, id: &str) -> Result<Value> {
+        self.get(&format!("/bots/{}/invite", seg(id))).await
+    }
+
+    /// `GET /users/:id/teams`: a person's teams and roles.
+    pub async fn teams_of_user(&self, user: &str) -> Result<Value> {
+        self.get(&format!("/users/{}/teams", seg(user))).await
+    }
+
+    /// `GET /users/@me/team-requests`: your invites and applications.
+    pub async fn teams_my_requests(&self) -> Result<Value> {
+        self.get("/users/@me/team-requests").await
+    }
+
+    /// `POST /team-requests/:id/accept` (an invite to you)
+    pub async fn teams_accept_invite(&self, request: &str) -> Result<()> {
+        self.send_empty(Method::POST, &format!("/team-requests/{}/accept", seg(request)), None).await
+    }
+
+    /// `POST /team-requests/:id/decline`
+    pub async fn teams_decline(&self, request: &str) -> Result<()> {
+        self.send_empty(Method::POST, &format!("/team-requests/{}/decline", seg(request)), None).await
+    }
+
+    /// `DELETE /team-requests/:id` (withdraw an application)
+    pub async fn teams_withdraw(&self, request: &str) -> Result<()> {
+        self.delete(&format!("/team-requests/{}", seg(request))).await
+    }
+
+    /// `GET /discover/teams`: teams recruiting players.
+    pub async fn teams_discover(&self, pairs: &[(&str, Option<String>)]) -> Result<Value> {
+        self.get(&format!("/discover/teams{}", query_pairs(pairs))).await
+    }
+
+    /// `GET /bots/@me`: the bots you own (`{ bots, users }`).
+    pub async fn discover_own_bots(&self) -> Result<Value> {
+        self.get("/bots/@me").await
+    }
+
+    /// `GET /bots/:id/commands`: a bot's registered global commands.
+    pub async fn discover_bot_commands(&self, bot: &str) -> Result<Value> {
+        self.get(&format!("/bots/{}/commands", seg(bot))).await
+    }
+
+    /// `POST /teams`: a new team (name, tag, logo, games…).
+    pub async fn team_create(&self, body: &Value) -> Result<Value> {
+        self.post("/teams", body).await
+    }
+
+    /// `GET /teams/:id`
+    pub async fn team_get(&self, team: &str) -> Result<Value> {
+        self.get(&format!("/teams/{}", seg(team))).await
+    }
+
+    /// `PATCH /teams/:id`
+    pub async fn team_edit(&self, team: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/teams/{}", seg(team)), body).await
+    }
+
+    /// `DELETE /teams/:id` `{ name }`: captain only; the name confirms it.
+    pub async fn team_disband(&self, team: &str, name: &str) -> Result<()> {
+        self.send_empty(Method::DELETE, &format!("/teams/{}", seg(team)), Some(json!({ "name": name }))).await
+    }
+
+    /// `GET /teams/:id/perks`: level, Wings and what each level unlocks.
+    pub async fn team_perks(&self, team: &str) -> Result<Value> {
+        self.get(&format!("/teams/{}/perks", seg(team))).await
+    }
+
+    /// `GET /teams/:id/members`
+    pub async fn team_members(&self, team: &str) -> Result<Value> {
+        self.get(&format!("/teams/{}/members", seg(team))).await
+    }
+
+    /// `PATCH /teams/:id/members/:user` `{ role }`
+    pub async fn team_set_role(&self, team: &str, user: &str, role: &str) -> Result<()> {
+        self.send_empty(Method::PATCH, &format!("/teams/{}/members/{}", seg(team), seg(user)), Some(json!({ "role": role }))).await
+    }
+
+    /// `DELETE /teams/:id/members/:user`: remove someone, or (your own id) leave.
+    pub async fn team_remove_member(&self, team: &str, user: &str) -> Result<()> {
+        self.send_empty(Method::DELETE, &format!("/teams/{}/members/{}", seg(team), seg(user)), None).await
+    }
+
+    /// `POST /teams/:id/captain` `{ user }`
+    pub async fn team_hand_over(&self, team: &str, user: &str) -> Result<()> {
+        self.send_empty(Method::POST, &format!("/teams/{}/captain", seg(team)), Some(json!({ "user": user }))).await
+    }
+
+    /// `POST /teams/:id/invites` `{ user, message? }`
+    pub async fn team_invite(&self, team: &str, user: &str, message: Option<&str>) -> Result<Value> {
+        let mut body = json!({ "user": user });
+        if let Some(m) = message.filter(|m| !m.is_empty()) {
+            body["message"] = json!(m);
+        }
+        self.post(&format!("/teams/{}/invites", seg(team)), &body).await
+    }
+
+    /// `POST /teams/:id/apply` `{ message?, answers? }`
+    pub async fn team_apply(&self, team: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("/teams/{}/apply", seg(team)), body).await
+    }
+
+    /// `GET /teams/:id/requests?status=`
+    pub async fn team_requests(&self, team: &str, status: Option<&str>) -> Result<Value> {
+        self.get(&format!("/teams/{}/requests{}", seg(team), query_pairs(&[("status", status.map(str::to_owned))]))).await
+    }
+
+    /// `POST /teams/:id/requests/:request/accept`
+    pub async fn team_accept_request(&self, team: &str, request: &str) -> Result<()> {
+        self.send_empty(Method::POST, &format!("/teams/{}/requests/{}/accept", seg(team), seg(request)), None).await
+    }
+
+    /// `POST /teams/:id/requests/:request/refuse` `{ reason? }`
+    pub async fn team_refuse_request(&self, team: &str, request: &str, reason: Option<&str>) -> Result<()> {
+        let body = match reason.filter(|r| !r.is_empty()) {
+            Some(r) => json!({ "reason": r }),
+            None => json!({}),
+        };
+        self.send_empty(Method::POST, &format!("/teams/{}/requests/{}/refuse", seg(team), seg(request)), Some(body)).await
+    }
+
+    // ----------------------------------------------------- bots (lane dlgmsg)
+
+    /// `POST /bots/create`: a new bot (answer: the bot, with its token).
+    pub async fn create_bot(&self, name: &str) -> Result<Value> {
+        self.post("/bots/create", &json!({ "name": name })).await
+    }
+
+    /// `GET /bots/:id`: an owned bot and its user.
+    pub async fn fetch_bot(&self, id: &str) -> Result<Value> {
+        self.get(&format!("/bots/{}", seg(id))).await
+    }
+
+    /// `PATCH /bots/:id`
+    pub async fn edit_bot(&self, id: &str, data: &Value) -> Result<Value> {
+        self.patch(&format!("/bots/{}", seg(id)), data).await
+    }
+
+    /// `DELETE /bots/:id` with a fresh MFA ticket.
+    pub async fn delete_bot(&self, id: &str, ticket: &str) -> Result<()> {
+        self.send_raw(Method::DELETE, &format!("/bots/{}", seg(id)), None, &with_ticket(ticket)).await.map(|_| ())
+    }
+
+    /// `POST /bots/:id/token/reset` with a fresh MFA ticket: the bot with
+    /// its new token (shown once; never log it).
+    pub async fn reset_bot_token(&self, id: &str, ticket: &str) -> Result<Value> {
+        self.request(Method::POST, &format!("/bots/{}/token/reset", seg(id)), None, &with_ticket(ticket)).await
+    }
+
+    /// `GET /bots/:id/invite`: a public bot (`PublicBot`).
+    pub async fn public_bot(&self, id: &str) -> Result<v0::PublicBot> {
+        self.get(&format!("/bots/{}/invite", seg(id))).await
+    }
+
+    /// `POST /bots/:id/invite[?permissions=n]` with `{server}` or `{group}`.
+    pub async fn invite_bot(&self, id: &str, permissions: Option<i64>, body: &Value) -> Result<()> {
+        let q = permissions.map(|p| format!("?permissions={p}")).unwrap_or_default();
+        self.send_empty(Method::POST, &format!("/bots/{}/invite{q}", seg(id)), Some(body.clone())).await
+    }
+
+    /// `POST /bots/:id/interactions/secret` with a fresh MFA ticket.
+    pub async fn bot_interactions_secret(&self, id: &str, ticket: &str) -> Result<Value> {
+        self.request(Method::POST, &format!("/bots/{}/interactions/secret", seg(id)), None, &with_ticket(ticket)).await
+    }
+
+    /// `PUT /bots/:id/interactions/endpoint` with a fresh MFA ticket (the
+    /// server tests the address first).
+    pub async fn bot_set_interactions_endpoint(&self, id: &str, url: &str, ticket: &str) -> Result<Value> {
+        self.request(
+            Method::PUT,
+            &format!("/bots/{}/interactions/endpoint", seg(id)),
+            Some(json!({ "url": url })),
+            &with_ticket(ticket),
+        )
+        .await
+    }
+
+    /// `DELETE /bots/:id/interactions/endpoint`
+    pub async fn bot_remove_interactions_endpoint(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/bots/{}/interactions/endpoint", seg(id))).await
+    }
+
+    /// `GET /users/@me/applications[?before=id]`: your server applications,
+    /// newest first.
+    pub async fn my_applications(&self, before: Option<&str>) -> Result<Value> {
+        let q = before.map(|b| format!("?before={}", seg(b))).unwrap_or_default();
+        self.get(&format!("/users/@me/applications{q}")).await
+    }
+
+    /// `DELETE /servers/:id/member_applications/:application` (withdraw)
+    pub async fn withdraw_application(&self, server: &str, application: &str) -> Result<()> {
+        self.delete(&format!("/servers/{}/member_applications/{}", seg(server), seg(application))).await
+    }
+
+    // --------------------------------------------------------------- polls
+
+    /// `PUT /channels/:c/messages/:m/polls/answers/:a/votes/@me`: choose an
+    /// answer; the poll with its new counts and your choice comes back.
+    pub async fn vote_poll(&self, channel: &str, message: &str, answer: u32) -> Result<v0::Poll> {
+        let path = format!("/channels/{}/messages/{}/polls/answers/{answer}/votes/@me", seg(channel), seg(message));
+        self.request(Method::PUT, &path, None, &Extra::default()).await
+    }
+
+    /// `DELETE /channels/:c/messages/:m/polls/answers/:a/votes/@me`: take
+    /// back your choice of an answer.
+    pub async fn unvote_poll(&self, channel: &str, message: &str, answer: u32) -> Result<v0::Poll> {
+        let path = format!("/channels/{}/messages/{}/polls/answers/{answer}/votes/@me", seg(channel), seg(message));
+        self.request(Method::DELETE, &path, None, &Extra::default()).await
+    }
+
+    /// `POST /channels/:c/messages/:m/polls/end`: end a poll now.
+    pub async fn end_poll(&self, channel: &str, message: &str) -> Result<v0::Poll> {
+        let path = format!("/channels/{}/messages/{}/polls/end", seg(channel), seg(message));
+        self.request(Method::POST, &path, None, &Extra::default()).await
+    }
+
+    /// `GET /channels/:c/messages/:m/polls/answers/:a/voters`: who chose an
+    /// answer, oldest vote first (`limit` 1..100, `after` the last user id).
+    pub async fn poll_voters(
+        &self,
+        channel: &str,
+        message: &str,
+        answer: u32,
+        limit: u32,
+        after: Option<&str>,
+    ) -> Result<v0::PollVoters> {
+        let after = after.map(|a| format!("&after={}", seg(a))).unwrap_or_default();
+        self.get(&format!(
+            "/channels/{}/messages/{}/polls/answers/{answer}/voters?limit={limit}{after}",
+            seg(channel),
+            seg(message)
+        ))
+        .await
+    }
+}
+
+// ------------------------------------------------------------------------
+// Server events, tickets and member applications (lane `dlgmsg`: the
+// event editor, ticket and apply dialogs). Read leniently as JSON.
+
+impl Api {
+    /// `POST /servers/:id/events`: schedule an event (or save a draft).
+    pub async fn create_server_event(&self, server: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("/servers/{}/events", seg(server)), body).await
+    }
+
+    /// `GET /servers/:id/events/:event`
+    pub async fn server_event(&self, server: &str, event: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/events/{}", seg(server), seg(event))).await
+    }
+
+    /// `PATCH /servers/:id/events/:event`: change an event (`remove` lists
+    /// the fields to clear).
+    pub async fn edit_server_event(&self, server: &str, event: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/servers/{}/events/{}", seg(server), seg(event)), body).await
+    }
+
+    /// `GET /servers/:id/events/clashes?starts_at&ends_at&channel&location&exclude`:
+    /// other events at that time and place.
+    pub async fn server_event_clashes(&self, server: &str, pairs: &[(&str, Option<String>)]) -> Result<Value> {
+        self.get(&format!("/servers/{}/events/clashes{}", seg(server), query_pairs(pairs))).await
+    }
+
+    /// `POST /servers/:id/tickets` `{ kind?, subject?, fields? }`: open a
+    /// ticket; the ticket channel comes back (your open one when you have one).
+    pub async fn open_server_ticket(&self, server: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("/servers/{}/tickets", seg(server)), body).await
+    }
+
+    /// `POST /servers/:id/tickets/:channel/close` `{ rating? }`
+    pub async fn close_server_ticket(&self, server: &str, channel: &str, rating: Option<u8>) -> Result<()> {
+        let body = match rating {
+            Some(r) => json!({ "rating": r }),
+            None => json!({}),
+        };
+        self.send_empty(Method::POST, &format!("/servers/{}/tickets/{}/close", seg(server), seg(channel)), Some(body))
+            .await
+    }
+
+    /// `GET /servers/:id` as JSON (the ticket settings the typed model may
+    /// not carry yet).
+    pub async fn server_json(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}", seg(server))).await
+    }
+
+    /// `GET /servers/:id/member_applications/forms`: the forms one person sees.
+    pub async fn member_application_forms(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/member_applications/forms", seg(server))).await
+    }
+}
+
+// lane dlgsrv: apps/desktop/src/ui/modals/manage.rs
+impl Api {
+    /// `PATCH /custom/emoji/:id` (rename; the web's `emoji.edit`).
+    pub async fn edit_emoji(&self, id: &str, data: &v0::DataEditEmoji) -> Result<v0::Emoji> {
+        self.patch(&format!("/custom/emoji/{}", seg(id)), data).await
+    }
+
+    /// `POST /channels/:id/threads` (the web's `channel.createThread`).
+    pub async fn create_thread(&self, channel: &str, data: &v0::DataCreateThread) -> Result<v0::Channel> {
+        self.post(&format!("/channels/{}/threads", seg(channel)), data).await
+    }
+
+    /// `PUT /channels/:id/recipients/:user` (the web's `group.addMember`).
+    pub async fn add_group_member(&self, group: &str, user: &str) -> Result<()> {
+        self.send_empty(Method::PUT, &format!("/channels/{}/recipients/{}", seg(group), seg(user)), None).await
+    }
+}
+
+// lane dlgsrv: voice_dialogs.rs (temporary rooms) and promote.rs (Discover promotion)
+impl Api {
+    /// `PATCH /channels/:id/room` `{ locked?, hidden?, owner? }` (the web's `channel.editRoom`).
+    pub async fn room_edit(&self, channel: &str, body: Value) -> Result<()> {
+        self.send_empty(Method::PATCH, &format!("/channels/{}/room", seg(channel)), Some(body)).await
+    }
+
+    /// `PUT` / `DELETE /channels/:id/room/guests/:user`: let someone in, or take it back.
+    pub async fn room_guest(&self, channel: &str, user: &str, add: bool) -> Result<()> {
+        let method = if add { Method::PUT } else { Method::DELETE };
+        self.send_empty(method, &format!("/channels/{}/room/guests/{}", seg(channel), seg(user)), None).await
+    }
+
+    /// `PUT /channels/:id/room/removed/:user`: out of the call, kept out until let in again.
+    pub async fn room_remove(&self, channel: &str, user: &str) -> Result<()> {
+        self.send_empty(Method::PUT, &format!("/channels/{}/room/removed/{}", seg(channel), seg(user)), None).await
+    }
+
+    /// `PUT` / `DELETE /channels/:id/room/muted/:user`: muted in this room only.
+    pub async fn room_mute(&self, channel: &str, user: &str, mute: bool) -> Result<()> {
+        let method = if mute { Method::PUT } else { Method::DELETE };
+        self.send_empty(method, &format!("/channels/{}/room/muted/{}", seg(channel), seg(user)), None).await
+    }
+
+    /// `GET /billing/discover/:server` or `/billing/discover/bots/:bot`: the promotion offer.
+    pub async fn billing_promotion(&self, bot: bool, id: &str) -> Result<Value> {
+        if bot {
+            self.get(&format!("/billing/discover/bots/{}", seg(id))).await
+        } else {
+            self.get(&format!("/billing/discover/{}", seg(id))).await
+        }
+    }
+
+    /// `GET /billing/plans`
+    pub async fn billing_plans(&self) -> Result<Value> {
+        self.get("/billing/plans").await
+    }
+
+    /// `POST /billing/orders` `{ product, idempotency_key, provider?, start_now_consent? }`
+    /// → `{ order, checkout_url? }`.
+    pub async fn billing_create_order(&self, body: Value) -> Result<Value> {
+        self.request(Method::POST, "/billing/orders", Some(body), &Extra::default()).await
+    }
+
+    /// `POST /billing/orders/:id/pay` (the built-in test provider).
+    pub async fn billing_pay_order(&self, id: &str) -> Result<Value> {
+        self.request(Method::POST, &format!("/billing/orders/{}/pay", seg(id)), None, &Extra::default()).await
+    }
+}
+
+// lane dlgsrv: ui/modals/switcher.rs (InterestsModal)
+impl Api {
+    /// `POST /servers/:s/lobby/answers` `{ question, option }`: take the role
+    /// of an interest answer; the member comes back.
+    pub async fn answer_lobby_question(&self, server: &str, question: &str, option: &str) -> Result<v0::Member> {
+        self.post(&format!("/servers/{}/lobby/answers", seg(server)), &json!({ "question": question, "option": option }))
+            .await
+    }
+
+    /// `DELETE /servers/:s/lobby/answers/:question/:option`: give the role of
+    /// an interest answer back; the member comes back.
+    pub async fn remove_lobby_answer(&self, server: &str, question: &str, option: &str) -> Result<v0::Member> {
+        let path = format!("/servers/{}/lobby/answers/{}/{}", seg(server), seg(question), seg(option));
+        self.request(Method::DELETE, &path, None, &Extra::default()).await
+    }
+}
+
+// lane dlgsrv: ui/modals/account.rs (account dialogs, as the web SDK sends them)
+impl Api {
+    /// `PATCH /auth/account/change/password` without an MFA ticket (the web's
+    /// `account.changePassword`).
+    pub async fn change_password_plain(&self, data: &v0::DataChangePassword) -> Result<()> {
+        self.send_raw(Method::PATCH, "/auth/account/change/password", Some(to_json(data)?), &Extra::default())
+            .await
+            .map(|_| ())
+    }
+
+    /// `PATCH /auth/account/change/email`, with the MFA ticket only when the
+    /// account has an authenticator (the web's `account.changeEmail`).
+    pub async fn change_email_with(&self, data: &v0::DataChangeEmail, ticket: Option<&str>) -> Result<()> {
+        let extra = ticket.map(with_ticket).unwrap_or_default();
+        self.send_raw(Method::PATCH, "/auth/account/change/email", Some(to_json(data)?), &extra).await.map(|_| ())
+    }
+
+    /// `DELETE /auth/session/:id` with an MFA ticket (the web's `session.delete`).
+    pub async fn revoke_session_with_ticket(&self, id: &str, ticket: &str) -> Result<()> {
+        self.send_raw(Method::DELETE, &format!("/auth/session/{}", seg(id)), None, &with_ticket(ticket)).await.map(|_| ())
+    }
+
+    /// `DELETE /auth/session/all?revoke_self=…` with an MFA ticket (the web's
+    /// `sessions.deleteAll`).
+    pub async fn revoke_all_sessions_with_ticket(&self, ticket: &str, revoke_self: bool) -> Result<()> {
+        let path = format!("/auth/session/all?revoke_self={revoke_self}");
+        self.send_raw(Method::DELETE, &path, None, &with_ticket(ticket)).await.map(|_| ())
+    }
+}
+
+// lane dlgmsg (schedule / misc dialogs): scheduled messages, policy changes
+impl Api {
+    /// `GET /users/@me/scheduled_messages`: `{ scheduled, max_pending, max_days_ahead }`.
+    pub async fn scheduled_messages(&self) -> Result<Value> {
+        self.get("/users/@me/scheduled_messages").await
+    }
+
+    /// `POST /users/@me/scheduled_messages` (`channel`, `content`, `send_at`, `silent`, `replies`).
+    pub async fn schedule_message(&self, body: &Value) -> Result<Value> {
+        self.post("/users/@me/scheduled_messages", body).await
+    }
+
+    /// `PATCH /users/@me/scheduled_messages/:id` (`content`, `send_at`, `silent`).
+    pub async fn edit_scheduled_message(&self, id: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/users/@me/scheduled_messages/{}", seg(id)), body).await
+    }
+
+    /// `DELETE /users/@me/scheduled_messages/:id`.
+    pub async fn cancel_scheduled_message(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/users/@me/scheduled_messages/{}", seg(id))).await
+    }
+
+    /// `POST /channels/:id/messages` with a free-form body (flags, replies).
+    pub async fn send_message_value(&self, channel: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("/channels/{}/messages", seg(channel)), body).await
+    }
+
+    /// `POST /policy/acknowledge`.
+    pub async fn acknowledge_policy(&self) -> Result<()> {
+        self.send_empty(Method::POST, "/policy/acknowledge", None).await
+    }
+}
+
+// lane dlgsrv: ui/modals/server_manage.rs (ServerIdentity's MemberLinkedRoles)
+impl Api {
+    /// `GET /servers/:id/linked_roles`: `[{ role, service }]`.
+    pub async fn server_linked_roles(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/linked_roles", seg(server))).await
+    }
+
+    /// `POST /servers/:id/linked_roles/:role/claim`.
+    pub async fn claim_linked_role(&self, server: &str, role: &str) -> Result<()> {
+        self.send_empty(Method::POST, &format!("/servers/{}/linked_roles/{}/claim", seg(server), seg(role)), None).await
+    }
+
+    /// `DELETE /servers/:id/linked_roles/:role/claim`.
+    pub async fn unclaim_linked_role(&self, server: &str, role: &str) -> Result<()> {
+        self.delete(&format!("/servers/{}/linked_roles/{}/claim", seg(server), seg(role))).await
+    }
 }

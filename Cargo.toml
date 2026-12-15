@@ -7,6 +7,8 @@ members = [
     "crates/zrzur-bidi",
     "crates/zrzur-markdown",
     "crates/zrzur-cache",
+    "crates/zrzur-voice",
+    "crates/zrzur-logic",
     "apps/desktop",
 ]
 
@@ -36,11 +38,30 @@ dirs = "6"
 unicode-bidi = "0.3.18"
 parking_lot = "0.12"
 
+# What people install (packaging lane, 2026-12-15): whole-program LTO and
+# one codegen unit for the smallest, fastest exe; symbols stripped. Panics
+# unwind (not abort): a panic in one tokio task or the voice thread ends
+# that task, not the app, and the crash log (platform/crash.rs) records it.
+# LTO covers the Rust code only; LiveKit's WebRTC (C++, /MT, see
+# .cargo/config.toml) links as before.
 [profile.release]
 opt-level = 3
-lto = "thin"
-codegen-units = 8
+lto = "fat"
+codegen-units = 1
 strip = true
+debug = false
+incremental = false
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Release code with the debug-only test hooks (dev token, dev commands), to
+# measure memory and speed the way people get it. Never shipped.
+[profile.measure]
+inherits = "release"
+debug-assertions = true
+overflow-checks = false
+# quicker to build than the shipped exe; memory use differs only by a few
+# MB of code pages
+lto = "thin"
+codegen-units = 16

@@ -1,28 +1,29 @@
-//! The second column: direct messages at home, the server's channels with
-//! its categories elsewhere, and the person's own panel at the bottom
-//! (the web's `HomeSidebar`, `ServerSidebar` and `UserPanel`).
+//! The second column (the web's `channels/HomeSidebar.tsx`,
+//! `channels/ServerSidebar.tsx` and `channels/common.tsx` `sidebarBase`):
+//! Home's navigation rows and conversations, or a server's header and its
+//! channels by category. The rows are the web's `MenuButton`.
 
 use gpui::{
-    App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{
-    Icon, IconName, Sizable as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
-};
-use gpui_kit_assets::IconName as L;
+use gpui_component::{h_flex, tooltip::Tooltip, v_flex};
 use zrzur_core::models as v0;
+use zrzur_core::permissions::{Permission, Perms};
 use zrzur_i18n::t;
 
-use super::avatar::{avatar, initials, presence_of, user_avatar};
-use super::colors;
+use super::avatar::{avatar, presence_of, user_avatar};
+use super::frame::{icon, tok};
+use super::rail::DOCK_SPACE;
 use crate::state::{AppState, Route};
-use crate::theme::{Palette, sizes};
+use crate::theme::sizes;
 
+/// `sidebarBase`: 260 wide, rounded where it meets the frame (top start,
+/// 10 px), a hairline on its top and both sides, on `--z-bg-nav`; the lists
+/// keep clear of the floating account card.
 pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
-    let p = colors(cx);
     let s = state.read(cx);
+    let rtl = super::is_rtl();
     let body = match s.current_server() {
         Some(server) => server_list(state, server, cx).into_any_element(),
         None => home_list(state, cx).into_any_element(),
@@ -31,194 +32,739 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         .w(px(sizes::SIDEBAR))
         .h_full()
         .flex_none()
-        .bg(p.bg_sidebar)
-        .child(div().flex_1().min_h_0().child(body))
-        .child(user_panel(state, cx))
+        .overflow_hidden()
+        .bg(tok::bg_sidebar())
+        .text_color(tok::fg_primary())
+        .border_t_1()
+        .border_l_1()
+        .border_r_1()
+        .border_color(tok::border_subtle())
+        .when(!rtl, |d| d.rounded_tl(px(10.)))
+        .when(rtl, |d| d.rounded_tr(px(10.)))
+        .pb(px(DOCK_SPACE))
+        .child(body)
 }
 
-fn header(p: &Palette, child: impl IntoElement) -> impl IntoElement {
+/// `MenuButton`'s attention.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Attention {
+    Muted,
+    Normal,
+    Active,
+    Selected,
+}
+
+/// The web's `MenuButton` (size "normal"): a 34 px row (`--z-row-height`),
+/// 8 px in from the list and 8 px inside, 8 px between icon and text,
+/// 15 px / 500, radius 8 (`--z-shape-chip`). The chosen row is filled with
+/// `--z-nav-selected`, 600, with a small accent bar at its start. Icons take
+/// `--z-nav-icon` (`--z-icon-hover` when chosen) unless `icon_follows_text`
+/// (the channel glyphs, `SidebarIcon`: currentColor).
+pub fn menu_button(
+    id: impl Into<gpui::ElementId>,
+    attention: Attention,
+    icon_el: impl IntoElement,
+    icon_follows_text: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let id: gpui::ElementId = id.into();
+    let group: SharedString = format!("mb:{id:?}").into();
+    let rtl = super::is_rtl();
+    let color = match attention {
+        Attention::Muted => tok::fg_muted(),
+        Attention::Normal => tok::fg_secondary(),
+        Attention::Active | Attention::Selected => tok::fg_primary(),
+    };
+    let icon_color = match (icon_follows_text, attention) {
+        (true, _) => None,
+        (false, Attention::Selected) => Some(tok::icon_hover()),
+        (false, _) => Some(tok::icon_muted()),
+    };
     h_flex()
-        .h(px(sizes::HEADER))
+        .id(id)
+        .group(group)
+        .relative()
+        .when(rtl, |d| d.flex_row_reverse())
         .flex_none()
-        .px_4()
-        .border_b_1()
-        .border_color(p.border_soft)
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(p.header_primary)
-        .child(child)
+        .h(px(sizes::ROW))
+        .mx(px(8.))
+        .px(px(8.))
+        .gap(px(8.))
+        .rounded(px(8.))
+        .cursor_pointer()
+        .text_size(px(15.))
+        .line_height(px(22.5))
+        .font_weight(if attention == Attention::Selected { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+        .text_color(color)
+        .when(attention == Attention::Selected, |d| {
+            d.bg(tok::nav_selected()).child(
+                div()
+                    .absolute()
+                    .top(px((sizes::ROW - 16.) / 2.))
+                    .when(rtl, |d| d.right_0())
+                    .when(!rtl, |d| d.left_0())
+                    .w(px(3.))
+                    .h(px(16.))
+                    .rounded_full()
+                    .bg(tok::accent()),
+            )
+        })
+        .when(attention == Attention::Normal, |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+        .when(matches!(attention, Attention::Muted | Attention::Active), |d| d.hover(|d| d.bg(tok::nav_hover())))
+        .when(attention != Attention::Selected, |d| d.active(|d| d.bg(tok::nav_selected())))
+        .child(match icon_color {
+            Some(c) => div().flex_none().flex().text_color(c).child(icon_el).into_any_element(),
+            None => div().flex_none().flex().child(icon_el).into_any_element(),
+        })
 }
 
-fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
-    let p = colors(cx);
-    let s = state.read(cx);
-    let mut list = v_flex().id("home-list").flex_1().overflow_y_scroll().px_2().py_2().gap_0p5();
-
-    let friends_selected = matches!(s.route, Route::Friends);
-    let st = state.clone();
-    let requests = s.store.incoming_requests().len();
-    list = list.child(
-        row(&p, "friends", friends_selected, false)
-            .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Friends, cx)))
-            .child(Icon::new(IconName::User).size(px(20.)))
-            .child(div().flex_1().child(t("Friends").into_owned()))
-            .when(requests > 0, |d| d.child(count_badge(&p, requests))),
-    );
-
-    list = list.child(
+/// `Unreads` at the end of a row: the mention count (0.85rem, the badge
+/// colour) or the unread dot (0.4rem, `--z-unread`).
+fn alert(mentions: usize) -> AnyElement {
+    if mentions > 0 {
         div()
-            .pt_4()
-            .pb_1()
-            .px_2()
-            .text_xs()
+            .flex_none()
+            .min_w(px(12.75))
+            .h(px(12.75))
+            .rounded_full()
+            .bg(tok::mention_badge())
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(gpui::white())
+            .text_size(px(if mentions < 10 { 12.75 } else if mentions < 100 { 8.9 } else { 7. }))
+            .line_height(px(12.75))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(p.fg_muted)
-            .child(t("Direct messages").into_owned().to_uppercase()),
+            .child(if mentions > 99 { "99+".to_string() } else { mentions.to_string() })
+            .into_any_element()
+    } else {
+        div().flex_none().size(px(6.)).rounded_full().bg(tok::unread()).into_any_element()
+    }
+}
+
+/// The header over a list (`HomeSidebar` `Header` / `layout/Header`
+/// secondary): 56 px, 16 px in, a hairline under it.
+fn header() -> gpui::Div {
+    h_flex()
+        .flex_none()
+        .when(super::is_rtl(), |d| d.flex_row_reverse())
+        .h(px(sizes::HEADER))
+        .px(px(16.))
+        .border_b_1()
+        .border_color(tok::border_subtle())
+        .bg(tok::bg_sidebar())
+        .text_color(tok::fg_primary())
+}
+
+/// The saved notes channel, when it exists.
+fn saved_notes(s: &AppState) -> Option<String> {
+    s.store.channels.values().find_map(|c| match c {
+        v0::Channel::SavedMessages { id, .. } => Some(id.clone()),
+        _ => None,
+    })
+}
+
+/// `HomeSidebarWide`: Conversations; Home, Friends, Teams, Designs, Saved
+/// notes; Direct messages and the conversations.
+fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
+    let p = super::colors(cx);
+    let s = state.read(cx);
+    let origin = super::modals::app_origin();
+    let open_web = |path: &str| {
+        let url = format!("{origin}{path}");
+        move |_: &gpui::ClickEvent, _: &mut gpui::Window, cx: &mut App| cx.open_url(&url)
+    };
+    let attention = |selected: bool| if selected { Attention::Selected } else { Attention::Normal };
+    let rtl = super::is_rtl();
+    let title = move |text: String| div().flex_1().min_w_0().truncate().when(rtl, |d| d.text_right()).child(text);
+
+    // List: a column, 4 px apart
+    let mut list = v_flex().id("home-list").flex_1().min_h_0().overflow_y_scroll().pt(px(4.)).gap(px(4.));
+    let spacer = || div().flex_none().h(px(5.));
+
+    // Home (the web's /app page)
+    let st = state.clone();
+    list = list
+        .child(
+            menu_button("home-home", attention(matches!(s.route, Route::Home)), icon("house", 20.), false)
+                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
+                .child(title(t("Home").into_owned())),
+        )
+        .child(spacer());
+
+    // Friends, with the pending requests
+    let requests = s.store.incoming_requests().len();
+    let st = state.clone();
+    list = list
+        .child(
+            menu_button("home-friends", attention(matches!(s.route, Route::Friends)), icon("users", 20.), false)
+                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Friends, cx)))
+                .child(title(t("Friends").into_owned()))
+                .when(requests > 0, |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .min_w(px(18.))
+                            .h(px(16.))
+                            .px(px(5.))
+                            .rounded(px(8.))
+                            .bg(tok::danger_strong())
+                            .text_color(gpui::white())
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(requests.to_string()),
+                    )
+                }),
+        )
+        .child(spacer());
+
+    // Teams, when the server has them
+    if s.config.as_ref().is_some_and(|c| c.feature("teams")) {
+        list = list
+            .child(
+                menu_button("home-teams", attention(matches!(s.route, Route::Teams)), icon("users-three", 20.), false)
+                    .on_click({
+                        let st = state.clone();
+                        move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Teams, cx))
+                    })
+                    .child(title(t("Teams").into_owned())),
+            )
+            .child(spacer());
+    }
+
+    list = list
+        .child(
+            menu_button("home-designs", Attention::Normal, icon("palette", 20.), false)
+                .on_click(open_web("/designs"))
+                .child(title(t("Designs").into_owned())),
+        )
+        .child(spacer());
+
+    // Saved notes
+    let saved = saved_notes(s);
+    let saved_selected = matches!((&s.route, &saved), (Route::Conversation(c), Some(id)) if c == id);
+    let st = state.clone();
+    list = list.child(
+        menu_button("home-saved", attention(saved_selected), icon("notebook", 20.), false)
+            .on_click(move |_, _, cx| super::requests::open_saved_notes(&st, cx))
+            .child(title(t("Saved notes").into_owned())),
     );
 
-    for channel in s.store.conversations() {
-        let (id, name, icon, presence) = match channel {
-            v0::Channel::SavedMessages { id, .. } => {
-                (id.clone(), t("Saved Notes").into_owned(), s.store.me.as_deref().and_then(|me| user_avatar(s, me, None)), None)
-            }
-            v0::Channel::DirectMessage { id, .. } => {
-                let partner = s.store.dm_partner(channel);
-                let name = partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
-                let icon = partner.and_then(|u| user_avatar(s, &u.id, None));
-                (id.clone(), name, icon, Some(presence_of(&p, partner)))
-            }
-            v0::Channel::Group { id, name, icon, .. } => {
-                (id.clone(), name.clone(), icon.as_ref().and_then(|f| super::avatar::file_url(s, f)), None)
-            }
-            v0::Channel::TextChannel { .. } => continue,
-        };
-        let selected = matches!(&s.route, Route::Conversation(c) if *c == id);
-        let unread = s.store.is_unread(&id);
-        let mentions = s.store.mention_count(&id);
-        let st = state.clone();
-        let open = id.clone();
+    // Category: Direct messages, with "Create a new group"
+    let st = state.clone();
+    list = list.child(
+        h_flex()
+            .flex_none()
+            .items_start()
+            .justify_between()
+            .when(rtl, |d| d.flex_row_reverse())
+            .px(px(16.))
+            .pt(px(16.))
+            .pb(px(8.))
+            .text_size(px(12.))
+            .line_height(px(14.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tok::fg_muted())
+            .child(t("Direct messages").into_owned())
+            .child(
+                div()
+                    .id("create-group")
+                    .p(px(2.))
+                    .pt(px(4.))
+                    .flex()
+                    .cursor_pointer()
+                    .text_color(tok::icon_muted())
+                    .tooltip(|window, cx| Tooltip::new(t("Create a new group").into_owned()).build(window, cx))
+                    .on_click(move |_, window, cx| {
+                        super::modals::create_group(window, cx, &st);
+                    })
+                    .child(icon("plus", 20.)),
+            ),
+    );
+
+    let conversations: Vec<&v0::Channel> = s
+        .store
+        .conversations()
+        .into_iter()
+        .filter(|c| matches!(c, v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. }))
+        .filter(|c| !super::requests::is_pending_request(s, c))
+        .collect();
+    // a conversation row by id (for Message requests and the Spam folder)
+    let row = |id: &str| match s.store.channels.get(id) {
+        Some(channel) => conversation(state, s, channel, &p),
+        None => div().into_any_element(),
+    };
+    list = list.children(super::requests::message_requests_group(state, cx, row));
+    if conversations.is_empty() {
         list = list.child(
-            row(&p, id, selected, unread)
-                .h(px(42.))
-                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(open.clone()), cx)))
-                .child(avatar(icon, 32., &p, presence))
-                .child(div().flex_1().min_w_0().truncate().child(name))
-                .when(mentions > 0, |d| d.child(count_badge(&p, mentions))),
+            div()
+                .flex_none()
+                .px(px(18.))
+                .py(px(4.))
+                .text_size(px(12.))
+                .line_height(px(20.4))
+                .text_color(tok::fg_muted())
+                // laid out in its own reading order (Arabic wraps right to left)
+                .child(super::bidi_text::BidiText::new(
+                    "dm-empty",
+                    t("Your conversations will appear here. Start a group or find a friend to begin.").into_owned(),
+                )),
         );
     }
-    v_flex().size_full().child(header(&p, div().text_sm().child(t("Direct messages").into_owned()))).child(list)
-}
-
-fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl IntoElement {
-    let p = colors(cx);
-    let s = state.read(cx);
-    let Some(server) = s.store.servers.get(server_id) else { return v_flex().into_any_element() };
-    let current = s.current_channel();
-    let mut list = v_flex().id("channel-list").flex_1().overflow_y_scroll().px_2().py_2().gap_0p5();
-
-    for (category, channels) in s.store.server_layout(server) {
-        if let Some((_, title)) = &category {
-            list = list.child(
-                div()
-                    .pt_4()
-                    .pb_1()
-                    .px_1()
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(p.fg_muted)
-                    .child(title.to_uppercase()),
-            );
-        }
-        for id in channels {
-            let Some(v0::Channel::TextChannel { name, voice, parent, .. }) = s.store.channels.get(&id) else { continue };
-            if parent.is_some() {
-                continue; // threads are shown inside their channel
-            }
-            let selected = current.as_deref() == Some(id.as_str());
-            let unread = s.store.is_unread(&id);
-            let mentions = s.store.mention_count(&id);
-            let icon = if voice.is_some() { Icon::new(L::Volume2) } else { Icon::new(L::Hash) };
-            let st = state.clone();
-            let route = Route::Channel { server: server_id.to_owned(), channel: id.clone() };
-            list = list.child(
-                row(&p, id.clone(), selected, unread)
-                    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(route.clone(), cx)))
-                    .child(icon.size(px(18.)).text_color(p.fg_muted))
-                    .child(div().flex_1().min_w_0().truncate().child(name.clone()))
-                    .when(mentions > 0, |d| d.child(count_badge(&p, mentions))),
-            );
-        }
+    for channel in conversations {
+        list = list.child(conversation(state, s, channel, &p));
     }
+    list = list.children(super::requests::spam_folder(state, cx, row));
+
     v_flex()
         .size_full()
-        .child(header(&p, div().truncate().child(server.name.clone())))
+        .child(
+            header()
+                .text_size(px(16.))
+                .line_height(px(sizes::HEADER))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(t("Conversations").into_owned()),
+        )
         .child(list)
-        .into_any_element()
 }
 
-fn row(p: &Palette, id: impl Into<gpui::ElementId>, selected: bool, unread: bool) -> gpui::Stateful<gpui::Div> {
-    let hover = p.hover;
-    h_flex()
-        .id(id.into())
-        .h(px(34.))
-        .px_2()
-        .gap_2()
-        .rounded(px(6.))
-        .cursor_pointer()
-        .text_sm()
-        .when(selected, |d| d.bg(p.selected).text_color(p.header_primary))
-        .when(!selected && unread, |d| d.text_color(p.header_primary).font_weight(FontWeight::SEMIBOLD))
-        .when(!selected && !unread, |d| d.text_color(p.channels_default))
-        .hover(move |d| d.bg(hover))
-}
-
-fn count_badge(p: &Palette, n: usize) -> impl IntoElement {
-    div()
-        .min_w(px(16.))
-        .h(px(16.))
-        .px_1()
-        .rounded_full()
-        .bg(p.mention_badge)
-        .text_color(gpui::white())
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(if n > 99 { "99+".to_string() } else { n.to_string() })
-}
-
-fn user_panel(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
-    let p = colors(cx);
-    let s = state.read(cx);
-    let me = s.store.me();
-    let name = me.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
-    let tag = me.map(|u| format!("{}#{}", u.username, u.discriminator)).unwrap_or_default();
-    let icon = me.and_then(|u| user_avatar(s, &u.id, None));
+/// One conversation (`HomeSidebar` `Entry`): a 44 px row with the picture
+/// (32), the name and the status line (12 px).
+fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p: &crate::theme::Palette) -> AnyElement {
+    let p = *p;
+    let (id, name, url, presence, line, group) = match channel {
+        v0::Channel::DirectMessage { id, .. } => {
+            let partner = s.store.dm_partner(channel);
+            let name = partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+            let url = partner.and_then(|u| user_avatar(s, &u.id, None));
+            let line = partner.map(|u| status_text(u)).unwrap_or_default();
+            (id.clone(), name, url, Some(presence_of(&p, partner)), line, false)
+        }
+        v0::Channel::Group { id, name, icon, recipients, .. } => {
+            let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
+            let line = super::tf("{0, plural, one {# member} other {# members}}", &[zrzur_i18n::Arg::Int(recipients.len() as i64)]);
+            (id.clone(), name.clone(), url, None, line, true)
+        }
+        _ => return div().into_any_element(),
+    };
+    let active = matches!(&s.route, Route::Conversation(c) if *c == id);
+    let unread = s.store.is_unread(&id);
+    let mentions = s.store.mention_count(&id);
+    let attention = if active { Attention::Selected } else if unread { Attention::Active } else { Attention::Normal };
     let st = state.clone();
-    h_flex()
-        .h(px(56.))
-        .flex_none()
-        .px_2()
-        .gap_2()
-        .bg(p.bg_rail.opacity(0.6))
-        .child(if icon.is_some() {
-            avatar(icon, 32., &p, Some(presence_of(&p, me)))
-        } else {
-            div().child(initials(&name)).into_any_element()
-        })
+    let open = id.clone();
+    let (mst, mid) = (state.clone(), id.clone());
+    let partner_id = if group { None } else { s.store.dm_partner(channel).map(|u| u.id.clone()) };
+    menu_button(SharedString::from(format!("conv:{id}")), attention, avatar(url, 32., &p, presence), true)
+        .h(px(44.))
+        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(open.clone()), cx)))
         .child(
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.header_primary).truncate().child(name))
-                .child(div().text_xs().text_color(p.fg_muted).truncate().child(tag)),
+                .justify_center()
+                .when(super::is_rtl(), |d| d.items_end())
+                .child(div().truncate().child(name))
+                .when(!line.is_empty(), |d| {
+                    d.child(div().truncate().text_size(px(12.)).line_height(px(18.)).font_weight(FontWeight::NORMAL).child(line))
+                }),
         )
-        .child(
-            Button::new("sign-out")
-                .ghost()
-                .small()
-                .icon(Icon::new(L::LogOut))
-                .tooltip(t("Log out").into_owned())
-                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.sign_out(cx))),
-        )
+        .when(!active && unread, |d| d.child(alert(mentions)))
+        // DM: the person's menu for this row; group: the channel's menu
+        .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+            if group {
+                super::menus::open_channel_menu(&mst, &mid, ev.position, window, cx);
+            } else if let Some(user) = partner_id.clone() {
+                let target = super::menus::UserMenuTarget { user, channel: Some(mid.clone()), ..Default::default() };
+                super::menus::open_user_menu(&mst, target, ev.position, window, cx);
+            }
+        })
+        .into_any_element()
 }
+
+/// A person's status line: their own text, else their presence.
+pub fn status_text(u: &v0::User) -> String {
+    if let Some(text) = u.status.as_ref().and_then(|s| s.text.clone()).filter(|t| !t.is_empty()) {
+        return text;
+    }
+    let presence = u.status.as_ref().and_then(|s| s.presence.as_ref()).map(|p| format!("{p:?}"));
+    match (u.online, presence.as_deref()) {
+        (false, _) => t("Offline"),
+        (true, Some("Busy")) => t("Busy"),
+        (true, Some("Focus")) => t("Focus"),
+        (true, Some("Idle")) => t("Idle"),
+        (true, Some("Invisible")) => t("Offline"),
+        (true, _) => t("Online"),
+    }
+    .into_owned()
+}
+
+/// `ServerSidebar`: the header (`ServerInfo`) and the channels by category.
+fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl IntoElement {
+    let s = state.read(cx);
+    let rtl = super::is_rtl();
+    let Some(server) = s.store.servers.get(server_id) else { return v_flex().into_any_element() };
+    let current = s.current_channel();
+    let perms = Perms::new(&s.store);
+    let manage = perms.can_in_server(server_id, Permission::ManageChannel);
+    let (sst, ssid) = (state.clone(), server_id.to_owned());
+    let mut list = v_flex()
+        .id("channel-list")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .mb(px(8.))
+        // the empty part of the list: the server sidebar's menu
+        .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+            super::menus::open_server_sidebar_menu(&sst, &ssid, ev.position, window, cx)
+        });
+    // the server's events, first row
+    list = list.children(super::pages::events::events_link(state, server_id, cx));
+
+    for (category, channels) in s.store.server_layout(server) {
+        let channels: Vec<String> = channels
+            .into_iter()
+            .filter(|id| matches!(s.store.channels.get(id), Some(v0::Channel::TextChannel { parent: None, .. })))
+            .collect();
+        // CategorySection: 16 px above a titled one, 2 px above the server's own
+        let mut section = v_flex().flex_none().gap(px(2.)).pt(px(if category.is_some() { 16. } else { 2. }));
+        if category.is_none() && channels.is_empty() {
+            continue;
+        }
+        // a titled category opens and closes (`layout` section state, open by
+        // default); closed, it keeps the channels with news and the open one
+        let open = match &category {
+            Some((cat_id, _)) => crate::logic::stores().lock().layout.get_section_state(cat_id, true),
+            None => true,
+        };
+        if let Some((cat_id, title)) = &category {
+            let (st, sid, cid) = (state.clone(), server_id.to_owned(), cat_id.clone());
+            let group: SharedString = format!("cat:{cat_id}").into();
+            section = section.child(
+                h_flex()
+                    .group(group.clone())
+                    .gap(px(4.))
+                    .when(!rtl, |d| d.pr(px(8.)))
+                    .when(rtl, |d| d.pl(px(8.)).flex_row_reverse())
+                    .child(
+                        h_flex()
+                            .id(SharedString::from(format!("cat-title:{cat_id}")))
+                            .on_mouse_down(gpui::MouseButton::Right, {
+                                let (st, sid, cid, list) = (state.clone(), server_id.to_owned(), cat_id.clone(), channels.clone());
+                                move |ev, window, cx| {
+                                    cx.stop_propagation();
+                                    super::menus::open_category_menu(&st, &sid, &cid, list.clone(), ev.position, window, cx)
+                                }
+                            })
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(24.))
+                            .pb(px(4.))
+                            .when(!rtl, |d| d.pl(px(16.)).pr(px(8.)))
+                            .when(rtl, |d| d.pr(px(16.)).pl(px(8.)))
+                            .gap(px(2.))
+                            .when(rtl, |d| d.flex_row_reverse())
+                            .cursor_pointer()
+                            .on_click({
+                                let cid = cat_id.clone();
+                                move |_, window, _| {
+                                    crate::logic::stores().lock().update("layout", |st| st.layout.toggle_section_state(&cid, true));
+                                    window.refresh();
+                                }
+                            })
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tok::fg_muted())
+                            .hover(|d| d.text_color(tok::fg_primary()))
+                            // the chevron points down while open, along the line when closed
+                            .child(icon(if open { "caret-down" } else if rtl { "caret-left" } else { "caret-right" }, 12.))
+                            .child(div().min_w_0().truncate().child(title.clone())),
+                    )
+                    .when(manage, |d| {
+                        d.child(
+                            tool_button(SharedString::from(format!("add-channel:{cat_id}")), "plus", t("Create channel").into_owned())
+                                .opacity(0.)
+                                .group_hover(group, |d| d.opacity(1.))
+                                .on_click(move |_, window, cx| {
+                                    cx.stop_propagation();
+                                    super::modals::create_channel(window, cx, &st, &sid, Some(cid.clone()));
+                                }),
+                        )
+                    }),
+            );
+        }
+        for id in channels {
+            let active = current.as_deref() == Some(id.as_str());
+            if !open && !active && !s.store.is_unread(&id) {
+                continue;
+            }
+            section = section.child(channel_entry(state, s, server_id, &id, active, cx));
+        }
+        list = list.child(section);
+    }
+
+    // ServerInfo: the name and the arrow; a click on the row opens the
+    // server's menu under it
+    let name = server.name.clone();
+    let (hst, hid) = (state.clone(), server_id.to_owned());
+    v_flex()
+        .size_full()
+        .child(
+            header().child(
+                h_flex()
+                    .id("server-header")
+                    .group("server-header")
+                    .on_mouse_down(gpui::MouseButton::Left, {
+                        let (st, id) = (hst.clone(), hid.clone());
+                        move |ev, window, cx| super::menus::open_server_menu(&st, &id, None, ev.position, window, cx)
+                    })
+                    .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+                        super::menus::open_server_menu(&hst, &hid, None, ev.position, window, cx)
+                    })
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(36.))
+                    .py(px(3.))
+                    .mx(px(-8.))
+                    .px(px(8.))
+                    .gap(px(6.))
+                    .rounded(px(6.))
+                    .justify_start()
+                    .when(super::is_rtl(), |d| d.flex_row_reverse())
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .when(super::is_rtl(), |d| d.text_right())
+                            .text_size(px(15.))
+                            .line_height(px(22.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tok::fg_primary())
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .size(px(24.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(tok::icon_neutral())
+                            .group_hover("server-header", |d| d.text_color(tok::icon_hover()))
+                            .child(icon("caret-down", 18.)),
+                    ),
+            ),
+        )
+        .child(list)
+        .into_any_element()
+}
+
+/// `ToolButtonBase`: 26 x 26, radius 6, `--z-fg-muted`; on hover the nav
+/// hover fill and the primary colour. Icons 16.
+fn tool_button(id: SharedString, glyph: &str, label: String) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .size(px(26.))
+        .rounded(px(6.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .text_color(tok::fg_muted())
+        .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .child(icon(glyph, 16.))
+}
+
+/// The channels of a server as the list shows them, top to bottom: a
+/// closed category keeps only those with news and the open one (the web's
+/// `visibleChannels`, for the channel and unread shortcuts).
+pub fn visible_channels(s: &AppState, server_id: &str) -> Vec<String> {
+    let Some(server) = s.store.servers.get(server_id) else { return Vec::new() };
+    let current = s.current_channel();
+    let mut out = Vec::new();
+    for (category, channels) in s.store.server_layout(server) {
+        let open = match &category {
+            Some((cat_id, _)) => crate::logic::stores().lock().layout.get_section_state(cat_id, true),
+            None => true,
+        };
+        for id in channels {
+            if !matches!(s.store.channels.get(&id), Some(v0::Channel::TextChannel { parent: None, .. })) {
+                continue;
+            }
+            if open || s.store.is_unread(&id) || current.as_deref() == Some(id.as_str()) {
+                out.push(id);
+            }
+        }
+    }
+    out
+}
+
+/// `VoiceOccupancy`: "count | limit" in two-digit cells (Discord's user
+/// limit pill), or just the count while anyone is in; amber when full.
+fn occupancy(count: usize, maximum: Option<usize>, rtl: bool) -> Option<AnyElement> {
+    if maximum.is_none() && count == 0 {
+        return None;
+    }
+    let full = maximum.is_some_and(|m| count >= m);
+    let tip = if full {
+        t("This voice channel is full.").into_owned()
+    } else if let Some(m) = maximum {
+        super::tf("{0} of {1} participants", &[zrzur_i18n::Arg::Int(count as i64), zrzur_i18n::Arg::Int(m as i64)])
+    } else {
+        t("Participants").into_owned()
+    };
+    let cell = |n: usize| div().px(px(5.)).child(format!("{n:02}"));
+    Some(
+        h_flex()
+            .id("voice-occupancy")
+            .flex_none()
+            .h(px(18.))
+            .rounded(px(6.))
+            .overflow_hidden()
+            .text_size(px(11.))
+            .line_height(px(16.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .border_1()
+            .border_color(if full { tok::status_warning().opacity(0.45) } else { tok::border_subtle() })
+            .text_color(if full { tok::status_warning() } else { tok::fg_secondary() })
+            .bg(super::frame::mix(tok::fg_primary(), tok::bg_raised(), 0.08))
+            .when(rtl, |d| d.flex_row_reverse())
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .child(cell(count))
+            .children(maximum.map(|m| {
+                cell(m)
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .text_color(if full { tok::status_warning() } else { tok::fg_muted() })
+                    .bg(super::frame::mix(tok::fg_primary(), tok::bg_frame(), 0.04))
+                    .when(!rtl, |d| d.border_l_1())
+                    .when(rtl, |d| d.border_r_1())
+                    .border_color(tok::border_subtle())
+            }))
+            .into_any_element(),
+    )
+}
+
+/// One channel (`ServerSidebar` `Entry` in a `ChannelRow`): the row, its
+/// tools on hover and on the open channel, the people in a voice channel.
+fn channel_entry(
+    state: &Entity<AppState>,
+    s: &AppState,
+    server_id: &str,
+    id: &str,
+    active: bool,
+    cx: &App,
+) -> AnyElement {
+    let Some(v0::Channel::TextChannel { name, voice, .. }) = s.store.channels.get(id) else {
+        return div().into_any_element();
+    };
+    let is_voice = voice.is_some();
+    let rtl = super::is_rtl();
+    let perms = Perms::new(&s.store);
+    let can_invite = perms.can(id, Permission::InviteOthers);
+    let can_edit = perms.can(id, Permission::ManageChannel)
+        || perms.can(id, Permission::ManagePermissions)
+        || perms.can(id, Permission::ManageWebhooks);
+    let tools = can_invite || can_edit;
+    let unread = s.store.is_unread(id);
+    let mentions = s.store.mention_count(id);
+    let in_call = crate::voice::current_channel(cx).as_deref() == Some(id);
+    let attention = if active {
+        Attention::Selected
+    } else if in_call || unread {
+        Attention::Active
+    } else {
+        Attention::Normal
+    };
+    let glyph = if is_voice { "speaker-high" } else { "hash" };
+    let group: SharedString = format!("ch:{id}").into();
+    let st = state.clone();
+    let route = Route::Channel { server: server_id.to_owned(), channel: id.to_owned() };
+    let join = id.to_owned();
+    let (mst, mid) = (state.clone(), id.to_owned());
+
+    let row = menu_button(
+        SharedString::from(format!("ch-row:{id}")),
+        attention,
+        div().when(in_call, |d| d.text_color(tok::presence_online())).child(icon(glyph, 20.)),
+        true,
+    )
+    .mx_0()
+    .on_click(move |_, _, cx| {
+        st.update(cx, |s, cx| s.navigate(route.clone(), cx));
+        if is_voice && crate::voice::current_channel(cx).as_deref() != Some(join.as_str()) {
+            crate::voice::join(&st, &join, cx);
+        }
+    })
+    // while the tools show, the name makes room for them
+    .when(tools && active, |d| d.when(!rtl, |d| d.pr(px(64.))).when(rtl, |d| d.pl(px(64.))))
+    .when(tools && !active, |d| {
+        d.group_hover(group.clone(), |d| if rtl { d.pl(px(64.)) } else { d.pr(px(64.)) })
+    })
+    .child(div().flex_1().min_w_0().truncate().when(rtl, |d| d.text_right()).child(name.clone()))
+    // VoiceOccupancy: the people in it, and the limit; the tools take its place
+    .children(voice.as_ref().and_then(|info| {
+        let count = s.store.voice.get(id).map(|l| l.len()).unwrap_or(0);
+        occupancy(count, info.max_users.map(|m| m as usize).filter(|m| *m > 0), rtl).map(|pill| {
+            div()
+                .flex_none()
+                .when(tools && active, |d| d.opacity(0.))
+                // `hover-hide`: gone while the row is hovered
+                .group_hover(group.clone(), |d| d.opacity(0.))
+                .child(pill)
+        })
+    }))
+    .when(!active && unread && mentions > 0, |d| d.child(div().group_hover(group.clone(), |d| d.opacity(0.)).child(alert(mentions))))
+    .when(!active && unread && mentions == 0, |d| d.child(div().group_hover(group.clone(), |d| d.opacity(0.)).child(alert(0))))
+    .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+        cx.stop_propagation();
+        super::menus::open_channel_menu(&mst, &mid, ev.position, window, cx)
+    });
+
+    let tools_el = tools.then(|| {
+        let (ist, ich) = (state.clone(), id.to_owned());
+        let (est, ech) = (state.clone(), id.to_owned());
+        h_flex()
+            .absolute()
+            .top_0()
+            .h_full()
+            .when(!rtl, |d| d.right(px(4.)))
+            .when(rtl, |d| d.left(px(4.)))
+            .gap(px(2.))
+            .when(rtl, |d| d.flex_row_reverse())
+            .when(!active, |d| d.opacity(0.).group_hover(group.clone(), |d| d.opacity(1.)))
+            .when(can_invite, |d| {
+                d.child(tool_button(SharedString::from(format!("ch-invite:{id}")), "user-plus", t("Create invite").into_owned()).on_click(
+                    move |_, window, cx| {
+                        cx.stop_propagation();
+                        super::modals::create_invite(window, cx, &ist, &ich);
+                    },
+                ))
+            })
+            .when(can_edit, |d| {
+                d.child(
+                    tool_button(SharedString::from(format!("ch-settings:{id}")), "gear-six", t("Open channel settings").into_owned()).on_click(
+                        move |_, window, cx| {
+                            cx.stop_propagation();
+                            super::modals::edit_channel(window, cx, &est, &ech);
+                        },
+                    ),
+                )
+            })
+    });
+
+    v_flex()
+        .flex_none()
+        .gap(px(4.))
+        .child(div().group(group.clone()).relative().mx(px(8.)).child(row).children(tools_el))
+        .children(if is_voice { super::voice_channel::sidebar_participants(state, id, cx) } else { None })
+        .into_any_element()
+}
+

@@ -1,22 +1,64 @@
 //! Screens. One module per area, mirroring the web client's folders.
 
 pub mod avatar;
+pub mod bidi_text;
 pub mod chat;
+pub mod composer_files;
+pub mod dock;
+pub mod emoji_data;
+pub mod emoji_picker;
+pub mod image_viewer;
+pub mod frame;
 pub mod friends;
+pub mod gift_card;
+pub mod home;
+pub mod home_kit;
+pub mod inbox;
+pub mod invite_card;
+pub mod requests;
+pub mod discover;
+pub mod teams;
+pub mod language_names;
+pub mod link_open;
+pub mod discover_art;
+pub mod discover_page;
+pub mod discover_tournaments;
+pub mod team_page;
+pub mod team_form;
+pub mod team_manage;
 pub mod login;
+pub use login::auth::{open_link as open_auth_link, take_pending_invite};
 pub mod markdown;
 pub mod members;
+pub mod menus;
+pub mod modals;
+pub mod pages;
+pub mod profile;
+pub mod poll;
 pub mod rail;
 pub mod shell;
+pub mod settings;
 pub mod sidebar;
 pub mod time;
+pub mod voice;
+pub mod voice_channel;
+pub mod voice_panel;
+pub mod voice_settings;
+// lane panels: side panels, forum, gates, bot interactions, message extras
+pub mod forum;
+pub mod gates;
+pub mod interactions;
+pub mod message_extras;
+pub mod panels;
+// lane kit: the shared design kit (one source of truth for every screen)
+pub mod kit;
 
 use gpui::prelude::*;
 use gpui::{
     App, AppContext, Context, Entity, Hsla, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::{ActiveTheme as _, Theme, ThemeMode, TitleBar, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, Theme, ThemeMode, h_flex, v_flex};
 use zrzur_i18n::{Locale, t};
 
 use crate::state::{AppState, Connection, Phase};
@@ -32,6 +74,7 @@ pub fn colors(cx: &App) -> Palette {
 
 pub fn init(cx: &mut App) {
     cx.set_global(Colors(Palette::dark()));
+    settings::init(cx);
 }
 
 /// The language of the system, if Zrzur speaks it; else English.
@@ -39,17 +82,18 @@ pub fn system_locale() -> Locale {
     std::env::var("ZRZUR_LANG")
         .ok()
         .and_then(|l| Locale::from_tag(&l))
+        .or_else(|| crate::session::load_locale().and_then(|l| Locale::from_tag(&l)))
         .or_else(|| sys_locale().and_then(|l| Locale::from_tag(&l)))
         .unwrap_or(Locale::En)
 }
 
 fn sys_locale() -> Option<String> {
-    std::env::var("LANG").ok().or_else(|| std::env::var("LC_ALL").ok())
+    sys_locale::get_locale()
 }
 
 /// gpui-component's theme in Zrzur's colours. The mode change comes first:
 /// it reloads the colours and would undo the edits.
-pub fn apply_theme(rtl: bool, cx: &mut App) {
+pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
     let p = colors(cx);
     Theme::change(ThemeMode::Dark, None, cx);
     Theme::update(cx, |t| {
@@ -79,7 +123,7 @@ pub fn apply_theme(rtl: bool, cx: &mut App) {
         t.selection = p.accent.opacity(0.35);
         t.danger = p.danger;
         t.font_family = UI_FONT.into();
-        t.font_size = px(15.);
+        t.font_size = px(text_size);
         t.radius = px(8.);
         t.radius_lg = px(12.);
     });
@@ -107,12 +151,25 @@ pub struct ZrzurApp {
     state: Entity<AppState>,
     login: Option<Entity<login::LoginView>>,
     shell: Option<Entity<shell::Shell>>,
+    settings: Option<Entity<settings::SettingsView>>,
 }
 
 impl ZrzurApp {
     pub fn new(state: Entity<AppState>, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        Self { state, login: None, shell: None }
+        cx.subscribe(&state, |this, state, ev: &crate::state::StateEvent, cx| {
+            if matches!(ev, crate::state::StateEvent::LanguageChanged) {
+                let rtl = zrzur_i18n::locale().is_rtl();
+                let size = state.read(cx).text_size;
+                apply_theme(rtl, size, cx);
+                // views keep translated texts: make them again
+                this.login = None;
+                this.shell = None;
+                cx.refresh_windows();
+            }
+        })
+        .detach();
+        Self { state, login: None, shell: None, settings: None }
     }
 }
 
@@ -133,7 +190,18 @@ impl Render for ZrzurApp {
             Phase::Starting | Phase::Connecting if self.state.read(cx).store.ready == false => {
                 splash(&p, &t("Connecting…")).into_any_element()
             }
+            _ if self.state.read(cx).settings.is_some() => {
+                let target = self.state.read(cx).settings.clone().expect("checked");
+                let state = self.state.clone();
+                let view = self
+                    .settings
+                    .get_or_insert_with(|| cx.new(|cx| settings::SettingsView::new(state, target.clone(), window, cx)))
+                    .clone();
+                view.update(cx, |v, cx| v.set_target(target, cx));
+                view.into_any_element()
+            }
             _ => {
+                self.settings = None;
                 self.login = None;
                 let state = self.state.clone();
                 let shell = self.shell.get_or_insert_with(|| cx.new(|cx| shell::Shell::new(state, window, cx)));
@@ -144,29 +212,29 @@ impl Render for ZrzurApp {
         let status: Option<(SharedString, Hsla)> = match connection {
             _ if phase == Phase::SignedOut => None,
             Connection::Online => None,
-            Connection::Connecting(n) if n > 0 => Some((t("Reconnecting…").into_owned().into(), p.warning)),
-            Connection::Offline { .. } => Some((t("Reconnecting…").into_owned().into(), p.warning)),
+            Connection::Connecting(n) if n > 0 => Some((t("Zrzur is reconnecting…").into_owned().into(), p.warning)),
+            Connection::Offline { .. } => Some((t("Zrzur is reconnecting…").into_owned().into(), p.warning)),
             _ => None,
         };
 
+        // the web's Titlebar: reconnecting replaces the place in the centre,
+        // on the frame tinted with the warning colour
+        let signed_in = phase != Phase::SignedOut;
+        let reconnecting = status.as_ref().map(|(text, _)| text.clone());
+        let bar_bg = status
+            .as_ref()
+            .map(|(_, color)| frame::mix(*color, frame::tok::bg_frame(), 0.18))
+            .unwrap_or(frame::tok::bg_frame());
+        let bar = {
+            let s = self.state.read(cx);
+            frame::title_bar(if signed_in { Some(s) } else { None }, reconnecting, bar_bg, window, cx)
+        };
         v_flex()
             .size_full()
             .bg(p.bg_app)
             .text_color(p.fg_primary)
             .font_family(cx.theme().font_family.clone())
-            .child(
-                TitleBar::new().child(
-                    h_flex()
-                        .w_full()
-                        .justify_center()
-                        .text_sm()
-                        .text_color(p.fg_secondary)
-                        .child("Zrzur"),
-                ),
-            )
-            .when_some(status, |d, (text, color)| {
-                d.child(h_flex().w_full().h(px(24.)).justify_center().bg(color.opacity(0.18)).text_xs().text_color(color).child(text))
-            })
+            .child(bar)
             .when_some(error, |d, e| {
                 let state = self.state.clone();
                 d.child(
@@ -185,6 +253,10 @@ impl Render for ZrzurApp {
                 )
             })
             .child(div().flex_1().min_h_0().child(body))
+            // the context menus (ui/menus): drawn above everything, dialogs included
+            .child(menus::overlay(cx))
+            // the snackbars (ui/kit): last, over everything
+            .children(crate::ui::kit::snackbar::snackbar_host(cx))
     }
 }
 
@@ -197,4 +269,29 @@ fn splash(p: &Palette, text: &str) -> impl IntoElement {
         .bg(p.bg_app)
         .child(div().text_2xl().font_weight(gpui::FontWeight::BOLD).text_color(p.accent_text).child("Zrzur"))
         .child(div().text_sm().text_color(p.fg_muted).child(text.to_owned()))
+}
+
+/// Runs a core API call off the UI thread and hands the result (or the
+/// error in the person's language) back to a view.
+pub fn api_call<V, T, Fut>(
+    state: &Entity<AppState>,
+    cx: &mut Context<V>,
+    call: impl FnOnce(zrzur_core::Api) -> Fut,
+    done: impl FnOnce(&mut V, Result<T, String>, &mut Context<V>) + 'static,
+) where
+    V: 'static,
+    T: Send + 'static,
+    Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
+{
+    let Some(api) = state.read(cx).api.clone() else { return };
+    let fut = call(api);
+    cx.spawn(async move |this, cx| {
+        let result = match crate::runtime::run(fut).await {
+            Ok(Ok(v)) => Ok(v),
+            Ok(Err(e)) => Err(crate::errors::error_text(&e)),
+            Err(e) => Err(e.to_string()),
+        };
+        let _ = this.update(cx, |view, cx| done(view, result, cx));
+    })
+    .detach();
 }

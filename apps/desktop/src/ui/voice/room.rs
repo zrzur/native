@@ -1,0 +1,479 @@
+//! The call itself (the web's `callCard/VoiceCallCardActiveRoom.tsx`): the
+//! weak-network sign, the tiles in a grid (or one large with the others in
+//! a strip under it, `CallFocus.tsx`), and the row under the call: the
+//! notices (`VoiceCallCardStatus.tsx`), the call buttons on the whole window
+//! only (`VoiceCallCardActions.tsx`: on desktop they are in the voice card
+//! of the channel list), "Hide others" and full screen.
+//!
+//! Used by the voice channel page and by a direct message or group call.
+
+use std::cell::Cell;
+
+use gpui::{
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, Window, canvas, div, prelude::FluentBuilder, px,
+};
+use gpui_component::{h_flex, tooltip::Tooltip, v_flex};
+use zrzur_core::models as v0;
+use zrzur_i18n::t;
+use zrzur_voice::{Signal, VideoSource};
+
+use super::tile::{self, TileData};
+use super::{icon, tok};
+use crate::state::AppState;
+use crate::theme::Palette;
+use crate::ui::avatar::user_avatar;
+use crate::voice::{self, Notice, Phase, VoiceState};
+
+thread_local! {
+    /// The call area's size (`--vc-w`, `--vc-h`), measured when drawn
+    static AREA: Cell<(f32, f32)> = const { Cell::new((800., 450.)) };
+}
+
+/// Measures the element it fills; a new size draws the window again
+fn measure() -> impl IntoElement {
+    canvas(
+        |bounds, window, _| {
+            let size = (bounds.size.width / px(1.), bounds.size.height / px(1.));
+            if AREA.with(|a| a.get()) != size {
+                AREA.with(|a| a.set(size));
+                window.refresh();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// The tiles of the call: each person (you first), and right after them
+/// their shared screen
+fn member_of<'a>(s: &'a AppState, server: Option<&str>, user: &str) -> Option<&'a v0::Member> {
+    s.store.member(server?, user)
+}
+
+pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileData> {
+    let s = state.read(cx);
+    let Some(channel) = vs.channel.clone() else { return Vec::new() };
+    let server = match s.store.channels.get(&channel) {
+        Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
+        _ => None,
+    };
+    let me = vs.me.clone().unwrap_or_default();
+    let from_server = |id: &str| s.store.voice.get(&channel).and_then(|l| l.iter().find(|v| v.id == id).cloned());
+    let mut ids = vec![me.clone()];
+    ids.extend(vs.people.iter().map(|p| p.id.clone()));
+    let mut out = Vec::new();
+    for id in ids {
+        let is_me = id == me;
+        let media = vs.media_of(&id);
+        let (muted, deafened) = if is_me {
+            (vs.muted() || vs.deafened() || !vs.can_speak, vs.deafened())
+        } else {
+            let p = vs.people.iter().find(|p| p.id == id);
+            (p.is_some_and(|p| p.muted), from_server(&id).is_some_and(|v| !v.is_receiving))
+        };
+        let person = TileData {
+            key: (id.clone(), VideoSource::Camera),
+            name: s.store.display_name(&id, server.as_deref()),
+            avatar: user_avatar(s, &id, server.as_deref()),
+            me: is_me,
+            speaking: vs.is_speaking(&id),
+            muted,
+            deafened,
+            muted_by_you: !is_me && vs.volume(&id) == 0.0,
+            // server-wide voice mute and deafen: yours from the call, others' from their member
+            server_muted: if is_me { !vs.can_speak } else { member_of(s, server.as_deref(), &id).is_some_and(|m| !m.can_publish) },
+            server_deafened: if is_me { !vs.can_hear } else { member_of(s, server.as_deref(), &id).is_some_and(|m| !m.can_receive) },
+            camera: media.camera,
+            sharing: media.screen,
+            quality: if is_me { vs.signal } else { vs.quality.get(&id).copied() },
+            image: if media.camera { vs.images.get(&(id.clone(), VideoSource::Camera)).cloned() } else { None },
+            stream_audio: false,
+            stream_muted: false,
+            focused: vs.focus.as_ref() == Some(&(id.clone(), VideoSource::Camera)),
+            screen_full: false,
+            live: None,
+            joined: true,
+            menu: Some((state.clone(), channel.clone())),
+        };
+        let screen = media.screen.then(|| {
+            let key = (id.clone(), VideoSource::Screen);
+            let image = vs.images.get(&key).cloned();
+            let live = if is_me {
+                vs.share_info().map(|((w, h), l)| format!("{}p {}", h.min(w), l.fps)).filter(|_| image.is_some())
+            } else {
+                image.as_ref().map(|i| {
+                    let size = i.size(0);
+                    format!("{}p", size.height.0.min(size.width.0))
+                })
+            };
+            TileData {
+                key: key.clone(),
+                image,
+                stream_audio: media.screen_audio,
+                stream_muted: vs.stream_muted.contains(&id),
+                focused: vs.focus.as_ref() == Some(&key),
+                screen_full: vs.screen_full.as_ref() == Some(&key),
+                live,
+                speaking: false,
+                ..person.clone()
+            }
+        });
+        out.push(person);
+        out.extend(screen);
+    }
+    out
+}
+
+/// `Participants`: the grid, or the focus and the strip
+fn participants(list: &[TileData], vs: &VoiceState, p: &Palette) -> AnyElement {
+    let (aw, ah) = AREA.with(|a| a.get());
+    let gap = 8.;
+    let focused = vs.focus.as_ref().and_then(|k| list.iter().find(|d| &d.key == k));
+    let call = v_flex().id("vc-call").relative().flex_1().min_h_0().gap(px(4.)).child(measure());
+    match focused {
+        None => {
+            // `max(250px, round(100 / n)% - gap)`, as wide as the height allows
+            let n = list.len().max(1) as f32;
+            let share = (100. / n).round() / 100.;
+            let w = (aw * share - gap).max(250.).min(ah * 16. / 9.).min(aw).max(1.);
+            let h = w * 9. / 16.;
+            let mut grid = h_flex().flex_wrap().justify_center().content_center().min_h_full().gap(px(gap));
+            for d in list {
+                grid = grid.child(tile::render(d, w, h, p));
+            }
+            call.overflow_y_scroll().child(grid).into_any_element()
+        }
+        Some(big) => {
+            let strip_h = if vs.show_bar { (ah * 0.2).max(100.) } else { 0. };
+            let fh = (ah - strip_h - 4.).max(60.);
+            // a picture keeps its own shape; a person 16:9
+            let (w, h) = match &big.image {
+                Some(img) => {
+                    let s = img.size(0);
+                    let r = (s.width.0 as f32 / s.height.0.max(1) as f32).max(0.1);
+                    let w = aw.min(fh * r);
+                    (w, w / r)
+                }
+                None => {
+                    let h = fh.min(aw * 9. / 16.);
+                    (h * 16. / 9., h)
+                }
+            };
+            let focus_box = div().h_0().flex_1().flex().flex_col().justify_center().items_center().min_w_0().max_w_full().child(tile::render(big, w, h, p));
+            let mut strip = h_flex().id("vc-strip").flex_none().h(px(strip_h)).gap(px(gap)).justify_center().overflow_x_scroll();
+            if vs.show_bar {
+                for d in list.iter().filter(|d| d.key != big.key) {
+                    strip = strip.child(tile::render(d, strip_h * 16. / 9., strip_h, p));
+                }
+            }
+            call.child(focus_box).child(strip).into_any_element()
+        }
+    }
+}
+
+/// `WeakNetworkSign`: only on a weak or lost connection
+fn weak_network(vs: &VoiceState) -> Option<AnyElement> {
+    let bad = match vs.signal {
+        Some(Signal::Poor) => false,
+        Some(Signal::Lost) => true,
+        _ => return None,
+    };
+    let text = if bad { t("Very weak connection. Video is paused, sound stays on.") } else { t("Weak connection. Video is lowered to keep the call.") };
+    Some(
+        h_flex()
+            .flex_none()
+            .gap(px(8.))
+            .min_h(px(36.))
+            .px(px(12.))
+            .py(px(8.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(tok::border_subtle())
+            .bg(tok::bg_sidebar())
+            .text_color(tok::fg_primary())
+            .child(icon("wifi-slash", 18., tok::status_warning()))
+            .child(div().min_w_0().text_size(px(13.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).child(text.into_owned()))
+            .into_any_element(),
+    )
+}
+
+fn notice_text(n: Notice) -> String {
+    match n {
+        Notice::Reconnected => t("Reconnected"),
+        Notice::InputFallback => t("Microphone unplugged. Using the default microphone."),
+        Notice::InputRestored => t("Your microphone is back."),
+        Notice::OutputFallback => t("Speaker unplugged. Using the default speaker."),
+        Notice::OutputRestored => t("Your speaker is back."),
+    }
+    .into_owned()
+}
+
+/// `VoiceCallCardStatus`; `notices_only` on desktop (the voice card in the
+/// channel list already says "Connected")
+pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> AnyElement {
+    let (text, color) = match vs.phase {
+        Phase::Connected => (t("Connected"), tok::presence_online()),
+        Phase::Connecting => (t("Connecting"), tok::fg_muted()),
+        Phase::Reconnecting => (t("Connection lost. Reconnecting…"), tok::fg_muted()),
+        Phase::Idle => (t("Disconnected"), tok::fg_muted()),
+    };
+    let mut row = h_flex().flex_none().items_center().justify_center().min_w_0().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(color);
+    if let Some(e) = &vs.error {
+        row = row.child(div().min_w_0().mr(px(8.)).text_size(px(13.)).line_height(px(18.)).text_color(tok::status_warning()).child(e.clone()));
+    }
+    if !notices_only {
+        row = row
+            .child(crate::ui::voice_panel::signal_bars(vs.phase, vs.signal, 18.))
+            // "Connected" fades after a few seconds on the web: kept short here
+            .when(vs.phase != Phase::Connected, |r| r.child(div().pl(px(8.)).child(text.into_owned())));
+    }
+    if let Some(n) = vs.notice {
+        row = row.child(
+            div().min_w_0().ml(px(8.)).text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_secondary()).child(notice_text(n)),
+        );
+    }
+    let _ = state;
+    row.into_any_element()
+}
+
+/// `IconButton size="sm" variant="toolbar"` (36 px, toolbar colours)
+fn toolbar_button(id: &'static str, glyph: &'static str, label: String, on: impl Fn(&mut App) + 'static) -> AnyElement {
+    div()
+        .id(id)
+        .size(px(36.))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(px(10.))
+        .cursor_pointer()
+        .hover(|d| d.bg(tok::nav_hover()))
+        .child(icon(glyph, 20., tok::icon_neutral()))
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .on_click(move |_, _, cx| on(cx))
+        .into_any_element()
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tone {
+    Neutral,
+    Off,
+    On,
+    Danger,
+}
+
+/// `ControlButton size="sm"`: a 48 px rounded square
+fn control(id: &'static str, glyph: &'static str, label: String, tone: Tone, disabled: bool, on: impl Fn(&mut App) + 'static) -> AnyElement {
+    let raised = tok::bg_raised();
+    let (fg, bg, hover) = match tone {
+        Tone::Neutral => (tok::fg_primary(), crate::ui::frame::mix(tok::fg_primary(), raised, 0.10), crate::ui::frame::mix(tok::fg_primary(), raised, 0.18)),
+        Tone::Off => (tok::danger(), tok::danger_muted(), crate::ui::frame::mix(tok::danger(), raised, 0.30)),
+        Tone::On => (tok::on_accent(), tok::accent(), tok::accent_hover()),
+        Tone::Danger => (tok::on_accent(), tok::danger_strong(), crate::ui::frame::mix(gpui::black(), tok::danger_strong(), 0.12)),
+    };
+    div()
+        .id(id)
+        .size(px(48.))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(px(14.))
+        .bg(bg)
+        .when(disabled, |d| d.opacity(0.4).cursor_not_allowed())
+        .when(!disabled, |d| d.cursor_pointer().hover(move |d| d.bg(hover)))
+        .child(icon(glyph, 22., fg))
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .on_click(move |_, _, cx| {
+            if !disabled {
+                on(cx)
+            }
+        })
+        .into_any_element()
+}
+
+/// `VoiceCallCardActions size="sm"`: on the whole window, the call's own
+/// buttons
+pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx: &App) -> AnyElement {
+    let unmuted = !(vs.muted() || vs.deafened()) && vs.can_speak;
+    let connected = vs.phase == Phase::Connected;
+    let st = state.clone();
+    let mic_label = if !vs.can_speak {
+        t("Server muted")
+    } else if unmuted {
+        t("Mute")
+    } else {
+        t("Unmute")
+    };
+    let st2 = state.clone();
+    let deaf = vs.deafened() || !vs.can_hear;
+    let deaf_label = if !vs.can_hear {
+        t("Server deafened")
+    } else if vs.deafened() {
+        t("Undeafen")
+    } else {
+        t("Deafen")
+    };
+    let sharing = vs.sharing();
+    let st3 = state.clone();
+    h_flex()
+        .gap(px(8.))
+        .flex_none()
+        .child(control(
+            "vc-mic",
+            if unmuted { "microphone" } else { "microphone-slash" },
+            mic_label.into_owned(),
+            if unmuted { Tone::Neutral } else { Tone::Off },
+            !vs.can_speak,
+            move |cx| voice::toggle_mute(&st, cx),
+        ))
+        .child(control(
+            "vc-deafen",
+            if deaf { "headphones-slash" } else { "speaker-high" },
+            deaf_label.into_owned(),
+            if deaf { Tone::Off } else { Tone::Neutral },
+            !vs.can_hear,
+            move |cx| voice::toggle_deafen(&st2, cx),
+        ))
+        // the camera (Media Foundation; none found: the start says so)
+        .child(control(
+            "vc-camera",
+            if vs.camera_on() { "video-camera" } else { "video-camera-slash" },
+            if vs.camera_on() { t("Stop camera") } else { t("Start camera") }.into_owned(),
+            if vs.camera_on() { Tone::On } else { Tone::Neutral },
+            !connected || vs.camera_busy,
+            |cx| voice::toggle_camera(cx),
+        ))
+        .child(control(
+            "vc-share",
+            "monitor-arrow-up",
+            if sharing { t("Stop sharing") } else { t("Share screen") }.into_owned(),
+            if sharing { Tone::On } else { Tone::Neutral },
+            !connected || vs.share_busy,
+            move |cx| super::screen::toggle(&st3, cx),
+        ))
+        .when(server_call, |r| {
+            let open = vs.soundboard_open;
+            let st4 = state.clone();
+            r.child(control(
+                "vc-sounds",
+                "music-note",
+                t("Soundboard").into_owned(),
+                if open { Tone::On } else { Tone::Neutral },
+                !connected,
+                move |cx| super::soundboard::toggle(&st4, cx),
+            ))
+        })
+        // your own temporary room (or one you moderate): its controls
+        .when(vs.channel.as_deref().is_some_and(|c| super::rooms::controls_room(state.read(cx), c)), |r| {
+            let locked = vs.channel.as_deref().is_some_and(|c| {
+                matches!(state.read(cx).store.channels.get(c), Some(v0::Channel::TextChannel { voice: Some(v), .. }) if v.locked)
+            });
+            let st5 = state.clone();
+            let raised = tok::bg_raised();
+            let (fg, bg) = if locked { (tok::on_accent(), tok::accent()) } else { (tok::fg_primary(), crate::ui::frame::mix(tok::fg_primary(), raised, 0.10)) };
+            r.child(
+                div()
+                    .id("vc-room")
+                    .size(px(48.))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(14.))
+                    .bg(bg)
+                    .cursor_pointer()
+                    .child(icon(if locked { "lock-simple" } else { "lock-simple-open" }, 22., fg))
+                    .tooltip(|window, cx| Tooltip::new(t("Room controls").into_owned()).build(window, cx))
+                    .on_click(move |_, window, cx| super::rooms::open(&st5, window, cx)),
+            )
+        })
+        .child(control("vc-leave", "phone-disconnect", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
+        .into_any_element()
+}
+
+/// The active call: what goes in the voice channel's stage
+pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &mut Window, cx: &App) -> AnyElement {
+    let list = tiles(state, vs, cx);
+    let fullscreen = vs.fullscreen;
+    let server_call = vs
+        .channel
+        .as_ref()
+        .is_some_and(|c| matches!(state.read(cx).store.channels.get(c), Some(v0::Channel::TextChannel { .. })));
+    // a shared screen alone on the whole window
+    if let Some(key) = &vs.screen_full
+        && let Some(d) = list.iter().find(|d| &d.key == key)
+    {
+        let vp = window.viewport_size();
+        let (w, h) = (vp.width / px(1.), vp.height / px(1.));
+        return div()
+            .id("vc-screen-full")
+            .absolute()
+            .inset_0()
+            .bg(gpui::black())
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(tile::render(d, w, h, p))
+            .into_any_element();
+    }
+    let others_label = if vs.show_bar { t("Hide others") } else { t("Show others") }.into_owned();
+    let full_label = if fullscreen { t("Exit full screen") } else { t("Full screen") }.into_owned();
+    let channel = vs.channel.clone();
+    let st = state.clone();
+    v_flex()
+        .size_full()
+        .min_h_0()
+        .justify_center()
+        .gap(px(8.))
+        .p(px(8.))
+        .children(super::stage::render(state, vs, p, cx))
+        .children(weak_network(vs))
+        .child(participants(&list, vs, p))
+        .when(vs.soundboard_open && fullscreen && server_call, |v| {
+            v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
+        })
+        .child(
+            h_flex()
+                .flex_none()
+                .overflow_hidden()
+                .child(h_flex().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).justify_start().child(status(vs, !fullscreen, state)))
+                .when(fullscreen, |r| r.child(actions(state, vs, server_call, cx)))
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .self_center()
+                        .gap(px(8.))
+                        .p(px(8.))
+                        .justify_end()
+                        .when(vs.focus.is_some(), |r| r.child(toolbar_button("vc-others", "users", others_label, |cx| voice::toggle_show_bar(cx))))
+                        .child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |cx| voice::toggle_fullscreen(cx))),
+                ),
+        )
+        .into_any_element()
+}
+
+/// Escape leaves a shared screen on the whole window, then full screen
+pub fn on_escape(cx: &mut App) -> bool {
+    let Some(v) = voice::get(cx) else { return false };
+    let (sf, fs) = {
+        let vs = v.read(cx);
+        (vs.screen_full.is_some(), vs.fullscreen)
+    };
+    if sf {
+        voice::toggle_screen_full(None, cx);
+        true
+    } else if fs {
+        voice::toggle_fullscreen(cx);
+        true
+    } else {
+        false
+    }
+}
+
+#[allow(dead_code)]
+fn id(s: String) -> SharedString {
+    SharedString::from(s)
+}

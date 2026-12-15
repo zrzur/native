@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <!-- An application to send: a page with a folded corner, two lines and a pen. Zrzur's own drawing. -->
+  <path d="M19 11V7.5L14 2.5H8.5C6.38 2.5 5.32 2.5 4.66 3.16C4 3.82 4 4.88 4 7V17C4 19.12 4 20.18 4.66 20.84C5.32 21.5 6.38 21.5 8.5 21.5H11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" class="z-shape"/>
+  <path d="M14 2.5V5.5C14 6.44 14 6.91 14.29 7.21C14.59 7.5 15.06 7.5 16 7.5H19" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M8 12H14M8 16H11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15.7367 21.6527L14 22L14.3473 20.2633C14.4179 19.9106 14.5913 19.5866 14.8456 19.3323L18.9111 15.2668C19.2668 14.9111 19.8437 14.9111 20.1995 15.2668L20.7332 15.8005C21.0889 16.1563 21.0889 16.7332 20.7332 17.0889L16.6677 21.1544C16.4134 21.4087 16.0894 21.5821 15.7367 21.6527Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

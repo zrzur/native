@@ -1,0 +1,274 @@
+//! Dialogs (the web's `components/modal/modals`): adding and joining a
+//! server, invites, leaving, and creating, editing or deleting channels and
+//! groups. Each dialog is a small view drawn inside gpui-component's
+//! `Dialog`; it runs its own API call and closes itself.
+
+pub mod channel;
+pub mod kit;
+pub mod server;
+// lane dlgmsg
+pub mod bots;
+pub mod frame;
+pub mod community;
+pub mod events;
+pub mod message;
+pub mod misc;
+pub mod moderation;
+pub mod poll;
+pub mod schedule;
+// lane dlgsrv
+pub mod account;
+pub mod manage;
+pub mod promote;
+pub mod server_manage;
+pub mod switcher;
+pub mod voice_dialogs;
+// lane plus
+pub mod plus;
+pub mod plus_wings;
+
+/// (lane dlgsrv) `modal <name> [args…]` for this lane's dialogs that
+/// `shell.rs` does not name itself; each file answers for its own.
+pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, state: &Entity<crate::state::AppState>) -> bool {
+    server::dev_open(name, args, window, cx, state)
+        || channel::dev_open(name, args, window, cx, state)
+        || manage::dev_open(name, args, window, cx, state)
+        || account::dev_open(name, args, window, cx, state)
+        || switcher::dev_open(name, args, window, cx, state)
+        || promote::dev_open(name, args, window, cx, state)
+        || server_manage::dev_open(name, args, window, cx, state)
+        || voice_dialogs::dev_open(name, args, window, cx, state)
+        || plus::dev_open(name, args, window, cx, state)
+        || plus_wings::dev_open(name, args, window, cx, state)
+}
+
+use gpui::{
+    App, ClipboardItem, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
+    prelude::FluentBuilder, px,
+};
+use gpui_component::{WindowExt as _, h_flex};
+
+use super::colors;
+
+pub use channel::{create_channel, create_group, delete_channel, edit_channel};
+pub use server::{add_server, create_invite, invite_preview, join_server, leave_server};
+
+/// Opens `view` in a dialog with an optional title.
+pub fn show<V: Render>(window: &mut Window, cx: &mut App, title: Option<String>, width: f32, view: Entity<V>) {
+    window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = dialog.w(px(width)).child(view.clone());
+        match &title {
+            Some(t) => dialog.title(SharedString::from(t.clone())),
+            None => dialog,
+        }
+    });
+}
+
+/// The dialog that development commands (`dlg <cmd> [arg]`) drive.
+type DevTarget = Box<dyn Fn(&str, &str, &mut Window, &mut App)>;
+#[derive(Default)]
+struct DevDialog(Option<std::rc::Rc<DevTarget>>);
+impl gpui::Global for DevDialog {}
+
+/// Points development commands at a dialog (debug builds use it).
+pub fn set_dev_target(cx: &mut App, f: impl Fn(&str, &str, &mut Window, &mut App) + 'static) {
+    cx.set_global(DevDialog(Some(std::rc::Rc::new(Box::new(f)))));
+}
+
+/// Sends a development command to the dialog opened last.
+pub fn dev_dialog(cmd: &str, arg: &str, window: &mut Window, cx: &mut App) {
+    let target = cx.try_global::<DevDialog>().and_then(|d| d.0.clone());
+    if let Some(f) = target {
+        f(cmd, arg, window, cx);
+    }
+}
+
+/// Registers a dialog view as the development target.
+pub fn dev_view<V: 'static>(
+    cx: &mut App,
+    view: &Entity<V>,
+    f: fn(&mut V, &str, &str, &mut Window, &mut gpui::Context<V>),
+) {
+    let view = view.clone();
+    set_dev_target(cx, move |cmd, arg, window, cx| view.update(cx, |v, cx| f(v, cmd, arg, window, cx)));
+}
+
+/// Runs a core API call off the UI thread and hands the result (or the
+/// error in the person's language) back to a dialog view, with its window
+/// (to close itself or open the next dialog).
+pub fn call<V, T, Fut>(
+    state: &Entity<crate::state::AppState>,
+    window: &Window,
+    cx: &mut gpui::Context<V>,
+    call: impl FnOnce(zrzur_core::Api) -> Fut,
+    done: impl FnOnce(&mut V, Result<T, String>, &mut Window, &mut gpui::Context<V>) + 'static,
+) where
+    V: 'static,
+    T: Send + 'static,
+    Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
+{
+    let Some(api) = state.read(cx).api.clone() else { return };
+    let fut = call(api);
+    cx.spawn_in(window, async move |this, cx| {
+        let result = match crate::runtime::run(fut).await {
+            Ok(Ok(v)) => Ok(v),
+            Ok(Err(e)) => Err(error_message(&e)),
+            Err(e) => Err(e.to_string()),
+        };
+        let _ = this.update_in(cx, |view, window, cx| done(view, result, window, cx));
+    })
+    .detach();
+}
+
+/// An API error in the person's language: the server limits with their
+/// numbers (as the web's `errors.tsx` words them), else the usual text.
+pub fn error_message(e: &zrzur_core::ApiError) -> String {
+    if let zrzur_core::ApiError::Server { error, .. } = e
+        && let Ok(v) = serde_json::to_value(error)
+    {
+        let num = |k: &str| v.get(k).and_then(|x| x.as_i64()).unwrap_or(0);
+        match v.get("type").and_then(|x| x.as_str()) {
+            Some("TooManyServerCreations") if num("days") == 1 => {
+                return zrzur_i18n::t_args(
+                    "You've made {max} servers today, the most for one day. Try again tomorrow.",
+                    &[("max", num("max").into())],
+                );
+            }
+            Some("TooManyServerCreations") => {
+                return zrzur_i18n::t_args(
+                    "You've made {max} servers this week, the most for one week. Try again in a few days.",
+                    &[("max", num("max").into())],
+                );
+            }
+            Some("TooManyOwnedServers") => {
+                return zrzur_i18n::t_args(
+                    "You own {max} servers, the most one person can own. Delete one or give it to someone else first.",
+                    &[("max", num("max").into())],
+                );
+            }
+            _ => {}
+        }
+    }
+    crate::errors::error_text(e)
+}
+
+/// The row of buttons at the end of a dialog.
+pub fn footer() -> gpui::Div {
+    h_flex().w_full().pt_4().gap_2().justify_end()
+}
+
+/// A field's label above it.
+pub fn label(cx: &App, text: impl Into<SharedString>) -> impl IntoElement {
+    let p = colors(cx);
+    div().pb_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(text.into())
+}
+
+/// An error line inside a dialog.
+pub fn error_line(cx: &App, error: Option<&String>) -> impl IntoElement {
+    let p = colors(cx);
+    div().when_some(error.cloned(), |d, e| d.pt_2().text_sm().text_color(p.error).child(e))
+}
+
+/// A Lingui rich message as plain text: `<0/>` becomes a line break and
+/// `<0>…</0>` keeps its words.
+pub fn plain(message: &str) -> String {
+    use zrzur_i18n::RichNode;
+    fn walk(nodes: &[RichNode], out: &mut String) {
+        for n in nodes {
+            match n {
+                RichNode::Text(t) => out.push_str(t),
+                RichNode::Element { children, self_closing, .. } => {
+                    if *self_closing {
+                        out.push('\n');
+                    } else {
+                        walk(children, out);
+                    }
+                }
+            }
+        }
+    }
+    let mut out = String::new();
+    walk(&zrzur_i18n::parse_rich(message), &mut out);
+    out
+}
+
+pub fn copy(cx: &mut App, text: impl Into<String>) {
+    cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
+}
+
+/// Where invite links point: the web's `VITE_INVITE_ORIGIN` (zrzur.cc in
+/// Zrzur's builds), short form `https://zrzur.cc/<code>`.
+pub fn invite_origin() -> String {
+    std::env::var("ZRZUR_INVITE_ORIGIN").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "https://zrzur.cc".into())
+}
+
+/// The web app's address, for channel links (`instance.href`).
+pub fn app_origin() -> String {
+    std::env::var("ZRZUR_APP_ORIGIN").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "https://zrzur.com".into())
+}
+
+/// The link of an invite code (the web's `getInviteLink`).
+pub fn invite_link(code: &str) -> String {
+    format!("{}/{}", invite_origin().trim_end_matches('/'), code)
+}
+
+fn is_invite_code(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 32
+        && value.split('-').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// An invite code from what someone typed: a code, `…/invite/<code>`, or the
+/// short form on zrzur.cc or the invite origin (the web's `parseInviteCode`).
+pub fn parse_invite_code(raw: &str) -> Option<String> {
+    let input = raw.trim();
+    if is_invite_code(input) {
+        return Some(input.to_owned());
+    }
+    let rest = input.strip_prefix("https://").or_else(|| input.strip_prefix("http://"))?;
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    let mut parts = rest.split('/').filter(|s| !s.is_empty());
+    let host = parts.next()?.trim_start_matches("www.").to_owned();
+    let segments: Vec<&str> = parts.collect();
+    let last = *segments.last()?;
+    if !is_invite_code(last) {
+        return None;
+    }
+    let origin = invite_origin();
+    let origin_host = origin
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .trim_start_matches("www.")
+        .to_owned();
+    if segments.len() == 1 && (host == "zrzur.cc" || host == origin_host) {
+        return Some(last.to_owned());
+    }
+    if segments.len() >= 2 && segments[segments.len() - 2] == "invite" {
+        return Some(last.to_owned());
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invite_codes() {
+        assert_eq!(parse_invite_code("abc123").as_deref(), Some("abc123"));
+        assert_eq!(parse_invite_code(" https://zrzur.cc/abc123/ ").as_deref(), Some("abc123"));
+        assert_eq!(parse_invite_code("https://zrzur.com/invite/AbC9?x=1").as_deref(), Some("AbC9"));
+        assert_eq!(parse_invite_code("https://example.com/abc"), None);
+        assert_eq!(parse_invite_code("invite/abc123"), None);
+        assert_eq!(parse_invite_code("../x"), None);
+    }
+
+    #[test]
+    fn rich_to_plain() {
+        assert_eq!(plain("a<0/>b"), "a\nb");
+        assert_eq!(plain("I agree to <0>rules</0>"), "I agree to rules");
+    }
+}

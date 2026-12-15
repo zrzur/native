@@ -1,0 +1,314 @@
+//! Server settings and channel settings, ported one to one from the web's
+//! `app/interface/settings/ServerSettings.tsx`, `ChannelSettings.tsx`,
+//! `settings/server/**` and `settings/channel/**`.
+//!
+//! | web                                         | here                          |
+//! |---------------------------------------------|-------------------------------|
+//! | `ServerSettings.tsx` `list()`               | [`groups_for`], [`groups`]    |
+//! | `ServerSettings.tsx` `render()`, `title()`  | [`page`], [`title`]           |
+//! | `server/layout.tsx`, `pageSave.tsx`, `permissionNeed.ts`, `access.ts` | [`layout`] |
+//! | `server/pages.tsx` `OverviewPage` + `Overview.tsx`, `ServerDefaultNotifications`, `ServerOwnership`, `ServerPreview` | [`overview`] |
+//! | `server/pages.tsx` `RolesPage` + `roles/ServerRoleOverview.tsx` | [`roles`] |
+//! | `roles/ServerRoleEditor.tsx`, `roles/ViewAsRoleRow.tsx` `EveryoneRoleEditor` | [`role_editor`] |
+//! | `channel/permissions/ChannelPermissionsEditor.tsx`, `dangerous.ts` | [`permissions`] |
+//! | `ChannelSettings.tsx`, `settings/channel/**` | [`channel`] |
+//!
+//! Sub-pages use the web's addresses: `roles/<id>`, `roles/default`, and
+//! (until the frame has a channel target) `channel/<id>/<page>`.
+
+pub mod apps;
+pub mod audit;
+pub mod channel;
+pub mod channels;
+pub mod emoji;
+pub mod features;
+pub mod invites;
+pub mod joining;
+pub mod layout;
+pub mod members;
+pub mod overview;
+pub mod permissions;
+pub mod role_editor;
+pub mod roles;
+pub mod safety;
+pub mod server_tag;
+pub mod soundboard;
+pub mod stickers;
+
+use gpui::{AnyView, AppContext, Entity, Window};
+use gpui_kit_assets::IconName as L;
+use zrzur_i18n::{t, t_ctx};
+
+use super::{Entry, Group};
+use crate::state::AppState;
+use layout::bits;
+
+/// `ServerSettings.tsx` `page(id, icon, title, description)`.
+fn e(id: &'static str, icon: L, label: String, description: &str) -> Entry {
+    Entry { id, pages: &[], icon, label, description: Some(t(description).into_owned()), danger: false }
+}
+
+/// The web's old page ids and addresses (`registry.ts` `ALIASES`) to
+/// where they open now; a `#section` part is dropped.
+pub fn resolve(page: &str) -> String {
+    let to = match page {
+        "access" | "access#join-mode" | "joining#join-mode" | "privacy" => "joining",
+        "access#verification" | "verification" => "joining",
+        "access/requests" | "join_requests" | "requests" => "joining/requests",
+        "newcomers" | "newcomers#rules" | "newcomers#on-join" | "newcomers#questions" | "rules" | "autorole" | "welcome" => {
+            "joining"
+        }
+        "bans" => "members",
+        "emergency" | "emergency#emergency" | "filters" | "safety#emergency" => "safety",
+        "danger" | "ownership" | "profile" => "overview",
+        "joining#lobby" | "joining/lobby" => "lobby",
+        "overview#discovery" | "overview#verified-server" | "discover" => "discovery",
+        "overview#invites" | "members#invites" => "invites",
+        "overview#features" | "overview#threads" | "overview#events" | "events" | "notices" => "features",
+        "overview#tickets" | "features#tickets" => "tickets",
+        "emojis" => "emoji",
+        "sounds" | "emoji#soundboard" => "soundboard",
+        "sticker" | "emoji#stickers" => "stickers",
+        "audit" => "log",
+        "tag" | "server_tag" => "server-tag",
+        "perks" => "wings",
+        "stats" | "analytics" => "insights",
+        "bots" | "webhooks" => "apps",
+        other => other.split('#').next().unwrap_or(other),
+    };
+    to.to_owned()
+}
+
+/// `ServerSettings.tsx` `list()` for a person on a server: the groups and
+/// pages in the web's order, hidden as the web hides them (Tickets,
+/// Applications, Tournaments, Lobby and Wings until switched on, pages
+/// without the permission).
+pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
+    use layout::{can_open_server_settings, can_see_members, have, is_owner};
+    let manage = have(s, server, bits::MANAGE_SERVER);
+    let any = can_open_server_settings(s, server);
+    let srv = s.store.servers.get(server);
+    let tickets_on = srv.and_then(|v| v.tickets.as_ref()).is_some_and(|t| t.enabled);
+    let lobby_on = srv.and_then(|v| v.lobby.as_ref()).is_some_and(|l| l.enabled);
+    let tournaments_on = srv.and_then(|v| v.tournaments.as_ref()).is_some_and(|x| x.enabled);
+    let applications_on = srv.and_then(|v| v.applications.as_ref()).is_some_and(|x| x.enabled);
+    let _ = is_owner;
+
+    let mut out = vec![];
+    let mut server_pages = vec![e("overview", L::IdCard, t("Overview").into(), "Name, picture, description and notifications.")];
+    if have(s, server, bits::MANAGE_CHANNEL) {
+        server_pages.push(e("channels", L::Hash, t("Channels").into(), "The channels and their categories."));
+    }
+    if manage {
+        server_pages.push(e(
+            "features",
+            L::SlidersHorizontal,
+            t("Features").into(),
+            "System messages, threads, and switching the server's features on.",
+        ));
+    }
+    if tickets_on {
+        server_pages.push(e(
+            "tickets",
+            L::Ticket,
+            t_ctx("server-settings", "Tickets").into(),
+            "Ticket rooms, panels, kinds, the first message and every rule.",
+        ));
+    }
+    if manage && applications_on {
+        server_pages.push(e(
+            "applications",
+            L::FileUser,
+            t_ctx("server applications", "Applications").into(),
+            "Forms members fill in to apply, who reviews them, and the roles given on acceptance.",
+        ));
+    }
+    if manage && tournaments_on {
+        server_pages.push(e("tournaments", L::Trophy, t("Tournaments").into(), "Switching tournaments on, and what new ones start with."));
+    }
+    if manage {
+        server_pages.push(e("insights", L::AudioWaveform, t_ctx("server insights", "Insights").into(), "Joins, messages and activity, day by day."));
+    }
+    out.push(Group { title: t_ctx("settings-group", "Server").into_owned(), entries: server_pages });
+
+    if any {
+        let mut expression = vec![
+            e("emoji", L::FaceSlightlySmiling, t("Emoji").into(), "The server's own emoji."),
+            e("soundboard", L::Music, t("Soundboard").into(), "Short sounds members upload and play in voice calls."),
+        ];
+        if manage {
+            expression.push(e("server-tag", L::IdCardLanyard, t("Server tag").into(), "A short tag members can wear after their name."));
+        }
+        expression.push(e("stickers", L::Image, t("Stickers").into(), "Pictures members send on their own."));
+        out.push(Group { title: t("Expression").into_owned(), entries: expression });
+
+        let mut people = vec![];
+        if can_see_members(s, server) || manage || have(s, server, bits::BAN_MEMBERS) {
+            people.push(e("members", L::Users, t("Members").into(), "Search, change roles, time out, kick or ban, and see who is banned."));
+        }
+        people.push(e("roles", L::Key, t("Roles").into(), "Groups of members and what they may do."));
+        out.push(Group { title: t_ctx("settings-group", "People").into_owned(), entries: people });
+
+        let mut joining = vec![
+            e("invites", L::Link, t("Invites").into(), "Your own short link, and every invite."),
+            e(
+                "joining",
+                L::LogIn,
+                t("Access").into(),
+                "Who can get in, what they need before they can talk, the rules they accept and how they are welcomed.",
+            ),
+        ];
+        if lobby_on {
+            joining.push(e("lobby", L::House, t_ctx("server-settings", "Lobby").into(), "What new members see first."));
+        }
+        joining.push(e("discovery", L::Compass, t("Discovery").into(), "Whether people can find the server in Discover."));
+        out.push(Group { title: t("Joining").into_owned(), entries: joining });
+    }
+
+    let audit = have(s, server, bits::VIEW_AUDIT_LOGS);
+    if manage || audit {
+        let mut safety = vec![];
+        if manage {
+            safety.push(e(
+                "safety",
+                L::OctagonAlert,
+                t("Protection").into(),
+                "Pause the server during a raid, and filters that stop spam, bad words and unwanted links.",
+            ));
+        }
+        if audit {
+            safety.push(e("log", L::RotateCcw, t("Audit log").into(), "Who changed what, and when."));
+        }
+        out.push(Group { title: t_ctx("server-settings", "Safety").into_owned(), entries: safety });
+    }
+
+    if manage || have(s, server, bits::KICK_MEMBERS) || have(s, server, bits::MANAGE_WEBHOOKS) {
+        out.push(Group {
+            title: t_ctx("settings-group", "More").into_owned(),
+            entries: vec![e("apps", L::Bot, t("Apps").into(), "Bots and webhooks.")],
+        });
+    }
+    out
+}
+
+/// The full list without a person's permissions (the frame's older call).
+pub fn groups() -> Vec<Group> {
+    use zrzur_i18n::t_ctx;
+    vec![
+        Group {
+            title: t_ctx("settings-group", "Server").into_owned(),
+            entries: vec![
+                e("overview", L::IdCard, t("Overview").into(), "Name, picture, description and notifications."),
+                e("channels", L::Hash, t("Channels").into(), "The channels and their categories."),
+                e("features", L::SlidersHorizontal, t("Features").into(), "System messages, threads, and switching the server's features on."),
+                e("insights", L::AudioWaveform, t_ctx("server insights", "Insights").into(), "Joins, messages and activity, day by day."),
+            ],
+        },
+        Group {
+            title: t("Expression").into_owned(),
+            entries: vec![
+                e("emoji", L::FaceSlightlySmiling, t("Emoji").into(), "The server's own emoji."),
+                e("soundboard", L::Music, t("Soundboard").into(), "Short sounds members upload and play in voice calls."),
+                e("server-tag", L::IdCardLanyard, t("Server tag").into(), "A short tag members can wear after their name."),
+                e("stickers", L::Image, t("Stickers").into(), "Pictures members send on their own."),
+            ],
+        },
+        Group {
+            title: t_ctx("settings-group", "People").into_owned(),
+            entries: vec![
+                e("members", L::Users, t("Members").into(), "Search, change roles, time out, kick or ban, and see who is banned."),
+                e("roles", L::Key, t("Roles").into(), "Groups of members and what they may do."),
+            ],
+        },
+        Group {
+            title: t("Joining").into_owned(),
+            entries: vec![
+                e("invites", L::Link, t("Invites").into(), "Your own short link, and every invite."),
+                e(
+                    "joining",
+                    L::LogIn,
+                    t("Access").into(),
+                    "Who can get in, what they need before they can talk, the rules they accept and how they are welcomed.",
+                ),
+                e("discovery", L::Compass, t("Discovery").into(), "Whether people can find the server in Discover."),
+            ],
+        },
+        Group {
+            title: t_ctx("server-settings", "Safety").into_owned(),
+            entries: vec![
+                e(
+                    "safety",
+                    L::OctagonAlert,
+                    t("Protection").into(),
+                    "Pause the server during a raid, and filters that stop spam, bad words and unwanted links.",
+                ),
+                e("log", L::RotateCcw, t("Audit log").into(), "Who changed what, and when."),
+            ],
+        },
+        Group {
+            title: t_ctx("settings-group", "More").into_owned(),
+            entries: vec![e("apps", L::Bot, t("Apps").into(), "Bots and webhooks.")],
+        },
+    ]
+}
+
+/// `ServerSettings.tsx` `title()` for sub-pages the sidebar does not list
+/// (`roles/<id>`, `roles/default`, `joining/requests`, `apps/bot/<id>`,
+/// `channel/<id>/<page>`). `None`: the sidebar entry's own title.
+pub fn title(s: &AppState, server: &str, page: &str) -> Option<String> {
+    let page = resolve(page);
+    if page == "roles/default" {
+        return Some(t("Everyone").into_owned());
+    }
+    if let Some(role) = page.strip_prefix("roles/") {
+        return Some(s.store.servers.get(server).and_then(|sv| sv.roles.get(role)).map(|r| r.name.clone()).unwrap_or_default());
+    }
+    if page == "joining/requests" {
+        return Some(t("Join requests").into_owned());
+    }
+    if let Some(bot) = page.strip_prefix("apps/bot/") {
+        return Some(s.store.user(bot).map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone())).unwrap_or_else(|| t("App").into_owned()));
+    }
+    if let Some(rest) = page.strip_prefix("channel/") {
+        let mut it = rest.splitn(2, '/');
+        let (channel, sub) = (it.next().unwrap_or_default(), it.next().unwrap_or("overview"));
+        return channel::title(s, channel, sub);
+    }
+    None
+}
+
+/// `ServerSettings.tsx` `render()`: the page's view.
+pub fn page(state: Entity<AppState>, server: String, page: String, window: &mut Window, cx: &mut gpui::App) -> AnyView {
+    let page = resolve(&page);
+    if page == "roles/default" {
+        return cx.new(|cx| role_editor::EveryoneRoleEditor::new(state, server, window, cx)).into();
+    }
+    if let Some(role) = page.strip_prefix("roles/") {
+        let role = role.to_owned();
+        return cx.new(|cx| role_editor::ServerRoleEditor::new(state, server, role, window, cx)).into();
+    }
+    if let Some(rest) = page.strip_prefix("channel/") {
+        let mut it = rest.splitn(2, '/');
+        let (ch, sub) = (it.next().unwrap_or_default().to_owned(), it.next().unwrap_or("overview").to_owned());
+        return channel::page(state, ch, sub, window, cx);
+    }
+    match page.as_str() {
+        "roles" => cx.new(|cx| roles::RolesPage::new(state, server, window, cx)).into(),
+        "members" => cx.new(|cx| members::MembersPage::new(state, server, window, cx)).into(),
+        "invites" => cx.new(|cx| invites::InvitesPage::new(state, server, window, cx)).into(),
+        "emoji" => cx.new(|cx| emoji::EmojiPage::new(state, server, window, cx)).into(),
+        "stickers" => cx.new(|cx| stickers::StickersPage::new(state, server, window, cx)).into(),
+        "soundboard" => cx.new(|cx| soundboard::SoundboardPage::new(state, server, window, cx)).into(),
+        "server-tag" => cx.new(|cx| server_tag::ServerTagPage::new(state, server, window, cx)).into(),
+        "channels" => cx.new(|cx| channels::ChannelsPage::new(state, server, window, cx)).into(),
+        "features" => cx.new(|cx| features::FeaturesPage::new(state, server, window, cx)).into(),
+        "joining" | "joining/requests" | "discovery" | "insights" => {
+            cx.new(|cx| joining::JoiningPage::new(state, server, page.clone(), window, cx)).into()
+        }
+        "safety" => cx.new(|cx| safety::SafetyPage::new(state, server, window, cx)).into(),
+        "log" => cx.new(|cx| audit::AuditLogPage::new(state, server, window, cx)).into(),
+        // `apps/bot/<id>` (ServerAppPage) is not ported yet: the list stands in
+        p if p == "apps" || p.starts_with("apps/") => cx.new(|cx| apps::AppsPage::new(state, server, window, cx)).into(),
+        _ => cx.new(|cx| overview::OverviewPage::new(state, server, window, cx)).into(),
+    }
+}

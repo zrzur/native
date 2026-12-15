@@ -1,0 +1,396 @@
+//! `components/design/Button.tsx` (the `button` cva): 15/20 semibold,
+//! radius `--z-shape-button` (10), 1px border, gap 8, centred, never wraps.
+//! Variants filled / tonal / outlined / text / elevated / _error / success
+//! (and the deprecated names, rendered the same), each with rest, hover,
+//! pressed and disabled (50%, no hover). Sizes xs 28 · sm 32 (default) ·
+//! md 36 · lg 40 · xl 44 · icon 32×32. Connected groups share 4px inner
+//! corners; `group` + `groupActive` pick filled / tonal. Focus-visible: a
+//! 2px `--z-focus` ring. `bg` overrides the fill.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
+};
+
+use super::{hrow, icon::icon, progress::spinner, surface::focus_ring, tokens};
+use crate::theme::Paint;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ButtonVariant {
+    /// the one primary action of a group (also the deprecated `primary`)
+    #[default]
+    Filled,
+    /// secondary (also `secondary`)
+    Tonal,
+    Outlined,
+    /// quiet (also `plain`)
+    Text,
+    Elevated,
+    /// destructive, can't be undone (also `error`)
+    Error,
+    /// positive confirmation
+    Success,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ButtonSize {
+    Xs,
+    #[default]
+    Sm,
+    Md,
+    Lg,
+    Xl,
+    /// 32×32, no padding
+    Icon,
+    /// deprecated `normal`: 36 high, at least 96 wide
+    Normal,
+    /// deprecated `fab`: 40×40
+    Fab,
+    /// deprecated `inline`: 2/8 padding, 13px
+    Inline,
+}
+
+/// Button groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonGroup {
+    Standard,
+    ConnectedStart,
+    Connected,
+    ConnectedEnd,
+}
+
+type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+#[derive(IntoElement)]
+pub struct Button {
+    id: ElementId,
+    label: Option<SharedString>,
+    icon: Option<(&'static str, f32)>,
+    trailing_icon: Option<(&'static str, f32)>,
+    children: Vec<AnyElement>,
+    variant: ButtonVariant,
+    size: ButtonSize,
+    group: Option<ButtonGroup>,
+    group_active: bool,
+    disabled: bool,
+    loading: bool,
+    bg: Option<Hsla>,
+    full_width: bool,
+    selected: bool,
+    on_click: Option<OnClick>,
+}
+
+impl Button {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            label: None,
+            icon: None,
+            trailing_icon: None,
+            children: vec![],
+            variant: ButtonVariant::Filled,
+            size: ButtonSize::Sm,
+            group: None,
+            group_active: false,
+            disabled: false,
+            loading: false,
+            bg: None,
+            full_width: false,
+            selected: false,
+            on_click: None,
+        }
+    }
+    pub fn label(mut self, l: impl Into<SharedString>) -> Self {
+        self.label = Some(l.into());
+        self
+    }
+    /// An icon before the label (16px by default).
+    pub fn icon(mut self, name: &'static str) -> Self {
+        self.icon = Some((name, 16.));
+        self
+    }
+    pub fn icon_sized(mut self, name: &'static str, size: f32) -> Self {
+        self.icon = Some((name, size));
+        self
+    }
+    /// An icon after the label.
+    pub fn trailing_icon(mut self, name: &'static str) -> Self {
+        self.trailing_icon = Some((name, 16.));
+        self
+    }
+    pub fn child(mut self, e: impl IntoElement) -> Self {
+        self.children.push(e.into_any_element());
+        self
+    }
+    pub fn variant(mut self, v: ButtonVariant) -> Self {
+        self.variant = v;
+        self
+    }
+    pub fn size(mut self, s: ButtonSize) -> Self {
+        self.size = s;
+        self
+    }
+    pub fn group(mut self, g: ButtonGroup, active: bool) -> Self {
+        self.group = Some(g);
+        self.group_active = active;
+        self
+    }
+    pub fn disabled(mut self, on: bool) -> Self {
+        self.disabled = on;
+        self
+    }
+    /// A spinner in place of the content while an action runs (clicks off).
+    pub fn loading(mut self, on: bool) -> Self {
+        self.loading = on;
+        self
+    }
+    /// `bg`: a fill of its own (`style="background-color"`).
+    pub fn bg(mut self, c: Hsla) -> Self {
+        self.bg = Some(c);
+        self
+    }
+    pub fn full_width(mut self) -> Self {
+        self.full_width = true;
+        self
+    }
+    /// `aria-selected` (draws as pressed)
+    pub fn selected(mut self, on: bool) -> Self {
+        self.selected = on;
+        self
+    }
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(f));
+        self
+    }
+}
+
+/// The colours of a variant: (fill, hover fill, pressed fill, border,
+/// hover border, text, hover text).
+pub struct Look {
+    pub bg: Paint,
+    pub hover: Paint,
+    pub pressed: Paint,
+    pub border: Hsla,
+    pub hover_border: Hsla,
+    pub fg: Hsla,
+    pub hover_fg: Hsla,
+}
+
+pub fn look(variant: ButtonVariant, cx: &App) -> Look {
+    let t = tokens(cx);
+    let clear = gpui::transparent_black();
+    let s = Paint::solid;
+    match variant {
+        ButtonVariant::Filled => Look {
+            bg: s(t.accent_fill),
+            hover: s(t.accent_hover),
+            pressed: s(t.accent_pressed),
+            border: clear,
+            hover_border: clear,
+            fg: t.on_accent,
+            hover_fg: t.on_accent,
+        },
+        ButtonVariant::Tonal => Look {
+            bg: t.btn_tonal_bg,
+            hover: t.btn_tonal_hover,
+            pressed: s(t.btn_tonal_pressed),
+            border: t.btn_tonal_border,
+            hover_border: t.btn_tonal_border,
+            fg: t.fg_primary,
+            hover_fg: t.fg_primary,
+        },
+        ButtonVariant::Outlined => Look {
+            bg: s(clear),
+            hover: s(t.nav_hover),
+            pressed: s(t.nav_selected),
+            border: t.btn_outline_border,
+            hover_border: t.fg_primary.opacity(0.26),
+            fg: t.fg_primary,
+            hover_fg: t.fg_primary,
+        },
+        ButtonVariant::Text => Look {
+            bg: s(clear),
+            hover: s(t.nav_hover),
+            pressed: s(t.nav_selected),
+            border: clear,
+            hover_border: clear,
+            fg: t.fg_secondary,
+            hover_fg: t.fg_primary,
+        },
+        ButtonVariant::Elevated => Look {
+            bg: s(t.bg_raised),
+            hover: s(t.slate1),
+            pressed: s(t.slate2),
+            border: t.btn_surface_border,
+            hover_border: t.btn_surface_border,
+            fg: t.fg_primary,
+            hover_fg: t.fg_primary,
+        },
+        ButtonVariant::Error => Look {
+            bg: s(t.danger_strong),
+            hover: s(t.danger_hover),
+            pressed: s(crate::theme::tokens::mix(
+                t.danger_hover,
+                gpui::black(),
+                0.85,
+            )),
+            border: clear,
+            hover_border: clear,
+            fg: t.on_danger,
+            hover_fg: t.on_danger,
+        },
+        ButtonVariant::Success => Look {
+            bg: s(t.live.opacity(0.16)),
+            hover: s(t.live.opacity(0.24)),
+            pressed: s(t.live.opacity(0.30)),
+            border: t.live.opacity(0.38),
+            hover_border: t.live.opacity(0.38),
+            fg: t.live,
+            hover_fg: t.live,
+        },
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let t = tokens(cx);
+        let variant = match self.group {
+            Some(_) => {
+                if self.group_active {
+                    ButtonVariant::Filled
+                } else {
+                    ButtonVariant::Tonal
+                }
+            }
+            None => self.variant,
+        };
+        let lk = look(variant, cx);
+        let (height, pad, min_w, width, font): (Option<f32>, f32, Option<f32>, Option<f32>, f32) =
+            match self.size {
+                ButtonSize::Xs => (Some(28.), 10., None, None, 13.),
+                ButtonSize::Sm => (Some(32.), 12., None, None, 15.),
+                ButtonSize::Md => (Some(36.), 16., None, None, 15.),
+                ButtonSize::Lg => (Some(40.), 18., None, None, 15.),
+                ButtonSize::Xl => (Some(44.), 22., None, None, 15.),
+                ButtonSize::Icon => (Some(32.), 0., None, Some(32.), 15.),
+                ButtonSize::Normal => (Some(36.), 16., Some(96.), None, 15.),
+                ButtonSize::Fab => (Some(40.), 0., None, Some(40.), 15.),
+                ButtonSize::Inline => (None, 8., None, None, 13.),
+            };
+        let r = t.shape_button();
+        let xs = 4.;
+        let rtl = super::rtl();
+        // logical corners: start = left in LTR, right in RTL
+        let (tl, tr, br, bl) = match self.group {
+            Some(ButtonGroup::ConnectedStart) => {
+                if rtl {
+                    (xs, r, r, xs)
+                } else {
+                    (r, xs, xs, r)
+                }
+            }
+            Some(ButtonGroup::ConnectedEnd) => {
+                if rtl {
+                    (r, xs, xs, r)
+                } else {
+                    (xs, r, r, xs)
+                }
+            }
+            Some(ButtonGroup::Connected) => (xs, xs, xs, xs),
+            _ => (r, r, r, r),
+        };
+        let enabled = !self.disabled && !self.loading;
+        let bg =
+            self.bg
+                .map(Paint::solid)
+                .unwrap_or(if self.selected { lk.pressed } else { lk.bg });
+        let (hover, pressed, hover_border, hover_fg) =
+            (lk.hover, lk.pressed, lk.hover_border, lk.hover_fg);
+        let focus = t.focus;
+        let fg = lk.fg;
+        let icon_size = |(n, s): (&'static str, f32)| (n, s);
+        // icons follow the text colour, also on hover (two drawings swapped)
+        let group: SharedString = format!("kit-btn-{:?}", self.id).into();
+        let icon_el = |(name, size): (&'static str, f32)| {
+            let g = group.clone();
+            if fg == hover_fg || !enabled {
+                icon(name, size, fg)
+            } else {
+                div()
+                    .flex_none()
+                    .child(
+                        div()
+                            .group_hover(g.clone(), |s| s.hidden())
+                            .child(icon(name, size, fg)),
+                    )
+                    .child(
+                        div()
+                            .hidden()
+                            .group_hover(g, |s| s.flex())
+                            .child(icon(name, size, hover_fg)),
+                    )
+                    .into_any_element()
+            }
+        };
+        let on_click = self.on_click.clone();
+        let spinner_color = fg;
+        let content_hidden = self.loading;
+        hrow()
+            .id(self.id.clone())
+            .group(group.clone())
+            .relative()
+            .flex_none()
+            .when_some(height, |d, h| d.h(px(h)))
+            .when(self.size == ButtonSize::Inline, |d| d.py(px(2.)))
+            .px(px(pad))
+            .when_some(min_w, |d, w| d.min_w(px(w)))
+            .when_some(width, |d, w| d.w(px(w)))
+            .when(self.full_width, |d| d.w_full())
+            .gap(px(8.))
+            .items_center()
+            .justify_center()
+            .rounded_tl(px(tl))
+            .rounded_tr(px(tr))
+            .rounded_br(px(br))
+            .rounded_bl(px(bl))
+            .border_1()
+            .border_color(lk.border)
+            .bg(bg)
+            .text_size(px(font))
+            .line_height(px(20.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(fg)
+            .whitespace_nowrap()
+            .when(self.disabled, |d| {
+                d.opacity(t.disabled_opacity).cursor_not_allowed()
+            })
+            .when(enabled, |d| {
+                d.cursor_pointer()
+                    .hover(move |s| s.bg(hover).border_color(hover_border).text_color(hover_fg))
+                    .active(move |s| s.bg(pressed))
+                    .focus_visible(move |s| s.shadow(focus_ring(focus)))
+            })
+            .when_some(on_click.filter(|_| enabled), |d, f| {
+                d.on_click(move |e, w, cx| f(e, w, cx))
+            })
+            .when(content_hidden, |d| {
+                d.child(spinner(
+                    format!("{:?}-spin", self.id),
+                    16.,
+                    spinner_color,
+                    cx,
+                ))
+            })
+            .when(!content_hidden, |d| {
+                d.when_some(self.icon.map(icon_size), |d, i| d.child(icon_el(i)))
+                    .when_some(self.label, |d, l| d.child(l))
+                    .children(self.children)
+                    .when_some(self.trailing_icon.map(icon_size), |d, i| {
+                        d.child(icon_el(i))
+                    })
+            })
+    }
+}

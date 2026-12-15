@@ -1,0 +1,42 @@
+[package]
+name = "zrzur-voice"
+description = "Zrzur voice calls without a UI: LiveKit room, microphone and speakers, noise suppression (port of Zrzur Voice)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zrzur-core = { path = "../zrzur-core" }
+# the same versions Zrzur Voice builds with
+livekit = { version = "0.12", features = ["rustls-tls-native-roots"] }
+livekit-protocol = "0.10.0"
+cpal = "0.18"
+nnnoiseless = { version = "0.5", default-features = false }
+# the AI level: DeepFilterNet 3, model built in, loaded only when chosen
+deep-filter-rt = "0.2"
+ndarray = { version = "0.17", default-features = false, features = ["std"] }
+tokio = { workspace = true }
+futures-util = { workspace = true }
+parking_lot = { workspace = true }
+anyhow = { workspace = true }
+log = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# soundboard sounds (the server takes mp3, ogg and wav): pure Rust, only these codecs
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "ogg", "vorbis", "wav", "pcm"] }
+
+# the camera through Media Foundation (part of Windows; the same windows
+# version the workspace already builds)
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+serde_json = { workspace = true }
+rustls = { workspace = true }
+
+[features]
+# the camera (Media Foundation on Windows); checked: `cargo test -p zrzur-voice` passes with it
+default = ["camera"]
+camera = []

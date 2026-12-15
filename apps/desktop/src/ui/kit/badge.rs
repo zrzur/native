@@ -1,0 +1,189 @@
+//! `components/design/Badge.tsx` (large: 18 high, at least 18 wide,
+//! padding 0 5, a pill, accent fill with `--z-on-accent` text 11px bold;
+//! small: an 8px dot), `Unreads.tsx` (a 10px circle: with mentions the
+//! `--z-mention-badge` count, 10px semibold, smaller for 2 and 3 digits,
+//! "99+" over 99; unread only: the `--z-unread` dot) and `UserStatus.tsx`
+//! (the presence shapes of `Masks.tsx`: online a dot, idle a crescent,
+//! busy a dot with a bar cut out, focus a ring around a dot, offline and
+//! invisible a ring).
+
+use gpui::{
+    App, FontWeight, Hsla, Img, IntoElement, ParentElement, SharedString, Styled, div, img, px,
+};
+
+use super::{
+    icon::{cached, css_hex},
+    tokens,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum BadgeSize {
+    #[default]
+    Large,
+    Small,
+}
+
+/// `<Badge>`: a count or a word on the accent, or a dot.
+pub struct Badge;
+
+impl Badge {
+    pub fn large(text: impl Into<SharedString>, cx: &App) -> gpui::Div {
+        let t = tokens(cx);
+        div()
+            .flex_none()
+            .h(px(18.))
+            .min_w(px(18.))
+            .px(px(5.))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(t.accent_fill)
+            .text_color(t.on_accent)
+            .text_size(px(11.))
+            .line_height(px(18.))
+            .font_weight(FontWeight::BOLD)
+            .child(text.into())
+    }
+    pub fn small(cx: &App) -> gpui::Div {
+        div()
+            .flex_none()
+            .size(px(8.))
+            .rounded_full()
+            .bg(tokens(cx).accent_fill)
+    }
+    /// With a colour of its own (`--md-sys-color-error` style badges).
+    pub fn colored(text: impl Into<SharedString>, bg: Hsla, fg: Hsla, cx: &App) -> gpui::Div {
+        Self::large(text, cx).bg(bg).text_color(fg)
+    }
+}
+
+/// `<Unreads size>`: a circle `size` px across (the 10-unit SVG of
+/// Unreads.tsx scaled), the mention count in it, or the unread dot.
+pub struct Unreads;
+
+impl Unreads {
+    /// `count` mentions, `unread` messages; None when there is nothing.
+    pub fn new(count: u32, unread: bool, size: f32, cx: &App) -> Option<gpui::Div> {
+        let t = tokens(cx);
+        let dot = div()
+            .flex_none()
+            .size(px(size))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center();
+        if count > 0 {
+            let text = if count > 99 {
+                "99+".to_string()
+            } else {
+                count.to_string()
+            };
+            let scale = match text.len() {
+                1 => 1.,
+                2 => 0.7,
+                _ => 0.55,
+            };
+            return Some(
+                dot.bg(t.mention_badge)
+                    .text_color(t.on_mention_badge)
+                    .text_size(px(size * scale))
+                    .line_height(px(size))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text),
+            );
+        }
+        unread.then(|| dot.bg(t.unread))
+    }
+}
+
+/// A presence (`Presence` of the API, plus focus).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Presence {
+    Online,
+    Idle,
+    Busy,
+    Focus,
+    Invisible,
+    #[default]
+    Offline,
+}
+
+impl Presence {
+    pub fn from_api(s: &str) -> Self {
+        match s {
+            "Online" => Presence::Online,
+            "Idle" => Presence::Idle,
+            "Busy" => Presence::Busy,
+            "Focus" => Presence::Focus,
+            "Invisible" => Presence::Invisible,
+            _ => Presence::Offline,
+        }
+    }
+    pub fn color(self, cx: &App) -> Hsla {
+        let t = tokens(cx);
+        match self {
+            Presence::Online => t.presence_online,
+            Presence::Idle => t.presence_idle,
+            Presence::Busy => t.presence_dnd,
+            Presence::Focus => t.presence_focus,
+            Presence::Invisible | Presence::Offline => t.presence_offline,
+        }
+    }
+    /// The msgid of its name.
+    pub fn label(self) -> &'static str {
+        match self {
+            Presence::Online => "Online",
+            Presence::Idle => "Idle",
+            Presence::Busy => "Busy",
+            Presence::Focus => "Focus",
+            Presence::Invisible => "Invisible",
+            Presence::Offline => "Offline",
+        }
+    }
+}
+
+/// The presence shape in a 10×10 box (Masks.tsx, scaled from the 32 user
+/// mask: offline a ring r5−r3; idle minus a circle at the top start;
+/// busy minus a bar; focus a ring and a centre dot).
+pub fn presence_svg(p: Presence, color: Hsla) -> String {
+    let (c, a) = css_hex(color);
+    let body = match p {
+        Presence::Online => format!(r#"<circle cx="5" cy="5" r="5" fill="{c}"/>"#),
+        Presence::Idle => format!(
+            r##"<mask id="m"><rect width="10" height="10" fill="#fff"/><circle cx="2.5" cy="2.5" r="3.75" fill="#000"/></mask><circle cx="5" cy="5" r="5" fill="{c}" mask="url(#m)"/>"##
+        ),
+        Presence::Busy => format!(
+            r##"<mask id="m"><rect width="10" height="10" fill="#fff"/><rect x="2" y="4" width="6" height="2" rx="1" fill="#000"/></mask><circle cx="5" cy="5" r="5" fill="{c}" mask="url(#m)"/>"##
+        ),
+        Presence::Focus => format!(
+            r#"<circle cx="5" cy="5" r="4" fill="none" stroke="{c}" stroke-width="2"/><circle cx="5" cy="5" r="1.6" fill="{c}"/>"#
+        ),
+        Presence::Invisible | Presence::Offline => {
+            format!(r#"<circle cx="5" cy="5" r="4" fill="none" stroke="{c}" stroke-width="2"/>"#)
+        }
+    };
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 10 10" opacity="{a}">{body}</svg>"#
+    )
+}
+
+/// `<UserStatus status size>`: the presence shape, `size` px.
+pub fn user_status(p: Presence, size: f32, cx: &App) -> Img {
+    let color = p.color(cx);
+    let (c, a) = css_hex(color);
+    img(cached(format!("presence|{p:?}|{c}|{a}"), || {
+        presence_svg(p, color)
+    }))
+    .size(px(size))
+    .flex_none()
+}
+
+/// Kept for the re-export name: `UserStatus::new(presence, size, cx)`.
+pub struct UserStatus;
+
+impl UserStatus {
+    pub fn new(p: Presence, size: f32, cx: &App) -> impl IntoElement {
+        user_status(p, size, cx)
+    }
+}

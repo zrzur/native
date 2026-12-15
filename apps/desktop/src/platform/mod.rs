@@ -1,0 +1,36 @@
+//! What makes the app an installed Windows app (packaging lane): who it is
+//! to the system (app id, notifications), one copy at a time, `zrzur://`
+//! links, start on login, a crash log, and the update notice.
+//!
+//! `main` calls [`early`] before GPUI starts and [`start`] once the window
+//! is open.
+
+pub mod autostart;
+pub mod crash;
+pub mod identity;
+pub mod instance;
+pub mod links;
+pub mod update;
+
+use gpui::{AnyWindowHandle, App, Entity};
+
+use crate::state::AppState;
+
+/// Before GPUI: the crash log, the single-instance check and the app id.
+/// `false`: Zrzur already runs and was asked to come forward (with the
+/// link this start was given); this process should end.
+pub fn early() -> bool {
+    crash::install();
+    if !instance::acquire() {
+        return false;
+    }
+    identity::register();
+    true
+}
+
+/// After the window opened: links from the start arguments and from later
+/// starts, and the update check.
+pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
+    links::start(state.clone(), window, cx);
+    update::start(state, cx);
+}

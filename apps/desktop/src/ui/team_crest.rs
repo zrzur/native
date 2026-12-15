@@ -1,0 +1,464 @@
+//! A team's looks, as the web draws them everywhere (`TeamCrest.tsx`,
+//! `TeamBadge.tsx`, `TeamAvatar.tsx`, `TeamArt.tsx`, `client/teams.ts`):
+//! the ready-made crest (a flat frame and a glyph, two colours), the badge
+//! symbols, the logo-or-crest-or-monogram square, and the drawn banner.
+//! The art itself is generated from the web's sources ([`data`]).
+//!
+//! Every picture is an SVG built once per look and kept.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, Hsla, Image, ImageFormat, IntoElement, ObjectFit, ParentElement, Styled, StyledImage, div, img, linear_color_stop,
+    linear_gradient, px,
+};
+use serde_json::Value;
+
+use crate::state::AppState;
+use crate::ui::home_kit::{self as kit, tok};
+
+#[path = "team_crest_data.rs"]
+pub mod data;
+
+/// A crest as the API keeps it (`TeamCrest`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Crest {
+    pub shape: String,
+    pub symbol: String,
+    pub colour: String,
+    pub accent: Option<String>,
+}
+
+impl Crest {
+    /// `EMPTY.crest` of the team form
+    pub fn default_new() -> Crest {
+        Crest {
+            shape: "blade".into(),
+            symbol: "crossed-swords".into(),
+            colour: "raspberry".into(),
+            accent: None,
+        }
+    }
+
+    pub fn from_value(v: &Value) -> Option<Crest> {
+        if !v.is_object() {
+            return None;
+        }
+        Some(Crest {
+            shape: kit::js(v, "shape").unwrap_or_default().to_owned(),
+            symbol: kit::js(v, "symbol").unwrap_or_default().to_owned(),
+            colour: kit::js(v, "colour").unwrap_or_default().to_owned(),
+            accent: kit::js(v, "accent").filter(|a| !a.is_empty()).map(str::to_owned),
+        })
+    }
+
+    pub fn to_value(&self) -> Value {
+        let mut v = serde_json::json!({ "shape": self.shape, "symbol": self.symbol, "colour": self.colour });
+        if let Some(a) = &self.accent {
+            v["accent"] = Value::String(a.clone());
+        }
+        v
+    }
+}
+
+/// Whether `symbol` is a drawn emblem (`TEAM_CREST_FIGURES`).
+pub fn is_figure(symbol: &str) -> bool {
+    data::EMBLEMS.iter().any(|e| e.0 == symbol)
+}
+
+/// `teamBadgeOf`: a badge the app can draw, else the shield.
+pub fn badge_of(value: &str) -> &'static str {
+    data::TEAM_BADGES.iter().find(|b| **b == value).copied().unwrap_or("shield")
+}
+
+fn tone(colour: &str) -> (&'static str, &'static str) {
+    data::TONES
+        .iter()
+        .find(|t| t.0 == colour)
+        .or_else(|| data::TONES.first())
+        .map(|t| (t.1, t.2))
+        .unwrap_or(("#d81b60", "#ffffff"))
+}
+
+/// A crest colour's plain fill (`CREST_COLOURS[c].flat`), for swatches.
+pub fn colour_flat(colour: &str) -> Hsla {
+    hex_colour(tone(colour).0)
+}
+
+/// `#rrggbb` as a colour (a wrong one is the accent).
+pub fn hex_colour(value: &str) -> Hsla {
+    u32::from_str_radix(value.trim_start_matches('#'), 16)
+        .map(tok::hex)
+        .unwrap_or_else(|_| tok::accent())
+}
+
+/// The SVG of a crest on the 64 grid (`TeamCrest` with `crestOf`).
+fn crest_svg(c: &Crest, size: f32) -> String {
+    let shape = data::SHAPE_PATHS.iter().find(|s| s.0 == c.shape).unwrap_or(&data::SHAPE_PATHS[0]);
+    let colour = if data::COLOURS.contains(&c.colour.as_str()) {
+        c.colour.as_str()
+    } else {
+        data::COLOURS[0]
+    };
+    let accent = c.accent.as_deref().filter(|a| data::COLOURS.contains(a));
+    let (frame, ink) = tone(colour);
+    let glyph = match accent {
+        Some(a) if a != colour => tone(a).0,
+        _ => ink,
+    };
+    let (_, outline, y, scale) = *shape;
+    let s = size * 2.;
+    let mut o = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 64 64"><path d="{outline}" fill="{frame}"/>"#
+    );
+    match shape.0 {
+        "roundel" => o.push_str(&format!(
+            r#"<circle cx="32" cy="32" r="25.5" fill="none" stroke="{glyph}" stroke-width="2.4"/>"#
+        )),
+        "royal" => {
+            for (i, x) in [15.5, 32., 48.5].iter().enumerate() {
+                let cy = if i == 1 { 6.5 } else { 8.6 };
+                o.push_str(&format!(r#"<circle cx="{x}" cy="{cy}" r="1.7" fill="{glyph}"/>"#));
+            }
+        }
+        "chevron" => o.push_str(&format!(r#"<path d="M7 44.6 32 61.5 57 44.6v-3.6L32 57.9 7 41z" fill="{glyph}"/>"#)),
+        _ => {}
+    }
+    if let Some(e) = data::EMBLEMS.iter().find(|e| e.0 == c.symbol) {
+        let k = 0.9 * scale;
+        o.push_str(&format!(
+            r#"<g transform="translate({} {}) scale({k})">"#,
+            32. - 24. * k,
+            y - 24. * k
+        ));
+        for (d, w) in e.4 {
+            o.push_str(&format!(
+                r#"<path d="{d}" fill="none" stroke="{glyph}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>"#
+            ));
+        }
+        o.push_str(&format!(r#"<path d="{}" fill="{glyph}"/>"#, e.1));
+        if !e.2.is_empty() {
+            o.push_str(&format!(r#"<path d="{}" fill="{frame}"/>"#, e.2));
+        }
+        for (d, w) in e.5 {
+            o.push_str(&format!(
+                r#"<path d="{d}" fill="none" stroke="{frame}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>"#
+            ));
+        }
+        if !e.3.is_empty() {
+            o.push_str(&format!(r#"<path d="{}" fill="{glyph}"/>"#, e.3));
+        }
+        o.push_str("</g>");
+    } else {
+        let name = badge_of(&c.symbol);
+        let b = data::BADGES.iter().find(|b| b.0 == name).unwrap_or(&data::BADGES[0]);
+        let k = 1.18 * scale;
+        o.push_str(&format!(
+            r#"<g transform="translate({} {}) scale({k})" fill="{glyph}"><path d="{}" fill-rule="evenodd"/>"#,
+            32. - 12. * k,
+            y - 12. * k,
+            b.1
+        ));
+        if !b.2.is_empty() {
+            o.push_str(&format!(
+                r#"<path d="{}" fill="none" stroke="{frame}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+                b.2
+            ));
+        }
+        if !b.3.is_empty() {
+            o.push_str(&format!(
+                r#"<path d="{}" fill="none" stroke="{glyph}" stroke-width="1.8" stroke-linecap="round"/>"#,
+                b.3
+            ));
+        }
+        o.push_str("</g>");
+    }
+    o.push_str("</svg>");
+    o
+}
+
+/// A badge symbol alone (`TeamBadge`), in `color`, on the 24 grid.
+fn badge_svg(name: &str, size: f32, color: &str) -> String {
+    let b = data::BADGES.iter().find(|b| b.0 == badge_of(name)).unwrap_or(&data::BADGES[0]);
+    let s = size * 2.;
+    let mut o = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="{color}"><path d="{}" fill-rule="evenodd"/>"#,
+        b.1
+    );
+    if !b.2.is_empty() {
+        o.push_str(&format!(
+            r#"<path d="{}" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+            b.2
+        ));
+    }
+    if !b.3.is_empty() {
+        o.push_str(&format!(
+            r#"<path d="{}" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round"/>"#,
+            b.3
+        ));
+    }
+    o.push_str("</svg>");
+    o
+}
+
+thread_local! {
+    static CACHE: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());
+}
+
+fn cached(key: String, make: impl FnOnce() -> String) -> Arc<Image> {
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 600 {
+            c.clear();
+        }
+        c.entry(key)
+            .or_insert_with(|| Arc::new(Image::from_bytes(ImageFormat::Svg, make().into_bytes())))
+            .clone()
+    })
+}
+
+/// `TeamCrest`, `size` px.
+pub fn crest(c: &Crest, size: f32) -> gpui::Img {
+    let key = format!("crest|{}|{}|{}|{:?}|{size}", c.shape, c.symbol, c.colour, c.accent);
+    img(cached(key, || crest_svg(c, size))).size(px(size)).flex_none()
+}
+
+/// `TeamBadge`, `size` px, in `color` (`#rrggbb`).
+pub fn badge(name: &str, size: f32, color: &str) -> gpui::Img {
+    let key = format!("badge|{name}|{size}|{color}");
+    img(cached(key, || badge_svg(name, size, color))).size(px(size)).flex_none()
+}
+
+/// A crest shape's outline alone (the shape picker), in `color`.
+pub fn shape_outline(shape: &str, size: f32, color: &str) -> gpui::Img {
+    let key = format!("shape|{shape}|{size}|{color}");
+    img(cached(key, || {
+        let d = data::SHAPE_PATHS.iter().find(|s| s.0 == shape).map(|s| s.1).unwrap_or("");
+        let s = size * 2.;
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 64 64"><path d="{d}" fill="{color}"/></svg>"#
+        )
+    }))
+    .size(px(size))
+    .flex_none()
+}
+
+// ------------------------------------------------------------ limits
+
+/// `TeamLimits`
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Limits {
+    pub members: i64,
+    pub cocaptains: i64,
+    pub questions: i64,
+    pub banner: bool,
+    pub tag_colour: bool,
+    pub animated_logo: bool,
+    pub featured: bool,
+}
+
+/// `teamLevelLimits` (every look from the one team level, 2 Wings)
+pub fn level_limits(level: i64) -> Limits {
+    let at = level >= 1;
+    Limits {
+        members: if at { 50 } else { 10 },
+        cocaptains: if at { 5 } else { 1 },
+        questions: if at { 3 } else { 1 },
+        banner: at,
+        tag_colour: at,
+        animated_logo: at,
+        featured: at,
+    }
+}
+
+/// `TOP_TEAM_LIMITS`
+pub fn top_limits() -> Limits {
+    level_limits(1)
+}
+
+/// `readTeamLimits`: the server's `{ team_members: …, team_banner: … }` over `base`.
+pub fn read_limits(raw: Option<&Value>, mut base: Limits) -> Limits {
+    let Some(raw) = raw.filter(|r| r.is_object()) else { return base };
+    let num = |k: &str| raw.get(k).and_then(|v| v.as_i64());
+    let flag = |k: &str| raw.get(k).and_then(|v| v.as_bool());
+    if let Some(v) = num("team_members").or_else(|| num("members")) {
+        base.members = v;
+    }
+    if let Some(v) = num("team_cocaptains").or_else(|| num("cocaptains")) {
+        base.cocaptains = v;
+    }
+    if let Some(v) = num("team_questions").or_else(|| num("questions")) {
+        base.questions = v;
+    }
+    let banner = flag("team_banner").or_else(|| flag("banner"));
+    if let Some(v) = banner {
+        base.banner = v;
+    }
+    match flag("team_tag_colour").or_else(|| flag("tag_colour")) {
+        Some(v) => base.tag_colour = v,
+        None => {
+            if let Some(v) = banner {
+                base.tag_colour = v;
+            }
+        }
+    }
+    if let Some(v) = flag("team_animated_logo").or_else(|| flag("animated_logo")) {
+        base.animated_logo = v;
+    }
+    if let Some(v) = flag("team_featured").or_else(|| flag("featured")) {
+        base.featured = v;
+    }
+    base
+}
+
+/// `teamLevelOf`
+pub fn level_of(team: &Value) -> Option<i64> {
+    team.get("level")
+        .and_then(|l| l.as_i64())
+        .or_else(|| team.get("perks").and_then(|p| p.get("level")).and_then(|l| l.as_i64()))
+}
+
+/// `teamLimits`: what the server sent, else the defaults of its level.
+pub fn limits_of(team: &Value) -> Limits {
+    let perks = team.get("perks");
+    let legacy_plus = perks
+        .and_then(|p| p.get("plus"))
+        .and_then(|v| v.as_bool())
+        .or_else(|| team.get("plus").and_then(|v| v.as_bool()))
+        .unwrap_or(false);
+    let base = match level_of(team) {
+        Some(level) => level_limits(level),
+        None if legacy_plus => top_limits(),
+        None => Limits {
+            banner: true,
+            tag_colour: true,
+            ..level_limits(0)
+        },
+    };
+    let nested = perks.map(|p| p.get("limits").filter(|l| l.is_object()).unwrap_or(p));
+    let with_perks = read_limits(nested, base);
+    read_limits(team.get("limits"), with_perks)
+}
+
+// ------------------------------------------------------------- looks
+
+/// `TEAM_TONES` by the id's hash, or the tag colour while allowed (`teamColour`).
+pub fn team_colour(team: &Value, colour_allowed: bool) -> Hsla {
+    if colour_allowed
+        && let Some(c) =
+            kit::js(team, "tag_colour").filter(|c| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit()))
+    {
+        return hex_colour(c);
+    }
+    let key = kit::js(team, "_id")
+        .filter(|i| !i.is_empty())
+        .or_else(|| kit::js(team, "name"))
+        .unwrap_or("");
+    let mut h: u32 = 0;
+    for ch in key.chars() {
+        h = h.wrapping_mul(31).wrapping_add(ch as u32);
+    }
+    hex_colour(data::TEAM_TONES[(h as usize) % data::TEAM_TONES.len()])
+}
+
+/// A team's logo or banner address (`teamFileUrl`): an id or a file object.
+pub fn team_file(s: &AppState, team: &Value, key: &str, bucket: &str) -> Option<String> {
+    team.get(key).filter(|v| !v.is_null()).and_then(|f| kit::file_url_of(s, f, bucket))
+}
+
+/// `TeamAvatar`: the logo; else its crest; else the monogram on the team colour.
+pub fn team_avatar(s: &AppState, team: &Value, size: f32, colour_allowed: Option<bool>) -> AnyElement {
+    let name = kit::js(team, "name").unwrap_or("?");
+    if let Some(url) = team_file(s, team, "logo", "icons") {
+        return crate::ui::frame::square_avatar(Some(url), name, size);
+    }
+    if let Some(c) = team.get("crest").and_then(Crest::from_value) {
+        return crest(&c, size).into_any_element();
+    }
+    let allowed = colour_allowed.unwrap_or_else(|| limits_of(team).tag_colour);
+    let letters = {
+        let l = crate::ui::frame::initials(name.trim()).to_uppercase();
+        if l.is_empty() { "?".to_owned() } else { l }
+    };
+    let font = (size
+        * if letters.chars().filter(|c| *c != '\u{200C}').count() > 1 {
+            0.36
+        } else {
+            0.44
+        })
+    .round();
+    div()
+        .size(px(size))
+        .flex_none()
+        .rounded(px(8. * size / 32.))
+        .overflow_hidden()
+        .bg(team_colour(team, allowed))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(font))
+        .line_height(px(font))
+        .font_weight(gpui::FontWeight::EXTRA_BOLD)
+        .text_color(gpui::white())
+        .child(letters)
+        .into_any_element()
+}
+
+/// `TeamArt`: the uploaded banner or, without one, the drawn one: a
+/// two-stop gradient from the team colour with a fine grid of dots. Fills
+/// its (relative) parent.
+pub fn team_art(team: &Value, banner: Option<String>, colour_allowed: Option<bool>) -> AnyElement {
+    let allowed = colour_allowed.unwrap_or_else(|| limits_of(team).tag_colour);
+    let colour = team_colour(team, allowed);
+    let deep = {
+        let mut d = colour;
+        d.l *= 0.55;
+        d
+    };
+    let angle = if crate::ui::is_rtl() { 225. } else { 135. };
+    let dots = cached("team-art-dots".into(), || {
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="480" viewBox="0 0 2400 480"><defs><pattern id="d" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="1.2" fill="#ffffff" fill-opacity="0.06"/></pattern></defs><rect width="2400" height="480" fill="url(#d)"/></svg>"##.to_owned()
+    });
+    let mut frame = div().absolute().top_0().left_0().size_full().overflow_hidden().bg(colour);
+    match banner {
+        Some(url) => frame = frame.child(img(url).size_full().object_fit(ObjectFit::Cover)),
+        None => {
+            frame = frame
+                .child(div().absolute().top_0().left_0().size_full().bg(linear_gradient(
+                    angle,
+                    linear_color_stop(colour, 0.),
+                    linear_color_stop(deep, 1.),
+                )))
+                .child(img(dots).absolute().top_0().left_0().w(px(2400.)).h(px(480.)))
+        }
+    }
+    frame.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crest_falls_back_to_known_parts() {
+        let c = Crest {
+            shape: "nope".into(),
+            symbol: "nope".into(),
+            colour: "nope".into(),
+            accent: Some("nope".into()),
+        };
+        let svg = crest_svg(&c, 32.);
+        assert!(svg.contains("#d81b60"));
+        assert!(svg.starts_with("<svg"));
+    }
+
+    #[test]
+    fn limits_follow_the_level() {
+        let t = serde_json::json!({ "level": 1 });
+        assert_eq!(limits_of(&t).members, 50);
+        let t = serde_json::json!({ "level": 0, "limits": { "members": 12 } });
+        assert_eq!(limits_of(&t).members, 12);
+    }
+}

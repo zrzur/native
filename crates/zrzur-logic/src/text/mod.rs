@@ -1,0 +1,25 @@
+//! See the crate docs. Submodules are added one line each.
+pub mod active_composer;
+pub mod channel_state_cache;
+pub mod conversation_name;
+pub mod editable;
+pub mod forward_origin;
+pub mod inbox_view;
+pub mod link_previews;
+pub mod message_keys;
+pub mod message_selection;
+pub mod saved_model;
+pub mod saved_store;
+pub mod scheduled_model;
+pub mod scheduled_store;
+pub mod silent;
+pub mod thread_access;
+pub mod use_message_keys;
+pub mod friend_profile_link;
+pub mod large_server;
+pub mod member_row_look;
+pub mod plate_ink;
+pub mod search_choices;
+pub mod search_labels;
+pub mod search_syntax;
+pub mod voice_sign_in_code;

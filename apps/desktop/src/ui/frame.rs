@@ -1,0 +1,326 @@
+//! The window's frame, as the web draws it: the frame tokens (`--z-*` of
+//! `components/ui/themes/zrzurTheme.ts`, dark "Midnight Pulse"), the web's
+//! icons (Hugeicons, outline weight 1.5) and the title bar
+//! (`components/app/interface/desktop/Titlebar.tsx` + `placeLabel.ts`).
+
+use gpui::{
+    AnyElement, App, Hsla, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
+    Styled, Svg, Window, WindowControlArea, div, img, prelude::FluentBuilder, px, rgb,
+    svg,
+};
+use gpui_component::h_flex;
+use zrzur_core::models as v0;
+use zrzur_i18n::t;
+
+use crate::state::{AppState, Route};
+
+fn c(hex: u32) -> Hsla {
+    Hsla::from(Rgba::from(rgb(hex)))
+}
+
+fn white(alpha: f32) -> Hsla {
+    gpui::white().opacity(alpha)
+}
+
+/// The frame's colours, by their web token names.
+pub mod tok {
+    use super::*;
+    /// `--z-bg-frame`: the title bar and the server rail
+    pub fn bg_frame() -> Hsla { c(0x0A0B12) }
+    /// `--z-bg-sidebar` / `--z-bg-nav`
+    pub fn bg_sidebar() -> Hsla { c(0x11121C) }
+    /// `--z-bg-raised`
+    pub fn bg_raised() -> Hsla { c(0x191B2A) }
+    /// `--z-bg-dock` (brand shell)
+    pub fn bg_dock() -> Hsla { c(0x161826) }
+    /// `--z-nav-hover`
+    pub fn nav_hover() -> Hsla { c(0x181A27) }
+    /// `--z-nav-selected`
+    pub fn nav_selected() -> Hsla { c(0x1D1F31) }
+    /// `--z-border-subtle`: rgb(255 255 255 / 0.06)
+    pub fn border_subtle() -> Hsla { white(0.06) }
+    /// `--z-border-soft`
+    pub fn border_soft() -> Hsla { c(0x22253A) }
+    /// `--z-border-strong` (slate 2)
+    pub fn border_strong() -> Hsla { c(0x2E3249) }
+    /// `--z-dock-border`: fg-primary 9%
+    pub fn dock_border() -> Hsla { c(0xF0F1F8).opacity(0.09) }
+    pub fn fg_primary() -> Hsla { c(0xF0F1F8) }
+    pub fn fg_secondary() -> Hsla { c(0xA1A5B8) }
+    pub fn fg_muted() -> Hsla { c(0x979BB1) }
+    /// `--z-icon-muted` (= `--z-nav-icon`), as the browser resolves it
+    pub fn icon_muted() -> Hsla { c(0x989CB2) }
+    /// `--z-icon-neutral`
+    pub fn icon_neutral() -> Hsla { c(0xA1A5B8) }
+    /// `--z-icon-hover`
+    pub fn icon_hover() -> Hsla { c(0xE5E6EF) }
+    /// `--z-icon-active` (accent text)
+    pub fn icon_active() -> Hsla { c(0xFF7AA8) }
+    pub fn accent() -> Hsla { c(0xE0195F) }
+    pub fn mention_badge() -> Hsla { c(0xE0195F) }
+    /// `--z-unread` (header primary)
+    pub fn unread() -> Hsla { c(0xF7F8FC) }
+    /// `--z-danger` (text and icons)
+    pub fn danger() -> Hsla { c(0xF27488) }
+    /// `--z-danger-strong` (fills)
+    pub fn danger_strong() -> Hsla { c(0xD92D2D) }
+    pub fn presence_online() -> Hsla { c(0x55DCC8) }
+    pub fn status_warning() -> Hsla { c(0xF3B96B) }
+}
+
+/// `a` mixed into `b` by `share` (CSS `color-mix(in srgb, a share, b)`).
+pub fn mix(a: Hsla, b: Hsla, share: f32) -> Hsla {
+    let a: Rgba = a.into();
+    let b: Rgba = b.into();
+    let m = |x: f32, y: f32| x * share + y * (1. - share);
+    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
+}
+
+/// One of the web's icons (`assets/frame/icons/<name>.svg`), `size` px,
+/// in the text colour (the web's `currentColor`).
+pub fn icon(name: &str, size: f32) -> FrameIcon {
+    FrameIcon(svg().path(SharedString::from(format!("frame/icons/{name}.svg"))).size(px(size)).flex_none())
+}
+
+/// An icon that takes the colour of the text around it unless it is given
+/// one: GPUI's `svg()` paints only with a colour set on itself.
+#[derive(IntoElement)]
+pub struct FrameIcon(Svg);
+
+impl Styled for FrameIcon {
+    fn style(&mut self) -> &mut gpui::StyleRefinement {
+        self.0.style()
+    }
+}
+
+impl gpui::RenderOnce for FrameIcon {
+    fn render(mut self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        if self.0.style().text.color.is_none() {
+            let inherited = window.text_style().color;
+            self.0 = self.0.text_color(inherited);
+        }
+        self.0
+    }
+}
+
+/// The web's `initialsText`: the letter each word is known by, at most two;
+/// an Arabic word by the letter after its article; Arabic letters kept apart
+/// by a zero-width non-joiner.
+pub fn initials(input: &str) -> String {
+    fn arabic(ch: char) -> bool {
+        matches!(ch as u32, 0x0620..=0x064A | 0x066E..=0x06D3 | 0x06FA..=0x06FF)
+    }
+    fn mark(ch: char) -> bool {
+        matches!(ch as u32,
+            0x0300..=0x036F | 0x0610..=0x061A | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06ED | 0x0640
+            | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069)
+    }
+    let letters: Vec<char> = input
+        .split_whitespace()
+        .filter_map(|word| {
+            let l: Vec<char> = word.chars().filter(|c| !mark(*c)).collect();
+            if l.len() > 3 && l[0] == 'ا' && l[1] == 'ل' && arabic(l[2]) {
+                Some(l[2])
+            } else {
+                l.first().copied()
+            }
+        })
+        .take(2)
+        .collect();
+    let sep = if letters.iter().any(|c| arabic(*c)) { "\u{200C}" } else { "" };
+    letters.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(sep)
+}
+
+/// A rounded-square picture as the web's `Avatar shape="rounded-square"`:
+/// the image, else the initials on `surface-container-low`. The web draws it
+/// in a 32-unit box, so radius 10 and type 12 px scale with the size.
+pub fn square_avatar(url: Option<String>, name: &str, size: f32) -> AnyElement {
+    let k = size / 32.;
+    let radius = px(10. * k);
+    match url {
+        Some(u) => img(SharedString::from(u))
+            .size(px(size))
+            .flex_none()
+            .rounded(radius)
+            .object_fit(gpui::ObjectFit::Cover)
+            .into_any_element(),
+        None => div()
+            .size(px(size))
+            .flex_none()
+            .rounded(radius)
+            .overflow_hidden()
+            .bg(tok::bg_sidebar())
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(12. * k))
+            .line_height(px(12. * k))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(tok::fg_primary())
+            .child(initials(name))
+            .into_any_element(),
+    }
+}
+
+use gpui::StyledImage as _;
+
+/// What the centre of the title bar shows for the current route (the web's
+/// `usePlaceLabel`): a picture or an icon, and a name.
+enum Place {
+    Picture { url: Option<String>, name: String },
+    Icon { icon: &'static str, name: String },
+}
+
+fn place(s: &AppState) -> Place {
+    if let Some(server) = s.current_server().and_then(|id| s.store.servers.get(id)) {
+        let url = server.icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
+        return Place::Picture { url, name: server.name.clone() };
+    }
+    match &s.route {
+        Route::Conversation(id) => match s.store.channels.get(id) {
+            Some(v0::Channel::SavedMessages { .. }) => Place::Icon { icon: "notebook", name: t("Saved notes").into_owned() },
+            Some(ch @ v0::Channel::DirectMessage { .. }) => {
+                let partner = s.store.dm_partner(ch);
+                let name = partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+                let url = partner.and_then(|u| super::avatar::user_avatar(s, &u.id, None));
+                Place::Picture { url, name }
+            }
+            Some(v0::Channel::Group { name, icon, .. }) => {
+                let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
+                Place::Picture { url, name: name.clone() }
+            }
+            _ => Place::Icon { icon: "house", name: t("Home").into_owned() },
+        },
+        Route::Friends => Place::Icon { icon: "users", name: t("Friends").into_owned() },
+        Route::MyEvents => Place::Icon { icon: "calendar", name: t("My events").into_owned() },
+        Route::Badges => Place::Icon { icon: "medal", name: t("Zrzur badges").into_owned() },
+        _ => Place::Icon { icon: "house", name: t("Home").into_owned() },
+    }
+}
+
+/// The bar across the top of the window (32 px, `--z-bg-frame`): the mark
+/// at the start, where you are in the centre (13 px / 600), or that Zrzur
+/// is reconnecting; the window's buttons at the end (44 px each).
+/// `bare`: window buttons only (the sign-in pages).
+pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
+    let centre: AnyElement = match (reconnecting, state) {
+        (Some(text), _) => h_flex()
+            .gap(px(8.))
+            .text_size(px(13.))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(tok::fg_primary())
+            .child(
+                div()
+                    .size(px(12.))
+                    .rounded_full()
+                    .border(px(2.))
+                    .border_color(tok::fg_primary().opacity(0.22)),
+            )
+            .child(text)
+            .into_any_element(),
+        (None, Some(s)) => {
+            let (pic, name): (AnyElement, String) = match place(s) {
+                Place::Picture { url, name } => (square_avatar(url, &name, 18.), name),
+                Place::Icon { icon: i, name } => {
+                    (div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(), name)
+                }
+            };
+            h_flex()
+                .gap(px(8.))
+                .min_w_0()
+                .text_size(px(13.))
+                .line_height(px(19.5))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .child(pic)
+                .child(div().min_w_0().truncate().child(name))
+                .into_any_element()
+        }
+        (None, None) => div().into_any_element(),
+    };
+
+    let maximised = window.is_maximized();
+    let control = |id: &'static str, area: WindowControlArea, name: &'static str, size: f32, close: bool| {
+        div()
+            .id(id)
+            .w(px(44.))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(tok::fg_secondary())
+            .window_control_area(area)
+            .when(close, |d| d.hover(|d| d.bg(c(0xE81123)).text_color(gpui::white())))
+            .when(!close, |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+            .child(icon(name, size))
+    };
+
+    // the bar is the drag area; the window's buttons sit beside it, never
+    // inside it (the first control area hit wins)
+    div()
+        .id("title-bar")
+        .relative()
+        .flex_none()
+        .w_full()
+        .h(px(32.))
+        .flex()
+        .items_center()
+        .bg(bg)
+        .when(super::is_rtl(), |d| d.flex_row_reverse())
+        .child(
+            div()
+                .id("title-drag")
+                .flex_1()
+                .h_full()
+                .flex()
+                .items_center()
+                .when(super::is_rtl(), |d| d.flex_row_reverse())
+                .window_control_area(WindowControlArea::Drag)
+                // the mark at the start, 24 px with 12 px on each side
+                .child(
+                    img("frame/titlebar-mark.png")
+                        .size(px(24.))
+                        .flex_none()
+                        .mx(px(12.))
+                        .rounded_full()
+                        .object_fit(gpui::ObjectFit::Contain),
+                ),
+        )
+        .child(
+            h_flex()
+                .h_full()
+                .flex_none()
+                .when(super::is_rtl(), |d| d.flex_row_reverse())
+                .children(crate::platform::update::title_bar_button(cx))
+                .child(control("win-min", WindowControlArea::Min, "minus", 16., false))
+                .child(control(
+                    "win-max",
+                    WindowControlArea::Max,
+                    if maximised { "window-restore" } else { "square" },
+                    14.,
+                    false,
+                ))
+                .child(control("win-close", WindowControlArea::Close, "x", 16., true)),
+        )
+        // the centre, on the middle of the window whatever the sides hold
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(div().max_w(window.viewport_size().width * 0.5).child(centre)),
+        )
+}
+
+/// Labels of the window buttons (for tooltips one day; kept with the bar).
+#[allow(dead_code)]
+pub fn control_labels() -> [String; 3] {
+    [t("Minimise").into_owned(), t("Maximise").into_owned(), t("Close").into_owned()]
+}
+
+#[allow(dead_code)]
+fn _unused(_: SharedString) {}

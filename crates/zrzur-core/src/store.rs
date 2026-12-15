@@ -633,8 +633,17 @@ impl Store {
                         }
                         None => {
                             // a new role: the partial carries every field
-                            if let Ok(role) = serde_json::to_value(&data).and_then(serde_json::from_value) {
-                                s.roles.insert(role_id, role);
+                            // (the partial has no `_id`: the id comes with the event)
+                            let mut value = serde_json::to_value(&data).unwrap_or_default();
+                            if let Some(obj) = value.as_object_mut() {
+                                obj.insert("_id".into(), role_id.clone().into());
+                                obj.entry("permissions").or_insert_with(|| serde_json::json!({ "a": 0, "d": 0 }));
+                            }
+                            match serde_json::from_value(value) {
+                                Ok(role) => {
+                                    s.roles.insert(role_id, role);
+                                }
+                                Err(e) => log::warn!("new role {role_id} not understood: {e}"),
                             }
                         }
                     }

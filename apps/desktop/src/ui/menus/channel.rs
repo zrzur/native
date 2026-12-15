@@ -1,0 +1,152 @@
+//! `ChannelContextMenu.tsx`: the menu of a channel (server channel list) or
+//! a conversation (home list: DM, group).
+
+use std::rc::Rc;
+
+use gpui::{App, Entity, Pixels, Point, Window};
+use zrzur_core::models as v0;
+use zrzur_core::permissions::Permission as P;
+use zrzur_i18n::t;
+
+use super::hooks::{self, Dialog};
+use super::shared::{notification_entries, pin_entry};
+use super::{Build, Entry, Item, Menu, copy, href, open_at, perm, prefs, unread};
+use crate::state::AppState;
+
+/// Opens it at `at` for `channel`.
+pub fn open_channel_menu(state: &Entity<AppState>, channel: &str, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    prefs::ensure(state, cx);
+    let (st, id) = (state.clone(), channel.to_owned());
+    let build: Build = Rc::new(move |_, cx| Menu::new(entries(&st, &id, cx)));
+    open_at(at, Some(state), build, window, cx);
+}
+
+/// The category a channel is in (`getCategory`).
+fn category_of(s: &AppState, server: &str, channel: &str) -> Option<String> {
+    let sv = s.store.servers.get(server)?;
+    sv.categories.as_ref()?.iter().find(|c| c.channels.iter().any(|x| x == channel)).map(|c| c.id.clone())
+}
+
+fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
+    let s = state.read(cx);
+    let Some(channel) = s.store.channels.get(channel_id).cloned() else { return vec![] };
+    let id = channel_id.to_owned();
+    let server = prefs::server_of(&channel).map(str::to_owned);
+    let is_group = matches!(channel, v0::Channel::Group { .. });
+    let manage_channel = perm::channel(s, &id, P::ManageChannel);
+    let server_manage = server.as_deref().is_some_and(|sv| perm::server(s, sv, P::ManageChannel));
+    let invite = perm::channel(s, &id, P::InviteOthers);
+    let news = unread::channel_has_news(s, &id, cx);
+    let mut out: Vec<Entry> = Vec::new();
+
+    out.push(pin_entry(state, &id, cx));
+    if news || invite {
+        if news {
+            let (st, c) = (state.clone(), id.clone());
+            out.push(
+                Item::new("mark-read", t("Mark as read").into_owned())
+                    .icon("mark_chat_read")
+                    .on(move |_, cx| st.update(cx, |s, cx| s.ack_channel(&c, cx)))
+                    .into(),
+            );
+        }
+        if invite {
+            let (st, c) = (state.clone(), id.clone());
+            out.push(
+                Item::new("create-invite", t("Create invite").into_owned())
+                    .icon("group_add")
+                    .on(move |w, cx| hooks::open(Dialog::CreateInvite { channel: c.clone() }, w, cx, &st))
+                    .into(),
+            );
+        }
+        out.push(Entry::Divider);
+    }
+
+    out.extend(notification_entries(state, &channel, cx));
+    out.push(Entry::Divider);
+
+    // a channel on the side screen (proposal 0040)
+    if prefs::own_window() {
+        out.push(
+            Item::new("own-window", t("Open in a new window").into_owned())
+                .icon("open_in_new")
+                .on(|_, _| log::warn!("menus: no side window in the desktop app yet"))
+                .into(),
+        );
+        out.push(Entry::Divider);
+    }
+
+    if server_manage && let Some(sv) = &server {
+        let (st, sid, cat) = (state.clone(), sv.clone(), category_of(s, sv, &id));
+        out.push(
+            Item::new("create-channel", t("Create channel").into_owned())
+                .icon("library_add")
+                .on(move |w, cx| hooks::open(Dialog::CreateChannel { server: sid.clone(), category: cat.clone() }, w, cx, &st))
+                .into(),
+        );
+        let (st, sid) = (state.clone(), sv.clone());
+        out.push(
+            Item::new("create-category", t("Create category").into_owned())
+                .icon("library_add")
+                .on(move |w, cx| hooks::open(Dialog::CreateCategory { server: sid.clone() }, w, cx, &st))
+                .into(),
+        );
+    }
+    if manage_channel {
+        let (st, c) = (state.clone(), id.clone());
+        out.push(
+            Item::new("channel-settings", t("Open channel settings").into_owned())
+                .icon("settings")
+                .on(move |w, cx| hooks::open(Dialog::ChannelSettings { channel: c.clone() }, w, cx, &st))
+                .into(),
+        );
+    }
+    // every member may leave a group; deleting needs Manage Channel
+    if is_group || manage_channel {
+        let (st, c) = (state.clone(), id.clone());
+        out.push(
+            Item::new("delete-channel", if is_group { t("Leave group") } else { t("Delete channel") }.into_owned())
+                .icon(if is_group { "logout" } else { "delete" })
+                .destructive()
+                .on(move |w, cx| hooks::open(Dialog::DeleteChannel { channel: c.clone() }, w, cx, &st))
+                .into(),
+        );
+    }
+    if server_manage || manage_channel {
+        out.push(Entry::Divider);
+    }
+
+    let link = match &server {
+        Some(sv) => href(&format!("/server/{sv}/channel/{id}")),
+        None => href(&format!("/channel/{id}")),
+    };
+    out.push(Item::new("copy-link", t("Copy link").into_owned()).icon("link").on(move |_, cx| copy(cx, link.clone())).into());
+    if prefs::copy_id() {
+        let c = id.clone();
+        out.push(Item::new("copy-id", t("Copy channel ID").into_owned()).icon("badge").on(move |_, cx| copy(cx, c.clone())).into());
+    }
+    // server channels only: DMs and groups are reported via messages or members
+    if let Some(sv) = &server
+        && !perm::is_owner(s, sv)
+    {
+        out.push(Entry::Divider);
+        let (st, c, name) = (state.clone(), id.clone(), channel_name(&channel));
+        out.push(
+            Item::new("report-channel", t("Report channel").into_owned())
+                .icon("report")
+                .destructive()
+                .on(move |w, cx| {
+                    hooks::open(Dialog::ReportContent { kind: "Channel", id: c.clone(), message: None, label: name.clone() }, w, cx, &st)
+                })
+                .into(),
+        );
+    }
+    out
+}
+
+fn channel_name(c: &v0::Channel) -> Option<String> {
+    match c {
+        v0::Channel::TextChannel { name, .. } | v0::Channel::Group { name, .. } => Some(name.clone()),
+        _ => None,
+    }
+}

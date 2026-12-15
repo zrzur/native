@@ -25,6 +25,41 @@ pub enum Route {
     Channel { server: String, channel: String },
     /// `/server/:server` (no text channel to show)
     Server(String),
+    /// `/` and `/app`: Home (greeting, calendar, your servers; ui/home.rs)
+    Home,
+    /// `/discover`: servers, bots and teams to find (ui/discover.rs)
+    Discover,
+    /// `/teams`: your teams, invites and applications (ui/teams.rs)
+    Teams,
+    /// (lane pages) `/server/:server/events/:event?`: a server's events, or one event (ui/pages/events.rs)
+    ServerEvents { server: String, event: Option<String> },
+    /// (lane pages) `/events`: your events in every server (ui/pages/events.rs)
+    MyEvents,
+    /// (lane pages) `/badges`: the badge guide (ui/pages/badges.rs)
+    Badges,
+    /// (lane pages) `/server/:server/tournaments/:a?/:b?/:c?` (ui/pages/tournaments.rs)
+    ServerTournaments { server: String, path: Vec<String> },
+    /// (lane pages) `/leagues/:season?` (ui/pages/leagues.rs)
+    Leagues { season: Option<String> },
+    /// (lane pages) `/designs/*` (ui/pages/designs.rs)
+    Designs { path: Vec<String> },
+    /// (lane pages) `/server/:server/applications/:application?` (ui/pages/applications.rs)
+    ServerApplications { server: String, application: Option<String> },
+    /// (lane pages) `/server/:server/lobby` (ui/pages/lobby.rs)
+    Lobby { server: String },
+    /// (lane pages) `/developers/*`: bots and the docs (ui/pages/developers.rs)
+    Developers { path: Vec<String> },
+    /// (lane pages) `/browse/:page?` (ui/pages/browse.rs)
+    Browse { page: Option<String> },
+    /// (lane pages) `/video/:site?/:id?` (ui/pages/video.rs)
+    Video { site: Option<String>, id: Option<String> },
+}
+
+/// Which settings are open, and on which page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SettingsTarget {
+    User(String),
+    Server { server: String, page: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +90,8 @@ pub enum StateEvent {
     Messages(String),
     /// A page of older messages arrived.
     OlderLoaded(String),
+    /// The interface language changed (direction and texts).
+    LanguageChanged,
 }
 
 pub struct AppState {
@@ -72,8 +109,14 @@ pub struct AppState {
     pub loading_older: Option<String>,
     pub error: Option<String>,
     socket: Option<GatewayHandle>,
+    /// Interface text size in px (Appearance), kept on this device.
+    pub text_size: f32,
+    /// Open settings (user or server), drawn over the whole window.
+    pub settings: Option<SettingsTarget>,
     /// The local cache of the signed-in account (place, drafts, snapshot).
     cache: Option<zrzur_cache::Cache>,
+    /// Files being uploaded for a pending message, by its nonce.
+    pub uploads: HashMap<String, UploadJob>,
 }
 
 impl EventEmitter<StateEvent> for AppState {}
@@ -96,6 +139,9 @@ impl AppState {
             error: None,
             socket: None,
             cache: None,
+            settings: None,
+            uploads: HashMap::new(),
+            text_size: session::load_text_size().unwrap_or(16.),
         };
         state.resume_session(cx);
         // typing notices expire on their own
@@ -197,6 +243,7 @@ impl AppState {
     }
 
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
+        crate::voice::leave(cx);
         if let Some(api) = self.api.clone() {
             run(async move {
                 let _ = api.logout().await;
@@ -204,6 +251,63 @@ impl AppState {
             .detach_into_runtime();
         }
         self.drop_session(cx);
+    }
+
+    /// (lane dlgsrv, SwitchAccounts) Leaves the open account without
+    /// signing it out: socket stopped, its cache kept, everything on screen
+    /// cleared.
+    fn leave_account(&mut self, cx: &mut Context<Self>) {
+        crate::voice::leave(cx);
+        if let Some(s) = self.socket.take() {
+            s.stop();
+        }
+        self.cache = None;
+        self.api = None;
+        self.store = Store::new();
+        self.outbox.clear();
+        self.route = Route::Friends;
+        self.settings = None;
+    }
+
+    /// (lane dlgsrv, SwitchAccounts) Opens another account signed in on
+    /// this device (the web's `switchAccount`).
+    pub fn switch_account(&mut self, user_id: &str, cx: &mut Context<Self>) {
+        let Some(account) = self.accounts.list.iter().find(|a| a.user_id == user_id).cloned() else { return };
+        let Some(token) = session::load_token(user_id) else { return };
+        self.leave_account(cx);
+        self.accounts.current = Some(account.user_id.clone());
+        self.accounts.save();
+        self.api_base = account.api;
+        self.start(token, cx);
+    }
+
+    /// (lane dlgsrv, SwitchAccounts) The sign-in screen for one more
+    /// account; the open one stays signed in (the web's `addAccount`).
+    pub fn add_account(&mut self, cx: &mut Context<Self>) {
+        self.leave_account(cx);
+        self.phase = Phase::SignedOut;
+        cx.notify();
+    }
+
+    /// (lane dlgsrv, SwitchAccounts) Logs out of an account that is signed
+    /// in on this device but not open (the web's `logoutSavedAccount`).
+    pub fn log_out_saved(&mut self, user_id: &str, cx: &mut Context<Self>) {
+        let Some(account) = self.accounts.list.iter().find(|a| a.user_id == user_id).cloned() else { return };
+        if let Some(token) = session::load_token(user_id) {
+            let api = Api::new(&account.api).with_token(Some(&token));
+            run(async move {
+                let _ = api.logout().await;
+            })
+            .detach_into_runtime();
+        }
+        let current = self.accounts.current.clone();
+        self.accounts.remove(user_id);
+        // the open account stays the open one
+        if current.as_deref() != Some(user_id) {
+            self.accounts.current = current;
+        }
+        self.accounts.save();
+        cx.notify();
     }
 
     fn drop_session(&mut self, cx: &mut Context<Self>) {
@@ -241,6 +345,25 @@ impl AppState {
                 return false;
             }
             GatewayEvent::Event(e) => {
+                if let zrzur_core::types::EventV1::Message(m) = e.as_ref() {
+                    let focused = cx.active_window().is_some();
+                    let open = self.current_channel();
+                    if let Some((title, body)) = crate::logic::notifications::for_message(&self.store, m, open.as_deref(), focused, true, cx) {
+                        crate::notify::show(title, body);
+                    }
+                }
+                // DM and group calls ringing (voice.rs)
+                crate::voice::on_gateway(&e, self.store.me.as_deref(), cx);
+                // soundboard sounds played in your call, and its list (ui/voice/soundboard.rs)
+                crate::ui::voice::soundboard::on_gateway(&e, self.config.as_ref().and_then(|c| c.files_url()), cx);
+                // bots' answers, forms and progress (ui/interactions, lane panels)
+                crate::ui::interactions::on_gateway(&e, cx.entity(), cx);
+                // settings changed on another device (SyncWorker, REMOTE->LOCAL)
+                if let zrzur_core::types::EventV1::UserSettingsUpdate { update, .. } = e.as_ref() {
+                    if let Ok(v) = serde_json::to_value(update) {
+                        crate::logic::stores().lock().consume_event(&v);
+                    }
+                }
                 let changes = self.store.apply(*e);
                 if changes.all {
                     self.connection = Connection::Online;
@@ -248,6 +371,17 @@ impl AppState {
                         self.phase = Phase::Ready;
                         self.open_cache();
                         self.route_after_ready();
+                        // synced settings: fetch on connect, then send what waits
+                        if let Some(api) = self.api.clone() {
+                            cx.spawn(async move |_this: WeakEntity<Self>, _cx: &mut AsyncApp| {
+                                run(async move {
+                                    crate::logic::initial_sync(&api).await;
+                                    crate::logic::sync_out(&api).await;
+                                })
+                                .await;
+                            })
+                            .detach();
+                        }
                     }
                     self.flush_outbox(cx);
                     if let Some(c) = self.current_channel() {
@@ -296,6 +430,13 @@ impl AppState {
             Route::Conversation(c) => self.store.channels.contains_key(c),
             Route::Channel { channel, .. } => self.store.channels.contains_key(channel),
             Route::Server(s) => self.store.servers.contains_key(s),
+            Route::Home | Route::Discover | Route::Teams => true,
+            Route::ServerEvents { server, .. } => self.store.servers.contains_key(server),
+            Route::MyEvents | Route::Badges => true,
+            Route::ServerTournaments { server, .. } | Route::ServerApplications { server, .. } | Route::Lobby { server } => {
+                self.store.servers.contains_key(server)
+            }
+            Route::Leagues { .. } | Route::Designs { .. } | Route::Developers { .. } | Route::Browse { .. } | Route::Video { .. } => true,
         };
         if !valid {
             self.route = Route::Friends;
@@ -314,6 +455,8 @@ impl AppState {
     pub fn current_server(&self) -> Option<&str> {
         match &self.route {
             Route::Channel { server, .. } | Route::Server(server) => Some(server),
+            Route::ServerEvents { server, .. } => Some(server),
+            Route::ServerTournaments { server, .. } | Route::ServerApplications { server, .. } | Route::Lobby { server } => Some(server),
             _ => None,
         }
     }
@@ -465,6 +608,17 @@ impl AppState {
     }
 
     pub fn retry(&mut self, nonce: &str, cx: &mut Context<Self>) {
+        if self.uploads.get(nonce).is_some_and(|j| j.error.is_some()) {
+            if let Some(job) = self.uploads.get_mut(nonce) {
+                job.error = None;
+            }
+            if let Some(p) = self.outbox.iter_mut().find(|p| p.nonce == nonce) {
+                p.status = Status::Sending;
+            }
+            self.run_upload(nonce.to_owned(), cx);
+            cx.notify();
+            return;
+        }
         if let Some(p) = self.outbox.iter_mut().find(|p| p.nonce == nonce) {
             p.status = Status::Unsent;
             p.failures = 0;
@@ -474,6 +628,7 @@ impl AppState {
 
     pub fn discard(&mut self, nonce: &str, cx: &mut Context<Self>) {
         self.outbox.retain(|p| p.nonce != nonce);
+        self.uploads.remove(nonce);
         cx.notify();
     }
 
@@ -495,7 +650,6 @@ impl AppState {
                         return;
                     }
                 };
-                let nonce = pending.nonce.clone();
                 let channel = pending.channel.clone();
                 let result = run(async move { api.send_message(&channel, &body, None).await }).await;
                 let outcome = match result {
@@ -651,12 +805,175 @@ impl AppState {
 
     /// Hands a development command to the views (debug builds only).
     pub fn dev(&mut self, command: DevCommand, cx: &mut Context<Self>) {
-        cx.emit(StateEvent::Dev(command));
+        match command.name.as_str() {
+            "settings" => {
+                let page = if command.arg.is_empty() { "account".to_owned() } else { command.arg.clone() };
+                self.open_settings(SettingsTarget::User(page), cx);
+            }
+            "server-settings" => {
+                let mut it = command.arg.split_whitespace();
+                if let Some(server) = it.next() {
+                    let page = it.next().unwrap_or("overview").to_owned();
+                    self.open_settings(SettingsTarget::Server { server: server.to_owned(), page }, cx);
+                }
+            }
+            "close" => self.close_settings(cx),
+            "lang" => {
+                if let Some(l) = zrzur_i18n::Locale::from_tag(&command.arg) {
+                    self.set_language(l, cx);
+                }
+            }
+            _ => cx.emit(StateEvent::Dev(command)),
+        }
+        cx.notify();
+    }
+
+    pub fn set_text_size(&mut self, size: f32, cx: &mut Context<Self>) {
+        self.text_size = size;
+        let _ = session::save_text_size(size);
+        gpui_component::Theme::global_mut(cx).font_size = gpui::px(size);
+        gpui_component::Theme::sync_base(cx);
+        cx.refresh_windows();
+        cx.notify();
+    }
+
+    pub fn open_settings(&mut self, target: SettingsTarget, cx: &mut Context<Self>) {
+        self.settings = Some(target);
+        cx.notify();
+    }
+
+    pub fn close_settings(&mut self, cx: &mut Context<Self>) {
+        self.settings = None;
+        cx.notify();
+    }
+
+    /// Switches the interface language (and direction) and keeps it.
+    pub fn set_language(&mut self, locale: zrzur_i18n::Locale, cx: &mut Context<Self>) {
+        zrzur_i18n::set_locale(locale);
+        if let Some(cache) = &mut self.cache {
+            let _ = cache.set_value("locale", locale.code());
+        }
+        let _ = session::save_locale(locale.code());
+        cx.emit(StateEvent::LanguageChanged);
         cx.notify();
     }
 
     pub fn clear_error(&mut self, cx: &mut Context<Self>) {
         self.error = None;
+        cx.notify();
+    }
+
+    /// Shows an error from a dialog or menu in the app's error line.
+    pub fn show_error(&mut self, message: String, cx: &mut Context<Self>) {
+        self.fail(message, cx);
+    }
+
+    // ------------------------------------------- servers, channels, menus
+
+    /// Applies an API answer as if it came from the socket (a server we made
+    /// or joined, a channel we made), so the screens show it at once.
+    pub fn apply_event(&mut self, event: zrzur_core::types::EventV1, cx: &mut Context<Self>) {
+        self.store.apply(event);
+        cx.notify();
+    }
+
+    /// A server we created or joined: into the store, then open it.
+    pub fn joined_server(&mut self, server: v0::Server, channels: Vec<v0::Channel>, cx: &mut Context<Self>) {
+        let id = server.id.clone();
+        self.store.apply(zrzur_core::types::EventV1::ServerCreate {
+            id: id.clone(),
+            server,
+            channels,
+            emojis: vec![],
+            voice_states: vec![],
+        });
+        self.open_server(&id, cx);
+        // our own membership (roles, permissions) and the member list
+        let Some(api) = self.api.clone() else { return };
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let result = run(async move { api.members(&id, false).await }).await;
+            if let Ok(Ok(page)) = result {
+                let _ = this.update(cx, |this, cx| {
+                    this.store.apply_members(page);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Marks one channel read up to its last message (menu "Mark as read").
+    pub fn ack_channel(&mut self, channel: &str, cx: &mut Context<Self>) {
+        let Some(last) = self.store.channels.get(channel).and_then(zrzur_core::store::last_message_id).map(str::to_owned)
+        else {
+            return;
+        };
+        self.store.mark_read(channel, &last);
+        if let Some(api) = self.api.clone() {
+            let c = channel.to_owned();
+            run(async move {
+                let _ = api.ack(&c, &last).await;
+            })
+            .detach_into_runtime();
+        }
+        cx.notify();
+    }
+
+    /// Marks every channel of a server read (`PUT /servers/:id/ack`).
+    pub fn ack_server(&mut self, server: &str, cx: &mut Context<Self>) {
+        let channels = self.store.servers.get(server).map(|s| s.channels.clone()).unwrap_or_default();
+        for c in channels {
+            if let Some(last) = self.store.channels.get(&c).and_then(zrzur_core::store::last_message_id).map(str::to_owned) {
+                self.store.mark_read(&c, &last);
+            }
+        }
+        if let Some(api) = self.api.clone() {
+            let s = server.to_owned();
+            run(async move {
+                let _ = api.ack_server(&s).await;
+            })
+            .detach_into_runtime();
+        }
+        cx.notify();
+    }
+
+    /// We left (or lost) a server: out of the store, and away from it.
+    pub fn forget_server(&mut self, server: &str, cx: &mut Context<Self>) {
+        self.store.apply(zrzur_core::types::EventV1::ServerDelete { id: server.to_owned() });
+        if self.current_server() == Some(server) {
+            self.navigate(Route::Friends, cx);
+        }
+        cx.notify();
+    }
+
+    /// A channel was deleted, a group left or a DM closed.
+    pub fn forget_channel(&mut self, channel: &str, cx: &mut Context<Self>) {
+        let server = match self.store.channels.get_mut(channel) {
+            Some(v0::Channel::DirectMessage { active, .. }) => {
+                *active = false;
+                None
+            }
+            Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
+            _ => None,
+        };
+        if !matches!(self.store.channels.get(channel), Some(v0::Channel::DirectMessage { .. })) {
+            self.store.apply(zrzur_core::types::EventV1::ChannelDelete { id: channel.to_owned() });
+        }
+        if self.current_channel().as_deref() == Some(channel) {
+            match server {
+                Some(s) => {
+                    self.last_channel.remove(&s);
+                    self.open_server(&s, cx);
+                }
+                None => self.navigate(Route::Friends, cx),
+            }
+        }
+        cx.notify();
+    }
+
+    /// Replaces a channel with the server's answer (after an edit).
+    pub fn upsert_channel(&mut self, channel: v0::Channel, cx: &mut Context<Self>) {
+        self.store.channels.insert(channel.id().to_owned(), channel);
         cx.notify();
     }
 }
@@ -694,4 +1011,165 @@ where
 /// Makes `Entity<AppState>` available everywhere.
 pub fn new_state(api_base: String, cx: &mut gpui::App) -> Entity<AppState> {
     cx.new(|cx| AppState::new(api_base, cx))
+}
+
+// ------------------------------------------------------------ attachments
+
+/// Where the bytes of a file to send come from.
+#[derive(Clone, Debug)]
+pub enum FileSource {
+    /// A file on disk, read only when it is uploaded.
+    Path(std::path::PathBuf),
+    /// Pasted data (an image from the clipboard).
+    Bytes(std::sync::Arc<Vec<u8>>),
+}
+
+/// A file waiting in the composer or on its way with a message.
+#[derive(Clone, Debug)]
+pub struct OutgoingFile {
+    pub name: String,
+    pub size: u64,
+    pub content_type: String,
+    pub source: FileSource,
+}
+
+/// The uploads of one pending message: files, the ids of those done, and
+/// the error (in the person's language) that stopped them.
+#[derive(Clone, Debug)]
+pub struct UploadJob {
+    pub files: Vec<OutgoingFile>,
+    pub ids: Vec<String>,
+    pub error: Option<String>,
+}
+
+enum UploadError {
+    Read,
+    Api(zrzur_core::ApiError),
+}
+
+impl AppState {
+    /// The biggest attachment and the most files per message, from the
+    /// instance's limits (`features.limits.default`), like the web's
+    /// `limits().file_upload_size_limits.attachments`.
+    pub fn attachment_limits(&self) -> (u64, usize) {
+        let limits = self.config.as_ref().and_then(|c| c.features.get("limits")).and_then(|l| l.get("default"));
+        let size = limits
+            .and_then(|l| l.get("file_upload_size_limits"))
+            .and_then(|f| f.get("attachments"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(20_000_000);
+        let count = limits.and_then(|l| l.get("message_attachments")).and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+        (size, count)
+    }
+
+    /// Queues a message with files: the files upload one after the other
+    /// (`POST {files}/attachments`), then the message goes out through the
+    /// outbox with their ids.
+    pub fn send_with_files(
+        &mut self,
+        channel: &str,
+        content: &str,
+        replies: Vec<(String, bool)>,
+        files: Vec<OutgoingFile>,
+        cx: &mut Context<Self>,
+    ) {
+        if files.is_empty() {
+            self.send_message(channel, content, replies, cx);
+            return;
+        }
+        let content = content.trim();
+        let (silent, content) = match content.strip_prefix("@silent ") {
+            Some(rest) => (true, rest.trim_start()),
+            None => (false, content),
+        };
+        let mut pending = Pending::new(channel, content);
+        pending.replies = replies;
+        pending.silent = silent;
+        pending.status = Status::Sending;
+        let nonce = pending.nonce.clone();
+        self.outbox.push(pending);
+        self.uploads.insert(nonce.clone(), UploadJob { files, ids: vec![], error: None });
+        if let Some(s) = &self.socket {
+            s.end_typing(channel);
+        }
+        self.run_upload(nonce, cx);
+        cx.emit(StateEvent::Messages(channel.into()));
+        cx.notify();
+    }
+
+    /// Uploads the files of a pending message that are not up yet.
+    fn run_upload(&mut self, nonce: String, cx: &mut Context<Self>) {
+        let Some(api) = self.api.clone() else { return };
+        let base = self.config.as_ref().and_then(|c| c.files_url());
+        let Some(job) = self.uploads.get_mut(&nonce) else { return };
+        let Some(base) = base else {
+            job.error = Some(zrzur_i18n::t("The file could not be uploaded. It may be too large.").into_owned());
+            return;
+        };
+        let todo: Vec<OutgoingFile> = job.files[job.ids.len()..].to_vec();
+        let channel = self.outbox.iter().find(|p| p.nonce == nonce).map(|p| p.channel.clone()).unwrap_or_default();
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            for file in todo {
+                // discarded while uploading: stop
+                if !matches!(this.read_with(cx, |this, _| this.uploads.contains_key(&nonce)), Ok(true)) {
+                    return;
+                }
+                let (api, base) = (api.clone(), base.clone());
+                let result = run(async move {
+                    let bytes = match &file.source {
+                        FileSource::Path(p) => std::sync::Arc::new(std::fs::read(p).map_err(|_| UploadError::Read)?),
+                        FileSource::Bytes(b) => b.clone(),
+                    };
+                    api.upload(&base, "attachments", &file.name, &bytes, &file.content_type).await.map_err(UploadError::Api)
+                })
+                .await;
+                let error = match result {
+                    Ok(Ok(id)) => {
+                        let alive = this.update(cx, |this, cx| {
+                            if let Some(job) = this.uploads.get_mut(&nonce) {
+                                job.ids.push(id);
+                            }
+                            cx.emit(StateEvent::Messages(channel.clone()));
+                            cx.notify();
+                        });
+                        if alive.is_err() {
+                            return;
+                        }
+                        continue;
+                    }
+                    Ok(Err(UploadError::Read)) => zrzur_i18n::t("That file can't be read.").into_owned(),
+                    Ok(Err(UploadError::Api(e))) => {
+                        log::warn!("upload failed: {e:?}");
+                        if e.kind().is_some() {
+                            crate::errors::error_text(&e)
+                        } else {
+                            zrzur_i18n::t("The file could not be uploaded. It may be too large.").into_owned()
+                        }
+                    }
+                    Err(e) => e.to_string(),
+                };
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(job) = this.uploads.get_mut(&nonce) {
+                        job.error = Some(error);
+                    }
+                    cx.emit(StateEvent::Messages(channel.clone()));
+                    cx.notify();
+                });
+                return;
+            }
+            // every file is up: the message goes out like any other
+            let _ = this.update(cx, |this, cx| {
+                // discarded meanwhile: nothing to send
+                let Some(job) = this.uploads.remove(&nonce) else { return };
+                if let Some(p) = this.outbox.iter_mut().find(|p| p.nonce == nonce) {
+                    p.attachments = job.ids;
+                    p.status = Status::Unsent;
+                }
+                this.flush_outbox(cx);
+                cx.emit(StateEvent::Messages(channel.clone()));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
 }

@@ -1,0 +1,291 @@
+//! (lane pages) The in-app pages reachable from the app that are not chat,
+//! settings or Home: a server's events and your events, the badge guide,
+//! the notice centre. Ported from `src/interface/{events,badgeGuide,common}`
+//! and `components/app/interface/support`.
+//!
+//! The shell draws [`Pages`] for every route [`owns`] says is ours.
+
+pub mod applications;
+pub mod badge_data;
+pub mod badges;
+pub mod browse;
+pub mod calendar;
+pub mod designs;
+pub mod developers;
+pub mod event_side;
+pub mod events;
+pub mod leagues;
+pub mod lobby;
+pub mod perks;
+pub mod relative;
+pub mod support;
+pub mod tickets;
+pub mod tournaments;
+pub mod video;
+
+use gpui::{
+    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+};
+use gpui_component::v_flex;
+
+use super::home_kit::{hrow, tok};
+use crate::state::{AppState, Route, StateEvent};
+
+/// Whether a route is drawn by [`Pages`].
+pub fn owns(route: &Route) -> bool {
+    matches!(
+        route,
+        Route::ServerEvents { .. }
+            | Route::MyEvents
+            | Route::Badges
+            | Route::ServerTournaments { .. }
+            | Route::Leagues { .. }
+            | Route::Designs { .. }
+            | Route::ServerApplications { .. }
+            | Route::Lobby { .. }
+            | Route::Developers { .. }
+            | Route::Browse { .. }
+            | Route::Video { .. }
+    )
+}
+
+/// All pages of this lane, one entity for the shell to hold.
+pub struct Pages {
+    state: Entity<AppState>,
+    events: Entity<events::EventsPage>,
+    my_events: Entity<events::MyEventsPage>,
+    badges: Entity<badges::BadgeGuide>,
+    tournaments: Entity<tournaments::Page>,
+    leagues: Entity<leagues::Page>,
+    designs: Entity<designs::Page>,
+    applications: Entity<applications::Page>,
+    lobby: Entity<lobby::Page>,
+    developers: Entity<developers::Page>,
+    browse: Entity<browse::Page>,
+    video: Entity<video::Page>,
+}
+
+impl Pages {
+    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe(&state, |_, state, cx| {
+            // the Events row of the server on screen loads its list
+            let server = state.read(cx).current_server().map(str::to_owned);
+            if let Some(server) = server {
+                events::prefetch(&state, &server, cx);
+            }
+            cx.notify()
+        })
+        .detach();
+        cx.subscribe(&state, |this: &mut Self, _, ev: &StateEvent, cx| {
+            if let StateEvent::Dev(d) = ev {
+                this.dev(&d.name, &d.arg, cx);
+            }
+        })
+        .detach();
+        let events = cx.new(|cx| events::EventsPage::new(state.clone(), window, cx));
+        let my_events = cx.new(|cx| events::MyEventsPage::new(state.clone(), window, cx));
+        let badges = cx.new(|cx| badges::BadgeGuide::new(state.clone(), window, cx));
+        Self {
+            tournaments: cx.new(|cx| tournaments::Page::new(state.clone(), window, cx)),
+            leagues: cx.new(|cx| leagues::Page::new(state.clone(), window, cx)),
+            designs: cx.new(|cx| designs::Page::new(state.clone(), window, cx)),
+            applications: cx.new(|cx| applications::Page::new(state.clone(), window, cx)),
+            lobby: cx.new(|cx| lobby::Page::new(state.clone(), window, cx)),
+            developers: cx.new(|cx| developers::Page::new(state.clone(), window, cx)),
+            browse: cx.new(|cx| browse::Page::new(state.clone(), window, cx)),
+            video: cx.new(|cx| video::Page::new(state.clone(), window, cx)),
+            state,
+            events,
+            my_events,
+            badges,
+        }
+    }
+
+    /// Development commands (debug builds):
+    /// `events <server|.> [event]`, `events-force [off]`, `my-events`, `badges [badge]`,
+    /// `events-tab <upcoming|mine|calendar|past|drafts>`, `my-events-tab <mine|all>`.
+    fn dev(&mut self, name: &str, arg: &str, cx: &mut Context<Self>) {
+        let mut it = arg.split_whitespace();
+        let first = it.next().map(str::to_owned);
+        let second = it.next().map(str::to_owned);
+        let state = self.state.clone();
+        match name {
+            "events" => {
+                let server = match first.as_deref() {
+                    // the server on screen, else the first one you are in
+                    Some(".") | None => {
+                        let s = state.read(cx);
+                        s.current_server().map(str::to_owned).or_else(|| {
+                            let mut ids: Vec<&String> = s.store.servers.keys().collect();
+                            ids.sort();
+                            ids.first().map(|id| (*id).clone())
+                        })
+                    }
+                    Some(id) => Some(id.to_owned()),
+                };
+                if let Some(server) = server {
+                    state.update(cx, |s, cx| s.navigate(Route::ServerEvents { server, event: second }, cx));
+                }
+            }
+            "events-force" => {
+                events::FORCE_ENABLED.store(first.as_deref() != Some("off"), std::sync::atomic::Ordering::Relaxed);
+                cx.notify();
+            }
+            "my-events" => state.update(cx, |s, cx| s.navigate(Route::MyEvents, cx)),
+            "badges" => {
+                state.update(cx, |s, cx| s.navigate(Route::Badges, cx));
+                if let Some(b) = first {
+                    self.badges.update(cx, |v, cx| v.open_badge(Some(b), cx));
+                }
+            }
+            "events-tab" => {
+                let tab = first.unwrap_or_default();
+                self.events.update(cx, |v, cx| v.set_tab_name(&tab, cx));
+            }
+            "my-events-tab" => {
+                let tab = first.unwrap_or_default();
+                self.my_events.update(cx, |v, cx| v.set_tab_name(&tab, cx));
+            }
+            _ => {
+                // the other pages' own commands
+                let _ = self.tournaments.update(cx, |v, cx| v.dev(name, arg, cx))
+                    || self.leagues.update(cx, |v, cx| v.dev(name, arg, cx))
+                    || self.designs.update(cx, |v, cx| v.dev(name, arg, cx))
+                    || self.applications.update(cx, |v, cx| v.dev(name, arg, cx))
+                    || self.lobby.update(cx, |v, cx| v.dev(name, arg, cx))
+                    || self.developers.update(cx, |v, cx| v.dev(name, arg, cx))
+                    || self.browse.update(cx, |v, cx| v.dev(name, arg, cx))
+                    || self.video.update(cx, |v, cx| v.dev(name, arg, cx));
+            }
+        }
+    }
+}
+
+impl Render for Pages {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        match self.state.read(cx).route.clone() {
+            Route::ServerEvents { .. } => self.events.clone().into_any_element(),
+            Route::MyEvents => self.my_events.clone().into_any_element(),
+            Route::Badges => self.badges.clone().into_any_element(),
+            Route::ServerTournaments { .. } => self.tournaments.clone().into_any_element(),
+            Route::Leagues { .. } => self.leagues.clone().into_any_element(),
+            Route::Designs { .. } => self.designs.clone().into_any_element(),
+            Route::ServerApplications { .. } => self.applications.clone().into_any_element(),
+            Route::Lobby { .. } => self.lobby.clone().into_any_element(),
+            Route::Developers { .. } => self.developers.clone().into_any_element(),
+            Route::Browse { .. } => self.browse.clone().into_any_element(),
+            Route::Video { .. } => self.video.clone().into_any_element(),
+            _ => div().into_any_element(),
+        }
+    }
+}
+
+// ------------------------------------------------------- shared parts
+
+/// `Page` of the list pages: the chat background, a column.
+pub fn page() -> gpui::Div {
+    v_flex().flex_1().size_full().min_w_0().bg(tok::bg_page()).text_color(tok::fg_primary())
+}
+
+/// `Body`: scrolls; a centred column at most 1008 wide, padding 24, gap 24.
+pub fn body(id: &'static str, content: impl IntoElement) -> impl IntoElement {
+    div()
+        .id(id)
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .overflow_y_scroll()
+        .child(v_flex().w_full().max_w(px(1008.)).mx_auto().p(px(24.)).gap(px(24.)).child(content))
+}
+
+/// `Title` of a list page: the 18/650 heading (the page's icon is drawn by
+/// `page_header` beside the sidebar toggle).
+pub fn title(_icon_name: &'static str, text: impl Into<SharedString>) -> gpui::Div {
+    hrow()
+        .flex_none()
+        .min_w_0()
+        .gap(px(8.))
+        .items_center()
+        .child(
+            div()
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .text_size(px(18.))
+                .font_weight(FontWeight(650.))
+                .child(text.into()),
+        )
+}
+
+/// `ListDivider`: 1×20, 4 on both sides, `--z-border-strong`.
+pub fn list_divider() -> gpui::Div {
+    div().flex_none().w(px(1.)).h(px(20.)).mx(px(4.)).bg(tok::border_strong())
+}
+
+/// `ListTab`: 30 high, padding 0 12, radius 8, 14/500; secondary text,
+/// hover 5% of the text colour; the current one raised (`--z-tab-active-bg`).
+pub fn list_tab(id: impl Into<SharedString>, label: impl Into<SharedString>, selected: bool) -> gpui::Stateful<gpui::Div> {
+    let id: SharedString = id.into();
+    hrow()
+        .id(id)
+        .flex_none()
+        .h(px(30.))
+        .px(px(12.))
+        .gap(px(6.))
+        .items_center()
+        .rounded(px(8.))
+        .cursor_pointer()
+        .whitespace_nowrap()
+        .text_size(px(14.))
+        .font_weight(FontWeight::MEDIUM)
+        .when(selected, |d| d.text_color(tok::fg_primary()).bg(super::settings::parts::tab_active_bg()).shadow(tab_lift()))
+        .when(!selected, |d| d.text_color(tok::fg_secondary()).hover(|d| d.text_color(tok::fg_primary()).bg(tok::fg_5())))
+        .child(label.into())
+}
+
+/// `--z-tab-active-lift`
+fn tab_lift() -> Vec<gpui::BoxShadow> {
+    vec![gpui::BoxShadow {
+        color: tok::rgba(0, 0, 0, 0.35),
+        offset: gpui::point(px(0.), px(1.)),
+        blur_radius: px(2.),
+        spread_radius: px(0.),
+        inset: false,
+    }]
+}
+
+/// `ListTabs`: a row of tabs, gap 4.
+pub fn list_tabs() -> gpui::Div {
+    hrow().min_w_0().flex_1().gap(px(4.)).items_center().overflow_hidden()
+}
+
+/// `Problem` / `Off`: a box (`--z-box-*`), padding 16, gap 8, 14/20.
+pub fn problem_box() -> gpui::Div {
+    v_flex()
+        .items_start()
+        .gap(px(8.))
+        .p(px(16.))
+        .rounded(px(16.))
+        .bg(tok::box_bg())
+        .border_1()
+        .border_color(tok::card_border())
+        .text_size(px(14.))
+        .line_height(px(20.))
+}
+
+/// `Note`: 13/20 secondary.
+pub fn note(text: impl Into<SharedString>) -> gpui::Div {
+    super::home_kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(text.into()))
+}
+
+/// `SkeletonCard`: 112 high, radius 14, `--z-bg-raised`.
+pub fn skeleton() -> gpui::Div {
+    div().w_full().h(px(112.)).rounded(px(14.)).bg(tok::bg_raised())
+}
+
+/// Three skeleton cards (`Grid aria-busy`), gap 14.
+pub fn skeletons() -> AnyElement {
+    v_flex().w_full().gap(px(14.)).child(skeleton()).child(skeleton()).child(skeleton()).into_any_element()
+}

@@ -14,7 +14,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui::{App, AppContext, AsyncApp, Entity};
+use gpui::{App, AsyncApp, Entity};
 
 use crate::state::{AppState, DevCommand, Route};
 
@@ -33,6 +33,83 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
             for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
                 let (cmd, rest) = line.split_once(' ').unwrap_or((line, ""));
                 let rest = rest.trim().to_owned();
+                // lane panels (ui/panels): `panel-pins`, `panel-threads`,
+                // `panel-search <q>`, `panel-thread <id>`, `panel-close`,
+                // `panel-preview <what> [arg]`
+                if cmd.starts_with("panel-") {
+                    let _ = cx.update(|cx| crate::ui::panels::dev(&state, cmd, &rest, cx));
+                    continue;
+                }
+                // the design kit (ui/kit): `kit [section]`, `kit-theme <preset>`,
+                // `kit-motion on|off|reduced`
+                if cmd == "kit" || cmd.starts_with("kit-") {
+                    let _ = cx.update(|cx| crate::ui::kit::gallery::dev(cmd, &rest, cx));
+                    continue;
+                }
+                // voice calls (voice.rs): `voice-join <channel>`, `voice-leave`,
+                // `voice-mute`, `voice-deafen`
+                if cmd.starts_with("voice-") {
+                    let _ = cx.update(|cx| match cmd {
+                        "voice-join" => crate::voice::join(&state, &rest, cx),
+                        "voice-leave" => crate::voice::leave(cx),
+                        "voice-mute" => crate::voice::toggle_mute(&state, cx),
+                        "voice-deafen" => crate::voice::toggle_deafen(&state, cx),
+                        "voice-preview" => voice_preview(state.clone(), rest.clone(), cx),
+                        "voice-settings" => voice_settings_preview(state.clone(), cx),
+                        // the call views (ui/voice): `voice-share` (picker),
+                        // `voice-share-now` (main screen), `voice-unshare`,
+                        // `voice-full`, `voice-focus <user> [screen]`,
+                        // `voice-others`, `voice-sounds`, `voice-call <dm>`
+                        "voice-share" => crate::ui::voice::screen::toggle(&state, cx),
+                        "voice-share-now" => crate::voice::start_share(
+                            zrzur_voice::screen::Kind::Screen,
+                            None,
+                            zrzur_voice::screen::Limit::BASIC,
+                            zrzur_voice::screen::Content::Motion,
+                            cx,
+                        ),
+                        "voice-unshare" => crate::voice::stop_share(cx),
+                        "voice-full" => crate::voice::toggle_fullscreen(cx),
+                        "voice-others" => crate::voice::toggle_show_bar(cx),
+                        "voice-focus" => {
+                            let mut it = rest.split_whitespace();
+                            let who = it.next().unwrap_or_default().to_owned();
+                            let src = if it.next() == Some("screen") { zrzur_voice::VideoSource::Screen } else { zrzur_voice::VideoSource::Camera };
+                            crate::voice::toggle_focus((who, src), cx)
+                        }
+                        "voice-sounds" => crate::ui::voice::soundboard::toggle(&state, cx),
+                        "voice-call" => crate::voice::start_call(&state, &rest, cx),
+                        _ => {}
+                    });
+                    continue;
+                }
+                // home lane (ui/home.rs, inbox.rs, discover.rs, teams.rs):
+                // `home`, `discover`, `teams` go there; `inbox
+                // mentions|saved|reminders` opens the box; `home-preview
+                // home|discover|teams` opens the page in a window of its own
+                // (until the shell routes to it)
+                if matches!(cmd, "home" | "discover" | "teams" | "inbox" | "home-preview" | "team" | "team-wings" | "team-manage" | "team-edit" | "team-new") {
+                    let _ = cx.update(|cx| match cmd {
+                        "inbox" => {
+                            if let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) {
+                                let _ = w.update(cx, |_, window, cx| crate::ui::inbox::dev(cmd, &rest, window, cx, &state));
+                            }
+                        }
+                        "home-preview" => home_preview(state.clone(), rest.clone(), cx),
+                        _ => {
+                            let _ = crate::ui::home::dev(cmd, &rest, &state, cx)
+                                || crate::ui::discover::dev(cmd, &rest, &state, cx)
+                                || crate::ui::teams::dev(cmd, &rest, &state, cx);
+                        }
+                    });
+                    continue;
+                }
+                // context menus (ui/menus): `menu-server <id>`, `menu-channel <id>`,
+                // `menu-user <id> [server] [channel]`, `menu-sub <row>`… (menus/dev.rs)
+                if cmd.starts_with("menu-") {
+                    let _ = cx.update(|cx| crate::ui::menus::dev::dev(&state, cmd, &rest, cx));
+                    continue;
+                }
                 if cmd == "quit" {
                     let _ = cx.update(|cx| cx.quit());
                     return;
@@ -58,4 +135,88 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// A window with the voice views (call view, the people under the channel,
+/// the voice panel) until they are wired into the shell: `voice-preview
+/// <channel>`.
+struct VoicePreview {
+    state: Entity<AppState>,
+    channel: String,
+}
+
+impl gpui::Render for VoicePreview {
+    fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement as _, Styled as _};
+        let p = crate::ui::colors(cx);
+        let side = gpui_component::v_flex()
+            .w(gpui::px(crate::theme::sizes::SIDEBAR))
+            .h_full()
+            .bg(p.bg_sidebar)
+            .child(gpui::div().flex_1().p_2().children(crate::ui::voice_channel::sidebar_participants(&self.state, &self.channel, cx)))
+            .children(crate::ui::voice_panel::render(&self.state, cx));
+        gpui_component::h_flex()
+            .size_full()
+            .text_color(p.fg_primary)
+            .child(side)
+            .child(gpui::div().flex_1().h_full().child(crate::ui::voice_channel::render(&self.state, &self.channel, None, _window, cx)))
+    }
+}
+
+fn open_preview<V: 'static + gpui::Render>(build: impl FnOnce(&mut gpui::Context<V>) -> V + 'static, cx: &mut App) {
+    use gpui::AppContext as _;
+    use gpui::prelude::*;
+    let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(1000.), gpui::px(640.)), cx);
+    let options = gpui::WindowOptions { window_bounds: Some(gpui::WindowBounds::Windowed(bounds)), ..Default::default() };
+    cx.open_window(options, move |window, cx| {
+        let view = cx.new(build);
+        cx.new(|cx| gpui_component::Root::new(view, window, cx))
+    })
+    .detach_and_log_err(cx);
+}
+
+fn voice_preview(state: Entity<AppState>, channel: String, cx: &mut App) {
+    let v = crate::voice::entity(cx);
+    open_preview(
+        move |cx: &mut gpui::Context<VoicePreview>| {
+            cx.observe(&v, |_, _, cx| cx.notify()).detach();
+            cx.observe(&state, |_, _, cx| cx.notify()).detach();
+            VoicePreview { state, channel }
+        },
+        cx,
+    );
+}
+
+fn voice_settings_preview(state: Entity<AppState>, cx: &mut App) {
+    struct Page(Entity<crate::ui::voice_settings::VoiceSettingsPage>);
+    impl gpui::Render for Page {
+        fn render(&mut self, _w: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            use gpui::{ParentElement as _, Styled as _};
+            let p = crate::ui::colors(cx);
+            gpui::div().size_full().p_8().bg(p.bg_chat).text_color(p.fg_primary).child(self.0.clone())
+        }
+    }
+    open_preview(
+        move |cx: &mut gpui::Context<Page>| {
+            use gpui::AppContext as _;
+            Page(cx.new(|cx| crate::ui::voice_settings::VoiceSettingsPage::new(state, cx)))
+        },
+        cx,
+    );
+}
+
+/// `home-preview home|discover|teams`: the home lane's page in a window the
+/// size of the main area (948 x 770), until the shell routes to it.
+fn home_preview(state: Entity<AppState>, page: String, cx: &mut App) {
+    use gpui::AppContext as _;
+    let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(948.), gpui::px(770.)), cx);
+    let options = gpui::WindowOptions { window_bounds: Some(gpui::WindowBounds::Windowed(bounds)), ..Default::default() };
+    let _ = cx.open_window(options, move |window, cx| {
+        let view: gpui::AnyView = match page.as_str() {
+            "discover" => cx.new(|cx| crate::ui::discover::DiscoverView::new(state.clone(), window, cx)).into(),
+            "teams" => cx.new(|cx| crate::ui::teams::TeamsView::new(state.clone(), window, cx)).into(),
+            _ => cx.new(|cx| crate::ui::home::HomeView::new(state.clone(), window, cx)).into(),
+        };
+        cx.new(|cx| gpui_component::Root::new(view, window, cx))
+    });
 }

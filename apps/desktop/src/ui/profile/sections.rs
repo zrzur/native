@@ -1,0 +1,549 @@
+//! The parts of a profile (`ProfileSections.tsx` and the section files):
+//! `ProfileSection`, `chip`, `ProfileLinks`, `ProfileRoles`,
+//! `ProfileMutuals`, `ProfileJoined`, `ProfileNote`, `BotLabel`, the
+//! private notices and the skeleton.
+
+use std::time::Duration;
+
+use gpui::{
+    App, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+};
+use gpui_component::input::{Textarea, TextareaState};
+use gpui_component::{WindowExt as _, h_flex, v_flex};
+use serde_json::{Value, json};
+use zrzur_core::models as v0;
+use zrzur_i18n::t;
+
+use crate::state::AppState;
+use crate::ui::frame::tok;
+use crate::ui::menus::{icons, perm};
+use crate::ui::{arg, tf};
+
+/// A row that follows the reading direction (right to left in Arabic).
+pub fn row() -> gpui::Div {
+    h_flex().when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+}
+
+/// `PROFILE_SECTIONS`, the default order.
+const SECTIONS: [&str; 7] = ["about", "links", "creations", "wearing", "member_since", "connections", "games"];
+
+/// `visibleSections`: the person's order, or the default; unknown ids out.
+pub fn visible_sections(sections: Option<&[String]>) -> Vec<String> {
+    match sections {
+        Some(list) => list.iter().filter(|s| SECTIONS.contains(&s.as_str())).cloned().collect(),
+        None => SECTIONS.iter().map(|s| (*s).to_owned()).collect(),
+    }
+}
+
+/// `ProfileSection`: a small title over its content, no box.
+pub fn section(title: Option<String>) -> gpui::Div {
+    v_flex().gap(px(8.)).min_w(px(0.)).text_color(super::tone::fg_secondary()).when_some(title, |d, title| {
+        d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_muted()).child(title))
+    })
+}
+
+/// `chip`: a link or a role, 28 px.
+pub fn chip() -> gpui::Div {
+    row()
+        .gap(px(4.))
+        .min_w(px(0.))
+        .max_w_full()
+        .min_h(px(28.))
+        .px(px(12.))
+        .rounded(px(8.))
+        .border_1()
+        .border_color(super::tone::border_subtle())
+        .bg(super::tone::bg_raised())
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(super::tone::fg_primary())
+}
+
+pub fn plain(text: String) -> gpui::Div {
+    div().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::fg_secondary()).child(text)
+}
+
+/// `PrivateNotice`: a lock and the words.
+pub fn lock_notice(strong: Option<String>, text: String) -> gpui::Div {
+    row()
+        .items_center()
+        .gap(px(12.))
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .text_color(super::tone::fg_secondary())
+        .child(icons::icon("lock-simple", 20., super::tone::fg_secondary()))
+        .child(
+            v_flex()
+                .gap(px(2.))
+                .when_some(strong, |d, s| d.child(div().font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(s)))
+                .child(text),
+        )
+}
+
+/// `ProfileSkeleton`: quiet bars while the profile loads.
+pub fn skeleton() -> gpui::Div {
+    let bar = |w: f32| div().h(px(12.)).w(gpui::relative(w)).rounded(px(6.)).bg(super::tone::bg_raised());
+    v_flex().gap(px(8.)).child(bar(0.35)).child(bar(0.9)).child(bar(0.7))
+}
+
+/// `BotLabel`: the filled "Bot" tag (a check when verified; "Official bot"
+/// for a bot Zrzur runs).
+pub fn bot_label_for(user: &v0::User) -> gpui::AnyElement {
+    let verified = user.bot.as_ref().is_some_and(|b| b.verified);
+    let (label, icon) = if user.official_bot {
+        (t("Official bot"), Some("shield-check"))
+    } else if verified {
+        (t("Bot"), Some("check"))
+    } else {
+        (t("Bot"), None)
+    };
+    row()
+        .flex_shrink_0()
+        .gap(px(3.))
+        .h(px(18.))
+        .px(px(6.))
+        .rounded(px(5.))
+        .bg(tok::accent())
+        .text_size(px(11.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(gpui::white())
+        .when_some(icon, |d, i| d.child(icons::icon(i, 11., gpui::white())))
+        .child(label.into_owned())
+        .into_any_element()
+}
+
+// -------------------------------------------------------------------- links
+
+const KNOWN_SITES: &[(&str, &str)] = &[
+    ("bsky.app", "Bluesky"),
+    ("facebook.com", "Facebook"),
+    ("github.com", "GitHub"),
+    ("instagram.com", "Instagram"),
+    ("kick.com", "Kick"),
+    ("linkedin.com", "LinkedIn"),
+    ("reddit.com", "Reddit"),
+    ("soundcloud.com", "SoundCloud"),
+    ("spotify.com", "Spotify"),
+    ("steamcommunity.com", "Steam"),
+    ("steampowered.com", "Steam"),
+    ("threads.net", "Threads"),
+    ("tiktok.com", "TikTok"),
+    ("twitch.tv", "Twitch"),
+    ("twitter.com", "X"),
+    ("x.com", "X"),
+    ("youtu.be", "YouTube"),
+    ("youtube.com", "YouTube"),
+];
+
+/// `profileLinkUrl`: https only, no user or password; its host.
+fn link_host(link: &str) -> Option<String> {
+    let rest = link.strip_prefix("https://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.contains('@') || authority.is_empty() || link.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let host = authority.split(':').next()?.to_ascii_lowercase();
+    (!host.is_empty()).then_some(host)
+}
+
+/// `linkDomain`
+fn link_domain(host: &str) -> String {
+    let parts: Vec<&str> = host.split('.').collect();
+    let shared = parts.len() >= 3
+        && ["co", "com", "org", "net", "ac", "gov", "edu"].contains(&parts[parts.len() - 2])
+        && parts[parts.len() - 1].len() == 2
+        && parts[parts.len() - 1].chars().all(|c| c.is_ascii_lowercase());
+    let take = if shared { 3 } else { 2 };
+    parts[parts.len().saturating_sub(take)..].join(".")
+}
+
+/// `linkName`: a known site's name; any other its name without the ending,
+/// unless it reads like a known site on another domain.
+fn link_name(host: &str) -> String {
+    let domain = link_domain(host);
+    if let Some((_, name)) = KNOWN_SITES.iter().find(|(d, _)| *d == domain) {
+        return (*name).to_owned();
+    }
+    let first = domain.split('.').next().unwrap_or("").to_owned();
+    let lookalike = KNOWN_SITES.iter().any(|(site, name)| name.to_lowercase() == first.to_lowercase() || site.split('.').next() == Some(first.as_str()));
+    if lookalike {
+        return domain;
+    }
+    let mut c = first.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => domain,
+    }
+}
+
+/// `ProfileLinks`: safe links as chips; a press goes through the link warning.
+pub fn links(list: &[String]) -> Option<gpui::Div> {
+    let safe: Vec<(String, String)> = list.iter().filter_map(|l| link_host(l).map(|h| (l.clone(), h))).collect();
+    if safe.is_empty() {
+        return None;
+    }
+    let one = safe.len() == 1;
+    let row = row().flex_wrap().gap(px(8.)).children(safe.into_iter().enumerate().map(|(i, (url, host))| {
+        let name = link_name(&host);
+        let domain = link_domain(&host);
+        let show_site = one && name != domain;
+        let open = url.clone();
+        chip()
+            .id(SharedString::from(format!("profile-link-{i}")))
+            .cursor_pointer()
+            .hover(|d| d.bg(super::tone::nav_hover()))
+            .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(url.clone()).build(window, cx))
+            .on_click(move |_, window, cx| crate::ui::interactions::open_link(&open, window, cx))
+            .child(icons::icon("link", 14., super::tone::fg_primary()))
+            .child(div().max_w(px(110.)).truncate().font_weight(FontWeight::SEMIBOLD).child(name))
+            .when(show_site, |d| d.child(div().font_weight(FontWeight::NORMAL).text_color(super::tone::fg_muted()).child(domain)))
+    }));
+    Some(section(Some(t("Links").into_owned())).child(row))
+}
+
+// -------------------------------------------------------------------- roles
+
+/// `ProfileRoles` (full): "Roles in {server}", best role first; someone who
+/// may change them takes one off with its x and gives one with +.
+pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::Member, _window: &Window) -> Option<gpui::Div> {
+    let sv = s.store.servers.get(server)?;
+    let me = s.store.me.clone().unwrap_or_default();
+    let is_self = member.id.user == me;
+    let editable = perm::is_owner(s, server)
+        || (perm::server(s, server, zrzur_core::permissions::Permission::AssignRoles)
+            && (is_self || perm::inferior_to_me(s, server, &member.id.user)));
+    let my_rank = perm::ranking(s, server, &me);
+    let mut list: Vec<(String, v0::Role)> =
+        member.roles.iter().filter_map(|r| sv.roles.get(r).map(|role| (r.clone(), role.clone()))).collect();
+    list.sort_by_key(|(_, r)| r.rank);
+    if list.is_empty() && !editable {
+        return None;
+    }
+    let owner = perm::is_owner(s, server);
+    let chips = list.into_iter().map(|(id, role)| {
+        let colour = role.colour.as_deref().and_then(crate::ui::chat::css_colour).unwrap_or(super::tone::fg_muted());
+        let can_give = editable && (owner || (role.rank as f64) > my_rank);
+        let dot: gpui::AnyElement = if can_give {
+            let (st, sid, uid, rid, roles) = (state.clone(), server.to_owned(), member.id.user.clone(), id.clone(), member.roles.clone());
+            let name = role.name.clone();
+            div()
+                .id(SharedString::from(format!("role-remove-{id}")))
+                .size(px(12.))
+                .rounded_full()
+                .bg(colour)
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(tf("Remove {0}", &[arg(name.clone())])).build(window, cx))
+                .on_click(move |_, _, cx| remove_role(&st, &sid, &uid, &roles, &rid, cx))
+                .into_any_element()
+        } else {
+            div().size(px(12.)).rounded_full().bg(colour).into_any_element()
+        };
+        chip().child(dot).child(div().truncate().child(role.name.clone())).into_any_element()
+    });
+    let mut row = row().flex_wrap().gap(px(8.)).children(chips);
+    if editable {
+        let (st, sid, uid) = (state.clone(), server.to_owned(), member.id.user.clone());
+        row = row.child(
+            chip()
+                .id("role-add")
+                .cursor_pointer()
+                .hover(|d| d.bg(super::tone::nav_hover()))
+                .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new(t("Add role").into_owned()).build(window, cx))
+                .on_click(move |_, window, cx| {
+                    crate::ui::menus::hooks::open(
+                        crate::ui::menus::hooks::Dialog::UserProfileRoles { server: sid.clone(), user: uid.clone() },
+                        window,
+                        cx,
+                        &st,
+                    )
+                })
+                .child(icons::icon("plus", 14., super::tone::fg_primary())),
+        );
+    }
+    Some(section(Some(tf("Roles in {0}", &[arg(sv.name.clone())]))).child(row))
+}
+
+fn remove_role(state: &Entity<AppState>, server: &str, user: &str, roles: &[String], role: &str, cx: &mut App) {
+    let Some(api) = state.read(cx).api.clone() else { return };
+    let keep: Vec<String> = roles.iter().filter(|r| *r != role).cloned().collect();
+    let path = format!("/servers/{}/members/{}", zrzur_core::api::seg(server), zrzur_core::api::seg(user));
+    let st = state.downgrade();
+    cx.spawn(async move |cx| {
+        let result = crate::runtime::run(async move { api.patch::<Value>(&path, &json!({ "roles": keep })).await }).await;
+        if let Ok(Err(e)) = result {
+            let _ = st.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx));
+        }
+    })
+    .detach();
+}
+
+// ------------------------------------------------------------------ mutuals
+
+/// `ProfileMutuals` (full): servers and friends in common.
+pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p: &crate::theme::Palette) -> gpui::Div {
+    let servers: Vec<&v0::Server> = m.servers.iter().filter_map(|id| s.store.servers.get(id)).collect();
+    let friends: Vec<String> = m.users.clone();
+    let mut out = section(Some(t("In common").into_owned()));
+    if servers.is_empty() && friends.is_empty() {
+        return out.child(plain(t("No servers or friends in common.").into_owned()));
+    }
+    let label = |text: String| div().text_size(px(12.)).line_height(px(16.)).text_color(super::tone::fg_muted()).child(text);
+    if !servers.is_empty() {
+        let row = row().flex_wrap().gap(px(8.)).children(servers.into_iter().map(|sv| {
+            let (st, sid) = (state.clone(), sv.id.clone());
+            let icon = sv.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
+            chip()
+                .id(SharedString::from(format!("mutual-server-{}", sv.id)))
+                .cursor_pointer()
+                .hover(|d| d.bg(super::tone::nav_hover()))
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    st.update(cx, |s, cx| s.open_server(&sid, cx));
+                })
+                .child(crate::ui::frame::square_avatar(icon, &sv.name, 18.))
+                .child(div().truncate().child(sv.name.clone()))
+        }));
+        out = out.child(label(t("Servers").into_owned())).child(row);
+    }
+    if !friends.is_empty() {
+        let row = row().flex_wrap().gap(px(8.)).children(friends.into_iter().map(|id| {
+            let st = state.clone();
+            let name = s.store.display_name(&id, None);
+            let pic = crate::ui::avatar::user_avatar(s, &id, None);
+            let uid = id.clone();
+            chip()
+                .id(SharedString::from(format!("mutual-friend-{id}")))
+                .cursor_pointer()
+                .hover(|d| d.bg(super::tone::nav_hover()))
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    super::open(window, cx, &st, &uid, None);
+                })
+                .child(crate::ui::avatar::avatar(pic, 18., p, None))
+                .child(div().truncate().child(name))
+        }));
+        out = out.child(label(t("Friends").into_owned())).child(row);
+    }
+    out
+}
+
+// ------------------------------------------------------------------- joined
+
+/// `ProfileJoined`: on Zrzur since, and in this server since.
+pub fn joined(s: &AppState, user: &str, server: Option<&str>, member: Option<&v0::Member>) -> gpui::Div {
+    let date = |ms: i64| crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::LongDate).trim().to_owned();
+    let since = date(crate::ui::time::ulid_ms(user));
+    let fact = |pic: gpui::AnyElement, text: String| {
+        row().items_start().gap(px(8.)).min_w(px(0.)).child(div().mt(px(2.)).flex_shrink_0().child(pic)).child(div().min_w(px(0.)).child(text))
+    };
+    let mut facts = v_flex()
+        .gap(px(4.))
+        .text_size(px(13.))
+        .line_height(px(20.))
+        .text_color(super::tone::fg_secondary())
+        .child(fact(icons::icon("robot", 16., super::tone::fg_secondary()).into_any_element(), tf("Zrzur since {0}", &[arg(since)])));
+    if let (Some(sid), Some(m)) = (server, member)
+        && let Some(sv) = s.store.servers.get(sid)
+    {
+        #[allow(deprecated)]
+        let joined_ms = m.joined_at.to_unix_timestamp_ms();
+        let icon = sv.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
+        facts = facts.child(fact(
+            crate::ui::frame::square_avatar(icon, &sv.name, 16.),
+            tf("in {0} since {1}", &[arg(sv.name.clone()), arg(date(joined_ms))]),
+        ));
+    }
+    section(None).child(facts)
+}
+
+// --------------------------------------------------------------------- note
+
+const MAX_NOTE: usize = 256;
+const SAVE_AFTER: Duration = Duration::from_millis(700);
+
+/// `ProfileNote`: a private note about the person, kept with the account
+/// (`/users/{id}/note`), or on this device when the server has no notes.
+pub struct Note {
+    input: Entity<TextareaState>,
+    loaded: bool,
+    synced: bool,
+    failed: bool,
+    saved: String,
+    value: String,
+    serial: u64,
+}
+
+fn notes_file() -> std::path::PathBuf {
+    crate::session::data_dir().join("profile-notes.json")
+}
+
+fn local_key(me: &str, them: &str) -> String {
+    format!("zrzur:note:{me}:{them}")
+}
+
+fn read_local(key: &str) -> String {
+    std::fs::read_to_string(notes_file())
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok())
+        .and_then(|m| m.get(key).and_then(|v| v.as_str()).map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn write_local(key: &str, text: Option<&str>) {
+    let mut map = std::fs::read_to_string(notes_file())
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok())
+        .unwrap_or_default();
+    match text.filter(|t| !t.trim().is_empty()) {
+        Some(t) => {
+            map.insert(key.to_owned(), Value::String(t.to_owned()));
+        }
+        None => {
+            map.remove(key);
+        }
+    }
+    if let Ok(text) = serde_json::to_string(&map) {
+        let _ = std::fs::write(notes_file(), text);
+    }
+}
+
+impl Note {
+    pub fn new(input: Entity<TextareaState>) -> Self {
+        Self { input, loaded: false, synced: true, failed: false, saved: String::new(), value: String::new(), serial: 0 }
+    }
+
+    /// `loadNote`: the server's note wins (a local one is then dropped);
+    /// without the server's notes the device's own.
+    pub fn load<V: 'static>(&mut self, state: &Entity<AppState>, them: &str, window: &mut Window, cx: &mut Context<V>)
+    where
+        V: NoteHost,
+    {
+        let me = state.read(cx).store.me.clone().unwrap_or_default();
+        let key = local_key(&me, them);
+        let local = read_local(&key);
+        let Some(api) = state.read(cx).api.clone() else { return };
+        let path = format!("/users/{}/note", zrzur_core::api::seg(them));
+        cx.spawn_in(window, async move |this, cx| {
+            let result = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+            let _ = this.update_in(cx, |host, window, cx| {
+                let note = host.note();
+                match result {
+                    Ok(Ok(v)) => {
+                        let server = v.get("note").and_then(|n| n.as_str()).unwrap_or("").to_owned();
+                        note.synced = true;
+                        if !server.is_empty() {
+                            if !local.is_empty() {
+                                write_local(&key, None);
+                            }
+                            note.saved = server.clone();
+                            note.value = server;
+                        } else {
+                            note.value = local;
+                        }
+                    }
+                    _ => {
+                        note.synced = false;
+                        note.value = local;
+                    }
+                }
+                note.loaded = true;
+                let (input, value) = (note.input.clone(), note.value.clone());
+                input.update(cx, |i, cx| i.set_value(value, window, cx));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Typing: saved 700 ms after the last key (or on the device at once).
+    pub fn write<V: NoteHost + 'static>(&mut self, state: &Entity<AppState>, them: &str, text: String, cx: &mut Context<V>) {
+        if !self.loaded || text == self.value {
+            return;
+        }
+        let text: String = text.chars().take(MAX_NOTE).collect();
+        self.value = text.clone();
+        if !self.synced {
+            let me = state.read(cx).store.me.clone().unwrap_or_default();
+            write_local(&local_key(&me, them), Some(&text));
+            return;
+        }
+        self.serial += 1;
+        let serial = self.serial;
+        let (state, them) = (state.clone(), them.to_owned());
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SAVE_AFTER).await;
+            let _ = this.update(cx, |host, cx| {
+                if host.note().serial == serial {
+                    host.note().flush(&state, &them, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// `saveNote` now.
+    pub fn flush<V: NoteHost + 'static>(&mut self, state: &Entity<AppState>, them: &str, cx: &mut Context<V>) {
+        self.serial += 1;
+        if !self.synced || self.value.trim() == self.saved.trim() {
+            return;
+        }
+        let Some(api) = state.read(cx).api.clone() else { return };
+        let text: String = self.value.chars().take(MAX_NOTE).collect();
+        let path = format!("/users/{}/note", zrzur_core::api::seg(them));
+        cx.spawn(async move |this, cx| {
+            let sent = text.clone();
+            let result = crate::runtime::run(async move { api.put::<Value>(&path, &json!({ "note": sent })).await }).await;
+            let _ = this.update(cx, |host, cx| {
+                let note = host.note();
+                match result {
+                    Ok(Ok(v)) => {
+                        note.saved = v.get("note").and_then(|n| n.as_str()).map(str::to_owned).unwrap_or(text);
+                        note.failed = false;
+                    }
+                    _ => note.failed = true,
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn input(&self) -> Entity<TextareaState> {
+        self.input.clone()
+    }
+
+    pub fn render(&self) -> gpui::Div {
+        let hint = if self.failed {
+            t("The note could not be saved. Try again in a moment.")
+        } else if !self.synced {
+            t("Only you can see this. It stays on this device.")
+        } else {
+            t("Only you can see this. It is kept with your account, on all your devices.")
+        };
+        section(Some(t("Note").into_owned()))
+            .child(div().w_full().child(Textarea::new(&self.input).disabled(!self.loaded)))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(if self.failed { tok::danger() } else { super::tone::fg_muted() })
+                    .child(hint.into_owned()),
+            )
+    }
+}
+
+/// The view that holds a [`Note`].
+pub trait NoteHost {
+    fn note(&mut self) -> &mut Note;
+}
+
+impl NoteHost for super::ProfileView {
+    fn note(&mut self) -> &mut Note {
+        &mut self.note
+    }
+}

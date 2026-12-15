@@ -1,78 +1,423 @@
-//! The server rail on the start side: home, then the servers in the
-//! person's own order (synced `ordering` setting), with unread and mention
-//! marks like the web's `ServerList`.
+//! The server rail on the start side (the web's `ServerList.tsx`): the Home
+//! mark with its Beta badge, the conversations with something unread, a
+//! divider, the servers in the person's own order (synced `ordering`
+//! setting) with their state bar, unread and mention marks, then "Create or
+//! join a server" and Discover.
 
 use gpui::prelude::*;
+
 use gpui::{
-    App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder, px,
 };
-use gpui_component::{Icon, IconName, tooltip::Tooltip, v_flex};
+use gpui_component::{tooltip::Tooltip, v_flex};
+use zrzur_core::models as v0;
+use zrzur_logic::state::ordering::ResolvedEntry;
 use zrzur_i18n::t;
 
-use super::avatar::{file_url, initials};
-use super::colors;
+use super::avatar::file_url;
+use super::frame::{icon, square_avatar, tok};
 use crate::state::{AppState, Route};
 use crate::theme::sizes;
 
+/// Room the floating account card keeps clear under the lists
+/// (`--z-account-panel-space` 64 + `--z-dock-gap` 8).
+pub const DOCK_SPACE: f32 = 72.;
+
 pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
-    let p = colors(cx);
     let s = state.read(cx);
-    let home_selected = matches!(s.route, Route::Friends | Route::Conversation(_));
+    let rtl = super::is_rtl();
+    let home_selected = s.current_server().is_none() && !matches!(s.route, Route::Discover);
     let current = s.current_server().map(str::to_owned);
 
-    let mut list = v_flex().id("rail").w(px(sizes::RAIL)).h_full().flex_none().items_center().gap_2().py_3().bg(p.bg_rail).overflow_y_scroll();
+    // listBase: a column, 8 px apart, 12 px above and under
+    let mut list = v_flex()
+        .id("rail")
+        .w_full()
+        .flex_1()
+        .min_h_0()
+        .items_center()
+        .gap(px(8.))
+        .pt(px(12.))
+        .pb(px(12. + DOCK_SPACE))
+        .overflow_y_scroll();
 
-    // Home (friends and direct messages).
-    let home_state = state.clone();
-    let dm_unread: usize = s.store.conversations().iter().map(|c| s.store.mention_count(channel_id(c))).sum();
-    list = list.child(item(
-        "home".into(),
-        home_selected,
-        false,
-        dm_unread,
-        div().size_full().flex().items_center().justify_center().bg(if home_selected { p.accent } else { p.boxed }).child(
-            Icon::new(IconName::Inbox).size(px(22.)).text_color(if home_selected { gpui::white() } else { p.fg_secondary }),
-        ),
-        t("Home").into_owned(),
-        move |cx| home_state.update(cx, |s, cx| s.navigate(Route::Friends, cx)),
-        &p,
-    ));
-    list = list.child(div().w(px(32.)).h(px(2.)).rounded_full().bg(p.float_divider));
+    // Home: the bare mark on a tile, its pending friend requests, Beta under it
+    let requests = s.store.incoming_requests().len();
+    let st = state.clone();
+    let home_tip = if requests > 0 {
+        t("Friend requests").into_owned()
+    } else {
+        format!("{} · {}", t("Home"), t("Beta version: some things may still change."))
+    };
+    list = list.child(
+        entry("home", if home_selected { Bar::Selected } else { Bar::None }, rtl)
+            .group("rail-home")
+            .cursor_pointer()
+            .tooltip(move |window, cx| Tooltip::new(home_tip.clone()).build(window, cx))
+            .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
+            .child(
+                div()
+                    .relative()
+                    .size(px(48.))
+                    .rounded(px(14.))
+                    .bg(if home_selected { tok::bg_raised() } else { tok::bg_sidebar() })
+                    .group_hover("rail-home", |d| d.bg(tok::bg_raised()))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        img("frame/mark-white.svg")
+                            .size(px(44.))
+                            .opacity(if home_selected { 1. } else { 0.9 })
+                            .object_fit(gpui::ObjectFit::Contain),
+                    )
+                    .when(requests > 0, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .when(rtl, |d| d.left_0())
+                                .when(!rtl, |d| d.right_0())
+                                .min_w(px(22.))
+                                .h(px(22.))
+                                .px(px(7.))
+                                .rounded_full()
+                                .border(px(2.))
+                                .border_color(tok::bg_frame())
+                                .bg(tok::danger_strong())
+                                .text_color(gpui::white())
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(requests.to_string()),
+                        )
+                    })
+                    // ReleaseBadge overlay: 16 px pill, 6 px under the tile
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom(px(-6.))
+                            .flex()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .h(px(16.))
+                                    .px(px(6.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(tok::border_soft())
+                                    .bg(tok::bg_raised())
+                                    .text_color(tok::fg_secondary())
+                                    .text_size(px(11.))
+                                    .line_height(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .flex()
+                                    .items_center()
+                                    .child(t("Beta").into_owned()),
+                            ),
+                    ),
+            ),
+    );
 
-    for server in s.store.ordered_servers() {
-        let id = server.id.clone();
-        let selected = current.as_deref() == Some(id.as_str());
-        let (unread, mentions) = s.store.server_unread(&id);
-        let icon = match server.icon.as_ref().and_then(|f| file_url(s, f)) {
-            Some(url) => gpui::img(SharedString::from(url)).size_full().object_fit(gpui::ObjectFit::Cover).into_any_element(),
-            None => div()
-                .size_full()
+    // conversations with something unread (at most 9)
+    let unread: Vec<&v0::Channel> =
+        s.store.conversations().into_iter().filter(|c| s.store.is_unread(channel_id(c))).collect();
+    for channel in unread.iter().take(9) {
+        let id = channel_id(channel).to_owned();
+        let (name, url) = match channel {
+            v0::Channel::DirectMessage { .. } => {
+                let partner = s.store.dm_partner(channel);
+                (
+                    partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default(),
+                    partner.and_then(|u| super::avatar::user_avatar(s, &u.id, None)),
+                )
+            }
+            v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| file_url(s, f))),
+            _ => continue,
+        };
+        let mentions = s.store.mention_count(&id);
+        let st = state.clone();
+        let tip = name.clone();
+        list = list.child(
+            entry(SharedString::from(format!("rail-dm:{id}")), Bar::None, rtl)
+                .cursor_pointer()
+                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(id.clone()), cx)))
+                .child(with_badge(square_avatar(url, &name, 48.), mentions, true, rtl)),
+        );
+    }
+
+    // LineDivider: 24 x 1, 4 px above and under
+    list = list.child(div().flex_none().w(px(24.)).h(px(1.)).my(px(4.)).bg(tok::border_strong()));
+
+    // the servers and folders in the person's order (`ordering` and
+    // `server-folders`, the synced settings)
+    let known: Vec<String> = s.store.ordered_servers().iter().map(|sv| sv.id.clone()).collect();
+    let entries = {
+        let st = crate::logic::stores().lock();
+        st.ordering.ordered_entries(&known, st.server_folders.list())
+    };
+    for item in entries {
+        match item {
+            ResolvedEntry::Server { id } => {
+                if let Some(e) = server_entry(state, s, &id, current.as_deref(), rtl) {
+                    list = list.child(e);
+                }
+            }
+            ResolvedEntry::Folder { id, folder, servers } => {
+                list = list.child(folder_entry(state, s, &id, &folder, &servers, current.as_deref(), rtl));
+            }
+        }
+    }
+
+    // Create or join a server: a quiet action, a tile only on hover
+    let st = state.clone();
+    list = list.child(
+        div()
+            .id("rail-add")
+            .flex_none()
+            .size(px(48.))
+            .rounded(px(14.))
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(tok::icon_neutral())
+            .hover(|d| d.bg(tok::bg_raised()).text_color(tok::fg_primary()))
+            .active(|d| d.bg(tok::nav_selected()))
+            .tooltip(|window, cx| Tooltip::new(t("Create or join a server").into_owned()).build(window, cx))
+            .on_click(move |_, window, cx| {
+                super::modals::add_server(window, cx, &st);
+            })
+            .child(icon("plus", 30.)),
+    );
+    // Discover (Zrzur's own: servers and bots)
+    let discover_selected = matches!(s.route, Route::Discover);
+    let st = state.clone();
+    list = list.child(
+        entry("rail-discover", if discover_selected { Bar::Selected } else { Bar::None }, rtl)
+            .group("rail-discover")
+            .cursor_pointer()
+            .tooltip(|window, cx| Tooltip::new(t("Find new servers to join").into_owned()).build(window, cx))
+            .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Discover, cx)))
+            .child(
+                div()
+                    .size(px(48.))
+                    .rounded(px(14.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(if discover_selected { tok::fg_primary() } else { tok::icon_neutral() })
+                    .when(discover_selected, |d| d.bg(tok::bg_raised()))
+                    .group_hover("rail-discover", |d| d.bg(tok::bg_raised()).text_color(tok::fg_primary()))
+                    .child(icon("compass", 24.)),
+            ),
+    );
+
+    v_flex().w(px(sizes::RAIL)).h_full().flex_none().bg(tok::bg_frame()).text_color(tok::fg_primary()).child(list)
+}
+
+/// `ServerEntry`: a server's picture with its state bar, mention badge,
+/// name tooltip and menu.
+fn server_entry(state: &Entity<AppState>, s: &AppState, id: &str, current: Option<&str>, rtl: bool) -> Option<AnyElement> {
+    let server = s.store.servers.get(id)?;
+    let selected = current == Some(id);
+    let (unread, mentions) = s.store.server_unread(id);
+    let url = server.icon.as_ref().and_then(|f| file_url(s, f));
+    let bar = if selected { Bar::Selected } else if unread { Bar::Alert } else { Bar::None };
+    let (st, open_id) = (state.clone(), id.to_owned());
+    let name = server.name.clone();
+    let (mst, mid) = (state.clone(), id.to_owned());
+    Some(
+        entry(SharedString::from(format!("rail-server:{id}")), bar, rtl)
+            .cursor_pointer()
+            .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
+            .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&open_id, cx)))
+            .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+                cx.stop_propagation();
+                crate::ui::menus::open_server_menu(&mst, &mid, None, ev.position, window, cx)
+            })
+            .child(with_badge(square_avatar(url, &server.name, 48.), mentions, false, rtl))
+            .into_any_element(),
+    )
+}
+
+/// `FolderEntry`: a folder of servers, opened and closed in place. Closed:
+/// up to four of its servers in a 2 x 2 grid on a tint of its colour, the
+/// state bar and the mentions of them all; open: the open-folder glyph in
+/// its colour, then its servers, the group on a lighter tint.
+fn folder_entry(
+    state: &Entity<AppState>,
+    s: &AppState,
+    id: &str,
+    folder: &zrzur_logic::state::server_folders::ServerFolder,
+    servers: &[String],
+    current: Option<&str>,
+    rtl: bool,
+) -> AnyElement {
+    let collapsed = folder.is_collapsed();
+    let colour = folder
+        .colour
+        .as_deref()
+        .and_then(super::chat::css_colour)
+        .unwrap_or_else(tok::accent);
+    let name = if folder.name.is_empty() { t("Folder").into_owned() } else { folder.name.clone() };
+    let mentions: usize = servers.iter().map(|sid| s.store.server_unread(sid).1).sum();
+    let unread = servers.iter().any(|sid| s.store.server_unread(sid).0);
+    let holds_selected = servers.iter().any(|sid| Some(sid.as_str()) == current);
+    let bar = if collapsed && holds_selected {
+        Bar::Selected
+    } else if collapsed && unread {
+        Bar::Alert
+    } else {
+        Bar::None
+    };
+
+    // the picture: 48, rounded like a server (radius 15)
+    let picture = if collapsed && !servers.is_empty() {
+        div()
+            .size(px(48.))
+            .rounded(px(15.))
+            .overflow_hidden()
+            .bg(colour.opacity(0.28))
+            .p(px(6.))
+            .flex()
+            .flex_wrap()
+            .content_center()
+            .justify_center()
+            .gap(px(3.))
+            .children(servers.iter().take(4).filter_map(|sid| {
+                let sv = s.store.servers.get(sid)?;
+                let url = sv.icon.as_ref().and_then(|f| file_url(s, f));
+                Some(square_avatar(url, &sv.name, 16.5))
+            }))
+            .into_any_element()
+    } else {
+        div()
+            .size(px(48.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(gpui::svg().path("frame/folder-open.svg").size(px(24.)).text_color(colour))
+            .into_any_element()
+    };
+
+    let fid = folder.id.clone();
+    let (mst, mid) = (state.clone(), folder.id.clone());
+    let tip = name.clone();
+    let head = entry(SharedString::from(format!("rail-folder:{id}")), bar, rtl)
+        .cursor_pointer()
+        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        .on_click(move |_, window, _| {
+            crate::logic::stores().lock().update("server-folders", |st| st.server_folders.toggle(&fid));
+            window.refresh();
+        })
+        .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+            cx.stop_propagation();
+            crate::ui::menus::open_server_folder_menu(&mst, &mid, ev.position, window, cx)
+        })
+        .child(with_badge(picture, if collapsed { mentions } else { 0 }, false, rtl));
+
+    // FolderGroup: the folder and, while open, its servers, 8 px apart
+    v_flex()
+        .flex_none()
+        .items_center()
+        .gap(px(8.))
+        .when(!collapsed, |d| d.py(px(6.)).rounded(px(12.)).bg(colour.opacity(0.14)))
+        .child(head)
+        .when(!collapsed, |d| {
+            d.children(servers.iter().filter_map(|sid| server_entry(state, s, sid, current, rtl)))
+        })
+        .into_any_element()
+}
+
+/// The state bar on the rail edge (`entryContainer`'s `:before`).
+#[derive(Clone, Copy, PartialEq)]
+enum Bar {
+    None,
+    /// unread: a short bar
+    Alert,
+    /// the open one: full, in the action colour
+    Selected,
+}
+
+/// `entryContainer`: 54 x 48, the bar 3 px wide on the rail's start edge
+/// (9 px out of the entry), 20 px tall on hover.
+fn entry(id: impl Into<gpui::ElementId>, bar: Bar, rtl: bool) -> gpui::Stateful<gpui::Div> {
+    let id: gpui::ElementId = id.into();
+    let group: SharedString = format!("entry:{id:?}").into();
+    let (h, color) = match bar {
+        Bar::Selected => (32., tok::accent()),
+        Bar::Alert => (8., tok::unread()),
+        Bar::None => (0., tok::unread()),
+    };
+    div()
+        .id(id)
+        .group(group.clone())
+        .relative()
+        .flex_none()
+        .w(px(54.))
+        .h(px(48.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .absolute()
+                .top(px((48. - h) / 2.))
+                .when(rtl, |d| d.right(px(-9.)).rounded_l(px(4.)))
+                .when(!rtl, |d| d.left(px(-9.)).rounded_r(px(4.)))
+                .w(px(3.))
+                .h(px(h))
+                .bg(color)
+                .when(bar != Bar::Selected, |d| d.group_hover(group, |d| d.top(px(14.)).h(px(20.)))),
+        )
+}
+
+/// The mention count (or the unread dot) on the top-end corner of a 48 px
+/// picture (`Unreads.Graphic`: r 5 at 27,5 of 32 units, with the cut-out).
+fn with_badge(picture: AnyElement, mentions: usize, dot: bool, rtl: bool) -> AnyElement {
+    if mentions == 0 && !dot {
+        return picture;
+    }
+    let (fill, text) = if mentions > 0 {
+        (tok::mention_badge(), Some(if mentions > 99 { "99+".to_string() } else { mentions.to_string() }))
+    } else {
+        (tok::unread(), None)
+    };
+    // 15 px badge, 3 px cut-out ring in the frame colour
+    div()
+        .relative()
+        .size(px(48.))
+        .child(picture)
+        .child(
+            div()
+                .absolute()
+                .top(px(-3.))
+                .when(rtl, |d| d.left(px(-3.)))
+                .when(!rtl, |d| d.right(px(-3.)))
+                .min_w(px(21.))
+                .h(px(21.))
+                .rounded_full()
+                .border(px(3.))
+                .border_color(tok::bg_frame())
+                .bg(fill)
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(if selected { p.accent } else { p.boxed })
-                .text_color(p.fg_primary)
-                .text_sm()
+                .text_color(gpui::white())
+                .text_size(px(10.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(initials(&server.name))
-                .into_any_element(),
-        };
-        let st = state.clone();
-        let open_id = id.clone();
-        list = list.child(item(
-            id.into(),
-            selected,
-            unread,
-            mentions,
-            icon,
-            server.name.clone(),
-            move |cx| st.update(cx, |s, cx| s.open_server(&open_id, cx)),
-            &p,
-        ));
-    }
-    list
+                .children(text),
+        )
+        .into_any_element()
 }
+
 
 fn channel_id(c: &zrzur_core::models::Channel) -> &str {
     use zrzur_core::models::Channel::*;
@@ -81,70 +426,3 @@ fn channel_id(c: &zrzur_core::models::Channel) -> &str {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn item(
-    id: SharedString,
-    selected: bool,
-    unread: bool,
-    mentions: usize,
-    icon: impl IntoElement,
-    name: String,
-    on_click: impl Fn(&mut App) + 'static,
-    p: &crate::theme::Palette,
-) -> impl IntoElement {
-    let size = sizes::RAIL_ICON;
-    let pill_h = if selected { 40. } else if unread { 8. } else { 0. };
-    let fg = p.fg_primary;
-    let badge_bg = p.mention_badge;
-    let ring = p.bg_rail;
-    div()
-        .relative()
-        .w_full()
-        .flex()
-        .justify_center()
-        // the pill on the start edge
-        .child(
-            div()
-                .absolute()
-                .left_0()
-                .top(px((size - pill_h) / 2.))
-                .w(px(4.))
-                .h(px(pill_h))
-                .rounded_r(px(4.))
-                .bg(fg),
-        )
-        .child(
-            div()
-                .id(id)
-                .size(px(size))
-                .overflow_hidden()
-                .rounded(px(if selected { 16. } else { 24. }))
-                .hover(|d| d.rounded(px(16.)))
-                .cursor_pointer()
-                .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
-                .on_click(move |_, _, cx| on_click(cx))
-                .child(icon),
-        )
-        .when(mentions > 0, |d| {
-            d.child(
-                div()
-                    .absolute()
-                    .right(px(10.))
-                    .bottom(px(-2.))
-                    .min_w(px(18.))
-                    .h(px(18.))
-                    .px_1()
-                    .rounded_full()
-                    .border_2()
-                    .border_color(ring)
-                    .bg(badge_bg)
-                    .text_color(gpui::white())
-                    .text_xs()
-                    .font_weight(FontWeight::BOLD)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(if mentions > 99 { "99+".to_string() } else { mentions.to_string() }),
-            )
-        })
-}

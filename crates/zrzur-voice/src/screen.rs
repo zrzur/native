@@ -1,0 +1,418 @@
+//! Sharing your screen (or one window) in the call, as Zrzur Voice and the
+//! web app's desktop picker do: at the best size and frame rate your
+//! account or the server's level allows (`GET /billing/entitlements`). The
+//! picture is taken by WebRTC's own capturer (Windows Graphics Capture /
+//! DXGI, ScreenCaptureKit on a Mac), turned to I420, made smaller when it
+//! is bigger than allowed (the voice server drops a share above the limit),
+//! and coded by the graphics card when there is one (H.264).
+//!
+//! Ported from Zrzur Voice's `src/screen.rs` (AGPL, same project); added
+//! here: windows as well as screens, the picker's previews ([`sources`]),
+//! the "optimise for" choice, and a small picture of your own share for
+//! your tile ([`crate::video::Videos`]).
+
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use livekit::options::{DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoderBackend, VideoEncoding};
+use livekit::prelude::*;
+use livekit::webrtc::desktop_capturer::{CaptureError, DesktopCaptureSourceType, DesktopCapturer, DesktopCapturerOptions, DesktopFrame};
+use livekit::webrtc::native::yuv_helper;
+use livekit::webrtc::video_frame::{I420Buffer, VideoBuffer, VideoFrame, VideoRotation};
+use livekit::webrtc::video_source::native::NativeVideoSource;
+use livekit::webrtc::video_source::{RtcVideoSource, VideoResolution};
+
+use crate::video::{VideoSource, Videos, to_bgra};
+
+/// How big and how smooth a share may be
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+}
+
+impl Limit {
+    /// What everyone may share (the server's default without Plus or a level)
+    pub const BASIC: Limit = Limit { width: 1280, height: 720, fps: 30 };
+
+    /// From `GET /billing/entitlements`: `video_resolution: [w, h]`, `video_framerate`
+    pub fn from_entitlements(v: &serde_json::Value) -> Limit {
+        let res = v["video_resolution"].as_array();
+        let w = res.and_then(|r| r.first()).and_then(|x| x.as_u64()).unwrap_or(1280) as u32;
+        let h = res.and_then(|r| r.get(1)).and_then(|x| x.as_u64()).unwrap_or(720) as u32;
+        let fps = v["video_framerate"].as_u64().unwrap_or(30) as u32;
+        Limit { width: w.clamp(320, 3840), height: h.clamp(240, 2160), fps: fps.clamp(5, 120) }
+    }
+
+    /// The qualities offered within the limit, best first (the web's
+    /// `getEnabledScreenShareQualities`: 720p 30, 1080p 30/60, 1440p 60,
+    /// 4K 60 as far as the account allows)
+    pub fn offered(self) -> Vec<Limit> {
+        let all = [
+            Limit { width: 3840, height: 2160, fps: 60 },
+            Limit { width: 2560, height: 1440, fps: 60 },
+            Limit { width: 1920, height: 1080, fps: 60 },
+            Limit { width: 1920, height: 1080, fps: 30 },
+            Limit { width: 1280, height: 720, fps: 30 },
+        ];
+        let list: Vec<Limit> = all.into_iter().filter(|q| q.height <= self.height && q.width <= self.width && q.fps <= self.fps).collect();
+        if list.is_empty() { vec![Limit::BASIC] } else { list }
+    }
+
+    /// The bits a second: a little above the web app's, so a fast game
+    /// stays sharp (screen pictures change all at once when the camera turns)
+    pub fn bitrate(self) -> u64 {
+        let pixels = self.width as u64 * self.height as u64;
+        match (pixels, self.fps) {
+            (p, f) if p <= 1280 * 720 && f <= 30 => 3_000_000,
+            (p, _) if p <= 1280 * 720 => 5_000_000,
+            (p, f) if p <= 1920 * 1080 && f <= 30 => 6_000_000,
+            (p, f) if p <= 1920 * 1080 && f <= 60 => 10_000_000,
+            (p, _) if p <= 1920 * 1080 => 14_000_000,
+            // 1440p and up
+            (_, f) if f <= 30 => 10_000_000,
+            _ => 16_000_000,
+        }
+    }
+
+    /// "1080p · 60 FPS" (the web's quality names)
+    pub fn label(self) -> String {
+        let size = if self.height >= 2160 { "4K".to_owned() } else { format!("{}p", self.height) };
+        format!("{size} · {} FPS", self.fps)
+    }
+}
+
+/// The size a frame is sent at: the screen's, made smaller (same shape,
+/// even sides) until it fits the limit
+pub fn fit(w: u32, h: u32, limit: Limit) -> (u32, u32) {
+    if w == 0 || h == 0 {
+        return (0, 0);
+    }
+    let scale = (limit.width as f64 / w as f64).min(limit.height as f64 / h as f64).min(1.0);
+    let even = |x: f64| ((x as u32) & !1).max(2);
+    (even(w as f64 * scale), even(h as f64 * scale))
+}
+
+/// What the picture is tuned for (the picker's "Optimise for")
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Content {
+    /// Text and slides: sharp, frames may drop
+    Detail,
+    /// Video and games: smooth, the size may drop
+    #[default]
+    Motion,
+}
+
+/// Screens or windows (the picker's two tabs)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Screen,
+    Window,
+}
+
+impl Kind {
+    fn capture(self) -> DesktopCaptureSourceType {
+        match self {
+            Kind::Screen => DesktopCaptureSourceType::Screen,
+            Kind::Window => DesktopCaptureSourceType::Window,
+        }
+    }
+}
+
+/// Something that can be shared, with a small picture of it
+#[derive(Clone, Debug)]
+pub struct Source {
+    pub kind: Kind,
+    /// The capturer's id of the screen or window
+    pub id: u64,
+    /// The window's title (empty for a screen)
+    pub title: String,
+    /// A preview, BGRA, at most [`THUMB_WIDTH`] wide
+    pub thumb: Option<(u32, u32, Vec<u8>)>,
+}
+
+pub const THUMB_WIDTH: u32 = 320;
+
+fn frame_to_i420(frame: &DesktopFrame) -> Option<I420Buffer> {
+    let (w, h) = (frame.width().max(0) as u32 & !1, frame.height().max(0) as u32 & !1);
+    if w < 2 || h < 2 {
+        return None;
+    }
+    let mut full = I420Buffer::new(w, h);
+    let (sy, su, sv) = full.strides();
+    let (y, u, v) = full.data_mut();
+    yuv_helper::argb_to_i420(frame.data(), frame.stride(), y, sy, u, su, v, sv, w as i32, h as i32);
+    Some(full)
+}
+
+/// Screens and windows that can be shared now, each with a preview (taken
+/// once, on a thread of its own: the capturer is not `Send`). A minimised
+/// window is not listed. Blocks: call it off the UI thread.
+pub fn sources() -> Vec<Source> {
+    let mut out = Vec::new();
+    for kind in [Kind::Screen, Kind::Window] {
+        let options = DesktopCapturerOptions::new(kind.capture());
+        let Some(lister) = DesktopCapturer::new(options) else { continue };
+        for s in lister.get_source_list() {
+            let thumb = thumbnail(kind, s.id());
+            if kind == Kind::Window && thumb.is_none() {
+                // a window that gives no picture (minimised, cloaked) can't be shared
+                continue;
+            }
+            out.push(Source { kind, id: s.id(), title: s.title(), thumb });
+        }
+    }
+    out
+}
+
+/// One picture of a screen or window, made small
+fn thumbnail(kind: Kind, id: u64) -> Option<(u32, u32, Vec<u8>)> {
+    let Some(mut capturer) = DesktopCapturer::new(DesktopCapturerOptions::new(kind.capture())) else { return None };
+    let source = capturer.get_source_list().into_iter().find(|s| s.id() == id)?;
+    let got: Arc<Mutex<Option<(u32, u32, Vec<u8>)>>> = Arc::new(Mutex::new(None));
+    let g = got.clone();
+    capturer.start_capture(Some(source), move |result| {
+        if let Ok(frame) = result
+            && let Some(mut i420) = frame_to_i420(&frame)
+            && let Ok(mut slot) = g.lock()
+        {
+            *slot = Some(to_bgra(&mut i420, THUMB_WIDTH));
+        }
+    });
+    // the first frames of a new capture may be empty: a few tries
+    for _ in 0..6 {
+        capturer.capture_frame();
+        if got.lock().ok().is_some_and(|g| g.is_some()) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    got.lock().ok().and_then(|mut g| g.take())
+}
+
+/// A share going on: stopping it takes the picture out of the call
+pub struct Share {
+    stop: Arc<AtomicBool>,
+    sid: TrackSid,
+    pub limit: Limit,
+    /// The size sent now (`w << 16 | h`)
+    sent: Arc<AtomicU32>,
+}
+
+impl Share {
+    /// Take the screen out of the call
+    pub async fn end(self, room: &Room) {
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = room.local_participant().unpublish_track(&self.sid).await;
+    }
+
+    /// The size sent now
+    pub fn sent_size(&self) -> (u32, u32) {
+        let s = self.sent.load(Ordering::Relaxed);
+        (s >> 16, s & 0xffff)
+    }
+
+    /// The capture stopped by itself (the window was closed)
+    pub fn ended(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for Share {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The last picture sent: sent again when the screen has not changed, so
+/// the share keeps its frame rate (Windows gives no new frame for a still
+/// screen, and the others would see it fall to 0 fps)
+type Last = Arc<Mutex<Option<VideoFrame<I420Buffer>>>>;
+
+struct Sender {
+    source: NativeVideoSource,
+    limit: Limit,
+    sent: Arc<AtomicU32>,
+    started: Instant,
+    last: Last,
+    /// Your own tile's picture: every few frames, small
+    preview: Option<(Arc<Videos>, String)>,
+    count: u32,
+}
+
+impl Sender {
+    /// One frame from the screen into the call
+    fn send(&mut self, frame: &DesktopFrame) {
+        let Some(mut full) = frame_to_i420(frame) else { return };
+        let (w, h) = (full.width(), full.height());
+        let (tw, th) = fit(w, h, self.limit);
+        let mut buffer = if (tw, th) == (w, h) { full } else { full.scale(tw as i32, th as i32) };
+        self.sent.store(tw << 16 | th, Ordering::Relaxed);
+        // about 5 pictures a second for your own tile, 640 wide
+        self.count = self.count.wrapping_add(1);
+        if let Some((videos, me)) = &self.preview
+            && self.count % (self.limit.fps / 5).max(1) == 0
+        {
+            let (pw, ph, px) = to_bgra(&mut buffer, 640);
+            videos.put(me, VideoSource::Screen, pw, ph, px);
+        }
+        let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };
+        self.source.capture_frame(&frame);
+        if let Ok(mut l) = self.last.lock() {
+            *l = Some(frame);
+        }
+    }
+
+    /// The screen did not change: the last picture again, with the time of now
+    fn send_again(&self) {
+        if let Ok(mut l) = self.last.lock()
+            && let Some(frame) = l.as_mut()
+        {
+            frame.timestamp_us = self.started.elapsed().as_micros() as i64;
+            self.source.capture_frame(frame);
+        }
+    }
+}
+
+/// Put a screen or window in the call. `preview`: where your own tile's
+/// picture goes (the videos of the call and your id).
+pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, content: Content, preview: Option<(Arc<Videos>, String)>) -> anyhow::Result<Share> {
+    let source = NativeVideoSource::new(VideoResolution { width: limit.width, height: limit.height }, true);
+    let stop = Arc::new(AtomicBool::new(false));
+    let sent = Arc::new(AtomicU32::new(0));
+
+    // the capturer lives on its own thread (it is not Send); it says at once
+    // whether the screen can be taken
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    {
+        let (source, stop, sent) = (source.clone(), stop.clone(), sent.clone());
+        std::thread::Builder::new().name("screen-share".into()).spawn(move || {
+            let mut options = DesktopCapturerOptions::new(kind.capture());
+            options.set_include_cursor(true);
+            let Some(mut capturer) = DesktopCapturer::new(options) else {
+                let _ = ready_tx.send(Err("This computer doesn't let Zrzur see the screen.".into()));
+                return;
+            };
+            // on a Mac the system's own picker asks which screen (and the
+            // permission to record it): no source is chosen here
+            let list = if cfg!(target_os = "macos") { Vec::new() } else { capturer.get_source_list() };
+            let chosen = id.and_then(|id| list.iter().find(|s| s.id() == id).cloned()).or(list.first().cloned());
+            if chosen.is_none() && !cfg!(target_os = "macos") {
+                let _ = ready_tx.send(Err("No screen found to share.".into()));
+                return;
+            }
+            let sender = Arc::new(Mutex::new(Sender { source, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0 }));
+            let failed = Arc::new(AtomicBool::new(false));
+            let fresh = Arc::new(AtomicBool::new(false));
+            let (f, fr, s) = (failed.clone(), fresh.clone(), sender.clone());
+            capturer.start_capture(chosen, move |result| match result {
+                Ok(frame) => {
+                    if let Ok(mut s) = s.lock() {
+                        s.send(&frame);
+                    }
+                    fr.store(true, Ordering::Relaxed);
+                }
+                Err(CaptureError::Temporary) => {}
+                Err(e) => {
+                    log::debug!("screen frame: {e:?}");
+                    f.store(true, Ordering::Relaxed);
+                }
+            });
+            let _ = ready_tx.send(Ok(()));
+            // one picture per frame time; a slow frame does not pile up
+            let every = Duration::from_secs_f64(1.0 / limit.fps.max(1) as f64);
+            let mut next = Instant::now();
+            let mut misses = 0u32;
+            while !stop.load(Ordering::Relaxed) {
+                fresh.store(false, Ordering::Relaxed);
+                failed.store(false, Ordering::Relaxed);
+                capturer.capture_frame();
+                if !fresh.load(Ordering::Relaxed) {
+                    if let Ok(s) = sender.lock() {
+                        s.send_again();
+                    }
+                }
+                // a shared window that closed gives only errors: the share ends
+                misses = if failed.load(Ordering::Relaxed) { misses + 1 } else { 0 };
+                if kind == Kind::Window && misses > limit.fps * 2 {
+                    log::info!("screen share: the window is gone");
+                    stop.store(true, Ordering::Relaxed);
+                }
+                next += every;
+                let now = Instant::now();
+                if next > now {
+                    std::thread::sleep(next - now);
+                } else {
+                    next = now;
+                }
+            }
+            if let Ok(s) = sender.lock()
+                && let Some((videos, me)) = &s.preview
+            {
+                videos.remove(me, VideoSource::Screen);
+            }
+        })?;
+    }
+    match tokio::task::spawn_blocking(move || ready_rx.recv_timeout(Duration::from_secs(10))).await? {
+        Ok(Ok(())) => {}
+        Ok(Err(why)) => anyhow::bail!(why),
+        Err(_) => {
+            stop.store(true, Ordering::Relaxed);
+            anyhow::bail!("The screen didn't start in time.");
+        }
+    }
+
+    let track = LocalVideoTrack::create_video_track("screen", RtcVideoSource::Native(source));
+    let options = TrackPublishOptions {
+        source: TrackSource::Screenshare,
+        video_codec: VideoCodec::H264,
+        video_encoder: VideoEncoderBackend::Hardware,
+        video_encoding: Some(VideoEncoding { max_bitrate: limit.bitrate(), max_framerate: limit.fps as f64 }),
+        simulcast: false,
+        // motion: the size and the frame rate chosen, both (LiveKit's default
+        // for a screen keeps the size by dropping frames: 60 fps fell to 0
+        // and back, wrong for games); detail: sharp text first
+        degradation_preference: Some(match content {
+            Content::Motion => DegradationPreference::MaintainFramerateAndResolution,
+            Content::Detail => DegradationPreference::MaintainResolution,
+        }),
+        ..Default::default()
+    };
+    match room.local_participant().publish_track(LocalTrack::Video(track), options).await {
+        Ok(publication) => Ok(Share { stop, sid: publication.sid(), limit, sent }),
+        Err(e) => {
+            stop.store(true, Ordering::Relaxed);
+            anyhow::bail!("The call doesn't allow sharing your screen here ({e}).")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_big_screen_is_made_to_fit() {
+        let l = Limit { width: 1920, height: 1080, fps: 60 };
+        assert_eq!(fit(3840, 2160, l), (1920, 1080));
+        assert_eq!(fit(2560, 1440, l), (1920, 1080));
+        // an ultrawide keeps its shape
+        assert_eq!(fit(3440, 1440, l), (1920, 802));
+        assert_eq!(fit(1280, 720, l), (1280, 720));
+        assert_eq!(fit(1365, 767, l), (1364, 766));
+    }
+
+    #[test]
+    fn limits_from_the_account() {
+        let l = Limit::from_entitlements(&serde_json::json!({"video_resolution": [1920, 1080], "video_framerate": 60}));
+        assert_eq!(l, Limit { width: 1920, height: 1080, fps: 60 });
+        assert_eq!(l.bitrate(), 10_000_000);
+        assert_eq!(Limit::BASIC.bitrate(), 3_000_000);
+        assert_eq!(Limit::from_entitlements(&serde_json::json!({})), Limit::BASIC);
+        assert_eq!(l.label(), "1080p · 60 FPS");
+        assert_eq!(l.offered().len(), 3);
+        assert_eq!(Limit::BASIC.offered(), vec![Limit::BASIC]);
+    }
+}

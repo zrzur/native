@@ -4,6 +4,22 @@
 
 use gpui::{Hsla, Rgba, rgb};
 
+/// Every theme, accent and preset of the web's Appearance page: the
+/// `--z-*` tokens ([`tokens::Tokens`]), the theme library and presets
+/// ([`library`]) and saved theme files ([`saved`]).
+pub mod library;
+pub mod saved;
+pub mod tokens;
+
+pub use tokens::{Density, Paint, Surfaces, ThemeSettings, Tokens};
+
+impl Palette {
+    /// The palette of any theme (`Tokens::compute(&settings).palette()`).
+    pub fn from_settings(settings: &ThemeSettings) -> Self {
+        Tokens::compute(settings).palette()
+    }
+}
+
 fn c(hex: u32) -> Hsla {
     Hsla::from(Rgba::from(rgb(hex)))
 }
@@ -61,7 +77,7 @@ impl Palette {
             bg_chat: c(0x11121C),
             boxed: c(0x191B2A),
             box_top: c(0x1C1E2E),
-            bg_input: c(0x0D0E17),
+            bg_input: c(0x1D1F31),
             card: c(0x141522),
             card_hover: c(0x181A28),
             field: c(0x1D1F31),
@@ -113,16 +129,18 @@ impl Palette {
     }
 }
 
-/// Interface font. Windows: Segoe UI covers Latin and Arabic; the web's
-/// Inter + IBM Plex Sans Arabic get bundled once their font files are added
-/// to `assets/fonts` (OFL).
-pub const UI_FONT: &str = if cfg!(target_os = "windows") {
-    "Segoe UI"
-} else if cfg!(target_os = "macos") {
-    ".SystemUIFont"
-} else {
-    "Noto Sans"
-};
+/// Interface font: the web's IBM Plex Sans with IBM Plex Sans Arabic
+/// (`--fonts-primary`), bundled as one family so Arabic needs no fallback
+/// (GPUI on Windows looks fallbacks up among system fonts only). Built from
+/// the web's own font packages; OFL, see `assets/fonts/OFL.txt`.
+pub const UI_FONT: &str = "Zrzur Plex";
+
+pub const FONT_FILES: [&[u8]; 4] = [
+    include_bytes!("../assets/fonts/ZrzurPlex-Regular.ttf"),
+    include_bytes!("../assets/fonts/ZrzurPlex-Medium.ttf"),
+    include_bytes!("../assets/fonts/ZrzurPlex-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/ZrzurPlex-Bold.ttf"),
+];
 
 pub const MONO_FONT: &str = if cfg!(target_os = "windows") { "Cascadia Mono" } else { "Menlo" };
 
@@ -130,8 +148,11 @@ pub const MONO_FONT: &str = if cfg!(target_os = "windows") { "Cascadia Mono" } e
 pub mod sizes {
     pub const RAIL: f32 = 72.0;
     pub const RAIL_ICON: f32 = 48.0;
-    pub const SIDEBAR: f32 = 240.0;
-    pub const MEMBERS: f32 = 240.0;
-    pub const HEADER: f32 = 48.0;
+    pub const SIDEBAR: f32 = 260.0; // --z-sidebar-width
+    pub const MEMBERS: f32 = 260.0; // --z-member-width
+    pub const HEADER: f32 = 56.0; // --z-header-height
+    pub const ROW: f32 = 34.0; // --z-row-height (channel rows)
+    pub const MEMBER_ROW: f32 = 44.0; // --z-member-row-height
+    pub const ACCOUNT_BAR: f32 = 60.0; // --z-account-bar-height
     pub const AVATAR: f32 = 40.0;
 }

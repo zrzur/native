@@ -23,19 +23,75 @@ pub fn user_avatar(state: &AppState, user: &str, server: Option<&str>) -> Option
     let file = member_file.or_else(|| state.store.user(user).and_then(|u| u.avatar.as_ref()));
     match file {
         Some(f) => file_url(state, f),
-        None => state.api.as_ref().map(|a| a.default_avatar_url(user)),
+        None => Some(default_avatar_for(user)),
     }
 }
 
-/// Initials for a name, for icons without a picture.
+/// Zrzur's own avatar pack (the web's `sampleAvatars.ts`, `public/avatars`):
+/// twenty faces built from the logo, the default picture of anyone without
+/// one. Nobody is ever a letter on a colour.
+const AVATARS: [&str; 20] = [
+    "avatar-01-raspberry",
+    "avatar-02-cherry",
+    "avatar-03-coral",
+    "avatar-04-tangerine",
+    "avatar-05-amber",
+    "avatar-06-lemon",
+    "avatar-07-lime",
+    "avatar-08-leaf",
+    "avatar-09-mint",
+    "avatar-10-teal",
+    "avatar-11-cyan",
+    "avatar-12-ocean",
+    "avatar-13-royal",
+    "avatar-14-indigo",
+    "avatar-15-violet",
+    "avatar-16-lavender",
+    "avatar-17-rose",
+    "avatar-18-berry",
+    "avatar-19-slate",
+    "avatar-20-midnight",
+];
+
+/// The pack's own choice for an account (`defaultAvatarIndex`): FNV-1a over
+/// `zrzur-default-v1:<id>`, so every client gives the same face.
+pub fn default_avatar_index(user: &str) -> usize {
+    let mut hash: u32 = 2166136261;
+    for byte in format!("zrzur-default-v1:{user}").bytes() {
+        hash ^= byte as u32;
+        hash = hash.wrapping_mul(16777619);
+    }
+    (hash % AVATARS.len() as u32) as usize
+}
+
+/// The default picture of an account with none of its own (an embedded
+/// asset path).
+pub fn default_avatar_for(user: &str) -> String {
+    format!("frame/avatars/{}.svg", AVATARS[default_avatar_index(user)])
+}
+
+/// The web's `withDefaultAvatar`: the server's default picture becomes ours
+/// (an address with a query keeps going to the server).
+pub fn with_default_avatar(url: String) -> String {
+    if let Some(rest) = url.strip_suffix("/default_avatar")
+        && let Some(id) = rest.rsplit('/').next()
+        && rest.ends_with(&format!("/users/{id}"))
+    {
+        return default_avatar_for(id);
+    }
+    url
+}
+
+/// Initials for a name, for icons without a picture (the web's
+/// `initialsText`, at most two).
 pub fn initials(name: &str) -> String {
-    name.split_whitespace().filter_map(|w| w.chars().next()).take(3).collect()
+    super::frame::initials(name)
 }
 
 /// Round avatar with an optional presence dot.
 pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Hsla>) -> AnyElement {
     let ring = p.bg_sidebar;
-    let picture = match url {
+    let picture = match url.map(with_default_avatar) {
         Some(u) => img(SharedString::from(u))
             .size(px(size))
             .rounded_full()

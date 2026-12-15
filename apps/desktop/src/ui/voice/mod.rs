@@ -1,0 +1,158 @@
+//! The call views, ported from the web's `features/voice/**`:
+//!
+//! - [`tile`]: `callCard/ParticipantTile.tsx`, `VoiceStatefulUserIcons.tsx`
+//! - [`room`]: `callCard/VoiceCallCardActiveRoom.tsx` (the grid, the focus
+//!   and its strip `CallFocus.tsx`, `VoiceCallCardStatus.tsx`,
+//!   `WeakNetworkSign.tsx`, full screen)
+//! - [`screen`]: `modals/ScreenSharePicker.tsx` (what to share)
+//! - [`ringing`]: `ringing/CallRinging.tsx` (incoming call cards, ringtone)
+//! - [`dm_call`]: `dmCall/DmCallGate.tsx`, `DmCallStage.tsx`,
+//!   `DmCallRoom.tsx` (a call in a direct message or group)
+//! - [`soundboard`]: `soundboard/SoundboardPicker.tsx`
+//!
+//! `ui::voice_channel` is the page of a voice channel (`VoiceChannel.tsx`).
+
+pub mod dm_call;
+pub mod float;
+pub mod ringing;
+pub mod room;
+pub mod screen;
+pub mod rooms;
+pub mod soundboard;
+pub mod stage;
+pub mod tile;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use gpui::{Hsla, Image, ImageFormat, Img, Rgba, Styled, img, px};
+
+/// The web's own icons (`components/ui/icons/hugeicons`), the ones the
+/// call views use
+const DRAWINGS: &[(&str, &str)] = &[
+    ("arrows-in", include_str!("../../../assets/hugeicons/arrows-in.svg")),
+    ("arrows-out", include_str!("../../../assets/hugeicons/arrows-out.svg")),
+    ("caret-down", include_str!("../../../assets/hugeicons/caret-down.svg")),
+    ("caret-up", include_str!("../../../assets/hugeicons/caret-up.svg")),
+    ("chat-circle", include_str!("../../../assets/hugeicons/chat-circle.svg")),
+    ("check", include_str!("../../../assets/hugeicons/check.svg")),
+    ("game-controller", include_str!("../../../assets/hugeicons/game-controller.svg")),
+    ("headphones-slash", include_str!("../../../assets/hugeicons/headphones-slash.svg")),
+    ("lock-simple", include_str!("../../../assets/hugeicons/lock-simple.svg")),
+    ("lock-simple-open", include_str!("../../../assets/hugeicons/lock-simple-open.svg")),
+    ("microphone", include_str!("../../../assets/hugeicons/microphone.svg")),
+    ("microphone-slash", include_str!("../../../assets/hugeicons/microphone-slash.svg")),
+    ("monitor", include_str!("../../../assets/hugeicons/monitor.svg")),
+    ("monitor-arrow-up", include_str!("../../../assets/hugeicons/monitor-arrow-up.svg")),
+    ("music-note", include_str!("../../../assets/hugeicons/music-note.svg")),
+    ("phone", include_str!("../../../assets/hugeicons/phone.svg")),
+    ("phone-disconnect", include_str!("../../../assets/hugeicons/phone-disconnect.svg")),
+    ("speaker-high", include_str!("../../../assets/hugeicons/speaker-high.svg")),
+    ("speaker-slash", include_str!("../../../assets/hugeicons/speaker-slash.svg")),
+    ("squares-four", include_str!("../../../assets/hugeicons/squares-four.svg")),
+    ("text-aa", include_str!("../../../assets/hugeicons/text-aa.svg")),
+    ("user-plus", include_str!("../../../assets/hugeicons/user-plus.svg")),
+    ("users", include_str!("../../../assets/hugeicons/users.svg")),
+    ("video-camera", include_str!("../../../assets/hugeicons/video-camera.svg")),
+    ("video-camera-slash", include_str!("../../../assets/hugeicons/video-camera-slash.svg")),
+    ("warning", include_str!("../../../assets/hugeicons/warning.svg")),
+    ("wifi-slash", include_str!("../../../assets/hugeicons/wifi-slash.svg")),
+    ("arrow-square-out", include_str!("../../../assets/hugeicons/arrow-square-out.svg")),
+    ("crown", include_str!("../../../assets/hugeicons/crown.svg")),
+    ("eye-slash", include_str!("../../../assets/hugeicons/eye-slash.svg")),
+    ("hand-waving", include_str!("../../../assets/hugeicons/hand-waving.svg")),
+    ("hash", include_str!("../../../assets/hugeicons/hash.svg")),
+    ("info", include_str!("../../../assets/hugeicons/info.svg")),
+    ("magnifying-glass", include_str!("../../../assets/hugeicons/magnifying-glass.svg")),
+    ("minus", include_str!("../../../assets/hugeicons/minus.svg")),
+    ("plus", include_str!("../../../assets/hugeicons/plus.svg")),
+    ("user-minus", include_str!("../../../assets/hugeicons/user-minus.svg")),
+    ("users-three", include_str!("../../../assets/hugeicons/users-three.svg")),
+    ("x", include_str!("../../../assets/hugeicons/x.svg")),
+];
+
+thread_local! {
+    static CACHE: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());
+}
+
+/// `<Icon name size>` in `color` (outline, the web's default style)
+pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
+    let c: Rgba = color.into();
+    let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
+    let hex = format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b));
+    let key = format!("{name}|{size}|{hex}|{}", c.a);
+    let picture = CACHE.with(|cache| {
+        cache
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| {
+                let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
+                let start = drawing.find("<svg").and_then(|i| drawing[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);
+                let end = drawing.rfind("</svg>").unwrap_or(drawing.len());
+                let body = drawing[start..end].replace("currentColor", &hex);
+                let s = size * 2.;
+                let svg = format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{}"><g stroke-width="1.5">{body}</g></svg>"#,
+                    c.a
+                );
+                Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
+            })
+            .clone()
+    });
+    img(picture).size(px(size)).flex_none()
+}
+
+/// The web's colour tokens the call views use (dark theme)
+pub mod tok {
+    pub use super::super::frame::tok::*;
+    use gpui::{Hsla, rgb};
+
+    fn c(hex: u32) -> Hsla {
+        rgb(hex).into()
+    }
+
+    /// `CALL_BG`: the chat surface sunk most of the way to the rail
+    /// (`color-mix(bg-shell 30%, bg-rail)`)
+    pub fn call_bg() -> Hsla {
+        c(0x0C0D15)
+    }
+    /// `--z-bg-app` / `--z-bg-rail`
+    pub fn bg_app() -> Hsla {
+        c(0x0A0B12)
+    }
+    /// `--z-bg-input`
+    pub fn bg_input() -> Hsla {
+        c(0x1D1F31)
+    }
+    /// `--z-box-bg`
+    pub fn box_bg() -> Hsla {
+        c(0x141522)
+    }
+    /// `--z-bg-popover`
+    pub fn bg_popover() -> Hsla {
+        c(0x11121C)
+    }
+    /// `--z-danger-muted`: rgb(218 55 60 / 0.16)
+    pub fn danger_muted() -> Hsla {
+        let mut h: Hsla = rgb(0xDA373C).into();
+        h.a = 0.16;
+        h
+    }
+    /// `--z-focus`
+    pub fn focus() -> Hsla {
+        c(0xF03C78)
+    }
+    /// `--z-on-accent`
+    pub fn on_accent() -> Hsla {
+        c(0xFFFFFF)
+    }
+    /// `--z-btn-primary-hover` (`--z-accent-hover`)
+    pub fn accent_hover() -> Hsla {
+        c(0xC8155A)
+    }
+    /// `--z-link`
+    pub fn link() -> Hsla {
+        c(0x64A9FF)
+    }
+}

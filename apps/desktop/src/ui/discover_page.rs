@@ -1,0 +1,1153 @@
+//! A listing's own page, in place of Discover's lists:
+//! `discover/ServerPage.tsx` (a server: about, similar communities; the
+//! side frame with the way in, the facts, Report) and `discover/Detail.tsx`
+//! (`BotPage`: about, commands; Add to server, Message, the facts, the
+//! permissions it asks for, its legal links, Report). Everything shown
+//! comes from the listing and, for a bot, its public invite and commands.
+
+use gpui::{
+    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, px,
+};
+use gpui_component::v_flex;
+use serde_json::Value;
+use zrzur_i18n::t;
+
+use super::discover::{Listing, category_label, language_label};
+use super::frame::square_avatar;
+use super::home_kit::{self as kit, hrow, icon, tok};
+use super::menus::hooks::{self, Dialog};
+use super::settings::parts::{self, Variant};
+use crate::state::AppState;
+
+/// What the page asks of Discover's view (back to the lists, another page).
+pub enum Go {
+    Back,
+    Server(String),
+    Category { bot: bool, category: String },
+}
+
+/// Permissions that let a bot change the server or remove people
+const SENSITIVE: [i64; 6] = [1 << 1, 1 << 2, 1 << 3, 1 << 6, 1 << 7, 1 << 37];
+
+fn number(v: i64) -> String {
+    zrzur_i18n::current().format_number(v)
+}
+
+/// Only ordinary web addresses become links
+fn safe_link(url: Option<&str>) -> Option<String> {
+    url.filter(|u| {
+        let l = u.to_ascii_lowercase();
+        l.starts_with("https://") || l.starts_with("http://")
+    })
+    .map(str::to_owned)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Join {
+    Idle,
+    Busy,
+    Requested,
+    Closed,
+}
+
+enum Load {
+    Loading,
+    Failed,
+    /// Not on Discover (any more)
+    Gone,
+    Ready(Listing),
+}
+
+// ------------------------------------------------------------------ parts
+
+/// `BannerArea` with `ListingArt`: its own banner, or its portrait in birds.
+fn banner_area(s: &AppState, item: Option<&Listing>) -> AnyElement {
+    let mut area = div()
+        .relative()
+        .h(px(280.))
+        .flex_none()
+        .overflow_hidden()
+        .rounded(px(16.))
+        .border_1()
+        .border_color(tok::card_border());
+    match item {
+        None => area = area.bg(tok::box_bg()),
+        Some(item) => {
+            let banner = item.banner.as_ref().and_then(|f| kit::file_url_of(s, f, "banners"));
+            area = area
+                .bg(super::discover_art::sky(&item.id))
+                .child(super::discover_art::listing_art(
+                    item.bot,
+                    item.category.as_deref(),
+                    &item.id,
+                    item.count,
+                    item.online,
+                ))
+                .when_some(banner, |d, url| {
+                    d.child(img(url).absolute().inset_0().size_full().object_fit(ObjectFit::Cover))
+                });
+        }
+    }
+    area.into_any_element()
+}
+
+fn skeleton(width: f32, height: f32) -> gpui::Div {
+    div().h(px(height)).w(gpui::relative(width)).rounded(px(6.)).bg(tok::box_bg())
+}
+
+fn loading_page(s: &AppState) -> AnyElement {
+    v_flex()
+        .gap(px(16.))
+        .child(banner_area(s, None))
+        .child(skeleton(0.4, 32.).mt(px(24.)))
+        .child(skeleton(0.7, 16.))
+        .child(skeleton(0.7, 16.))
+        .into_any_element()
+}
+
+/// `Message`: a centred notice with an action.
+fn message(icon_name: &'static str, title: String, line: Option<String>, action: AnyElement) -> AnyElement {
+    v_flex()
+        .items_center()
+        .gap(px(12.))
+        .py(px(64.))
+        .px(px(16.))
+        .text_color(tok::fg_secondary())
+        .child(icon(icon_name, 32., tok::fg_secondary()))
+        .child(
+            div()
+                .text_size(px(18.))
+                .text_color(tok::fg_primary())
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .when_some(line, |d, l| d.child(div().text_center().child(l)))
+        .child(action)
+        .into_any_element()
+}
+
+fn h2(text: String) -> gpui::Div {
+    kit::start(
+        div()
+            .mb(px(12.))
+            .text_size(px(18.))
+            .line_height(px(26.))
+            .font_weight(FontWeight::BOLD)
+            .child(text),
+    )
+}
+
+/// `SidePart`'s small heading
+fn side_title(text: String) -> gpui::Div {
+    kit::start(
+        div()
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tok::fg_muted())
+            .child(text),
+    )
+}
+
+fn side_part() -> gpui::Div {
+    v_flex().gap(px(12.)).py(px(20.)).px(px(24.))
+}
+
+/// One fact (`Facts`): the term, the value at the end.
+fn fact(term: String, value: AnyElement) -> gpui::Div {
+    hrow()
+        .justify_between()
+        .gap(px(16.))
+        .py(px(8.))
+        .child(div().text_size(px(14.)).text_color(tok::fg_secondary()).child(term))
+        .child(
+            div()
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .child(value),
+        )
+}
+
+/// `ListingAbout`: the description as the chat renders it (no pictures).
+fn about(s: &AppState, cx: &gpui::App, key: &str, text: &str) -> AnyElement {
+    let p = super::colors(cx);
+    let doc = zrzur_markdown::parse(text);
+    let ctx = super::markdown::Ctx {
+        store: &s.store,
+        server: None,
+        p: &p,
+        key,
+    };
+    div()
+        .max_w(px(680.))
+        .text_size(px(15.))
+        .line_height(px(if super::is_rtl() { 26. } else { 24. }))
+        .text_color(tok::fg_primary())
+        .child(super::markdown::render(&ctx, &doc))
+        .into_any_element()
+}
+
+fn no_description() -> AnyElement {
+    kit::start(
+        div()
+            .text_size(px(15.))
+            .text_color(tok::fg_muted())
+            .child(t("No description yet.").into_owned()),
+    )
+    .into_any_element()
+}
+
+/// `Identity`: the icon in its frame over the banner's edge, the name.
+fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool) -> AnyElement {
+    let icon_url = item
+        .icon
+        .as_ref()
+        .and_then(|f| kit::file_url_of(s, f, if item.bot { "avatars" } else { "icons" }));
+    let picture = if round {
+        super::avatar::avatar(icon_url, 104., p, None)
+    } else {
+        square_avatar(icon_url, &item.name, 104.)
+    };
+    hrow()
+        .mt(px(-56.))
+        .gap(px(20.))
+        .items_end()
+        .when(!super::is_rtl(), |d| d.pl(px(24.)))
+        .when(super::is_rtl(), |d| d.pr(px(24.)))
+        .child(
+            div()
+                .flex_none()
+                .p(px(6.))
+                .rounded(if round { px(999.) } else { px(28.) })
+                .bg(tok::bg_page())
+                .child(picture),
+        )
+        .child(
+            hrow()
+                .pb(px(4.))
+                .gap(px(8.))
+                .items_center()
+                .min_w_0()
+                .child(
+                    kit::auto_dir(&item.name)
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(28.))
+                        .line_height(px(36.))
+                        .font_weight(FontWeight::BOLD),
+                )
+                .when(item.verified, |d| d.child(icon("seal-check", 20., tok::accent_text())))
+                .when(item.bot, |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .px(px(4.))
+                            .rounded(px(4.))
+                            .bg(tok::accent())
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(gpui::white())
+                            .child(t("Bot").into_owned()),
+                    )
+                }),
+        )
+        .into_any_element()
+}
+
+/// The paid mark (`MarkPill`)
+fn mark_pill(item: &Listing) -> Option<AnyElement> {
+    let label = match item.boost.as_deref()? {
+        "MegaBoost" => t("Headline"),
+        "SuperBoost" => t("Spotlight"),
+        _ => t("Promoted"),
+    };
+    Some(
+        kit::start(
+            hrow()
+                .h(px(24.))
+                .px(px(8.))
+                .gap(px(4.))
+                .items_center()
+                .rounded(px(999.))
+                .border_1()
+                .border_color(tok::accent())
+                .text_size(px(12.))
+                .font_weight(FontWeight::BOLD)
+                .child(icon("lightning", 12., tok::fg_primary()))
+                .child(label.into_owned()),
+        )
+        .into_any_element(),
+    )
+}
+
+fn tags(item: &Listing) -> Option<AnyElement> {
+    if item.tags.is_empty() {
+        return None;
+    }
+    let mut row = div().flex().flex_wrap().gap(px(8.));
+    for tag in &item.tags {
+        row = row.child(
+            hrow()
+                .h(px(28.))
+                .px(px(10.))
+                .items_center()
+                .rounded(px(6.))
+                .bg(tok::slate1())
+                .text_size(px(13.))
+                .child(div().font_weight(FontWeight::BOLD).text_color(tok::fg_secondary()).child("#"))
+                .child(kit::auto_dir(tag)),
+        );
+    }
+    Some(row.into_any_element())
+}
+
+/// `ReportButton`
+fn report_button(id: &'static str, label: String, on: impl Fn(&mut Window, &mut gpui::App) + 'static) -> AnyElement {
+    hrow()
+        .id(id)
+        .gap(px(6.))
+        .items_center()
+        .cursor_pointer()
+        .text_size(px(13.))
+        .text_color(tok::fg_secondary())
+        .hover(|d| d.text_color(tok::danger()))
+        .on_click(move |_, window, cx| on(window, cx))
+        .child(icon("flag", 16., tok::fg_secondary()))
+        .child(label)
+        .into_any_element()
+}
+
+/// `PrimaryButton`: the page's one filled button.
+fn primary(id: &'static str, label: String, disabled: bool) -> gpui::Stateful<gpui::Div> {
+    hrow()
+        .id(id)
+        .h(px(48.))
+        .px(px(16.))
+        .justify_center()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(10.))
+        .text_size(px(16.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .when(!disabled, |d| {
+            d.bg(tok::accent())
+                .text_color(gpui::white())
+                .cursor_pointer()
+                .hover(|d| d.bg(tok::accent_hover()))
+        })
+        .when(disabled, |d| d.bg(tok::bg_page()).text_color(tok::fg_muted()))
+        .child(div().min_w_0().truncate().child(label))
+}
+
+/// `Columns`: the page's main column and the side frame (one column when narrow).
+fn columns(window: &Window, main: gpui::Div, aside: gpui::Div) -> AnyElement {
+    let wide = f32::from(window.viewport_size().width) > 900.;
+    let aside = aside.rounded(px(14.)).border_1().border_color(tok::card_border()).bg(tok::box_bg());
+    if wide {
+        hrow()
+            .items_start()
+            .gap(px(40.))
+            .pb(px(24.))
+            .child(main.flex_1().min_w_0())
+            .child(aside.flex_none().w(px(344.)).mt(px(24.)))
+            .into_any_element()
+    } else {
+        v_flex().gap(px(24.)).pb(px(96.)).child(main).child(aside).into_any_element()
+    }
+}
+
+fn page_frame(back: AnyElement, body: AnyElement) -> AnyElement {
+    v_flex().w_full().gap(px(12.)).child(back).child(body).into_any_element()
+}
+
+/// The way back to the lists.
+fn back_link(go: impl Fn(&mut gpui::App) + 'static) -> AnyElement {
+    hrow().child(
+        hrow()
+            .id("discover-page-back")
+            .h(px(32.))
+            .px(px(8.))
+            .gap(px(6.))
+            .items_center()
+            .rounded(px(10.))
+            .cursor_pointer()
+            .text_size(px(14.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tok::fg_secondary())
+            .hover(|d| d.bg(tok::nav_hover()))
+            .on_click(move |_, _, cx| go(cx))
+            .child(icon("caret-left", 16., tok::fg_secondary()))
+            .child(t("Back").into_owned()),
+    )
+    .into_any_element()
+}
+
+// ------------------------------------------------------------- the server
+
+pub struct ServerPage {
+    state: Entity<AppState>,
+    slug: String,
+    server: Load,
+    similar: Vec<Listing>,
+    join: Join,
+    on_go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>,
+}
+
+impl ServerPage {
+    pub fn new(state: Entity<AppState>, slug: String, on_go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>, cx: &mut Context<Self>) -> Self {
+        let mut this = Self {
+            state,
+            slug,
+            server: Load::Loading,
+            similar: vec![],
+            join: Join::Idle,
+            on_go,
+        };
+        this.load(cx);
+        this
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        self.server = Load::Loading;
+        cx.notify();
+        let slug = self.slug.clone();
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move {
+                match api.discover_one("servers", &slug).await {
+                    Ok(v) => Ok(Some(v)),
+                    // a server that left Discover is not an error
+                    Err(e) if e.kind().as_deref() == Some("NotFound") => Ok(None),
+                    Err(e) => Err(e),
+                }
+            },
+            |this: &mut Self, r, cx| {
+                this.server = match r {
+                    Ok(Some(v)) => match Listing::from(&v, false) {
+                        Some(item) => {
+                            this.load_similar(&item, cx);
+                            Load::Ready(item)
+                        }
+                        None => Load::Gone,
+                    },
+                    Ok(None) => Load::Gone,
+                    Err(e) => {
+                        log::warn!("discover page: {e}");
+                        Load::Failed
+                    }
+                };
+                cx.notify();
+            },
+        );
+    }
+
+    fn load_similar(&mut self, item: &Listing, cx: &mut Context<Self>) {
+        let Some(category) = item.category.clone() else { return };
+        let me = item.id.clone();
+        let pairs: Vec<(&'static str, Option<String>)> = vec![("category", Some(category)), ("limit", Some("8".into()))];
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.discover_list("servers", &pairs).await },
+            move |this: &mut Self, r, cx| {
+                if let Ok(v) = r {
+                    // a paid place could not say so inside these links: left out
+                    this.similar = super::discover::listings_of(&v, false)
+                        .into_iter()
+                        .filter(|i| i.id != me && i.boost.is_none())
+                        .take(3)
+                        .collect();
+                    cx.notify();
+                }
+            },
+        );
+    }
+
+    fn is_member(&self, cx: &gpui::App) -> bool {
+        matches!(&self.server, Load::Ready(i) if self.state.read(cx).store.servers.contains_key(&i.id))
+    }
+
+    fn join_server(&mut self, cx: &mut Context<Self>) {
+        let Load::Ready(item) = &self.server else { return };
+        let id = item.id.clone();
+        if self.is_member(cx) {
+            self.state.update(cx, |s, cx| s.open_server(&id, cx));
+            return;
+        }
+        self.join = Join::Busy;
+        cx.notify();
+        let sid = id.clone();
+        let st = self.state.clone();
+        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+            let Some(api) = cx.update(|cx| st.read(cx).api.clone()) else {
+                return;
+            };
+            let result = crate::runtime::run(async move { api.discover_join(&sid).await }).await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(Ok(v)) if kit::js(&v, "type") == Some("JoinRequest") => this.join = Join::Requested,
+                    Ok(Ok(v)) => {
+                        this.join = Join::Idle;
+                        super::discover::keep_joined(&this.state, &v, cx);
+                        this.state.update(cx, |s, cx| s.open_server(&id, cx));
+                    }
+                    Ok(Err(e)) => {
+                        let text = format!("{e:?}");
+                        if ["Locked", "InvitesPaused", "NotFound", "Banned", "InvalidOperation"]
+                            .iter()
+                            .any(|k| text.contains(k))
+                        {
+                            this.join = Join::Closed;
+                        } else {
+                            this.join = Join::Idle;
+                            let m = super::modals::error_message(&e);
+                            this.state.update(cx, |s, cx| s.show_error(m, cx));
+                        }
+                    }
+                    Err(e) => {
+                        this.join = Join::Idle;
+                        this.state.update(cx, |s, cx| s.show_error(e.to_string(), cx));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+impl Render for ServerPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let go = self.on_go.clone();
+        let back = back_link(move |cx| go(Go::Back, cx));
+        let s = self.state.read(cx);
+        let p = super::colors(cx);
+        let item = match &self.server {
+            Load::Loading => return page_frame(back, loading_page(s)),
+            Load::Failed => {
+                let v = cx.entity();
+                let retry = parts::button(&p, "discover-page-retry", t("Try again").into_owned(), Variant::Tonal)
+                    .on_click(move |_, _, cx| v.update(cx, |this, cx| this.load(cx)))
+                    .into_any_element();
+                return page_frame(
+                    back,
+                    message(
+                        "warning-circle",
+                        t("This page couldn't be loaded right now.").into_owned(),
+                        None,
+                        retry,
+                    ),
+                );
+            }
+            Load::Gone => {
+                let go = self.on_go.clone();
+                let browse = parts::button(&p, "discover-page-browse", t("Browse Discover").into_owned(), Variant::Tonal)
+                    .on_click(move |_, _, cx| go(Go::Back, cx))
+                    .into_any_element();
+                return page_frame(
+                    back,
+                    message(
+                        "compass",
+                        t("This server isn't on Discover.").into_owned(),
+                        Some(t("Its owner may have taken it off, or the link is mistyped.").into_owned()),
+                        browse,
+                    ),
+                );
+            }
+            Load::Ready(item) => item.clone(),
+        };
+        let member = s.store.servers.contains_key(&item.id);
+
+        // ---- main: identity, about, similar
+        let mut main = v_flex().gap(px(32.)).child(identity(s, &p, &item, false));
+        if let Some(mark) = mark_pill(&item) {
+            main = main.child(mark);
+        }
+        let description = item.description.trim();
+        main = main.child(
+            v_flex()
+                .child(h2(t("About this server").into_owned()))
+                .child(if description.is_empty() {
+                    no_description()
+                } else {
+                    about(s, cx, &format!("discover-about-{}", item.id), description)
+                }),
+        );
+        if !self.similar.is_empty() {
+            let mut list = v_flex().gap(px(8.));
+            for other in &self.similar {
+                let icon_url = other.icon.as_ref().and_then(|f| kit::file_url_of(s, f, "icons"));
+                let go = self.on_go.clone();
+                let id = other.id.clone();
+                list = list.child(
+                    hrow()
+                        .id(SharedString::from(format!("discover-similar-{}", other.id)))
+                        .gap(px(12.))
+                        .items_center()
+                        .p(px(12.))
+                        .rounded(px(16.))
+                        .border_1()
+                        .border_color(tok::card_border())
+                        .bg(tok::box_bg())
+                        .cursor_pointer()
+                        .hover(|d| d.bg(tok::card_bg_hover()))
+                        .on_click(move |_, _, cx| go(Go::Server(id.clone()), cx))
+                        .child(square_avatar(icon_url, &other.name, 44.))
+                        .child(
+                            v_flex()
+                                .min_w_0()
+                                .gap(px(2.))
+                                .child(
+                                    kit::auto_dir(&other.name)
+                                        .truncate()
+                                        .text_size(px(15.))
+                                        .font_weight(FontWeight::SEMIBOLD),
+                                )
+                                .child(kit::start(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(
+                                    super::tf("{0, plural, one {# member} other {# members}}", &[kit::n(other.count)]),
+                                ))),
+                        ),
+                );
+            }
+            main = main.child(v_flex().child(h2(t("Similar communities").into_owned())).child(list));
+        }
+
+        // ---- the side frame: the way in, the facts, report
+        let view = cx.entity();
+        let join = self.join;
+        let mut action = side_part();
+        if join == Join::Requested || join == Join::Closed {
+            action = action.child(primary(
+                "discover-join",
+                if join == Join::Requested {
+                    t("Waiting for approval")
+                } else {
+                    t("Joining is closed")
+                }
+                .into_owned(),
+                true,
+            ));
+        } else {
+            let label = if member {
+                t("Go to server").into_owned()
+            } else {
+                super::tf("Join {0}", &[kit::s(item.name.clone())])
+            };
+            action = action.child(
+                primary("discover-join", label, join == Join::Busy)
+                    .when(join == Join::Busy, |d| d.opacity(0.7))
+                    .on_click(move |_, _, cx| {
+                        view.update(cx, |this, cx| {
+                            if this.join != Join::Busy {
+                                this.join_server(cx)
+                            }
+                        })
+                    }),
+            );
+        }
+        if !member {
+            let (title, line, tone) = match join {
+                Join::Requested => (
+                    t("Request sent"),
+                    t("You'll join as soon as a moderator approves it."),
+                    tok::warning(),
+                ),
+                Join::Closed => (
+                    t("Joining is closed right now"),
+                    t("Try again later, or look at similar communities."),
+                    tok::danger(),
+                ),
+                _ => (t("Open to everyone"), t("You join right away."), tok::fg_primary()),
+            };
+            action = action.child(kit::start(
+                v_flex()
+                    .gap(px(2.))
+                    .text_size(px(13.))
+                    .text_color(tok::fg_secondary())
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(tone).child(title.into_owned()))
+                    .child(line.into_owned()),
+            ));
+        }
+
+        let mut facts = v_flex();
+        if item.online > 0 {
+            facts = facts.child(fact(
+                t("Online now").into_owned(),
+                hrow()
+                    .gap(px(6.))
+                    .items_center()
+                    .child(div().size(px(8.)).rounded(px(4.)).bg(gpui::rgb(0x55DCC8)))
+                    .child(number(item.online))
+                    .into_any_element(),
+            ));
+        }
+        facts = facts.child(fact(t("Members").into_owned(), div().child(number(item.count)).into_any_element()));
+        if let Some(c) = item.category.clone() {
+            let go = self.on_go.clone();
+            let cat = c.clone();
+            facts = facts.child(fact(
+                t("Category").into_owned(),
+                div()
+                    .id("discover-page-category")
+                    .cursor_pointer()
+                    .text_color(tok::accent_text())
+                    .hover(|d| d.underline())
+                    .on_click(move |_, _, cx| {
+                        go(
+                            Go::Category {
+                                bot: false,
+                                category: cat.clone(),
+                            },
+                            cx,
+                        )
+                    })
+                    .child(category_label(&c))
+                    .into_any_element(),
+            ));
+        }
+        if let Some(l) = &item.language {
+            facts = facts.child(fact(t("Language").into_owned(), div().child(language_label(l)).into_any_element()));
+        }
+        let mut details = side_part()
+            .border_t_1()
+            .border_color(tok::card_border())
+            .child(side_title(t("Server details").into_owned()))
+            .child(facts);
+        if let Some(tags) = tags(&item) {
+            details = details.child(tags);
+        }
+
+        let st = self.state.clone();
+        let (rid, rname) = (item.id.clone(), item.name.clone());
+        let report = side_part().border_t_1().border_color(tok::card_border()).child(report_button(
+            "discover-report-server",
+            t("Report server").into_owned(),
+            move |window, cx| {
+                hooks::open(
+                    Dialog::ReportContent {
+                        kind: "DiscoverServer",
+                        id: rid.clone(),
+                        message: None,
+                        label: Some(rname.clone()),
+                    },
+                    window,
+                    cx,
+                    &st,
+                )
+            },
+        ));
+        let aside = v_flex().child(action).child(details).child(report);
+
+        let body = v_flex()
+            .gap(px(0.))
+            .child(banner_area(s, Some(&item)))
+            .child(columns(window, main, aside))
+            .into_any_element();
+        page_frame(back, body)
+    }
+}
+
+// ---------------------------------------------------------------- the bot
+
+pub struct BotPage {
+    state: Entity<AppState>,
+    item: Option<Listing>,
+    id: String,
+    invite: Option<Value>,
+    /// `None` until read, or when this server cannot list them
+    registered: Option<Vec<Value>>,
+    on_go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>,
+}
+
+impl BotPage {
+    pub fn new(
+        state: Entity<AppState>,
+        id: String,
+        known: Option<Listing>,
+        on_go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut this = Self {
+            state,
+            item: known,
+            id,
+            invite: None,
+            registered: None,
+            on_go,
+        };
+        this.load(cx);
+        this
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let id = self.id.clone();
+        if self.item.is_none() {
+            let id = id.clone();
+            kit::load(
+                &self.state,
+                cx,
+                move |api| async move { api.discover_one("bots", &id).await },
+                |this: &mut Self, r, cx| {
+                    match r.ok().and_then(|v| Listing::from(&v, true)) {
+                        Some(item) => this.item = Some(item),
+                        // a direct link to a bot that is not listed: back to the lists
+                        None => (this.on_go)(Go::Back, cx),
+                    }
+                    cx.notify();
+                },
+            );
+        }
+        let iid = id.clone();
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.discover_public_bot(&iid).await },
+            |this: &mut Self, r, cx| {
+                if let Ok(v) = r {
+                    this.invite = Some(v);
+                    cx.notify();
+                }
+            },
+        );
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.discover_bot_commands(&id).await },
+            |this: &mut Self, r, cx| {
+                if let Ok(v) = r {
+                    this.registered = Some(match v {
+                        Value::Array(a) => a,
+                        other => other.get("commands").and_then(|c| c.as_array()).cloned().unwrap_or_default(),
+                    });
+                    cx.notify();
+                }
+            },
+        );
+    }
+
+    fn has(&self, bit: i64) -> bool {
+        self.invite
+            .as_ref()
+            .and_then(|i| i.get("default_permissions"))
+            .and_then(|p| p.as_i64().or_else(|| p.as_f64().map(|f| f as i64)))
+            .is_some_and(|p| p & bit != 0)
+    }
+
+    /// `listedCommands`: registered ones with the description in the
+    /// reader's language; only when they could not be read, the ones the
+    /// description names.
+    fn commands(&self) -> (bool, Vec<(String, String)>) {
+        let locale = zrzur_i18n::locale().code().to_owned();
+        let language = locale.split('-').next().unwrap_or("").to_owned();
+        match &self.registered {
+            Some(list) => (
+                true,
+                list.iter()
+                    .filter(|c| kit::js(c, "type").unwrap_or("ChatInput") == "ChatInput")
+                    .filter_map(|c| {
+                        let name = kit::js(c, "name")?.to_owned();
+                        let loc = c.get("description_localizations");
+                        let description = loc
+                            .and_then(|l| kit::js(l, &locale).or_else(|| kit::js(l, &language)))
+                            .or_else(|| kit::js(c, "description"))
+                            .unwrap_or("")
+                            .to_owned();
+                        Some((name, description))
+                    })
+                    .collect(),
+            ),
+            None => (
+                false,
+                commands_in(self.item.as_ref().map(|i| i.description.as_str()).unwrap_or(""), 8)
+                    .into_iter()
+                    .map(|n| (n, String::new()))
+                    .collect(),
+            ),
+        }
+    }
+}
+
+/// `commandsIn`: slash commands a description mentions (after a space,
+/// bracket or the Arabic "and" written on to the word); never pieces of an
+/// address.
+fn commands_in(description: &str, limit: usize) -> Vec<String> {
+    let chars: Vec<char> = description.chars().collect();
+    let word = |c: char| c.is_alphanumeric();
+    let mut found: Vec<String> = vec![];
+    for i in 0..chars.len() {
+        if chars[i] != '/' {
+            continue;
+        }
+        let before_ok = i == 0
+            || matches!(chars[i - 1], ' ' | '\t' | '\n' | '(' | '،' | ',' | ':' | ';' | '؛' | '"' | '«')
+            || (chars[i - 1] == 'و' && i >= 2 && chars[i - 2].is_whitespace());
+        if !before_ok {
+            continue;
+        }
+        let mut j = i + 1;
+        if j >= chars.len() || !word(chars[j]) {
+            continue;
+        }
+        while j < chars.len() && (word(chars[j]) || chars[j] == '_' || chars[j] == '-') && j - i <= 32 {
+            j += 1;
+        }
+        let len = j - i - 1;
+        if !(2..=32).contains(&len) {
+            continue;
+        }
+        let next = chars.get(j).copied();
+        if next.is_some_and(|c| word(c) || c == '_' || c == '/' || c == '-') {
+            continue;
+        }
+        if next == Some('.') && chars.get(j + 1).is_some_and(|c| word(*c)) {
+            continue;
+        }
+        let name: String = chars[i + 1..j].iter().collect();
+        if !found.contains(&name) {
+            found.push(name);
+        }
+        if found.len() == limit {
+            break;
+        }
+    }
+    found
+}
+
+impl Render for BotPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let go = self.on_go.clone();
+        let back = back_link(move |cx| go(Go::Back, cx));
+        let s = self.state.read(cx);
+        let Some(item) = self.item.clone() else {
+            return page_frame(back, loading_page(s));
+        };
+        let p = super::colors(cx);
+
+        // ---- main: identity, about, commands
+        let mut main = v_flex().gap(px(32.)).child(identity(s, &p, &item, true));
+        if let Some(mark) = mark_pill(&item) {
+            main = main.child(mark);
+        }
+        let description = item.description.trim();
+        main = main.child(
+            v_flex()
+                .child(h2(t("About this bot").into_owned()))
+                .child(if description.is_empty() {
+                    no_description()
+                } else {
+                    about(s, cx, &format!("discover-about-{}", item.id), description)
+                }),
+        );
+        let (registered, commands) = self.commands();
+        if !commands.is_empty() {
+            let code = |name: &str| {
+                div()
+                    .font_family("IBM Plex Mono")
+                    .text_size(px(14.))
+                    .text_color(tok::fg_secondary())
+                    .child(format!("/{name}"))
+            };
+            let mut part = v_flex().child(h2(t("Commands").into_owned()));
+            if registered {
+                let mut list = v_flex().gap(px(8.));
+                for (name, about) in &commands {
+                    list = list.child(
+                        kit::start(div().flex().flex_wrap().items_baseline().gap_x(px(12.)).gap_y(px(4.)))
+                            .child(code(name))
+                            .when(!about.is_empty(), |d| d.child(kit::auto_dir(about).text_size(px(14.)))),
+                    );
+                }
+                part = part.child(list);
+            } else {
+                let mut row = div().flex().flex_wrap().gap(px(8.));
+                for (name, _) in &commands {
+                    row = row.child(div().px(px(8.)).py(px(2.)).rounded(px(6.)).bg(tok::slate1()).child(code(name)));
+                }
+                part = part.child(row).child(kit::start(
+                    div()
+                        .mt(px(8.))
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(tok::fg_muted())
+                        .child(t("Named in the bot's description.").into_owned()),
+                ));
+            }
+            main = main.child(part);
+        }
+
+        // ---- the side frame
+        let st = self.state.clone();
+        let bid = item.id.clone();
+        let mut action = side_part().child(primary("discover-add-bot", t("Add to server").into_owned(), false).on_click(
+            move |_, window, cx| {
+                super::modals::bots::open_add_bot(window, cx, &st, &bid, None);
+            },
+        ));
+        if s.config.as_ref().is_some_and(|c| c.feature("bot_dms")) {
+            let st = self.state.clone();
+            let bid = item.id.clone();
+            action = action.child(
+                parts::button(&p, "discover-message-bot", t("Message").into_owned(), Variant::Tonal)
+                    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_dm(&bid, cx))),
+            );
+        }
+
+        let mut facts = v_flex().child(fact(t("Servers").into_owned(), div().child(number(item.count)).into_any_element()));
+        if let Some(c) = item.category.clone() {
+            let go = self.on_go.clone();
+            let cat = c.clone();
+            facts = facts.child(fact(
+                t("Category").into_owned(),
+                div()
+                    .id("discover-page-category")
+                    .cursor_pointer()
+                    .text_color(tok::accent_text())
+                    .hover(|d| d.underline())
+                    .on_click(move |_, _, cx| {
+                        go(
+                            Go::Category {
+                                bot: true,
+                                category: cat.clone(),
+                            },
+                            cx,
+                        )
+                    })
+                    .child(category_label(&c))
+                    .into_any_element(),
+            ));
+        }
+        if let Some(l) = &item.language {
+            facts = facts.child(fact(t("Language").into_owned(), div().child(language_label(l)).into_any_element()));
+        }
+        let mut details = side_part()
+            .border_t_1()
+            .border_color(tok::card_border())
+            .child(side_title(t("Bot details").into_owned()))
+            .child(facts);
+        if let Some(tags) = tags(&item) {
+            details = details.child(tags);
+        }
+        let mut aside = v_flex().child(action).child(details);
+
+        if let Some(invite) = &self.invite {
+            let groups: Vec<(String, Vec<i64>)> = vec![
+                (t("Server").into_owned(), vec![1 << 1, 1 << 0, 1 << 2, 1 << 3, 1 << 24, 1 << 20]),
+                (t("Members").into_owned(), vec![1 << 6, 1 << 7, 1 << 8, 1 << 9, 1 << 11]),
+                (
+                    t("Messages").into_owned(),
+                    vec![1 << 21, 1 << 22, 1 << 23, 1 << 26, 1 << 27, 1 << 29, 1 << 37],
+                ),
+                (t("Voice").into_owned(), vec![1 << 30, 1 << 31]),
+            ]
+            .into_iter()
+            .map(|(title, bits)| (title, bits.into_iter().filter(|b| self.has(*b)).collect::<Vec<_>>()))
+            .filter(|(_, bits)| !bits.is_empty())
+            .collect();
+            let note = |text: String| {
+                kit::start(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(tok::fg_muted())
+                        .child(text),
+                )
+            };
+            let mut gets = side_part()
+                .border_t_1()
+                .border_color(tok::card_border())
+                .child(side_title(t("Permissions").into_owned()));
+            if groups.is_empty() {
+                gets = gets.child(note(t("None").into_owned()));
+            } else {
+                for (title, bits) in groups {
+                    let mut list = v_flex()
+                        .gap(px(6.))
+                        .child(kit::start(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(title)));
+                    for bit in bits {
+                        let sensitive = SENSITIVE.contains(&bit);
+                        let color = if sensitive { tok::warning() } else { tok::fg_secondary() };
+                        list = list.child(
+                            hrow()
+                                .gap(px(8.))
+                                .items_center()
+                                .text_size(px(14.))
+                                .child(icon(if sensitive { "warning" } else { "check" }, 16., color))
+                                .child(super::modals::bots::permission_name(bit)),
+                        );
+                    }
+                    gets = gets.child(list);
+                }
+                if SENSITIVE.iter().any(|b| self.has(*b)) {
+                    gets = gets.child(note(t("Lets the bot change the server or remove people.").into_owned()));
+                }
+            }
+            let privacy = safe_link(kit::js(invite, "privacy_policy_url"));
+            let terms = safe_link(kit::js(invite, "terms_of_service_url"));
+            if privacy.is_some() || terms.is_some() {
+                let link = |id: &'static str, label: String, url: String| {
+                    hrow()
+                        .id(id)
+                        .gap(px(6.))
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(px(14.))
+                        .text_color(tok::accent_text())
+                        .hover(|d| d.underline())
+                        // the link warning applies (`warnBeforeLeaving`)
+                        .on_click(move |_, window, cx| crate::ui::interactions::open_link(&url, window, cx))
+                        .child(label)
+                        .child(icon("arrow-square-out", 16., tok::accent_text()))
+                };
+                let mut links = hrow().gap(px(16.)).flex_wrap();
+                if let Some(u) = privacy {
+                    links = links.child(link("discover-bot-privacy", t("Privacy policy").into_owned(), u));
+                }
+                if let Some(u) = terms {
+                    links = links.child(link("discover-bot-terms", t("Terms of Service").into_owned(), u));
+                }
+                gets = gets.child(links);
+            }
+            aside = aside.child(gets);
+        }
+
+        let st = self.state.clone();
+        let (rid, rname) = (item.id.clone(), item.name.clone());
+        aside = aside.child(side_part().border_t_1().border_color(tok::card_border()).child(report_button(
+            "discover-report-bot",
+            t("Report bot").into_owned(),
+            move |window, cx| {
+                hooks::open(
+                    Dialog::ReportContent {
+                        kind: "DiscoverBot",
+                        id: rid.clone(),
+                        message: None,
+                        label: Some(rname.clone()),
+                    },
+                    window,
+                    cx,
+                    &st,
+                )
+            },
+        )));
+
+        let body = v_flex()
+            .child(banner_area(s, Some(&item)))
+            .child(columns(window, main, aside))
+            .into_any_element();
+        page_frame(back, body)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::commands_in;
+
+    #[test]
+    fn finds_commands_but_not_addresses() {
+        assert_eq!(commands_in("Use /play and /skip, see https://x.com/help", 8), vec!["play", "skip"]);
+        assert_eq!(commands_in("اكتب /تشغيل أو و/إيقاف", 8), vec!["تشغيل", "إيقاف"]);
+        assert!(commands_in("a/b /x", 8).is_empty());
+    }
+}

@@ -12,16 +12,29 @@ path = "src/main.rs"
 
 [dependencies]
 zrzur-core = { path = "../../crates/zrzur-core" }
+zrzur-logic = { path = "../../crates/zrzur-logic" }
+parking_lot = { workspace = true }
 zrzur-i18n = { path = "../../crates/zrzur-i18n" }
 zrzur-cache = { path = "../../crates/zrzur-cache" }
 zrzur-markdown = { path = "../../crates/zrzur-markdown" }
+sys-locale = "0.3"
+notify-rust = "4.19"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "unstable-locales"] }
 zrzur-bidi = { path = "../../crates/zrzur-bidi" }
+zrzur-voice = { path = "../../crates/zrzur-voice" }
+# video frames of a call as GPUI images (already built for gpui)
+image = { version = "0.25", default-features = false }
+# the ready event covers drawn to PNG for upload (already built for gpui)
+resvg = { version = "=0.49.0", default-features = false }
+# the person's time zone id for events that repeat (already built for chrono)
+iana-time-zone = "=0.1.65"
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 gpui-component = "=1.0.0"
 gpui-kit-assets = "=1.0.0"
 gpui-base = "=1.0.0"
+# link_open.rs: zrzur_logic::link_safety takes a Url (already in Cargo.lock)
+url = "2.5"
 rustls = { workspace = true }
 raw-window-handle = "0.6"
 anyhow = { workspace = true }
@@ -36,5 +49,10 @@ dirs = { workspace = true }
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native-sync-persistent", "crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Security"] }
+
+# the exe's icon (also the window's: GPUI loads icon resource 1) and its
+# version information (packaging lane; see packaging/build-windows.ps1)
+[build-dependencies]
+embed-resource = "3"
 

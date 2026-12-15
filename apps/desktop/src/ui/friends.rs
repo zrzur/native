@@ -1,231 +1,761 @@
-//! Home: friends with tabs Online / All / Pending / Blocked and adding a
-//! friend by username (the web's `interface/Friends`).
+//! Friends (the web's `src/interface/Friends.tsx`): the header with the
+//! filters Online / All / Pending / Blocked, the search and "Add friend";
+//! the groups of people as card rows with their actions; the Spam folder
+//! of friend requests (proposal 0026); the empty places with the mascot's
+//! moods. "Add friend" opens the web's `AddFriendModal`
+//! (`components/modal/modals/AddFriend.tsx`): [`open_add_friend`].
+
+use std::collections::HashSet;
 
 use gpui::{
-    AppContext, ClickEvent, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    Icon, Sizable as _,
+    Disableable as _, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
     input::{Input, InputEvent, InputState},
+    menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
+    tooltip::Tooltip,
     v_flex,
 };
-use gpui_kit_assets::IconName as L;
-use zrzur_core::models::{RelationshipStatus, User};
+use zrzur_core::models::{Presence, RelationshipStatus, User};
 use zrzur_i18n::t;
 
 use super::avatar::{avatar, presence_of, user_avatar};
-use super::colors;
-use crate::state::{AppState, Relation, StateEvent};
-use crate::theme::sizes;
+use super::home_kit::{self as kit, Art, hrow, icon, tok};
+use super::settings::parts::{self, Variant};
+use crate::state::{AppState, Phase, Relation, StateEvent};
 
-#[derive(Clone, Copy, PartialEq)]
-enum Tab {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Page {
     Online,
     All,
     Pending,
     Blocked,
-    Add,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Friend,
+    Incoming,
+    Outgoing,
+    Blocked,
 }
 
 pub struct FriendsView {
     state: Entity<AppState>,
-    tab: Tab,
-    add: Entity<InputState>,
+    page: Page,
+    query: Entity<InputState>,
+    show_spam: bool,
+    /// Friend requests the server put in the Spam folder (`spamRequests.ts`)
+    spam: HashSet<String>,
+    spam_loaded: bool,
     _subs: Vec<Subscription>,
 }
 
 impl FriendsView {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let add = cx.new(|cx| InputState::new(window, cx).placeholder(t("Username#1234").into_owned()));
-        let subs = vec![cx.subscribe_in(&add, window, |this, _, ev: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { .. } = ev {
-                this.send_request(window, cx);
+        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search").into_owned()));
+        let subs = vec![cx.subscribe_in(&query, window, |_, _, ev: &InputEvent, _, cx| {
+            if let InputEvent::Change = ev {
+                cx.notify();
             }
         })];
-        cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&state, |this, _, ev: &StateEvent, cx| {
-            if let StateEvent::Dev(d) = ev
-                && d.name == "tab"
-            {
-                this.tab = match d.arg.as_str() {
-                    "all" => Tab::All,
-                    "pending" => Tab::Pending,
-                    "blocked" => Tab::Blocked,
-                    "add" => Tab::Add,
-                    _ => Tab::Online,
-                };
-                cx.notify();
+        cx.observe(&state, |this: &mut Self, _, cx| {
+            this.load_spam(cx);
+            cx.notify();
+        })
+        .detach();
+        cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
+            if let StateEvent::Dev(d) = ev {
+                match d.name.as_str() {
+                    "tab" => {
+                        this.page = match d.arg.as_str() {
+                            "all" => Page::All,
+                            "pending" => Page::Pending,
+                            "blocked" => Page::Blocked,
+                            _ => Page::Online,
+                        };
+                        cx.notify();
+                    }
+                    "friends-search" => {
+                        let q = d.arg.clone();
+                        this.query.update(cx, |s, cx| s.set_value(q, window, cx));
+                        cx.notify();
+                    }
+                    "friends-spam" => {
+                        this.show_spam = d.arg != "off";
+                        cx.notify();
+                    }
+                    "add-friend" => open_add_friend(window, cx, &this.state),
+                    _ => {}
+                }
             }
         })
         .detach();
-        Self { state, tab: Tab::Online, add, _subs: subs }
+        let mut this = Self {
+            state,
+            page: Page::Online,
+            query,
+            show_spam: false,
+            spam: HashSet::new(),
+            spam_loaded: false,
+            _subs: subs,
+        };
+        this.load_spam(cx);
+        this
     }
 
-    fn send_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.add.read(cx).value().trim().to_owned();
-        if name.is_empty() {
+    fn load_spam(&mut self, cx: &mut Context<Self>) {
+        if self.spam_loaded {
             return;
         }
-        self.state.update(cx, |s, cx| s.relation(Relation::Request, &name, cx));
-        self.add.update(cx, |s, cx| s.set_value("", window, cx));
-    }
-
-    fn on_send(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.send_request(window, cx);
+        let s = self.state.read(cx);
+        if s.phase != Phase::Ready || s.api.is_none() {
+            return;
+        }
+        self.spam_loaded = true;
+        kit::load(
+            &self.state,
+            cx,
+            |api| async move { api.home_spam_friend_requests().await },
+            |this: &mut Self, r, cx| {
+                if let Ok(v) = r {
+                    this.spam = v
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|x| x.as_str().map(str::to_owned))
+                        .collect();
+                    cx.notify();
+                }
+            },
+        );
     }
 }
 
+/// Whether a name or username holds the search's words (`anyTextMatches`:
+/// case and Arabic letter forms folded).
+fn matches(store: &zrzur_core::Store, user: &User, q: &str) -> bool {
+    if q.is_empty() {
+        return true;
+    }
+    let q = fold(q);
+    fold(&store.display_name(&user.id, None)).contains(&q) || fold(&user.username).contains(&q)
+}
+
+/// Folds case, Arabic diacritics and letter forms (`arabicFold.ts`).
+pub fn fold(text: &str) -> String {
+    // `foldText` (case, Arabic letter forms and marks), the shared logic
+    zrzur_logic::common::arabic_fold::fold_text(text)
+}
+
 impl Render for FriendsView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = colors(cx);
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = self.state.read(cx);
-        let pending = s.store.incoming_requests().len();
+        let p = super::colors(cx);
+        let q = self.query.read(cx).value().trim().to_owned();
+        let store = &s.store;
 
-        let tab = |this: &Self, id: &'static str, label: String, which: Tab, cx: &mut Context<Self>| {
-            let selected = this.tab == which;
-            div()
-                .id(id)
-                .px_2()
-                .py_0p5()
-                .rounded(px(6.))
-                .cursor_pointer()
-                .text_sm()
-                .when(selected, |d| d.bg(p.selected).text_color(p.header_primary))
-                .when(!selected, |d| d.text_color(p.fg_secondary).hover(|d| d.bg(p.hover)))
-                .when(which == Tab::Add, |d| d.bg(p.accent.opacity(if selected { 0.3 } else { 1. })).text_color(gpui::white()))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.tab = which;
-                    cx.notify();
-                }))
-                .child(label)
+        let mut friends: Vec<&User> = vec![];
+        let mut incoming = vec![];
+        let mut spam = vec![];
+        let mut outgoing = vec![];
+        let mut blocked = vec![];
+        for u in store.users.values() {
+            match u.relationship {
+                RelationshipStatus::Friend => friends.push(u),
+                RelationshipStatus::Incoming if self.spam.contains(&u.id) => spam.push(u),
+                RelationshipStatus::Incoming => incoming.push(u),
+                RelationshipStatus::Outgoing => outgoing.push(u),
+                RelationshipStatus::Blocked => blocked.push(u),
+                _ => {}
+            }
+        }
+        let pending_count = incoming.len();
+        let sort = |list: &mut Vec<&User>| {
+            list.retain(|u| matches(store, u, &q));
+            list.sort_by_cached_key(|u| fold(&store.display_name(&u.id, None)));
         };
+        for list in [&mut friends, &mut incoming, &mut spam, &mut outgoing, &mut blocked] {
+            sort(list);
+        }
+        let online: Vec<&User> = friends.iter().copied().filter(|u| u.online).collect();
 
-        let header = h_flex()
-            .h(px(sizes::HEADER))
+        // ---- header
+        let width = f32::from(window.viewport_size().width);
+        let view = cx.entity();
+        let tabs = [
+            (Page::Online, t("Online")),
+            (Page::All, t("All")),
+            (Page::Pending, t("Pending")),
+            (Page::Blocked, t("Blocked")),
+        ];
+        let mut tab_row = hrow().flex_none().gap(px(4.));
+        for (page, label) in tabs {
+            let selected = self.page == page;
+            let v = view.clone();
+            tab_row = tab_row.child(
+                hrow()
+                    .id(SharedString::from(format!("friends-tab-{page:?}")))
+                    .flex_none()
+                    .h(px(30.))
+                    .px(px(12.))
+                    .gap(px(6.))
+                    .items_center()
+                    .rounded(px(8.))
+                    .cursor_pointer()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
+                    .when(selected, |d| d.bg(tok::slate1()))
+                    .when(!selected, |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+                    .on_click(move |_, _, cx| {
+                        v.update(cx, |this, cx| {
+                            this.page = page;
+                            cx.notify();
+                        })
+                    })
+                    .child(label.into_owned())
+                    .when(page == Page::Pending && pending_count > 0, |d| {
+                        d.child(kit::list_count(pending_count))
+                    }),
+            );
+        }
+        let st = self.state.clone();
+        let add_button = hrow()
+            .id("friends-add")
             .flex_none()
-            .px_4()
-            .gap_3()
-            .border_b_1()
-            .border_color(p.border_soft)
-            .child(Icon::new(L::Users).size(px(20.)).text_color(p.fg_muted))
-            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.header_primary).child(t("Friends").into_owned()))
-            .child(div().w(px(1.)).h(px(20.)).bg(p.float_divider))
-            .child(tab(self, "tab-online", t("Online").into_owned(), Tab::Online, cx))
-            .child(tab(self, "tab-all", t("All").into_owned(), Tab::All, cx))
-            .child(tab(
-                self,
-                "tab-pending",
-                if pending > 0 { format!("{} ({pending})", t("Pending")) } else { t("Pending").into_owned() },
-                Tab::Pending,
-                cx,
-            ))
-            .child(tab(self, "tab-blocked", t("Blocked").into_owned(), Tab::Blocked, cx))
-            .child(tab(self, "tab-add", t("Add friend").into_owned(), Tab::Add, cx));
+            .h(px(32.))
+            .px(px(12.))
+            .gap(px(8.))
+            .items_center()
+            .rounded(px(10.))
+            .bg(tok::accent())
+            .hover(|d| d.bg(tok::accent_hover()))
+            .cursor_pointer()
+            .text_size(px(15.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(gpui::white())
+            .tooltip(|window, cx| Tooltip::new(t("Add friend").into_owned()).build(window, cx))
+            .on_click(move |_, window, cx| open_add_friend(window, cx, &st))
+            .child(icon("user-plus", 16., gpui::white()))
+            // the words come with room (the main area is 900 wide or more)
+            .when(width - 332. >= 900., |d| d.child(t("Add friend").into_owned()));
+        let search = kit::search_box("friends-search").flex_shrink_1().w(px(200.)).min_w(px(120.)).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(Input::new(&self.query).appearance(false).small().cleanable(true)),
+        );
+        let header = kit::page_header("users")
+            .child(kit::header_title(t("Friends").into_owned(), 16.))
+            .child(div().flex_none().w(px(1.)).h(px(20.)).mx(px(4.)).bg(tok::slate2()))
+            .child(tab_row)
+            .child(div().flex_1())
+            .child(search)
+            .child(add_button);
 
-        let s = self.state.read(cx);
-        let body = if self.tab == Tab::Add {
-            v_flex()
-                .p_6()
-                .gap_2()
-                .child(div().font_weight(FontWeight::BOLD).text_color(p.header_primary).child(t("Add friend").into_owned()))
-                .child(div().text_sm().text_color(p.fg_secondary).child(t("You can add friends with their username.").into_owned()))
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .child(div().flex_1().child(Input::new(&self.add)))
-                        .child(Button::new("send-request").primary().label(t("Send friend request").into_owned()).on_click(cx.listener(Self::on_send))),
-                )
+        // ---- results
+        let add_action = |label: String, st: Entity<AppState>| -> AnyElement {
+            parts::button(&p, "friends-empty-add", label, Variant::Tonal)
+                .on_click(move |_, window, cx| open_add_friend(window, cx, &st))
                 .into_any_element()
-        } else {
-            let mut users: Vec<&User> = s
-                .store
-                .users
-                .values()
-                .filter(|u| match self.tab {
-                    Tab::Online => u.relationship == RelationshipStatus::Friend && u.online,
-                    Tab::All => u.relationship == RelationshipStatus::Friend,
-                    Tab::Pending => matches!(u.relationship, RelationshipStatus::Incoming | RelationshipStatus::Outgoing),
-                    Tab::Blocked => u.relationship == RelationshipStatus::Blocked,
-                    Tab::Add => false,
-                })
-                .collect();
-            users.sort_by_cached_key(|u| s.store.display_name(&u.id, None).to_lowercase());
-            let count = users.len();
-            let mut list = v_flex().id("friend-list").flex_1().overflow_y_scroll().px_4().py_2();
-            list = list.child(div().py_2().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_muted).child(format!("{} — {count}", match self.tab {
-                Tab::Online => t("Online"),
-                Tab::All => t("All"),
-                Tab::Pending => t("Pending"),
-                _ => t("Blocked"),
-            }.to_uppercase())));
-            for u in users {
-                let id = u.id.clone();
-                let name = s.store.display_name(&id, None);
-                let tag = format!("{}#{}", u.username, u.discriminator);
-                let st = self.state.clone();
-                let mut actions = h_flex().gap_1();
-                let action = |key: &str, icon: L, tip: String, rel: Option<Relation>, uid: String, st: Entity<AppState>| {
-                    Button::new(SharedString::from(format!("{key}:{uid}")))
-                        .ghost()
-                        .small()
-                        .icon(Icon::new(icon))
-                        .tooltip(tip)
+        };
+        let searching = !q.is_empty();
+        let no_match = || t("No one matches that search").into_owned();
+        let mut results = v_flex().w_full().flex_grow_1();
+        match self.page {
+            Page::Online => {
+                results = if online.is_empty() {
+                    results.child(centered(if searching {
+                        kit::empty_state(Art::Search, no_match(), None, None)
+                    } else {
+                        kit::empty_state(
+                            Art::Online,
+                            t("No friends online right now").into_owned(),
+                            Some(t("When your friends come online, they show up here.").into_owned()),
+                            Some(add_action(t("Add a friend").into_owned(), self.state.clone())),
+                        )
+                    }))
+                } else {
+                    results.child(self.group(t("Online").into_owned(), &online, Kind::Friend, cx))
+                };
+            }
+            Page::All => {
+                results = if friends.is_empty() {
+                    results.child(centered(if searching {
+                        kit::empty_state(Art::Search, no_match(), None, None)
+                    } else {
+                        kit::empty_state(
+                            Art::Friends,
+                            t("Your friends list is empty").into_owned(),
+                            Some(t("Add people by their username to chat, call and play together.").into_owned()),
+                            Some(add_action(t("Add friend").into_owned(), self.state.clone())),
+                        )
+                    }))
+                } else {
+                    results.child(self.group(t("All friends").into_owned(), &friends, Kind::Friend, cx))
+                };
+            }
+            Page::Pending => {
+                let spam_len = spam.len();
+                let spam_toggle = |show: bool| -> AnyElement {
+                    let v = view.clone();
+                    div()
+                        .id("friends-spam-toggle")
+                        .flex_none()
+                        .mx_auto()
+                        .my(px(8.))
+                        .px(px(12.))
+                        .h(px(32.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(10.))
+                        .cursor_pointer()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(tok::fg_secondary())
+                        .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
                         .on_click(move |_, _, cx| {
-                            st.update(cx, |s, cx| match rel {
-                                Some(r) => s.relation(r, &uid, cx),
-                                None => s.open_dm(&uid, cx),
+                            v.update(cx, |this, cx| {
+                                this.show_spam = !this.show_spam;
+                                cx.notify();
                             })
                         })
+                        .child(if show {
+                            t("Hide spam requests").into_owned()
+                        } else {
+                            super::tf("Show spam requests ({0})", &[kit::n(spam_len as i64)])
+                        })
+                        .into_any_element()
                 };
-                match u.relationship {
-                    RelationshipStatus::Friend => {
-                        actions = actions
-                            .child(action("dm", L::MessageCircle, t("Message").into_owned(), None, id.clone(), st.clone()))
-                            .child(action("remove", L::UserMinus, t("Remove friend").into_owned(), Some(Relation::Remove), id.clone(), st.clone()));
+                if incoming.is_empty() && outgoing.is_empty() && !(self.show_spam && !spam.is_empty()) {
+                    results = results.child(centered(kit::empty_state(
+                        Art::Pending,
+                        t("No pending requests").into_owned(),
+                        Some(t("Friend requests you send or receive wait here.").into_owned()),
+                        (!spam.is_empty()).then(|| spam_toggle(self.show_spam)),
+                    )));
+                } else {
+                    if !incoming.is_empty() {
+                        results = results.child(self.group(t("Incoming").into_owned(), &incoming, Kind::Incoming, cx));
                     }
-                    RelationshipStatus::Incoming => {
-                        actions = actions
-                            .child(action("accept", L::Check, t("Accept").into_owned(), Some(Relation::Accept), id.clone(), st.clone()))
-                            .child(action("decline", L::X, t("Decline").into_owned(), Some(Relation::Remove), id.clone(), st.clone()));
+                    if !outgoing.is_empty() {
+                        results = results.child(self.group(t("Outgoing").into_owned(), &outgoing, Kind::Outgoing, cx));
                     }
-                    RelationshipStatus::Outgoing => {
-                        actions = actions.child(action("cancel", L::X, t("Cancel").into_owned(), Some(Relation::Remove), id.clone(), st.clone()));
+                    if !spam.is_empty() {
+                        results = results.child(spam_toggle(self.show_spam));
+                        if self.show_spam {
+                            results = results.child(self.group(t("Spam requests").into_owned(), &spam, Kind::Incoming, cx));
+                        }
                     }
-                    RelationshipStatus::Blocked => {
-                        actions = actions.child(action("unblock", L::Ban, t("Unblock").into_owned(), Some(Relation::Unblock), id.clone(), st.clone()));
-                    }
-                    _ => {}
                 }
-                list = list.child(
-                    h_flex()
-                        .id(SharedString::from(format!("friend:{id}")))
-                        .h(px(62.))
-                        .px_2()
-                        .gap_3()
-                        .border_t_1()
-                        .border_color(p.border_soft)
-                        .rounded(px(8.))
-                        .hover(|d| d.bg(p.hover))
-                        .child(avatar(user_avatar(s, &id, None), 36., &p, Some(presence_of(&p, Some(u)))))
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.header_primary).truncate().child(name))
-                                .child(div().text_xs().text_color(p.fg_muted).truncate().child(tag)),
-                        )
-                        .child(actions),
+            }
+            Page::Blocked => {
+                results = if blocked.is_empty() {
+                    results.child(centered(kit::empty_state(
+                        Art::Blocked,
+                        t("You haven't blocked anyone").into_owned(),
+                        Some(t("Blocked people can't message you or send requests.").into_owned()),
+                        None,
+                    )))
+                } else {
+                    results.child(self.group(t("Blocked").into_owned(), &blocked, Kind::Blocked, cx))
+                };
+            }
+        }
+
+        v_flex()
+            .size_full()
+            .bg(tok::bg_page())
+            .text_color(tok::fg_primary())
+            .child(header)
+            .child(
+                div()
+                    .id("friends-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px(px(12.))
+                    .child(v_flex().w_full().min_h_full().pt(px(16.)).px(px(24.)).pb(px(32.)).child(results)),
+            )
+    }
+}
+
+/// Keeps an empty place in the middle of what is left of the page.
+fn centered(d: gpui::Div) -> gpui::Div {
+    v_flex().w_full().flex_1().min_h(px(360.)).justify_center().child(d)
+}
+
+impl FriendsView {
+    /// `Group`: "Title — N", then the people as rows on one card.
+    fn group(&self, title: String, users: &[&User], kind: Kind, cx: &Context<Self>) -> AnyElement {
+        let mut rows = v_flex()
+            .w_full()
+            .rounded(px(16.))
+            .border_1()
+            .border_color(tok::card_border())
+            .bg(tok::box_bg())
+            .overflow_hidden();
+        for (i, user) in users.iter().enumerate() {
+            rows = rows.child(self.person(user, kind, i > 0, cx));
+        }
+        v_flex()
+            .w_full()
+            .max_w(px(860.))
+            .mx_auto()
+            .mb(px(20.))
+            .child(kit::start(
+                div()
+                    .px(px(4.))
+                    .pb(px(8.))
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tok::fg_muted())
+                    .child(format!("{title} — {}", users.len())),
+            ))
+            .child(rows)
+            .into_any_element()
+    }
+
+    /// `Person`: one row with what can be done with that person.
+    fn person(&self, user: &User, kind: Kind, hairline: bool, cx: &Context<Self>) -> AnyElement {
+        let s = self.state.read(cx);
+        let p = super::colors(cx);
+        let name = s.store.display_name(&user.id, None);
+        let status = match kind {
+            Kind::Incoming => t("Incoming friend request").into_owned(),
+            Kind::Outgoing => t("Outgoing friend request").into_owned(),
+            Kind::Blocked => t("Blocked").into_owned(),
+            Kind::Friend => user
+                .status
+                .as_ref()
+                .and_then(|st| st.text.clone())
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or_else(|| {
+                    if user.online {
+                        match user.status.as_ref().and_then(|st| st.presence.clone()) {
+                            Some(Presence::Busy) => t("Do not disturb"),
+                            Some(Presence::Idle) => t("Idle"),
+                            Some(Presence::Focus) => t("Focus"),
+                            _ => t("Online"),
+                        }
+                        .into_owned()
+                    } else {
+                        t("Offline").into_owned()
+                    }
+                }),
+        };
+        let uid = user.id.clone();
+        let group: SharedString = format!("friend-row-{uid}").into();
+        let st = self.state.clone();
+
+        let mut actions = hrow().flex_none().gap(px(8.)).items_center();
+        let act = |key: &str, ic: &'static str, tip: String, hover: gpui::Hsla, action: Option<Relation>| {
+            let (st, uid) = (self.state.clone(), uid.clone());
+            kit::round_action(SharedString::from(format!("friend-{key}-{uid}")), ic, hover)
+                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    st.update(cx, |s, cx| match action {
+                        Some(r) => s.relation(r, &uid, cx),
+                        None => s.open_dm(&uid, cx),
+                    })
+                })
+        };
+        actions = match kind {
+            Kind::Friend => actions.child(act("message", "chat-circle", t("Message").into_owned(), tok::accent_text(), None)),
+            Kind::Incoming => actions
+                .child(act(
+                    "accept",
+                    "check",
+                    t("Accept").into_owned(),
+                    tok::success(),
+                    Some(Relation::Accept),
+                ))
+                .child(act("ignore", "x", t("Ignore").into_owned(), tok::danger(), Some(Relation::Remove))),
+            Kind::Outgoing => actions.child(act(
+                "cancel",
+                "x",
+                t("Cancel request").into_owned(),
+                tok::danger(),
+                Some(Relation::Remove),
+            )),
+            Kind::Blocked => {
+                let (st, uid) = (self.state.clone(), uid.clone());
+                actions.child(
+                    parts::button(
+                        &p,
+                        SharedString::from(format!("friend-unblock-{uid}")),
+                        t("Unblock").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .h(px(28.))
+                    .text_size(px(13.))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        st.update(cx, |s, cx| s.relation(Relation::Unblock, &uid, cx))
+                    }),
+                )
+            }
+        };
+        actions = actions.child(more_button(&self.state, user, kind));
+
+        let presence = (kind == Kind::Friend).then(|| presence_of(&p, Some(user)));
+        hrow()
+            .id(SharedString::from(format!("friend-{uid}")))
+            .group(group.clone())
+            .relative()
+            .h(px(62.))
+            .px(px(14.))
+            .gap(px(12.))
+            .items_center()
+            .cursor_pointer()
+            .hover(|d| d.bg(tok::card_bg_hover()))
+            .on_click({
+                let uid = uid.clone();
+                move |_, window, cx| super::profile::open(window, cx, &st, &uid, None)
+            })
+            .when(hairline, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(62.))
+                        .right(px(14.))
+                        .h(px(1.))
+                        .bg(tok::border_subtle()),
+                )
+            })
+            .child(avatar(user_avatar(s, &uid, None), 36., &p, presence))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        hrow()
+                            .gap(px(6.))
+                            .items_baseline()
+                            .min_w_0()
+                            .child(
+                                kit::auto_dir(&name)
+                                    .flex_shrink_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(15.))
+                                    .line_height(px(20.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(tok::fg_primary()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .opacity(0.)
+                                    .group_hover(group, |d| d.opacity(1.))
+                                    .text_size(px(13.))
+                                    .text_color(tok::fg_muted())
+                                    .child(user.username.clone()),
+                            ),
+                    )
+                    .child(
+                        kit::auto_dir(&status)
+                            .truncate()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .text_color(tok::fg_muted()),
+                    ),
+            )
+            .child(actions)
+            .into_any_element()
+    }
+}
+
+/// "More": the person's menu (the web's `UserContextMenu`, the parts that
+/// fit a friend row).
+fn more_button(state: &Entity<AppState>, user: &User, kind: Kind) -> impl IntoElement {
+    let (st, uid) = (state.clone(), user.id.clone());
+    Button::new(SharedString::from(format!("friend-more-{uid}")))
+        .ghost()
+        .small()
+        .rounded_full()
+        .size(px(34.))
+        .bg(tok::slate1())
+        .border_1()
+        .border_color(tok::btn_surface_border())
+        .tooltip(t("More").into_owned())
+        .child(icon("dots-three-vertical", 18., tok::icon_neutral()))
+        .dropdown_menu(move |menu: PopupMenu, _, _| {
+            let mut menu = menu;
+            let item = |label: String, st: &Entity<AppState>, uid: &str, f: fn(&mut AppState, &str, &mut Context<AppState>)| {
+                let (st, uid) = (st.clone(), uid.to_owned());
+                PopupMenuItem::new(label).on_click(move |_, _, cx| st.update(cx, |s, cx| f(s, &uid, cx)))
+            };
+            {
+                let (st2, uid2) = (st.clone(), uid.clone());
+                menu = menu.item(
+                    PopupMenuItem::new(t("View profile").into_owned())
+                        .on_click(move |_, window, cx| super::profile::open(window, cx, &st2, &uid2, None)),
                 );
             }
-            if count == 0 {
-                list = list.child(div().py_8().flex().justify_center().text_sm().text_color(p.fg_muted).child(t("No one here yet.").into_owned()));
+            if kind != Kind::Blocked {
+                menu = menu.item(item(t("Message").into_owned(), &st, &uid, |s, u, cx| s.open_dm(u, cx)));
             }
-            list.into_any_element()
-        };
+            menu = menu.separator();
+            match kind {
+                Kind::Friend => {
+                    menu = menu.item(item(t("Remove friend").into_owned(), &st, &uid, |s, u, cx| {
+                        s.relation(Relation::Remove, u, cx)
+                    }));
+                }
+                Kind::Incoming => {
+                    menu = menu
+                        .item(item(t("Accept").into_owned(), &st, &uid, |s, u, cx| {
+                            s.relation(Relation::Accept, u, cx)
+                        }))
+                        .item(item(t("Ignore").into_owned(), &st, &uid, |s, u, cx| {
+                            s.relation(Relation::Remove, u, cx)
+                        }));
+                }
+                Kind::Outgoing => {
+                    menu = menu.item(item(t("Cancel request").into_owned(), &st, &uid, |s, u, cx| {
+                        s.relation(Relation::Remove, u, cx)
+                    }));
+                }
+                Kind::Blocked => {}
+            }
+            menu = if kind == Kind::Blocked {
+                menu.item(item(t("Unblock").into_owned(), &st, &uid, |s, u, cx| {
+                    s.relation(Relation::Unblock, u, cx)
+                }))
+            } else {
+                menu.item(item(t("Block").into_owned(), &st, &uid, |s, u, cx| {
+                    s.relation(Relation::Block, u, cx)
+                }))
+            };
+            let uid3 = uid.clone();
+            menu.separator()
+                .item(PopupMenuItem::new(t("Copy user ID").into_owned()).on_click(move |_, _, cx| {
+                    super::modals::copy(cx, uid3.clone());
+                }))
+        })
+}
 
-        v_flex().size_full().bg(p.bg_chat).child(header).child(body)
+// ------------------------------------------------------------ add friend
+
+/// Opens "Add a new friend" (`AddFriendModal`): a username, then the
+/// request; an official account says it cannot be added.
+pub fn open_add_friend(window: &mut Window, cx: &mut App, state: &Entity<AppState>) {
+    let view = cx.new(|cx| AddFriend::new(state.clone(), window, cx));
+    super::modals::show(window, cx, Some(t("Add a new friend").into_owned()), 420., view.clone());
+    view.read(cx).name.clone().update(cx, |s, cx| s.focus(window, cx));
+}
+
+pub struct AddFriend {
+    state: Entity<AppState>,
+    name: Entity<InputState>,
+    pending: bool,
+    error: Option<String>,
+    _subs: Vec<Subscription>,
+}
+
+impl AddFriend {
+    fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let name = cx.new(|cx| InputState::new(window, cx).placeholder(t("username").into_owned()));
+        let subs = vec![
+            cx.subscribe_in(&name, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::PressEnter { .. } => this.submit(window, cx),
+                InputEvent::Change => cx.notify(),
+                _ => {}
+            }),
+        ];
+        Self {
+            state,
+            name,
+            pending: false,
+            error: None,
+            _subs: subs,
+        }
+    }
+
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let username = self.name.read(cx).value().trim().to_owned();
+        if username.is_empty() || self.pending {
+            return;
+        }
+        let Some(api) = self.state.read(cx).api.clone() else { return };
+        self.pending = true;
+        self.error = None;
+        cx.notify();
+        let handle = window.window_handle();
+        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+            let result = crate::runtime::run(async move { api.send_friend_request(&username).await }).await;
+            let _ = handle.update(cx, |_, window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.pending = false;
+                    match result {
+                        Ok(Ok(user)) => {
+                            this.state.update(cx, |s, cx| {
+                                s.store.upsert_user(user);
+                                cx.notify();
+                            });
+                            window.close_dialog(cx);
+                        }
+                        Ok(Err(e)) if e.kind().as_deref() == Some("OfficialAccount") => {
+                            this.error = Some(t("This is an official Zrzur account. It can't be added.").into_owned());
+                        }
+                        Ok(Err(e)) => this.error = Some(super::modals::error_message(&e)),
+                        Err(e) => this.error = Some(e.to_string()),
+                    }
+                    cx.notify();
+                });
+            });
+        })
+        .detach();
+    }
+}
+
+impl Render for AddFriend {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = super::colors(cx);
+        let empty = self.name.read(cx).value().trim().is_empty();
+        v_flex()
+            .gap(px(12.))
+            .child(
+                v_flex()
+                    .gap(px(6.))
+                    .child(kit::start(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.fg_secondary)
+                            .child(t("Username").into_owned()),
+                    ))
+                    .child(Input::new(&self.name).disabled(self.pending)),
+            )
+            .when_some(self.error.clone(), |d, e| {
+                d.child(kit::start(div().text_size(px(13.)).text_color(tok::danger()).child(e)))
+            })
+            .child(
+                hrow()
+                    .justify_end()
+                    .gap(px(8.))
+                    .child(
+                        Button::new("add-friend-close")
+                            .ghost()
+                            .label(t("Close").into_owned())
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                    )
+                    .child(
+                        Button::new("add-friend-send")
+                            .primary()
+                            .label(t("Send request").into_owned())
+                            .loading(self.pending)
+                            .disabled(empty || self.pending)
+                            .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
+                    ),
+            )
     }
 }

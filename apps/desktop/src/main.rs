@@ -7,12 +7,17 @@
 
 #[cfg(debug_assertions)]
 mod devtools;
+mod assets;
 mod errors;
+mod logic;
+mod notify;
+mod platform;
 mod runtime;
 mod session;
 mod state;
 mod theme;
 mod ui;
+mod voice;
 
 use gpui::prelude::*;
 use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
@@ -35,20 +40,30 @@ fn api_from_args() -> String {
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,zrzur=info")).init();
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    // crash log, one copy at a time (a second start hands over its link), app id
+    if !platform::early() {
+        return;
+    }
     let handle = runtime::runtime().handle().clone();
     let api = api_from_args();
 
     gpui_platform::application()
-        .with_assets(gpui_kit_assets::AllAssets)
+        .with_assets(assets::Assets)
         .with_http_client(runtime::ReqwestHttp::new(handle))
         .run(move |cx: &mut App| {
             gpui_component::init(cx);
+            cx.text_system()
+                .add_fonts(theme::FONT_FILES.iter().map(|f| std::borrow::Cow::Borrowed(*f)).collect())
+                .expect("bundled fonts load");
             ui::init(cx);
+            notify::init();
+            logic::init(cx);
             let locale = ui::system_locale();
             zrzur_i18n::set_locale(locale);
-            ui::apply_theme(locale.is_rtl(), cx);
+            ui::apply_theme(locale.is_rtl(), session::load_text_size().unwrap_or(16.), cx);
 
             let state = state::new_state(api.clone(), cx);
+            let platform_state = state.clone();
             #[cfg(debug_assertions)]
             devtools::start(state.clone(), cx);
             let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
@@ -58,11 +73,18 @@ fn main() {
                 titlebar: Some(TitlebarOptions { title: Some("Zrzur".into()), ..TitleBar::title_bar_options() }),
                 ..TitleBar::window_options()
             };
-            cx.open_window(options, move |window, cx| {
+            let opened = cx.open_window(options, move |window, cx| {
                 let view = cx.new(|cx| ui::ZrzurApp::new(state.clone(), window, cx));
                 cx.new(|cx| Root::new(view, window, cx))
+            });
+            // links, the update check (platform/mod.rs)
+            cx.spawn(async move |cx: &mut gpui::AsyncApp| match opened.await {
+                Ok(handle) => {
+                    let _ = cx.update(|cx| platform::start(platform_state, handle.into(), cx));
+                }
+                Err(e) => log::error!("window not opened: {e}"),
             })
-            .detach_and_log_err(cx);
+            .detach();
             cx.activate(true);
         });
 }

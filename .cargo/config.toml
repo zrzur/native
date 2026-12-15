@@ -1,0 +1,5 @@
+# LiveKit's WebRTC library for Windows (zrzur-voice) is built with the
+# static C runtime (/MT); everything linked with it has to be too, as in
+# Zrzur Voice (repos/voice/.cargo/config.toml) and Zed.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

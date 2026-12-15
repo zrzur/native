@@ -1,0 +1,678 @@
+//! Settings over the whole window, ported from the web's
+//! `app/interface/settings`:
+//!
+//! | web                                   | here                                  |
+//! |---------------------------------------|---------------------------------------|
+//! | `Settings.tsx` (frame)                | [`SettingsView`]                      |
+//! | `_layout/Sidebar.tsx` `SettingsSidebar` | [`SettingsView::sidebar`]           |
+//! | `_layout/SidebarButton.tsx`           | [`sidebar_button`]                    |
+//! | `_layout/Content.tsx` `SettingsContent` | [`SettingsView::content`]           |
+//! | `user/_AccountCard.tsx` `AccountCard` | [`account_card`]                      |
+//! | `server/ServerCard.tsx`               | [`server_card`]                       |
+//! | `UserSettings.tsx` (list, tabs)       | [`user_groups`], [`user_tabs`]        |
+//! | `ServerSettings.tsx` (list)           | [`server::groups`]                    |
+//! | `SettingsTabs.tsx`                    | [`parts::text_tabs`] + [`SettingsView`] |
+
+pub mod account;
+pub mod appearance;
+pub mod blocked;
+// lane plus: Your subscriptions (registered in `page()` by the settings lane)
+pub mod plus;
+pub mod plus_history;
+pub mod plus_page;
+pub mod parts;
+pub mod language;
+pub mod notifications;
+pub mod pages;
+pub mod privacy;
+pub mod profile;
+pub mod server;
+pub mod sessions;
+
+use std::collections::HashMap;
+
+use gpui::{StyledImage, 
+    AnyView, AppContext, BoxShadow, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
+    IntoElement, KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, actions,
+    div, point, prelude::FluentBuilder, px,
+};
+use gpui_component::{Icon, h_flex, v_flex};
+use gpui_kit_assets::IconName as L;
+use zrzur_i18n::{t, t_ctx};
+
+use super::colors;
+use crate::state::{AppState, SettingsTarget, StateEvent};
+use crate::theme::Palette;
+use crate::ui::avatar::{avatar, presence_of, user_avatar};
+use crate::ui::is_rtl;
+use parts::{hrow, text};
+
+actions!(settings, [CloseSettings]);
+
+pub fn init(cx: &mut gpui::App) {
+    cx.bind_keys([KeyBinding::new("escape", CloseSettings, Some("Settings"))]);
+}
+
+/// One entry in the sidebar: its page id, the tabs it holds (`pages`),
+/// icon, title and the page's one-line description (server pages).
+pub struct Entry {
+    pub id: &'static str,
+    pub pages: &'static [&'static str],
+    pub icon: L,
+    pub label: String,
+    pub description: Option<String>,
+    pub danger: bool,
+}
+
+/// A sidebar category: title (may be empty) and entries.
+pub struct Group {
+    pub title: String,
+    pub entries: Vec<Entry>,
+}
+
+fn entry(id: &'static str, pages: &'static [&'static str], icon: L, label: impl Into<String>) -> Entry {
+    Entry { id, pages, icon, label: label.into(), description: None, danger: false }
+}
+
+/// `UserSettings.tsx` `list()`: the categories in the web's order. Billing,
+/// Trust & Safety and the admin panel stay hidden as on the web for this
+/// account (no Feather offer, no staff tools).
+fn user_groups() -> Vec<Group> {
+    vec![
+        Group {
+            title: t("User settings").into_owned(),
+            entries: vec![
+                entry("account", &["sessions", "encryption"], L::UserCog, t("My account")),
+                entry("profile", &["server-profiles", "badges", "stickers"], L::UserPen, t("Profile")),
+                entry("privacy", &["ignored", "blocked", "my-data"], L::Lock, t("Privacy & safety")),
+                entry("connections", &["activity", "connected-apps"], L::Link, t("Connections")),
+            ],
+        },
+        Group {
+            title: t("Look & language").into_owned(),
+            entries: vec![
+                entry("appearance", &[], L::Palette, t("Appearance")),
+                entry("accessibility", &[], L::PersonStanding, t("Accessibility")),
+                entry("language", &[], L::Languages, t("Language")),
+            ],
+        },
+        Group {
+            title: t("Calls & notifications").into_owned(),
+            entries: vec![
+                entry("voice", &["camera", "screen", "game-keys"], L::Mic, t("Voice & Video")),
+                entry("notifications", &["sounds"], L::Bell, t("Notifications")),
+            ],
+        },
+        Group {
+            title: t("This device").into_owned(),
+            entries: vec![
+                entry("keybinds", &[], L::Keyboard, t("Keyboard shortcuts")),
+                entry("data", &[], L::CloudDownload, t("Save data")),
+                entry("advanced", &[], L::FlaskConical, t("Advanced")),
+            ],
+        },
+        Group {
+            title: t("Help").into_owned(),
+            entries: vec![
+                entry("support", &[], L::Headset, t("Contact support")),
+                entry("feedback", &["reports"], L::MessageSquareText, t("Feedback & reports")),
+                entry("whats-new", &[], L::Megaphone, t("What's New")),
+            ],
+        },
+        Group { title: t("Developers").into_owned(), entries: vec![entry("developers", &[], L::Code, t("Developer Portal"))] },
+        Group {
+            title: String::new(),
+            entries: vec![Entry { danger: true, ..entry("logout", &[], L::LogOut, t("Log out")) }],
+        },
+    ]
+}
+
+/// `UserSettings.tsx` `render()`: the pages shown as tabs of one entry.
+fn user_tabs(entry: &str) -> Vec<(&'static str, String)> {
+    match entry {
+        "account" => vec![("account", t("Account").into()), ("sessions", t("Devices").into()), ("encryption", t("Encryption").into())],
+        "profile" => vec![
+            ("profile", t("Edit profile").into()),
+            ("server-profiles", t("Server profiles").into()),
+            ("badges", t("Badges").into()),
+            ("stickers", t("My stickers").into()),
+        ],
+        "privacy" => vec![
+            ("privacy", t("Privacy").into()),
+            ("ignored", t("Ignored").into()),
+            ("blocked", t("Blocked").into()),
+            ("my-data", t("My data").into()),
+        ],
+        "connections" => vec![
+            ("connections", t("Accounts").into()),
+            ("activity", t("Activity").into()),
+            ("connected-apps", t("Connected apps").into()),
+        ],
+        "notifications" => vec![("notifications", t("Notifications").into()), ("sounds", t("Alert sounds").into())],
+        "voice" => vec![
+            ("voice", t("Your voice").into()),
+            ("camera", t("Camera").into()),
+            ("screen", t("Screen share").into()),
+            ("game-keys", t("Keys in games").into()),
+        ],
+        "feedback" => vec![("feedback", t("Feedback").into()), ("reports", t("Reports & standing").into())],
+        // lane plus: Feather and Your subscriptions while the store is open
+        "plus" => plus::tabs(),
+        _ => vec![],
+    }
+}
+
+pub struct SettingsView {
+    state: Entity<AppState>,
+    target: SettingsTarget,
+    pages: HashMap<String, AnyView>,
+    focus: FocusHandle,
+}
+
+impl SettingsView {
+    pub fn new(state: Entity<AppState>, target: SettingsTarget, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        cx.observe(&state, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&state, |this, _, ev: &StateEvent, cx| {
+            if matches!(ev, StateEvent::LanguageChanged) {
+                // texts are read when pages are made: make them again
+                this.pages.clear();
+                cx.notify();
+            }
+        })
+        .detach();
+        // lane plus: the Billing group needs the plans
+        crate::ui::modals::plus::ensure(&state, cx);
+        Self { state, target: normalize(target), pages: HashMap::new(), focus }
+    }
+
+    pub fn set_target(&mut self, target: SettingsTarget, cx: &mut Context<Self>) {
+        let target = normalize(target);
+        if self.target != target {
+            self.target = target;
+            cx.notify();
+        }
+    }
+
+    fn page_id(&self) -> String {
+        match &self.target {
+            SettingsTarget::User(p) => format!("user:{p}"),
+            SettingsTarget::Server { server, page } => format!("server:{server}:{page}"),
+        }
+    }
+
+    fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyView {
+        let id = self.page_id();
+        if let Some(v) = self.pages.get(&id) {
+            return v.clone();
+        }
+        let state = self.state.clone();
+        let view: AnyView = match &self.target {
+            SettingsTarget::User(p) => match p.as_str() {
+                "account" => cx.new(|cx| account::AccountPage::new(state, window, cx)).into(),
+                "sessions" => cx.new(|cx| sessions::SessionsPage::new(state, window, cx)).into(),
+                "profile" => cx.new(|cx| profile::ProfilePage::new(state, window, cx)).into(),
+                "privacy" | "ignored" | "my-data" => cx.new(|cx| privacy::PrivacyPage::new(state, p.clone(), cx)).into(),
+                "blocked" => cx.new(|cx| blocked::BlockedPage::new(state, cx)).into(),
+                "appearance" => cx.new(|cx| appearance::AppearancePage::new(state, cx)).into(),
+                "language" => cx.new(|cx| language::LanguagePage::new(state, cx)).into(),
+                "notifications" => cx.new(notifications::NotificationsPage::new).into(),
+                "voice" => cx.new(|cx| crate::ui::voice_settings::VoiceSettingsPage::new(state, cx)).into(),
+                "plus" | "subscriptions" => plus::page(state, p, window, cx),
+                other => cx.new(|cx| pages::StaticPage::new(state, other.to_owned(), cx)).into(),
+            },
+            SettingsTarget::Server { server, page } => server::page(state, server.clone(), page.clone(), window, cx),
+        };
+        self.pages.insert(id, view.clone());
+        view
+    }
+
+    fn close(&mut self, _: &CloseSettings, _: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |s, cx| s.close_settings(cx));
+    }
+
+    fn groups(&self) -> Vec<Group> {
+        match &self.target {
+            SettingsTarget::User(_) => user_groups(),
+            SettingsTarget::Server { .. } => server::groups(),
+        }
+    }
+
+    fn current(&self) -> &str {
+        match &self.target {
+            SettingsTarget::User(p) => p,
+            SettingsTarget::Server { page, .. } => page,
+        }
+    }
+
+    /// The sidebar entry that holds the current page.
+    fn owner<'a>(&self, groups: &'a [Group]) -> Option<&'a Entry> {
+        let cur = self.current();
+        groups.iter().flat_map(|g| &g.entries).find(|e| e.id == cur || e.pages.contains(&cur))
+    }
+}
+
+/// Old page ids (from before the tabs) to the web's ids.
+fn normalize(target: SettingsTarget) -> SettingsTarget {
+    match target {
+        SettingsTarget::User(p) => SettingsTarget::User(
+            match p.as_str() {
+                "devices" => "sessions",
+                "notification" => "notifications",
+                "emojis" => "emoji",
+                other => other,
+            }
+            .to_owned(),
+        ),
+        SettingsTarget::Server { server, page } => {
+            let page = if page == "emojis" { "emoji".to_owned() } else { page };
+            SettingsTarget::Server { server, page }
+        }
+    }
+}
+
+impl Focusable for SettingsView {
+    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for SettingsView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = colors(cx);
+        let groups = self.groups();
+        // lane plus: the Billing group, shown like the web
+        let groups = plus::with_billing(groups, matches!(self.target, SettingsTarget::User(_)), cx);
+        let page = self.page(window, cx);
+        let rtl = is_rtl();
+        let sidebar = self.sidebar(&p, &groups, cx);
+        let content = self.content(&p, &groups, page, cx);
+
+        h_flex()
+            .id("settings")
+            .key_context("Settings")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::close))
+            .size_full()
+            .items_start()
+            .bg(p.bg_app)
+            .when(rtl, |d| d.flex_row_reverse())
+            .child(sidebar)
+            .child(content)
+    }
+}
+
+impl SettingsView {
+    /// `SettingsSidebar`: Base (flex 1 0 218px, 8px on the start side, the
+    /// list pushed to the end) around a 236px column (24/16 padding).
+    fn sidebar(&self, p: &Palette, groups: &[Group], cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let rtl = is_rtl();
+        let cur = self.current().to_owned();
+        // prepend: the account card (user) or the server card (server)
+        let prepend = match &self.target {
+            SettingsTarget::User(_) => account_card(p, &self.state, cur == "account", cx).into_any_element(),
+            SettingsTarget::Server { server, .. } => server_card(p, &self.state, server, cx).into_any_element(),
+        };
+        // Column gap="s" around the card and an empty div: 6 below the card
+        let mut list = v_flex().w_full().gap(px(15.)).child(v_flex().gap(px(6.)).child(prepend).child(div()));
+        for g in groups {
+            let mut col = v_flex().gap(px(8.));
+            if !g.title.is_empty() {
+                col = col.child(
+                    text(g.title.clone(), 13., 20., FontWeight::SEMIBOLD, p.fg_muted)
+                        .mx(px(8.))
+                        .when(rtl, |d| d.ml(px(20.)).text_right())
+                        .when(!rtl, |d| d.mr(px(20.)))
+                        .mb(px(4.))
+                        .truncate(),
+                );
+            }
+            let mut rows = v_flex().gap(px(6.));
+            for e in &g.entries {
+                let selected = e.id == cur || e.pages.contains(&cur.as_str());
+                rows = rows.child(sidebar_button(p, e, selected, self.state.clone(), &self.target));
+            }
+            list = list.child(col.child(rows));
+        }
+        if matches!(self.target, SettingsTarget::User(_)) {
+            list = list.child(version_lines(p));
+        }
+        h_flex()
+            .id("settings-side")
+            .flex_grow_1()
+            .flex_shrink_0()
+            .flex_basis(px(218.))
+            .h_full()
+            .items_start()
+            .when(rtl, |d| d.pr(px(8.)).justify_end().flex_row_reverse())
+            .when(!rtl, |d| d.pl(px(8.)).justify_end())
+            .overflow_y_scroll()
+            .child(v_flex().w(px(236.)).flex_none().pt(px(24.)).pb(px(16.)).child(list))
+    }
+
+    /// `SettingsContent`: the page panel on the frame (`--z-bg-shell`, 1px
+    /// subtle border on top and start, 10px start-top radius); the column
+    /// (max 920, 32/40 padding, gap 24) with title, description, tabs and
+    /// the page; the action rail with the close button.
+    fn content(&self, p: &Palette, groups: &[Group], page: AnyView, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let rtl = is_rtl();
+        let owner = self.owner(groups);
+        let title = owner.map(|e| e.label.clone()).unwrap_or_default();
+        let description = owner.and_then(|e| e.description.clone());
+        let tabs = match (&self.target, owner) {
+            (SettingsTarget::User(_), Some(e)) => user_tabs(e.id),
+            _ => vec![],
+        };
+        let cur = self.current().to_owned();
+        let state = self.state.clone();
+        let target = self.target.clone();
+
+        let mut column = v_flex()
+            .w_full()
+            .gap(px(24.))
+            .child(
+                v_flex()
+                    .gap(px(4.))
+                    .child(text(title, 22., 30., FontWeight::BOLD, p.fg_primary).when(rtl, |d| d.text_right()))
+                    .when_some(description, |d, s| d.child(text(s, 15., 24., FontWeight::NORMAL, p.fg_secondary).when(rtl, |d| d.text_right()))),
+            );
+        let body = div().w_full().child(page);
+        if tabs.is_empty() {
+            column = column.child(body);
+        } else {
+            let bar = parts::text_tabs(p, &tabs, &cur, move |id, _, cx| {
+                let next = match &target {
+                    SettingsTarget::User(_) => SettingsTarget::User(id.to_owned()),
+                    SettingsTarget::Server { server, .. } => SettingsTarget::Server { server: server.clone(), page: id.to_owned() },
+                };
+                state.update(cx, |s, cx| s.open_settings(next, cx));
+            });
+            column = column.child(v_flex().w_full().gap(px(15.)).child(bar).child(body));
+        }
+        column = column.child(div().min_h(px(80.)));
+
+        let state = self.state.clone();
+        let _ = cx;
+        h_flex()
+            .flex_grow_1()
+            .flex_shrink_1()
+            .flex_basis(px(800.))
+            .min_w_0()
+            .h_full()
+            .items_start()
+            .bg(p.bg_chat)
+            .border_t_1()
+            .border_color(parts::border_subtle())
+            .when(rtl, |d| d.border_r_1().rounded_tr(px(10.)).flex_row_reverse())
+            .when(!rtl, |d| d.border_l_1().rounded_tl(px(10.)))
+            .child(
+                div()
+                    .id("settings-content")
+                    .w_full()
+                    .max_w(px(920.))
+                    .flex_shrink_1()
+                    .min_w_0()
+                    .h_full()
+                    .overflow_y_scroll()
+                    .child(div().w_full().px(px(40.)).pt(px(32.)).pb(px(32.)).child(column.mb(px(40.)))),
+            )
+            .child(
+                v_flex()
+                    .flex_grow_1()
+                    .flex_shrink_0()
+                    .min_w(px(64.))
+                    .pt(px(24.))
+                    .px(px(16.))
+                    .when(rtl, |d| d.items_end())
+                    .child(
+                        parts::toolbar_button(p, "settings-close", L::X, 20.)
+                            .on_click(move |_, _, cx| state.update(cx, |s, cx| s.close_settings(cx))),
+                    ),
+            )
+    }
+}
+
+/// `SidebarButton`: 34 high, 10px padding, radius 6, 15/500 secondary text
+/// with a 20px muted icon 10px before it; hover `--z-nav-hover`; the open
+/// page `--z-nav-selected`, 600 weight, accent icon and a 3px accent bar
+/// 8px from top and bottom on the start side. 12px clear at the end.
+fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState>, target: &SettingsTarget) -> impl IntoElement + use<> {
+    let rtl = is_rtl();
+    let id = e.id;
+    let target = target.clone();
+    let (hover, hover_fg) = (p.hover, p.fg_primary);
+    let (fg, icon_color) = if e.danger {
+        (parts::danger(p), parts::danger(p))
+    } else if selected {
+        (p.fg_primary, p.accent_text)
+    } else {
+        (p.fg_secondary, parts::icon_muted())
+    };
+    let selected_bg = p.selected;
+    hrow()
+        .id(SharedString::from(format!("settings-{id}")))
+        .relative()
+        .min_w_0()
+        .h(px(34.))
+        .px(px(10.))
+        .when(rtl, |d| d.ml(px(12.)))
+        .when(!rtl, |d| d.mr(px(12.)))
+        .gap(px(10.))
+        .items_center()
+        .rounded(px(6.))
+        .cursor_pointer()
+        .text_size(px(15.))
+        .line_height(px(22.5))
+        .font_weight(if selected { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+        .text_color(fg)
+        .when(selected, |d| d.bg(selected_bg))
+        .when(!selected, |d| d.hover(move |d| d.bg(hover).text_color(if e_danger(id) { fg } else { hover_fg })))
+        .when(selected && !e.danger, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .top(px(8.))
+                    .bottom(px(8.))
+                    .when(rtl, |d| d.right_0())
+                    .when(!rtl, |d| d.left_0())
+                    .w(px(3.))
+                    .rounded(px(2.))
+                    .bg(gpui::rgb(0xE0195F)),
+            )
+        })
+        .on_click(move |_, _, cx| {
+            state.update(cx, |s, cx| match id {
+                "logout" => {
+                    s.close_settings(cx);
+                    s.sign_out(cx);
+                }
+                "whats-new" => cx.open_url("https://zrzur.com/blog"),
+                "developers" => cx.open_url("https://zrzur.com/developers"),
+                _ => {
+                    let next = match &target {
+                        SettingsTarget::User(_) => SettingsTarget::User(id.to_owned()),
+                        SettingsTarget::Server { server, .. } => SettingsTarget::Server { server: server.clone(), page: id.to_owned() },
+                    };
+                    s.open_settings(next, cx);
+                }
+            })
+        })
+        .child(Icon::new(e.icon).size(px(20.)).flex_none().text_color(icon_color))
+        .child(div().flex_1().min_w_0().pr(px(8.)).truncate().when(rtl, |d| d.text_right()).child(e.label.clone()))
+}
+
+fn e_danger(id: &str) -> bool {
+    id == "logout"
+}
+
+/// `AccountCard`: a flat sidebar row (56 high, 8px padding, radius 10, 4px
+/// below) with the avatar (36 in a 2px padded ring, accent when the
+/// account page is open), the name (14/600) and "My account" (12/500,
+/// accent text when open).
+fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut Context<SettingsView>) -> impl IntoElement {
+    let rtl = is_rtl();
+    let s = state.read(cx);
+    let me = s.store.me();
+    let name = me.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+    let pic = me.and_then(|u| user_avatar(s, &u.id, None));
+    let presence = presence_of(p, me);
+    let hover = p.hover;
+    let st = state.clone();
+    let ring = if selected { p.accent } else { gpui::transparent_black() };
+    hrow()
+        .id("settings-account-card")
+        .min_h(px(56.))
+        .p(px(8.))
+        .when(rtl, |d| d.ml(px(12.)))
+        .when(!rtl, |d| d.mr(px(12.)))
+        .mb(px(4.))
+        .gap(px(10.))
+        .items_center()
+        .rounded(px(10.))
+        .cursor_pointer()
+        .hover(move |d| d.bg(hover))
+        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx)))
+        .child(
+            div()
+                .flex_none()
+                .p(px(2.))
+                .rounded_full()
+                .shadow(vec![BoxShadow { color: ring, offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(2.), inset: false }])
+                .child(avatar(pic, 36., p, Some(presence))),
+        )
+        .child(
+            v_flex()
+                .min_w_0()
+                .flex_1()
+                .child(text(name, 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
+                .child(
+                    text(t("My account"), 12., 16., FontWeight::MEDIUM, if selected { p.accent_text } else { p.fg_muted })
+                        .when(rtl, |d| d.text_right()),
+                ),
+        )
+}
+
+/// `ServerCard`: the server's icon (36, rounded square), its name and
+/// "Server settings"; min 48 high, 8px padding, 10px gap, 4px below.
+fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Context<SettingsView>) -> impl IntoElement {
+    let rtl = is_rtl();
+    let s = state.read(cx);
+    let srv = s.store.servers.get(server);
+    let name = srv.map(|s| s.name.clone()).unwrap_or_default();
+    let icon = match srv.and_then(|v| v.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f)) {
+        Some(url) => gpui::img(SharedString::from(url)).size_full().object_fit(gpui::ObjectFit::Cover).into_any_element(),
+        None => div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(p.boxed)
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(p.fg_primary)
+            .child(crate::ui::avatar::initials(&name))
+            .into_any_element(),
+    };
+    hrow()
+        .min_h(px(48.))
+        .p(px(8.))
+        .when(rtl, |d| d.ml(px(12.)))
+        .when(!rtl, |d| d.mr(px(12.)))
+        .mb(px(4.))
+        .gap(px(10.))
+        .items_center()
+        .child(div().flex_none().size(px(36.)).rounded(px(10.)).overflow_hidden().child(icon))
+        .child(
+            v_flex()
+                .min_w_0()
+                .flex_1()
+                .child(text(name, 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
+                .child(text(t("Server settings"), 12., 16., FontWeight::MEDIUM, p.fg_muted).when(rtl, |d| d.text_right())),
+        )
+}
+
+/// The `append` under the user settings list: app version with its
+/// release badge, then the source and notices links, half strong.
+fn version_lines(p: &Palette) -> impl IntoElement {
+    let rtl = is_rtl();
+    let link = |id: &'static str, label: String, url: &'static str| {
+        div()
+            .id(id)
+            .cursor_pointer()
+            .hover(|d| d.underline())
+            .on_click(move |_, _, cx| cx.open_url(url))
+            .child(label)
+    };
+    v_flex()
+        .w_full()
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(p.fg_primary)
+        .child(
+            hrow()
+                .gap(px(4.))
+                .items_center()
+                .child(div().font_weight(FontWeight::BOLD).child(t("App version:").into_owned()))
+                .child(env!("CARGO_PKG_VERSION"))
+                .child(
+                    div()
+                        .h(px(16.))
+                        .px(px(6.))
+                        .rounded(px(999.))
+                        .border_1()
+                        .border_color(gpui::rgb(0x22253A))
+                        .bg(p.boxed)
+                        .text_size(px(11.))
+                        .line_height(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.fg_secondary)
+                        .child(t("Beta").into_owned()),
+                ),
+        )
+        .child(hrow().gap(px(4.)).child(t("Zrzur for Desktop").into_owned()).child(env!("CARGO_PKG_VERSION")))
+        .child(
+            hrow()
+                .gap(px(6.))
+                .opacity(0.5)
+                .when(rtl, |d| d.justify_start())
+                .child(link("settings-source", t("Source code").into_owned(), "https://github.com/zrzur"))
+                .child(link("settings-notices", t("Third-party notices").into_owned(), "https://github.com/zrzur")),
+        )
+}
+
+/// Kept for pages outside this folder (voice settings): a titled panel.
+pub fn section(p: &Palette, title: impl Into<String>, body: impl IntoElement) -> impl IntoElement {
+    parts::section(title.into()).bare().child(body).render(p)
+}
+
+/// A rounded card row (older server pages use it until they are ported).
+pub fn card(p: &Palette) -> gpui::Div {
+    h_flex().w_full().p_3().gap_3().rounded(px(8.)).bg(p.card).when(is_rtl(), |d| d.flex_row_reverse())
+}
+
+/// The group heading with the web's context (server settings groups).
+pub fn group_title(ctx: &str, key: &str) -> String {
+    t_ctx(ctx, key).into_owned()
+}
+
+// ------------------------------------------------------------- server pages API
+//
+// Server and channel settings live in `server` (owned by the server
+// settings port). The frame asks it for two things:
+//
+// - `server::groups() -> Vec<Group>`: the sidebar (each [`Entry`] with its
+//   icon, label and the page's one-line `description`, shown under the
+//   title as the web's `PageDescription`);
+// - `server::page(state, server_id, page_id, window, cx) -> AnyView`: the
+//   page's view, drawn inside the content column (title, description and
+//   close button come from the frame).
+//
+// Build pages from [`parts`]: `parts::section(title).row(parts::row(..))`,
+// `parts::toggle`, `parts::select`, `parts::row_button`, `parts::text_tabs`.
+
+/// The sidebar groups of server settings (see `server::groups`).
+pub fn server_groups() -> Vec<Group> {
+    server::groups()
+}

@@ -129,3 +129,16 @@ fn voice_join_move_leave() {
     s.apply(ev(json!({"type": "VoiceChannelLeave", "id": "C3", "user": "BOB"})));
     assert!(s.voice["C3"].is_empty());
 }
+
+#[test]
+fn a_new_role_from_its_update_event() {
+    let mut s = ready();
+    // what the server sends when a role is created: a partial with no `_id`
+    s.apply(ev(json!({
+        "type": "ServerRoleUpdate", "id": "S", "role_id": "NEW",
+        "data": {"name": "مشرف", "permissions": {"a": 0, "d": 0}, "rank": 3}, "clear": []
+    })));
+    let role = &s.servers["S"].roles["NEW"];
+    assert_eq!(role.name, "مشرف");
+    assert_eq!(role.rank, 3);
+}
