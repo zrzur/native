@@ -377,7 +377,7 @@ impl Render for GameKeysPage {
         let test_view = view.clone();
         sec = sec.row(
             row("gk-test", t("Test your keys"))
-                .icon(L::CircleCheck)
+                .icon(L::Keyboard) // (lane sweep) no check marks as row icons
                 .description_el(test_desc)
                 .disabled(!on)
                 .control(parts::button(&p, "gk-test-b", if testing { t("Stop test") } else { t("Start test") }, Variant::Tonal).when_off(!on).on_click(

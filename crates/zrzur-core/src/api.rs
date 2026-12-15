@@ -155,6 +155,8 @@ impl Api {
             .user_agent(user_agent)
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(60))
+            // our token headers must never follow a redirect to another site
+            .redirect(crate::net_policy::same_origin_redirects())
             .build()
             .expect("http client");
         Self { http, base: base.trim_end_matches('/').into(), token: None, bot: false, limits: Default::default() }
@@ -301,8 +303,7 @@ impl Api {
         let bytes = self.send_raw(method, path, body, extra).await?;
         let slice: &[u8] = if bytes.is_empty() { b"null" } else { &bytes };
         serde_json::from_slice(slice).map_err(|e| {
-            let preview: String = String::from_utf8_lossy(slice).chars().take(300).collect();
-            ApiError::Decode(format!("{path}: {e}; body: {preview}"))
+            ApiError::Decode(format!("{path}: {e}; body: {}", body_preview(slice)))
         })
     }
 
@@ -386,7 +387,7 @@ impl Api {
                 return Err(error_of(status, &bytes));
             }
             let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| {
-                ApiError::Decode(format!("upload: {e}; body: {}", String::from_utf8_lossy(&bytes).chars().take(300).collect::<String>()))
+                ApiError::Decode(format!("upload: {e}; body: {}", body_preview(&bytes)))
             })?;
             return v
                 .get("id")
@@ -409,6 +410,17 @@ impl Api {
 
 pub(crate) fn to_json(body: &impl Serialize) -> Result<serde_json::Value> {
     serde_json::to_value(body).map_err(|e| ApiError::Decode(e.to_string()))
+}
+
+/// What of an unreadable answer goes into an error (and so into logs): its
+/// first 300 characters in a debug build, only its size in a release build
+/// (it can hold another person's data).
+fn body_preview(body: &[u8]) -> String {
+    if cfg!(debug_assertions) {
+        String::from_utf8_lossy(body).chars().take(300).collect()
+    } else {
+        format!("<{} bytes>", body.len())
+    }
 }
 
 fn error_of(status: StatusCode, body: &[u8]) -> ApiError {

@@ -92,7 +92,9 @@ impl Render for LanguagePage {
                             }))
                             .child(marker(&p, l))
                             .child(div().flex_1().min_w_0().child(text(l.native_name(), 14., 20., FontWeight::MEDIUM, p.fg_primary)))
-                            .child(div().w(px(18.)).flex_shrink_0().when(selected, |d| d.child(Icon::new(L::Check).size(px(16.)).text_color(p.accent)))),
+                            // (lane sweep, Maher: selection = accent border, no check)
+                            .border_1()
+                            .border_color(if selected { p.accent } else { gpui::transparent_black() }),
                     ),
                 );
             }

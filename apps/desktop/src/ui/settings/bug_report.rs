@@ -344,7 +344,7 @@ impl Render for BugReportPage {
                     .gap(px(8.))
                     .text_size(px(13.))
                     .text_color(p.success)
-                    .child(Icon::new(L::CircleCheck).size(px(16.)))
+                    .child(div().flex_none().size(px(16.)).flex().items_center().justify_center().child(div().size(px(6.)).rounded_full().bg(p.success))) // (lane sweep) status dot
                     .child(crate::ui::dir_text::says(t("Thanks! Your report was sent. Reviewers will look at it."))),
             );
         }

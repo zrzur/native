@@ -1302,45 +1302,22 @@ pub fn bot_stopped(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<
 
 // ------------------------------------------------------------------- link
 
-/// Zrzur's own sites: these open without a warning (`isOwnDomain`).
-fn own_domain(host: &str) -> bool {
-    let h = host.to_ascii_lowercase();
-    h == "zrzur.com" || h.ends_with(".zrzur.com") || h == "zrzur.cc"
-}
-
 /// A link from a bot: only `http(s)`; Zrzur's own sites open at once, any
-/// other site after the link warning (`warnBeforeLeaving`).
+/// other site after the link warning (`warnBeforeLeaving`). The rules live
+/// in `zrzur_logic::common::link_safety::bot_link` (URL-parsed host).
 pub fn open_link(url: &str, window: &mut Window, cx: &mut App) {
-    let lower = url.to_ascii_lowercase();
-    let Some(rest) = lower
-        .strip_prefix("https://")
-        .or_else(|| lower.strip_prefix("http://"))
-    else {
-        return;
-    };
-    let host = rest
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("")
-        .rsplit('@')
-        .next()
-        .unwrap_or("")
-        .split(':')
-        .next()
-        .unwrap_or("")
-        .to_owned();
-    if host.is_empty() {
-        return;
+    use zrzur_logic::common::link_safety::{BotLink, bot_link};
+    match bot_link(url) {
+        None => {}
+        Some(BotLink::Open(url)) => cx.open_url(url.as_str()),
+        Some(BotLink::Warn { url, host }) => {
+            let view = cx.new(|_| LinkWarning {
+                url: url.to_string(),
+                host,
+            });
+            crate::ui::modals::frame::open(window, cx, crate::ui::modals::frame::Size::Md, false, view);
+        }
     }
-    if own_domain(&host) {
-        cx.open_url(url);
-        return;
-    }
-    let view = cx.new(|_| LinkWarning {
-        url: url.to_owned(),
-        host,
-    });
-    crate::ui::modals::frame::open(window, cx, crate::ui::modals::frame::Size::Md, false, view);
 }
 
 /// `LinkWarning.tsx` (the parts a bot's link button needs).

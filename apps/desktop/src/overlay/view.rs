@@ -395,7 +395,7 @@ impl OverlayView {
                                         .text_color(gpui::white())
                                         .text_size(px(10.))
                                         .font_weight(FontWeight::EXTRA_BOLD)
-                                        .child(t("Live").to_uppercase()),
+                                        .child(zrzur_i18n::t_ctx("tournament status", "Live").to_uppercase()), // (lane sweep) the web msgid with Arabic
                                 )
                             }),
                     )

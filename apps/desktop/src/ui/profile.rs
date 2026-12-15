@@ -548,8 +548,9 @@ impl Render for ProfileView {
             let base = div().id("profile-banner").w_full().h(px(banner_h)).overflow_hidden();
             let base = match &banner_url {
                 Some(url) => base.child(img(SharedString::from(url.clone())).w_full().h(px(banner_h)).object_fit(ObjectFit::Cover)),
-                // a themed profile's banner is a faint band over its gradient
-                None if theme.is_some() => base.bg(gpui::white().opacity(0.04)),
+                // a themed profile's banner: its gradient shows through (lane
+                // sweep, Maher: no washed-out bands)
+                None if theme.is_some() => base,
                 // `toneBanner`: 160deg, the colour lit at the top corner, deeper below
                 None if picture_tone.is_some() => {
                     let (from, to) = avatar_tone::banner(picture_tone.unwrap_or_default());

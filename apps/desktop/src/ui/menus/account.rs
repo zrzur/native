@@ -351,7 +351,7 @@ fn clear_status(state: &Entity<AppState>, cx: &mut App) {
     .detach();
 }
 
-/// `StatusButton`: dot, label (and hint), and a check on the chosen one
+/// `StatusButton`: dot, label (and hint); the chosen one has an accent border
 fn status_row(
     value: &'static str,
     label: &'static str,
@@ -396,8 +396,10 @@ fn status_row(
                     d.child(div().text_size(px(11.)).line_height(px(16.)).text_color(look::fg_muted()).child(t(h).into_owned()))
                 }),
         )
-        // the check takes the accent's text colour (`--z-icon-color`)
-        .when(selected, |d| d.child(icons::icon("check", 16., crate::ui::frame::tok::accent())))
+        // (lane sweep, Maher: no check marks) the chosen status is a selected
+        // row: accent border, no check
+        .border_1()
+        .border_color(if selected { crate::ui::frame::tok::accent() } else { gpui::transparent_black() })
 }
 
 fn label_text(text: String) -> AnyElement {

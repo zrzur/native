@@ -70,10 +70,17 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         // `voice-full`, `voice-focus <user> [screen]`,
                         // `voice-others`, `voice-sounds`, `voice-call <dm>`
                         "voice-share" => crate::ui::voice::screen::toggle(&state, cx),
+                        // (lane perffix) `voice-share-now [w h fps]`: the first screen at that size
                         "voice-share-now" => crate::voice::start_share(
                             zrzur_voice::screen::Kind::Screen,
                             None,
-                            zrzur_voice::screen::Limit::BASIC,
+                            {
+                                let n: Vec<u32> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+                                match n[..] {
+                                    [width, height, fps] => zrzur_voice::screen::Limit { width, height, fps },
+                                    _ => zrzur_voice::screen::Limit::BASIC,
+                                }
+                            },
                             zrzur_voice::screen::Content::Motion,
                             cx,
                         ),

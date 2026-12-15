@@ -371,7 +371,14 @@ fn notice(p: &crate::theme::Palette, tone: Tone, icon: L, body: impl IntoElement
             div()
                 .flex_none()
                 .mt(px(2.))
-                .child(Icon::new(icon).size(px(16.)).text_color(icon_color)),
+                .map(|d| {
+                    // (lane sweep, Maher: status = small dot, no circled check)
+                    if matches!(icon, L::CircleCheck) {
+                        d.size(px(16.)).flex().items_center().justify_center().child(div().size(px(6.)).rounded_full().bg(icon_color))
+                    } else {
+                        d.child(Icon::new(icon).size(px(16.)).text_color(icon_color))
+                    }
+                }),
         )
         .child(div().flex_1().min_w_0().child(body))
 }

@@ -186,6 +186,39 @@ pub fn origin_to_trust(url: &Url) -> Option<String> {
     (origin != "null").then_some(origin)
 }
 
+/// What a link from a bot's button (or a directory card) does
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BotLink {
+    /// One of our own sites (`isOwnDomain`): open at once
+    Open(Url),
+    /// Any other site: the link warning first; `host` is shown in it
+    Warn { url: Url, host: String },
+}
+
+/// A link from a bot: parsed by the URL rules (as the browser would), only
+/// `http(s)` with a host, never with user info (`user@host` can hide the
+/// real site); our own sites open at once, any other site warns first.
+/// `None`: do nothing. Open the returned `Url` (its serialisation), not the
+/// raw text, so what opens is what was checked.
+pub fn bot_link(raw: &str) -> Option<BotLink> {
+    let url = Url::parse(super::js::js_trim(raw)).ok()?;
+    if !matches!(url.scheme(), "https" | "http") {
+        return None;
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    let host = url.host_str().unwrap_or("").to_string();
+    if host.is_empty() {
+        return None;
+    }
+    if is_own_domain(&url) {
+        Some(BotLink::Open(url))
+    } else {
+        Some(BotLink::Warn { url, host })
+    }
+}
+
 /// What a click on a web link does
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkClick {
@@ -387,6 +420,47 @@ mod tests {
         ] {
             assert!(!is_own_domain(&u(no)), "{no}");
         }
+    }
+
+    #[test]
+    fn bot_links() {
+        let open = |s: &str| matches!(bot_link(s), Some(BotLink::Open(_)));
+        let warn_host = |s: &str| match bot_link(s) {
+            Some(BotLink::Warn { host, .. }) => Some(host),
+            _ => None,
+        };
+        // a backslash ends the host under the URL rules: the site is evil.example
+        assert_eq!(
+            warn_host(r"https://evil.example\@zrzur.com/").as_deref(),
+            Some("evil.example")
+        );
+        // user info is refused outright
+        assert_eq!(bot_link("https://zrzur.com@evil.example/"), None);
+        assert_eq!(bot_link("https://user:pw@app.zrzur.com/"), None);
+        assert_eq!(bot_link("https://app.zrzur.com:x@evil.example/"), None);
+        // own sites: OWN_HOSTS only, not any *.zrzur.com nor zrzur.cc
+        assert!(open("https://zrzur.com/"));
+        assert!(open("https://APP.zrzur.com/x"));
+        assert_eq!(
+            warn_host("https://anything.zrzur.com/").as_deref(),
+            Some("anything.zrzur.com")
+        );
+        assert!(warn_host("https://cdn.zrzur.com/a").is_some());
+        assert!(warn_host("https://zrzur.cc/x").is_some());
+        assert!(warn_host("http://app.zrzur.com/").is_some());
+        assert!(warn_host("https://zrzur.com.evil.io/").is_some());
+        assert!(warn_host("https://app.zrzur.com/oauth2/authorize").is_some());
+        // other schemes, no host
+        for no in ["javascript:alert(1)", "file:///C:/x", "data:text/html,x", "zrzur.com", ""] {
+            assert_eq!(bot_link(no), None, "{no}");
+        }
+        // what opens is the parsed form
+        assert_eq!(
+            bot_link("https://zrzur.com").map(|l| match l {
+                BotLink::Open(u) | BotLink::Warn { url: u, .. } => u.to_string(),
+            }),
+            Some("https://zrzur.com/".into())
+        );
     }
 
     #[test]

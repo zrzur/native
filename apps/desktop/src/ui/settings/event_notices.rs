@@ -119,7 +119,7 @@ impl Render for EventNotices {
                     (L::Clock, "Reminders before an event", "For events you are going to, or maybe going to."),
                     (L::Calendar, "Changed or called off", "When the time or place of an event you answered changes."),
                     (L::Users, "Invitations to events", "When an organiser invites you to an event."),
-                    (L::CircleCheck, "A seat came free for you", "When you move up from the waiting list."),
+                    (L::Ticket, "A seat came free for you", "When you move up from the waiting list."),
                 ];
                 let mut sec = section(title);
                 for (i, (icon, name, line)) in rows.into_iter().enumerate() {

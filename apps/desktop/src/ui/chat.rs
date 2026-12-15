@@ -3257,7 +3257,10 @@ fn unread_divider(id: &str, p: &Palette) -> AnyElement {
                 .line_height(px(16.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.accent_text)
-                .child(crate::ui::kit::presence::flock_dots(SharedString::from(format!("unread-flock:{id}")), true, p.accent_text))
+                // the web's `<FlockDots />` here is still (no `moving`); a
+                // looping one redrew the whole window every frame (perffix:
+                // ~120 renders/s, a full core, on an unread DM)
+                .child(crate::ui::kit::presence::flock_dots(SharedString::from(format!("unread-flock:{id}")), false, p.accent_text))
                 .child(t("New").into_owned()),
             SharedString::from(format!("unread-word:{id}")),
             420,

@@ -413,19 +413,31 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
     if let Some(key) = &vs.screen_full
         && let Some(d) = list.iter().find(|d| &d.key == key)
     {
-        let vp = window.viewport_size();
-        let (w, h) = (vp.width / px(1.), vp.height / px(1.));
+        // (lane perffix) the picture fits the place the call has, in its own
+        // shape (was: window-sized from the stage's corner, so it covered
+        // the channel list and was cut at the right and bottom)
+        let (aw, ah) = FULL_AREA.with(|a| a.get());
+        let r = d.image.as_ref().map(|img| {
+            let s = img.size(0);
+            (s.width.0 as f32 / s.height.0.max(1) as f32).max(0.1)
+        });
+        let (w, h) = fit_in(aw, ah, r.unwrap_or(16. / 9.));
         return div()
             .id("vc-screen-full")
-            .absolute()
-            .inset_0()
+            .relative()
+            .size_full()
+            .min_w_0()
+            .min_h_0()
+            .overflow_hidden()
             .bg(gpui::black())
             .flex()
             .items_center()
             .justify_center()
+            .child(measure_into(&FULL_AREA))
             .child(tile::render(d, w, h, p))
             .into_any_element();
     }
+    let _ = window.viewport_size();
     let others_label = if vs.show_bar { t("Hide others") } else { t("Show others") }.into_owned();
     let full_label = if fullscreen { t("Exit full screen") } else { t("Full screen") }.into_owned();
     let channel = vs.channel.clone();
