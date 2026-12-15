@@ -804,6 +804,46 @@ impl AppState {
                     _ => self.delete_message(&c, &m, cx),
                 }
             }
+            // (lane core) `core-room <voice channel name>`: makes it a room
+            // maker, asks for your room and joins it; `core-room-off <name>`
+            // makes it a plain voice channel again
+            "core-room" | "core-room-off" => {
+                let name = command.arg.trim().to_owned();
+                let Some(api) = self.api.clone() else { return };
+                let found = self.store.channels.iter().find_map(|(id, c)| match c {
+                    v0::Channel::TextChannel { name: n, server, .. } if *n == name => Some((server.clone(), id.clone())),
+                    _ => None,
+                });
+                let Some((server, maker)) = found else { return };
+                let off = command.name == "core-room-off";
+                cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                    let made = crate::runtime::run(async move {
+                        let maker_on = zrzur_core::routes_core::RoomAction::EditChannel(serde_json::json!({ "voice": { "maker": !off } }));
+                        api.room_action(&maker, &maker_on).await?;
+                        if off {
+                            return Ok::<_, zrzur_core::ApiError>(None);
+                        }
+                        api.make_room_as::<serde_json::Value>(&maker).await.map(Some)
+                    })
+                    .await;
+                    let room = match made {
+                        Ok(Ok(Some(room))) => room["_id"].as_str().map(str::to_owned),
+                        Ok(Err(e)) => {
+                            log::warn!("core-room: {e}");
+                            None
+                        }
+                        _ => None,
+                    };
+                    if let Some(room) = room {
+                        let _ = this.update(cx, |s, cx| s.navigate(Route::Channel { server, channel: room.clone() }, cx));
+                        // joined outside the update: `join` reads the state
+                        if let Some(me) = this.upgrade() {
+                            let _ = cx.update(|cx| crate::voice::join(&me, &room, cx));
+                        }
+                    }
+                })
+                .detach();
+            }
             "core-file" => {
                 let Some(c) = self.current_channel() else { return };
                 let path = std::path::PathBuf::from(command.arg.trim());

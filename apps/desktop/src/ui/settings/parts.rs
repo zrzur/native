@@ -329,10 +329,15 @@ impl IntoElement for Row {
 struct RowEl(Row);
 
 impl gpui::RenderOnce for RowEl {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let r = self.0;
         let p = crate::ui::colors(cx);
         let clickable = r.on_click.is_some() && !r.disabled;
+        // (lane motion) the controls' touch: the hover colour eases in 140 ms
+        // (zrzur-controls.css, micro EASE)
+        let touch = clickable.then(|| {
+            crate::ui::kit::presence::hover((r.id.clone(), "row-touch"), 140, crate::ui::kit::presence::Curve::Micro, window, cx)
+        });
         let hover = p.hover;
         let pressed = p.selected;
         let icon_color = if r.danger { danger(&p) } else { icon_neutral(&p) };
@@ -349,8 +354,9 @@ impl gpui::RenderOnce for RowEl {
             .gap(px(12.))
             .items_center()
             .when(r.disabled, |d| d.opacity(0.5))
+            .when_some(touch.as_ref().map(|(t, _)| *t), |d, t| d.bg(crate::ui::kit::presence::lerp_color(gpui::transparent_black(), hover, t)))
             .when(clickable, |d| {
-                d.cursor_pointer().hover(move |d| d.bg(hover)).active(move |d| d.bg(pressed)).on_click(move |_, window, cx| {
+                d.cursor_pointer().active(move |d| d.bg(pressed)).on_click(move |_, window, cx| {
                     if let Some(f) = &on_click {
                         f(window, cx)
                     }
@@ -384,6 +390,7 @@ impl gpui::RenderOnce for RowEl {
                 }
                 None => d,
             })
+            .children(touch.map(|(_, sensor)| sensor))
     }
 }
 
@@ -588,9 +595,14 @@ fn segmented_el<T: Clone + PartialEq + 'static>(
         let f = on_change.clone();
         let fg = if active { p.fg_primary } else { p.fg_secondary };
         let hover_fg = p.fg_primary;
-        bar = bar.child(
+        let muted_icon = icon_muted();
+        let opt_id = SharedString::from(format!("{id}-{i}"));
+        // (lane motion) the controls' touch: colours ease in 140 ms micro EASE
+        bar = bar.child(crate::ui::kit::presence::hovered(SharedString::from(format!("{opt_id}-touch")), 140, move |ht| {
+            let ht = if active { 0. } else { ht };
+            let fg = crate::ui::kit::presence::lerp_color(fg, hover_fg, ht);
             hrow()
-                .id(SharedString::from(format!("{id}-{i}")))
+                .id(opt_id)
                 .h(px(30.))
                 .px(px(12.))
                 .gap(px(6.))
@@ -602,11 +614,12 @@ fn segmented_el<T: Clone + PartialEq + 'static>(
                 .text_color(fg)
                 .whitespace_nowrap()
                 .when(active, |d| d.bg(tab_active_bg()))
-                .when(!active, |d| d.hover(move |d| d.bg(rgba(240, 241, 248, 0.05)).text_color(hover_fg)))
+                .when(!active, |d| d.bg(crate::ui::kit::presence::lerp_color(gpui::transparent_black(), rgba(240, 241, 248, 0.05), ht)))
                 .on_click(move |_, window, cx| f(v.clone(), window, cx))
-                .when_some(icon, |d, icon| d.child(Icon::new(icon).size(px(16.)).text_color(if active { fg } else { icon_muted() })))
-                .child(label),
-        );
+                .when_some(icon, |d, icon| d.child(Icon::new(icon).size(px(16.)).text_color(if active { fg } else { muted_icon })))
+                .child(label)
+                .into_any_element()
+        }));
     }
     bar
 }
@@ -633,7 +646,8 @@ fn select_el(
     width: f32,
     menu: impl Fn(PopupMenu, &mut Window, &mut gpui::Context<PopupMenu>) -> PopupMenu + 'static,
 ) -> impl IntoElement {
-    let value: SharedString = value.into();
+    // (lane setx) the shown value in its own direction, like the web's MenuItem dir="auto"
+    let value: SharedString = crate::ui::dir_text::auto_line(value.into());
     Button::new(id)
         .ghost()
         .w(px(width))

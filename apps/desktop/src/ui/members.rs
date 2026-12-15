@@ -35,6 +35,47 @@ enum Item {
 /// The member sidebar for the server on screen.
 pub fn panel(state: &Entity<AppState>, cx: &App) -> Option<gpui::AnyElement> {
     let p = colors(cx);
+    let rtl = super::is_rtl();
+    let rows = rows(state, cx)?;
+    let mut list = v_flex()
+        .id("members")
+        .w(px(sizes::MEMBERS))
+        .h_full()
+        .flex_none()
+        .bg(p.bg_chat)
+        .when(!rtl, |d| d.border_l_1())
+        .when(rtl, |d| d.border_r_1())
+        .border_color(tokens::border_subtle())
+        .overflow_y_scroll();
+    for row in rows {
+        list = list.child(row);
+    }
+    Some(list.into_any_element())
+}
+
+/// (lane screens) The Members part of the Screen layout in columns: a wide
+/// part fills its width (`membersClass`: `columnWidth 220px`, gap 12), the
+/// columns filled one after the other, as CSS columns are.
+pub fn panel_columns(state: &Entity<AppState>, width: f32, cx: &App) -> Option<gpui::AnyElement> {
+    let rows = rows(state, cx)?;
+    let n = (((width - 16.) + 12.) / (220. + 12.)).floor().max(1.) as usize;
+    let per = rows.len().div_ceil(n).max(1);
+    let rtl = super::is_rtl();
+    let mut columns = h_flex().w_full().items_start().gap(px(12.)).when(rtl, |d| d.flex_row_reverse());
+    let mut rows = rows.into_iter().peekable();
+    while rows.peek().is_some() {
+        let mut col = v_flex().flex_1().min_w_0();
+        for row in rows.by_ref().take(per) {
+            col = col.child(row);
+        }
+        columns = columns.child(col);
+    }
+    Some(div().id("members-columns").size_full().overflow_y_scroll().child(columns).into_any_element())
+}
+
+/// The rows of the member list: group titles and members.
+fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
+    let p = colors(cx);
     let s = state.read(cx);
     let server_id = s.current_server()?;
     s.current_channel()?;
@@ -80,18 +121,9 @@ pub fn panel(state: &Entity<AppState>, cx: &App) -> Option<gpui::AnyElement> {
     }
 
     let owner = server.owner.clone();
-    let mut list = v_flex()
-        .id("members")
-        .w(px(sizes::MEMBERS))
-        .h_full()
-        .flex_none()
-        .bg(p.bg_chat)
-        .when(!rtl, |d| d.border_l_1())
-        .when(rtl, |d| d.border_r_1())
-        .border_color(tokens::border_subtle())
-        .overflow_y_scroll();
+    let mut list: Vec<gpui::AnyElement> = Vec::new();
     for item in items {
-        list = list.child(match item {
+        list.push(match item {
             // CategoryTitle: bottom-aligned in its 44 px slot
             Item::Title(title, count) => h_flex()
                 .h(px(sizes::MEMBER_ROW))
@@ -197,5 +229,5 @@ pub fn panel(state: &Entity<AppState>, cx: &App) -> Option<gpui::AnyElement> {
             }
         });
     }
-    Some(list.into_any_element())
+    Some(list)
 }

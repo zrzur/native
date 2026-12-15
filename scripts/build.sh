@@ -61,6 +61,7 @@ case "$os" in
     install -m644 packaging/linux/zrzur.desktop "$stage/"
     install -m644 packaging/icons/icon.png "$stage/zrzur.png"
     tar -C "$out" -czf "$stage.tar.gz" "$(basename "$stage")"
+    rm -rf "$stage"
 
     # .deb (dpkg-deb is part of every Debian/Ubuntu)
     if command -v dpkg-deb >/dev/null; then

@@ -74,16 +74,9 @@ fn service_url(service: &str, url: &str) -> Option<String> {
     (https_host(url)? == host).then(|| url.to_owned())
 }
 
-fn encode(value: &str) -> String {
-    value
-        .bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
-        .collect()
-}
-
+/// (privacy lane) `proxyFile`, with the proxy ticket
 fn proxied(s: &AppState, url: &str) -> Option<String> {
-    let proxy = s.config.as_ref()?.proxy_url()?;
-    Some(format!("{}/proxy?url={}", proxy.trim_end_matches('/'), encode(url)))
+    crate::ui::avatar::proxy_file(s, url)
 }
 
 /// `steamImage`

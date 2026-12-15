@@ -18,7 +18,6 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -214,21 +213,17 @@ impl ServerAppPage {
         this
     }
 
-    fn base(&self) -> String {
-        format!("/servers/{}/applications", seg(&self.server))
-    }
-
     /// The installation and the commands (`data`).
     fn load(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.state.read(cx).api.clone() else { return };
-        let base = self.base();
+        let server = self.server.clone();
         let app = self.app.clone();
         let known = self.state.read(cx).store.user(&app).is_some();
         cx.spawn(async move |this, cx| {
             let r = crate::runtime::run(async move {
-                let installs = api.get::<Value>(&base).await?;
-                let commands = api.get::<Value>(&format!("{base}/{}/commands", seg(&app))).await?;
-                let user = if known { None } else { api.get::<Value>(&format!("/users/{}", seg(&app))).await.ok() };
+                let installs = api.server_apps::<Value>(&server).await?;
+                let commands = api.app_commands_as::<Value>(&server, &app).await?;
+                let user = if known { None } else { api.user_as::<Value>(&app).await.ok() };
                 Ok::<_, zrzur_core::ApiError>((installs, commands, user))
             })
             .await;
@@ -277,11 +272,11 @@ impl ServerAppPage {
     /// `rules`: on their own; a failure is shown, never read as "no rules".
     fn load_rules(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.state.read(cx).api.clone() else { return };
-        let path = format!("{}/{}/permissions", self.base(), seg(&self.app));
+        let (server, app) = (self.server.clone(), self.app.clone());
         self.rules = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let r = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+            let r = crate::runtime::run(async move { api.app_permissions_as::<Value>(&server, &app).await }).await;
             let _ = this.update(cx, |this, cx| {
                 match r {
                     Ok(Ok(v)) => {
@@ -317,10 +312,9 @@ impl ServerAppPage {
         cx.spawn(async move |this, cx| {
             let r = crate::runtime::run(async move {
                 if term.chars().count() >= 2 {
-                    let q = format!("?query={}&experimental_api=true", urlencoding(&term));
-                    api.get::<Value>(&format!("/servers/{}/members_experimental_query{q}", seg(&server))).await
+                    api.query_members_as::<Value>(&server, &term).await
                 } else {
-                    api.get::<Value>(&format!("/servers/{}/members?limit={MEMBER_PAGE}", seg(&server))).await
+                    api.members_page::<Value>(&server, MEMBER_PAGE as u32, None).await
                 }
             })
             .await;
@@ -388,14 +382,11 @@ impl ServerAppPage {
         editor.saving = true;
         editor.error = None;
         cx.notify();
-        let path = if scope.is_empty() {
-            format!("{}/{}/permissions", self.base(), seg(&self.app))
-        } else {
-            format!("{}/{}/commands/{}/permissions", self.base(), seg(&self.app), seg(&scope))
-        };
+        let (server, app) = (self.server.clone(), self.app.clone());
+        let command = (!scope.is_empty()).then(|| scope.clone());
         let body = json!({ "permissions": next.iter().map(Rule::json).collect::<Vec<_>>() });
         cx.spawn(async move |this, cx| {
-            let r = crate::runtime::run(async move { api.send_raw(reqwest::Method::PUT, &path, Some(body), &Default::default()).await })
+            let r = crate::runtime::run(async move { api.save_app_permissions(&server, &app, command.as_deref(), body).await })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if let Some(e) = this.editors.get_mut(&scope) {
@@ -441,9 +432,9 @@ impl ServerAppPage {
             t("Remove app").into_owned(),
             true,
             move |dialog, window, cx| {
-                let path = format!("/servers/{}/applications/{}", seg(&server), seg(&app));
+                let (sv, id) = (server.clone(), app.clone());
                 let (back, srv) = (state.clone(), server.clone());
-                layout::confirm_call(&state, dialog, window, cx, move |api| async move { api.delete(&path).await }, move |cx| {
+                layout::confirm_call(&state, dialog, window, cx, move |api| async move { api.remove_server_app(&sv, &id).await }, move |cx| {
                     layout::navigate(&back, &srv, "apps", cx)
                 });
             },
@@ -884,16 +875,6 @@ fn channel_name(s: &AppState, id: &str) -> Option<String> {
         v0::Channel::TextChannel { name, .. } => Some(name.clone()),
         _ => None,
     }
-}
-
-/// Percent-encodes a query value.
-fn urlencoding(v: &str) -> String {
-    v.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
 }
 
 impl Render for ServerAppPage {

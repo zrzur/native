@@ -263,13 +263,9 @@ pub fn is_only_media(content: &str, embeds: Option<&[v0::Embed]>) -> bool {
 // ------------------------------------------------------------- helpers
 
 /// The SDK's `proxiedURL`: `{january}/proxy?url=…`.
+/// (privacy lane) the SDK's `proxyFile`, with the proxy ticket
 fn proxied(s: &AppState, url: &str) -> Option<String> {
-    let proxy = s.config.as_ref()?.proxy_url()?;
-    let enc: String = url
-        .bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
-        .collect();
-    Some(format!("{}/proxy?url={}", proxy.trim_end_matches('/'), enc))
+    super::avatar::proxy_file(s, url)
 }
 
 /// `fitMessageMedia`: at least 160 x 120, at most 420 on either side.

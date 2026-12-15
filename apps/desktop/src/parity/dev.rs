@@ -44,7 +44,12 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
                 let Some(channel) = s.current_channel() else { return };
                 let Some(m) = s.store.messages.get(&channel).and_then(|c| c.by_id.values().next_back().cloned()) else { return };
                 let author = s.store.display_name(&m.author, None);
-                let body = m.content.clone().unwrap_or_default();
+                // (privacy lane) the "Message content" switch, as logic/notifications.rs
+                let body = if crate::notify::show_content() {
+                    m.content.clone().unwrap_or_default()
+                } else {
+                    zrzur_i18n::t("New message").into_owned()
+                };
                 super::toast::show(s, author, body, &m);
             }
             "parity-crash" => panic!("parity-crash dev command"),

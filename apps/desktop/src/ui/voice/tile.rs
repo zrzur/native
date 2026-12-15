@@ -209,7 +209,6 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         .bg(if d.screen_full { gpui::black() } else { tok::bg_sidebar() })
         .border_1()
         .border_color(tok::border_subtle())
-        .hover(|s| s.border_color(tok::border_strong()))
         .when(video, |s| s.bg(gpui::black()))
         .child(body)
         .child(overlay)
@@ -232,7 +231,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
     // the speaking ring lights at once (90 ms) and fades slowly (300 ms)
     let ring_id = SharedString::from(format!("vc-ring:{}:{:?}", d.key.0, d.key.1));
     let Some((state, channel)) = d.menu.clone().filter(|_| d.joined && !d.me) else {
-        return crate::ui::kit::presence::ring(tile.into_any_element(), ring_id, speaking, 12., online);
+        return crate::ui::kit::presence::ring(border_hover(tile, &ring_id), ring_id, speaking, 12., online);
     };
     // the participant menu (ui/menus): local volume, mute for me, and with
     // the right permissions server mute, deafen, move and disconnect
@@ -241,7 +240,17 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         cx.stop_propagation();
         crate::ui::menus::open_voice_participant_menu(&state, &channel, &who, screen, ev.position, window, cx);
     });
-    crate::ui::kit::presence::ring(tile.into_any_element(), ring_id, speaking, 12., online)
+    crate::ui::kit::presence::ring(border_hover(tile, &ring_id), ring_id, speaking, 12., online)
+}
+
+/// (lane motion) `transition: border-color .3s ease`: the tile's border
+/// eases to the strong colour while pointed at.
+fn border_hover(tile: gpui::Stateful<gpui::Div>, key: &SharedString) -> AnyElement {
+    let id = SharedString::from(format!("{key}:hover"));
+    crate::ui::kit::presence::hovered(id, 300, move |t| {
+        tile.border_color(crate::ui::kit::presence::lerp_color(tok::border_subtle(), tok::border_strong(), t)).into_any_element()
+    })
+    .into_any_element()
 }
 
 /// The tile of someone whose picture would show (save data): kept for

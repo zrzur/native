@@ -59,8 +59,9 @@ pub fn discover_card(
     let cover = item
         .pointer("/game_ref/cover")
         .and_then(Value::as_str)
-        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
-        .map(str::to_owned);
+        // (privacy lane) https only, through the media proxy
+        .filter(|u| u.starts_with("https://"))
+        .and_then(|u| crate::ui::avatar::proxy_file(state, u));
     let rtl = crate::ui::is_rtl();
 
     // `gameBanner`: the game's two colours

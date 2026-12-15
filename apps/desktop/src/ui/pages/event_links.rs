@@ -20,7 +20,6 @@ use gpui::{
 use gpui_component::v_flex;
 use serde_json::Value;
 use url::Url;
-use zrzur_core::api::seg;
 use zrzur_i18n::{t, t_ctx};
 
 use super::super::home_kit::{self as kit, tok};
@@ -221,15 +220,22 @@ fn ensure_preview(state: &Entity<AppState>, link: &EventLink, cx: &mut App) {
         c.previews.insert(key.clone(), Load::Loading);
     });
     let Some(api) = state.read(cx).api.clone() else { return };
-    let path = match (&link.server, &link.id, &link.share) {
-        (Some(s), Some(e), _) => format!("/servers/{}/events/{}", seg(s), seg(e)),
-        (_, _, Some(sh)) => format!("/invites/event/{}", seg(sh)),
+    // (lane core) the event itself, or the share link's event
+    let which = match (&link.server, &link.id, &link.share) {
+        (Some(s), Some(e), _) => (Some((s.clone(), e.clone())), String::new()),
+        (_, _, Some(sh)) => (None, sh.clone()),
         _ => return,
     };
     let by_event = link.id.is_some();
     let st = state.clone();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let r = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+        let r = crate::runtime::run(async move {
+            match which {
+                (Some((s, e)), _) => api.server_event(&s, &e).await,
+                (None, share) => api.event_invite(&share).await,
+            }
+        })
+        .await;
         let _ = cx.update(|cx| {
             let load = match r {
                 Ok(Ok(v)) if by_event => {
@@ -409,8 +415,7 @@ impl LinkPage {
             self.missing = true;
             return;
         }
-        let url = format!("/invites/event/{}", seg(&path));
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&url).await }, |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, move |api| async move { api.event_invite(&path).await }, |this: &mut Self, r, cx| {
             match r {
                 // a member goes straight to the event
                 Ok(found) if js(&found, "server").is_some() && js(&found, "event").is_some() => {
@@ -433,10 +438,9 @@ impl LinkPage {
             return;
         }
         self.busy = true;
-        let url = format!("/invites/event/{}", seg(&code));
         let Some(api) = self.state.read(cx).api.clone() else { return };
         cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let r = crate::runtime::run(async move { api.request::<Value>(reqwest::Method::POST, &url, None, &Default::default()).await }).await;
+            let r = crate::runtime::run(async move { api.use_event_invite(&code).await }).await;
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 match r {

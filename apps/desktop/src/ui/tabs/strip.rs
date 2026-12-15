@@ -301,7 +301,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             .text_color(fg)
             .when(rtl, |d| d.flex_row_reverse())
             .when((front || side) && !super::glide::arriving(&id), |d| d.bg(tok::bg_sidebar()).border_1().border_color(tok::border_subtle()))
-            .when(!(front || side), |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+            // (lane motion) the hover colours ease in 120 ms (glide::hover_tab)
             .when(dragging.as_deref() == Some(id.as_str()), |d| d.bg(tok::bg_raised()).shadow_lg())
             .tooltip(crate::ui::kit::tooltip::tooltip(title))
             // split view: the side the person works in, a quiet line under its tab
@@ -373,7 +373,8 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                 cx.stop_propagation();
                 open_at(ev.position, Some(&st_menu), menu_for(&st_menu, &tab_menu), window, cx)
             });
-        strip = strip.child(super::glide::tab_in(item, &id));
+        let calm = !(front || side);
+        strip = strip.child(super::glide::hover_tab(&id, calm, in_call, fg, item));
     }
     let full = count >= MAX_TABS;
     strip = strip.child(

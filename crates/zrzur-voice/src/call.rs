@@ -162,6 +162,20 @@ pub struct Call {
     /// Cameras and screens are received (the call is on screen)
     want_video: Arc<AtomicBool>,
     me: String,
+    /// (lane callvideo) What each received video was last told, by track:
+    /// on screen at a layer step ([`layer_step`]) or hidden (None)
+    views: parking_lot::Mutex<HashMap<TrackSid, Option<u8>>>,
+}
+
+/// (lane callvideo) The simulcast layer a tile of `w` × `h` device px
+/// needs: 0 the 180p layer, 1 the 360p one, 2 the full picture (the web's
+/// layers for a 720p camera); 3: on, size not known
+pub fn layer_step(w: u32, h: u32) -> u8 {
+    match w.max(h * 16 / 9) {
+        0..=320 => 0,
+        321..=640 => 1,
+        _ => 2,
+    }
 }
 
 /// Numbers the calls of this run (0 is "no call")
@@ -222,7 +236,9 @@ impl Call {
         let mut options = RoomOptions::default();
         options.auto_subscribe = false;
         options.adaptive_stream = false;
-        options.dynacast = false;
+        // (lane callvideo) as the web (rtc/state.tsx): the sender stops
+        // coding a camera layer nobody watches
+        options.dynacast = true;
         // two connections (send / receive), as the web app: on one shared
         // connection, other people's stereo Opus clashes with ours
         options.single_peer_connection = false;
@@ -466,6 +482,7 @@ impl Call {
             videos,
             want_video,
             me,
+            views: Default::default(),
         })
     }
 
@@ -527,6 +544,56 @@ impl Call {
         }
         if !on {
             self.videos.clear_remote(&self.me);
+        }
+        self.views.lock().clear();
+    }
+
+    /// (lane callvideo) The web's `adaptiveStream`: each received video
+    /// that is on screen (`shown`: by person and source, its size in device
+    /// px) is received, a camera at the layer that fits its tile; one not
+    /// drawn is paused (the voice server stops sending it, nothing is
+    /// decoded). A shared screen keeps the one layer its sharer chose
+    /// (`shareWatch.ts`: never smaller for a small tile). `None`: every
+    /// video on, at full size.
+    pub fn set_views(&self, shown: Option<&HashMap<(String, VideoSource), (u32, u32)>>) {
+        if !self.want_video.load(Ordering::Relaxed) {
+            return;
+        }
+        let _rt = self.rt.enter();
+        let mut told = self.views.lock();
+        for p in self.room.remote_participants().into_values() {
+            let id = p.identity().as_str().to_owned();
+            for publication in p.track_publications().into_values() {
+                let Some(src) = VideoSource::of(publication.source()) else { continue };
+                if publication.kind() != TrackKind::Video || !publication.is_subscribed() {
+                    continue;
+                }
+                let size = match shown {
+                    None => Some(None),
+                    Some(map) => map.get(&(id.clone(), src)).map(|s| Some(*s)),
+                };
+                let step = size.map(|s| s.map(|(w, h)| layer_step(w, h)).unwrap_or(3));
+                let sid = publication.sid();
+                if told.get(&sid) == Some(&step) && publication.is_enabled() == step.is_some() {
+                    continue;
+                }
+                match size {
+                    None => publication.set_enabled(false),
+                    Some(size) => {
+                        if src == VideoSource::Camera && publication.simulcasted() {
+                            let full = publication.dimension();
+                            let (w, h) = size.unwrap_or((full.0, full.1));
+                            publication.update_video_dimensions(TrackDimension(w, h));
+                        }
+                        publication.set_enabled(true);
+                    }
+                }
+                log::info!("video view: {id} {src:?} {}", match step {
+                    None => "hidden (paused)".to_owned(),
+                    Some(s) => format!("on, layer step {s} for {size:?}"),
+                });
+                told.insert(sid, step);
+            }
         }
     }
 

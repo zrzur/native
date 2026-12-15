@@ -638,8 +638,8 @@ fn steam_image(state: &AppState, url: Option<&str>) -> Option<String> {
     if !STEAM_IMAGE_HOSTS.contains(&host) {
         return None;
     }
-    let proxy = state.config.as_ref()?.proxy_url()?;
-    Some(format!("{}/proxy?url={}", proxy.trim_end_matches('/'), encode(url)))
+    // (privacy lane) `proxyFile`, with the proxy ticket
+    crate::ui::avatar::proxy_file(state, url)
 }
 
 /// Only the Steam store's own pages open from a game (`steamStoreUrl`).

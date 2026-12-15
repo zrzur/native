@@ -1047,8 +1047,11 @@ pub fn game_hue(name: &str) -> f32 {
 /// `gamePictures`: the catalogue's pictures, then an uploaded icon.
 pub fn game_pictures(state: &AppState, t: &Value, prefer_cover: bool) -> Vec<String> {
     let r = t.get("game_ref");
-    let cover = r.and_then(|g| s(g, "cover")).map(str::to_owned);
-    let icon = r.and_then(|g| s(g, "icon")).map(str::to_owned);
+    // (privacy lane) catalogue pictures live on other sites: https only, and
+    // only through the media proxy (`proxyFile`)
+    let outside = |u: &str| u.starts_with("https://").then(|| crate::ui::avatar::proxy_file(state, u)).flatten();
+    let cover = r.and_then(|g| s(g, "cover")).and_then(outside);
+    let icon = r.and_then(|g| s(g, "icon")).and_then(outside);
     let uploaded = t
         .get("game")
         .and_then(|g| g.get("icon"))

@@ -23,7 +23,69 @@ pub fn file_url(state: &AppState, file: &v0::File) -> Option<String> {
 /// nothing is loaded.
 pub fn proxy_file(state: &AppState, url: &str) -> Option<String> {
     let config = state.config.as_ref()?;
-    proxied_image_url(url, config.proxy_url().as_deref(), config.files_url().as_deref())
+    let address = proxied_image_url(url, config.proxy_url().as_deref(), config.files_url().as_deref())?;
+    // the media proxy ticket (`ProxyTicketKeeper`) goes only on proxy addresses
+    if address.contains("/proxy?url=")
+        && let Some(t) = proxy_ticket(state)
+    {
+        let enc: String = t
+            .bytes()
+            .map(|b| if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+            .collect();
+        return Some(format!("{address}&t={enc}"));
+    }
+    Some(address)
+}
+
+/// `ProxyTicketKeeper`: the session's media proxy ticket. Reading never
+/// waits: it gives what is there and asks for a new one in the background
+/// 5 minutes before this one ends (after a failure, not again for 5 minutes;
+/// older servers lack the route).
+#[derive(Default)]
+struct Keeper {
+    account: Option<String>,
+    ticket: Option<zrzur_core::routes_privacy::ProxyTicket>,
+    pending: bool,
+    retry_at: i64,
+}
+
+static KEEPER: std::sync::Mutex<Option<Keeper>> = std::sync::Mutex::new(None);
+const REFRESH_BEFORE: i64 = 5 * 60;
+const RETRY_AFTER: i64 = 5 * 60;
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+fn proxy_ticket(state: &AppState) -> Option<String> {
+    let me = state.store.me.clone();
+    let mut guard = KEEPER.lock().ok()?;
+    let k = guard.get_or_insert_with(Keeper::default);
+    if k.account != me {
+        // another account (or signed out): never reuse its ticket
+        *k = Keeper { account: me.clone(), ..Keeper::default() };
+    }
+    let now = now_secs();
+    let expires = k.ticket.as_ref().map(|t| t.expires_at).unwrap_or(0);
+    if expires - now < REFRESH_BEFORE && !k.pending && now >= k.retry_at && me.is_some()
+        && let Some(api) = state.api.clone()
+    {
+        k.pending = true;
+        crate::runtime::runtime().spawn(async move {
+            let got = api.proxy_ticket().await;
+            if let Ok(mut guard) = KEEPER.lock()
+                && let Some(k) = guard.as_mut()
+                && k.account == me
+            {
+                k.pending = false;
+                match got {
+                    Ok(t) => k.ticket = Some(t),
+                    Err(_) => k.retry_at = now_secs() + RETRY_AFTER,
+                }
+            }
+        });
+    }
+    k.ticket.as_ref().filter(|t| t.expires_at > now).map(|t| t.ticket.clone())
 }
 
 pub(crate) fn proxied_image_url(url: &str, proxy: Option<&str>, own_media: Option<&str>) -> Option<String> {

@@ -210,7 +210,9 @@ pub fn hover(
 ) -> (f32, AnyElement) {
     let id: ElementId = id.into();
     let flag = window.use_keyed_state((id.clone(), "hovered"), cx, |_, _| false);
-    let on = *flag.read(cx);
+    // test only: `kit-motion-hover-<part of the id>` holds the hover on
+    let forced = FORCED_HOVER.with(|f| f.borrow().as_ref().is_some_and(|f| format!("{id:?}").contains(f.as_str())));
+    let on = *flag.read(cx) || forced;
     let t = tween((id.clone(), "hover-t"), if on { 1. } else { 0. }, ms, curve, window, cx);
     let sensor = div()
         .id((id, "hover-sensor"))
@@ -228,6 +230,10 @@ pub fn hover(
         })
         .into_any_element();
     (t, sensor)
+}
+
+thread_local! {
+    static FORCED_HOVER: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1247,6 +1253,11 @@ pub fn dev(cmd: &str, cx: &mut App) {
             cx.set_global(crate::ui::chat::MembersShown(!shown));
         }
         "kit-motion-send" => bump_send(),
+        // test only: hold the hover of every `presence::hover` whose id contains the text (`kit-motion-hover-off` ends it)
+        c if c.starts_with("kit-motion-hover-") => {
+            let part = &c["kit-motion-hover-".len()..];
+            FORCED_HOVER.with(|f| *f.borrow_mut() = (part != "off").then(|| part.to_owned()));
+        }
         // Appearance > Animations editor: pick a part, replay the preview
         c if c.starts_with("kit-motion-area-") => crate::ui::settings::animation_areas::dev_select(&c["kit-motion-area-".len()..]),
         "kit-motion-play" => crate::ui::settings::animation_areas::dev_play(),

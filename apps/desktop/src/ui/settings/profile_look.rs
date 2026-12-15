@@ -522,7 +522,9 @@ impl ProfileLook {
         }
         if loading {
             for i in 0..3 {
-                grid = grid.child(div().id(("shelf-ghost", i as usize)).w(px(tile_w)).h(px(pic_h + 46.)).rounded(px(12.)).bg(p.bg_app));
+                // `skeletonPulse 1.2s ease-in-out infinite` (lane motion)
+                let ghost = div().id(("shelf-ghost", i as usize)).w(px(tile_w)).h(px(pic_h + 46.)).rounded(px(12.)).bg(p.bg_app);
+                grid = grid.child(crate::ui::kit::skeleton::pulse_with(ghost, ("shelf-ghost-pulse", i as usize), 1200, 0.55));
             }
         } else {
             let st = self.state.clone();

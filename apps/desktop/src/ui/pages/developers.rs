@@ -297,7 +297,7 @@ impl Page {
     /// `client().bots.fetchOwned()`
     fn load_bots(&mut self, cx: &mut Context<Self>) {
         self.asked = true;
-        kit::load(&self.state, cx, |api| async move { api.get::<Value>("/bots/@me").await }, |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, |api| async move { api.discover_own_bots().await }, |this: &mut Self, r, cx| {
             this.stale_tabs = this.open_bot.is_some();
             this.bots = match r {
                 Ok(v) => {
@@ -346,8 +346,8 @@ impl Page {
         self.signin_redirect = None;
         self.access_token = None;
         self.oauth = Load::Loading;
-        let path = format!("/applications/{}/oauth", seg(id));
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, cx| {
+        let app = id.to_owned();
+        kit::load(&self.state, cx, move |api| async move { api.app_oauth(&app).await }, |this: &mut Self, r, cx| {
             this.oauth = match r {
                 Ok(v) => Load::Done(v),
                 Err(e) => Load::Failed(e),
@@ -394,12 +394,11 @@ impl Page {
             return;
         }
         let list: Vec<String> = self.redirects.read(cx).value().lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect();
-        let path = format!("/applications/{}/oauth", seg(&app));
         let body = json!({ "redirect_uris": list });
         self.busy = true;
         self.oauth_error = None;
         cx.notify();
-        kit::load(&self.state, cx, move |api| async move { api.request::<Value>(Method::PATCH, &path, Some(body), &Extra::default()).await }, |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, move |api| async move { api.edit_app_oauth(&app, body).await }, |this: &mut Self, r, cx| {
             this.busy = false;
             match r {
                 Ok(v) => {
@@ -800,11 +799,9 @@ impl Page {
                                 let app = app.clone();
                                 super::super::modals::account::open_mfa_flow(window, cx, &st, move |ticket, _window, cx| {
                                     let Some(ticket) = ticket else { return };
-                                    let path = format!("/applications/{}/oauth/secret", seg(&app));
                                     let _ = this.update(cx, |v, cx| {
-                                        let extra = Extra { mfa_ticket: Some(ticket), ..Extra::default() };
                                         let _ = &st2;
-                                        kit::load(&v.state, cx, move |api| async move { api.request::<Value>(Method::POST, &path, None, &extra).await }, |this: &mut Self, r, cx| {
+                                        kit::load(&v.state, cx, move |api| async move { api.reset_app_secret(&app, ticket).await }, |this: &mut Self, r, cx| {
                                             match r {
                                                 Ok(v) => {
                                                     // the secret is shown once and never logged

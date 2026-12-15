@@ -4,7 +4,7 @@
 //! Discovery of the first server you own, with Verified Server; an
 //! optional page id opens that page instead), `setx-dirty on|off` and
 //! `setx-leave <page>` (the unsaved-changes guard, leave_guard.rs),
-//! `setx-channel <text|voice|forum|category> [page]`,
+//! `setx-channel <text|voice|forum|category> [page]`, `setx-name <text>`,
 //! `settings-scroll <px|bottom|top>` (scrolls the open settings page; any
 //! lane may use it).
 
@@ -107,6 +107,24 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             if let Some(server) = owned {
                 let page = if rest.is_empty() { "discovery".to_owned() } else { rest.clone() };
                 st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::Server { server, page }, cx));
+            }
+        }
+        // `setx-name <text>`: renames the first server you own (local test
+        // data; for long right-to-left titles)
+        "setx-name" => {
+            let (owned, api) = {
+                let s = st.read(cx);
+                let me = s.store.me.clone();
+                let mut ids: Vec<String> = s.store.servers.values().filter(|sv| Some(&sv.owner) == me.as_ref()).map(|sv| sv.id.clone()).collect();
+                ids.sort();
+                (ids.into_iter().next(), s.api.clone())
+            };
+            if let (Some(server), Some(api)) = (owned, api) {
+                let name = rest.trim().to_owned();
+                cx.spawn(async move |_| {
+                    let _ = crate::runtime::run(async move { api.setx_patch(&format!("/servers/{server}"), serde_json::json!({ "name": name })).await }).await;
+                })
+                .detach();
             }
         }
         _ => {}

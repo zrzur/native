@@ -77,6 +77,15 @@ thread_local! {
 }
 
 /// The window's size, read once per frame by the shell.
+/// [`set_window`] from any view drawn in the main window (settings and the
+/// full pages draw before or without the shell): the layout follows a
+/// resize at once. Other windows (pop-outs) leave it alone.
+pub fn follow_window(window: &Window, cx: &gpui::App) {
+    if crate::redraw::main_handle(cx).is_none_or(|h| h.window_id() == window.window_handle().window_id()) {
+        set_window(window);
+    }
+}
+
 pub fn set_window(window: &Window) {
     let s = window.viewport_size();
     WIDTH.with(|w| w.set(f32::from(s.width)));

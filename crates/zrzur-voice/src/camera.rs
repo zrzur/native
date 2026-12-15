@@ -121,7 +121,11 @@ pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, Stri
         source: TrackSource::Camera,
         video_codec: VideoCodec::VP8,
         video_encoding: Some(VideoEncoding { max_bitrate: 1_700_000, max_framerate: CAMERA_FPS as f64 }),
-        simulcast: false,
+        // (lane callvideo) as the web (livekit-client's default for a
+        // camera): the full 720p picture plus 360p and 180p layers, so a
+        // small tile receives a small layer (`Call::set_views`)
+        simulcast: true,
+        simulcast_layers: None,
         ..Default::default()
     };
     match room.local_participant().publish_track(LocalTrack::Video(track), options).await {

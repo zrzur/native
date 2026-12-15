@@ -145,6 +145,29 @@ impl Controls {
                 }
                 _ => {}
             }),
+            // (lane core) checks on the local stack: `rooms-act
+            // mute|unmute|remove|letin|takeback|lock|unlock <username>`
+            cx.subscribe(&state, |this, state, ev: &crate::state::StateEvent, cx| {
+                let crate::state::StateEvent::Dev(cmd) = ev else { return };
+                if cmd.name != "rooms-act" {
+                    return;
+                }
+                let mut it = cmd.arg.split_whitespace();
+                let what = it.next().unwrap_or_default().to_owned();
+                let who = it.next().unwrap_or_default();
+                let user = state.read(cx).store.users.values().find(|u| u.username == who).map(|u| u.id.clone()).unwrap_or_default();
+                let action = match what.as_str() {
+                    "mute" => RoomAction::Mute { user, muted: true },
+                    "unmute" => RoomAction::Mute { user, muted: false },
+                    "remove" => RoomAction::Remove(user),
+                    "letin" => RoomAction::LetIn(user),
+                    "takeback" => RoomAction::TakeBack(user),
+                    "lock" => RoomAction::Settings(json!({ "locked": true })),
+                    "unlock" => RoomAction::Settings(json!({ "locked": false })),
+                    _ => return,
+                };
+                this.run(format!("dev-{what}"), action, Some(what), cx);
+            }),
             // the room changed elsewhere (renamed, handed over, removed): draw again
             cx.observe(&state, |this, state, cx| {
                 let me = state.read(cx).store.me.clone().unwrap_or_default();

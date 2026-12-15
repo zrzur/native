@@ -20,7 +20,6 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_i18n::t;
 
 use super::{Part, call, describe, dim, form_panel, helper, label, muted, refused, rich};
@@ -228,8 +227,8 @@ impl OfficialServer {
         if self.link_code(cx).is_some() {
             return;
         }
-        let path = format!("/bots/{}/invite", seg(&self.bot_id));
-        call(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        let bot = self.bot_id.clone();
+        call(&self.state, cx, move |api| async move { api.discover_public_bot(&bot).await }, move |this: &mut Self, r, cx| {
             if let Ok(v) = r
                 && let Some(code) = v.get("official_server_invite").and_then(Value::as_str)
                 && this.linked_id.as_deref() == Some(id.as_str())
@@ -254,8 +253,8 @@ impl OfficialServer {
                 continue;
             }
             let sid = server.id.clone();
-            let path = format!("/servers/{}/members/{}", seg(&server.id), seg(&self.bot_id));
-            call(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+            let (sv, bot) = (server.id.clone(), self.bot_id.clone());
+            call(&self.state, cx, move |api| async move { api.member_as::<Value>(&sv, &bot).await }, move |this: &mut Self, r, cx| {
                 let m = match r {
                     Ok(_) => Membership::Member,
                     Err(e) if e.kind().as_deref() == Some("NotFound") => Membership::Absent,
@@ -286,8 +285,8 @@ impl OfficialServer {
         self.error = None;
         cx.notify();
         let body = if own { json!({ "server": server }) } else { json!({ "server": server, "code": self.chosen() }) };
-        let path = format!("/bots/{}/official_server", seg(&self.bot_id));
-        call(&self.state, cx, move |api| async move { api.put::<Value>(&path, &body).await }, move |this: &mut Self, r, cx| {
+        let bot = self.bot_id.clone();
+        call(&self.state, cx, move |api| async move { api.set_official_server(&bot, &body).await }, move |this: &mut Self, r, cx| {
             this.busy = None;
             match r {
                 Ok(answer) => {
@@ -322,8 +321,8 @@ impl OfficialServer {
         self.busy = Some(Busy::Unlink);
         self.error = None;
         cx.notify();
-        let path = format!("/bots/{}/official_server", seg(&self.bot_id));
-        call(&self.state, cx, move |api| async move { api.delete(&path).await }, |this: &mut Self, r, cx| {
+        let bot = self.bot_id.clone();
+        call(&self.state, cx, move |api| async move { api.remove_official_server(&bot).await }, |this: &mut Self, r, cx| {
             this.busy = None;
             match r {
                 Ok(()) => {

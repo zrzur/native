@@ -18,6 +18,13 @@ const SERVICE: &str = "chat.zrzur.desktop";
 /// Folder for the app's own files (not the workspace, not drive C: rules —
 /// the OS's per-user data folder, like every desktop app).
 pub fn data_dir() -> PathBuf {
+    // (lane screens) `ZRZUR_DATA_DIR`: a data folder of its own (test lanes,
+    // so a lane's sizes, language and layouts never reach the shared one)
+    if let Some(own) = std::env::var_os("ZRZUR_DATA_DIR").filter(|v| !v.is_empty()) {
+        let dir = PathBuf::from(own);
+        let _ = std::fs::create_dir_all(&dir);
+        return dir;
+    }
     let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
     let dir = base.join(if cfg!(debug_assertions) { "Zrzur Native (dev)" } else { "Zrzur Native" });
     let _ = std::fs::create_dir_all(&dir);
@@ -50,18 +57,29 @@ pub fn delete_token(user_id: &str) -> anyhow::Result<()> {
 /// of the account, plain or under a lost key, is then wiped by the caller).
 /// `None` when the credential store cannot keep it: then no cache at all.
 pub fn cache_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
-    let entry = cache_key_entry(user_id).ok()?;
+    secret_key(&format!("cache-key/{user_id}"))
+}
+
+/// The key of this account's private profile notes kept on this device
+/// (`notes-key/<user>`). Unlike the cache key it stays at sign-out, like the
+/// web's notes in localStorage: the notes are the person's own data.
+pub fn notes_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
+    secret_key(&format!("notes-key/{user_id}"))
+}
+
+fn secret_key(name: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
+    let entry = keyring::Entry::new(SERVICE, name).ok()?;
     if let Ok(stored) = entry.get_password() {
         let stored = zrzur_cache::Zeroizing::new(stored);
         if let Some(key) = from_hex(stored.trim()) {
             return Some((key, false));
         }
-        log::warn!("cache key: unreadable, making a new one");
+        log::warn!("{name}: unreadable, making a new one");
     }
     let key = zrzur_cache::XChaCha::new_key().ok()?;
     let hex = zrzur_cache::Zeroizing::new(key.iter().map(|b| format!("{b:02x}")).collect::<String>());
     if let Err(e) = entry.set_password(&hex) {
-        log::warn!("cache key: the credential store refused it: {e}");
+        log::warn!("{name}: the credential store refused it: {e}");
         return None;
     }
     // read back: a store that forgets would leave a cache nobody can open

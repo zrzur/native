@@ -1198,6 +1198,11 @@ impl DiscoverView {
     }
 }
 
+thread_local! {
+    /// (lane screens) narrow windows: the search row is open
+    static DISCOVER_SEARCH_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl Render for DiscoverView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(tab) = cx.try_global::<OpenOn>().and_then(|o| o.0) {
@@ -1217,15 +1222,24 @@ impl Render for DiscoverView {
         if self.tournaments_on(cx) {
             tabs.push((Tab::Tournaments, "trophy", t("Tournaments")));
         }
-        let mut tab_row = hrow().gap(px(4.)).items_center();
+        // (lane screens) `@media (max-width: 899px)`: the tabs scroll on one
+        // line, the search is an icon that opens its own row below
+        let narrow = crate::ui::screens::width() <= 899.;
+        let search_open = narrow && DISCOVER_SEARCH_OPEN.with(std::cell::Cell::get);
+        let mut tab_row = hrow()
+            .id("discover-tabs")
+            .gap(px(4.))
+            .items_center()
+            .when(narrow, |d| d.flex_1().min_w_0().overflow_x_scroll());
         for (tab, ic, label) in tabs {
             let selected = self.tab == tab && self.page.is_none();
             let v = view.clone();
             tab_row = tab_row.child(
                 hrow()
                     .id(SharedString::from(format!("discover-tab-{tab:?}")))
+                    .flex_none()
                     .h(px(40.))
-                    .px(px(12.))
+                    .px(px(if narrow { 10. } else { 12. }))
                     .gap(px(8.))
                     .items_center()
                     .rounded(px(10.))
@@ -1240,14 +1254,37 @@ impl Render for DiscoverView {
                     .child(label.into_owned()),
             );
         }
-        let bar = hrow().items_center().justify_between().gap(px(12.)).child(tab_row).child(
-            kit::search_box("discover-search").w(px(280.)).h(px(40.)).child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(Input::new(&self.query).appearance(false).cleanable(true)),
-            ),
+        let search = kit::search_box("discover-search").w(px(280.)).h(px(40.)).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(Input::new(&self.query).appearance(false).cleanable(true)),
         );
+        let bar = if narrow {
+            let toggle = div()
+                .id("discover-search-toggle")
+                .flex_none()
+                .size(px(44.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(10.))
+                .cursor_pointer()
+                .hover(|d| d.bg(tok::nav_hover()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Search").into_owned()))
+                .on_click(|_, _, cx| {
+                    DISCOVER_SEARCH_OPEN.with(|o| o.set(!o.get()));
+                    cx.refresh_windows();
+                })
+                .child(icon("magnifying-glass", 20., tok::fg_primary()));
+            v_flex()
+                .w_full()
+                .gap(px(8.))
+                .child(hrow().w_full().items_center().gap(px(4.)).child(tab_row).child(toggle))
+                .when(search_open, |d| d.child(search.w_full()))
+        } else {
+            v_flex().child(hrow().items_center().justify_between().gap(px(12.)).child(tab_row).child(search))
+        };
 
         let mut content = v_flex()
             .w_full()

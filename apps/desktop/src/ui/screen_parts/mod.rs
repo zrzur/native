@@ -632,8 +632,23 @@ pub fn render(state: &Entity<AppState>, page: AnyElement, window: &mut Window, c
                     let open = state.read(cx).current_channel().is_some_and(|c| {
                         matches!(state.read(cx).store.channels.get(&c), Some(v0::Channel::TextChannel { .. } | v0::Channel::Group { .. }))
                     });
-                    match open.then(|| crate::ui::members::panel(state, cx)).flatten() {
-                        Some(list) => div().id("part-members").size_full().overflow_y_scroll().child(list).into_any_element(),
+                    // (lane screens) a wide part fills its width in columns (`membersClass`)
+                    let width = PART_W.with(|m| m.borrow().get(&id).copied()).unwrap_or(0.);
+                    let key = id.clone();
+                    let probe = canvas(
+                        move |b, window, _| {
+                            let w = f32::from(b.size.width);
+                            let old = PART_W.with(|m| m.borrow_mut().insert(key.clone(), w));
+                            if old.is_none_or(|o| (o - w).abs() > 0.5) {
+                                window.refresh();
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full();
+                    match open.then(|| crate::ui::members::panel_columns(state, width, cx)).flatten() {
+                        Some(list) => div().id("part-members").relative().size_full().pt(px(4.)).child(probe).child(list).into_any_element(),
                         None => empty(t("Open a channel to see who is in it.").into_owned(), None, cx),
                     }
                 }

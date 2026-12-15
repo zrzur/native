@@ -283,7 +283,7 @@ impl Page {
                 let route = Route::Leagues { season: Some(target.clone()) };
                 st.update(cx, |s, cx| s.navigate(route, cx));
             })
-            .child(game_art(&game, 48.))
+            .child(game_art(self.state.read(_cx), &game, 48.))
             .child(
                 v_flex()
                     .flex_1()
@@ -328,7 +328,7 @@ impl Page {
             hrow()
                 .items_center()
                 .gap(px(16.))
-                .child(game_art(&game, 64.))
+                .child(game_art(self.state.read(cx), &game, 64.))
                 .child(
                     v_flex()
                         .flex_1()
@@ -562,8 +562,11 @@ fn open_team(id: &str, cx: &mut gpui::App) {
 }
 
 /// `GameArt` of a league's game: its cover, or its initials.
-fn game_art(game: &Value, size: f32) -> AnyElement {
-    let cover = js(game, "cover").filter(|c| c.starts_with("https://")).map(str::to_owned);
+fn game_art(state: &AppState, game: &Value, size: f32) -> AnyElement {
+    // (privacy lane) an outside cover only through the media proxy
+    let cover = js(game, "cover")
+        .filter(|c| c.starts_with("https://"))
+        .and_then(|c| crate::ui::avatar::proxy_file(state, c));
     square_avatar(cover, js(game, "name").unwrap_or("?"), size)
 }
 

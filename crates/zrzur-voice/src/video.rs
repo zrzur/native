@@ -150,7 +150,16 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
         let mut stream = NativeVideoStream::new(track.rtc_track());
         let every = Duration::from_secs_f64(1.0 / MAX_FPS as f64);
         let mut last = Instant::now() - every;
+        // (lane callvideo) what arrives: size and frames a second, every 5 s
+        let (mut counted, mut since) = (0u32, Instant::now());
         while let Some(frame) = stream.next().await {
+            counted += 1;
+            let size = (frame.buffer.width(), frame.buffer.height());
+            if since.elapsed() >= Duration::from_secs(5) {
+                let fps = counted as f64 / since.elapsed().as_secs_f64();
+                log::info!("video in: {id} {source:?} {}x{} at {fps:.1} fps", size.0, size.1);
+                (counted, since) = (0, Instant::now());
+            }
             if last.elapsed() < every {
                 continue;
             }

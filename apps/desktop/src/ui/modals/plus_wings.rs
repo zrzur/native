@@ -82,7 +82,7 @@ fn section_head(p: &crate::theme::Palette, title: String, text: Option<String>) 
     v_flex()
         .gap(px(4.))
         .child(div().text_size(px(20.)).font_weight(FontWeight::EXTRA_BOLD).text_color(p.fg_primary).child(title))
-        .when_some(text, |d, s| d.child(div().text_size(px(14.)).line_height(px(21.)).text_color(p.fg_secondary).child(s)))
+        .when_some(text, |d, s| d.child(div().text_size(px(14.)).line_height(px(21.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(s))))
 }
 
 fn error_line(p: &crate::theme::Palette, text: String, extra: Option<AnyElement>) -> gpui::Div {
@@ -96,7 +96,7 @@ fn error_line(p: &crate::theme::Palette, text: String, extra: Option<AnyElement>
         .text_size(px(13.))
         .text_color(p.fg_primary)
         .child(icon("warning-circle", 16., p.danger))
-        .child(div().flex_1().min_w_0().child(text))
+        .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(text)))
         .children(extra)
 }
 
@@ -415,7 +415,7 @@ impl Render for SuperchargeServer {
                     "{0} more for Level {1}",
                     &[n((nx.supercharges - level_count) as i64), n(nx.level as i64)],
                 ))),
-                None => div().text_color(gold).font_weight(FontWeight::BOLD).child(t("Highest level!").into_owned()),
+                None => div().text_color(gold).font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says(t("Highest level!"))),
             });
 
         let hero = v_flex()
@@ -767,13 +767,13 @@ impl Render for SuperchargeServer {
                 .text_color(p.fg_primary)
                 .child(cell(false).font_weight(FontWeight::SEMIBOLD).child(label))
                 .child(cell(false).text_color(p.fg_secondary).child(match free {
-                    Some(s) => div().child(s).into_any_element(),
+                    Some(s) => div().child(crate::ui::dir_text::says(s)).into_any_element(),
                     None => dash(),
                 }));
             for entry in &levels {
                 let is_next = next.as_ref().is_some_and(|nx| nx.level == entry.level);
                 let value: AnyElement = match of(entry) {
-                    Some(s) if !s.is_empty() => div().child(s).into_any_element(),
+                    Some(s) if !s.is_empty() => div().child(crate::ui::dir_text::says(s)).into_any_element(),
                     Some(_) => hrow().justify_center().child(icon("check", 18., gold)).into_any_element(),
                     None => dash(),
                 };
@@ -806,7 +806,7 @@ impl Render for SuperchargeServer {
                             None => plain_feather(26., gold),
                         }),
                 )
-                .child(div().flex_1().min_w_0().child(text))
+                .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(text)))
         };
         body = body.child(
             v_flex().gap(px(14.)).child(section_head(&p, t("Why give Wings").into_owned(), None)).child(
@@ -901,7 +901,7 @@ impl Render for SuperchargeServer {
                             })),
                     )
                     .when(open, |d| {
-                        d.child(div().px(px(16.)).pb(px(14.)).text_size(px(14.)).line_height(px(21.)).text_color(p.fg_secondary).child(t(a).into_owned()))
+                        d.child(div().px(px(16.)).pb(px(14.)).text_size(px(14.)).line_height(px(21.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(t(a))))
                     }),
             );
         }
@@ -965,7 +965,7 @@ impl Render for SuperchargeServer {
                     })
                 }));
                 if buying && plans.is_some() && !checkout_open {
-                    sheet = sheet.child(div().text_size(px(13.)).text_color(p.fg_secondary).child(t("Purchases aren't open yet.").into_owned()));
+                    sheet = sheet.child(div().text_size(px(13.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(t("Purchases aren't open yet."))));
                 }
                 if buying && plans.is_some() {
                     sheet = sheet.child(
@@ -1255,7 +1255,7 @@ impl Render for SuperchargeTeam {
                     .child(div().h_full().w(relative(progress)).rounded_full().bg(tk.premium_fill)),
             );
 
-        let hint = |text: String| div().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary).child(text);
+        let hint = |text: String| div().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(text));
         if unplaced == 0 {
             if billing::billing_available(cx) {
                 let checkout_open = billing::checkout_available(cx);

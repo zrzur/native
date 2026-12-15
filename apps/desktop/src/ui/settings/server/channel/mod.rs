@@ -538,7 +538,7 @@ pub fn choose<T: Clone + PartialEq + 'static>(
             let f = on_pick.clone();
             let checked = v == current;
             menu = menu.item(
-                gpui_component::menu::PopupMenuItem::new(l)
+                gpui_component::menu::PopupMenuItem::new(crate::ui::dir_text::auto_line(l))
                     .checked(checked)
                     .on_click(move |_, w, cx| f(v.clone(), w, cx)),
             );

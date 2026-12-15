@@ -95,19 +95,8 @@ pub fn says_line(s: impl AsRef<str>) -> SharedString {
 /// shaping keeps the order and the edge punctuation of every run. A
 /// truncated right-to-left line loses its logical end on the left.
 fn visual(s: &str, base: BaseDirection) -> SharedString {
-    let options = zrzur_bidi::LayoutOptions { base, max_width: f32::INFINITY, atoms: &[] };
-    let layout = zrzur_bidi::layout_paragraph(s, &options, |slice, _| slice.chars().count() as f32);
-    let Some(first) = layout.lines.first() else { return SharedString::default() };
-    let mut out = String::with_capacity(s.len() + 16);
-    // a leading mark: the text is settled (see `says`)
-    out.push(if first.direction.is_rtl() { RLM } else { LRM });
-    for run in first.runs.iter().filter(|r| !r.is_trailing_whitespace) {
-        let mark = if run.is_rtl { RLM } else { LRM };
-        out.push(mark);
-        out.push_str(&s[run.range.clone()]);
-        out.push(mark);
-    }
-    out.into()
+    let (rtl, runs) = visual_runs(s, base);
+    join_runs(rtl, &runs, None)
 }
 
 /// A sentence of the interface, in the interface's direction.
@@ -117,7 +106,10 @@ pub fn says(s: impl AsRef<str>) -> AnyElement {
     if s.starts_with(RLM) || s.starts_with(LRM) {
         return SharedString::from(s.to_owned()).into_any_element();
     }
-    if is_rtl() && mixed(s) {
+    // GPUI also misorders a wrapped Arabic sentence with numbers (lines
+    // swapped, round 8, plus.rs consent): long or numbered ones get BidiText
+    let laid_out = mixed(s) || (has_rtl(s) && (s.chars().any(|c| c.is_ascii_digit()) || s.chars().count() > 60));
+    if is_rtl() && laid_out {
         return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Rtl)).into_any_element();
     }
     line(s).into_any_element()
@@ -163,33 +155,98 @@ fn shape_visual(vis: &SharedString, window: &mut Window) -> (ShapedLine, Pixels)
 }
 
 impl OneLine {
-    /// The text that fits `width`, in visual order, and whether it reads right to left.
+    /// The text that fits `width`, in visual order, and whether it reads
+    /// right to left. Like the browser's `text-overflow: ellipsis`, glyphs
+    /// are taken off the line's end edge as seen (the left of a
+    /// right-to-left line) and the ellipsis sits on that edge.
     fn fit(&self, width: Pixels, window: &mut Window) -> (ShapedLine, Pixels, bool) {
-        let rtl = match self.base {
-            BaseDirection::Fixed(d) => d.is_rtl(),
-            BaseDirection::Auto { fallback } => first_strong_direction(&self.text).unwrap_or(fallback).is_rtl(),
-        };
-        let (shaped, lh) = shape_visual(&visual(&self.text, self.base), window);
+        let (rtl, runs) = visual_runs(&self.text, self.base);
+        let (shaped, lh) = shape_visual(&join_runs(rtl, &runs, None), window);
         if shaped.width <= width {
             return (shaped, lh, rtl);
         }
-        let ends: Vec<usize> = self.text.char_indices().map(|(i, _)| i).skip(1).collect();
-        let (mut lo, mut hi) = (0usize, ends.len());
-        let mut best = None;
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            let cut = format!("{}{ELLIPSIS}", self.text[..ends[mid]].trim_end());
-            let (line, _) = shape_visual(&visual(&cut, self.base), window);
-            if line.width <= width {
-                best = Some(line);
-                lo = mid + 1;
+        // every char with its run, in visual order, left to right
+        let mut units: Vec<(usize, char)> = Vec::new();
+        for (i, (text, run_rtl)) in runs.iter().enumerate() {
+            let chars: Vec<char> = text.chars().collect();
+            if *run_rtl {
+                units.extend(chars.into_iter().rev().map(|c| (i, c)));
             } else {
-                hi = mid;
+                units.extend(chars.into_iter().map(|c| (i, c)));
             }
         }
-        let line = best.unwrap_or_else(|| shape_visual(&SharedString::from(ELLIPSIS.to_string()), window).0);
-        (line, lh, rtl)
+        let n = units.len();
+        if n == 0 {
+            return (shaped, lh, rtl);
+        }
+        let build = |cut: usize| -> SharedString {
+            let kept = if rtl { &units[cut..] } else { &units[..n - cut] };
+            let mut parts: Vec<(String, bool)> = Vec::new();
+            let mut i = 0;
+            while i < kept.len() {
+                let run = kept[i].0;
+                let mut j = i;
+                while j < kept.len() && kept[j].0 == run {
+                    j += 1;
+                }
+                let run_rtl = runs[run].1;
+                let mut text: Vec<char> = kept[i..j].iter().map(|(_, c)| *c).collect();
+                if run_rtl {
+                    text.reverse();
+                }
+                parts.push((text.into_iter().collect(), run_rtl));
+                i = j;
+            }
+            join_runs(rtl, &parts, Some(rtl))
+        };
+        // the fewest chars taken off that fit
+        let (mut lo, mut hi) = (1usize, n);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if shape_visual(&build(mid), window).0.width <= width {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        (shape_visual(&build(lo), window).0, lh, rtl)
     }
+}
+
+/// The first line's runs in visual order, left to right (text of each in
+/// logical order), and whether the line reads right to left.
+fn visual_runs(s: &str, base: BaseDirection) -> (bool, Vec<(String, bool)>) {
+    let options = zrzur_bidi::LayoutOptions { base, max_width: f32::INFINITY, atoms: &[] };
+    let layout = zrzur_bidi::layout_paragraph(s, &options, |slice, _| slice.chars().count() as f32);
+    let Some(first) = layout.lines.first() else { return (false, Vec::new()) };
+    let runs = first
+        .runs
+        .iter()
+        .filter(|r| !r.is_trailing_whitespace)
+        .map(|r| (s[r.range.clone()].to_owned(), r.is_rtl))
+        .collect();
+    (first.direction.is_rtl(), runs)
+}
+
+/// Runs joined for GPUI's left-to-right shaping, each between marks of its
+/// own direction; `ellipsis`: an ellipsis on the left (`Some(true)`) or the
+/// right (`Some(false)`).
+fn join_runs(rtl: bool, runs: &[(String, bool)], ellipsis: Option<bool>) -> SharedString {
+    let mut out = String::new();
+    out.push(if rtl { RLM } else { LRM });
+    if ellipsis == Some(true) {
+        out.extend([LRM, ELLIPSIS, LRM]);
+    }
+    for (text, run_rtl) in runs {
+        let mark = if *run_rtl { RLM } else { LRM };
+        out.push(mark);
+        out.push_str(text);
+        out.push(mark);
+    }
+    if ellipsis == Some(false) {
+        out.extend([LRM, ELLIPSIS, LRM]);
+    }
+    out.into()
 }
 
 impl Element for OneLine {

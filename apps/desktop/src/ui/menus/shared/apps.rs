@@ -52,20 +52,16 @@ fn load(state: &Entity<AppState>, key: String, cx: &mut App) {
     }
     CACHE.with(|c| c.borrow_mut().insert(key.clone(), None));
     let Some(api) = state.read(cx).api.clone() else { return };
-    let path = if let Some(bot) = key.strip_prefix("dm:") {
-        format!("/bots/{}/commands", zrzur_core::api::seg(bot))
-    } else {
-        match key.split_once('#') {
-            Some((server, channel)) => {
-                format!("/servers/{}/commands?channel={}", zrzur_core::api::seg(server), zrzur_core::api::seg(channel))
-            }
-            None => format!("/servers/{}/commands", zrzur_core::api::seg(&key)),
-        }
+    // (lane core) a bot's commands in a conversation, else the server's
+    let (server, channel) = match key.split_once('#') {
+        Some((s, c)) => (s.to_owned(), Some(c.to_owned())),
+        None => (key.clone(), None),
     };
+    let dm = key.strip_prefix("dm:").map(str::to_owned);
     let bot = key.strip_prefix("dm:").map(str::to_owned);
     let bot_user = bot.as_ref().and_then(|b| state.read(cx).store.user(b).cloned());
     cx.spawn(async move |cx| {
-        let result = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+        let result = crate::runtime::run(async move { api.commands_for(dm.as_deref(), &server, channel.as_deref()).await }).await;
         let list = match result {
             Ok(Ok(v)) => {
                 if bot.is_some() {
@@ -207,7 +203,7 @@ fn run_command(state: &Entity<AppState>, channel: &str, command: &Value, target:
     });
     let st = state.downgrade();
     cx.spawn(async move |cx| {
-        if let Ok(Err(e)) = crate::runtime::run(async move { api.post::<Value>("/interactions/", &body).await }).await {
+        if let Ok(Err(e)) = crate::runtime::run(async move { api.send_interaction(&body).await }).await {
             let _ = st.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx));
         }
     })

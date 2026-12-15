@@ -144,3 +144,40 @@ pub fn dev_switch(n: usize, cx: &mut gpui::App) {
     LAST.with(|l| start(&all.active, &to, &l.borrow()));
     super::activate(&to, cx);
 }
+
+/// A tab with `transition: background-color 0.12s ease, color 0.12s ease`
+/// on hover (tabs behind the front one), then [`tab_in`]. The wrapper
+/// keeps the tab's flex sizing.
+pub fn hover_tab(id: &str, calm: bool, in_call: bool, fg: gpui::Hsla, item: gpui::Stateful<gpui::Div>) -> AnyElement {
+    if !calm {
+        return tab_in(item, id);
+    }
+    HoverTab { id: id.to_owned(), in_call, fg, item }.into_any_element()
+}
+
+#[derive(gpui::IntoElement)]
+struct HoverTab {
+    id: String,
+    in_call: bool,
+    fg: gpui::Hsla,
+    item: gpui::Stateful<gpui::Div>,
+}
+
+impl gpui::RenderOnce for HoverTab {
+    fn render(self, window: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
+        use gpui::ParentElement as _;
+        let (t, sensor) = presence::hover(gpui::ElementId::Name(format!("tab-hover:{}", self.id).into()), 120, Curve::Ease, window, cx);
+        let bg = presence::lerp_color(gpui::transparent_black(), tok::nav_hover(), t);
+        let fg = if self.in_call { self.fg } else { presence::lerp_color(self.fg, tok::fg_primary(), t) };
+        let item = self.item.bg(bg).text_color(fg);
+        div()
+            .relative()
+            .flex()
+            .flex_basis(px(232.))
+            .flex_shrink_1()
+            .min_w(px(96.))
+            .h(px(32.))
+            .child(tab_in(item.flex_1(), &self.id))
+            .child(sensor)
+    }
+}

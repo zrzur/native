@@ -16,7 +16,6 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_i18n::{t, t_ctx};
 
 use super::apps::{dialog_title, open_view, text_channel_name, tn, ts_unix};
@@ -440,7 +439,7 @@ impl SafetyPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.put::<Value>(&format!("/servers/{}/safety/pause", seg(&id)), &body).await },
+            move |api| async move { api.pause_server(&id, &body).await },
             |this: &mut Self, r, cx| {
                 this.pending = false;
                 match r {
@@ -582,7 +581,7 @@ impl SafetyPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&format!("/servers/{}/automod", seg(&id))).await },
+            move |api| async move { api.server_automod(&id).await },
             |this: &mut Self, r, cx| {
                 this.rules = Some(r.map(|v| v["rules"].as_array().cloned().unwrap_or_default()));
                 this.sync_allow = true;
@@ -609,7 +608,7 @@ impl SafetyPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.put::<Value>(&format!("/servers/{}/automod", seg(&id)), &json!({ "rules": next })).await },
+            move |api| async move { api.save_server_automod(&id, &json!(next)).await },
             move |this: &mut Self, r, cx| {
                 this.saving = false;
                 match r {
@@ -878,7 +877,7 @@ impl SafetyPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.patch::<Value>(&format!("/servers/{}", seg(&id)), &json!({ "media_filter": !on })).await },
+            move |api| async move { api.edit_server_json(&id, &json!({ "media_filter": !on })).await },
             |this: &mut Self, r, cx| {
                 this.media_pending = false;
                 match r {

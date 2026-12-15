@@ -1261,6 +1261,11 @@ impl Page {
 
 /// `SkeletonRow` × 3
 fn rows_skeleton() -> AnyElement {
+    // `pulse 1.6s ease-in-out infinite` (lane motion)
+    crate::ui::kit::skeleton::pulse(rows_skeleton_still(), "skeleton-rows")
+}
+
+fn rows_skeleton_still() -> gpui::Div {
     v_flex()
         .w_full()
         .gap(px(8.))
@@ -1271,7 +1276,6 @@ fn rows_skeleton() -> AnyElement {
                 .rounded(px(14.))
                 .bg(tok::bg_raised())
         }))
-        .into_any_element()
 }
 
 impl Render for Page {

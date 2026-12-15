@@ -646,7 +646,7 @@ pub fn notes(p: &Palette, lines: Vec<String>) -> gpui::Div {
                 .items_start()
                 .gap(px(8.))
                 .child(div().mt(px(3.)).flex_none().child(icon("check", 14., premium())))
-                .child(div().flex_1().min_w_0().child(n))
+                .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(n)))
         }),
     )
 }
@@ -732,7 +732,7 @@ fn choice_cards<V: 'static>(
                 .child(mark)
                 .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).line_height(px(20.)).child(label))
                 .when_some(detail, |d, s| {
-                    d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).truncate().child(s))
+                    d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).truncate().child(crate::ui::dir_text::says_line(s)))
                 }),
         );
     }
@@ -835,7 +835,7 @@ pub(crate) fn pay_picker<V: 'static>(
                         flip2(v, window, cx)
                     }
                 }))
-                .child(div().flex_1().min_w_0().text_size(px(13.)).line_height(px(18.85)).text_color(p.fg_secondary).child(words.into_owned())),
+                .child(div().flex_1().min_w_0().text_size(px(13.)).line_height(px(18.85)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(words))),
         );
     }
     out
@@ -916,7 +916,7 @@ fn friend_name(p: &Palette, name: String, user: String) -> gpui::Div {
 }
 
 fn empty(p: &Palette, s: String) -> gpui::Div {
-    div().p(px(12.)).text_size(px(13.)).text_color(p.fg_muted).child(s)
+    div().p(px(12.)).text_size(px(13.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(s))
 }
 
 fn search_input(window: &mut Window, cx: &mut App, placeholder: String) -> Entity<InputState> {
@@ -1025,7 +1025,7 @@ impl Render for PlusCheckout {
                 v_flex()
                     .gap(px(2.))
                     .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says_line(tf("{0}/month", &[arg(price.clone())]))))
-                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(t("Monthly, cancel any time").into_owned())),
+                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(t("Monthly, cancel any time")))),
             )
             .when(!pending, |d| {
                 d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -1060,7 +1060,7 @@ impl Render for PlusCheckout {
                                     .child(format!("\u{2212}{}%", digits(saving as u64))),
                             ),
                     )
-                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(t("Paid once for a year, nothing renews").into_owned())),
+                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(t("Paid once for a year, nothing renews")))),
             )
             .when(!pending, |d| {
                 d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -1337,7 +1337,7 @@ impl Render for CheckoutStatus {
             .when(self.gave_up && status.is_none_or(order_open), |d| {
                 d.child(div().text_size(px(12.)).child(crate::ui::dir_text::says(t("Still waiting. If you paid, it will show up in Subscriptions as soon as the payment is confirmed."))))
             })
-            .when(order.as_ref().is_some_and(|o| o.test), |d| d.child(div().text_size(px(12.)).child(t("Test mode: no real money is charged.").into_owned())));
+            .when(order.as_ref().is_some_and(|o| o.test), |d| d.child(div().text_size(px(12.)).child(crate::ui::dir_text::says(t("Test mode: no real money is charged.")))));
         let me = cx.entity().downgrade();
         let mut f = Frame::new("checkout-status").title(title.into_owned()).error(self.error.clone()).child(body);
         if self.payment_url().is_some() {

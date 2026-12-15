@@ -381,6 +381,9 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
         video_codec: VideoCodec::H264,
         video_encoder: VideoEncoderBackend::Hardware,
         video_encoding: Some(VideoEncoding { max_bitrate: limit.bitrate(), max_framerate: limit.fps as f64 }),
+        // one layer, the chosen one, as the web (screenShare.ts
+        // `publishOptions`): with smaller copies the voice server moved
+        // viewers down whenever their connection dipped (Maher, 2026-12-06)
         simulcast: false,
         // motion: the size and the frame rate chosen, both (LiveKit's default
         // for a screen keeps the size by dropping frames: 60 fps fell to 0

@@ -112,3 +112,25 @@ pub fn messages(id: &str, rows: u32, end: bool, cx: &App) -> AnyElement {
         .children(list)
         .into_any_element()
 }
+
+/// The `pulse 1.6s ease-in-out infinite` loading cards (EventsPage
+/// `SkeletonCard`, ApplicationsPage, …): opacity 1 → .5 → 1. Still with
+/// reduced motion (lane motion).
+pub fn pulse<E>(e: E, id: impl Into<gpui::ElementId>) -> gpui::AnyElement
+where
+    E: gpui::IntoElement + gpui::Styled + 'static,
+{
+    pulse_with(e, id, 1600, 0.5)
+}
+
+/// [`pulse`] with its own cycle and lowest opacity (`skeletonPulse` is
+/// 1 → .55, 1.2–1.6 s).
+pub fn pulse_with<E>(e: E, id: impl Into<gpui::ElementId>, ms: u64, low: f32) -> gpui::AnyElement
+where
+    E: gpui::IntoElement + gpui::Styled + 'static,
+{
+    super::presence::looping(e, id, ms, super::presence::Curve::Linear, 0., move |d, t| {
+        let stops = [(0., 1.), (0.5, low), (1., 1.)];
+        d.opacity(super::presence::keyframes_eased(&stops, t, super::presence::Curve::EaseInOut))
+    })
+}

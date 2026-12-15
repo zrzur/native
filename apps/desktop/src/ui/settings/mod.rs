@@ -360,6 +360,8 @@ impl Focusable for SettingsView {
 
 impl Render for SettingsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // (lane screens) the phone layout follows a resize while settings are open
+        crate::ui::screens::follow_window(window, cx);
         let p = colors(cx);
         let groups = self.groups(cx);
         // lane plus: the Billing group, shown like the web

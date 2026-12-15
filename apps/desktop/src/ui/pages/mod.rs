@@ -443,11 +443,17 @@ pub fn promote_cta(on_promote: impl Fn(&mut Window, &mut gpui::App) + 'static) -
 }
 
 /// `SkeletonCard`: 112 high, radius 14, `--z-bg-raised`.
-pub fn skeleton() -> gpui::Div {
+pub fn skeleton() -> AnyElement {
+    // `pulse 1.6s ease-in-out infinite` (lane motion)
+    crate::ui::kit::skeleton::pulse(skeleton_still(), "skeleton-card")
+}
+
+fn skeleton_still() -> gpui::Div {
     div().w_full().h(px(112.)).rounded(px(14.)).bg(tok::bg_raised())
 }
 
 /// Three skeleton cards (`Grid aria-busy`), gap 14.
 pub fn skeletons() -> AnyElement {
-    v_flex().w_full().gap(px(14.)).child(skeleton()).child(skeleton()).child(skeleton()).into_any_element()
+    // `pulse 1.6s ease-in-out infinite` (lane motion)
+    crate::ui::kit::skeleton::pulse(v_flex().w_full().gap(px(14.)).child(skeleton_still()).child(skeleton_still()).child(skeleton_still()), "skeleton-cards")
 }

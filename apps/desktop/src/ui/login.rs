@@ -481,11 +481,14 @@ impl LoginView {
             .children(suffix);
         let alert = problem.map(|message| {
             let icon = self.art.icon("warning-circle", 14., p.error, 0., 0.);
-            row(rtl)
+            // `authHintIn 160ms` standard (lane motion)
+            let id = gpui::ElementId::Name(format!("auth-hint:{message}").into());
+            let hint = row(rtl)
                 .gap(px(6.))
                 .items_center()
                 .child(picture(icon, 14.))
-                .child(text(message, 13., 18., FontWeight::MEDIUM, p.error))
+                .child(text(message, 13., 18., FontWeight::MEDIUM, p.error));
+            crate::ui::kit::presence::rise_in(hint, id, 160)
         });
         v_flex().w_full().gap(px(8.)).child(label_row).child(frame).children(alert)
     }
@@ -585,7 +588,9 @@ impl LoginView {
     fn error_box(&mut self, p: &Palette, rtl: bool) -> Option<impl IntoElement + use<>> {
         let e = self.error.clone()?;
         let icon = self.art.icon("warning-circle", 16., p.error, 0., 0.);
-        Some(
+        // `authHintIn 160ms` standard (lane motion)
+        let id = gpui::ElementId::Name(format!("auth-error:{e}").into());
+        Some(crate::ui::kit::presence::rise_in(
             row(rtl)
                 .items_start()
                 .gap(px(10.))
@@ -606,7 +611,9 @@ impl LoginView {
                         .when(rtl, |d| d.text_right())
                         .child(e),
                 ),
-        )
+            id,
+            160,
+        ))
     }
 
     fn card(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -1044,7 +1051,15 @@ impl Render for LoginView {
                             .items_center()
                             .justify_center()
                             .py(px(if short { 12. } else { 40. }))
-                            .child(card),
+                            // `authCardIn 360ms` standard: each flow page rises 12 px
+                            // and fades in (the web's scale .985 waits for K29; lane motion)
+                            .child(crate::ui::kit::presence::css_once(
+                                card,
+                                gpui::ElementId::Name(format!("auth-card:{:?}", std::mem::discriminant(&self.flow)).into()),
+                                360,
+                                crate::ui::kit::presence::Curve::Standard,
+                                |d, t| d.opacity(t.clamp(0., 1.)).relative().top(px(12. * (1. - t))),
+                            )),
                     ),
             )
             .child(footer);

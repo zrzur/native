@@ -298,6 +298,14 @@ impl RoomAction {
 }
 
 impl Api {
+    /// `POST /channels/:id/rooms`: your own temporary room from a room
+    /// maker (one per server; asking again returns it), read into the
+    /// caller's type
+    pub async fn make_room_as<T: serde::de::DeserializeOwned>(&self, maker: &str) -> Result<T> {
+        let path = format!("/channels/{}/rooms", seg(maker));
+        self.request(reqwest::Method::POST, &path, None, &crate::api::Extra::default()).await
+    }
+
     /// One room change (no answer body)
     pub async fn room_action(&self, channel: &str, action: &RoomAction) -> Result<()> {
         let (method, path, body) = action.parts(channel);
@@ -345,6 +353,32 @@ impl Api {
         self.get(&format!("/servers/{}/applications", seg(server))).await
     }
 
+    /// `GET /servers/:id/applications/:app/commands`
+    pub async fn app_commands_as<T: serde::de::DeserializeOwned>(&self, server: &str, app: &str) -> Result<T> {
+        self.get(&format!("/servers/{}/applications/{}/commands", seg(server), seg(app))).await
+    }
+
+    /// `GET /servers/:id/applications/:app/permissions`
+    pub async fn app_permissions_as<T: serde::de::DeserializeOwned>(&self, server: &str, app: &str) -> Result<T> {
+        self.get(&format!("/servers/{}/applications/{}/permissions", seg(server), seg(app))).await
+    }
+
+    /// `PUT …/applications/:app/permissions`, or one command's
+    /// (`…/commands/:command/permissions`) when `command` is given
+    pub async fn save_app_permissions(&self, server: &str, app: &str, command: Option<&str>, body: Value) -> Result<()> {
+        let mut path = format!("/servers/{}/applications/{}", seg(server), seg(app));
+        if let Some(c) = command {
+            path.push_str(&format!("/commands/{}", seg(c)));
+        }
+        path.push_str("/permissions");
+        self.send_raw(reqwest::Method::PUT, &path, Some(body), &crate::api::Extra::default()).await.map(|_| ())
+    }
+
+    /// `DELETE /servers/:id/applications/:app`: take an app out of the server
+    pub async fn remove_server_app(&self, server: &str, app: &str) -> Result<()> {
+        self.delete(&format!("/servers/{}/applications/{}", seg(server), seg(app))).await
+    }
+
     /// `DELETE /servers/:id/members/:user` with the audit log's reason
     pub async fn kick_because(&self, server: &str, user: &str, reason: Option<String>) -> Result<()> {
         let extra = crate::api::Extra { audit_reason: reason, ..Default::default() };
@@ -358,6 +392,76 @@ impl Api {
     /// `PATCH /servers/:id` with fields as they are (e.g. `{ tickets }`)
     pub async fn edit_server_json(&self, id: &str, body: &Value) -> Result<Value> {
         self.patch(&format!("/servers/{}", seg(id)), body).await
+    }
+
+    /// `GET /applications/:id/oauth`
+    pub async fn app_oauth(&self, app: &str) -> Result<Value> {
+        self.get(&format!("/applications/{}/oauth", seg(app))).await
+    }
+
+    /// `PATCH /applications/:id/oauth`
+    pub async fn edit_app_oauth(&self, app: &str, body: Value) -> Result<Value> {
+        let path = format!("/applications/{}/oauth", seg(app));
+        self.request(reqwest::Method::PATCH, &path, Some(body), &crate::api::Extra::default()).await
+    }
+
+    /// `POST /applications/:id/oauth/secret` with a fresh MFA ticket
+    pub async fn reset_app_secret(&self, app: &str, ticket: String) -> Result<Value> {
+        let path = format!("/applications/{}/oauth/secret", seg(app));
+        let extra = crate::api::Extra { mfa_ticket: Some(ticket), ..Default::default() };
+        self.request(reqwest::Method::POST, &path, None, &extra).await
+    }
+
+    /// `PUT /bots/:id/official_server`
+    pub async fn set_official_server(&self, bot: &str, body: &Value) -> Result<Value> {
+        self.put(&format!("/bots/{}/official_server", seg(bot)), body).await
+    }
+
+    /// `DELETE /bots/:id/official_server`
+    pub async fn remove_official_server(&self, bot: &str) -> Result<()> {
+        self.delete(&format!("/bots/{}/official_server", seg(bot))).await
+    }
+
+    /// The slash commands offered: a bot's in a conversation (`dm`), else
+    /// a server's, for one channel when given
+    pub async fn commands_for(&self, dm: Option<&str>, server: &str, channel: Option<&str>) -> Result<Value> {
+        let path = match (dm, channel) {
+            (Some(bot), _) => format!("/bots/{}/commands", seg(bot)),
+            (None, Some(c)) => format!("/servers/{}/commands?channel={}", seg(server), seg(c)),
+            (None, None) => format!("/servers/{}/commands", seg(server)),
+        };
+        self.get(&path).await
+    }
+
+    /// `POST /interactions/`: run a slash command
+    pub async fn send_interaction(&self, body: &Value) -> Result<Value> {
+        self.post("/interactions/", body).await
+    }
+
+    /// `PUT /servers/:id/safety/pause` (pause invites or direct messages)
+    pub async fn pause_server(&self, server: &str, body: &Value) -> Result<Value> {
+        self.put(&format!("/servers/{}/safety/pause", seg(server)), body).await
+    }
+
+    /// `GET /servers/:id/automod`
+    pub async fn server_automod(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/automod", seg(server))).await
+    }
+
+    /// `PUT /servers/:id/automod` with the whole rule list
+    pub async fn save_server_automod(&self, server: &str, rules: &Value) -> Result<Value> {
+        self.put(&format!("/servers/{}/automod", seg(server)), &json!({ "rules": rules })).await
+    }
+
+    /// `GET /invites/event/:code`: an event shared by link
+    pub async fn event_invite(&self, code: &str) -> Result<Value> {
+        self.get(&format!("/invites/event/{}", seg(code))).await
+    }
+
+    /// `POST /invites/event/:code`: answer an event invitation
+    pub async fn use_event_invite(&self, code: &str) -> Result<Value> {
+        let path = format!("/invites/event/{}", seg(code));
+        self.request(reqwest::Method::POST, &path, None, &crate::api::Extra::default()).await
     }
 
     /// `GET /channels/:id/messages/:message` as raw JSON
