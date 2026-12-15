@@ -315,7 +315,10 @@ impl Render for FriendsView {
                 header.child(search_icon)
             };
         }
-        let header = header.child(add_button);
+        // web `Header`: `overflow: hidden`, so a pane too narrow for the
+        // title, the filters and the button clips at its own edge instead of
+        // drawing past it (lane rtlfix)
+        let header = header.overflow_hidden().child(add_button);
         // an empty search closes again when it loses the keyboard (`onBlur`)
         if q.is_empty() && self.search_open && (!narrow || !gpui::Focusable::focus_handle(self.query.read(cx), cx).is_focused(window)) {
             self.search_open = false;
@@ -820,7 +823,7 @@ impl Render for AddFriend {
                             .text_color(p.fg_secondary)
                             .child(t("Username").into_owned()),
                     ))
-                    .child(Input::new(&self.name).disabled(self.pending)),
+                    .child(crate::ui::kit::TextField::new("add-friend-name", &self.name).disabled(self.pending)),
             )
             .when_some(self.error.clone(), |d, e| {
                 d.child(kit::start(div().text_size(px(13.)).text_color(tok::danger()).child(e)))

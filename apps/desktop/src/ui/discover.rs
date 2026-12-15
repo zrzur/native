@@ -1327,6 +1327,9 @@ impl Render for DiscoverView {
                         .px(px(24.))
                         .rounded(px(20.))
                         .bg(tok::hex(0x141B3A))
+                        // (lane kit, review item 5) the panel stays navy in every
+                        // theme, so its words keep the light ink
+                        .text_color(gpui::white())
                         .child(kit::start(
                             div()
                                 .text_size(px(36.))
@@ -1338,7 +1341,7 @@ impl Render for DiscoverView {
                             div()
                                 .text_size(px(15.))
                                 .line_height(px(22.))
-                                .text_color(tok::fg_secondary())
+                                .text_color(gpui::white().opacity(0.72))
                                 .child(kit::says(
                                     if bot {
                                         t("See what each bot does and which permissions it asks for.")

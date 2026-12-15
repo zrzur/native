@@ -149,7 +149,7 @@ pub use icons::icon;
 // ----------------------------------------------------------------- tokens
 
 /// The web's `--z-*` values this area uses beyond `Palette`
-/// (`components/ui/themes/zrzurTheme.ts`, dark, brand shell).
+/// (`components/ui/themes/zrzurTheme.ts`; lane kit: read from the theme in effect).
 pub mod z {
     use gpui::{Hsla, Rgba};
 
@@ -167,156 +167,194 @@ pub mod z {
     }
     /// `--z-bg-shell` (= `--z-bg-chat`)
     pub fn bg_shell() -> Hsla {
-        hex(0x11121C)
+        let t = crate::ui::frame::tok::current();
+        t.bg_shell
     }
     /// `--z-border-subtle`
     pub fn border_subtle() -> Hsla {
-        rgba(255, 255, 255, 0.06)
+        let t = crate::ui::frame::tok::current();
+        t.border_subtle
     }
     /// `--z-border-soft`
     pub fn border_soft() -> Hsla {
-        hex(0x22253A)
+        let t = crate::ui::frame::tok::current();
+        t.border_soft
     }
     /// `--z-border-strong` (slate 2)
     pub fn border_strong() -> Hsla {
-        hex(0x2E3249)
+        let t = crate::ui::frame::tok::current();
+        t.border_strong
     }
     /// `--z-box-bg`, `--z-box-solid`
     pub fn box_bg() -> Hsla {
-        hex(0x141522)
+        let t = crate::ui::frame::tok::current();
+        t.box_solid()
     }
     /// the colour of `--z-box-border` (1px)
     pub fn box_border() -> Hsla {
-        rgba(160, 170, 255, 0.08)
+        let t = crate::ui::frame::tok::current();
+        t.box_border()
     }
     /// `--z-box-radius`: 10 + 6
     pub const BOX_RADIUS: f32 = 16.;
     /// `--z-nav-hover`
     pub fn nav_hover() -> Hsla {
-        hex(0x181A27)
+        let t = crate::ui::frame::tok::current();
+        t.nav_hover
     }
     /// `--z-nav-selected`
     pub fn nav_selected() -> Hsla {
-        hex(0x1D1F31)
+        let t = crate::ui::frame::tok::current();
+        t.nav_selected
     }
     /// `--z-bg-raised`
     pub fn bg_raised() -> Hsla {
-        hex(0x191B2A)
+        let t = crate::ui::frame::tok::current();
+        t.bg_raised
     }
     /// `--z-bg-input` (the field colour)
     pub fn bg_input() -> Hsla {
-        hex(0x1D1F31)
+        let t = crate::ui::frame::tok::current();
+        t.bg_input
     }
     /// `--z-slate-1`, also `--z-tab-active-bg`
     pub fn slate1() -> Hsla {
-        hex(0x20233A)
+        let t = crate::ui::frame::tok::current();
+        t.slate1
     }
     /// `--z-slate-2`
     pub fn slate2() -> Hsla {
-        hex(0x2E3249)
+        let t = crate::ui::frame::tok::current();
+        t.slate2
     }
     /// `--z-slate-3`
     pub fn slate3() -> Hsla {
-        hex(0x3A3F5C)
+        let t = crate::ui::frame::tok::current();
+        t.slate3
     }
     /// `--z-link`
     pub fn link() -> Hsla {
-        hex(0x64A9FF)
+        let t = crate::ui::frame::tok::current();
+        t.link
     }
     /// `--z-accent`, `--z-focus`, `--z-accent-fill`
     pub fn accent() -> Hsla {
-        hex(0xE0195F)
+        let t = crate::ui::frame::tok::current();
+        t.accent
     }
     /// `--z-accent-hover`
     pub fn accent_hover() -> Hsla {
-        hex(0xC8155A)
+        let t = crate::ui::frame::tok::current();
+        t.accent_hover
     }
     /// `--z-accent-pressed`
     pub fn accent_pressed() -> Hsla {
-        hex(0xB0124F)
+        let t = crate::ui::frame::tok::current();
+        t.accent_pressed
     }
     /// `--z-accent-muted`: accent 16%
     pub fn accent_muted() -> Hsla {
-        rgba(224, 25, 95, 0.16)
+        let t = crate::ui::frame::tok::current();
+        t.accent_muted
     }
     /// `--z-fg-primary`
     pub fn fg_primary() -> Hsla {
-        hex(0xF0F1F8)
+        let t = crate::ui::frame::tok::current();
+        t.fg_primary
     }
     /// `--z-fg-secondary`, also `--z-icon-neutral`
     pub fn fg_secondary() -> Hsla {
-        hex(0xA1A5B8)
+        let t = crate::ui::frame::tok::current();
+        t.fg_secondary
     }
     /// `--z-fg-muted`
     pub fn fg_muted() -> Hsla {
-        hex(0x979BB1)
+        let t = crate::ui::frame::tok::current();
+        t.fg_muted
     }
     /// `--z-icon-muted`
     pub fn icon_muted() -> Hsla {
-        hex(0x989CB2)
+        let t = crate::ui::frame::tok::current();
+        t.icon_muted
     }
     /// `--z-danger`, `--z-status-error`
     pub fn danger() -> Hsla {
-        hex(0xF27488)
+        let t = crate::ui::frame::tok::current();
+        t.danger
     }
     /// `--z-danger-strong`
     pub fn danger_strong() -> Hsla {
-        hex(0xD93A40)
+        let t = crate::ui::frame::tok::current();
+        t.danger_strong
     }
     /// `--z-danger-hover`
     pub fn danger_hover() -> Hsla {
-        hex(0xC4313A)
+        let t = crate::ui::frame::tok::current();
+        t.danger_hover
     }
     /// `--z-status-success`, `--z-live`
     pub fn success() -> Hsla {
-        hex(0x55DCC8)
+        let t = crate::ui::frame::tok::current();
+        t.status_success
     }
     /// `--z-status-warning`
     pub fn warning() -> Hsla {
-        hex(0xF3B96B)
+        let t = crate::ui::frame::tok::current();
+        t.status_warning
     }
     /// `--z-popover-bg`
     pub fn popover_bg() -> Hsla {
-        hex(0x11121C)
+        let t = crate::ui::frame::tok::current();
+        t.popover_bg.flat()
     }
     /// `--z-popover-border`
     pub fn popover_border() -> Hsla {
-        hex(0x212335)
+        let t = crate::ui::frame::tok::current();
+        t.popover_border
     }
     /// `--z-float-hover`
     pub fn float_hover() -> Hsla {
-        hex(0x1F2234)
+        let t = crate::ui::frame::tok::current();
+        t.float_hover
     }
     /// `--z-card-bg-hover`
     pub fn card_hover() -> Hsla {
-        hex(0x181A28)
+        let t = crate::ui::frame::tok::current();
+        t.card_bg_hover.flat()
     }
     /// `--z-message-hover`
     pub fn message_hover() -> Hsla {
-        rgba(0xA9, 0xB0, 0xE8, 0.05)
+        let t = crate::ui::frame::tok::current();
+        t.message_hover
     }
     /// `--z-btn-surface-bg` (top of its gradient) and hover
     pub fn button_bg() -> (Hsla, Hsla) {
-        (hex(0x23253B), hex(0x1C1E30))
+        let t = crate::ui::frame::tok::current();
+        (t.btn_surface_bg.top, t.btn_surface_bg.bottom)
     }
     pub fn button_hover() -> (Hsla, Hsla) {
-        (hex(0x2A2D45), hex(0x222439))
+        let t = crate::ui::frame::tok::current();
+        (t.btn_surface_hover.top, t.btn_surface_hover.bottom)
     }
     /// `--z-mention-badge`
     pub fn mention_badge() -> Hsla {
-        hex(0xE0195F)
+        let t = crate::ui::frame::tok::current();
+        t.mention_badge
     }
     /// `--z-unread` (header primary)
     pub fn unread() -> Hsla {
-        hex(0xF7F8FC)
+        let t = crate::ui::frame::tok::current();
+        t.unread
     }
     /// `--z-bg-app`
     pub fn bg_app() -> Hsla {
-        hex(0x0A0B12)
+        let t = crate::ui::frame::tok::current();
+        t.bg_app
     }
     /// `--z-bg-chat`
     pub fn bg_chat() -> Hsla {
-        hex(0x11121C)
+        let t = crate::ui::frame::tok::current();
+        t.bg_chat
     }
 }
 

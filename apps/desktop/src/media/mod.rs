@@ -17,6 +17,7 @@
 //! - [`player`]: a minimal player element with the web's controls, for
 //!   `media-test <url-or-path>`.
 
+pub mod download;
 pub mod player;
 
 use std::collections::HashMap;
@@ -456,9 +457,11 @@ fn ensure_pump(cx: &mut App) {
                     s.looked.insert(src.clone(), e.serial());
                 }
                 if redraw {
+                    crate::startup::count("media pump: refresh_windows");
                     cx.refresh_windows();
                 }
                 for v in &views {
+                    crate::startup::count("media pump: view notify");
                     cx.notify(*v);
                 }
                 quiet = if busy || redraw || !views.is_empty() {

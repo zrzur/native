@@ -500,7 +500,7 @@ impl Render for ScreenLayoutPage {
                 .flex_wrap()
                 .items_center()
                 .gap(px(12.))
-                .child(div().flex_1().min_w(px(200.)).child(Input::new(&self.draft)))
+                .child(div().flex_1().min_w(px(200.)).child(crate::ui::kit::TextField::new("screen-layout-draft", &self.draft)))
                 .child(add_btn(&p, "sl-save", t("Save the parts as a setup").into_owned(), draft.is_empty() || full, move |w, cx| {
                     let _ = save_view.update(cx, |this, cx| this.save(w, cx));
                 })),

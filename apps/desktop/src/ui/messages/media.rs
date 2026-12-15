@@ -540,22 +540,17 @@ pub fn voice_message(
             .into_any_element(),
     };
 
+    // (media lane) saved into Downloads under the file's name, as the
+    // desktop app does (`crate::media::download`), its progress shown here
     let download = download.map(|url| {
-        let hover = p.fg_primary.opacity(0.08);
-        let fg = p.fg_muted;
-        div()
-            .id(SharedString::from(format!("voice-download:{src}")))
-            .flex_none()
-            .size(px(34.))
-            .rounded_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .hover(move |d| d.bg(hover))
-            .cursor_pointer()
-            .child(icons::icon("download-simple", 18., fg))
-            .tooltip(crate::ui::kit::tooltip::tooltip(t("Download").into_owned()))
-            .on_click(move |_, _, cx| cx.open_url(&url))
+        crate::media::download::button(
+            SharedString::from(format!("voice-download:{src}")),
+            url,
+            title.clone().unwrap_or_default(),
+            34.,
+            18.,
+            p.fg_muted,
+        )
     });
 
     crate::ui::kit::hrow()
@@ -585,6 +580,19 @@ pub fn voice_message(
 /// engine; a dark box until it lands), the big play button while paused,
 /// and the controls along the bottom on a dark fade.
 pub fn video_player(src: &str, w: f32, h: f32, p: &Palette, cx: &App) -> AnyElement {
+    video_player_with(src, w, h, None, p, cx)
+}
+
+/// [`video_player`] with a download button (an attachment: its original URL
+/// and file name), when the video is wide enough to hold it (media lane)
+pub fn video_player_with(
+    src: &str,
+    w: f32,
+    h: f32,
+    download: Option<(String, String)>,
+    p: &Palette,
+    cx: &App,
+) -> AnyElement {
     let rtl = is_rtl();
     seen(src, Kind::Video);
     let c = peek(src, cx);
@@ -725,6 +733,16 @@ pub fn video_player(src: &str, w: f32, h: f32, p: &Palette, cx: &App) -> AnyElem
                     volume_slider(&h2, v, p)
                 }))
         })
+        .children(download.filter(|_| w >= 200.).map(|(url, name)| {
+            crate::media::download::button(
+                SharedString::from(format!("video-download:{src}")),
+                url,
+                name,
+                30.,
+                18.,
+                fg,
+            )
+        }))
         .child(
             button(format!("video-full:{src}"), "arrows-out", false, t("Fullscreen").into_owned())
                 .on_click(move |_, window, cx| open_fullscreen(s4.clone(), window, cx)),
@@ -866,7 +884,7 @@ pub fn attachment(f: &v0::File, url: &str, p: &Palette, cx: &App) -> Option<AnyE
             } else {
                 (160., 120.)
             };
-            Some(video_player(&original, w, h, p, cx))
+            Some(video_player_with(&original, w, h, Some((original.clone(), f.filename.clone())), p, cx))
         }
         _ => None,
     }

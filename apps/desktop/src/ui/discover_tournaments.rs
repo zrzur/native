@@ -12,7 +12,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
-use reqwest::Method;
 use serde_json::Value;
 use zrzur_i18n::{t, t_ctx};
 
@@ -81,9 +80,7 @@ impl DiscoverTournaments {
         data::call(
             &this.state,
             cx,
-            Method::GET,
-            "/discover/tournaments/summary".into(),
-            None,
+            data::TournamentCall::DiscoverSummary,
             |this: &mut Self, r, cx| {
                 if let Ok(v) = r {
                     this.live = data::n(&v, "live_now");
@@ -116,17 +113,14 @@ impl DiscoverTournaments {
         let token = self.token;
         self.loading = true;
         self.failed = None;
-        let path = format!(
-            "/discover/tournaments{}",
-            data::q(&[
-                ("game", Some(self.game.clone())),
-                ("region", Some(self.region.clone())),
-                ("status", Some(self.status.clone())),
-                ("after", after.clone()),
-            ])
-        );
+        let call = data::TournamentCall::Discover {
+            game: Some(self.game.clone()),
+            region: Some(self.region.clone()),
+            status: Some(self.status.clone()),
+            after: after.clone(),
+        };
         cx.notify();
-        data::call(&self.state, cx, Method::GET, path, None, move |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, call, move |this: &mut Self, r, cx| {
             if token != this.token {
                 return;
             }

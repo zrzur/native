@@ -14,15 +14,13 @@ use gpui::{
 };
 use gpui_component::input::{Input, InputState};
 use gpui_component::v_flex;
-use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_i18n::{t, t_args, t_ctx};
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::super::super::modals::events::MemberPicker;
 use super::super::super::settings::parts::{self as sp, Variant};
-use super::data::{self, at, n, s, strs};
+use super::data::{self, TournamentCall as Tc, TournamentRef, at, n, s, strs};
 use super::detail::Detail;
 use super::{labels, parts};
 
@@ -117,7 +115,7 @@ impl Detail {
         if !shows {
             return div().into_any_element();
         }
-        let base = data::one(&self.server, &self.tid);
+        let base = self.tr();
         let mut row = hrow().flex_wrap().justify_end().items_center().gap(px(8.));
         if entry.is_none() && open {
             let this = this.clone();
@@ -135,12 +133,7 @@ impl Detail {
                         let base = base.clone();
                         let _ = this.update(cx, |v, cx| {
                             if quick {
-                                v.run_entry(
-                                    Method::POST,
-                                    format!("{base}/register"),
-                                    Some(json!({ "answers": [], "accept_rules": false })),
-                                    cx,
-                                );
+                                v.run_entry(Tc::Register(base, json!({ "answers": [], "accept_rules": false })), cx);
                             } else {
                                 // the form is in the box below: the box shows it already
                                 v.form_hint = true;
@@ -159,7 +152,7 @@ impl Detail {
                     .when(!self.pending, |b| {
                         b.on_click(move |_, _, cx| {
                             let base = base.clone();
-                            let _ = this.update(cx, |v, cx| v.run_entry(Method::POST, format!("{base}/checkin"), None, cx));
+                            let _ = this.update(cx, |v, cx| v.run_entry(Tc::CheckIn(base), cx));
                         })
                     }),
             );
@@ -187,7 +180,7 @@ impl Detail {
                         let base = base.clone();
                         let _ = this.update(cx, |v, cx| {
                             if v.armed.as_deref() == Some("withdraw") {
-                                v.run_entry(Method::DELETE, format!("{base}/register"), None, cx);
+                                v.run_entry(Tc::Withdraw(base), cx);
                             } else {
                                 v.arm("withdraw", cx);
                             }
@@ -247,7 +240,7 @@ impl Detail {
         if !shown {
             return None;
         }
-        let base = data::one(&self.server, &self.tid);
+        let base = self.tr();
         let pending = self.pending;
         let mut boxed = parts::boxed().child(
             hrow()
@@ -280,14 +273,14 @@ impl Detail {
                         } else {
                             crate::ui::tf("{0} (optional)", &[label.into()])
                         };
-                        boxed = boxed.child(field(label, Input::new(&self.form.answers[&qid]).into_any_element()));
+                        boxed = boxed.child(field(label, crate::ui::kit::TextField::new(gpui::SharedString::from(format!("entry-q-{qid}")), &self.form.answers[&qid]).into_any_element()));
                     }
                     if !solo {
                         if self.form.team_name.is_none() {
                             self.form.team_name = Some(self.input(window, cx, 32));
                         }
                         let input = self.form.team_name.clone().unwrap();
-                        boxed = boxed.child(field(t("Team name").into_owned(), Input::new(&input).into_any_element()));
+                        boxed = boxed.child(field(t("Team name").into_owned(), crate::ui::kit::TextField::new("entry-team-name", &input).into_any_element()));
                     }
                     if rules_acceptance {
                         let this = this.clone();
@@ -351,7 +344,7 @@ impl Detail {
                         b.on_click(move |_, _, cx| {
                             let body = body.clone();
                             let base = base2.clone();
-                            let _ = this2.update(cx, |v, cx| v.run_entry(Method::POST, format!("{base}/register"), Some(body), cx));
+                            let _ = this2.update(cx, |v, cx| v.run_entry(Tc::Register(base, body), cx));
                         })
                     });
                     let closes = labels::when(at(tv, "registration_closes_at"), false);
@@ -422,10 +415,10 @@ impl Detail {
                                         .when(!ok || pending, |b| b.opacity(0.5))
                                         .when(ok && !pending, |b| {
                                             b.on_click(move |_, _, cx| {
-                                                let path = format!("{}/teams/{}/accept", base_a, seg(&tid_a));
+                                                let tref = base_a.clone();
                                                 let _ = a.update(cx, |v, cx| {
                                                     let rules = v.form.invite_rules.get(&tid_a).copied().unwrap_or(false);
-                                                    v.run_entry(Method::POST, path, Some(json!({ "accept_rules": rules })), cx)
+                                                    v.run_entry(Tc::AcceptInvite { t: tref, team: tid_a.clone(), rules }, cx)
                                                 });
                                             })
                                         }),
@@ -438,12 +431,9 @@ impl Detail {
                                             Variant::Text,
                                         )
                                         .on_click(move |_, _, cx| {
-                                            let path = if substitute {
-                                                format!("{}/teams/{}/substitutes/{}", base_b, seg(&tid_b), seg(&me2))
-                                            } else {
-                                                format!("{}/teams/{}/invites/{}", base_b, seg(&tid_b), seg(&me2))
-                                            };
-                                            let _ = b2.update(cx, |v, cx| v.run_entry(Method::DELETE, path, None, cx));
+                                            let (tref, team, user) = (base_b.clone(), tid_b.clone(), me2.clone());
+                                            let call = if substitute { Tc::DropSubstitute { t: tref, team, user } } else { Tc::DropInvite { t: tref, team, user } };
+                                            let _ = b2.update(cx, |v, cx| v.run_entry(call, cx));
                                         }),
                                     ),
                             ),
@@ -476,7 +466,7 @@ impl Detail {
                 for m in &invited {
                     let name = self.user_name(m, cx);
                     let this = this.clone();
-                    let path = format!("{}/teams/{}/invites/{}", base, seg(&eid), seg(m));
+                    let path = Tc::DropInvite { t: base.clone(), team: eid.clone(), user: m.clone() };
                     team = team.child(
                         hrow()
                             .gap(px(8.))
@@ -493,7 +483,7 @@ impl Detail {
                                     )
                                     .on_click(move |_, _, cx| {
                                         let path = path.clone();
-                                        let _ = this.update(cx, |v, cx| v.run_entry(Method::DELETE, path, None, cx));
+                                        let _ = this.update(cx, |v, cx| v.run_entry(path, cx));
                                     }),
                                 )
                             }),
@@ -528,7 +518,7 @@ impl Detail {
                     for (sub, invited) in subs.iter().map(|x| (x, false)).chain(sub_invites.iter().map(|x| (x, true))) {
                         let name = self.user_name(sub, cx);
                         let this = this.clone();
-                        let path = format!("{}/teams/{}/substitutes/{}", base, seg(&eid), seg(sub));
+                        let path = Tc::DropSubstitute { t: base.clone(), team: eid.clone(), user: sub.clone() };
                         team = team.child(
                             hrow()
                                 .gap(px(8.))
@@ -547,7 +537,7 @@ impl Detail {
                                         )
                                         .on_click(move |_, _, cx| {
                                             let path = path.clone();
-                                            let _ = this.update(cx, |v, cx| v.run_entry(Method::DELETE, path, None, cx));
+                                            let _ = this.update(cx, |v, cx| v.run_entry(path, cx));
                                         }),
                                     )
                                 }),
@@ -642,7 +632,7 @@ impl Detail {
             if !solo && !captain && can_withdraw {
                 let armed = self.armed.as_deref() == Some("team-leave");
                 let this = this.clone();
-                let path = format!("{}/teams/{}/leave", base, seg(&eid));
+                let path = Tc::LeaveTeam { t: base.clone(), team: eid.clone() };
                 boxed = boxed.child(div().child(parts::confirm_button(
                     &p,
                     "team-leave",
@@ -653,7 +643,7 @@ impl Detail {
                         let path = path.clone();
                         let _ = this.update(cx, |v, cx| {
                             if v.armed.as_deref() == Some("team-leave") {
-                                v.run_entry(Method::POST, path, None, cx);
+                                v.run_entry(path, cx);
                             } else {
                                 v.arm("team-leave", cx);
                             }
@@ -679,15 +669,15 @@ impl Detail {
                 let server = self.server.clone();
                 let label = if substitute { t("Add a substitute") } else { t("Invite a player") }.into_owned();
                 let p = cx.new(|cx| MemberPicker::new(window, cx, &state, &server, label, vec![], 1, exclude));
-                let base = data::one(&self.server, &self.tid);
+                let base = self.tr();
                 let entry = entry.to_owned();
                 cx.observe(&p, move |this: &mut Self, p, cx| {
                     let chosen = p.read(cx).value.first().cloned();
                     if let Some(user) = chosen {
                         p.update(cx, |pk, _| pk.value.clear());
-                        let what = if substitute { "substitutes" } else { "invite" };
-                        let path = format!("{}/teams/{}/{}", base, seg(&entry), what);
-                        this.run_entry(Method::POST, path, Some(json!({ "user": user })), cx);
+                        let (tref, team) = (base.clone(), entry.clone());
+                        let call = if substitute { Tc::AddSubstitute { t: tref, team, user } } else { Tc::Invite { t: tref, team, user } };
+                        this.run_entry(call, cx);
                     }
                 })
                 .detach();
@@ -703,7 +693,7 @@ impl Detail {
     }
 
     /// The swap of a substitute for a player.
-    fn render_swap(&mut self, outs: &[String], subs: &[String], base: &str, entry: &str, cx: &mut Context<Self>) -> AnyElement {
+    fn render_swap(&mut self, outs: &[String], subs: &[String], base: &TournamentRef, entry: &str, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let pick = |id: String, value: String, label: String, options: Vec<(String, String)>, out: bool| {
@@ -739,8 +729,8 @@ impl Detail {
         let out_opts: Vec<(String, String)> = outs.iter().map(|m| (m.clone(), self.user_name(m, cx))).collect();
         let in_opts: Vec<(String, String)> = subs.iter().map(|m| (m.clone(), self.user_name(m, cx))).collect();
         let ok = outs.contains(&self.form.swap_out) && subs.contains(&self.form.swap_in) && !self.pending;
-        let path = format!("{}/teams/{}/swap", base, seg(entry));
         let body = json!({ "out": self.form.swap_out, "in": self.form.swap_in });
+        let path = Tc::Swap { t: base.clone(), team: entry.to_owned(), body };
         let this2 = this.clone();
         hrow()
             .flex_wrap()
@@ -765,11 +755,11 @@ impl Detail {
                     .when(!ok, |b| b.opacity(0.5))
                     .when(ok, |b| {
                         b.on_click(move |_, _, cx| {
-                            let (path, body) = (path.clone(), body.clone());
+                            let path = path.clone();
                             let _ = this2.update(cx, |v, cx| {
                                 v.form.swap_out.clear();
                                 v.form.swap_in.clear();
-                                v.run_entry(Method::POST, path, Some(body), cx);
+                                v.run_entry(path, cx);
                             });
                         })
                     }),
@@ -878,7 +868,7 @@ impl Detail {
                 for c in candidates.iter().filter(|c| Some(c.as_str()) != me.as_deref()) {
                     let name = self.user_name(c, cx);
                     let this = cx.entity().downgrade();
-                    let path = format!("{}/mvp", data::one(&self.server, &self.tid));
+                    let tr = self.tr();
                     let user = c.clone();
                     row = row.child(
                         hrow()
@@ -891,9 +881,9 @@ impl Detail {
                             .child(
                                 sp::button(&p, SharedString::from(format!("mvp-vote-{c}")), t("Vote").into_owned(), Variant::Tonal).on_click(
                                     move |_, _, cx| {
-                                        let (path, user) = (path.clone(), user.clone());
+                                        let call = Tc::VoteMvp(tr.clone(), user.clone());
                                         let _ = this.update(cx, |v, cx| {
-                                            data::call(&v.state, cx, Method::POST, path, Some(json!({ "user": user })), |v: &mut Self, r, cx| {
+                                            data::call(&v.state, cx, call, |v: &mut Self, r, cx| {
                                                 match r {
                                                     Ok(x) => v.mvp = Some(x),
                                                     Err(e) => v.entry_error = Some(e),

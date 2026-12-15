@@ -225,7 +225,9 @@ pub fn square_avatar_on(url: Option<String>, name: &str, size: f32, fallback_bg:
             .line_height(px(12. * k))
             .font_weight(gpui::FontWeight::SEMIBOLD)
             .text_color(tok::fg_primary())
-            .child(initials(name))
+            // the web draws them in the page's direction: «زرزور Native» is
+            // "Nز" in Arabic, "زN" in English (lane rtlfix)
+            .child(crate::ui::dir_text::says_line(initials(name)))
             .into_any_element(),
     }
 }
@@ -237,7 +239,7 @@ use gpui::StyledImage as _;
 enum Place {
     Picture { url: Option<String>, name: String },
     /// (lane rtlfix) a group: `GroupPicture` (initials on primary)
-    Group { url: Option<String>, name: String },
+    Group { id: String, url: Option<String>, name: String },
     Icon { icon: &'static str, name: String },
 }
 
@@ -255,9 +257,9 @@ fn place(s: &AppState) -> Place {
                 let url = partner.and_then(|u| super::avatar::user_avatar(s, &u.id, None));
                 Place::Picture { url, name }
             }
-            Some(v0::Channel::Group { name, icon, .. }) => {
+            Some(v0::Channel::Group { id, name, icon, .. }) => {
                 let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
-                Place::Group { url, name: name.clone() }
+                Place::Group { id: id.clone(), url, name: name.clone() }
             }
             _ => Place::Icon { icon: "house", name: t("Home").into_owned() },
         },
@@ -302,7 +304,7 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
         (None, Some(s)) => {
             let (pic, name): (AnyElement, String) = match place(s) {
                 Place::Picture { url, name } => (square_avatar(url, &name, 18.), name),
-                Place::Group { url, name } => (super::avatar::group_picture(url, &name, 18.), name),
+                Place::Group { id, url, name } => (super::avatar::chat_picture(s, &id, url, &name, 18.), name),
                 Place::Icon { icon: i, name } => {
                     (div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(), name)
                 }

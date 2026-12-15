@@ -102,7 +102,10 @@ impl ImageCache for LruImageCache {
         let entry = self
             .items
             .entry(key)
-            .or_insert_with(|| Entry { item: ImageCacheItem::new(resource, cx), used: Instant::now(), bytes: 0 });
+            .or_insert_with(|| {
+                crate::startup::count("image cache: new picture");
+                Entry { item: ImageCacheItem::new(resource, cx), used: Instant::now(), bytes: 0 }
+            });
         entry.used = Instant::now();
         let result = entry.item.use_image(window);
         if entry.bytes == 0

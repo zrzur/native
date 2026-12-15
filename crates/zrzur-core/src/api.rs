@@ -125,6 +125,9 @@ pub struct Api {
     http: reqwest::Client,
     base: Arc<str>,
     token: Option<Arc<str>>,
+    /// The token is a bot's: sent as `X-Bot-Token` instead of
+    /// `X-Session-Token` ([`Api::with_bot_token`]).
+    bot: bool,
     limits: Arc<Mutex<Limits>>,
 }
 
@@ -133,6 +136,7 @@ impl std::fmt::Debug for Api {
         f.debug_struct("Api")
             .field("base", &self.base)
             .field("signed_in", &self.token.is_some())
+            .field("bot", &self.bot)
             .finish()
     }
 }
@@ -147,12 +151,28 @@ impl Api {
             .timeout(Duration::from_secs(60))
             .build()
             .expect("http client");
-        Self { http, base: base.trim_end_matches('/').into(), token: None, limits: Default::default() }
+        Self { http, base: base.trim_end_matches('/').into(), token: None, bot: false, limits: Default::default() }
     }
 
     /// The same client (connection pool, limits) with a session token.
     pub fn with_token(&self, token: Option<&str>) -> Self {
-        Self { token: token.map(Into::into), ..self.clone() }
+        Self { token: token.map(Into::into), bot: false, ..self.clone() }
+    }
+
+    /// The same client with a bot's token (sent as `X-Bot-Token`, as the
+    /// server expects from bots). The events socket takes either kind.
+    pub fn with_bot_token(&self, token: &str) -> Self {
+        Self { token: Some(token.into()), bot: true, ..self.clone() }
+    }
+
+    /// True when the token is a bot's ([`Self::with_bot_token`]).
+    pub fn is_bot(&self) -> bool {
+        self.bot
+    }
+
+    /// The token's header name: `X-Bot-Token` for a bot, else `X-Session-Token`.
+    fn token_header(&self) -> &'static str {
+        if self.bot { "X-Bot-Token" } else { "X-Session-Token" }
     }
 
     pub fn base(&self) -> &str {
@@ -231,7 +251,7 @@ impl Api {
             self.wait_for_bucket(&group).await;
             let mut req = self.http.request(method.clone(), self.url(path));
             if let Some(token) = &self.token {
-                req = req.header("X-Session-Token", &**token);
+                req = req.header(self.token_header(), &**token);
             }
             if let Some(t) = &extra.mfa_ticket {
                 req = req.header("X-MFA-Ticket", t);
@@ -342,7 +362,7 @@ impl Api {
                 .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
                 .body(body.clone());
             if let Some(token) = &self.token {
-                req = req.header("X-Session-Token", &**token);
+                req = req.header(self.token_header(), &**token);
             }
             let res = req.send().await.map_err(|e| ApiError::Network(e.to_string()))?;
             let status = res.status();

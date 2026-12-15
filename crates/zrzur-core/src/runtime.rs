@@ -46,3 +46,12 @@ where
 {
     runtime().spawn(future);
 }
+
+/// Runs `future` to the end on the shared runtime and returns its output:
+/// the `main` of a tool, a bot or an example (`fn main() { block_on(async { … }) }`).
+/// Everything the core starts (socket, outbox, uploads) runs on the same
+/// runtime. Do not call it from inside the runtime (from async code): await
+/// the future there instead.
+pub fn block_on<F: Future>(future: F) -> F::Output {
+    runtime().block_on(future)
+}

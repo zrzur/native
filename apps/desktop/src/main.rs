@@ -99,6 +99,7 @@ fn main() {
 
             let state = state::new_state(api.clone(), cx);
             startup::mark("app state");
+            startup::watch("app state notify", &state, cx);
             let platform_state = state.clone();
             let parity_state = state.clone();
             #[cfg(debug_assertions)]

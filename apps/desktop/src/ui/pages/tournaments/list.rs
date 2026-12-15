@@ -15,7 +15,7 @@ use zrzur_i18n::{t, t_ctx};
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::super::super::settings::parts::{self as sp, Variant};
-use super::data::{self, Fail, ListKind, at, s};
+use super::data::{self, Fail, ListKind, TournamentCall as Tc, at, s};
 use super::{labels, parts};
 use crate::state::AppState;
 
@@ -84,15 +84,9 @@ impl TournamentList {
         self.error = None;
         let server = self.server.clone();
         // the open ones, every page of each state; then the first finished page
-        let paths: Vec<String> = data::OPEN_STATUSES
+        let paths: Vec<Tc> = data::OPEN_STATUSES
             .iter()
-            .map(|st| {
-                format!(
-                    "{}{}",
-                    data::base(&server),
-                    data::q(&[("status", Some((*st).into())), ("limit", Some(data::TOURNAMENT_PAGE.to_string()))])
-                )
-            })
+            .map(|st| Tc::List { server: server.clone(), status: Some((*st).into()), before: None, limit: Some(data::TOURNAMENT_PAGE) })
             .collect();
         data::get_all(&self.state, cx, paths, move |this: &mut Self, answers, cx| {
             let mut open = vec![];
@@ -108,8 +102,8 @@ impl TournamentList {
             this.load_finished(None, cx);
         });
         // the server's level and its limits (`serverPerks`)
-        let path = format!("/servers/{}/perks", zrzur_core::api::seg(&self.server));
-        data::call(&self.state, cx, reqwest::Method::GET, path, None, |this: &mut Self, r, cx| {
+        let server = self.server.clone();
+        data::fetch(&self.state, cx, move |api| async move { api.server_perks::<Value>(&server).await }, |this: &mut Self, r, cx| {
             if let Ok(v) = r {
                 this.perks = v;
                 cx.notify();
@@ -119,19 +113,9 @@ impl TournamentList {
 
     fn load_finished(&mut self, before: Option<String>, cx: &mut Context<Self>) {
         let server = self.server.clone();
-        let paths: Vec<String> = ["Finished", "Cancelled"]
+        let paths: Vec<Tc> = ["Finished", "Cancelled"]
             .iter()
-            .map(|st| {
-                format!(
-                    "{}{}",
-                    data::base(&server),
-                    data::q(&[
-                        ("status", Some((*st).into())),
-                        ("before", before.clone()),
-                        ("limit", Some(data::TOURNAMENT_PAGE.to_string()))
-                    ])
-                )
-            })
+            .map(|st| Tc::List { server: server.clone(), status: Some((*st).into()), before: before.clone(), limit: Some(data::TOURNAMENT_PAGE) })
             .collect();
         self.loading = true;
         data::get_all(&self.state, cx, paths, move |this: &mut Self, answers, cx| {
@@ -167,7 +151,7 @@ impl TournamentList {
             cx.notify();
             return;
         }
-        let paths = ids.iter().map(|i| format!("{}/matches", data::one(&self.server, i))).collect();
+        let paths = ids.iter().map(|i| Tc::Matches(data::tref(&self.server, i))).collect();
         data::get_all(&self.state, cx, paths, move |this: &mut Self, answers, cx| {
             let mut next = HashMap::new();
             for (id, a) in ids.into_iter().zip(answers) {

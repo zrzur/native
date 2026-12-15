@@ -96,6 +96,7 @@ pub fn entity(cx: &mut App) -> Entity<VoiceState> {
         return g.0.clone();
     }
     let e = cx.new(|_| VoiceState::new());
+    crate::startup::watch("voice notify", &e, cx);
     cx.set_global(VoiceGlobal(e.clone()));
     e
 }
@@ -408,6 +409,7 @@ impl VoiceState {
     }
 
     fn on_event(&mut self, event: CallEvent, app: &Entity<AppState>, cx: &mut Context<Self>) {
+        crate::startup::count("voice call events");
         let applied = self.session.apply(&event);
         // `playSound("userJoinVoice")` once you are in or someone joins,
         // `participantDisconnected` (deferred: the sound reads the speakers

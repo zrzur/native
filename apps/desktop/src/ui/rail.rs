@@ -118,7 +118,14 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .flex()
                                     .items_center()
-                                    .child(t("Beta").into_owned()),
+                                    // (lane rtlfix) GPUI sets the line on the Latin
+                                    // font's metrics, so Arabic (deeper dots) sat
+                                    // 2 px low; the browser centres it in the pill
+                                    .child({
+                                        let label = t("Beta").into_owned();
+                                        let arabic = crate::ui::dir_text::has_arabic(&label);
+                                        div().when(arabic, |d| d.relative().top(px(-2.))).child(label)
+                                    }),
                             ),
                     )
                     .into_any_element()

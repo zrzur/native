@@ -618,11 +618,11 @@ impl LoginView {
         let focused = self.focused(&input, window, cx);
         let boxed = self.field(id, p, rtl, label, aside, &input, Some(toggle), problem, window, cx);
         let caps = (focused && window.capslock().on).then(|| {
-            let warn = self.art.icon("warning-circle", 14., p.warning, 0., 0.);
+            // (lane icons) Form.tsx CapsNote: `warning` (the triangle), 14
             row(rtl)
                 .items_center()
                 .gap(px(6.))
-                .child(picture(warn, 14.))
+                .child(crate::ui::kit::icon::icon("warning", 14., p.warning))
                 .child(text(t("Caps Lock is on").into_owned(), 13., 20., FontWeight::SEMIBOLD, p.warning))
         });
         let strength = if field == Field::NewPassword { password_strength(&input.read(cx).value()) } else { 0 };

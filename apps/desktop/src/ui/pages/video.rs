@@ -723,7 +723,7 @@ impl Page {
                     .text_color(tok::fg_secondary())
                     .child(crate::ui::dir_text::says(t("Paste a link to a video, a live channel or a song. It plays here, and the chat stays beside it."))),
             )
-            .child(hrow().w_full().gap(px(8.)).items_center().child(div().flex_1().min_w_0().child(Input::new(&self.link))).child(watch))
+            .child(hrow().w_full().gap(px(8.)).items_center().child(div().flex_1().min_w_0().child(crate::ui::kit::TextField::new("video-link", &self.link))).child(watch))
             .children(verdict.map(|v| super::super::home_kit::start(div()).w_full().text_size(px(13.)).text_color(tok::danger()).child(v)));
         let sites = v_flex()
             .w_full()

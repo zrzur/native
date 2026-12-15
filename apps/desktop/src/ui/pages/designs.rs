@@ -760,7 +760,8 @@ impl Page {
             .flex_none()
             .gap(px(8.))
             .items_center()
-            .child(kit::icon("sparkle", 20., tok::accent()))
+            // (lane icons) Stage.tsx Brand: `<FeatherIcon size={20} tone="plain" />` in fg-primary
+            .child(crate::ui::kit::icon::feather_icon(20., crate::ui::kit::icon::FeatherTone::Plain, tok::fg_primary(), tok::fg_muted()))
             .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(t("Designs").into_owned()));
         // (lane screens) Stage.tsx `@media (max-width: 899px)`: the chapters
         // as icons on the name's row, the search an icon opening its own row
@@ -810,7 +811,8 @@ impl Page {
                     DESIGNS_SEARCH_OPEN.with(|o| o.set(!o.get()));
                     cx.refresh_windows();
                 })
-                .child(kit::icon("magnifying-glass", 20., tok::fg_primary()));
+                // (lane icons) Stage.tsx SearchToggle: x while open
+                .child(kit::icon(if DESIGNS_SEARCH_OPEN.with(|o| o.get()) { "x" } else { "magnifying-glass" }, 20., tok::fg_primary()));
             gpui_component::v_flex()
                 .w_full()
                 .gap(px(4.))
@@ -1089,7 +1091,9 @@ impl Page {
             hrow()
                 .absolute()
                 .top(px(10.))
-                .left(px(10.))
+                // `insetInlineStart` (lane rtlfix)
+                .when(!crate::ui::is_rtl(), |d| d.left(px(10.)))
+                .when(crate::ui::is_rtl(), |d| d.right(px(10.)))
                 .gap(px(4.))
                 .px(px(8.))
                 .h(px(24.))
@@ -1635,7 +1639,8 @@ fn style_card(theme: [u32; 2], name_colour: u32, weight: FontWeight, avatar: Opt
                 .px(px(14.))
                 .gap(px(6.))
                 .bg(linear_gradient(180., linear_color_stop(rgb(theme[1]).opacity(0.35), 0.), linear_color_stop(art_ground(), 1.)))
-                .child(div().mt(px(-28.)).child(crate::ui::avatar::avatar(avatar, 56., p, None)))
+                // `insetInlineStart`: the avatar on the start side (lane rtlfix)
+                .child(div().mt(px(-28.)).flex().when(crate::ui::is_rtl(), |d| d.justify_end()).child(crate::ui::avatar::avatar(avatar, 56., p, None)))
                 .child(div().text_size(px(18.)).font_weight(weight).text_color(rgb(name_colour)).child(name)),
         )
         .into_any_element()

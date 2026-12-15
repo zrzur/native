@@ -636,9 +636,10 @@ fn textarea_field(p: &Palette, id: &'static str, label: String, input: &Entity<T
 fn open_dialog(window: &mut Window, cx: &mut App, view: Entity<OwnerDialog>) {
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
-        dialog.w(px(380.)).p_0().close_button(false).bg(gpui::rgb(0x11121C)).border_1().rounded(px(16.)).child(view.clone())
+        // (lane kit, review item 2) the web Dialog surface, in the theme in effect
+        crate::ui::modals::frame::shell(dialog.w(px(380.)).p_0().close_button(false), cx).child(view.clone())
     });
 }
 

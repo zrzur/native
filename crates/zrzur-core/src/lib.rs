@@ -1,15 +1,68 @@
-//! The Zrzur client core: everything except drawing.
+//! The Zrzur client core: everything except drawing. Build bots, tools,
+//! services and other clients on it; the desktop app (GPUI) and the phone
+//! apps (UniFFI, `zrzur-ffi`) sit on the same code.
 //!
-//! - [`api`] / [`routes`]: the REST API, typed with the server's own models
-//! - [`gateway`]: the events socket, with resume and reconnect
-//! - [`store`]: the state built from Ready and events
-//! - [`patch`]: applying partial updates the way the server defines them
+//! # Quick start
 //!
-//! The desktop app (GPUI), and later mobile (UniFFI) and web (WASM), sit on
-//! top of this crate. See `docs/proposals/0042-desktop-in-rust-plan.md`.
+//! ```no_run
+//! use zrzur_core::prelude::*;
+//!
+//! fn main() -> zrzur_core::Result<()> {
+//!     zrzur_core::block_on(async {
+//!         // ZRZUR_API (default: the local stack) and ZRZUR_TOKEN; ZRZUR_BOT=1 for a bot token
+//!         let client = Client::from_env()?;
+//!         let mut events = client.connect().await?; // socket open, Ready applied
+//!         for server in client.servers() {
+//!             println!("{} ({} channels)", server.name, server.channels.len());
+//!         }
+//!         while let Some(message) = events.next_message().await {
+//!             if message.content.as_deref() == Some("!ping") {
+//!                 client.reply(&message, "Pong!", false).await?;
+//!             }
+//!         }
+//!         Ok(())
+//!     })
+//! }
+//! ```
+//!
+//! Or build it yourself:
+//!
+//! ```no_run
+//! # use zrzur_core::prelude::*;
+//! # fn f() -> zrzur_core::Result<()> {
+//! let client = Client::builder()
+//!     .api("http://127.0.0.1:54702")
+//!     .bot_token(std::env::var("ZRZUR_TOKEN").unwrap_or_default())
+//!     .build()?;
+//! # Ok(()) }
+//! ```
+//!
+//! # The parts
+//!
+//! - [`Client`] / [`ClientBuilder`] (module [`client`]): the entry point.
+//!   Typed [`Error`], events as a stream ([`Events`]), one runtime
+//!   ([`runtime()`], [`block_on`]).
+//! - [`session::AppCore`]: the session under the `Client` (outbox with
+//!   retries, uploads, accounts, the socket); what the desktop app uses.
+//! - [`api`] / [`routes`] / [`routes_core`]: the REST API, typed with the
+//!   server's own models ([`models`]).
+//! - [`gateway`]: the events socket, with resume and reconnect.
+//! - [`store`]: the state built from `Ready` and events; [`patch`] applies
+//!   partial updates the way the server defines them.
+//! - [`platform`]: the traits an app implements (paths, secret store,
+//!   notifications, idle time, file reading); plain ones for tools.
+//! - [`permissions`], [`links`] (`zrzur://` links), [`notify`] (whether to
+//!   notify), [`stores`] (synced settings), [`errors`] (error → message key).
+//!
+//! Voice, the local cache, media, translations, Markdown and right-to-left
+//! text are separate crates (`zrzur-voice`, `zrzur-cache`, `zrzur-media`,
+//! `zrzur-i18n`, `zrzur-markdown`, `zrzur-bidi`); the `zrzur` crate puts
+//! them behind features. No core crate depends on GPUI.
+//! Guide: `docs/BUILD-ON-CORE.md`.
 
 pub mod accounts;
 pub mod api;
+pub mod client;
 pub mod gateway;
 pub mod notify;
 pub mod outbox;
@@ -32,8 +85,24 @@ pub mod store;
 pub mod stores;
 
 pub use api::{Api, ApiError};
-pub use runtime::runtime;
+pub use runtime::{block_on, runtime};
+pub use client::{Client, ClientBuilder, Error, Event, Events, Result, Token};
+pub use session::{AppCore, CoreEvent};
 pub use routes::InstanceConfig;
 pub use store::{Changes, Store};
 pub use zrzur_types as types;
 pub use zrzur_types::models;
+
+/// The names most programs need: `use zrzur_core::prelude::*;`.
+pub mod prelude {
+    pub use crate::api::{Api, ApiError};
+    pub use crate::client::{Client, ClientBuilder, Error, Event, Events, Token};
+    pub use crate::gateway::GatewayEvent;
+    pub use crate::models as v0;
+    pub use crate::platform::Platform;
+    pub use crate::runtime::block_on;
+    pub use crate::session::{AppCore, CoreEvent};
+    pub use crate::store::Store;
+    pub use crate::types::EventV1;
+    pub use futures_util::StreamExt as _;
+}

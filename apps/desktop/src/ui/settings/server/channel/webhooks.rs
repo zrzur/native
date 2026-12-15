@@ -440,16 +440,10 @@ impl WebhooksPanel {
         let view = cx.new(|cx| EditWebhook::new(state, hook, icon, channels, weak, window, cx));
         // MotionPresence area "modals": follows the Animations switch
         let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let dialog = dialog.entrance(motion_entrance);
-            dialog
-                .w(px(440.))
-                .p_0()
-                .close_button(false)
-                .bg(gpui::rgb(0x11121C))
-                .border_1()
-                .rounded(px(16.))
-                .child(view.clone())
+            // (lane kit, review item 2) the web Dialog surface, in the theme in effect
+            crate::ui::modals::frame::shell(dialog.w(px(440.)).p_0().close_button(false), cx).child(view.clone())
         });
     }
 }
@@ -459,16 +453,10 @@ fn open_fresh(window: &mut Window, cx: &mut gpui::App, name: String, url: String
     let view = cx.new(|cx| Fresh::new(name, url, window, cx));
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
-        dialog
-            .w(px(440.))
-            .p_0()
-            .close_button(false)
-            .bg(gpui::rgb(0x11121C))
-            .border_1()
-            .rounded(px(16.))
-            .child(view.clone())
+        // (lane kit, review item 2) the web Dialog surface, in the theme in effect
+        crate::ui::modals::frame::shell(dialog.w(px(440.)).p_0().close_button(false), cx).child(view.clone())
     });
 }
 

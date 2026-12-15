@@ -9,14 +9,12 @@ use gpui::prelude::*;
 use gpui::{AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder, px};
 use gpui_component::input::{Input, InputState};
 use gpui_component::v_flex;
-use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_i18n::{t, t_ctx};
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::super::super::settings::parts::{self as sp, Variant};
-use super::data::{self, Fail, at, n, s};
+use super::data::{self, Fail, TournamentCall as Tc, at, n, s};
 use super::detail::Detail;
 use super::{labels, parts};
 use crate::state::Route;
@@ -42,23 +40,18 @@ impl Detail {
     /// (lane features, debug builds) the same as pressing an organiser step
     /// (`open|checkin|start|finish`) or "Register" / "Check in" as a player.
     pub fn dev_act(&mut self, what: &str, cx: &mut Context<Self>) {
-        let base = data::one(&self.server, &self.tid);
+        let base = self.tr();
         match what {
-            "open" | "checkin" | "start" | "finish" => {
-                self.run_org(Method::POST, format!("{base}/state"), Some(json!({ "to": what })), cx)
-            }
-            "register" => self.run_entry(
-                Method::POST,
-                format!("{base}/register"),
-                Some(json!({ "answers": [], "accept_rules": false })),
-                cx,
-            ),
-            "checkin-me" => self.run_entry(Method::POST, format!("{base}/checkin"), None, cx),
+            "open" | "checkin" | "start" | "finish" => self.run_org(Tc::Step(base, what.to_owned()), cx),
+            "register" => self.run_entry(Tc::Register(base, json!({ "answers": [], "accept_rules": false })), cx),
+            "checkin-me" => self.run_entry(Tc::CheckIn(base), cx),
+            // (lane core) `schedule:agree` or `schedule:<rfc3339>` on the open match
+            w if w.starts_with("schedule:") => self.dev_schedule(&w["schedule:".len()..], cx),
             _ => {}
         }
     }
 
-    fn run_org(&mut self, method: Method, path: String, body: Option<Value>, cx: &mut Context<Self>) {
+    fn run_org(&mut self, call: Tc, cx: &mut Context<Self>) {
         if self.org.pending {
             return;
         }
@@ -66,7 +59,7 @@ impl Detail {
         self.org.error = None;
         self.armed = None;
         cx.notify();
-        data::call(&self.state, cx, method, path, body, |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, call, |this: &mut Self, r, cx| {
             this.org.pending = false;
             match r {
                 Ok(v) => {
@@ -90,7 +83,7 @@ impl Detail {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let status = data::status(tv).to_owned();
-        let base = data::one(&self.server, &self.tid);
+        let base = self.tr();
         let steps = data::next_steps(tv);
         let checkin = n(tv, "checkin_minutes") > 0;
         let mut stages: Vec<(&str, String)> = vec![("Draft", t("Draft").into_owned()), ("Registration", t("Registration").into_owned())];
@@ -183,12 +176,12 @@ impl Detail {
                 _ => t("Finish the tournament"),
             };
             let this = this.clone();
-            let path = format!("{base}/state");
+            let tref = base.clone();
             let to = to.to_string();
             actions = actions.child(
                 sp::button(&p, SharedString::from(format!("step-{to}")), label.into_owned(), Variant::Filled).on_click(move |_, _, cx| {
-                    let (path, to) = (path.clone(), to.clone());
-                    let _ = this.update(cx, |v, cx| v.run_org(Method::POST, path, Some(json!({ "to": to })), cx));
+                    let call = Tc::Step(tref.clone(), to.clone());
+                    let _ = this.update(cx, |v, cx| v.run_org(call, cx));
                 }),
             );
         }
@@ -220,7 +213,7 @@ impl Detail {
                     .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
                     .unwrap_or_default();
                 let this = this.clone();
-                let path = format!("{base}/clone");
+                let tref = base.clone();
                 tools = tools
                     .child(parts::note(
                         t("Run it again: a new draft with the same settings, rules and questions. Entries and results don't carry over.").into_owned(),
@@ -228,8 +221,8 @@ impl Detail {
                     .child(parts::fact(t("The new edition starts").into_owned(), labels::when(Some(starts), true)))
                     .child(div().child(
                         sp::button(&p, "run-again", t("Run again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                            let (path, iso) = (path.clone(), iso.clone());
-                            let _ = this.update(cx, |v, cx| v.run_org(Method::POST, path, Some(json!({ "starts_at": iso })), cx));
+                            let call = Tc::RunAgain(tref.clone(), iso.clone());
+                            let _ = this.update(cx, |v, cx| v.run_org(call, cx));
                         }),
                     ));
             }
@@ -249,8 +242,8 @@ impl Detail {
             for e in waiting {
                 let eid = data::id(&e).to_owned();
                 let (a, r) = (this.clone(), this.clone());
-                let pa = format!("{base}/participants/{}/approve", seg(&eid));
-                let pr = format!("{base}/participants/{}/reject", seg(&eid));
+                let pa = Tc::Approve(base.clone(), eid.clone());
+                let pr = Tc::Reject(base.clone(), eid.clone());
                 let mut line = kit::auto_dir(s(&e, "name").unwrap_or_default())
                     .flex_1()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -274,14 +267,14 @@ impl Detail {
                             sp::button(&p, SharedString::from(format!("approve-{eid}")), t("Approve").into_owned(), Variant::Filled).on_click(
                                 move |_, _, cx| {
                                     let pa = pa.clone();
-                                    let _ = a.update(cx, |v, cx| v.run_org(Method::POST, pa, None, cx));
+                                    let _ = a.update(cx, |v, cx| v.run_org(pa, cx));
                                 },
                             ),
                         )
                         .child(
                             sp::button(&p, SharedString::from(format!("reject-{eid}")), t("Reject").into_owned(), Variant::Text).on_click(move |_, _, cx| {
                                 let pr = pr.clone();
-                                let _ = r.update(cx, |v, cx| v.run_org(Method::POST, pr, Some(json!({})), cx));
+                                let _ = r.update(cx, |v, cx| v.run_org(pr, cx));
                             }),
                         ),
                 );
@@ -293,7 +286,7 @@ impl Detail {
         if steps.contains(&"cancel") {
             let armed = self.armed.as_deref() == Some("cancel-tournament");
             let this = this.clone();
-            let path = format!("{base}/state");
+            let path = Tc::Step(base.clone(), "cancel".to_owned());
             col = col.child(
                 parts::boxed()
                     .child(parts::box_head(t("Danger zone").into_owned()))
@@ -308,7 +301,7 @@ impl Detail {
                             let path = path.clone();
                             let _ = this.update(cx, |v, cx| {
                                 if v.armed.as_deref() == Some("cancel-tournament") {
-                                    v.run_org(Method::POST, path, Some(json!({ "to": "cancel" })), cx);
+                                    v.run_org(path, cx);
                                 } else {
                                     v.arm("cancel-tournament", cx);
                                 }
@@ -429,7 +422,7 @@ impl Detail {
                 let input = self.org.reason.clone().unwrap();
                 let reason = input.read(cx).value().trim().to_owned();
                 let this3 = this.clone();
-                let path = format!("{}/participants/{}/disqualify", data::one(&self.server, &self.tid), seg(&eid));
+                let (tref, dq_entry) = (self.tr(), eid.clone());
                 let ok = !reason.is_empty() && !self.org.pending;
                 rows = rows.child(
                     v_flex()
@@ -442,15 +435,15 @@ impl Detail {
                                 .text_color(tok::fg_secondary())
                                 .child(t("Reason (shown to them and in the log)").into_owned()),
                         )
-                        .child(Input::new(&input))
+                        .child(crate::ui::kit::TextField::new("organiser-input", &input))
                         .child(
                             div().child(
                                 sp::button(&p, "dq-confirm", crate::ui::tf("Disqualify {0}", &[name.clone().into()]), Variant::Danger)
                                     .when(!ok, |b| b.opacity(0.5))
                                     .when(ok, |b| {
                                         b.on_click(move |_, _, cx| {
-                                            let (path, reason) = (path.clone(), reason.clone());
-                                            let _ = this3.update(cx, |v, cx| v.run_org(Method::POST, path, Some(json!({ "reason": reason })), cx));
+                                            let call = Tc::Disqualify { t: tref.clone(), entry: dq_entry.clone(), reason: reason.clone() };
+                                            let _ = this3.update(cx, |v, cx| v.run_org(call, cx));
                                         })
                                     }),
                             ),
@@ -477,12 +470,8 @@ impl Detail {
     }
 
     fn load_log(&mut self, before: Option<String>, cx: &mut Context<Self>) {
-        let path = format!(
-            "{}/log{}",
-            data::one(&self.server, &self.tid),
-            data::q(&[("before", before.clone()), ("limit", Some(data::LOG_PAGE.to_string()))])
-        );
-        data::call(&self.state, cx, Method::GET, path, None, move |this: &mut Self, r, cx| {
+        let call = Tc::Log { t: self.tr(), before: before.clone(), limit: data::LOG_PAGE };
+        data::call(&self.state, cx, call, move |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => {
                     let page = data::list_of(&v, "log");

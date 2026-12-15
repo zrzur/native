@@ -530,9 +530,10 @@ pub fn search_box(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .when(!rtl, |d| d.pl(px(12.)).pr(px(4.)))
         .when(rtl, |d| d.pr(px(12.)).pl(px(4.)))
         .rounded(px(10.))
-        .bg(tok::hex(0x161826))
+        // (lane kit, review item 5) the field colours of the theme in effect
+        .bg(crate::ui::frame::tok::current().field_bg)
         .border_1()
-        .border_color(tok::rgba(240, 241, 248, 0.09))
+        .border_color(tok::field_border())
         .child(icon("magnifying-glass", 16., tok::fg_muted()))
 }
 

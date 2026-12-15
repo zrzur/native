@@ -148,43 +148,12 @@ fn urlencoding_path(name: &str) -> String {
         .collect()
 }
 
-/// A file name safe to save under (no folders, no reserved characters).
-fn safe_name(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '_' } else { c })
-        .collect();
-    let cleaned = cleaned.trim().trim_matches('.').to_owned();
-    if cleaned.is_empty() { "file".into() } else { cleaned }
-}
-
-/// "Save file": asks where, then downloads the original into it.
-fn save_file(state: &Entity<AppState>, file: v0::File, cx: &mut App) {
+/// "Save file": as the desktop app's `<a download>`, straight into the
+/// Downloads folder under the file's name, streamed to disk, a notice when
+/// done (media lane, `crate::media::download`).
+fn save_file(state: &Entity<AppState>, file: v0::File, window: &mut Window, cx: &mut App) {
     let url = original_url(state.read(cx), &file);
-    let name = safe_name(&file.filename);
-    let dir = dirs_download();
-    let rx = cx.prompt_for_new_path(&dir, Some(&name));
-    let st = state.downgrade();
-    cx.spawn(async move |cx| {
-        let Ok(Ok(Some(path))) = rx.await else { return };
-        let result = crate::runtime::run(async move {
-            let bytes = reqwest::get(&url).await?.error_for_status()?.bytes().await?;
-            std::fs::write(&path, &bytes)?;
-            anyhow::Ok(())
-        })
-        .await;
-        if let Ok(Err(e)) | Err(e) = result {
-            let _ = st.update(cx, |s, cx| s.show_error(e.to_string(), cx));
-        }
-    })
-    .detach();
-}
-
-fn dirs_download() -> std::path::PathBuf {
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(|h| std::path::PathBuf::from(h).join("Downloads"))
-        .unwrap_or_else(std::env::temp_dir)
+    crate::media::download::start(url, file.filename.clone(), window, cx);
 }
 
 /// "Copy file": an image goes on the clipboard as an image, anything else
@@ -253,7 +222,7 @@ fn entries(state: &Entity<AppState>, target: &MessageMenuTarget, cx: &mut App) -
         out.push(Item::new("copy-file-link", t("Copy link to file").into_owned()).icon("link").on(move |_, cx| copy(cx, u.clone())).into());
         if let MenuFile::Attachment(f) = file {
             let (st, f1) = (state.clone(), f.clone());
-            out.push(Item::new("save-file", t("Save file").into_owned()).icon("download").on(move |_, cx| save_file(&st, f1.clone(), cx)).into());
+            out.push(Item::new("save-file", t("Save file").into_owned()).icon("download").on(move |window, cx| save_file(&st, f1.clone(), window, cx)).into());
             let (st, f1) = (state.clone(), f.clone());
             out.push(Item::new("copy-file", t("Copy file").into_owned()).icon("content_copy").on(move |_, cx| copy_file(&st, f1.clone(), cx)).into());
         }

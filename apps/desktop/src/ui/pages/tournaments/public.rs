@@ -13,7 +13,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, WeakEntity, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
-use reqwest::Method;
 use serde_json::Value;
 use zrzur_i18n::t;
 
@@ -84,8 +83,7 @@ impl PublicTournament {
 
     fn load(&mut self, cx: &mut Context<Self>) {
         self.loading = true;
-        let path = format!("/discover/tournaments/{}", zrzur_core::api::seg(&self.id));
-        data::call(&self.state, cx, Method::GET, path, None, |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, data::TournamentCall::Public(self.id.clone()), |this: &mut Self, r, cx| {
             this.loading = false;
             match r {
                 Ok(v) if v.get("tournament").is_some_and(Value::is_object) => {
@@ -126,7 +124,7 @@ impl PublicTournament {
     fn download(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.state.read(cx).api.clone() else { return };
         let Some(tv) = self.last.as_ref().map(|l| l["tournament"].clone()) else { return };
-        let path = format!("/discover/tournaments/{}/calendar.ics", zrzur_core::api::seg(&self.id));
+        let id = self.id.clone();
         let name = s(&tv, "name").unwrap_or("tournament");
         let clean: String = name.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
         let file = format!("{}.ics", clean.split_whitespace().collect::<Vec<_>>().join("-").chars().take(60).collect::<String>());
@@ -134,7 +132,7 @@ impl PublicTournament {
         let rx = cx.prompt_for_new_path(&dir, Some(&file));
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
             let Ok(Ok(Some(target))) = rx.await else { return };
-            let fut = async move { api.send_raw(Method::GET, &path, None, &zrzur_core::api::Extra::default()).await };
+            let fut = async move { api.public_tournament_calendar(&id).await };
             let result = match crate::runtime::run(fut).await {
                 Ok(Ok(bytes)) => std::fs::write(&target, bytes).map_err(|e| e.to_string()),
                 Ok(Err(e)) => Err(crate::ui::modals::error_message(&e)),

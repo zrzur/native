@@ -35,6 +35,25 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
                     });
                 }
             }
+            // (lane kit) `key-press <keystroke>`: key down AND key up, as a real
+            // press: GPUI clicks a focused button on Enter/Space key-up
+            "key-press" => {
+                let parsed: Option<Keystroke> = Keystroke::parse(Box::leak(arg.clone().into_boxed_str())).ok();
+                if let Some(k) = parsed {
+                    let label = arg.clone();
+                    let _ = window.update(cx, move |_, w, cx| {
+                        if w.focused(cx).is_none() {
+                            w.focus_next(cx);
+                        }
+                        let down = w.dispatch_event(
+                            gpui::PlatformInput::KeyDown(gpui::KeyDownEvent { keystroke: k.clone(), is_held: false, prefer_character_input: false }),
+                            cx,
+                        );
+                        let up = w.dispatch_event(gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke: k }), cx);
+                        log::warn!("dev key-press {label}: down propagate={} up propagate={}", down.propagate, up.propagate);
+                    });
+                }
+            }
             "parity-back" => super::history::back(&state, cx),
             "parity-forward" => super::history::forward(&state, cx),
             "parity-popout" => super::popout::open(&state, cx),

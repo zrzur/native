@@ -112,6 +112,18 @@ impl Page {
                 }
                 true
             }
+            // (lane core) `tournament-match <n>`: open the n-th match (0 first, not a bye)
+            "tournament-match" => {
+                if let Some((_, d)) = &self.detail {
+                    let at = words.first().and_then(|w| w.parse::<usize>().ok()).unwrap_or(0);
+                    let opener = d.read(cx).opener();
+                    let id = d.read(cx).matches.as_ref().and_then(|l| l.iter().filter(|m| !data::is_bye(m)).nth(at)).map(|m| data::id(m).to_owned());
+                    if let Some(id) = id {
+                        opener(&id, cx);
+                    }
+                }
+                true
+            }
             "tournament-reload" => {
                 if let Some((_, d)) = &self.detail {
                     d.update(cx, |d, cx| d.reload(cx));

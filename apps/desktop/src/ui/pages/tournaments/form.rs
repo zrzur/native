@@ -24,14 +24,13 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, InputState, Textarea, TextareaState};
 use gpui_component::v_flex;
-use reqwest::Method;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
 use zrzur_i18n::{Arg, t, t_args};
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::super::super::settings::parts::{self as sp, Variant};
-use super::data::{self, Fail};
+use super::data::{self, Fail, TournamentCall as Tc};
 use super::{labels, parts};
 use crate::state::{AppState, Route};
 use crate::ui::kit::select::{Select, SelectOption};
@@ -340,7 +339,8 @@ impl Form {
         };
         // the server's defaults, and its perks
         perks::load_perks(&state, &server, false, cx);
-        data::call(&state, cx, Method::GET, format!("/servers/{}", zrzur_core::api::seg(&server)), None, |this: &mut Self, r, cx| {
+        let sv = server.clone();
+        data::fetch(&state, cx, move |api| async move { api.server_json(&sv).await }, |this: &mut Self, r, cx| {
             if let Ok(v) = r {
                 let settings = v.get("tournaments").cloned().unwrap_or(Value::Null);
                 if this.editing.is_none() {
@@ -358,7 +358,7 @@ impl Form {
             }
         });
         if let Some(id) = editing {
-            data::call(&state, cx, Method::GET, data::one(&server, &id), None, |this: &mut Self, r, cx| {
+            data::call(&state, cx, Tc::Get(data::tref(&server, &id)), |this: &mut Self, r, cx| {
                 this.loading = false;
                 match r {
                     Ok(v) => this.fill(data::view_of(v).tournament),
@@ -714,8 +714,7 @@ impl Form {
 
     fn look(&mut self, query: String, mine: u64, cx: &mut Context<Self>) {
         self.searching = true;
-        let path = format!("/games/search{}", data::q(&[("q", Some(query.clone())), ("limit", Some("8".into()))]));
-        data::call(&self.state, cx, Method::GET, path, None, move |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, Tc::Games { query: query.clone(), limit: 8 }, move |this: &mut Self, r, cx| {
             if this.asked != mine {
                 return;
             }
@@ -944,7 +943,7 @@ impl Form {
                     obj.insert("remove".into(), json!(remove));
                 }
                 let id = data::id(&before).to_owned();
-                data::call(&self.state, cx, Method::PATCH, data::one(&server, &id), Some(sent), move |this: &mut Self, r, cx| {
+                data::call(&self.state, cx, Tc::Edit(data::tref(&server, &id), sent), move |this: &mut Self, r, cx| {
                     this.pending = false;
                     match r {
                         Ok(_) => this.go(Some(id), cx),
@@ -955,7 +954,7 @@ impl Form {
             }
             None => {
                 let referees: Vec<String> = self.settings.as_ref().map(|s| data::strs(s, "referees")).unwrap_or_default();
-                data::call(&self.state, cx, Method::POST, data::base(&server), Some(body), move |this: &mut Self, r, cx| {
+                data::call(&self.state, cx, Tc::Create { server: server.clone(), body }, move |this: &mut Self, r, cx| {
                     this.pending = false;
                     match r {
                         Ok(v) => {
@@ -965,8 +964,8 @@ impl Form {
                             if let Some(id) = &saved
                                 && !referees.is_empty()
                             {
-                                let path = format!("{}/referees", data::one(&this.server, id));
-                                data::call(&this.state, cx, Method::PUT, path, Some(json!({ "referees": referees })), |_: &mut Self, _, _| {});
+                                let call = Tc::Referees(data::tref(&this.server, id), json!(referees));
+                                data::call(&this.state, cx, call, |_: &mut Self, _, _| {});
                             }
                             this.go(saved, cx);
                         }

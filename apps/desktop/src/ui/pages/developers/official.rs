@@ -358,7 +358,7 @@ impl OfficialServer {
             .gap(px(6.))
             .child(label(title, p))
             // the name is read left to right
-            .child(div().child(Input::new(&self.name_input)))
+            .child(div().child(crate::ui::kit::TextField::new("official-name", &self.name_input)))
             .child(match error {
                 Some(e) => helper(e, true, p),
                 None => helper(shown(if chosen.is_empty() { "…" } else { &chosen }), false, p),

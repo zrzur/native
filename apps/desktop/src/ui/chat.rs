@@ -51,7 +51,7 @@ use crate::theme::{MONO_FONT, Palette, sizes};
 const GROUP_MINUTES: i64 = 7;
 
 /// The web's `--z-*` values this area uses that `Palette` does not carry
-/// (zrzurTheme.ts, dark, pink accent).
+/// (zrzurTheme.ts; lane kit: read from the theme in effect).
 pub mod tokens {
     use gpui::{Hsla, Rgba};
 
@@ -63,79 +63,98 @@ pub mod tokens {
     }
     /// --z-message-hover: color-mix(#A9B0E8 5%, transparent)
     pub fn message_hover() -> Hsla {
-        rgba(0xA9, 0xB0, 0xE8, 0.05)
+        let t = crate::ui::frame::tok::current();
+        t.message_hover
     }
     /// --z-mention-bg
     pub fn mention_bg() -> Hsla {
-        rgba(224, 25, 95, 0.09)
+        let t = crate::ui::frame::tok::current();
+        t.mention_bg
     }
     /// --z-mention-bar
     pub fn mention_bar() -> Hsla {
-        hex(0xE0195F)
+        let t = crate::ui::frame::tok::current();
+        t.mention_bar
     }
     /// --z-mention-pill
     pub fn mention_pill() -> Hsla {
-        rgba(255, 122, 168, 0.20)
+        let t = crate::ui::frame::tok::current();
+        t.mention_pill
     }
     /// `--z-bg-raised` #191B2A
     pub fn bg_raised() -> Hsla {
-        hex(0x191B2A)
+        let t = crate::ui::frame::tok::current();
+        t.bg_raised
     }
     /// --z-border-subtle
     pub fn border_subtle() -> Hsla {
-        rgba(255, 255, 255, 0.06)
+        let t = crate::ui::frame::tok::current();
+        t.border_subtle
     }
     /// --z-border-strong (slate 2)
     pub fn border_strong() -> Hsla {
-        hex(0x2E3249)
+        let t = crate::ui::frame::tok::current();
+        t.border_strong
     }
     /// --z-icon-muted: fg-muted 88% + icon accent (fg-secondary)
     pub fn icon_muted() -> Hsla {
-        hex(0x989CB2)
+        let t = crate::ui::frame::tok::current();
+        t.icon_muted
     }
     /// --z-icon-hover: fg-primary 86% + icon accent
     pub fn icon_hover() -> Hsla {
-        hex(0xE5E6EF)
+        let t = crate::ui::frame::tok::current();
+        t.icon_hover
     }
     /// --z-icon-neutral
     pub fn icon_neutral() -> Hsla {
-        hex(0xA1A5B8)
+        let t = crate::ui::frame::tok::current();
+        t.icon_neutral
     }
     /// --z-icon-active (accent text)
     pub fn icon_active() -> Hsla {
-        hex(0xFF7AA8)
+        let t = crate::ui::frame::tok::current();
+        t.icon_active
     }
     /// --z-bg-dock
     pub fn dock_bg() -> Hsla {
-        hex(0x161826)
+        let t = crate::ui::frame::tok::current();
+        t.bg_dock
     }
     /// --z-dock-border: fg-primary 9%
     pub fn dock_border() -> Hsla {
-        rgba(240, 241, 248, 0.09)
+        let t = crate::ui::frame::tok::current();
+        t.fg_primary.opacity(0.09)
     }
     /// --z-popover-bg
     pub fn popover_bg() -> Hsla {
-        hex(0x11121C)
+        let t = crate::ui::frame::tok::current();
+        t.popover_bg.flat()
     }
     /// --z-popover-border
     pub fn popover_border() -> Hsla {
-        hex(0x212335)
+        let t = crate::ui::frame::tok::current();
+        t.popover_border
     }
     /// --z-box-bg
     pub fn box_bg() -> Hsla {
-        hex(0x141522)
+        let t = crate::ui::frame::tok::current();
+        t.box_solid()
     }
     /// --z-box-border: rgb(160 170 255 / 0.08)
     pub fn box_border() -> Hsla {
-        rgba(160, 170, 255, 0.08)
+        let t = crate::ui::frame::tok::current();
+        t.box_border()
     }
     /// --z-accent-fill
     pub fn accent_fill() -> Hsla {
-        hex(0xE0195F)
+        let t = crate::ui::frame::tok::current();
+        t.accent_fill
     }
     /// --z-nav-hover
     pub fn nav_hover() -> Hsla {
-        hex(0x181A27)
+        let t = crate::ui::frame::tok::current();
+        t.nav_hover
     }
 
     /// `var(--z-float-sheen), base`: the light top fading into the base
@@ -2323,6 +2342,15 @@ impl ChatView {
         let overlay = crate::ui::screens::overlay_panels(self.view_w.get());
         let members_open = if overlay { crate::ui::screens::members_overlay() } else { members_shown(cx) };
 
+        // (lane rtlfix) ChannelHeader.tsx: a group is no server channel, it
+        // shows its own picture (`GroupPicture`, 24), a team chat its team
+        let group_picture = match s.store.channels.get(&channel) {
+            Some(v0::Channel::Group { id, name, icon, .. }) => {
+                let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
+                Some(super::avatar::chat_picture(s, id, url, name, 24.))
+            }
+            _ => None,
+        };
         // CommonHeader.tsx: the sidebar toggle (caret, quiet until hovered)
         // holding the channel's glyph
         let toggle = crate::ui::kit::hrow()
@@ -2350,7 +2378,7 @@ impl ChatView {
                             .group_hover("header-sidebar-toggle", |s| s.opacity(1.))
                             .child(icons::icon(if left { "caret-left" } else { "caret-right" }, 20., p.fg_muted)),
                     )
-                    .child(icons::icon("hash", 22., tokens::icon_muted()))
+                    .child(group_picture.unwrap_or_else(|| icons::icon("hash", 22., tokens::icon_muted()).into_any_element()))
                 }
             });
 
@@ -3067,10 +3095,16 @@ fn attachment_card(
                 }),
         )
         .child(
-            IconBtn::new(SharedString::from(format!("file-dl:{id}:{ix}")), "download-simple", 32., 20.)
-                .tooltip(t("Download").into_owned())
-                .build()
-                .on_click(move |_, window, cx| super::link_open::open_file_link(&original, window, cx)),
+            // (media lane) saved into Downloads, as the desktop app does
+            // (`media::download`); the share done shows on the button
+            crate::media::download::button(
+                SharedString::from(format!("file-dl:{id}:{ix}")),
+                original.clone(),
+                f.filename.clone(),
+                32.,
+                20.,
+                tokens::icon_muted(),
+            ),
         );
 
     let body = text.then(|| {

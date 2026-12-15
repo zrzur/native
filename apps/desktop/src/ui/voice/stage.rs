@@ -325,7 +325,7 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
                     refresh(cx);
                 }
             })
-            .child(Input::new(&input))
+            .child(crate::ui::kit::TextField::new("stage-input", &input))
             .into_any_element(),
         None if moderator => {
             let (st, ch) = (state.clone(), channel.clone());

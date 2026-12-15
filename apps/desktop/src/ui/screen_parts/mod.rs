@@ -894,7 +894,7 @@ impl Render for PlacePicker {
                     .border_b_1()
                     .border_color(tok::border_subtle())
                     .child(icon("magnifying-glass", 16., tok::fg_muted()))
-                    .child(div().flex_1().min_w_0().child(Input::new(&self.input)))
+                    .child(div().flex_1().min_w_0().child(crate::ui::kit::TextField::new("screen-part-input", &self.input)))
                     .child(
                         div()
                             .id("place-picker-cancel")

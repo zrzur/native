@@ -323,6 +323,10 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 )),
         );
     }
+    // (lane rtlfix) team chats show their team: your teams are asked for once
+    if conversations.iter().any(|c| matches!(c, v0::Channel::Group { .. })) {
+        super::avatar::ask_team_chats(state, cx);
+    }
     for channel in conversations {
         list = list.child(conversation(state, s, channel, &p));
     }
@@ -370,7 +374,7 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
     // `isOfficialChannel`: a DM with an official account says so
     let official = !group && s.store.dm_partner(channel).is_some_and(|u| u.official);
     // (lane rtlfix) a group: `GroupPicture` (icon, else initials on primary)
-    let picture = if group { super::avatar::group_picture(url, &name, 32.) } else { avatar(url, 32., &p, presence) };
+    let picture = if group { super::avatar::chat_picture(s, &id, url, &name, 32.) } else { avatar(url, 32., &p, presence) };
     menu_button(SharedString::from(format!("conv:{id}")), attention, picture, true)
         .h(px(44.))
         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(open.clone()), cx)))

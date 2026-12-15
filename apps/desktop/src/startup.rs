@@ -98,17 +98,81 @@ pub fn count_render() {
     RENDERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether the render log is on (`ZRZUR_PERF_RENDERS`): the counters below
+/// cost nothing when it is off.
+fn perf_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("ZRZUR_PERF_RENDERS").is_some())
+}
+
+static COUNTS: Mutex<Option<std::collections::HashMap<&'static str, u64>>> = Mutex::new(None);
+
+/// One more of `what` (a redraw request, a notify, an event), for the spike
+/// log. Free when the render log is off.
+pub fn count(what: &'static str) {
+    if !perf_on() {
+        return;
+    }
+    if let Ok(mut c) = COUNTS.lock() {
+        *c.get_or_insert_with(Default::default).entry(what).or_default() += 1;
+    }
+}
+
+/// Counts the notifies of `entity` as `what` (render log on only).
+pub fn watch<T: 'static>(what: &'static str, entity: &gpui::Entity<T>, cx: &mut gpui::App) {
+    if perf_on() {
+        cx.observe(entity, move |_, _| count(what)).detach();
+    }
+}
+
+/// `[perf] N main-window renders in 10 s`, and once per burst, when renders
+/// stay over 10 a second for 3 s, what asked for them in those 3 s.
 pub fn log_renders(cx: &mut gpui::App) {
-    if std::env::var_os("ZRZUR_PERF_RENDERS").is_none() {
+    if !perf_on() {
         return;
     }
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let mut last = 0;
+        let take = || COUNTS.lock().ok().and_then(|mut c| c.take()).unwrap_or_default();
+        let (mut last, mut tick, mut ten) = (0u64, 0u32, 0u64);
+        let mut window: std::collections::VecDeque<(u64, std::collections::HashMap<&'static str, u64>)> = Default::default();
+        let (mut calm, mut logged) = (true, 0u32);
         loop {
-            cx.background_executor().timer(Duration::from_secs(10)).await;
+            cx.background_executor().timer(Duration::from_secs(1)).await;
             let now = RENDERS.load(std::sync::atomic::Ordering::Relaxed);
-            log::warn!("[perf] {} main-window renders in 10 s", now - last);
+            let n = now - last;
             last = now;
+            window.push_back((n, take()));
+            if window.len() > 3 {
+                window.pop_front();
+            }
+            let busy = window.len() == 3 && window.iter().all(|(n, _)| *n > 10);
+            if busy && calm && logged < 20 {
+                calm = false;
+                logged += 1;
+                let mut why: std::collections::HashMap<&'static str, u64> = Default::default();
+                for (_, c) in &window {
+                    for (k, v) in c {
+                        *why.entry(k).or_default() += v;
+                    }
+                }
+                let mut why: Vec<_> = why.into_iter().collect();
+                why.sort_by(|a, b| b.1.cmp(&a.1));
+                let renders: Vec<u64> = window.iter().map(|(n, _)| *n).collect();
+                let text: Vec<String> = why.iter().map(|(k, v)| format!("{k} {v}")).collect();
+                log::warn!(
+                    "[perf] render burst {:?}/s for 3 s; asked for in those 3 s: {} (renders not covered here: animation frames, hover, GPUI)",
+                    renders,
+                    if text.is_empty() { "nothing counted".to_owned() } else { text.join(", ") }
+                );
+            } else if window.iter().all(|(n, _)| *n <= 3) {
+                calm = true;
+            }
+            ten += n;
+            tick += 1;
+            if tick == 10 {
+                log::warn!("[perf] {ten} main-window renders in 10 s");
+                (tick, ten) = (0, 0);
+            }
         }
     })
     .detach();

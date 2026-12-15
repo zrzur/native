@@ -400,13 +400,18 @@ impl Render for ModalForm {
                                 .ok();
                             })
                             .child(
+                                // (lane icons) InteractionModalForm.tsx Mark: 16 px box, 12 px check
                                 div()
-                                    .size(px(18.))
+                                    .size(px(16.))
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
                                     .rounded(px(4.))
                                     .border_1()
                                     .border_color(if on { z::accent() } else { z::border_strong() })
                                     .bg(if on { z::accent() } else { z::bg_raised() })
-                                    .when(on, |d| d.child(icon("check", 16., gpui::white()))),
+                                    .when(on, |d| d.child(icon("check", 12., gpui::white()))),
                             )
                             .child(
                                 div()

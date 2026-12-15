@@ -445,7 +445,7 @@ impl EventPeople {
                     t("This event is private and you are not one of its organisers. Write why you need its list of people; your access is noted in the audit log.")
                         .into_owned(),
                 ))
-                .child(Input::new(&self.reason))
+                .child(crate::ui::kit::TextField::new("event-reason", &self.reason))
                 .child(div().child(
                     parts::button(&p, "event-people-reason", t("Show the list").into_owned(), Variant::Tonal)
                         .when(!ready, |d| d.opacity(0.5))
@@ -875,7 +875,7 @@ impl Render for EventShare {
                             hrow()
                                 .gap(px(8.))
                                 .items_center()
-                                .child(div().flex_1().child(Input::new(&self.name)))
+                                .child(div().flex_1().child(crate::ui::kit::TextField::new("event-link-name", &self.name)))
                                 .child(
                                     parts::button(&p, "event-link-name-save", t_ctx("scheduled events", "Save").into_owned(), Variant::Tonal)
                                         .when(!can_save, |d| d.opacity(0.5))

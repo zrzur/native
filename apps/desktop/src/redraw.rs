@@ -19,6 +19,7 @@ pub fn main_handle(cx: &App) -> Option<AnyWindowHandle> {
 
 /// Redraws the main window (all windows if it is not known yet).
 pub fn main(cx: &mut App) {
+    crate::startup::count("redraw::main (ticks)");
     match cx.try_global::<Main>().map(|m| m.0) {
         Some(handle) => {
             let _ = handle.update(cx, |_, window, _| window.refresh());

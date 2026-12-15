@@ -15,7 +15,6 @@ use gpui::{
     Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
-use reqwest::Method;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_ctx};
 
@@ -105,6 +104,11 @@ pub struct Detail {
 }
 
 impl Detail {
+    /// This tournament, for [`Tc`].
+    pub(super) fn tr(&self) -> TournamentRef {
+        data::tref(&self.server, &self.tid)
+    }
+
     /// (lane pagesx) The public page's bracket: the data given, nothing loaded.
     pub(super) fn offline(state: Entity<AppState>, server: String, tid: String, tournament: Value, participants: Vec<Value>, matches: Vec<Value>, standings: Vec<Value>) -> Self {
         let mut this = Self::blank(state, server, tid);

@@ -11,13 +11,12 @@ use gpui::{
     Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
-use reqwest::Method;
-use serde_json::{Value, json};
+use serde_json::Value;
 use zrzur_i18n::t;
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::super::super::settings::parts::{self as sp, Variant};
-use super::data::{self, Fail, Kind, n, s};
+use super::data::{self, Fail, Kind, TournamentCall as Tc, n, s};
 use super::detail::Detail;
 use super::{labels, parts};
 use crate::ui::modals::events::{DateFieldProps, DatePick, date_time_field};
@@ -110,7 +109,21 @@ impl Detail {
     }
 
     /// `useRun`: one request, its own error, the new match handed up.
-    fn run_extra(&mut self, path: String, body: Value, veto: bool, cx: &mut Context<Self>) {
+    /// Development: agree to the open match's proposal (`agree`) or send a time.
+    pub(super) fn dev_schedule(&mut self, what: &str, cx: &mut Context<Self>) {
+        let Some(mid) = self.match_id.clone() else { return };
+        let iso = if what == "agree" {
+            let m = self.matches.as_ref().and_then(|l| l.iter().find(|m| data::id(m) == mid));
+            let ms = m.and_then(|m| m.get("proposal")).and_then(|p| data::at(p, "at"));
+            let Some(ms) = ms else { return };
+            Utc.timestamp_millis_opt(ms).single().map(|d| d.to_rfc3339()).unwrap_or_default()
+        } else {
+            what.to_owned()
+        };
+        self.run_extra(Tc::Schedule { t: self.tr(), m: mid, at: iso }, false, cx);
+    }
+
+    fn run_extra(&mut self, call: Tc, veto: bool, cx: &mut Context<Self>) {
         if self.extras.pending {
             return;
         }
@@ -118,7 +131,7 @@ impl Detail {
         self.extras.veto_error = None;
         self.extras.schedule_error = None;
         cx.notify();
-        data::call(&self.state, cx, Method::POST, path, Some(body), move |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, call, move |this: &mut Self, r, cx| {
             this.extras.pending = false;
             match r {
                 Ok(v) if v.get("round").is_some() => {
@@ -146,7 +159,7 @@ impl Detail {
         }
         self.extras_for(m);
         let this = cx.entity().downgrade();
-        let path = format!("{}/matches/{}/veto", data::one(&self.server, &self.tid), zrzur_core::api::seg(data::id(m)));
+        let path = (self.tr(), data::id(m).to_owned());
         let turn = veto_turn(&veto, m);
         let reports = m.get("reports");
         let open = matches!(s(m, "status"), Some("Ready" | "Running"))
@@ -239,7 +252,7 @@ impl Detail {
                     .when(can, |d| {
                         d.cursor_pointer().hover(|d| d.border_color(tok::border_strong())).on_click(move |_, _, cx| {
                             let (map, path) = (map_c.clone(), path_c.clone());
-                            let _ = a.update(cx, |v, cx| v.run_extra(path, json!({ "map": map }), true, cx));
+                            let _ = a.update(cx, |v, cx| v.run_extra(Tc::Veto { t: path.0, m: path.1, map }, true, cx));
                         })
                     })
                     .child(
@@ -298,7 +311,7 @@ impl Detail {
         self.extras_for(m);
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
-        let path = format!("{}/matches/{}/schedule", data::one(&self.server, &self.tid), zrzur_core::api::seg(data::id(m)));
+        let path = (self.tr(), data::id(m).to_owned());
         let now = self.now;
         let window = round_window(tv, n(m, "round"), data::at(m, "ready_at"));
         let scheduled = data::at(m, "scheduled_at");
@@ -380,7 +393,7 @@ impl Detail {
                                     let Some(ms) = pr_at else { return };
                                     let iso = Utc.timestamp_millis_opt(ms).single().map(|d| d.to_rfc3339()).unwrap_or_default();
                                     let path = path_c.clone();
-                                    let _ = a.update(cx, |v, cx| v.run_extra(path, json!({ "at": iso }), false, cx));
+                                    let _ = a.update(cx, |v, cx| v.run_extra(Tc::Schedule { t: path.0, m: path.1, at: iso }, false, cx));
                                 }),
                         )
                     })
@@ -435,7 +448,7 @@ impl Detail {
                 }
                 let iso = at.with_timezone(&Utc).to_rfc3339();
                 let path = path_c.clone();
-                let _ = a.update(cx, |v, cx| v.run_extra(path, json!({ "at": iso }), false, cx));
+                let _ = a.update(cx, |v, cx| v.run_extra(Tc::Schedule { t: path.0, m: path.1, at: iso }, false, cx));
             });
             b = b.child(hrow().items_end().flex_wrap().gap_x(px(12.)).gap_y(px(8.)).child(div().flex_1().flex_basis(px(240.)).min_w_0().child(field)).child(send));
             if let Some(pb) = problem {
@@ -460,6 +473,7 @@ impl Detail {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn veto_turns() {

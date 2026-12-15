@@ -162,11 +162,11 @@ fn live_now(state: &Entity<AppState>, server: &str, cx: &App) -> bool {
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         let sv = server.clone();
         let found = crate::runtime::run(async move {
-            let base = super::tournaments::data::base(&sv);
-            let list: Value = api.get(&format!("{base}?status=Running&limit=50")).await?;
+            use super::tournaments::data::{TournamentCall as Tc, tref};
+            let list = api.tournament(&Tc::List { server: sv.clone(), status: Some("Running".into()), before: None, limit: Some(50) }).await?;
             for t in super::tournaments::data::list_of(&list, "tournaments") {
                 let id = super::tournaments::data::id(&t).to_owned();
-                let answer: Value = api.get(&format!("{}/matches", super::tournaments::data::one(&sv, &id))).await?;
+                let answer = api.tournament(&Tc::Matches(tref(&sv, &id))).await?;
                 // a bye is "Done" with one side: not a match
                 if super::tournaments::data::list_of(&answer, "matches")
                     .iter()

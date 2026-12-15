@@ -16,7 +16,6 @@ use gpui::{
     div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
-use reqwest::Method;
 use serde_json::Value;
 use zrzur_core::types::EventV1;
 use zrzur_i18n::t;
@@ -209,8 +208,8 @@ impl CommentaryStrip {
             refusal: None,
         };
         this.find(cx);
-        let path = format!("/servers/{}/perks", zrzur_core::api::seg(&this.server));
-        data::call(&this.state, cx, Method::GET, path, None, |this: &mut Self, r, cx| {
+        let server = this.server.clone();
+        data::fetch(&this.state, cx, move |api| async move { api.server_perks::<Value>(&server).await }, |this: &mut Self, r, cx| {
             if let Ok(v) = r {
                 this.hours = v.get("tournament_commentary_hours").and_then(Value::as_i64).unwrap_or(0);
                 cx.notify();
@@ -271,8 +270,8 @@ impl CommentaryStrip {
 
     /// `find`: the running tournament whose commentary room this is.
     fn find(&mut self, cx: &mut Context<Self>) {
-        let path = format!("{}?status=Running&limit=50", data::base(&self.server));
-        data::call(&self.state, cx, Method::GET, path, None, |this: &mut Self, r, cx| {
+        let call = data::TournamentCall::List { server: self.server.clone(), status: Some("Running".into()), before: None, limit: Some(50) };
+        data::call(&self.state, cx, call, |this: &mut Self, r, cx| {
             let Ok(v) = r else { return };
             let found = data::list_of(&v, "tournaments").into_iter().find(|t| {
                 t.pointer("/commentary/enabled").and_then(Value::as_bool) != Some(false)
@@ -280,9 +279,9 @@ impl CommentaryStrip {
             });
             match found {
                 Some(t) => {
-                    let path = data::one(&this.server, data::id(&t));
+                    let call = data::TournamentCall::Get(data::tref(&this.server, data::id(&t)));
                     this.tournament = Some(t);
-                    data::call(&this.state, cx, Method::GET, path, None, |this: &mut Self, r, cx| {
+                    data::call(&this.state, cx, call, |this: &mut Self, r, cx| {
                         if let Ok(v) = r {
                             if let Some(t) = v.get("tournament").filter(|t| t.is_object()) {
                                 this.tournament = Some(t.clone());
@@ -315,8 +314,8 @@ impl CommentaryStrip {
         }
         self.pending = true;
         self.error = None;
-        let path = format!("{}/commentary/open", data::one(&self.server, data::id(t)));
-        data::call(&self.state, cx, Method::POST, path, None, |this: &mut Self, r, cx| {
+        let call = data::TournamentCall::OpenCommentary(data::tref(&self.server, data::id(t)));
+        data::call(&self.state, cx, call, |this: &mut Self, r, cx| {
             this.pending = false;
             match r {
                 Ok(v) => {

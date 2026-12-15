@@ -60,19 +60,10 @@ pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, view: V
     let panel = cx.new(|cx| Inbox::new(state.clone(), view, window, cx));
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
-        dialog
-            .w(px(480.))
-            .p_0()
-            .close_button(false)
-            .overlay(false)
-            .overlay_closable(true)
-            .bg(tok::bg_modal())
-            .border_1()
-            .border_color(tok::popover_border())
-            .rounded(px(16.))
-            .shadow(kit::popover_lift())
+        // (lane kit, review item 2) the web Dialog surface, in the theme in effect
+        crate::ui::modals::frame::shell(dialog.w(px(480.)).p_0().close_button(false).overlay(false).overlay_closable(true), cx)
             .child(panel.clone())
     });
 }

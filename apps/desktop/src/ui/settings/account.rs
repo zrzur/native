@@ -547,8 +547,8 @@ impl Render for FormDialog {
         .into();
         v_flex()
             .gap_3()
-            .child(v_flex().child(label(cx, first)).child(Input::new(&self.value).disabled(self.busy)))
-            .child(v_flex().child(label(cx, t("Current password").into_owned())).child(Input::new(&self.password).mask_toggle().disabled(self.busy)))
+            .child(crate::ui::kit::TextField::new("account-form-value", &self.value).label(first).disabled(self.busy))
+            .child(crate::ui::kit::TextField::new("account-form-password", &self.password).label(t("Current password").into_owned()).password().disabled(self.busy))
             .child(error_line(cx, self.error.as_ref()))
             .child(
                 footer()

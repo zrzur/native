@@ -1003,6 +1003,11 @@ impl Api {
         self.delete(&format!("/servers/{}/soundboard/{}", seg(server), seg(sound))).await
     }
 
+    /// `GET /users/:id` as sent
+    pub async fn user_json(&self, user: &str) -> Result<Value> {
+        self.get(&format!("/users/{}", seg(user))).await
+    }
+
     /// `GET /community/permissions`
     pub async fn community_permissions(&self) -> Result<Value> {
         self.get("/community/permissions").await

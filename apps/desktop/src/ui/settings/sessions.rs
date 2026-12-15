@@ -241,7 +241,7 @@ impl Render for RenameDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .gap_3()
-            .child(v_flex().child(label(cx, t("Name").into_owned())).child(Input::new(&self.name).disabled(self.busy)))
+            .child(crate::ui::kit::TextField::new("session-name", &self.name).label(t("Name").into_owned()).disabled(self.busy))
             .child(error_line(cx, self.error.as_ref()))
             .child(div())
             .child(

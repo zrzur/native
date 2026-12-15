@@ -1801,13 +1801,8 @@ fn open_picker(window: &mut Window, cx: &mut App, title: String, on_pick: impl F
             w.close_dialog(cx);
         });
         let done = parts::button(&p, "lobby-pick-done", t("Done").into_owned(), Variant::Filled).on_click(|_, w, cx| w.close_dialog(cx));
-        dialog
-            .w(px(380.))
-            .p_0()
-            .close_button(false)
-            .bg(gpui::rgb(0x11121C))
-            .border_1()
-            .rounded(px(16.))
+        // (lane kit, review item 2) the web Dialog surface, in the theme in effect
+        crate::ui::modals::frame::shell(dialog.w(px(380.)).p_0().close_button(false), cx)
             .child(
                 v_flex()
                     .p(px(24.))

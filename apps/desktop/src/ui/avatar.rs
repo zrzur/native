@@ -295,3 +295,51 @@ pub fn group_picture(url: Option<String>, name: &str, size: f32) -> AnyElement {
         .primary_contrast()
         .into_any_element()
 }
+
+// (lane rtlfix) `teamOfChat` + `GroupPicture`: a team's chat shows the team
+// as it chose to look (`TeamAvatar`: logo, else crest, else monogram); any
+// other group its icon or initials. Your own teams are asked for once
+// (`GET /users/:me/teams`) to know which groups are team chats.
+thread_local! {
+    static TEAM_CHATS: std::cell::RefCell<(bool, std::collections::HashMap<String, serde_json::Value>)> =
+        Default::default();
+}
+
+/// Asks for your own teams once (the asking half of `teamOfChat`)
+pub fn ask_team_chats(state: &gpui::Entity<AppState>, cx: &gpui::App) {
+    if TEAM_CHATS.with(|t| t.borrow().0) {
+        return;
+    }
+    let s = state.read(cx);
+    let (Some(api), Some(me)) = (s.api.clone(), s.store.me.clone()) else { return };
+    if s.phase != crate::state::Phase::Ready || me.is_empty() {
+        return;
+    }
+    TEAM_CHATS.with(|t| t.borrow_mut().0 = true);
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        let r = crate::runtime::run(async move { api.teams_of_user(&me).await }).await;
+        let _ = cx.update(|cx| {
+            let Ok(Ok(answer)) = r else { return };
+            let rows = super::teams::list_of(&answer, &["teams"]);
+            TEAM_CHATS.with(|t| {
+                let mut t = t.borrow_mut();
+                for row in rows {
+                    let team = row.get("team").filter(|t| t.is_object()).cloned().unwrap_or(row);
+                    if let Some(chat) = team.get("chat").and_then(|c| c.as_str()).filter(|c| !c.is_empty()) {
+                        t.1.insert(chat.to_owned(), team.clone());
+                    }
+                }
+            });
+            cx.refresh_windows();
+        });
+    })
+    .detach();
+}
+
+/// `GroupPicture`: the team of a team chat, else the group's icon or initials
+pub fn chat_picture(s: &AppState, channel: &str, url: Option<String>, name: &str, size: f32) -> AnyElement {
+    match TEAM_CHATS.with(|t| t.borrow().1.get(channel).cloned()) {
+        Some(team) => super::team_page::crest::team_avatar(s, &team, size, None),
+        None => group_picture(url, name, size),
+    }
+}

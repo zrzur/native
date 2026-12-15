@@ -66,28 +66,25 @@ pub use voice_participant::open_voice_participant_menu;
 
 // ------------------------------------------------------------------ tokens
 
-/// The menu's colours (`zrzurTheme.ts`, dark brand shell).
+/// The menu's colours (`zrzurTheme.ts`; lane kit: read from the theme in effect).
 pub mod look {
     use super::*;
-    fn c(hex: u32) -> Hsla {
-        Hsla::from(gpui::Rgba::from(gpui::rgb(hex)))
-    }
     /// `--z-popover-bg` (= `--z-bg-popover`, `bgFloating`)
-    pub fn popover_bg() -> Hsla { c(0x11121C) }
+    pub fn popover_bg() -> Hsla { crate::ui::frame::tok::current().popover_bg.flat() }
     /// `--z-popover-border` (`floatBorder`)
-    pub fn popover_border() -> Hsla { c(0x212335) }
+    pub fn popover_border() -> Hsla { crate::ui::frame::tok::current().popover_border }
     /// `--z-float-divider`
-    pub fn float_divider() -> Hsla { c(0x242739) }
+    pub fn float_divider() -> Hsla { crate::ui::frame::tok::current().float_divider }
     /// `--z-float-hover`: the row under the pointer
-    pub fn float_hover() -> Hsla { c(0x1F2234) }
+    pub fn float_hover() -> Hsla { crate::ui::frame::tok::current().float_hover }
     /// `--z-float-button-hover`: the row pressed
-    pub fn float_button_hover() -> Hsla { c(0x292D45) }
+    pub fn float_button_hover() -> Hsla { crate::ui::frame::tok::current().float_button_hover }
     /// `--z-nav-selected`
-    pub fn nav_selected() -> Hsla { c(0x1D1F31) }
+    pub fn nav_selected() -> Hsla { crate::ui::frame::tok::current().nav_selected }
     /// `--z-danger` (text) and `--z-icon-danger`
-    pub fn danger() -> Hsla { c(0xF27488) }
+    pub fn danger() -> Hsla { crate::ui::frame::tok::current().danger }
     /// `--z-focus`
-    pub fn focus() -> Hsla { c(0xF03C78) }
+    pub fn focus() -> Hsla { crate::ui::frame::tok::current().focus }
     /// The row's words: `color-mix(fg-primary 86%, fg-secondary)`
     pub fn row_text() -> Hsla { mix(tok::fg_primary(), tok::fg_secondary(), 0.86) }
     /// `--z-icon-muted`

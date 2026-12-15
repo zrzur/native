@@ -511,6 +511,26 @@ impl AppCore {
         self.set_base(api_base);
     }
 
+    /// [`Self::set_session`] for a bot: the token goes out as `X-Bot-Token`.
+    /// [`Self::connect`] then opens the socket as the bot.
+    pub fn set_bot_session(&self, api_base: &str, token: &str) {
+        let api = {
+            let _guard = runtime::runtime().enter();
+            Api::new(api_base).with_bot_token(token)
+        };
+        self.set_session_api(api_base, api);
+    }
+
+    /// [`Self::set_session`] with an [`Api`] made by the caller (a bot's,
+    /// one with its own HTTP settings). A new session: results of an older
+    /// one are dropped.
+    pub fn set_session_api(&self, api_base: &str, api: Api) {
+        self.stop_socket();
+        self.inner.generation.fetch_add(1, Ordering::SeqCst);
+        *self.inner.api.write() = Some(api);
+        self.set_base(api_base);
+    }
+
     /// The instance's configuration (asked once, then kept).
     pub async fn fetch_config(&self) -> Result<InstanceConfig, ApiError> {
         if let Some(c) = self.config() {

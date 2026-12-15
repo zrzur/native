@@ -424,7 +424,7 @@ fn component(
                 )
                 .children(label.clone())
                 .when(link.is_some(), |d| {
-                    d.child(icon("arrow-square-out", 14., fg))
+                    d.child(icon("arrow-square-out", 16., fg)) // (lane icons) LinkButton: 16
                 })
                 .when(!off, move |d| {
                     d.on_click(move |_, window, cx| match &link {
@@ -705,23 +705,12 @@ fn select(
                         }
                         cx.refresh_windows();
                     })
-                    .when(multi, |d| {
-                        d.child(
-                            div()
-                                .size(px(16.))
-                                .rounded(px(4.))
-                                .border_1()
-                                .border_color(if ticked {
-                                    z::accent()
-                                } else {
-                                    z::border_strong()
-                                })
-                                .bg(if ticked { z::accent() } else { z::bg_raised() })
-                                .when(ticked, |d| d.child(icon("check", 14., gpui::white()))),
-                        )
-                    })
+                    // (lane icons) MessageComponents.tsx OptionRow: a picked
+                    // option ends with a 16 px accent check (no box), in
+                    // single and multi select alike
                     .child(
                         v_flex()
+                            .flex_1()
                             .min_w_0()
                             .child(
                                 div()
@@ -733,6 +722,7 @@ fn select(
                                 div().text_size(px(12.)).text_color(z::fg_muted()).child(d)
                             })),
                     )
+                    .when(ticked, |d| d.child(icon("check", 16., z::accent())))
             }))
             .when(multi, |d| {
                 let (st, ch, msg, cid, k) = (

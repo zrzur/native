@@ -10,13 +10,12 @@ use gpui::prelude::*;
 use gpui::{AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder, px};
 use gpui_component::input::{Input, InputState};
 use gpui_component::v_flex;
-use reqwest::Method;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_ctx};
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::super::super::settings::parts::{self as sp, Variant};
-use super::data::{self, Fail, MAX_SCORE, n, s};
+use super::data::{self, Fail, MAX_SCORE, TournamentCall as Tc, n, s};
 use super::detail::Detail;
 use super::{labels, parts};
 
@@ -71,14 +70,14 @@ fn problem_text(problem: &str, best_of: i64) -> String {
 }
 
 impl Detail {
-    fn run_match(&mut self, method: Method, path: String, body: Option<Value>, cx: &mut Context<Self>) {
+    fn run_match(&mut self, call: Tc, cx: &mut Context<Self>) {
         if self.mv.pending {
             return;
         }
         self.mv.pending = true;
         self.mv.error = None;
         cx.notify();
-        data::call(&self.state, cx, method, path, body, |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, call, |this: &mut Self, r, cx| {
             this.mv.pending = false;
             match r {
                 Ok(v) if v.get("round").is_some() => {
@@ -131,7 +130,7 @@ impl Detail {
         let this = cx.entity().downgrade();
         let me = self.me(cx);
         let entry = self.entry(cx);
-        let path = format!("{}/matches/{}", data::one(&self.server, &self.tid), zrzur_core::api::seg(data::id(m)));
+        let (mt, mid) = (self.tr(), data::id(m).to_owned());
         let status = s(m, "status").unwrap_or_default().to_owned();
         let best_of = n(m, "best_of").max(1);
         let my_side = entry.as_ref().filter(|e| s(e, "captain") == me.as_deref()).and_then(|e| {
@@ -274,7 +273,7 @@ impl Detail {
                 b = b.child(parts::note(t("You said you're ready. The match starts when both sides are.").into_owned()));
             } else {
                 let this = this.clone();
-                let path = format!("{path}/ready");
+                let path = Tc::Ready(mt.clone(), mid.clone());
                 b = b
                     .child(
                         div().child(
@@ -295,7 +294,7 @@ impl Detail {
                         )
                         .on_click(move |_, _, cx| {
                             let path = path.clone();
-                            let _ = this.update(cx, |v, cx| v.run_match(Method::POST, path, None, cx));
+                            let _ = this.update(cx, |v, cx| v.run_match(path, cx));
                         }),
                     );
                 let no_show = n(tv, "no_show_minutes");
@@ -384,7 +383,7 @@ impl Detail {
             let problem = score_problem(best_of, self.mv.score_a, self.mv.score_b);
             let this2 = this.clone();
             let body = json!({ "score_a": self.mv.score_a, "score_b": self.mv.score_b, "evidence": [] });
-            let rpath = format!("{path}/report");
+            let rpath = Tc::Report { t: mt.clone(), m: mid.clone(), body: body.clone() };
             col = col.child(
                 parts::boxed()
                     .child(parts::box_head(
@@ -409,11 +408,11 @@ impl Detail {
                     })
                     .child(div().child(
                         sp::button(&p, "send-score", t("Send the score").into_owned(), Variant::Filled).on_click(move |_, _, cx| {
-                            let (rpath, body) = (rpath.clone(), body.clone());
+                            let rpath = rpath.clone();
                             let _ = this2.update(cx, |v, cx| {
                                 v.mv.tried = true;
                                 if problem.is_none() {
-                                    v.run_match(Method::POST, rpath, Some(body), cx);
+                                    v.run_match(rpath, cx);
                                 }
                                 cx.notify();
                             });
@@ -440,7 +439,7 @@ impl Detail {
             };
             let winner_id = s(m, if winner_b { "b" } else { "a" }).unwrap_or_default().to_owned();
             let body = json!({ "score_a": a, "score_b": b, "winner": winner_id, "reason": reason });
-            let rpath = format!("{path}/resolve");
+            let rpath = Tc::Resolve { t: mt.clone(), m: mid.clone(), body: body.clone() };
             let pick = |slot_b: bool, label: String| {
                 let this = this.clone();
                 sp::button(
@@ -492,16 +491,16 @@ impl Detail {
                         v_flex()
                             .gap(px(6.))
                             .child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(t("Reason").into_owned()))
-                            .child(Input::new(&reason_input)),
+                            .child(crate::ui::kit::TextField::new("match-reason", &reason_input)),
                     )
                     .when_some(problem.filter(|_| self.mv.tried_resolve), |d, pr| d.child(parts::problem().child(pr)))
                     .child(div().child(
                         sp::button(&p, "set-result", t("Set the result").into_owned(), Variant::Filled).on_click(move |_, _, cx| {
-                            let (rpath, body) = (rpath.clone(), body.clone());
+                            let rpath = rpath.clone();
                             let _ = this3.update(cx, |v, cx| {
                                 v.mv.tried_resolve = true;
                                 if !has_problem {
-                                    v.run_match(Method::POST, rpath, Some(body), cx);
+                                    v.run_match(rpath, cx);
                                 }
                                 cx.notify();
                             });
@@ -520,7 +519,7 @@ impl Detail {
             let input = self.mv.stream.clone().unwrap();
             let url = input.read(cx).value().trim().to_owned();
             let bad = !url.is_empty() && !(url.to_ascii_lowercase().starts_with("https://") && !url.contains(char::is_whitespace));
-            let spath = format!("{path}/stream");
+            let spath = (mt.clone(), mid.clone());
             let (a, b) = (this.clone(), this.clone());
             let (sa, sb) = (spath.clone(), spath);
             col = col.child(
@@ -530,7 +529,7 @@ impl Detail {
                         v_flex()
                             .gap(px(6.))
                             .child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(t("Stream address").into_owned()))
-                            .child(Input::new(&input)),
+                            .child(crate::ui::kit::TextField::new("match-input", &input)),
                     )
                     .when(bad, |d| {
                         d.child(parts::problem().child(t("A stream address starts with https://").into_owned()))
@@ -542,7 +541,7 @@ impl Detail {
                                 sp::button(&p, "save-stream", t("Save stream").into_owned(), Variant::Tonal).when(!bad && !url.is_empty(), |bt| {
                                     bt.on_click(move |_, _, cx| {
                                         let (sa, url) = (sa.clone(), url.clone());
-                                        let _ = a.update(cx, |v, cx| v.run_match(Method::POST, sa, Some(json!({ "url": url })), cx));
+                                        let _ = a.update(cx, |v, cx| v.run_match(Tc::Stream { t: sa.0, m: sa.1, url: Some(url) }, cx));
                                     })
                                 }),
                             )
@@ -550,7 +549,7 @@ impl Detail {
                                 d.child(
                                     sp::button(&p, "remove-stream", t("Remove stream").into_owned(), Variant::Text).on_click(move |_, _, cx| {
                                         let sb = sb.clone();
-                                        let _ = b.update(cx, |v, cx| v.run_match(Method::POST, sb, Some(json!({ "url": Value::Null })), cx));
+                                        let _ = b.update(cx, |v, cx| v.run_match(Tc::Stream { t: sb.0, m: sb.1, url: None }, cx));
                                     }),
                                 )
                             }),
