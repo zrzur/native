@@ -10,6 +10,8 @@ pub mod crash;
 pub mod identity;
 pub mod instance;
 pub mod links;
+// lane passkey: the system's passkey dialog (Windows WebAuthn)
+pub mod passkey;
 pub mod services;
 // lane select: the system spell checker per OS (ui/spellcheck.rs)
 pub mod spell;

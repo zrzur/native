@@ -105,19 +105,9 @@ fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), ac
                 .gap(px(4.))
                 .px(px(2.))
                 .child(crate::ui::settings::parts::text_one(t(name), 13., 18., FontWeight::MEDIUM, if active { p.fg_primary } else { p.fg_secondary }).truncate())
-                .child(if active {
-                    div()
-                        .size(px(16.))
-                        .flex_none()
-                        .rounded_full()
-                        .bg(p.accent)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(Icon::new(L::Check).size(px(12.)).text_color(gpui::white()))
-                } else {
-                    crate::ui::kit::hrow().flex_none().gap(px(3.)).child(div().size(px(8.)).rounded_full().bg(c(accent)))
-                }),
+                // (lane sweep) Maher's rule: the accent border marks the
+                // chosen theme; no circled check, every card keeps its dot
+                .child(crate::ui::kit::hrow().flex_none().gap(px(3.)).child(div().size(px(8.)).rounded_full().bg(c(accent)))),
         )
 }
 

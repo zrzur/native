@@ -364,8 +364,11 @@ pub fn list_tabs() -> gpui::Div {
 
 /// `Problem` / `Off`: a box (`--z-box-*`), padding 16, gap 8, 14/20.
 pub fn problem_box() -> gpui::Div {
+    // (lane sweep) `align-items: flex-start` is the right side in Arabic
+    let rtl = crate::ui::is_rtl();
     v_flex()
-        .items_start()
+        .when(!rtl, |d| d.items_start())
+        .when(rtl, |d| d.items_end().text_right())
         .gap(px(8.))
         .p(px(16.))
         .rounded(px(crate::ui::kit::shape::card()))

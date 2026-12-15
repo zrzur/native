@@ -458,7 +458,7 @@ impl OverlayView {
                 .rounded(px(10.))
                 .bg(surface())
                 .when(is_rtl(), |d| d.text_right())
-                .child(div().text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(fg2()).child(t("Playing").into_owned()))
+                .child(div().text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(fg2()).child(zrzur_i18n::t_ctx("activity", "Playing").into_owned())) // (lane sweep) the web msgid has the "activity" context
                 .child(
                     hrow()
                         .gap(px(10.))

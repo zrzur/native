@@ -744,7 +744,7 @@ impl Render for Pack {
                         Some(pic) => img(pic.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element(),
                         None => crate::ui::kit::icon("image", 24., tok::fg_muted()),
                     })
-                    .child(div().absolute().top(px(6.)).left(px(6.)).child(parts::pick_box(sid("pack-pick", &i.to_string()), row.include, false, sending || row.sent == Some("sent"), None, move |on, _, cx| {
+                    .child(div().absolute().top(px(6.)).when(crate::ui::is_rtl(), |d| d.right(px(6.))).when(!crate::ui::is_rtl(), |d| d.left(px(6.))).child(parts::pick_box(sid("pack-pick", &i.to_string()), row.include, false, sending || row.sent == Some("sent"), None, move |on, _, cx| {
                         let _ = pm.update(cx, |p, cx| {
                             p.rows[i].include = on;
                             cx.notify();

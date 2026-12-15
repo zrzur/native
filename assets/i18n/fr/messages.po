@@ -49618,3 +49618,53 @@ msgstr "Ce n'est pas une adresse web."
 #: src/interface/browse/BrowsePage.tsx
 msgid "Show here"
 msgstr "Afficher ici"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Needed to be listed"
+msgstr "Requis pour être listé"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Server icon"
+msgstr "Icône du serveur"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Bot avatar"
+msgstr "Avatar du bot"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Banner"
+msgstr "Bannière"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Description"
+msgstr "Description"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Added"
+msgstr "Ajouté"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Missing"
+msgstr "Manquant"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Add a picture, a banner and a description to submit."
+msgstr "Ajoutez une image, une bannière et une description pour soumettre."
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Discover lists only servers and bots with a picture, a banner and a description. Add what's missing, then try again."
+msgstr "Découvrir ne liste que les serveurs et bots avec une image, une bannière et une description. Ajoutez ce qui manque, puis réessayez."
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Not shown on Discover until all three are added."
+msgstr "Non affiché dans Découvrir tant que les trois ne sont pas ajoutés."

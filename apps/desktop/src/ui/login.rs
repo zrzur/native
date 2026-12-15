@@ -27,6 +27,9 @@ mod login_art;
 use login_art::{Art, Cell, SHOWCASE_GLOW, mix, pattern};
 #[path = "auth/mod.rs"]
 pub mod auth;
+// lane passkey: "Sign in with a passkey" (FlowLogin `passkeySignIn`)
+#[path = "login_passkey.rs"]
+mod login_passkey;
 use auth::{Flow, Route};
 use crate::runtime::run;
 use crate::state::AppState;
@@ -73,6 +76,12 @@ pub struct LoginView {
     files: Option<String>,
     art: Art,
     cells: Vec<Cell>,
+    /// (lane passkey) the instance's `app` address where passkeys work
+    /// (`passkeysSupported()`), why the last passkey sign-in failed, and
+    /// whether the last sign-in was a passkey ("Keep my account" asks again)
+    passkey_app: Option<String>,
+    passkey_error: Option<String>,
+    passkey_last: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -133,6 +142,7 @@ impl LoginView {
                     this.email_on = config.features.get("email").and_then(serde_json::Value::as_bool).unwrap_or(true);
                     this.join_by_link = config.feature("join_by_link");
                     this.files = config.files_url();
+                    this.passkey_app = Some(config.app.clone()).filter(|a| super::passkey_flow::supported(a));
                     cx.notify();
                 });
             }
@@ -158,6 +168,9 @@ impl LoginView {
             files: None,
             art: Art::default(),
             cells: pattern(),
+            passkey_app: None,
+            passkey_error: None,
+            passkey_last: false,
             _subs: subs,
         }
     }
@@ -189,6 +202,8 @@ impl LoginView {
                     cx.notify();
                     return;
                 }
+                self.passkey_last = false;
+                self.passkey_error = None;
                 json!({ "email": email, "password": password })
             }
             Step::Mfa { ticket, recovery, .. } => {
@@ -246,6 +261,10 @@ impl LoginView {
                         this.error = Some(login_error(&e));
                     } else {
                         this.error = Some(login_error(&e));
+                    }
+                    // (lane passkey) a passkey sign-in says why under the form
+                    if this.passkey_last && this.error.is_some() {
+                        this.passkey_error = this.error.take();
                     }
                 }
             }
@@ -650,7 +669,19 @@ impl LoginView {
                 let help = row(rtl).w_full().justify_between().mt(px(-8.)).child(
                     Self::help_link("auth-resend", p, t("Resend verification").into_owned())
                         .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Resend, window, cx))),
-                );
+                )
+                // (lane passkey) only where passkeys work, as the web's `passkeysSupported()`
+                .when(self.passkey_app.is_some(), |d| {
+                    d.child(
+                        Self::help_link("auth-passkey", p, t("Sign in with a passkey").into_owned())
+                            .on_click(cx.listener(|this, _, window, cx| this.passkey_sign_in(false, window, cx))),
+                    )
+                });
+                // the web's `<FlowText role="alert">` under the form
+                let passkey_error = self.passkey_error.clone().map(|e| {
+                    let align = if ar { TextAlign::Right } else { TextAlign::Left };
+                    paragraph(&e, 15., if ar { 26. } else { 24. }, FontWeight::NORMAL, p.fg_secondary, 400., align, window)
+                });
                 let error = self.error_box(p, rtl);
                 let button = self.primary_button(p, t("Log in").into_owned(), cx);
                 card = card
@@ -671,6 +702,7 @@ impl LoginView {
                             .children(error)
                             .child(row(rtl).w_full().mt(px(8.)).child(button)),
                     )
+                    .children(passkey_error)
                     .children(self.back_to_accounts(p, rtl, cx))
                     .child(self.account_switch(p, rtl, false, cx));
             }

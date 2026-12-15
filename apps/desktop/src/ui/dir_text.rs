@@ -93,6 +93,11 @@ pub fn says_line(s: impl AsRef<str>) -> SharedString {
     if is_rtl() && mixed(s) && !s.starts_with(RLM) && !s.starts_with(LRM) {
         return visual(s, BaseDirection::Fixed(Direction::Rtl));
     }
+    // (lane sweep) the other way round too: in a left-to-right interface
+    // GPUI turned an Arabic name in a Latin line round ("زرزور Native")
+    if !is_rtl() && mixed(s) && !s.contains('\n') && !s.starts_with(RLM) && !s.starts_with(LRM) {
+        return visual(s, BaseDirection::Fixed(Direction::Ltr));
+    }
     line(s)
 }
 
@@ -117,6 +122,12 @@ pub fn says(s: impl AsRef<str>) -> AnyElement {
     let laid_out = mixed(s) || (has_rtl(s) && (s.chars().any(|c| c.is_ascii_digit()) || s.chars().count() > 60));
     if is_rtl() && laid_out {
         return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Rtl)).into_any_element();
+    }
+    // (lane sweep) a left-to-right interface with an Arabic name in it
+    // ("Roles in Native زرزور"): laid out with a left-to-right base, else
+    // GPUI turns the name round
+    if !is_rtl() && mixed(s) {
+        return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Ltr)).into_any_element();
     }
     line(s).into_any_element()
 }
@@ -275,8 +286,12 @@ impl Element for OneLine {
         _cx: &mut App,
     ) -> (LayoutId, ()) {
         let full = visual(&self.text, self.base);
-        let layout_id = window.request_measured_layout(gpui::Style::default(), move |known, available, window, _cx| {
-            let (shaped, lh) = shape_visual(&full, window);
+        // (lane sweep) measured here, where the parents' text style (size,
+        // weight) is in force; in the layout callback it is not, and a bold
+        // 18 px title was measured at the base size and cut ("الدور...")
+        let (shaped, lh) = shape_visual(&full, window);
+        let layout_id = window.request_measured_layout(gpui::Style::default(), move |known, available, _window, _cx| {
+            let (shaped, lh) = (&shaped, lh);
             let width = match (known.width, available.width) {
                 (Some(w), _) => w,
                 (None, AvailableSpace::Definite(w)) => shaped.width.min(w),

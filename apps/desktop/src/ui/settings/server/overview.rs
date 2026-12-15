@@ -407,7 +407,7 @@ impl OverviewPage {
     fn profile(&self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let icon_pic = self.icon.element();
         let has_icon = icon_pic.is_some();
-        let name_initials = crate::ui::avatar::initials(&self.stored.0);
+        let name_initials = crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&self.stored.0)); // (lane sweep) "Nز" kept in order
         let icon = div()
             .id("server-icon-picker")
             .relative()
@@ -526,7 +526,7 @@ impl OverviewPage {
         let name = if name.is_empty() { self.stored.0.clone() } else { name };
         let banner = self.banner.element();
         let icon = self.icon.element();
-        let initials = crate::ui::avatar::initials(&name);
+        let initials = crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&name)); // (lane sweep) "Nز" kept in order
         v_flex()
             .w_full()
             .overflow_hidden()

@@ -30,6 +30,8 @@ pub struct AccountPage {
     birth: Option<String>,
     mfa: Option<v0::MultiFactorStatus>,
     owns_servers: bool,
+    /// (lane passkey) the `Passkeys` rows of Security
+    passkeys: Entity<super::passkeys::Passkeys>,
 }
 
 impl AccountPage {
@@ -46,7 +48,8 @@ impl AccountPage {
             this.mfa = r.ok();
             cx.notify();
         });
-        Self { state, email: None, birth: None, mfa: None, owns_servers }
+        let passkeys = super::passkeys::create(&state, cx);
+        Self { state, email: None, birth: None, mfa: None, owns_servers, passkeys }
     }
 
     /// Reads the MFA status again (after a change in Security).
@@ -340,7 +343,9 @@ impl Render for AccountPage {
                                 })
                             }),
                     ),
-            );
+            )
+            // (lane passkey) `<Passkeys />`
+            .rows(super::passkeys::rows(&self.passkeys, &p, loading, cx));
 
         // ---- ManageAccount (danger zone)
         let delete_desc = if self.owns_servers {

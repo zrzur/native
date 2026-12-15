@@ -627,7 +627,8 @@ fn empty(text: String) -> AnyElement {
         .border_1()
         .border_color(tok::card_border())
         .bg(tok::box_bg())
-        .child(div().text_center().text_size(px(14.)).text_color(tok::fg_secondary()).child(text))
+        // (lane sweep) the full stop of an Arabic sentence at its left end
+        .child(div().text_center().text_size(px(14.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(text)))
         .into_any_element()
 }
 

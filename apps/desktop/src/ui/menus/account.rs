@@ -214,7 +214,6 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                     .min_w_0()
                     .gap(px(12.))
                     .child(div().flex_1().min_w_0().truncate().when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(rtl, |d| d.justify_end())).child(crate::ui::dir_text::auto_one(&name)))
-                    .when(is_active, |d| d.child(icons::icon("check", 16., look::fg_primary())))
                     .into_any_element();
                 group = group.child(row_with(
                     SharedString::from(format!("menu-account-{id}")),
@@ -231,7 +230,12 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                         let uid = uid.clone();
                         st.update(cx, |s, cx| s.switch_account(&uid, cx));
                     },
-                ));
+                )
+                // (lane sweep) Maher's rule: the open account wears the accent
+                // border, no check
+                .rounded(px(8.))
+                .border_1()
+                .border_color(if is_active { crate::ui::frame::tok::accent() } else { gpui::transparent_black() }));
             }
             if can_add {
                 let st = st.clone();

@@ -407,11 +407,9 @@ impl CreateChannel {
                     .rounded_full()
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .when(checked, |d| {
-                        d.bg(p.accent)
-                            .child(Icon::new(L::Check).size(px(10.)).text_color(gpui::white()))
-                    }),
+                    // (lane sweep) Maher's rule: the accent border marks the
+                    // chosen kind; no circled check
+                    .justify_center(),
             )
             .into_any_element()
     }

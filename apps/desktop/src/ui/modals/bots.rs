@@ -1521,7 +1521,8 @@ impl Render for AddBot {
                     .items_center()
                     .text_size(px(14.))
                     .text_color(p.fg_primary)
-                    .child(Icon::new(L::CircleCheck).size(px(18.)).text_color(p.success))
+                    // (lane sweep) Maher's rule: a small coloured dot, no circled check
+                    .child(div().flex_none().size(px(18.)).flex().items_center().justify_center().child(div().size(px(6.)).rounded_full().bg(p.success)))
                     .child(s)
             };
             let filter_empty = self.filter.read(cx).value().is_empty();

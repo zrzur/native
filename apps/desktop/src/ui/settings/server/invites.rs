@@ -630,10 +630,16 @@ impl InvitesPage {
         if loading && current.is_none() {
             sec = sec.row(row("vanity-checking", t("Checking this server…")).icon(L::Hourglass));
         } else if !unlocked && current.is_none() && !self.no_rule {
+            // (lane sweep) Maher's rule: a status is a small coloured dot
+            // (green met, red not yet), no circled check or cross
             let met = |ok: bool| {
-                Icon::new(if ok { L::CircleCheck } else { L::CircleX })
+                div()
+                    .flex_none()
                     .size(px(20.))
-                    .text_color(if ok { success } else { p.error })
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().size(px(6.)).rounded_full().bg(if ok { success } else { p.error }))
             };
             let e = e.unwrap_or_default();
             sec = sec

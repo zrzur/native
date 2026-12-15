@@ -198,6 +198,13 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| crate::ui::selection_dev::dev(cmd, &rest, cx));
                     continue;
                 }
+                // lane listrules (ui/discover_listing.rs): `listrules-missing`,
+                // `listrules-complete`, `listrules-off` (K34 checklist preview)
+                if cmd.starts_with("listrules-") {
+                    crate::ui::discover_listing::dev(cmd);
+                    let _ = cx.update(|cx| cx.refresh_windows());
+                    continue;
+                }
                 if cmd == "quit" {
                     let _ = cx.update(|cx| cx.quit());
                     return;

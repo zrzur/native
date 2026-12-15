@@ -49618,3 +49618,53 @@ msgstr "这不是网址。"
 #: src/interface/browse/BrowsePage.tsx
 msgid "Show here"
 msgstr "在此显示"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Needed to be listed"
+msgstr "上架所需"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Server icon"
+msgstr "服务器图标"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Bot avatar"
+msgstr "机器人头像"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Banner"
+msgstr "横幅"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Description"
+msgstr "描述"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Added"
+msgstr "已添加"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Missing"
+msgstr "缺少"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Add a picture, a banner and a description to submit."
+msgstr "添加图片、横幅和描述后即可提交。"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Discover lists only servers and bots with a picture, a banner and a description. Add what's missing, then try again."
+msgstr "发现只收录有图片、横幅和描述的服务器和机器人。请补全缺少的内容后重试。"
+
+#: components/app/interface/settings/shared/Discoverable.tsx
+msgctxt "discover listing"
+msgid "Not shown on Discover until all three are added."
+msgstr "三项全部添加前不会在发现中显示。"

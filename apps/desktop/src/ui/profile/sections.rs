@@ -39,7 +39,7 @@ pub fn visible_sections(sections: Option<&[String]>) -> Vec<String> {
 /// `ProfileSection`: a small title over its content, no box.
 pub fn section(title: Option<String>) -> gpui::Div {
     v_flex().gap(px(8.)).min_w(px(0.)).text_color(super::tone::fg_secondary()).when_some(title, |d, title| {
-        d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_muted()).child(title))
+        d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_muted()).child(crate::ui::dir_text::says(&title)))
     })
 }
 
@@ -323,7 +323,7 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
                     st.update(cx, |s, cx| s.open_server(&sid, cx));
                 })
                 .child(crate::ui::frame::square_avatar(icon, &sv.name, 18.))
-                .child(div().truncate().child(sv.name.clone()))
+                .child(div().truncate().child(crate::ui::dir_text::auto_line(&sv.name)))
         }));
         out = out.child(label(t("Servers").into_owned())).child(row);
     }
@@ -342,7 +342,7 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
                     super::open(window, cx, &st, &uid, None);
                 })
                 .child(crate::ui::avatar::avatar(pic, 18., p, None))
-                .child(div().truncate().child(name))
+                .child(div().truncate().child(crate::ui::dir_text::auto_line(&name)))
         }));
         out = out.child(label(t("Friends").into_owned())).child(row);
     }
@@ -356,7 +356,7 @@ pub fn joined(s: &AppState, user: &str, server: Option<&str>, member: Option<&v0
     let date = |ms: i64| crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::LongDate).trim().to_owned();
     let since = date(crate::ui::time::ulid_ms(user));
     let fact = |pic: gpui::AnyElement, text: String| {
-        row().items_start().gap(px(8.)).min_w(px(0.)).child(div().mt(px(2.)).flex_shrink_0().child(pic)).child(div().min_w(px(0.)).child(text))
+        row().items_start().gap(px(8.)).min_w(px(0.)).child(div().mt(px(2.)).flex_shrink_0().child(pic)).child(div().min_w(px(0.)).child(crate::ui::dir_text::says(&text)))
     };
     let mut facts = v_flex()
         .gap(px(4.))

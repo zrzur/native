@@ -93,24 +93,42 @@ pub fn primary_button(
 ) -> gpui::Stateful<gpui::Div> {
     let tk = crate::ui::frame::tok::current();
     let phone = phone(window);
-    let (bg, hover, border, hover_border, fg): (Background, Background, Hsla, Hsla, Hsla) =
+    use crate::ui::kit::presence::{Curve, lerp_color, lerp_paint, touch_layer, touch_sensor};
+    let flat = |c: Hsla| crate::theme::tokens::Paint::vertical(c, c);
+    let (bg, hover, border, hover_border, fg) =
         match look {
             Look::Primary => (
-                tk.accent_fill.into(),
-                tk.accent_hover.into(),
+                flat(tk.accent_fill),
+                flat(tk.accent_hover),
                 gpui::transparent_black(),
                 gpui::transparent_black(),
                 tk.on_accent,
             ),
             Look::Secondary => (
-                tk.btn_surface_bg.into(),
-                tk.btn_surface_hover.into(),
+                tk.btn_surface_bg,
+                tk.btn_surface_hover,
                 tk.btn_surface_border,
                 tk.btn_outline_border,
                 tk.fg_primary,
             ),
         };
     let focus = tk.focus;
+    let radius = tk.shape_button();
+    let id: gpui::ElementId = id.into();
+    let key = SharedString::from(format!("discover-btn-{id:?}"));
+    // `transition: background-color 0.12s ease`: the ground and the edge
+    // are a layer under the words, eased by the pointer
+    let ground = touch_layer(key.clone(), 120, Curve::Ease, move |t| {
+        let t = if disabled { 0. } else { t };
+        div()
+            .absolute()
+            .inset_0()
+            .rounded(px(radius))
+            .border_1()
+            .border_color(lerp_color(border, hover_border, t))
+            .bg(Background::from(lerp_paint(bg, hover, t)))
+            .into_any_element()
+    });
     hrow()
         .id(id)
         .flex_none()
@@ -127,9 +145,7 @@ pub fn primary_button(
         .items_center()
         .justify_center()
         .rounded(px(tk.shape_button()))
-        .border_1()
-        .border_color(border)
-        .bg(bg)
+        .child(ground)
         .text_size(px(14.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
@@ -138,14 +154,14 @@ pub fn primary_button(
         .relative()
         .when(!disabled, move |d| {
             d.cursor_pointer()
-                .hover(move |d| d.bg(hover).border_color(hover_border))
                 // `:active`: translateY(0.5px) (the 0.985 scale is under a
                 // pixel at these sizes)
                 .active(|d| d.top(px(0.5)))
         })
         .tab_index(0)
         .focus_visible(move |d| d.shadow(crate::ui::kit::surface::focus_ring(focus)))
-        .child(label.into())
+        .child(div().relative().child(label.into()))
+        .child(touch_sensor(key))
 }
 
 /// `Section`: a heading (18/26 700, a 20 px icon in `--dz-mark`), "See all"

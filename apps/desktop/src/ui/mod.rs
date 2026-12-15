@@ -35,6 +35,8 @@ pub mod link_open;
 pub mod app_links;
 pub mod jump;
 pub mod discover_art;
+// lane listrules: K34 listing requirements (server Discovery, bot Discover)
+pub mod discover_listing;
 pub mod discover_page;
 pub mod discover_parts;
 pub mod discover_tournaments;
@@ -42,6 +44,8 @@ pub mod team_page;
 pub mod team_form;
 pub mod team_manage;
 pub mod login;
+// lane passkey: passkey sign-in and adding a passkey (passkeys.ts)
+pub mod passkey_flow;
 pub use login::auth::{open_link as open_auth_link, take_pending_invite};
 pub mod markdown;
 pub mod members;

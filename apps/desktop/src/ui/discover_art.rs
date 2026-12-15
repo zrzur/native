@@ -81,7 +81,16 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> Stroke {
     closed(vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)])
 }
 
-/// The game pad's arrows (`plus` in the web)
+/// A game controller's body: a stadium `half_w` from the centre to each
+/// end's middle, `r` the round ends' radius
+fn controller(x: f64, y: f64, half_w: f64, r: f64) -> Stroke {
+    let mut body = arc(x - half_w + r, y, r, r, 0.25, 0.75, 0.);
+    body.extend(arc(x + half_w - r, y, r, r, 0.75, 1.25, 0.));
+    closed(body)
+}
+
+/// The game pad's arrows (`plus` in the web); not drawn: a cross
+#[allow(dead_code)]
 fn pad(x: f64, y: f64, arm: f64, w: f64) -> Stroke {
     closed(vec![
         (x - w, y - arm),
@@ -114,12 +123,14 @@ fn bubble(x: f64, y: f64, w: f64, h: f64) -> Stroke {
 /// `SHAPES`; unknown categories get the wave
 fn shape(category: &str) -> Vec<Stroke> {
     match category {
+        // (lane discover) no cross shapes in Zrzur art (Maher, 2026-12-11):
+        // the web's plus d-pad is a controller outline with round parts
+        // only: a stick on the left, two buttons on a slant on the right
         "gaming" => vec![
-            pad(CX - 58., CY, 38., 13.),
-            circle(CX + 58., CY - 26., 11.),
-            circle(CX + 58., CY + 26., 11.),
-            circle(CX + 32., CY, 11.),
-            circle(CX + 84., CY, 11.),
+            controller(CX, CY, 104., 44.),
+            circle(CX - 54., CY - 2., 16.),
+            circle(CX + 40., CY + 12., 10.),
+            circle(CX + 66., CY - 12., 10.),
         ],
         "community" => vec![
             circle(CX, CY - 28., 22.),

@@ -484,6 +484,12 @@ impl LoginView {
         if self.busy {
             return;
         }
+        // (lane passkey) after a passkey sign-in the passkey is asked again
+        if self.passkey_last {
+            self.flow = Flow::Login;
+            self.passkey_sign_in(true, window, cx);
+            return;
+        }
         let email = self.email.read(cx).value().trim().to_owned();
         let password = self.password.read(cx).value().to_string();
         if email.is_empty() || password.is_empty() {

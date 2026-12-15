@@ -1317,7 +1317,7 @@ impl Render for Page {
                             .text_size(px(15.))
                             .line_height(px(24.))
                             .child(
-                                div().child(t("Applications are off in this server.").into_owned()),
+                                div().child(crate::ui::dir_text::says(t("Applications are off in this server."))),
                             )
                             .when(manage, |d| {
                                 d.child(

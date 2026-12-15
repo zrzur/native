@@ -755,7 +755,8 @@ pub fn message_request_banner(
                                 panels::start_text(div())
                                     .text_size(px(14.))
                                     .text_color(z::fg_secondary())
-                                    .child(body),
+                                    // (lane sweep) a name in an Arabic sentence: laid out right to left
+                                    .child(crate::ui::dir_text::says(body)),
                             ),
                     ),
             )

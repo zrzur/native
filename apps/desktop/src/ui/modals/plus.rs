@@ -1276,7 +1276,7 @@ impl Render for CheckoutStatus {
         let spin = || frame::spinner(premium(), "pay-spin").into_any_element();
         let ic = |name: &str, c: Hsla| icon(name, 20., c).into_any_element();
         let state_line = if done {
-            row(ic("check-circle", premium()), t("Thank you! Everything you bought is ready to use.").into_owned())
+            row(status_dot(premium()), t("Thank you! Everything you bought is ready to use.").into_owned())
         } else {
             match status {
                 Some(S::Paid) => row(spin(), t("Your payment was received. Setting things up…").into_owned()),
@@ -1285,7 +1285,7 @@ impl Render for CheckoutStatus {
                 }
                 Some(S::Processing) => row(spin(), t("The payment is being confirmed. This can take a little while.").into_owned()),
                 Some(S::Failed) => row(
-                    ic("x-circle", danger()),
+                    status_dot(danger()),
                     t("The payment didn't go through, so nothing was bought. You can try again with another payment method.").into_owned(),
                 ),
                 Some(S::Cancelled) => {
@@ -2261,4 +2261,18 @@ mod tests {
         assert_eq!(a.len(), 32);
         assert_ne!(a, b);
     }
+}
+
+/// (lane sweep) Maher's rule: a status is a small coloured dot, never a
+/// circled mark; 20 px wide so the rows stay aligned.
+fn status_dot(c: gpui::Hsla) -> gpui::AnyElement {
+    use gpui::{IntoElement as _, ParentElement as _, Styled as _};
+    gpui::div()
+        .flex_none()
+        .size(gpui::px(20.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(gpui::div().size(gpui::px(6.)).rounded_full().bg(c))
+        .into_any_element()
 }

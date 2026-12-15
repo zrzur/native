@@ -2361,6 +2361,28 @@ impl ChatView {
                 let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
                 Some(super::avatar::chat_picture(s, id, url, name, 24.))
             }
+            // (lane sweep) ChannelHeader.tsx: a DM shows `alternate_email`,
+            // saved notes `note_stack`, never the channel's hash
+            Some(v0::Channel::DirectMessage { .. }) => {
+                Some(crate::ui::menus::icons::icon("at", 22., tokens::icon_muted()).into_any_element())
+            }
+            Some(v0::Channel::SavedMessages { .. }) => {
+                Some(crate::ui::menus::icons::icon("notebook", 22., tokens::icon_muted()).into_any_element())
+            }
+            _ => None,
+        };
+        // (lane sweep) ChannelHeader.tsx: a DM's name is followed by the
+        // other person's `UserStatus` (8 px)
+        let dm_status = match s.store.channels.get(&channel) {
+            Some(c @ v0::Channel::DirectMessage { .. }) => s.store.dm_partner(c).filter(|u| !u.official).map(|u| {
+                let p = if u.online {
+                    let api = u.status.as_ref().and_then(|st| st.presence.as_ref()).map(|p| format!("{p:?}"));
+                    api.map(|a| crate::ui::kit::badge::Presence::from_api(&a)).unwrap_or(crate::ui::kit::badge::Presence::Online)
+                } else {
+                    crate::ui::kit::badge::Presence::Offline
+                };
+                crate::ui::kit::badge::user_status(p, 8., cx)
+            }),
             _ => None,
         };
         // CommonHeader.tsx: the sidebar toggle (caret, quiet until hovered)
@@ -2411,6 +2433,7 @@ impl ChatView {
             .gap(px(6.))
             .items_center()
             .child(title)
+            .children(dm_status)
             .when(official_dm, |d| d.child(crate::ui::profile::official_label()));
 
         let settings = (can_settings).then(|| {

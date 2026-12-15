@@ -26,6 +26,8 @@ use crate::state::AppState;
 use crate::ui::discover::{SERVER_CATEGORIES, category_label, language_label};
 use crate::ui::settings::parts::{self, hrow, text};
 use crate::ui::{api_call, colors};
+// K34 listing requirements, shared with the bot's Discover tab
+use crate::ui::discover_listing::{listing_error, listing_requirements, listing_submit_reason};
 
 const MAX_TAGS: usize = 5;
 /// Languages offered for listings (`LANGUAGES`)
@@ -234,10 +236,12 @@ impl DiscoveryPage {
     }
 
     fn state_kind(&self) -> &'static str {
-        self.stored()
-            .and_then(|v| v.get("status"))
-            .map(status_kind)
-            .unwrap_or("none")
+        crate::ui::discover_listing::preview_kind(
+            self.stored()
+                .and_then(|v| v.get("status"))
+                .map(status_kind)
+                .unwrap_or("none"),
+        )
     }
 
     fn dirty(&self) -> bool {
@@ -324,11 +328,12 @@ impl DiscoveryPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move {
-                api.server_discover(&server, method, body).await
-            },
-            move |this: &mut Self, r, cx| {
+            // the API error itself comes back, so the K34 refusal is told
+            // in plain words (`listingRefusal`)
+            move |api| async move { Ok(api.server_discover(&server, method, body).await) },
+            move |this: &mut Self, r: Result<Result<Value, zrzur_core::ApiError>, String>, cx| {
                 this.busy = false;
+                let r = r.and_then(|inner| inner.map_err(|e| listing_error(&e)));
                 match r {
                     Ok(_) if withdraw => this.take(None),
                     Ok(v) if v.is_object() => {
@@ -400,7 +405,15 @@ fn banner(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(Icon::new(icon).size(px(20.)).text_color(tone)),
+                // (lane sweep) Maher's rule: a status is a small coloured
+                // dot, never a circled check
+                .map(|d| {
+                    if matches!(icon, L::CircleCheck) {
+                        d.child(div().size(px(6.)).rounded_full().bg(tone))
+                    } else {
+                        d.child(Icon::new(icon).size(px(20.)).text_color(tone))
+                    }
+                }),
         )
         .child(
             v_flex()
@@ -594,6 +607,18 @@ impl DiscoveryPage {
     fn columns(&self, p: &crate::theme::Palette, kind: &str, cx: &mut Context<Self>) -> gpui::Div {
         let page = cx.entity();
         let busy = self.busy;
+        // K34: icon, banner and description before Discover lists it
+        let have = {
+            let sv = self.state.read(cx).store.servers.get(&self.server);
+            [
+                sv.is_some_and(|v| v.icon.is_some()),
+                sv.is_some_and(|v| v.banner.is_some()),
+                sv.and_then(|v| v.description.as_deref())
+                    .is_some_and(|d| !d.trim().is_empty()),
+            ]
+        };
+        let have = crate::ui::discover_listing::preview_have(have);
+        let complete = have.iter().all(|h| *h);
         let label = |s: String| text(s, 12., 16., FontWeight::SEMIBOLD, p.fg_secondary);
         let hint = |s: String| start(text(s, 13., 18., FontWeight::NORMAL, p.fg_muted));
 
@@ -805,12 +830,15 @@ impl DiscoveryPage {
                     label.into_owned(),
                     Some(L::Send),
                     "primary",
-                    busy,
+                    busy || !complete,
                 )
-                .when(!busy, |d| {
+                .when(!busy && complete, |d| {
                     d.on_click(move |_, _, cx| pg.update(cx, |this, cx| this.submit(cx)))
                 }),
             );
+            if !complete {
+                actions = actions.child(listing_submit_reason(p));
+            }
         } else {
             if kind == "approved" {
                 let id = self.server.clone();
@@ -877,6 +905,7 @@ impl DiscoveryPage {
             .border_1()
             .border_color(parts::card_border())
             .bg(box_bg())
+            .child(listing_requirements(p, false, have, kind == "approved"))
             .child(
                 v_flex()
                     .gap(px(6.))
@@ -1029,7 +1058,7 @@ impl DiscoveryPage {
                         hrow()
                             .gap(px(6.))
                             .items_center()
-                            .child(text(name, 16., 22., FontWeight::BOLD, p.fg_primary))
+                            .child(text(crate::ui::dir_text::auto_line(&name), 16., 22., FontWeight::BOLD, p.fg_primary)) // (lane sweep) dir="auto"
                             .when(verified, |d| {
                                 d.child(Icon::new(L::BadgeCheck).size(px(16.)).text_color(p.accent))
                             }),

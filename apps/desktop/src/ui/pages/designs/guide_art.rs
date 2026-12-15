@@ -242,9 +242,51 @@ pub fn scale_demo() -> AnyElement {
     row.into_any_element()
 }
 
-/// `ThemeCheck`: the kit's example frame round a 104 px card on a dark and
-/// on a light ground (`frameBorderImage`)
+/// The kit's example frame, drawn again as smooth vector art in the
+/// template's 400 x 510 units (card at 30, 70 .. 370, 470): the same teal
+/// band, ruby and teal gems and gold specks, every gem a diamond (Maher: never
+/// a cross; the web's pixel gems have plus-shaped tips)
+fn example_frame_svg() -> String {
+    let gem = |cx: f32, cy: f32, r: f32, light: &str, dark: &str| {
+        format!(
+            r##"<path fill="#17142a" d="M{cx} {t}L{rr} {cy}L{cx} {b}L{l} {cy}Z"/><path fill="{light}" d="M{cx} {t2}L{rr2} {cy}L{cx} {b2}L{l2} {cy}Z"/><path fill="{dark}" d="M{rr2} {cy}L{cx} {b2}L{l2} {cy}Z" opacity="0.55"/><path fill="#ffffff" opacity="0.5" d="M{hx} {hy}l{hs} {hs}l-{hs} {hs}l-{hs} -{hs}Z"/>"##,
+            t = cy - r,
+            b = cy + r,
+            l = cx - r,
+            rr = cx + r,
+            t2 = cy - r + 3.,
+            b2 = cy + r - 3.,
+            l2 = cx - r + 3.,
+            rr2 = cx + r - 3.,
+            hx = cx - r * 0.25,
+            hy = cy - r * 0.45,
+            hs = (r * 0.12).max(1.2),
+        )
+    };
+    let mut s = String::from(r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="255" viewBox="0 0 400 510">"##);
+    // the band: a dark outline, teal, a light inner edge
+    s += r##"<rect x="27" y="67" width="346" height="406" rx="2" fill="none" stroke="#17142a" stroke-width="6"/>"##;
+    s += r##"<rect x="31" y="71" width="338" height="398" fill="none" stroke="#2aa892" stroke-width="5"/>"##;
+    s += r##"<path d="M34 466V74H366" fill="none" stroke="#5fe0cf" stroke-width="2"/>"##;
+    for (x, y) in [(56., 24.), (112., 32.), (296., 24.), (344., 28.)] {
+        s += &format!(r##"<circle cx="{x}" cy="{y}" r="2" fill="#f6e3a1"/>"##);
+    }
+    for (x, y) in [(16., 56.), (384., 56.), (16., 484.), (384., 484.)] {
+        s += &gem(x, y, 13., "#e0245e", "#7c1640");
+    }
+    for (x, y) in [(148., 60.), (252., 60.), (200., 488.)] {
+        s += &gem(x, y, 12., "#3fd2bb", "#1d7f70");
+    }
+    s += &gem(200., 50., 33., "#e0245e", "#7c1640");
+    s += "</svg>";
+    s
+}
+
+/// `ThemeCheck`: the example frame round a 104 px card on a dark and on a
+/// light ground (`frameBorderImage`: the template scaled so its card is 104)
 pub fn theme_check() -> AnyElement {
+    let frame = picture("example-frame".into(), example_frame_svg);
+    let k = 104. / 340.;
     let ground = |dark: bool| {
         let (bg, fg) = if dark { (super::art_ground(), super::wall::on_art()) } else { (tok::hex(0xf5f6fb), tok::hex(0x171925)) };
         v_flex()
@@ -264,7 +306,15 @@ pub fn theme_check() -> AnyElement {
                     .mb(px(12.))
                     .rounded(px(8.))
                     .bg(fg.opacity(0.1))
-                    .child(crate::ui::profile::looks::frame_slices("embedded:frame/frame-kit/example-frame.png".into(), Default::default())),
+                    .child(
+                        img(frame.clone())
+                            .absolute()
+                            .left(px(-30. * k))
+                            .top(px(-70. * k))
+                            .w(px(400. * k))
+                            .h(px(124. + 110. * k))
+                            .object_fit(ObjectFit::Fill),
+                    ),
             )
             .child(div().text_size(px(12.)).line_height(px(18.)).child(if dark { t_("Dark") } else { t_("Light") }))
     };
@@ -329,7 +379,7 @@ fn example_svg(kind: Kind) -> String {
 }
 
 /// `Examples`: cards of at least 160 (two a row on a phone), each a picture
-/// and a line with a check, or a prohibit sign for a don't (no cross shapes)
+/// and a line after a 6 px dot (success for a do, danger for a don't)
 pub fn examples(items: Vec<(Kind, bool, String)>) -> AnyElement {
     let phone = crate::ui::screens::phone();
     let t = crate::ui::frame::tok::current();
@@ -353,7 +403,8 @@ pub fn examples(items: Vec<(Kind, bool, String)>) -> AnyElement {
                 .text_color(t.accent_fill)
                 .child("Aa")
         });
-        let mark = if good { ("check-circle", t.presence_online) } else { ("prohibit", t.danger) };
+        // Maher: no circled checks or slashes as status, a 6 px dot instead
+        let mark = if good { t.presence_online } else { t.danger };
         grid = grid.child(
             v_flex()
                 .when(!phone, |d| d.flex_grow(1.).flex_basis(px(160.)).min_w(px(160.)))
@@ -379,7 +430,7 @@ pub fn examples(items: Vec<(Kind, bool, String)>) -> AnyElement {
                         .text_size(px(13.))
                         .line_height(px(20.))
                         .text_color(tok::fg_primary())
-                        .child(div().mt(px(2.)).flex_none().child(crate::ui::menus::icons::icon(mark.0, 16., mark.1)))
+                        .child(div().mt(px(7.)).flex_none().size(px(6.)).rounded_full().bg(mark))
                         .child(kit::start(div()).flex_1().min_w_0().child(line(SharedString::from(format!("guide-example-{k}")), text))),
                 ),
         );

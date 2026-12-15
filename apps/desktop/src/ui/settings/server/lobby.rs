@@ -1008,10 +1008,9 @@ impl LobbyPage {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(p.fg_primary)
                                 .child(label),
-                        )
-                        .when(pressed, |d| {
-                            d.child(Icon::new(L::CircleCheck).size(px(16.)).flex_none().text_color(p.accent_text))
-                        }),
+                        ),
+                    // (lane sweep) Maher's rule: the accent border marks the
+                    // chosen look; no circled check
                 )
         };
         for (i, (label, a, s)) in presets().into_iter().enumerate() {

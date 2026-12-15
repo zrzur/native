@@ -80,6 +80,8 @@ pub mod routes_core;
 pub mod routes_routes;
 pub mod routes_privacy;
 pub mod routes_studio;
+// lane passkey: passkey sign-in and the account's passkeys
+pub mod routes_passkey;
 pub mod runtime;
 pub mod session;
 pub mod store;

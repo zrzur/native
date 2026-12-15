@@ -24,6 +24,8 @@ use crate::ui::discover::{BOT_CATEGORIES, category_label, language_label};
 use crate::ui::home_kit::{self as kit, js};
 use crate::ui::settings::server::layout::{SaveBar, box_bg, error_text, start, success};
 use crate::ui::settings::parts::{self, hrow, text};
+// K34 listing requirements, shared with the server's Discovery page
+use crate::ui::discover_listing as listing;
 use crate::ui::colors;
 
 const MAX_TAGS: usize = 5;
@@ -224,10 +226,12 @@ impl DiscoverTab {
     }
 
     fn state_kind(&self) -> &'static str {
-        self.stored()
-            .and_then(|v| v.get("status"))
-            .map(status_kind)
-            .unwrap_or("none")
+        listing::preview_kind(
+            self.stored()
+                .and_then(|v| v.get("status"))
+                .map(status_kind)
+                .unwrap_or("none"),
+        )
     }
 
     fn dirty(&self) -> bool {
@@ -311,11 +315,20 @@ impl DiscoverTab {
         kit::load(
             &self.state,
             cx,
-            move |api| async move {
-                api.bot_discover(&bot, method, body).await
-            },
-            move |this: &mut Self, r, cx| {
+            // the API error itself comes back, so the K34 refusal is told
+            // in plain words (`listingRefusal`)
+            move |api| async move { Ok(api.bot_discover(&bot, method, body).await) },
+            move |this: &mut Self, r: Result<Result<Value, zrzur_core::ApiError>, String>, cx| {
                 this.busy = false;
+                let r = r.and_then(|inner| {
+                    inner.map_err(|e| {
+                        if listing::listing_refused(&e) {
+                            listing::refusal_text()
+                        } else {
+                            crate::ui::modals::error_message(&e)
+                        }
+                    })
+                });
                 match r {
                     Ok(_) if withdraw => this.take(None),
                     Ok(v) if v.is_object() => {
@@ -589,6 +602,21 @@ impl DiscoverTab {
     fn columns(&self, p: &crate::theme::Palette, kind: &str, cx: &mut Context<Self>) -> gpui::Div {
         let page = cx.entity();
         let busy = self.busy;
+        // K34: avatar, profile banner and profile description before Discover
+        // lists it (the same profile the preview card shows)
+        let have = [
+            self.user.get("avatar").is_some_and(|a| !a.is_null()),
+            self.profile
+                .as_ref()
+                .and_then(|v| v.get("background"))
+                .is_some_and(|b| !b.is_null()),
+            self.profile
+                .as_ref()
+                .and_then(|v| js(v, "content"))
+                .is_some_and(|d| !d.trim().is_empty()),
+        ];
+        let have = listing::preview_have(have);
+        let complete = have.iter().all(|h| *h);
         let label = |s: String| text(s, 12., 16., FontWeight::SEMIBOLD, p.fg_secondary);
         let hint = |s: String| start(div().min_w_0().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(super::para(s)));
 
@@ -759,7 +787,7 @@ impl DiscoverTab {
         // actions
         let mut actions = hrow().w_full().flex_wrap().items_center().gap(px(8.));
         if kind == "none" || kind == "denied" {
-            let busy = busy || !self.public();
+            let busy = busy || !self.public() || !complete;
             let pg = page.clone();
             let label = if kind == "denied" {
                 t("Submit again")
@@ -779,6 +807,9 @@ impl DiscoverTab {
                     d.on_click(move |_, _, cx| pg.update(cx, |this, cx| this.submit(cx)))
                 }),
             );
+            if !complete {
+                actions = actions.child(listing::listing_submit_reason(p));
+            }
         } else {
             if kind == "approved" {
                 let id = self.bot_id.clone();
@@ -846,6 +877,7 @@ impl DiscoverTab {
             .border_1()
             .border_color(parts::card_border())
             .bg(box_bg())
+            .child(listing::listing_requirements(p, true, have, kind == "approved"))
             .child(
                 v_flex()
                     .gap(px(6.))

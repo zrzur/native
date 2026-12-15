@@ -14,6 +14,8 @@
 //! | `SettingsTabs.tsx`                    | [`parts::text_tabs`] + [`SettingsView`] |
 
 pub mod account;
+// lane passkey: the Passkeys rows of Security
+pub mod passkeys;
 pub mod appearance;
 // lane motion: AnimationSettings.tsx "Animations" section (wire into appearance)
 pub mod animations;

@@ -495,7 +495,8 @@ fn center(icon_name: &'static str, text: String) -> AnyElement {
         .line_height(px(20.))
         .text_color(tok::fg_muted())
         .child(icon(icon_name, 22., tok::fg_muted()))
-        .child(div().text_center().child(text))
+        // (lane sweep) the full stop (and "30") of an Arabic sentence in order
+        .child(div().text_center().child(crate::ui::dir_text::says(text)))
         .into_any_element()
 }
 

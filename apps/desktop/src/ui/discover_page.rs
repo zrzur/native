@@ -336,17 +336,34 @@ fn tags(item: &Listing, narrow: bool, go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)
 
 /// `ReportButton`
 fn report_button(id: &'static str, label: String, on: impl Fn(&mut Window, &mut gpui::App) + 'static) -> AnyElement {
+    // `ReportButton`: the flag and the words in `--z-fg-muted` 13/20 600,
+    // gap 8, turning `--z-danger` in 120 ms when pointed at
+    use crate::ui::kit::presence::{Curve, lerp_color, touch_layer, touch_sensor};
+    let (rest, red) = (tok::fg_muted(), tok::danger());
+    let key = SharedString::from(format!("discover-report-{id}"));
     hrow()
         .id(id)
-        .gap(px(6.))
+        .relative()
+        .min_h(px(32.))
         .items_center()
         .cursor_pointer()
-        .text_size(px(13.))
-        .text_color(tok::fg_secondary())
-        .hover(|d| d.text_color(tok::danger()))
+        .active(|d| d.opacity(0.8))
         .on_click(move |_, window, cx| on(window, cx))
-        .child(icon("flag", 16., tok::fg_secondary()))
-        .child(label)
+        .child(touch_layer(key.clone(), 120, Curve::Ease, move |t| {
+            let c = lerp_color(rest, red, t);
+            hrow()
+                .gap(px(8.))
+                .items_center()
+                .text_size(px(13.))
+                .line_height(px(20.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .whitespace_nowrap()
+                .text_color(c)
+                .child(crate::ui::kit::icon::icon("flag", 16., c))
+                .child(crate::ui::dir_text::says_line(label))
+                .into_any_element()
+        }))
+        .child(touch_sensor(key))
         .into_any_element()
 }
 
