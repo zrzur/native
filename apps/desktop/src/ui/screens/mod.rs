@@ -60,6 +60,8 @@ thread_local! {
     static LAYOUT: Cell<Layout> = const { Cell::new(Layout::Desktop) };
     /// phones: the menu is shown (the page slid aside)
     static MENU: Cell<bool> = const { Cell::new(false) };
+    /// phones: a server was just picked on the rail
+    static PICKED: Cell<bool> = const { Cell::new(false) };
     /// desktop and tablet: the channel list folded away by the header's toggle
     static SIDEBAR_HIDDEN: Cell<bool> = const { Cell::new(false) };
     /// below the desktop layout: the member list opened over the conversation
@@ -106,18 +108,22 @@ pub fn follow_place(server: &str, page: &str) {
     PLACE.with(|p| {
         let mut p = p.borrow_mut();
         if p.1 != page {
-            if p.0 == server {
-                MENU.with(|m| m.set(false));
-            } else if !p.0.is_empty() {
-                // a server picked on the rail: its channel list, to pick from
-                MENU.with(|m| m.set(true));
-            }
+            // a server picked on the rail shows its channel list
+            // (`server_picked`); any other new page shows the page
+            let picked = PICKED.with(|k| k.replace(false));
+            MENU.with(|m| m.set(picked && p.0 != server));
             MEMBERS.with(|m| m.set(false));
         }
         if p.0 != server || p.1 != page {
             *p = (server.to_owned(), page.to_owned());
         }
     });
+}
+
+/// `AppState::open_server` (the rail): on a phone the next page waits
+/// behind the server's channel list, as the web's drawer does.
+pub fn server_picked() {
+    PICKED.with(|k| k.set(true));
 }
 
 /// Phones: the menu is on screen instead of the page (always at Home).
@@ -255,12 +261,20 @@ mod tests {
     fn picking_a_channel_shows_its_page() {
         MENU.with(|m| m.set(true));
         follow_place("s1", "c1");
-        // another server: the menu stays to pick a channel
-        MENU.with(|m| m.set(true));
+        assert!(!MENU.with(Cell::get));
+        // another server picked on the rail: the menu stays to pick a channel
+        server_picked();
         follow_place("s2", "c9");
         assert!(MENU.with(Cell::get));
         // a channel in the same server: its page
         follow_place("s2", "c10");
+        assert!(!MENU.with(Cell::get));
+        // the server already open picked again, then a channel: its page
+        server_picked();
+        follow_place("s2", "c11");
+        assert!(!MENU.with(Cell::get));
+        // a link straight into another server's channel: its page
+        follow_place("s3", "c1");
         assert!(!MENU.with(Cell::get));
     }
 }

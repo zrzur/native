@@ -166,7 +166,7 @@ pub fn refresh(state: &Entity<AppState>, cx: &mut App) {
     cx.default_global::<Billing>().loading = true;
     cx.spawn(async move |cx: &mut AsyncApp| {
         let result = crate::runtime::run(async move {
-            let plans: v0::BillingPlans = api.get("/billing/plans").await?;
+            let plans: v0::BillingPlans = api.billing_plans_as().await?;
             let overview = if plans.available || plans.perks_available {
                 Some(api.billing_overview::<v0::BillingOverview>().await?)
             } else {
@@ -535,7 +535,7 @@ async fn purchase(
     if consent {
         body["start_now_consent"] = true.into();
     }
-    let created: Checkout = api.post("/billing/orders", &body).await.map_err(api_err)?;
+    let created: Checkout = api.billing_create_order_as(&body).await.map_err(api_err)?;
     let order = &created.order;
     if order.provider != "test" {
         if order.status == v0::OrderStatus::Paid {
@@ -548,7 +548,7 @@ async fn purchase(
         return Ok(Purchase::Checkout(created));
     }
     let paid = if order.status == v0::OrderStatus::Pending {
-        api.post::<OrderView>(&format!("/billing/orders/{}/pay", zrzur_core::api::seg(&order.id)), &serde_json::json!({}))
+        api.billing_pay_order_as::<OrderView>(&order.id)
             .await
             .map_err(api_err)?
     } else {
@@ -1188,8 +1188,8 @@ impl CheckoutStatus {
             let mut delay = 2000u64;
             let mut last: Option<Checkout> = None;
             while started.elapsed() < Duration::from_secs(15 * 60) {
-                let (api2, path) = (api.clone(), format!("/billing/orders/{}?refresh=true", zrzur_core::api::seg(&id)));
-                match crate::runtime::run(async move { api2.get::<Checkout>(&path).await }).await {
+                let (api2, order) = (api.clone(), id.clone());
+                match crate::runtime::run(async move { api2.billing_order::<Checkout>(&order, true).await }).await {
                     Ok(Ok(c)) => {
                         let (status, fulfilled) = (c.order.status, c.order.fulfilled != Some(false));
                         last = Some(c.clone());
@@ -1259,16 +1259,7 @@ impl CheckoutStatus {
             window,
             cx,
             move |api| async move {
-                let bytes = api
-                    .send_raw(
-                        reqwest::Method::DELETE,
-                        &format!("/billing/orders/{}", zrzur_core::api::seg(&id)),
-                        None,
-                        &Default::default(),
-                    )
-                    .await
-                    .map_err(api_err)?;
-                serde_json::from_slice::<OrderView>(&bytes).map_err(|_| BillErr::default())
+                api.billing_cancel_order_as::<OrderView>(&id).await.map_err(api_err)
             },
             |this: &mut Self, r, _, cx| {
                 this.cancelling = false;
@@ -1765,7 +1756,7 @@ impl GiftLinkBuy {
                         &state,
                         window,
                         cx,
-                        |api| async move { api.get::<Vec<v0::GiftCode>>("/billing/gifts").await.map_err(api_err) },
+                        |api| async move { api.billing_gifts::<Vec<v0::GiftCode>>().await.map_err(api_err) },
                         move |this: &mut Self, r, _, cx| {
                             this.pending = false;
                             let made = r.ok().and_then(|codes| {

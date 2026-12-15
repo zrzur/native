@@ -248,7 +248,10 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
             .border_color(tok::border_subtle())
             .child(crate::ui::sidebar::channel_list(state, server_id.as_deref(), cx))
     });
-    // the line between the views: 2 px in the accent, an 8 px grip
+    // the line between the views: 2 px in the accent, an 8 px grip; it
+    // brightens over 120 ms ease when pointed at (lane motion)
+    let (line_t, line_sensor) = crate::ui::kit::presence::hover("split-handle-hover", 120, crate::ui::kit::presence::Curve::Ease, window, cx);
+    let line_alpha = if DRAGGING.with(Cell::get) { 1. } else { 0.55 + 0.45 * line_t };
     let handle = div()
         .id("split-handle")
         .absolute()
@@ -266,9 +269,9 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
                 .when(!rtl, |d| d.left_0())
                 .when(rtl, |d| d.right_0())
                 .w(px(2.))
-                .bg(tok::accent().opacity(if DRAGGING.with(Cell::get) { 1. } else { 0.55 }))
-                .hover(|d| d.bg(tok::accent())),
+                .bg(tok::accent().opacity(line_alpha)),
         )
+        .child(line_sensor)
         .on_mouse_down(MouseButton::Left, |_, _, cx| {
             DRAGGING.with(|d| d.set(true));
             cx.stop_propagation();

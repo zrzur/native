@@ -261,6 +261,170 @@ impl Api {
     }
 }
 
+/// One change to a temporary voice room (Zrzur's rooms,
+/// `/channels/:id/room`) or to its channel
+#[derive(Clone, Debug, PartialEq)]
+pub enum RoomAction {
+    /// `PATCH /channels/:id` (name, `voice.max_users`)
+    EditChannel(Value),
+    /// `PATCH …/room` (`locked`, `hidden`, `owner`)
+    Settings(Value),
+    /// `PUT` / `DELETE …/room/muted/:user`
+    Mute { user: String, muted: bool },
+    /// `PUT …/room/removed/:user`
+    Remove(String),
+    /// `PUT …/room/guests/:user`: may join while locked or hidden
+    LetIn(String),
+    /// `DELETE …/room/guests/:user`
+    TakeBack(String),
+}
+
+impl RoomAction {
+    pub fn parts(&self, channel: &str) -> (reqwest::Method, String, Option<Value>) {
+        use reqwest::Method as M;
+        let ch = format!("/channels/{}", seg(channel));
+        let room = format!("{ch}/room");
+        match self {
+            RoomAction::EditChannel(b) => (M::PATCH, ch, Some(b.clone())),
+            RoomAction::Settings(b) => (M::PATCH, room, Some(b.clone())),
+            RoomAction::Mute { user, muted } => {
+                (if *muted { M::PUT } else { M::DELETE }, format!("{room}/muted/{}", seg(user)), None)
+            }
+            RoomAction::Remove(u) => (M::PUT, format!("{room}/removed/{}", seg(u)), None),
+            RoomAction::LetIn(u) => (M::PUT, format!("{room}/guests/{}", seg(u)), None),
+            RoomAction::TakeBack(u) => (M::DELETE, format!("{room}/guests/{}", seg(u)), None),
+        }
+    }
+}
+
+impl Api {
+    /// One room change (no answer body)
+    pub async fn room_action(&self, channel: &str, action: &RoomAction) -> Result<()> {
+        let (method, path, body) = action.parts(channel);
+        self.send_empty(method, &path, body).await
+    }
+}
+
+impl Api {
+    /// `GET /servers/:id/members_experimental_query` read into the
+    /// caller's type (`query_members` gives the typed answer)
+    pub async fn query_members_as<T: serde::de::DeserializeOwned>(&self, server: &str, text: &str) -> Result<T> {
+        let q = crate::api::query(&[("query", text), ("experimental_api", "true")]);
+        self.get(&format!("/servers/{}/members_experimental_query{q}", seg(server))).await
+    }
+}
+
+impl Api {
+    /// `GET /servers/:id/members?limit=&after=`: one page of members (Zrzur
+    /// pages them; `next` in the answer), read into the caller's type
+    pub async fn members_page<T: serde::de::DeserializeOwned>(
+        &self,
+        server: &str,
+        limit: u32,
+        after: Option<&str>,
+    ) -> Result<T> {
+        let mut path = format!("/servers/{}/members?limit={limit}", seg(server));
+        if let Some(a) = after {
+            path.push_str(&format!("&after={}", seg(a)));
+        }
+        self.get(&path).await
+    }
+
+    /// `GET /servers/:id/members/:user` read into the caller's type
+    pub async fn member_as<T: serde::de::DeserializeOwned>(&self, server: &str, user: &str) -> Result<T> {
+        self.get(&format!("/servers/{}/members/{}", seg(server), seg(user))).await
+    }
+
+    /// `GET /users/:id` read into the caller's type
+    pub async fn user_as<T: serde::de::DeserializeOwned>(&self, id: &str) -> Result<T> {
+        self.get(&format!("/users/{}", seg(id))).await
+    }
+
+    /// `GET /servers/:id/applications`: the apps (bots) installed there
+    pub async fn server_apps<T: serde::de::DeserializeOwned>(&self, server: &str) -> Result<T> {
+        self.get(&format!("/servers/{}/applications", seg(server))).await
+    }
+
+    /// `DELETE /servers/:id/members/:user` with the audit log's reason
+    pub async fn kick_because(&self, server: &str, user: &str, reason: Option<String>) -> Result<()> {
+        let extra = crate::api::Extra { audit_reason: reason, ..Default::default() };
+        self.send_raw(reqwest::Method::DELETE, &format!("/servers/{}/members/{}", seg(server), seg(user)), None, &extra)
+            .await
+            .map(|_| ())
+    }
+}
+
+impl Api {
+    /// `PATCH /servers/:id` with fields as they are (e.g. `{ tickets }`)
+    pub async fn edit_server_json(&self, id: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/servers/{}", seg(id)), body).await
+    }
+
+    /// `GET /channels/:id/messages/:message` as raw JSON
+    pub async fn message_json(&self, channel: &str, message: &str) -> Result<Value> {
+        self.get(&format!("/channels/{}/messages/{}", seg(channel), seg(message))).await
+    }
+
+    /// `POST /servers/:id/tickets/rooms`: make the tickets' category/rooms
+    pub async fn create_ticket_rooms(&self, server: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("/servers/{}/tickets/rooms", seg(server)), body).await
+    }
+
+    /// `POST /servers/:id/tickets/panels` (new) or `PATCH …/panels/:panel`
+    pub async fn save_ticket_panel(&self, server: &str, panel: Option<&str>, body: &Value) -> Result<Value> {
+        let base = format!("/servers/{}/tickets/panels", seg(server));
+        match panel {
+            None => self.post(&base, body).await,
+            Some(id) => self.patch(&format!("{base}/{}", seg(id)), body).await,
+        }
+    }
+
+    /// `DELETE /servers/:id/tickets/panels/:panel`
+    pub async fn delete_ticket_panel(&self, server: &str, panel: &str) -> Result<()> {
+        self.delete(&format!("/servers/{}/tickets/panels/{}", seg(server), seg(panel))).await
+    }
+}
+
+impl Api {
+    /// `GET /servers/:id/events[?drafts=true]`: coming events (or drafts)
+    pub async fn server_events(&self, server: &str, drafts: bool) -> Result<Value> {
+        let q = if drafts { "?drafts=true" } else { "" };
+        self.get(&format!("/servers/{}/events{q}", seg(server))).await
+    }
+
+    /// `GET /servers/:id/events?from&to`: events in a span (ISO times)
+    pub async fn server_events_between(&self, server: &str, from: &str, to: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/events?from={}&to={}", seg(server), seg(from), seg(to))).await
+    }
+
+    /// `GET /users/@me/events?limit=`: your coming events
+    pub async fn my_upcoming_events(&self, limit: u32) -> Result<Value> {
+        self.get(&format!("/users/@me/events?limit={limit}")).await
+    }
+}
+
+impl Api {
+    /// `GET /billing/plans` read into the caller's type
+    pub async fn billing_plans_as<T: serde::de::DeserializeOwned>(&self) -> Result<T> {
+        self.get("/billing/plans").await
+    }
+
+    /// `POST /billing/orders` read into the caller's type (`{ order, checkout_url }`)
+    pub async fn billing_create_order_as<T: serde::de::DeserializeOwned>(&self, body: &Value) -> Result<T> {
+        self.post("/billing/orders", body).await
+    }
+
+    /// `POST /billing/orders/:id/pay` (the test provider) with `{}`
+    pub async fn billing_pay_order_as<T: serde::de::DeserializeOwned>(&self, id: &str) -> Result<T> {
+        self.post(&format!("/billing/orders/{}/pay", seg(id)), &json!({})).await
+    }
+
+    /// `DELETE /billing/orders/:id` read into the caller's type
+    pub async fn billing_cancel_order_as<T: serde::de::DeserializeOwned>(&self, id: &str) -> Result<T> {
+        self.request(reqwest::Method::DELETE, &format!("/billing/orders/{}", seg(id)), None, &Default::default()).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,5 +446,7 @@ mod tests {
         assert_eq!(StickerOwner::of_server("x").path(), "/servers/x/stickers");
         let (m, p, _) = StageAction::LowerHand("@me".into()).parts("c");
         assert_eq!((m, p.as_str()), (reqwest::Method::DELETE, "/channels/c/stage/hands/@me"));
+        let (m, p, _) = RoomAction::Mute { user: "u".into(), muted: false }.parts("c");
+        assert_eq!((m, p.as_str()), (reqwest::Method::DELETE, "/channels/c/room/muted/u"));
     }
 }

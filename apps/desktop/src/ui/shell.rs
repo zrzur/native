@@ -111,7 +111,11 @@ impl Shell {
                 let rest = arg.split_once(' ').map(|(_, r)| r.trim()).unwrap_or_default();
                 modals::dev_dialog(&first, rest, window, cx);
             }
-            "profile" => super::profile::open(window, cx, &state, &first, second),
+            "profile" => {
+                // (lane screens) `profile me`: the own profile
+                let who = if first == "me" { state.read(cx).store.me().map(|u| u.id.clone()).unwrap_or_default() } else { first.clone() };
+                super::profile::open(window, cx, &state, &who, second)
+            }
             // lane profilex: the profile card (`UserCard`) at a fixed spot
             "card" => super::profile::open_card(window, cx, &state, &first, second, gpui::point(gpui::px(320.), gpui::px(90.))),
             "server-card" => super::profile::server_card::open(&state, &first, gpui::point(gpui::px(420.), gpui::px(120.)), window, cx),

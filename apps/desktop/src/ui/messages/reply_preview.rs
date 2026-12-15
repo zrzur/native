@@ -73,10 +73,13 @@ pub fn preview(
                 Some(zrzur_core::models::Masquerade { name: Some(n), .. }) => n.clone(),
                 _ => s.store.display_name(&m.author, server.as_deref()),
             };
-            let pic = match &m.masquerade {
-                Some(zrzur_core::models::Masquerade { avatar: Some(a), .. }) => Some(a.clone()),
-                _ => user_avatar(s, &m.author, server.as_deref()),
-            };
+            // `masqueradeAvatarURL`: an outside picture only through the proxy
+            let pic = m
+                .masquerade
+                .as_ref()
+                .and_then(|v| v.avatar.as_deref())
+                .and_then(|a| crate::ui::avatar::proxy_file(s, a))
+                .or_else(|| user_avatar(s, &m.author, server.as_deref()));
             let mut text = m.content.clone().unwrap_or_default().replace('\n', " ");
             if text.chars().count() > 128 {
                 text = text.chars().take(128).collect::<String>() + "...";

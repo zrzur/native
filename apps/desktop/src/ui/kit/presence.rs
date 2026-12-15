@@ -715,6 +715,37 @@ pub fn arrival_enter(row: AnyElement, id: &str, cx: &App) -> AnyElement {
     area_enter(div().child(row), ElementId::Name(format!("msg-in:{id}").into()), MotionArea::Messages, 0, cx)
 }
 
+thread_local! {
+    /// messages fading out before they are removed (id -> since)
+    static LEAVING: std::cell::RefCell<std::collections::HashMap<String, Instant>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// A message is about to be removed (Messages.tsx, area "messages" exit,
+/// fade 160 accelerate, only with Animations on): Some(ms) to wait before
+/// removing it while its row fades ([`leaving`]); None to remove it now
+/// (no exit animation, or the wait is over).
+pub fn leave_first(id: &str, cx: &App) -> Option<u64> {
+    if LEAVING.with(|l| l.borrow_mut().remove(id).is_some()) {
+        return None;
+    }
+    let m = motion::settings(cx).resolve(MotionArea::Messages, MotionPhase::Exit)?;
+    LEAVING.with(|l| {
+        let mut l = l.borrow_mut();
+        l.retain(|_, at| at.elapsed() < Duration::from_secs(10));
+        l.insert(id.to_owned(), Instant::now());
+    });
+    Some(m.duration as u64)
+}
+
+/// A message row that is leaving fades out (see [`leave_first`]).
+pub fn leaving(row: AnyElement, id: &str, cx: &App) -> AnyElement {
+    if !LEAVING.with(|l| l.borrow().get(id).is_some_and(|at| at.elapsed() < Duration::from_secs(10))) {
+        return row;
+    }
+    area_exit(div().child(row), ElementId::Name(format!("msg-out:{id}").into()), MotionArea::Messages, cx)
+}
+
 // ------------------------------------------------------------ list toggle
 
 /// listToggle.ts: longest stagger between items that appear together.
@@ -1219,7 +1250,8 @@ pub fn dev(cmd: &str, cx: &mut App) {
         // Appearance > Animations editor: pick a part, replay the preview
         c if c.starts_with("kit-motion-area-") => crate::ui::settings::animation_areas::dev_select(&c["kit-motion-area-".len()..]),
         "kit-motion-play" => crate::ui::settings::animation_areas::dev_play(),
-        "kit-motion-flash" | "kit-motion-arrive" => {
+        c if c.starts_with("kit-motion-tab-") => crate::ui::tabs::glide::dev_switch(c["kit-motion-tab-".len()..].parse().unwrap_or(0), cx),
+        "kit-motion-flash" | "kit-motion-arrive" | "kit-motion-leave" => {
             let Some(state) = crate::ui::link_open::app_state(cx) else { return };
             let s = state.read(cx);
             let newest = s
@@ -1227,7 +1259,14 @@ pub fn dev(cmd: &str, cx: &mut App) {
                 .and_then(|c| s.store.messages.get(c.as_str()))
                 .and_then(|l| l.by_id.keys().next_back().cloned());
             if let Some(id) = newest {
-                if cmd == "kit-motion-flash" { flash(&id) } else { mark_arrival(&id) }
+                match cmd {
+                    "kit-motion-flash" => flash(&id),
+                    // the newest message fades as if removed (back after 10 s; nothing is deleted)
+                    "kit-motion-leave" => LEAVING.with(|l| {
+                        l.borrow_mut().insert(id.clone(), Instant::now());
+                    }),
+                    _ => mark_arrival(&id),
+                }
             }
         }
         _ => return,

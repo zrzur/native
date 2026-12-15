@@ -796,12 +796,13 @@ pub fn message_link(
             if n.is_empty() { m.author.clone() } else { n }
         }
     };
-    let picture = match &m.masquerade {
-        Some(v0::Masquerade {
-            avatar: Some(a), ..
-        }) => Some(a.clone()),
-        _ => super::avatar::user_avatar(s, &m.author, server.as_deref()),
-    };
+    // `masqueradeAvatarURL`: an outside picture only through the proxy
+    let picture = m
+        .masquerade
+        .as_ref()
+        .and_then(|v| v.avatar.as_deref())
+        .and_then(|a| super::avatar::proxy_file(s, a))
+        .or_else(|| super::avatar::user_avatar(s, &m.author, server.as_deref()));
     let colour = server
         .as_deref()
         .and_then(|sv| role_colour(s, sv, &m.author))

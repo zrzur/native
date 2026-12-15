@@ -632,7 +632,9 @@ fn stage(p: &Palette, area: MotionArea, m: &motion::MotionSettings) -> AnyElemen
             let overlay = || div().absolute().top_0().left_0().size_full().flex().items_center().justify_center();
             let page = frame().child(list(p, &[0.6, 0.7], None)).child(chat(p).child(message(p, false, false)).child(message(p, true, false)));
             if area == MotionArea::Backdrop {
-                page.child(mover(overlay().bg(gpui::hsla(220. / 360., 0.33, 0.035, 0.6)).child(dialog()), area, m)).into_any_element()
+                // the dimmed layer is what moves; its box stays put over the page
+                let dim = div().size_full().flex().items_center().justify_center().bg(gpui::hsla(220. / 360., 0.33, 0.035, 0.6)).child(dialog());
+                page.child(overlay().child(mover(dim, area, m))).into_any_element()
             } else {
                 page.child(overlay().child(mover(dialog(), area, m))).into_any_element()
             }

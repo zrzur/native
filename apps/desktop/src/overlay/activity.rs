@@ -416,7 +416,9 @@ pub fn full_list(choices: &Choices) -> Vec<Detectable> {
 
 impl Default for Choices {
     fn default() -> Self {
-        Self { detection: true, overrides: Overrides::new(), added: Vec::new(), apps: Vec::new(), paired_origins: Vec::new() }
+        // (lane toggles, Maher 2026-12-15) off until the person turns it on:
+        // no process scan, no local pipe, no extension port
+        Self { detection: false, overrides: Overrides::new(), added: Vec::new(), apps: Vec::new(), paired_origins: Vec::new() }
     }
 }
 

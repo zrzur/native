@@ -93,7 +93,7 @@ pub fn says_line(s: impl AsRef<str>) -> SharedString {
 /// truncated right-to-left line loses its logical end on the left.
 fn visual(s: &str, base: BaseDirection) -> SharedString {
     let options = zrzur_bidi::LayoutOptions { base, max_width: f32::INFINITY, atoms: &[] };
-    let layout = zrzur_bidi::layout_paragraph(s, &options, |t, r| t[r].chars().count() as f32);
+    let layout = zrzur_bidi::layout_paragraph(s, &options, |slice, _| slice.chars().count() as f32);
     let Some(first) = layout.lines.first() else { return SharedString::default() };
     let mut out = String::with_capacity(s.len() + 16);
     // a leading mark: the text is settled (see `says`)

@@ -123,7 +123,30 @@ pub fn overlay(channel: &str, cx: &App) -> Option<AnyElement> {
 // ------------------------------------------------------------ GIF service
 
 fn gifbox() -> Option<String> {
-    std::env::var("ZRZUR_GIFBOX_URL").ok().map(|s| s.trim().trim_end_matches('/').to_owned()).filter(|s| !s.is_empty())
+    std::env::var("ZRZUR_GIFBOX_URL").ok().and_then(|s| service_url(&s))
+}
+
+/// A service that gets the session token: `https://`, or `http://` on this
+/// computer only; never an upstream Stoat/Revolt host (`assertAllowedServiceUrl`).
+pub(crate) fn service_url(raw: &str) -> Option<String> {
+    let url = raw.trim().trim_end_matches('/');
+    if url.is_empty() || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let lower = url.to_ascii_lowercase();
+    let secure = match lower.strip_prefix("https://") {
+        Some(rest) => {
+            let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+            !authority.is_empty() && !authority.contains('@')
+        }
+        None => crate::platform::update::is_loopback_http(&lower),
+    };
+    let authority = lower.split("://").nth(1).and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or_default();
+    let host = authority.rsplit(':').last().unwrap_or_default();
+    let upstream = ["stoat.chat", "revolt.chat", "gifbox.me", "revolt.wtf"]
+        .iter()
+        .any(|h| host == *h || host.ends_with(&format!(".{h}")));
+    (secure && !upstream).then(|| url.to_owned())
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]
@@ -209,7 +232,11 @@ fn media_src(base: &str, m: Option<&Media>) -> Option<String> {
 }
 
 async fn gif_get<T: serde::de::DeserializeOwned>(url: String, token: Option<String>) -> Result<T, String> {
-    let client = reqwest::Client::new();
+    // no redirects: the token must never follow a redirect to another host
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| e.to_string())?;
     let mut req = client.get(&url);
     // proves to our own GIF service who asks; never passed on to KLIPY
     if let Some(tok) = token {
@@ -1144,4 +1171,23 @@ fn category_tile(
         )
         .on_click(move |_, _, cx| on_click(cx))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod privacy_tests {
+    use super::service_url;
+
+    #[test]
+    fn gif_service_must_be_https_or_this_computer() {
+        assert_eq!(service_url("https://gif.example.org/").as_deref(), Some("https://gif.example.org"));
+        assert!(service_url("http://127.0.0.1:14705").is_some());
+        assert!(service_url("http://localhost:14705/").is_some());
+        assert!(service_url("http://gif.example.org").is_none());
+        assert!(service_url("http://127.0.0.1.evil.example").is_none());
+        assert!(service_url("https://user@gif.example.org").is_none());
+        assert!(service_url("https://gifbox.me").is_none());
+        assert!(service_url("https://api.stoat.chat").is_none());
+        assert!(service_url("ftp://x").is_none());
+        assert!(service_url("").is_none());
+    }
 }

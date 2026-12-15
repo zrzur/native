@@ -375,11 +375,14 @@ fn part_menu(state: &Entity<AppState>, part: &Part, index: usize, count: usize) 
                     crate::ui::tabs::open_path(&path, cx);
                 })));
             }
-            // (lane screens) the web part menu's "Open in a new window"
-            let st = st.clone();
-            e.push(Entry::Item(Item::new("part-window", t("Open in a new window").into_owned()).icon("open_in_new").on(move |_, cx| {
-                crate::ui::screens::windows::open_place(&st, path.clone(), cx);
-            })));
+            // (lane screens) the web part menu's "Open in a new window", while
+            // its switch (Advanced, "Open in a new window") is on
+            if crate::ui::menus::prefs::own_window() {
+                let st = st.clone();
+                e.push(Entry::Item(Item::new("part-window", t("Open in a new window").into_owned()).icon("open_in_new").on(move |_, cx| {
+                    crate::ui::screens::windows::open_place(&st, path.clone(), cx);
+                })));
+            }
         }
         e.push(Entry::Divider);
         if count < MAX_PARTS {

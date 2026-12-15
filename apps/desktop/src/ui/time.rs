@@ -21,8 +21,18 @@ fn local(unix: i64) -> DateTime<Local> {
 }
 
 fn fmt(t: DateTime<Local>, pattern: &str) -> String {
+    // (lane setx) the long date in each language's own shape, as
+    // pages/badges.rs ("14. Dezember 2026", "2026年12月14日")
+    let long = match zrzur_i18n::locale().code() {
+        "de" => "%-d. %B %Y",
+        "es" => "%-d de %B de %Y",
+        "ru" => "%-d %B %Y г.",
+        "zh-Hans" => "%Y年%-m月%-d日",
+        _ => "%-d %B %Y",
+    };
+    let pattern = pattern.replace("%e %B %Y", long);
     // (lane setx) an Arabic date keeps its order ("14 ديسمبر 2026")
-    crate::ui::dir_text::line(t.format_localized(pattern, chrono_locale()).to_string()).to_string()
+    crate::ui::dir_text::line(t.format_localized(&pattern, chrono_locale()).to_string()).to_string()
 }
 
 /// A `<t:…>` timestamp in a message.

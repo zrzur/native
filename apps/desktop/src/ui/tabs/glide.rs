@@ -41,6 +41,8 @@ thread_local! {
     static ROUND: Cell<u64> = const { Cell::new(0) };
     /// when each tab was first drawn
     static SEEN: RefCell<HashMap<String, Instant>> = RefCell::new(HashMap::new());
+    /// the tabs as last drawn (for the dev command)
+    static LAST: RefCell<Vec<(String, Bounds<Pixels>)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn running() -> Option<Glide> {
@@ -94,6 +96,7 @@ pub fn arriving(id: &str) -> bool {
 
 /// The gliding tile, drawn first in the strip so the tabs sit on it.
 pub fn ghost(places: &[(String, Bounds<Pixels>)]) -> Option<AnyElement> {
+    LAST.with(|l| *l.borrow_mut() = places.to_vec());
     let g = running()?;
     let strip = STRIP.with(Cell::get)?;
     let to = places.iter().find(|(x, _)| *x == g.to).map(|(_, b)| *b)?;
@@ -132,4 +135,12 @@ where
     presence::css_once(item, gpui::ElementId::Name(format!("tab-in:{id}").into()), IN_MS, Curve::Bezier(0.23, 1., 0.32, 1.), |d, t| {
         d.opacity(t.clamp(0., 1.)).top(px(4. * (1. - t)))
     })
+}
+
+/// Dev command `kit-motion-tab-<n>`: switch to tab n as a pointer press does.
+pub fn dev_switch(n: usize, cx: &mut gpui::App) {
+    let Some(all) = super::tabs() else { return };
+    let Some(to) = all.tabs.get(n).map(|t| t.id.clone()) else { return };
+    LAST.with(|l| start(&all.active, &to, &l.borrow()));
+    super::activate(&to, cx);
 }

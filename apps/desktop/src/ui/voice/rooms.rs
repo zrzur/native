@@ -15,10 +15,10 @@ use gpui_component::{
     input::{Input, InputEvent, InputState},
     v_flex,
 };
-use reqwest::Method;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
 use zrzur_core::permissions::Permission as P;
+use zrzur_core::routes_core::RoomAction;
 use zrzur_i18n::t;
 
 use super::{icon, tok};
@@ -171,16 +171,17 @@ impl Controls {
     }
 
     /// One action at a time; a refusal shows as the notice
-    fn run(&mut self, key: String, method: Method, path: String, body: Option<Value>, done: Option<String>, cx: &mut Context<Self>) {
+    fn run(&mut self, key: String, action: RoomAction, done: Option<String>, cx: &mut Context<Self>) {
         if self.pending.is_some() {
             return;
         }
         let Some(api) = self.state.read(cx).api.clone() else { return };
+        let channel = self.channel.clone();
         self.pending = Some(key);
         self.notice.clear();
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let r = crate::runtime::run(async move { api.send_empty(method, &path, body).await }).await;
+            let r = crate::runtime::run(async move { api.room_action(&channel, &action).await }).await;
             let _ = this.update(cx, |this, cx| {
                 this.pending = None;
                 this.notice = match r {
@@ -194,17 +195,12 @@ impl Controls {
         .detach();
     }
 
-    fn base(&self) -> String {
-        format!("/channels/{}/room", self.channel)
-    }
-
     fn rename(&mut self, cx: &mut Context<Self>) {
         let next = self.name.read(cx).value().trim().to_string();
         if next.is_empty() || Some(next.as_str()) == self.channel_name(cx).as_deref() {
             return;
         }
-        let path = format!("/channels/{}", self.channel);
-        self.run("rename".into(), Method::PATCH, path, Some(json!({ "name": next })), Some(t("Saved.").into_owned()), cx);
+        self.run("rename".into(), RoomAction::EditChannel(json!({ "name": next })), Some(t("Saved.").into_owned()), cx);
     }
 
     fn channel_name(&self, cx: &App) -> Option<String> {
@@ -216,8 +212,7 @@ impl Controls {
 
     /// 0 takes the limit away; the server caps the rest
     fn set_limit(&mut self, next: usize, cx: &mut Context<Self>) {
-        let path = format!("/channels/{}", self.channel);
-        self.run("limit".into(), Method::PATCH, path, Some(json!({ "voice": { "max_users": next.min(99) } })), None, cx);
+        self.run("limit".into(), RoomAction::EditChannel(json!({ "voice": { "max_users": next.min(99) } })), None, cx);
     }
 
     /// Live search: runs after a short pause, only the latest answer counts
@@ -243,9 +238,7 @@ impl Controls {
                 this.searching = true;
                 cx.notify();
             });
-            let q: String = url_encode(&text);
-            let path = format!("/servers/{server}/members_experimental_query?query={q}&experimental_api=true");
-            let r = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+            let r = crate::runtime::run(async move { api.query_members_as::<Value>(&server, &text).await }).await;
             let _ = this.update(cx, |this, cx| {
                 if ask != this.asked {
                     return;
@@ -321,6 +314,7 @@ impl Controls {
     }
 }
 
+#[cfg(test)]
 fn url_encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -421,7 +415,6 @@ impl Render for Controls {
         let is = |k: &str| pending.as_deref() == Some(k);
         let typed_name = self.name.read(cx).value().trim().to_string();
         let can_save = !busy && !typed_name.is_empty() && Some(typed_name.as_str()) != self.channel_name(cx).as_deref();
-        let base = self.base();
         let entity = cx.entity();
 
         let mut col = v_flex().w_full().gap(px(12.)).text_size(px(14.)).text_color(tok::fg_primary());
@@ -479,7 +472,6 @@ impl Render for Controls {
             );
         let switch = |id: &'static str, glyph: &'static str, title: String, line: String, on: bool, body: Value| {
             let e = entity.clone();
-            let path = base.clone();
             let mut knob_bg = tok::fg_primary();
             knob_bg.a = 0.18;
             row()
@@ -500,8 +492,8 @@ impl Render for Controls {
                         .child(div().absolute().top(px(2.)).left(px(if on { 18. } else { 2. })).size(px(16.)).rounded_full().bg(gpui::white())),
                 )
                 .on_click(move |_, _, cx| {
-                    let (p, b) = (path.clone(), body.clone());
-                    e.update(cx, |this, cx| this.run(id.into(), Method::PATCH, p, Some(b), None, cx))
+                    let b = body.clone();
+                    e.update(cx, |this, cx| this.run(id.into(), RoomAction::Settings(b), None, cx))
                 })
         };
         let lock_row = switch(
@@ -548,28 +540,24 @@ impl Render for Controls {
                     .child(h_flex().flex_1().min_w_0().child(div().truncate().child(name_of(id))).when(*id == owner, |d| d.child(tag(t("Owner").into_owned()))).when(muted, |d| d.child(tag(t("Muted here").into_owned()))));
                 if *id != owner {
                     let (e1, e2, e3) = (entity.clone(), entity.clone(), entity.clone());
-                    let (b1, b2, b3) = (base.clone(), base.clone(), base.clone());
                     let (u1, u2, u3) = (id.clone(), id.clone(), id.clone());
                     let gone = tf("{0} was removed and can't come back until you let them in.", &[arg(name_of(id))]);
                     p = p
                         .child(
                             square(format!("room-mute-{id}").into(), if muted { "microphone-slash" } else { "microphone" }, if muted { t("Unmute in this room") } else { t("Mute in this room") }.into_owned(), false, busy).on_click(
                                 move |_, _, cx| {
-                                    let path = format!("{b1}/muted/{u1}");
-                                    let m = if muted { Method::DELETE } else { Method::PUT };
-                                    e1.update(cx, |this, cx| this.run(format!("mute-{u1}"), m, path, None, None, cx))
+                                    let action = RoomAction::Mute { user: u1.clone(), muted: !muted };
+                                    e1.update(cx, |this, cx| this.run(format!("mute-{u1}"), action, None, cx))
                                 },
                             ),
                         )
                         .child(square(format!("room-remove-{id}").into(), "user-minus", t("Remove from the room").into_owned(), true, busy).on_click(move |_, _, cx| {
-                            let path = format!("{b2}/removed/{u2}");
                             let done = gone.clone();
-                            e2.update(cx, |this, cx| this.run(format!("remove-{u2}"), Method::PUT, path, None, Some(done), cx))
+                            e2.update(cx, |this, cx| this.run(format!("remove-{u2}"), RoomAction::Remove(u2.clone()), Some(done), cx))
                         }))
                         .child(small(format!("room-give-{id}").into(), t("Hand over").into_owned(), Some("crown"), busy || is(&format!("give-{id}"))).on_click(move |_, _, cx| {
-                            let path = b3.clone();
                             let u = u3.clone();
-                            e3.update(cx, |this, cx| this.run(format!("give-{u}"), Method::PATCH, path, Some(json!({ "owner": u })), None, cx))
+                            e3.update(cx, |this, cx| this.run(format!("give-{u}"), RoomAction::Settings(json!({ "owner": u })), None, cx))
                         }));
                 }
                 list = list.child(p);
@@ -592,13 +580,12 @@ impl Render for Controls {
             let mut p = person(format!("room-found-{id}").into()).child(h_flex().flex_1().min_w_0().child(div().truncate().child(name_of(id))).children(note.map(tag)));
             if matches!(state_of, Found::Free | Found::Elsewhere(_) | Found::Removed) {
                 let e = entity.clone();
-                let (b, u) = (base.clone(), id.clone());
+                let u = id.clone();
                 let done = tf("{0} can join now.", &[arg(name_of(id))]);
                 let label = if state_of == Found::Removed { t("Let in again") } else { t("Let in") }.into_owned();
                 p = p.child(small(format!("room-let-in-{id}").into(), label, None, busy).on_click(move |_, _, cx| {
-                    let path = format!("{b}/guests/{u}");
                     let d = done.clone();
-                    e.update(cx, |this, cx| this.run(format!("in-{u}"), Method::PUT, path, None, Some(d), cx))
+                    e.update(cx, |this, cx| this.run(format!("in-{u}"), RoomAction::LetIn(u.clone()), Some(d), cx))
                 }));
             }
             found_list = found_list.child(p);
@@ -618,26 +605,25 @@ impl Render for Controls {
                 }),
         );
 
-        let people_group = |title: String, ids: &[String], prefix: &'static str, label: String, method: Method, path_part: &'static str| {
+        let people_group = |title: String, ids: &[String], prefix: &'static str, label: String, action: fn(String) -> RoomAction| {
             let mut list = v_flex().gap(px(6.));
             for id in ids {
                 let e = entity.clone();
-                let (b, u, m) = (base.clone(), id.clone(), method.clone());
+                let u = id.clone();
                 list = list.child(person(format!("room-{prefix}-{id}").into()).child(div().flex_1().min_w_0().truncate().child(name_of(id))).child(
                     small(format!("room-{prefix}-btn-{id}").into(), label.clone(), None, busy).on_click(move |_, _, cx| {
-                        let path = format!("{b}/{path_part}/{u}");
-                        let (k, mm) = (format!("{prefix}-{u}"), m.clone());
-                        e.update(cx, |this, cx| this.run(k, mm, path, None, None, cx))
+                        let k = format!("{prefix}-{u}");
+                        e.update(cx, |this, cx| this.run(k, action(u.clone()), None, cx))
                     }),
                 ));
             }
             v_flex().gap(px(8.)).child(group_title(title)).child(list)
         };
         if !guests.is_empty() {
-            col = col.child(people_group(t("People you let in").into_owned(), &guests, "out", t("Take back").into_owned(), Method::DELETE, "guests"));
+            col = col.child(people_group(t("People you let in").into_owned(), &guests, "out", t("Take back").into_owned(), RoomAction::TakeBack));
         }
         if !removed.is_empty() {
-            col = col.child(people_group(t("Removed from the room").into_owned(), &removed, "in", t("Let in again").into_owned(), Method::PUT, "guests"));
+            col = col.child(people_group(t("Removed from the room").into_owned(), &removed, "in", t("Let in again").into_owned(), RoomAction::LetIn));
         }
         if !self.notice.is_empty() {
             col = col.child(div().text_size(px(13.)).text_color(tok::fg_secondary()).child(self.notice.clone()));

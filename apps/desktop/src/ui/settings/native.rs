@@ -209,6 +209,20 @@ impl Render for NativePage {
             Some(r) => typing.row(r),
             None => typing,
         };
+        // (lane toggles) the picker's "Most used" (existing msgid), off by
+        // default; off also forgets the counts
+        let typing = typing.row(
+            row("native-most-used", t("Most used"))
+                .icon(L::FaceSlightlySmiling)
+                .on_click({
+                    let page = cx.entity();
+                    move |_, cx| page.update(cx, |this, cx| this.set(flip_most_used, cx))
+                })
+                .control(toggle(&p, "native-most-used-t", c.emoji_most_used, {
+                    let page = cx.entity();
+                    move |_, _, cx| page.update(cx, |this, cx| this.set(flip_most_used, cx))
+                })),
+        );
 
         let more = section(t("More for the desktop app"))
             .description(t("These live with the settings they belong to."))
@@ -264,6 +278,14 @@ const NATIVE_STRINGS: [(&str, &str); 6] = [
     ("Idle when away", "After ten minutes without a key or the mouse, Online becomes Idle, and Online again when you are back."),
     ("Step aside for games", "While a full-screen game is in front, Zrzur runs at a lower priority. Calls keep going."),
 ];
+
+/// "Most used" on or off; off forgets what was counted
+fn flip_most_used(c: &mut DesktopConfig) {
+    c.emoji_most_used = !c.emoji_most_used;
+    if !c.emoji_most_used {
+        crate::ui::emoji_prefs::forget_usage();
+    }
+}
 
 /// Every language has its own words for these msgids
 fn has_strings(keys: &[&str]) -> bool {

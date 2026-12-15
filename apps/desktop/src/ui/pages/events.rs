@@ -956,8 +956,8 @@ impl EventsPage {
     fn load_list(&mut self, cx: &mut Context<Self>) {
         let Some((server, drafts)) = self.asked.clone() else { return };
         self.list = Load::Loading;
-        let path = format!("/servers/{}/events{}", seg(&server), if drafts { "?drafts=true" } else { "" });
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        let sv = server.clone();
+        kit::load(&self.state, cx, move |api| async move { api.server_events(&sv, drafts).await }, move |this: &mut Self, r, cx| {
             match r {
                 Ok(list) => {
                     this.store.update(cx, |s, cx| {
@@ -976,13 +976,11 @@ impl EventsPage {
         self.past = Load::Loading;
         let to = Utc::now();
         let from = to - chrono::Duration::days(92);
-        let path = format!(
-            "/servers/{}/events?from={}&to={}",
-            seg(&server),
-            seg(&from.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
-            seg(&to.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+        let (from, to) = (
+            from.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            to.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         );
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, move |api| async move { api.server_events_between(&server, &from, &to).await }, move |this: &mut Self, r, cx| {
             this.past = match r {
                 Ok(list) => {
                     this.store.update(cx, |s, _| {
@@ -1007,8 +1005,8 @@ impl EventsPage {
 
     fn load_one(&mut self, server: String, id: String, cx: &mut Context<Self>) {
         self.focused = Load::Loading;
-        let path = format!("/servers/{}/events/{}", seg(&server), seg(&id));
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        let (sv, ev) = (server.clone(), id.clone());
+        kit::load(&self.state, cx, move |api| async move { api.server_event(&sv, &ev).await }, move |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => {
                     this.store.update(cx, |s, cx| {
@@ -2004,15 +2002,14 @@ impl MyEventsPage {
         // ahead; the server reads at most 366 days at once
         let from = Utc::now() - chrono::Duration::days(31);
         let to = from + chrono::Duration::days(366);
-        let iso = |d: DateTime<Utc>| seg(&d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
-        let a = "/users/@me/events?limit=200".to_owned();
-        let b = format!("/users/@me/events?answer=Any&from={}&to={}&limit=200", iso(from), iso(to));
+        let iso = |d: DateTime<Utc>| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let (from, to) = (iso(from), iso(to));
         kit::load(
             &self.state,
             cx,
             move |api| async move {
-                let coming = api.get::<Value>(&a).await?;
-                let answered = api.get::<Value>(&b).await?;
+                let coming = api.my_upcoming_events(200).await?;
+                let answered = api.home_my_events(&from, &to, 200).await?;
                 Ok((coming, answered))
             },
             |this: &mut Self, r, cx| {
@@ -2181,9 +2178,9 @@ pub fn prefetch(state: &Entity<AppState>, server: &str, cx: &mut App) {
     }
     let Some(api) = state.read(cx).api.clone() else { return };
     let server = server.to_owned();
-    let path = format!("/servers/{}/events", seg(&server));
+    let sv = server.clone();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let result = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+        let result = crate::runtime::run(async move { api.server_events(&sv, false).await }).await;
         let _ = cx.update(|cx| {
             if let Ok(Ok(list)) = result {
                 store.update(cx, |s, cx| {

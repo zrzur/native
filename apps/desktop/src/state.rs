@@ -397,6 +397,21 @@ impl AppState {
                 return false;
             }
             GatewayEvent::Event(e) => {
+                // (lane motion) a removed message in the open channel fades
+                // out first (Messages.tsx, area "messages" exit), then goes
+                if let zrzur_core::types::EventV1::MessageDelete { id, channel } = e.as_ref()
+                    && self.current_channel().as_deref() == Some(channel.as_str())
+                    && let Some(ms) = crate::ui::kit::presence::leave_first(id, cx)
+                {
+                    let later = GatewayEvent::Event(e.clone());
+                    cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                        cx.background_executor().timer(Duration::from_millis(ms)).await;
+                        let _ = this.update(cx, |this, cx| this.on_gateway(later, cx));
+                    })
+                    .detach();
+                    cx.notify();
+                    return true;
+                }
                 if let zrzur_core::types::EventV1::Message(m) = e.as_ref() {
                     // (lane motion) someone else's message rises in (Messages.tsx)
                     if self.store.me.as_deref() != Some(m.author.as_str()) {
@@ -550,6 +565,8 @@ impl AppState {
 
     /// Opens a server at its last channel, else its first text channel.
     pub fn open_server(&mut self, server: &str, cx: &mut Context<Self>) {
+        // (lane screens) phones: a server picked shows its channel list first
+        crate::ui::screens::server_picked();
         let channel = self
             .last_channel
             .get(server)

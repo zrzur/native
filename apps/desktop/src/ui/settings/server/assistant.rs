@@ -54,10 +54,8 @@ pub fn service() -> Option<(String, String)> {
     if url.is_empty() || id.is_empty() {
         return None;
     }
-    let lower = url.to_ascii_lowercase();
-    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
-        return None;
-    }
+    // https, or http on this computer only
+    let url = crate::ui::messages::media_picker::service_url(&url)?;
     // a ULID: 26 of Crockford's base32
     let ok_id = id.len() == 26 && id.chars().all(|c| c.is_ascii_digit() || ("ABCDEFGHJKMNPQRSTVWXYZ").contains(c));
     ok_id.then_some((url, id))

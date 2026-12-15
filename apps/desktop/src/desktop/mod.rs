@@ -27,9 +27,12 @@ pub struct DesktopConfig {
     /// (lane parity) the main window's size, place and maximised state
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<crate::parity::window_place::WindowPlace>,
-    /// (lane toggles) native-only features, each on by default and each
-    /// stopped at once when turned off (no timer or thread left):
-    /// below-normal priority beside a full-screen game (`game_mode.rs`)
+    /// (lane toggles) native-only features, each stopped at once when
+    /// turned off (no timer or thread left). Maher 2026-12-15 (privacy
+    /// first): the clearly optional ones start OFF (game mode, auto idle,
+    /// taskbar flash and badge, emoji "Most used"); crash notice, update
+    /// check and window place stay on until his decision (K30).
+    /// Below-normal priority beside a full-screen game (`game_mode.rs`)
     pub game_mode: bool,
     /// Idle after ten minutes without input (`parity/idle.rs`)
     pub auto_idle: bool,
@@ -43,6 +46,8 @@ pub struct DesktopConfig {
     pub update_check: bool,
     /// Open the window where it was (`parity/window_place.rs`)
     pub remember_window: bool,
+    /// Count the emoji picked for "Most used" (`ui/emoji_prefs.rs`)
+    pub emoji_most_used: bool,
 }
 
 impl Default for DesktopConfig {
@@ -53,13 +58,14 @@ impl Default for DesktopConfig {
             custom_frame: true,
             window: None,
             spellchecker: true,
-            game_mode: true,
-            auto_idle: true,
-            taskbar_flash: true,
-            taskbar_badge: true,
+            game_mode: false,
+            auto_idle: false,
+            taskbar_flash: false,
+            taskbar_badge: false,
             crash_notice: true,
             update_check: true,
             remember_window: true,
+            emoji_most_used: false,
         }
     }
 }

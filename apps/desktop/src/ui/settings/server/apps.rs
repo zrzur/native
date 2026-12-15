@@ -12,7 +12,6 @@ use gpui::{
 use gpui_component::{Icon, WindowExt as _, input::InputState, menu::PopupMenuItem, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_args, t_ctx};
 
@@ -143,11 +142,7 @@ impl AppsPage {
                 let mut after: Option<String> = None;
                 let mut pages = 0;
                 loop {
-                    let mut path = format!("/servers/{}/members?limit=1000", seg(&server));
-                    if let Some(a) = &after {
-                        path.push_str(&format!("&after={}", seg(a)));
-                    }
-                    let page: Value = api.get(&path).await?;
+                    let page: Value = api.members_page(&server, 1000, after.as_deref()).await?;
                     let bots: Vec<Value> =
                         page["users"].as_array().map(|a| a.iter().filter(|u| !u["bot"].is_null()).cloned().collect()).unwrap_or_default();
                     let ids: HashSet<String> = bots.iter().filter_map(|u| u["_id"].as_str().map(str::to_owned)).collect();
@@ -164,7 +159,7 @@ impl AppsPage {
                     }
                 }
                 let installs: Vec<Value> = if manage {
-                    api.get::<Value>(&format!("/servers/{}/applications", seg(&server)))
+                    api.server_apps::<Value>(&server)
                         .await
                         .ok()
                         .and_then(|v| v.as_array().cloned())
@@ -180,9 +175,9 @@ impl AppsPage {
                         if found.contains(id) {
                             continue;
                         }
-                        if let Ok(m) = api.get::<Value>(&format!("/servers/{}/members/{}", seg(&server), seg(id))).await {
+                        if let Ok(m) = api.member_as::<Value>(&server, id).await {
                             members.push(m);
-                            if let Ok(u) = api.get::<Value>(&format!("/users/{}", seg(id))).await {
+                            if let Ok(u) = api.user_as::<Value>(id).await {
                                 users.push(u);
                             }
                         }
@@ -254,7 +249,7 @@ impl AppsPage {
             |_| true,
             move |dialog, window, cx| {
                 let reason = dialog.read(cx).value(cx);
-                let path = format!("/servers/{}/members/{}", seg(&server), seg(&user));
+                let (server, user) = (server.clone(), user.clone());
                 let page = page.clone();
                 layout::confirm_call(
                     &state,
@@ -262,8 +257,7 @@ impl AppsPage {
                     window,
                     cx,
                     move |api| async move {
-                        let extra = zrzur_core::api::Extra { audit_reason: (!reason.is_empty()).then_some(reason), ..Default::default() };
-                        api.send_raw(reqwest::Method::DELETE, &path, None, &extra).await
+                        api.kick_because(&server, &user, (!reason.is_empty()).then_some(reason)).await
                     },
                     move |cx| {
                         let _ = page.update(cx, |this, cx| this.load_bots(cx));
@@ -550,7 +544,7 @@ impl WebhooksPanel {
                 let mut users = vec![];
                 let creators: HashSet<String> = hooks.iter().map(|h| h.creator_id.clone()).filter(|id| !known.contains(id)).collect();
                 for id in creators {
-                    if let Ok(u) = api.get::<v0::User>(&format!("/users/{}", seg(&id))).await {
+                    if let Ok(u) = api.user(&id).await {
                         users.push(u);
                     }
                 }

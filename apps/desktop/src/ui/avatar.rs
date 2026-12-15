@@ -16,6 +16,47 @@ pub fn file_url(state: &AppState, file: &v0::File) -> Option<String> {
     Some(format!("{}/{}/{}", base.trim_end_matches('/'), file.tag, file.id))
 }
 
+/// The SDK's `proxyFile` (`proxiedImageURL`): an outside picture (a
+/// masquerade avatar) loads only through the instance's media proxy, so
+/// the outside host never sees this computer's address. Our own file server
+/// is loaded as is; without a proxy, or for anything but an http(s) address,
+/// nothing is loaded.
+pub fn proxy_file(state: &AppState, url: &str) -> Option<String> {
+    let config = state.config.as_ref()?;
+    proxied_image_url(url, config.proxy_url().as_deref(), config.files_url().as_deref())
+}
+
+pub(crate) fn proxied_image_url(url: &str, proxy: Option<&str>, own_media: Option<&str>) -> Option<String> {
+    let lower = url.to_ascii_lowercase();
+    let rest = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://"))?;
+    if rest.is_empty() || rest.starts_with('/') || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    if own_media.is_some_and(|own| origin_of(url).is_some() && origin_of(url) == origin_of(own)) {
+        return Some(url.to_owned());
+    }
+    let proxy = proxy?.trim_end_matches('/');
+    let enc: String = url
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    Some(format!("{proxy}/proxy?url={enc}"))
+}
+
+/// `scheme://host[:port]`, lower case
+fn origin_of(url: &str) -> Option<String> {
+    let lower = url.to_ascii_lowercase();
+    let (scheme, rest) = lower.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let authority = authority.rsplit('@').next()?;
+    let authority = match scheme {
+        "https" => authority.strip_suffix(":443").unwrap_or(authority),
+        "http" => authority.strip_suffix(":80").unwrap_or(authority),
+        _ => return None,
+    };
+    Some(format!("{scheme}://{authority}"))
+}
+
 /// A person's avatar in this server (server avatar first), else the
 /// generated default.
 pub fn user_avatar(state: &AppState, user: &str, server: Option<&str>) -> Option<String> {
@@ -153,5 +194,31 @@ pub fn presence_of(p: &Palette, user: Option<&v0::User>) -> Hsla {
             p.presence(name.as_deref(), u.online)
         }
         None => p.offline,
+    }
+}
+
+#[cfg(test)]
+mod proxy_tests {
+    use super::proxied_image_url as p;
+
+    #[test]
+    fn outside_pictures_go_through_the_proxy() {
+        let proxy = Some("https://proxy.example/");
+        let own = Some("https://files.example");
+        assert_eq!(
+            p("https://evil.example/a b.png", proxy, own),
+            None,
+            "spaces are refused like the SDK"
+        );
+        assert_eq!(
+            p("https://evil.example/a.png?x=1&y", proxy, own).as_deref(),
+            Some("https://proxy.example/proxy?url=https%3A%2F%2Fevil.example%2Fa.png%3Fx%3D1%26y")
+        );
+        assert_eq!(p("https://files.example/avatars/1", proxy, own).as_deref(), Some("https://files.example/avatars/1"));
+        assert_eq!(p("https://files.example.evil/x", None, own), None);
+        assert_eq!(p("https://evil.example/a.png", None, own), None, "no proxy: not loaded");
+        assert_eq!(p("javascript:alert(1)", proxy, own), None);
+        assert_eq!(p("data:image/png;base64,AAAA", proxy, own), None);
+        assert_eq!(p("//evil.example/a.png", proxy, own), None);
     }
 }

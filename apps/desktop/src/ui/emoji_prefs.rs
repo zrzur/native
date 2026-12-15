@@ -94,6 +94,10 @@ pub fn toggle_favourite(pick: &Pick) {
 
 /// One use of an emoji (picked in the picker)
 pub fn record(pick: &Pick) {
+    // (lane toggles) nothing counted unless "Most used" is on (off by default)
+    if !crate::desktop::current().emoji_most_used {
+        return;
+    }
     let k = key(pick);
     with(|p| {
         p.clock += 1;
@@ -110,8 +114,22 @@ pub fn record(pick: &Pick) {
     });
 }
 
+/// (lane toggles) "Most used" turned off: the counts are forgotten too
+pub fn forget_usage() {
+    with(|p| {
+        if !p.usage.is_empty() {
+            p.usage.clear();
+            p.clock = 0;
+            save(p);
+        }
+    });
+}
+
 /// The emoji used most, most first (ties: the latest first)
 pub fn most_used(limit: usize) -> Vec<Pick> {
+    if !crate::desktop::current().emoji_most_used {
+        return Vec::new();
+    }
     with(|p| {
         let mut list: Vec<(&String, &(u32, u64))> = p.usage.iter().collect();
         list.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(b.1.1.cmp(&a.1.1)));

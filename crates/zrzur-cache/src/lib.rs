@@ -17,7 +17,7 @@
 //! One SQLite file per account (WAL) in a folder the caller chooses.
 //! **No session token, password or key is ever written here**: those live in
 //! the OS credential store. [`Cache::wipe`] removes the account's files on
-//! sign-out. Encryption at rest has a seam, see [`cipher`].
+//! sign-out. Values are encrypted at rest with [`XChaCha`], see [`cipher`].
 //!
 //! The API is synchronous. A [`Cache`] is `Send` but not `Sync`: own it on one
 //! background thread and send it work. Every write method is one transaction.
@@ -45,7 +45,7 @@ use zrzur_types::models::{
     Channel, ChannelUnread, Emoji, Member, Message, ReplyIntent, Server, User, UserSettings,
 };
 
-pub use cipher::{Cipher, Plain};
+pub use cipher::{Cipher, Plain, XChaCha};
 pub use error::{Error, Result};
 
 /// Shape of the tables. A file with another version is emptied on open.

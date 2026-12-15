@@ -1575,6 +1575,7 @@ impl ChatView {
                     Fold::Message => {
                         let el = self.render_message(&id, head, &p, window, cx);
                         let el = crate::ui::kit::presence::jump_flash(el, &id, p.accent, crate::ui::kit::rtl());
+                        let el = crate::ui::kit::presence::leaving(el, &id, cx);
                         crate::ui::kit::presence::arrival_enter(el, &id, cx)
                     }
                     Fold::Hide => div().into_any_element(),
@@ -1687,10 +1688,13 @@ impl ChatView {
             _ => s.store.display_name(&m.author, server.as_deref()),
         };
         let name_color = server.as_deref().and_then(|sv| role_colour(s, sv, &m.author)).unwrap_or(p.fg_primary);
-        let picture = match &m.masquerade {
-            Some(v0::Masquerade { avatar: Some(a), .. }) => Some(a.clone()),
-            _ => user_avatar(s, &m.author, server.as_deref()),
-        };
+        // `masqueradeAvatarURL`: an outside picture only through the proxy
+        let picture = m
+            .masquerade
+            .as_ref()
+            .and_then(|v| v.avatar.as_deref())
+            .and_then(|a| super::avatar::proxy_file(s, a))
+            .or_else(|| user_avatar(s, &m.author, server.as_deref()));
         let doc = &self.parsed[id].1;
         let ctx = Ctx { store: &s.store, server: server.as_deref(), p, key: id };
         // `isOnlyGIF()`: a message that is one GIF or media link shows only it

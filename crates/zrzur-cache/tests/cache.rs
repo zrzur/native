@@ -2,7 +2,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::json;
 use zrzur_cache::{
-    Cache, Cipher, Draft, Error, Options, OutboxEntry, Plain, SCHEMA_VERSION, Snapshot,
+    Cache, Cipher, Draft, Error, Options, OutboxEntry, Plain, SCHEMA_VERSION, Snapshot, XChaCha,
 };
 use zrzur_types::EventV1;
 use zrzur_types::models::{Channel, Member, Message, ReplyIntent, Server, User};
@@ -481,6 +481,17 @@ fn account_ids_are_checked() {
 /// `cargo test -p zrzur-cache --release -- --nocapture big_snapshot`
 #[test]
 fn big_snapshot_timings() {
+    big_snapshot("plain", open);
+}
+
+/// The same with encryption at rest (compare: `-- --nocapture big_snapshot`)
+#[test]
+fn big_snapshot_timings_encrypted() {
+    let key = XChaCha::new_key().unwrap();
+    big_snapshot("xchacha", move |d| sealed(d, &key));
+}
+
+fn big_snapshot(label: &str, open: impl Fn(&std::path::Path) -> Cache) {
     let dir = tempfile::tempdir().unwrap();
     let users: Vec<User> = (0..5000).map(user).collect();
     let channels: Vec<Channel> = (0..2000).map(|n| channel(n, n / 20)).collect();
@@ -543,16 +554,109 @@ fn big_snapshot_timings() {
     cache.checkpoint().unwrap();
 
     eprintln!(
-        "big snapshot: save {save:?}, open {opened:?}, load {load:?}; \
+        "{label} big snapshot: save {save:?}, open {opened:?}, load {load:?}; \
          {:.2} MB before checkpoint, {:.2} MB file",
         wal_size as f64 / 1e6,
         file_size as f64 / 1e6
     );
     eprintln!(
-        "messages: 100 pages of 100 in {pages:?} ({:?}/page), 1000 live writes {:?}/write, \
+        "{label} messages: 100 pages of 100 in {pages:?} ({:?}/page), 1000 live writes {:?}/write, \
          read 50 in {read_page:?}; file with messages {:.2} MB",
         pages / 100,
         live / 1000,
         cache.disk_size() as f64 / 1e6
     );
+}
+
+fn sealed(dir: &std::path::Path, key: &[u8; 32]) -> Cache {
+    Cache::open_with(dir, ACCOUNT, Options::default(), Box::new(XChaCha::new(key))).unwrap()
+}
+
+fn raw_bytes(path: &std::path::Path) -> Vec<u8> {
+    let mut all = std::fs::read(path).unwrap_or_default();
+    let mut wal = path.as_os_str().to_owned();
+    wal.push("-wal");
+    all.extend(std::fs::read(std::path::PathBuf::from(wal)).unwrap_or_default());
+    all
+}
+
+#[test]
+fn xchacha_round_trip_and_nothing_readable_on_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = XChaCha::new_key().unwrap();
+    let mut cache = sealed(dir.path(), &key);
+    let snapshot = small_snapshot();
+    cache.save_snapshot(&snapshot).unwrap();
+    let ch = id('C', 1);
+    let secret = "meet me at the old bridge";
+    let mut msg = message(&ch, 7);
+    msg.content = Some(secret.into());
+    cache.replace_messages(&ch, &[msg.clone()]).unwrap();
+    cache
+        .save_draft(&ch, &Draft { text: "half typed secret draft".into(), replies: vec![] })
+        .unwrap();
+    cache
+        .outbox_put(&OutboxEntry { id: "n1".into(), channel: ch.clone(), payload: json!({"content": "queued secret outbox"}) })
+        .unwrap();
+    let path = cache.path().to_owned();
+    drop(cache);
+
+    let bytes = raw_bytes(&path);
+    for needle in [secret, "half typed secret draft", "queued secret outbox", "Person number", "Text channels"] {
+        assert!(
+            !bytes.windows(needle.len()).any(|w| w == needle.as_bytes()),
+            "{needle:?} is readable in the file"
+        );
+    }
+
+    let cache = sealed(dir.path(), &key);
+    assert_eq!(cache.load_snapshot().unwrap().unwrap().snapshot, snapshot);
+    assert_eq!(cache.load_messages(&ch, 10).unwrap(), vec![msg]);
+    assert_eq!(cache.load_draft(&ch).unwrap().unwrap().text, "half typed secret draft");
+    assert_eq!(cache.outbox_load().unwrap().len(), 1);
+}
+
+#[test]
+fn plain_cache_is_wiped_when_encryption_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cache = open(dir.path());
+    cache.set_value("route", "plain-era").unwrap();
+    cache.save_snapshot(&small_snapshot()).unwrap();
+    drop(cache);
+
+    let key = XChaCha::new_key().unwrap();
+    let cache = sealed(dir.path(), &key);
+    assert_eq!(cache.get_value::<String>("route").unwrap(), None);
+    assert!(cache.load_snapshot().unwrap().is_none());
+    let path = cache.path().to_owned();
+    drop(cache);
+    let bytes = raw_bytes(&path);
+    assert!(!bytes.windows(9).any(|w| w == b"plain-era"), "old plain rows are gone");
+}
+
+#[test]
+fn wrong_key_reads_as_absent() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = XChaCha::new_key().unwrap();
+    let mut cache = sealed(dir.path(), &key);
+    cache.set_value("k", "v").unwrap();
+    drop(cache);
+    let other = XChaCha::new_key().unwrap();
+    let cache = sealed(dir.path(), &other);
+    assert_eq!(cache.get_value::<String>("k").unwrap(), None);
+}
+
+#[test]
+fn xchacha_nonce_is_random_and_tamper_is_caught() {
+    let key = XChaCha::new_key().unwrap();
+    let c = XChaCha::new(&key);
+    let a = c.seal(b"same".to_vec()).unwrap();
+    let b = c.seal(b"same".to_vec()).unwrap();
+    assert_ne!(a, b, "a fresh nonce per value");
+    assert_eq!(a.len(), 24 + 4 + 16);
+    assert_eq!(c.open(a.clone()).unwrap(), b"same");
+    let mut bad = a;
+    *bad.last_mut().unwrap() ^= 1;
+    assert!(c.open(bad).is_err());
+    assert!(c.open(vec![0; 10]).is_err());
 }

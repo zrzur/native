@@ -26,7 +26,6 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_i18n::{t, t_args};
 
 use self::form::{FormBuilder, FormChanged};
@@ -286,11 +285,11 @@ impl TicketsPage {
     /// `reload()`: the saved settings, the draft following where nothing
     /// was changed yet.
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let path = format!("/servers/{}", seg(&self.server));
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.server_json(&server).await },
             |this: &mut Self, r: Result<Value, String>, cx| {
                 match r {
                     Ok(v) => {
@@ -319,11 +318,11 @@ impl TicketsPage {
         self.pending = true;
         self.error = None;
         let body = json!({ "tickets": body_of(self.on(cx), &values, &rooms) });
-        let path = format!("/servers/{}", seg(&self.server));
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.patch::<Value>(&path, &body).await },
+            move |api| async move { api.edit_server_json(&server, &body).await },
             |this: &mut Self, r: Result<Value, String>, cx| {
                 this.pending = false;
                 match r {
@@ -374,11 +373,11 @@ impl TicketsPage {
         if !self.room_category.is_empty() {
             body["category"] = self.room_category.clone().into();
         }
-        let path = format!("/servers/{}/tickets/rooms", seg(&self.server));
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.post::<Value>(&path, &body).await },
+            move |api| async move { api.create_ticket_rooms(&server, &body).await },
             |this: &mut Self, r: Result<Value, String>, cx| {
                 this.rooms_busy = false;
                 match r {
@@ -403,11 +402,7 @@ impl TicketsPage {
                 let mut out: Vec<(String, String)> = vec![];
                 let mut after: Option<String> = None;
                 for _ in 0..20 {
-                    let mut path = format!("/servers/{}/members?limit=1000", seg(&server));
-                    if let Some(a) = &after {
-                        path.push_str(&format!("&after={}", seg(a)));
-                    }
-                    let page: Value = api.get(&path).await?;
+                    let page: Value = api.members_page(&server, 1000, after.as_deref()).await?;
                     for u in page["users"].as_array().into_iter().flatten().filter(|u| !u["bot"].is_null()) {
                         let id = str_of(u, "_id");
                         let name = u["display_name"].as_str().filter(|s| !s.is_empty()).map(str::to_owned).unwrap_or_else(|| str_of(u, "username"));
@@ -458,11 +453,11 @@ impl TicketsPage {
             return;
         }
         self.panels_busy = true;
-        let path = format!("/channels/{}/messages/{}", seg(&channel), seg(&message));
+        let ch = channel.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.message_json(&ch, &message).await },
             move |this: &mut Self, r: Result<Value, String>, cx| {
                 this.panels_busy = false;
                 // removed by someone: the panel is designed anew
@@ -520,7 +515,7 @@ impl TicketsPage {
         if !content.trim().is_empty() {
             body["content"] = content.into();
         }
-        let base = format!("/servers/{}/tickets/panels", seg(&self.server));
+        let server = self.server.clone();
         let id = edit.id.clone();
         self.panels_busy = true;
         self.panels_error = None;
@@ -528,10 +523,7 @@ impl TicketsPage {
             &self.state,
             cx,
             move |api| async move {
-                match id {
-                    None => api.post::<Value>(&base, &body).await,
-                    Some(id) => api.patch::<Value>(&format!("{base}/{}", seg(&id)), &body).await,
-                }
+                api.save_ticket_panel(&server, id.as_deref(), &body).await
             },
             |this: &mut Self, r: Result<Value, String>, cx| {
                 this.panels_busy = false;
@@ -550,11 +542,12 @@ impl TicketsPage {
     fn delete_panel(&mut self, id: String, cx: &mut Context<Self>) {
         self.panels_busy = true;
         self.panels_error = None;
-        let path = format!("/servers/{}/tickets/panels/{}", seg(&self.server), seg(&id));
+        let server = self.server.clone();
+        let panel = id.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.delete(&path).await },
+            move |api| async move { api.delete_ticket_panel(&server, &panel).await },
             |this: &mut Self, r: Result<(), String>, cx| {
                 this.panels_busy = false;
                 match r {
