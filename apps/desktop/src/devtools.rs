@@ -49,6 +49,18 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| crate::overlay::dev(&rest, cx));
                     continue;
                 }
+                // (lane polish3) `link-open <url> <shown text>`: as a click on a
+                // message link (the link warning for a look-alike link)
+                if cmd == "link-open" {
+                    let (url, shown) = rest.split_once(' ').unwrap_or((rest.as_str(), rest.as_str()));
+                    let (url, shown) = (url.to_owned(), shown.to_owned());
+                    let _ = cx.update(|cx| {
+                        if let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) {
+                            let _ = w.update(cx, |_, window, cx| crate::ui::link_open::open_user_link(&url, &shown, window, cx));
+                        }
+                    });
+                    continue;
+                }
                 // the design kit (ui/kit): `kit [section]`, `kit-theme <preset>`,
                 // `kit-motion on|off|reduced`
                 if cmd == "kit" || cmd.starts_with("kit-") {

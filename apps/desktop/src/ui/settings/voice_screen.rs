@@ -124,6 +124,7 @@ impl Render for ScreenSharePage {
             .row(
                 row("ss-audio", t("Share sound"))
                     .icon(L::Volume2)
+                    .description(t("Others hear what plays on your computer."))
                     .on_click(flip_row(audio))
                     .control(parts::toggle(&p, "ss-audio-t", prefs.screen_share_audio, flip(audio))),
             )

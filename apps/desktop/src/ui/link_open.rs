@@ -116,7 +116,11 @@ fn be_careful() -> gpui::Div {
     let full = t(msg::BE_CAREFUL).into_owned();
     let bold = full.split("<0>").nth(1).and_then(|r| r.split("</0>").next()).unwrap_or_default().to_owned();
     let rest = full.split("<1/>").nth(1).unwrap_or_default().trim().to_owned();
-    v_flex().child(div().font_weight(FontWeight::BOLD).child(bold)).child(div().child(rest))
+    // (lane polish3) `says`: in Arabic the "!" and ":" end the sentence on
+    // the left (GPUI shaped them at the right end)
+    v_flex()
+        .child(div().font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says(&bold)))
+        .child(div().child(crate::ui::dir_text::says(&rest)))
 }
 
 impl Render for LinkWarningView {
@@ -155,13 +159,13 @@ impl Render for LinkWarningView {
                     .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(z_fg).child(w.hostname().to_owned()))
                     .child(div().text_size(px(13.)).text_color(z_muted).child(w.url.to_string())),
             )
-            .when(w.insecure(), |d| d.child(scrutinise().child(t(msg::INSECURE).into_owned())))
-            .when(w.lookalike(), |d| d.child(scrutinise().child(t(msg::LOOKALIKE).into_owned())))
+            .when(w.insecure(), |d| d.child(scrutinise().child(crate::ui::dir_text::says(t(msg::INSECURE)))))
+            .when(w.lookalike(), |d| d.child(scrutinise().child(crate::ui::dir_text::says(t(msg::LOOKALIKE)))))
             .when(w.shows_understand_box(), |d| {
                 d.child(checkbox("link-understand", t(msg::UNDERSTAND).into_owned(), self.checked))
             })
             .map(|d| match scrutiny {
-                Scrutiny::Words => d.child(div().child(tf(msg::CLICKED_ON, &[arg(w.display.clone())]))),
+                Scrutiny::Words => d.child(div().child(crate::ui::dir_text::says(tf(msg::CLICKED_ON, &[arg(w.display.clone())])))),
                 Scrutiny::OtherAddress => d.child(
                     scrutinise()
                         .child(be_careful())

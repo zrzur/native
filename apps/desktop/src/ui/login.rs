@@ -234,7 +234,27 @@ impl LoginView {
             .w_full()
             .max_w(px(400.))
             .gap(px(28.))
-            .child(self.heading(p, rtl, t("Connect to another server?").into_owned(), Some(body), window))
+            // (lane polish3) Arabic with the Latin host inside: laid out by
+            // `dir_text::says` (BidiText, right-to-left base); the page's
+            // own line wrapper shaped the words left to right
+            .child(if rtl {
+                v_flex()
+                    .w_full()
+                    .items_end()
+                    .child(self.heading(p, rtl, t("Connect to another server?").into_owned(), None, window))
+                    .child(
+                        div()
+                            .w_full()
+                            .mt(px(8.))
+                            .text_size(px(15.))
+                            .line_height(px(28.))
+                            .text_color(p.fg_secondary)
+                            .text_right()
+                            .child(crate::ui::dir_text::says(&body)),
+                    )
+            } else {
+                v_flex().w_full().child(self.heading(p, rtl, t("Connect to another server?").into_owned(), Some(body), window))
+            })
             .child(row(rtl).w_full().child(go))
             .child(row(rtl).w_full().justify_center().mt(px(-8.)).child(home))
     }

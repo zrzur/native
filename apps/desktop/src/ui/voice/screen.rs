@@ -48,10 +48,13 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
                 crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
             };
             let _ = cx.update(|cx| {
-                voice::start_share(Kind::Screen, None, quality, content, cx);
-                // no picker: the computer's sound is offered here, off until
-                // turned on (asked on each share, K35)
-                if zrzur_voice::loopback::supported()
+                // no picker: the computer's sound as Settings › Voice ›
+                // "Share sound" says (off by default, K35)
+                let audio = saved.audio && zrzur_voice::loopback::supported();
+                voice::start_share_with(Kind::Screen, None, quality, content, audio, cx);
+                // off: offered here, for this share
+                if !audio
+                    && zrzur_voice::loopback::supported()
                     && let Some(window) = cx.active_window()
                 {
                     struct ShareAudioNote;
@@ -185,8 +188,9 @@ impl Picker {
         Self { sources: None, chosen: None, tab: Kind::Screen, qualities: vec![Limit::BASIC], quality: 0, content: match crate::ui::modals::voice_dialogs::screen_share_saved().content {
             crate::ui::modals::voice_dialogs::ScreenShareContent::Detail => Content::Detail,
             crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
-        // "Share audio" is asked on each share: off until turned on here (K35)
-        }, audio: false, started: false }
+        // "Share audio" starts at Settings › Voice › "Share sound" (off by
+        // default, K35) and can be changed here for this share
+        }, audio: crate::ui::modals::voice_dialogs::screen_share_saved().audio, started: false }
     }
 
     /// Development commands: `tab screen|window`, `pick <n>`, `start`
@@ -282,24 +286,9 @@ impl Picker {
             .child(match &s.thumb {
                 Some(t) => img(t.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element(),
                 None => icon(glyph, 32., tok::fg_muted()).into_any_element(),
-            })
-            .when(chosen, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top(px(8.))
-                        .right(px(8.))
-                        .size(px(22.))
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(tok::accent())
-                        .border_2()
-                        .border_color(tok::bg_raised())
-                        .child(icon("check", 14., tok::on_accent())),
-                )
             });
+        // (lane polish3) the chosen one shows by its accent border only: no
+        // check circle (Maher's rule, docs/design/README.md)
         let fg = if chosen { tok::fg_primary() } else { tok::fg_secondary() };
         v_flex()
             .id(SharedString::from(format!("share-source:{}", s.source.id)))
