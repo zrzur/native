@@ -67,6 +67,31 @@ impl std::error::Error for ApiError {}
 
 pub type Result<T> = std::result::Result<T, ApiError>;
 
+/// The app's one tokio runtime ([`set_runtime`]). A request awaited outside
+/// any tokio runtime (a GPUI task, say) moves onto it instead of panicking
+/// with "there is no reactor running" (reqwest's sockets and the rate-limit
+/// timers need tokio's reactor).
+static RUNTIME: std::sync::OnceLock<tokio::runtime::Handle> = std::sync::OnceLock::new();
+
+/// Registers the runtime requests fall back to (once, at start).
+pub fn set_runtime(handle: tokio::runtime::Handle) {
+    let _ = RUNTIME.set(handle);
+}
+
+/// The runtime to move onto: set, and this thread is not inside a runtime.
+fn fallback_runtime() -> Option<&'static tokio::runtime::Handle> {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return None;
+    }
+    let rt = RUNTIME.get()?;
+    log::warn!("api: a request was awaited outside the tokio runtime; moved onto it (wrap it in runtime::run)");
+    Some(rt)
+}
+
+fn task_failed(e: tokio::task::JoinError) -> ApiError {
+    ApiError::Network(format!("task failed: {e}"))
+}
+
 /// Extra headers some routes need.
 #[derive(Clone, Debug, Default)]
 pub struct Extra {
@@ -186,6 +211,20 @@ impl Api {
         body: Option<serde_json::Value>,
         extra: &Extra,
     ) -> Result<Vec<u8>> {
+        if let Some(rt) = fallback_runtime() {
+            let (me, path, extra) = (self.clone(), path.to_owned(), extra.clone());
+            return rt.spawn(async move { me.send_raw_here(method, &path, body, &extra).await }).await.map_err(task_failed)?;
+        }
+        self.send_raw_here(method, path, body, extra).await
+    }
+
+    async fn send_raw_here(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+        extra: &Extra,
+    ) -> Result<Vec<u8>> {
         let group = path_group(&method, path);
         let mut attempts = 0;
         loop {
@@ -269,6 +308,22 @@ impl Api {
     /// Sent like the web: `POST {files}/{tag}`, multipart field `file`,
     /// `X-Session-Token`. A 429 is waited out and retried up to three times.
     pub async fn upload(
+        &self,
+        files_base: &str,
+        tag: &str,
+        filename: &str,
+        bytes: &[u8],
+        content_type: &str,
+    ) -> Result<String> {
+        if let Some(rt) = fallback_runtime() {
+            let (me, base, tag, name, bytes, ct) =
+                (self.clone(), files_base.to_owned(), tag.to_owned(), filename.to_owned(), bytes.to_vec(), content_type.to_owned());
+            return rt.spawn(async move { me.upload_here(&base, &tag, &name, &bytes, &ct).await }).await.map_err(task_failed)?;
+        }
+        self.upload_here(files_base, tag, filename, bytes, content_type).await
+    }
+
+    async fn upload_here(
         &self,
         files_base: &str,
         tag: &str,

@@ -16,6 +16,8 @@ static GENERATIONS: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 
 /// Called for every gateway event (state.rs).
 pub fn on_gateway(event: &EventV1) {
+    // (the commentary strips hear their tournaments here too)
+    super::commentary_strip::on_gateway(event);
     let EventV1::UserUpdate { id, data, clear, .. } = event else { return };
     let data = serde_json::to_value(data).unwrap_or_default();
     let clear = serde_json::to_value(clear).unwrap_or_default();

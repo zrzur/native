@@ -395,16 +395,8 @@ impl Detail {
                             .child(e.get("seed").and_then(Value::as_i64).map(|x| x.to_string()).unwrap_or_default()),
                     )
                     .child(
-                        div()
-                            .size(px(28.))
-                            .rounded_full()
-                            .bg(tok::rgba(240, 241, 248, 0.08))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
-                            .child(data::initials(&name)),
+                        // (lane pagesx) `pictureOf`: the player's avatar, the team's logo
+                        super::super::tournament_bits::entry_picture(self.state.read(cx), Some(e), n(tv, "team_size"), 28., &crate::ui::colors(cx)),
                     )
                     .child(
                         hrow()

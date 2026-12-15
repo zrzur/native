@@ -31,6 +31,8 @@ pub mod reply_preview;
 pub mod shield;
 pub mod sticker;
 pub mod system;
+pub mod unread_callout;
+pub mod voice_ogg;
 
 use gpui::{App, Entity};
 

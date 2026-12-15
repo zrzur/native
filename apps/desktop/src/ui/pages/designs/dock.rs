@@ -275,7 +275,7 @@ impl Page {
                     .text_size(px(13.))
                     .line_height(px(20.))
                     .text_color(online)
-                    .child(kit::icon("check-circle", 16., online))
+                    .child(crate::ui::menus::icons::icon("check-circle", 16., online))
                     .child(div().flex_1().child(t("Saved to your profile.").into_owned()))
                     .child(
                         div()
@@ -375,7 +375,7 @@ impl Page {
                         .on_click(move |_, _, cx| {
                             let _ = me.update(cx, |v, cx| v.try_on_reset(cx));
                         })
-                        .child(kit::icon("arrow-counter-clockwise", 14., tok::fg_secondary()))
+                        .child(crate::ui::menus::icons::icon("arrow-counter-clockwise", 14., tok::fg_secondary()))
                         .child(t("Reset").into_owned()),
                 )
             });
@@ -438,7 +438,7 @@ impl Page {
                     .child(self.styled_name(&style, 15., cx).line_height(px(20.)))
                     .child(kit::auto_dir(&self.hint()).truncate().text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted())),
             )
-            .child(kit::icon(if open { "caret-down" } else { "caret-up" }, 16., tok::fg_muted()));
+            .child(crate::ui::menus::icons::icon(if open { "caret-down" } else { "caret-up" }, 16., tok::fg_muted()));
         let p = crate::ui::colors(cx);
         let sheet = open.then(|| {
             let reset_me = me.clone();

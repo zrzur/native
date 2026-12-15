@@ -266,7 +266,74 @@ mod procs {
     }
 }
 
-#[cfg(not(windows))]
+/// (lane xplat) Linux: `/proc`; the name is the program file's (as the
+/// shipped list's `linux` names), the command's first word when the
+/// program file is not readable (other users' processes)
+#[cfg(target_os = "linux")]
+mod procs {
+    use super::Process;
+
+    fn base(s: &str) -> Option<String> {
+        let b = s.rsplit('/').next()?.trim();
+        (!b.is_empty()).then(|| b.to_owned())
+    }
+
+    pub fn list() -> Vec<Process> {
+        let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+        let mut out = Vec::new();
+        for e in dir.flatten() {
+            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+            let name = path_of(pid).as_deref().and_then(base).or_else(|| {
+                let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+                let first = cmd.split(|b| *b == 0).next()?;
+                base(&String::from_utf8_lossy(first))
+            });
+            if let Some(name) = name {
+                out.push(Process { pid, name, path: None });
+            }
+        }
+        out
+    }
+
+    pub fn path_of(pid: u32) -> Option<String> {
+        let p = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+        Some(p.to_string_lossy().trim_end_matches(" (deleted)").to_owned())
+    }
+}
+
+/// (lane xplat) macOS: `ps` (its `comm` is the program's full path)
+#[cfg(target_os = "macos")]
+mod procs {
+    use super::Process;
+
+    fn ps(args: &[&str]) -> String {
+        std::process::Command::new("/bin/ps")
+            .args(args)
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default()
+    }
+
+    pub fn list() -> Vec<Process> {
+        ps(&["-axo", "pid=,comm="])
+            .lines()
+            .filter_map(|l| {
+                let l = l.trim_start();
+                let (pid, comm) = l.split_once(' ')?;
+                let name = comm.trim().rsplit('/').next()?.to_owned();
+                Some(Process { pid: pid.parse().ok()?, name, path: None })
+            })
+            .filter(|p| p.pid > 0 && !p.name.is_empty())
+            .collect()
+    }
+
+    pub fn path_of(pid: u32) -> Option<String> {
+        let p = ps(&["-o", "comm=", "-p", &pid.to_string()]).trim().to_owned();
+        p.starts_with('/').then_some(p)
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod procs {
     use super::Process;
     pub fn list() -> Vec<Process> {
@@ -301,6 +368,8 @@ pub struct Choices {
     pub added: Vec<Added>,
     /// Apps that connected over the local RPC ("Connected apps")
     pub apps: Vec<SeenApp>,
+    /// Browser extensions paired with a code (their origins)
+    pub paired_origins: Vec<String>,
 }
 
 /// An app that reported once. `decided` false: held until Show or Block.
@@ -347,7 +416,7 @@ pub fn full_list(choices: &Choices) -> Vec<Detectable> {
 
 impl Default for Choices {
     fn default() -> Self {
-        Self { detection: true, overrides: Overrides::new(), added: Vec::new(), apps: Vec::new() }
+        Self { detection: true, overrides: Overrides::new(), added: Vec::new(), apps: Vec::new(), paired_origins: Vec::new() }
     }
 }
 
@@ -376,6 +445,10 @@ pub struct Activity {
     last_value: Option<Value>,
     /// The local RPC (`zrzur-ipc-N`), while detection runs
     rpc: Option<super::rpc::Server>,
+    /// The browser extension's WebSocket (127.0.0.1), with the pipe
+    ext: Option<super::ws::ExtServer>,
+    /// Pairing code and paired origins, shared with its connections
+    pub pairing: super::ws::Shared,
     /// Reports from connected apps: (connection, app id, name, activity)
     pub rpc_sources: Vec<(u64, String, String, super::rpc_protocol::DataActivity)>,
     _scan: Option<Task<()>>,
@@ -406,6 +479,8 @@ pub fn init(state: Entity<AppState>, cx: &mut App) -> Entity<Activity> {
         sender: ActivitySender::default(),
         last_value: None,
         rpc: None,
+        ext: None,
+        pairing: Default::default(),
         rpc_sources: Vec::new(),
         _scan: None,
         _timer: None,
@@ -463,6 +538,8 @@ impl Activity {
                 self.since = None;
             }
             self.rpc = None;
+            self.ext = None;
+            self.pairing.lock().unwrap_or_else(|e| e.into_inner()).code = None;
             self.rpc_sources.clear();
             self.last_value = None;
             let sends = self.sender.set(Source::Desktop, None, now_ms());
@@ -715,8 +792,10 @@ mod tests {
 impl Activity {
     fn start_rpc(&mut self, cx: &mut Context<Self>) {
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<super::rpc::Event>();
-        let Some(server) = super::rpc::Server::start(tx) else { return };
+        let Some(server) = super::rpc::Server::start(tx.clone()) else { return };
         self.rpc = Some(server);
+        self.pairing.lock().unwrap_or_else(|e| e.into_inner()).paired = self.choices.paired_origins.clone();
+        self.ext = super::ws::ExtServer::start(self.pairing.clone(), tx);
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             use futures::StreamExt as _;
             while let Some(ev) = rx.next().await {
@@ -732,21 +811,43 @@ impl Activity {
         match ev {
             super::rpc::Event::Activity { conn, client_id, pid, activity } => {
                 // the program's file name names a new app
-                let name = pid
+                let name = if client_id == super::ws::EXTENSION_ID {
+                    Some(super::ws::EXTENSION_NAME.to_owned())
+                } else {
+                    None
+                };
+                let name = name
+                    .or_else(|| pid
                     .and_then(procs::path_of)
-                    .and_then(|p| std::path::Path::new(&p).file_stem().map(|s| s.to_string_lossy().into_owned()))
+                    .and_then(|p| std::path::Path::new(&p).file_stem().map(|s| s.to_string_lossy().into_owned())))
                     .or_else(|| activity.as_ref().and_then(|a| a.name.clone()))
                     .unwrap_or_else(|| client_id.clone());
                 if !self.choices.apps.iter().any(|a| a.id == client_id) {
                     self.choices.apps.push(SeenApp { id: client_id.clone(), name: name.clone(), decided: false, blocked: false });
                     self.save();
                 }
+                // the same thing keeps the time it started
+                let before = self.rpc_sources.iter().find(|(c, ..)| *c == conn).map(|(.., a)| (a.name.clone(), a.started_at.clone()));
                 self.rpc_sources.retain(|(c, ..)| *c != conn);
-                if let Some(a) = activity {
+                if let Some(mut a) = activity {
+                    if let Some((n, at)) = before {
+                        if n == a.name && at.is_some() {
+                            a.started_at = at;
+                        }
+                    }
                     self.rpc_sources.push((conn, client_id, name, *a));
                 }
             }
             super::rpc::Event::Closed { conn } => self.rpc_sources.retain(|(c, ..)| *c != conn),
+            super::rpc::Event::Paired { origins } => {
+                self.choices.paired_origins = origins;
+                // paired on purpose with a code: shown without asking again
+                let id = super::ws::EXTENSION_ID;
+                self.choices.apps.retain(|a| a.id != id);
+                self.choices.apps.push(SeenApp { id: id.into(), name: super::ws::EXTENSION_NAME.into(), decided: true, blocked: false });
+                self.save();
+            }
+            super::rpc::Event::PairingOver => {}
         }
         self.push(cx);
         cx.notify();
@@ -785,9 +886,48 @@ impl Activity {
     /// "Forget": the app asks again next time
     pub fn forget_app(&mut self, id: &str, cx: &mut Context<Self>) {
         self.choices.apps.retain(|a| a.id != id);
+        if id == super::ws::EXTENSION_ID {
+            self.choices.paired_origins.clear();
+            self.pairing.lock().unwrap_or_else(|e| e.into_inner()).paired.clear();
+        }
         self.save();
         self.push(cx);
         cx.notify();
+    }
+
+    /// "Pair": show a code for five minutes
+    pub fn start_pairing(&mut self, cx: &mut Context<Self>) {
+        {
+            let mut p = self.pairing.lock().unwrap_or_else(|e| e.into_inner());
+            p.misses = 0;
+            p.code = Some((super::ws::new_pairing_code(), Instant::now() + super::ws::PAIRING_FOR));
+        }
+        // the shown code goes away by itself when it runs out
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            cx.background_executor().timer(super::ws::PAIRING_FOR + Duration::from_secs(1)).await;
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub fn stop_pairing(&mut self, cx: &mut Context<Self>) {
+        self.pairing.lock().unwrap_or_else(|e| e.into_inner()).code = None;
+        cx.notify();
+    }
+
+    /// The code shown now, if any
+    pub fn pairing_code(&self) -> Option<String> {
+        self.pairing.lock().unwrap_or_else(|e| e.into_inner()).code()
+    }
+
+    /// The extension's port, while it listens
+    pub fn ext_port(&self) -> Option<u16> {
+        self.ext.as_ref().map(|e| e.port)
+    }
+
+    pub fn rpc_running(&self) -> bool {
+        self.rpc.is_some()
     }
 
     /// The app reports now and is shown

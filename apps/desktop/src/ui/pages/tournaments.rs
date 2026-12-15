@@ -11,9 +11,11 @@ mod entry;
 pub mod form;
 pub mod labels;
 pub mod list;
+mod match_extras;
 mod match_view;
 mod organiser;
 pub mod parts;
+pub mod public;
 
 #[allow(unused_imports)]
 use gpui::StyledImage as _;
@@ -200,9 +202,14 @@ impl Render for Page {
 
 /// `tournamentHref`: opens a tournament's page.
 pub fn open_tournament(state: &Entity<AppState>, server: &str, id: &str, cx: &mut gpui::App) {
-    let route = crate::state::Route::ServerTournaments {
-        server: server.to_owned(),
-        path: vec![id.to_owned()],
+    // (lane pagesx) `tournamentHref`: outside the server, its public page
+    let route = if state.read(cx).store.servers.contains_key(server) {
+        crate::state::Route::ServerTournaments {
+            server: server.to_owned(),
+            path: vec![id.to_owned()],
+        }
+    } else {
+        crate::state::Route::PublicTournament { id: id.to_owned() }
     };
     state.update(cx, |s, cx| s.navigate(route, cx));
 }

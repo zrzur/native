@@ -409,6 +409,8 @@ impl SaveBar {
         on_reset: impl Fn(&mut Window, &mut App) + 'static,
         on_save: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Option<AnyElement> {
+        // (lane setx) the unsaved-changes guard: leaving is held back while dirty
+        crate::ui::settings::leave_guard::report(id, self.show || self.saving);
         if !(self.show || self.saving || self.error.is_some()) {
             return None;
         }
@@ -416,7 +418,7 @@ impl SaveBar {
         let error = self.error.is_some();
         let message: AnyElement = match &self.error {
             Some(e) => hrow().gap(px(8.)).items_center().child(Icon::new(L::CircleAlert).size(px(18.))).child(e.clone()).into_any_element(),
-            None => div().child(t("Unsaved changes").into_owned()).into_any_element(),
+            None => crate::ui::settings::leave_guard::nudge_text(p).unwrap_or_else(|| div().child(t("Unsaved changes").into_owned()).into_any_element()),
         };
         let disabled = self.saving || !self.can_save;
         let save_label = if self.saving {
@@ -453,7 +455,8 @@ impl SaveBar {
                 )
                 .child(reset)
                 .child(save);
-        Some(sticky(id, bar))
+        // (lane setx) `Bar[data-attention]`: warning edge and the shake
+        Some(sticky(id, div().w_full().child(crate::ui::settings::leave_guard::bar(p, bar.w_full(), id))))
     }
 }
 

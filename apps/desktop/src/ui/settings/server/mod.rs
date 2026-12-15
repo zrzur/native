@@ -20,6 +20,8 @@ pub mod applications;
 pub mod applications_form;
 pub mod app_page;
 pub mod apps;
+/// (lane setx) Apps → Zrzur Assistant
+pub mod assistant;
 pub mod audit;
 pub mod channel;
 pub mod channels;
@@ -310,6 +312,9 @@ pub fn title(s: &AppState, server: &str, page: &str) -> Option<String> {
     if page == "joining/requests" {
         return Some(t("Join requests").into_owned());
     }
+    if page == "apps/assistant" && assistant::service().is_some() {
+        return Some(t("Zrzur Assistant").into_owned());
+    }
     if let Some(bot) = page.strip_prefix("apps/bot/") {
         return Some(s.store.user(bot).map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone())).unwrap_or_else(|| t("App").into_owned()));
     }
@@ -370,7 +375,9 @@ pub fn page(state: Entity<AppState>, server: String, page: String, window: &mut 
         "applications" => cx.new(|cx| applications::ApplicationsPage::new(state, server, window, cx)).into(),
         "wings" => cx.new(|cx| wings::WingsPage::new(state, server, window, cx)).into(),
         "lobby" => cx.new(|cx| lobby::LobbyPage::new(state, server, window, cx)).into(),
-        // other `apps/` sub-pages (the Assistant is not ported): the list stands in
+        // (lane setx) the Assistant, when its service is set up
+        "apps/assistant" if assistant::service().is_some() => cx.new(|cx| assistant::AssistantPage::new(state, server, window, cx)).into(),
+        // other `apps/` sub-pages: the list stands in
         p if p == "apps" || p.starts_with("apps/") => cx.new(|cx| apps::AppsPage::new(state, server, window, cx)).into(),
         _ => cx.new(|cx| overview::OverviewPage::new(state, server, window, cx)).into(),
     }

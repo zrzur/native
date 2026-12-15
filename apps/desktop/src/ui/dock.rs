@@ -268,7 +268,12 @@ fn control(id: &'static str, glyph: &'static str, label: String, danger: bool, d
         .when(!disabled, |d| d.cursor_pointer())
         .when(!danger && !disabled, |d| d.hover(|d| d.text_color(tok::icon_active())))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
-        .child(icon(glyph, 20.))
+        // a new glyph (muted, deafened) arrives with a small turn (zIconSwap)
+        .child(crate::ui::kit::presence::icon_swap(
+            icon(glyph, 20.),
+            gpui::ElementId::Name(format!("{id}-swap-{glyph}").into()),
+            |i, tr| i.transform(tr),
+        ))
 }
 
 /// `chevronButton`: the 16 x 32 arrow beside the microphone and the

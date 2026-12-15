@@ -57,6 +57,7 @@ pub mod birth_month;
 pub mod data_table;
 pub mod setx_dev;
 pub mod voice_ptt;
+pub mod leave_guard;
 // lane routes
 pub mod support;
 
@@ -281,6 +282,10 @@ impl SettingsView {
     }
 
     fn close(&mut self, _: &CloseSettings, _: &mut Window, cx: &mut Context<Self>) {
+        // (lane setx) held back while a save bar has changes
+        if leave_guard::hold_back(cx) {
+            return;
+        }
         self.state.update(cx, |s, cx| s.close_settings(cx));
     }
 
@@ -450,6 +455,9 @@ impl SettingsView {
         let cur = self.current().to_owned();
         let state = self.state.clone();
         let target = self.target.clone();
+        // (lane setx) the unsaved-changes guard follows the open page
+        leave_guard::on_page(&format!("{:?}", self.target));
+        let target_now = self.target.clone();
 
         let mut column = v_flex()
             .w_full()
@@ -470,6 +478,9 @@ impl SettingsView {
                     SettingsTarget::Server { server, .. } => SettingsTarget::Server { server: server.clone(), page: id.to_owned() },
                     SettingsTarget::Channel { channel, .. } => SettingsTarget::Channel { channel: channel.clone(), page: id.to_owned() },
                 };
+                if next != target_now && leave_guard::hold_back(cx) {
+                    return;
+                }
                 state.update(cx, |s, cx| s.open_settings(next, cx));
             });
             column = column.child(v_flex().w_full().gap(px(15.)).child(bar).child(body));
@@ -508,6 +519,8 @@ impl SettingsView {
                     .min_w_0()
                     .h_full()
                     .overflow_y_scroll()
+                    // lane setx: the dev command `settings-scroll` moves it
+                    .track_scroll(&setx_dev::content_scroll())
                     .child(div().w_full().px(px(40.)).pt(px(32.)).pb(px(32.)).child(column)),
             )
             .child(
@@ -520,7 +533,11 @@ impl SettingsView {
                     .when(rtl, |d| d.items_end())
                     .child(
                         parts::toolbar_button(p, "settings-close", L::X, 20.)
-                            .on_click(move |_, _, cx| state.update(cx, |s, cx| s.close_settings(cx))),
+                            .on_click(move |_, _, cx| {
+                                if !leave_guard::hold_back(cx) {
+                                    state.update(cx, |s, cx| s.close_settings(cx));
+                                }
+                            }),
                     ),
             )
     }
@@ -621,6 +638,10 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
                         SettingsTarget::Server { server, .. } => SettingsTarget::Server { server: server.clone(), page: id.to_owned() },
                         SettingsTarget::Channel { channel, .. } => SettingsTarget::Channel { channel: channel.clone(), page: id.to_owned() },
                     };
+                    // (lane setx) held back while a save bar has changes
+                    if next != target && leave_guard::hold_back(cx) {
+                        return;
+                    }
                     s.open_settings(next, cx);
                 }
             })
@@ -659,7 +680,11 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
         .rounded(px(10.))
         .cursor_pointer()
         .hover(move |d| d.bg(hover))
-        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx)))
+        .on_click(move |_, _, cx| {
+            if selected || !leave_guard::hold_back(cx) {
+                st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx));
+            }
+        })
         .child(
             div()
                 .flex_none()

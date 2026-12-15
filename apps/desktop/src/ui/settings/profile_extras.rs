@@ -484,17 +484,20 @@ fn save_bar(
     cx: &mut Context<ProfileExtras>,
     reset: impl Fn(&mut ProfileExtras, &mut Context<ProfileExtras>) + 'static,
     save: impl Fn(&mut ProfileExtras, &mut Context<ProfileExtras>) + 'static,
-) -> Option<gpui::Div> {
+) -> Option<gpui::AnyElement> {
+    // (lane setx) the unsaved-changes guard and its nudge
+    super::leave_guard::report(key, state.dirty || state.saving);
     if !(state.dirty || state.saving || state.error.is_some()) {
         return None;
     }
     let rtl = is_rtl();
     let words = match &state.error {
-        Some(e) => text(e.clone(), 14., 20., FontWeight::NORMAL, p.error),
-        None if state.saving => text(t("Saving… one moment."), 14., 20., FontWeight::NORMAL, p.fg_secondary),
-        None => text(t("Unsaved changes"), 14., 20., FontWeight::NORMAL, p.fg_secondary),
+        Some(e) => text(e.clone(), 14., 20., FontWeight::NORMAL, p.error).into_any_element(),
+        None if state.saving => text(t("Saving… one moment."), 14., 20., FontWeight::NORMAL, p.fg_secondary).into_any_element(),
+        None => super::leave_guard::nudge_text(p).unwrap_or_else(|| text(t("Unsaved changes"), 14., 20., FontWeight::NORMAL, p.fg_secondary).into_any_element()),
     };
-    Some(
+    Some(super::leave_guard::bar(
+        p,
         hrow()
             .items_center()
             .gap(px(8.))
@@ -512,7 +515,8 @@ fn save_bar(
                     .when(state.saving || !state.dirty, |d| d.opacity(0.5))
                     .on_click(cx.listener(move |this, _, _, cx| save(this, cx))),
             ),
-    )
+        key,
+    ))
 }
 
 impl Render for ProfileExtras {

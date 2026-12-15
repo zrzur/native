@@ -20,9 +20,12 @@ mod bot;
 mod card;
 mod chip_row;
 mod designs;
-mod interests;
+#[cfg(debug_assertions)]
+pub mod dev_seed;
+pub(crate) mod interests;
 mod looks;
 mod marks;
+pub mod name_style;
 pub mod server_card;
 pub(crate) mod sections;
 mod tone;
@@ -691,7 +694,16 @@ impl Render for ProfileView {
         }
         .unwrap_or(if theme.is_some() { tone::fg_primary() } else { p.header_primary });
         let mut name_group = h_flex().gap(px(6.)).min_w(px(0.)).when(rtl, |d| d.flex_row_reverse()).child(
-            div().min_w(px(0.)).truncate().text_size(px(if card { 18. } else { 22. })).line_height(px(if card { 24. } else { 28. })).font_weight(FontWeight::BOLD).text_color(name_colour).child(name.clone()),
+            // their font, colours and effect (`profileNameStyle`); the colour
+            // that reads on their theme stays the fill when they chose one
+            {
+                let mut look = if locked { name_style::NameLook::default() } else { name_style::NameLook::of(user.as_ref().and_then(|u| u.style.as_ref()), true) };
+                if theme.is_some() && look.inks.len() == 1 {
+                    look.inks = vec![name_colour];
+                }
+                let (size, lh) = if card { (18., 24.) } else { (22., 28.) };
+                div().min_w(px(0.)).flex().child(name_style::styled_name(name.clone(), look, size, lh, FontWeight::BOLD, name_colour).moving(!card))
+            },
         );
         if official {
             name_group = name_group.child(

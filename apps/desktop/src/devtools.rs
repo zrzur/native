@@ -79,7 +79,11 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         "voice-others" => crate::voice::toggle_show_bar(cx),
                         "voice-focus" => {
                             let mut it = rest.split_whitespace();
-                            let who = it.next().unwrap_or_default().to_owned();
+                            let mut who = it.next().unwrap_or_default().to_owned();
+                            // (lane voicex) `me`: your own tile
+                            if who == "me" {
+                                who = crate::voice::get(cx).and_then(|v| v.read(cx).me.clone()).unwrap_or_default();
+                            }
                             let src = if it.next() == Some("screen") { zrzur_voice::VideoSource::Screen } else { zrzur_voice::VideoSource::Camera };
                             crate::voice::toggle_focus((who, src), cx)
                         }
@@ -151,9 +155,15 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| crate::ui::messages::dev::dev(&state, cmd, &rest, cx));
                     continue;
                 }
-                // lane setx (ui/settings/setx_dev.rs): `setx-age`, `setx-program <program> [target]`
-                if cmd.starts_with("setx-") {
+                // lane setx (ui/settings/setx_dev.rs): `setx-age`, `setx-program <program> [target]`,
+                // `setx-discovery`, `settings-scroll <px|bottom|top>`
+                if cmd.starts_with("setx-") || cmd == "settings-scroll" {
                     let _ = cx.update(|cx| crate::ui::settings::setx_dev::dev(&state, cmd, &rest, cx));
+                    continue;
+                }
+                // lane select (ui/selection_dev.rs): `sel-drag`, `sel-click`, `sel-right`, `sel-copy`, `sel-spell`
+                if cmd.starts_with("sel-") {
+                    let _ = cx.update(|cx| crate::ui::selection_dev::dev(cmd, &rest, cx));
                     continue;
                 }
                 if cmd == "quit" {

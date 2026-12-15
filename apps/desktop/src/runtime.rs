@@ -6,21 +6,12 @@
 //! [`ReqwestHttp`], which uses the same reqwest client stack.
 
 use std::future::Future;
-use std::sync::OnceLock;
 
 
-static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-
-/// The shared runtime (two worker threads: networking is I/O bound).
+/// The shared runtime: `zrzur_core::runtime()`, the one the phone apps'
+/// core (`zrzur-ffi`) uses too.
 pub fn runtime() -> &'static tokio::runtime::Runtime {
-    RUNTIME.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .thread_name("zrzur-core")
-            .enable_all()
-            .build()
-            .expect("tokio runtime")
-    })
+    zrzur_core::runtime()
 }
 
 /// Runs a future on the core runtime; the returned future can be awaited

@@ -41,7 +41,11 @@ impl Queue {
     }
 
     fn fill(&self, out: &mut [f32], channels: usize) {
-        let gain = if self.muted.load(Ordering::Relaxed) { 0.0 } else { f32::from_bits(self.volume.load(Ordering::Relaxed)) };
+        let gain = if self.muted.load(Ordering::Relaxed) {
+            0.0
+        } else {
+            f32::from_bits(self.volume.load(Ordering::Relaxed))
+        };
         // the web's volume slider is linear on the element; so is this
         let mut q = self.samples.lock();
         let n = out.len().min(q.len()) / channels * channels;
@@ -50,7 +54,8 @@ impl Queue {
         }
         drop(q);
         out[n..].fill(0.0);
-        self.played.fetch_add((n / channels) as u64, Ordering::Relaxed);
+        self.played
+            .fetch_add((n / channels) as u64, Ordering::Relaxed);
     }
 }
 
@@ -88,7 +93,13 @@ impl Output {
             config.buffer_size = cpal::BufferSize::Fixed(want);
         }
         let channels = config.channels.max(1);
-        log::debug!("media speakers: {} Hz, {} channels, {:?}, {:?}", config.sample_rate, channels, supported.sample_format(), config.buffer_size);
+        log::debug!(
+            "media speakers: {} Hz, {} channels, {:?}, {:?}",
+            config.sample_rate,
+            channels,
+            supported.sample_format(),
+            config.buffer_size
+        );
         let ch = channels as usize;
         queue.broken.store(false, Ordering::Relaxed);
         let q2 = queue.clone();
@@ -99,7 +110,12 @@ impl Output {
         let stream = match supported.sample_format() {
             cpal::SampleFormat::F32 => {
                 let q = queue.clone();
-                device.build_output_stream(config.clone(), move |o: &mut [f32], _| q.fill(o, ch), err, None)?
+                device.build_output_stream(
+                    config.clone(),
+                    move |o: &mut [f32], _| q.fill(o, ch),
+                    err,
+                    None,
+                )?
             }
             cpal::SampleFormat::I16 => {
                 let q = queue.clone();
@@ -121,13 +137,22 @@ impl Output {
         };
         // made paused: nothing runs until play
         let _ = stream.pause();
-        Ok(Output { stream, rate: config.sample_rate, channels, playing: false })
+        Ok(Output {
+            stream,
+            rate: config.sample_rate,
+            channels,
+            playing: false,
+        })
     }
 
     pub fn set_playing(&mut self, on: bool) {
         if on != self.playing {
             self.playing = on;
-            let _ = if on { self.stream.play().map_err(|e| e.to_string()) } else { self.stream.pause().map_err(|e| e.to_string()) };
+            let _ = if on {
+                self.stream.play().map_err(|e| e.to_string())
+            } else {
+                self.stream.pause().map_err(|e| e.to_string())
+            };
         }
     }
 }
@@ -145,7 +170,12 @@ pub struct Fit {
 
 impl Fit {
     pub fn new(from: (u32, u16), to: (u32, u16)) -> Self {
-        Fit { from, to, pos: 0.0, last: vec![0.0; from.1.max(1) as usize] }
+        Fit {
+            from,
+            to,
+            pos: 0.0,
+            last: vec![0.0; from.1.max(1) as usize],
+        }
     }
 
     pub fn reset(&mut self) {
@@ -190,8 +220,16 @@ impl Fit {
             let t = (self.pos - i) as f32;
             let i = i as isize;
             for c in 0..fc {
-                let a = if i < 0 { self.last[c] } else { input[i as usize * fc + c] };
-                let b = if i + 1 < frames as isize { input[(i + 1) as usize * fc + c] } else { a };
+                let a = if i < 0 {
+                    self.last[c]
+                } else {
+                    input[i as usize * fc + c]
+                };
+                let b = if i + 1 < frames as isize {
+                    input[(i + 1) as usize * fc + c]
+                } else {
+                    a
+                };
                 tmp[c] = a + (b - a) * t;
             }
             self.map(&tmp, out);
@@ -199,7 +237,8 @@ impl Fit {
         }
         self.pos -= frames as f64;
         if frames > 0 {
-            self.last.copy_from_slice(&input[(frames - 1) * fc..frames * fc]);
+            self.last
+                .copy_from_slice(&input[(frames - 1) * fc..frames * fc]);
         }
     }
 }

@@ -73,7 +73,89 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+/// (lane xplat) Linux: an XDG autostart entry,
+/// `~/.config/autostart/<app id>.desktop` (GNOME, KDE, Xfce… all read it)
+#[cfg(all(unix, not(target_os = "macos")))]
+mod imp {
+    use super::super::identity::{APP_ID, NAME};
+
+    fn file() -> Option<std::path::PathBuf> {
+        Some(dirs::config_dir()?.join("autostart").join(format!("{APP_ID}.desktop")))
+    }
+
+    /// `Exec=` with the exe quoted as the Desktop Entry spec asks
+    fn exec() -> Option<String> {
+        let exe = std::env::current_exe().ok()?.to_string_lossy().into_owned();
+        let mut q = String::with_capacity(exe.len() + 2);
+        for c in exe.chars() {
+            if matches!(c, '"' | '`' | '$' | '\\') {
+                q.push('\\');
+            }
+            q.push(c);
+        }
+        Some(format!("Exec=\"{q}\" {}", super::ARG))
+    }
+
+    pub fn enabled() -> bool {
+        let (Some(f), Some(e)) = (file(), exec()) else { return false };
+        std::fs::read_to_string(f).is_ok_and(|t| t.lines().any(|l| l == e))
+    }
+
+    pub fn set(on: bool) -> bool {
+        let Some(f) = file() else { return false };
+        if !on {
+            return match std::fs::remove_file(&f) {
+                Ok(()) => true,
+                Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+            };
+        }
+        let Some(e) = exec() else { return false };
+        let text = format!("[Desktop Entry]\nType=Application\nName={NAME}\n{e}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n");
+        f.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(&f, text).is_ok()
+    }
+}
+
+/// (lane xplat) macOS: a per-user LaunchAgent,
+/// `~/Library/LaunchAgents/<app id>.plist`, run at login
+#[cfg(target_os = "macos")]
+mod imp {
+    use super::super::identity::APP_ID;
+
+    fn file() -> Option<std::path::PathBuf> {
+        Some(dirs::home_dir()?.join("Library/LaunchAgents").join(format!("{APP_ID}.plist")))
+    }
+
+    fn xml(s: &str) -> String {
+        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    }
+
+    fn exe() -> Option<String> {
+        Some(xml(&std::env::current_exe().ok()?.to_string_lossy()))
+    }
+
+    pub fn enabled() -> bool {
+        let (Some(f), Some(e)) = (file(), exe()) else { return false };
+        std::fs::read_to_string(f).is_ok_and(|t| t.contains(&format!("<string>{e}</string>")))
+    }
+
+    pub fn set(on: bool) -> bool {
+        let Some(f) = file() else { return false };
+        if !on {
+            return match std::fs::remove_file(&f) {
+                Ok(()) => true,
+                Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+            };
+        }
+        let Some(e) = exe() else { return false };
+        let text = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>{APP_ID}</string>\n  <key>ProgramArguments</key><array><string>{e}</string><string>{}</string></array>\n  <key>RunAtLoad</key><true/>\n</dict>\n</plist>\n",
+            super::ARG
+        );
+        f.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(&f, text).is_ok()
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
 mod imp {
     pub fn enabled() -> bool {
         false

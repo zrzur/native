@@ -1075,8 +1075,16 @@ pub fn ephemeral_messages(
                             .get(&e.application)
                             .map(|u| s.store.display_name(&u.id, server.as_deref()))
                             .unwrap_or_else(|| t("The bot").into_owned());
+                        // `Thinking` with its `Dots` (zThinking, lane motion)
                         div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
                             .text_color(z::fg_secondary())
+                            .child(crate::ui::kit::presence::thinking_dots(
+                                SharedString::from(format!("thinking:{}", e.application)),
+                                z::fg_muted(),
+                            ))
                             .child(tf("{name} is thinking…", &[arg(name)]))
                             .into_any_element()
                     }

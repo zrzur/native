@@ -9,11 +9,12 @@
 //! - Game overlay (`overlay::settings_rows`, Windows);
 //! - "More for the desktop app" (links) and About (the version).
 //!
-//! Left out (the web shows them only where the desktop app supports them):
-//! "Spell check" (GPUI's text fields have no spell checker) and "Hardware
-//! acceleration" (GPUI always draws with Direct3D 11; there is no software
-//! renderer to switch to), so the "Typing and performance" section is empty
-//! and not shown.
+//! - Typing and performance: "Spell check" (`ui/spellcheck.rs`, the
+//!   Windows spell checker).
+//!
+//! Left out (the web shows it only where the desktop app supports it):
+//! "Hardware acceleration" (GPUI always draws with Direct3D 11; there is no
+//! software renderer to switch to).
 
 use gpui::{Context, Entity, IntoElement, ParentElement, Render, StatefulInteractiveElement as _, Styled, Window, div};
 use gpui_kit_assets::IconName as L;
@@ -135,6 +136,21 @@ impl Render for NativePage {
                 cx,
             ));
 
+        // (lane select) the text fields' spell checker
+        let typing = section(t("Typing and performance")).row(self.switch(
+            &p,
+            "native-spellcheck",
+            L::CaseSensitive,
+            t("Spell check").into_owned(),
+            t("Marks misspelled words and suggests corrections as you type.").into_owned(),
+            self.config.spellchecker,
+            |c| {
+                c.spellchecker = !c.spellchecker;
+                crate::ui::spellcheck::set_enabled(c.spellchecker);
+            },
+            cx,
+        ));
+
         let more = section(t("More for the desktop app"))
             .description(t("These live with the settings they belong to."))
             .row(
@@ -170,6 +186,7 @@ impl Render for NativePage {
         page.child(startup.render(&p))
             .when_windows(|d| d.child(window.render(&p)))
             .children(overlay)
+            .child(typing.render(&p))
             .child(more.render(&p))
             .child(about.render(&p))
             .child(div().h_0())

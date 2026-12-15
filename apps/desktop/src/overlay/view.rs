@@ -668,8 +668,13 @@ fn empty_note(icon: L, text: String) -> AnyElement {
         .into_any_element()
 }
 
+/// How often the overlay was drawn (`overlay state`; a closed overlay
+/// should only draw when what it shows changes)
+pub static RENDERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 impl Render for OverlayView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        RENDERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let overlay = self.overlay.clone();
         if self.want_focus && overlay.read(cx).open {
             self.want_focus = false;
@@ -885,7 +890,7 @@ fn grab(name: &'static str, rx: f32, ry: f32) -> impl Fn(&gpui::MouseDownEvent, 
 }
 
 /// Open someone's volume next to the mouse
-fn open_volume(id: String, name: String, at: Point<Pixels>, cx: &mut gpui::App) {
+pub(super) fn open_volume(id: String, name: String, at: Point<Pixels>, cx: &mut gpui::App) {
     let Some(o) = super::get(cx) else { return };
     let Some(v) = o.read(cx).view.clone() else { return };
     let now = crate::voice::get(cx).map(|v| v.read(cx).volume(&id)).unwrap_or(1.);
@@ -905,7 +910,7 @@ fn open_volume(id: String, name: String, at: Point<Pixels>, cx: &mut gpui::App) 
 }
 
 impl OverlayView {
-    fn toggle_menu(&mut self, name: &'static str, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_menu(&mut self, name: &'static str, _window: &mut Window, cx: &mut Context<Self>) {
         self.volume = None;
         if self.menu.as_ref().is_some_and(|(n, ..)| *n == name) {
             self.menu = None;

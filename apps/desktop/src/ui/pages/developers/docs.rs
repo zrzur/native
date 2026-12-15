@@ -563,14 +563,17 @@ impl DocsPortal {
         // after a jump the mark of On this page follows once laid out
         if moved {
             cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(std::time::Duration::from_millis(80)).await;
-                let _ = this.update(cx, |this, cx| {
-                    let now = this.compute_reading();
-                    if now != this.reading {
-                        this.reading = now;
-                        cx.notify();
-                    }
-                });
+                // a jump lands one frame after the page is laid out
+                for wait in [80, 250] {
+                    cx.background_executor().timer(std::time::Duration::from_millis(wait)).await;
+                    let _ = this.update(cx, |this, cx| {
+                        let now = this.compute_reading();
+                        if now != this.reading {
+                            this.reading = now;
+                            cx.notify();
+                        }
+                    });
+                }
             })
             .detach();
         }

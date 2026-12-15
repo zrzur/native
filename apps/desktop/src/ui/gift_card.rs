@@ -111,6 +111,12 @@ fn fetch(state: &Entity<AppState>, code: &str, cx: &mut App) {
     .detach();
 }
 
+/// (lane features, debug builds) the same as pressing "Redeem" on a gift card
+#[cfg(debug_assertions)]
+pub fn dev_redeem(state: &Entity<AppState>, code: &str, cx: &mut App) {
+    redeem(state, code, cx);
+}
+
 fn redeem(state: &Entity<AppState>, code: &str, cx: &mut App) {
     let Some(api) = state.read(cx).api.clone() else { return };
     let code = code.to_owned();

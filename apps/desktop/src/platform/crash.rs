@@ -16,8 +16,20 @@ pub fn install() {
     }));
 }
 
+/// (lane parity) Left by a crash; the next start offers the crash log
+/// (parity/crash_notice.rs) and removes it
+pub fn marker() -> std::path::PathBuf {
+    crate::session::data_dir().join("crash.pending")
+}
+
+/// The crash log
+pub fn log_path() -> std::path::PathBuf {
+    crate::session::data_dir().join("crash.log")
+}
+
 fn write(info: &std::panic::PanicHookInfo<'_>) {
-    let path = crate::session::data_dir().join("crash.log");
+    let _ = std::fs::write(marker(), b"");
+    let path = log_path();
     let fresh = std::fs::metadata(&path).map(|m| m.len() > MAX_BYTES).unwrap_or(false);
     let file = std::fs::OpenOptions::new().create(true).append(!fresh).write(true).truncate(fresh).open(&path);
     let Ok(mut file) = file else { return };

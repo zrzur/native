@@ -506,7 +506,12 @@ impl EventPeople {
             let user = a.get("user").and_then(|u| js(u, "_id")).unwrap_or_default().to_owned();
             let known = s.store.display_name(&user, Some(&self.server));
             let name = if known.is_empty() || known == user { attendee_name(a) } else { known };
-            let url = a.get("user").and_then(|u| u.get("avatar")).and_then(|f| kit::file_url_of(s, f, "avatars"));
+            // no picture of their own: the default one, as everywhere else
+            let url = a
+                .get("user")
+                .and_then(|u| u.get("avatar"))
+                .and_then(|f| kit::file_url_of(s, f, "avatars"))
+                .or_else(|| crate::ui::avatar::user_avatar(s, &user, Some(&self.server)));
             let busy = self.acting.as_deref() == Some(user.as_str());
             let mut actions = hrow().gap(px(4.));
             if organiser {

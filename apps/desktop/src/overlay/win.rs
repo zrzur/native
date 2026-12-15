@@ -172,8 +172,13 @@ mod imp {
     // move/resize/input to GPUI while GPUI is busy updating the app
     // ("RefCell already borrowed"); from another thread the messages wait
     // until the UI thread is free.
+    /// The styles at once (they send no move or size), the frame change
+    /// on the worker: the window must be layered before its first picture
     pub fn setup(hwnd: isize, layered: bool) {
-        super::later(move || setup_now(hwnd, layered));
+        setup_now(hwnd, layered);
+        super::later(move || unsafe {
+            SetWindowPos(h(hwnd), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS);
+        });
     }
     pub fn place(hwnd: isize, area: Area) {
         super::later(move || place_now(hwnd, area));
@@ -181,18 +186,21 @@ mod imp {
     pub fn show(hwnd: isize, on: bool) {
         super::later(move || show_now(hwnd, on));
     }
+    // Opening and closing run on the UI thread itself, from a spawned task
+    // (no update going on there): the keyboard can only be taken from the
+    // window's own thread, and the order matters.
     pub fn interactive(hwnd: isize, on: bool) {
-        super::later(move || interactive_now(hwnd, on));
+        interactive_now(hwnd, on);
     }
     pub fn region(hwnd: isize, rects: Option<&[(i32, i32, i32, i32)]>) {
         let rects = rects.map(|r| r.to_vec());
         super::later(move || region_now(hwnd, rects.as_deref()));
     }
     pub fn take_focus(hwnd: isize) {
-        super::later(move || take_focus_now(hwnd));
+        take_focus_now(hwnd);
     }
     pub fn give_back(game: isize) {
-        super::later(move || give_back_now(game));
+        give_back_now(game);
     }
 
     pub fn area_of(hwnd: isize) -> Option<Area> {
@@ -226,7 +234,6 @@ mod imp {
             if layered {
                 SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
             }
-            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS);
         }
     }
 

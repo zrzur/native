@@ -1,0 +1,39 @@
+[package]
+name = "zrzur-ffi"
+description = "The Zrzur core for phone apps (Kotlin, Swift) and any other language, through Mozilla UniFFI"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+# In the main workspace since 2026-12-15 (core lane, step 1 of
+# native-test/inv/core-plan.md): one Cargo.lock, the core's one tokio runtime.
+# The release profile is the workspace's (opt-level "s" for this crate there).
+
+[lib]
+# cdylib: the .so / .dll / .dylib the phone apps load; staticlib: the .a for
+# an iOS XCFramework; lib: for the bindgen binary and Rust tests.
+crate-type = ["cdylib", "staticlib", "lib"]
+name = "zrzur_ffi"
+
+[[bin]]
+# `cargo run --bin uniffi-bindgen -- generate --library <lib> --language kotlin|swift|python --out-dir …`
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+zrzur-core = { path = "../zrzur-core" }
+zrzur-types = { path = "../zrzur-types" }
+zrzur-logic = { path = "../zrzur-logic" }
+zrzur-markdown = { path = "../zrzur-markdown" }
+zrzur-i18n = { path = "../zrzur-i18n" }
+uniffi = "0.33.0"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+serde = "1"
+serde_json = "1"
+parking_lot = "0.12"
+log = "0.4"

@@ -120,7 +120,84 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+/// (lane xplat) Linux and macOS: a Unix socket in the user's own run
+/// folder (`$XDG_RUNTIME_DIR`, else the per-user temp folder) is the lock
+/// and the channel at once: a second start connects, writes its message
+/// and ends; a socket nobody answers on is left over from a crash and is
+/// replaced.
+#[cfg(unix)]
+mod imp {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::PathBuf;
+    use std::sync::{Mutex, OnceLock};
+
+    use futures::channel::mpsc;
+
+    use super::super::identity::APP_ID;
+
+    pub(crate) fn socket_path() -> PathBuf {
+        let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(std::env::temp_dir);
+        dir.join(format!("{APP_ID}.sock"))
+    }
+
+    static OWNER: OnceLock<bool> = OnceLock::new();
+    static LISTENER: Mutex<Option<UnixListener>> = Mutex::new(None);
+
+    pub fn acquire(message: String) -> bool {
+        *OWNER.get_or_init(|| {
+            let path = socket_path();
+            if let Ok(mut s) = UnixStream::connect(&path) {
+                let _ = s.write_all(message.as_bytes());
+                return false;
+            }
+            // nobody answers: a socket left by a crash (or none at all)
+            let _ = std::fs::remove_file(&path);
+            match UnixListener::bind(&path) {
+                Ok(l) => {
+                    use std::os::unix::fs::PermissionsExt as _;
+                    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+                    *LISTENER.lock().unwrap_or_else(|e| e.into_inner()) = Some(l);
+                }
+                Err(e) => log::warn!("single instance: no socket ({e})"),
+            }
+            true
+        })
+    }
+
+    /// The old copy still answers (a relaunch waits for it to end)
+    pub fn other_running() -> bool {
+        UnixStream::connect(socket_path()).is_ok()
+    }
+
+    pub fn listen(tx: mpsc::UnboundedSender<String>) {
+        let Some(listener) = LISTENER.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+        std::thread::Builder::new()
+            .name("zrzur-instance".into())
+            .spawn(move || {
+                for stream in listener.incoming() {
+                    let Ok(stream) = stream else { continue };
+                    let mut text = Vec::new();
+                    let _ = stream.take(4096).read_to_end(&mut text);
+                    // an empty connection is only a "still running?" probe
+                    if text.is_empty() {
+                        continue;
+                    }
+                    if let Ok(t) = String::from_utf8(text) {
+                        if tx.unbounded_send(t).is_err() {
+                            return;
+                        }
+                    }
+                }
+            })
+            .ok();
+    }
+}
+
+#[cfg(unix)]
+pub(crate) use imp::other_running;
+
+#[cfg(not(any(windows, unix)))]
 mod imp {
     use futures::channel::mpsc;
     pub fn acquire(_message: String) -> bool {

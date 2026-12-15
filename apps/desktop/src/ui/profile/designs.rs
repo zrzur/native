@@ -411,10 +411,15 @@ pub fn wearing(
             picture: Some(
                 div()
                     .max_w_full()
-                    .truncate()
-                    .text_size(px(20.))
-                    .font_weight(weight)
-                    .child(crate::ui::settings::profile_look::painted_name(&shown, &inks, tone::fg_primary()))
+                    .flex()
+                    .child(super::name_style::styled_name(
+                        shown.clone(),
+                        super::name_style::NameLook { inks, ..super::name_style::NameLook::of(Some(style), true) },
+                        20.,
+                        26.,
+                        weight,
+                        tone::fg_primary(),
+                    ))
                     .into_any_element(),
             ),
             path: vec![if font.is_some() { "name" } else { "colours" }.to_owned()],

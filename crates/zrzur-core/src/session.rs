@@ -1,0 +1,956 @@
+//! [`AppCore`]: one signed-in session, without any drawing (core lane,
+//! steps 3–5 of `native-test/inv/core-plan.md`, after Discord's Phoenix:
+//! one Rust core, each platform's UI only draws).
+//!
+//! It owns the API client, the instance configuration, the events socket,
+//! the outbox (messages on their way, with retries) and the uploads, and the
+//! accounts on this device. Every result comes back as a [`CoreEvent`] on
+//! one stream; the app applies it to what it shows (the desktop's GPUI
+//! `AppState` bridges the stream with one task, a phone app through
+//! `zrzur-ffi`). Network work runs on [`crate::runtime()`].
+//!
+//! The message state ([`crate::Store`]) stays with the app for now: views
+//! read it every frame. Events carry what to apply to it.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use parking_lot::{Mutex, RwLock};
+use tokio::sync::mpsc;
+
+use crate::accounts::{Account, Accounts};
+use crate::api::{Api, ApiError};
+use crate::gateway::{self, GatewayEvent, GatewayHandle, ReadyFields};
+use crate::models as v0;
+use crate::outbox::{self, Outcome, Pending, Status};
+use crate::platform::Platform;
+use crate::routes::InstanceConfig;
+use crate::runtime;
+
+// ------------------------------------------------------------------ events
+
+/// Why an action failed.
+#[derive(Clone, Debug)]
+pub enum Failure {
+    /// The API refused or could not be reached.
+    Api(ApiError),
+    /// The task itself failed (a panic); the text is for the log.
+    Task(String),
+}
+
+/// What the core tells the app. Apply in order.
+#[derive(Debug)]
+pub enum CoreEvent {
+    /// The instance's configuration (after [`AppCore::start`]).
+    Config(Box<InstanceConfig>),
+    /// The configuration could not be fetched: the session did not start.
+    StartFailed(Failure),
+    /// The socket: connecting, dropped, resumed, signed out, and every
+    /// server event in order (apply them to the store).
+    Gateway(GatewayEvent),
+    /// The outbox or the uploads of `channel` changed: re-read
+    /// [`AppCore::outbox`].
+    Outbox { channel: String },
+    /// A message we sent, as the server stored it: apply it like a socket
+    /// `Message` event (the socket's copy follows and is the same).
+    Sent(Box<v0::Message>),
+    /// A page of messages (`newest`: the latest page, else an older one).
+    Page { channel: String, page: v0::BulkMessageResponse, newest: bool },
+    /// A page request failed.
+    PageFailed { channel: String, error: Failure },
+    /// A user changed by one of our actions (friend request, block).
+    User(Box<v0::User>),
+    /// A direct message opened (or created) by [`AppCore::open_dm`].
+    DmOpened(Box<v0::Channel>),
+    /// The members of a server (after joining it).
+    Members(v0::AllMemberResponse),
+    /// An action failed; show it.
+    Error(Failure),
+}
+
+// ------------------------------------------------------------------- files
+
+/// Where the bytes of a file to send come from.
+#[derive(Clone, Debug)]
+pub enum FileSource {
+    /// A file on disk (or a content URI on a phone), read only when it is
+    /// uploaded, through [`crate::platform::FileSource`].
+    Path(PathBuf),
+    /// Data already in memory (an image from the clipboard, a recording).
+    Bytes(Arc<Vec<u8>>),
+}
+
+/// A file waiting in the composer or on its way with a message.
+#[derive(Clone, Debug)]
+pub struct OutgoingFile {
+    pub name: String,
+    pub size: u64,
+    pub content_type: String,
+    pub source: FileSource,
+}
+
+/// Why an upload stopped.
+#[derive(Clone, Debug)]
+pub enum UploadError {
+    /// The file could not be read.
+    Read,
+    /// The instance has no file server.
+    NoFileServer,
+    /// The file server refused or could not be reached.
+    Api(ApiError),
+    Task(String),
+}
+
+/// The uploads of one pending message: its files, the ids of those up, and
+/// what stopped them.
+#[derive(Clone, Debug)]
+pub struct UploadJob {
+    pub files: Vec<OutgoingFile>,
+    pub ids: Vec<String>,
+    pub error: Option<UploadError>,
+}
+
+/// The biggest attachment (bytes) and the most files per message, from the
+/// instance's limits (`features.limits.default`), like the web's
+/// `limits().file_upload_size_limits.attachments`; 20 MB and 10 without.
+pub fn attachment_limits(config: Option<&InstanceConfig>) -> (u64, usize) {
+    let limits = config.and_then(|c| c.features.get("limits")).and_then(|l| l.get("default"));
+    let size = limits
+        .and_then(|l| l.get("file_upload_size_limits"))
+        .and_then(|f| f.get("attachments"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(20_000_000);
+    let count = limits.and_then(|l| l.get("message_attachments")).and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+    (size, count)
+}
+
+// ------------------------------------------------------------------ outbox
+
+/// Messages on their way and their uploads: the state machine only (no
+/// network), so it is tested on its own.
+#[derive(Clone, Debug, Default)]
+pub struct Outbox {
+    /// Oldest first.
+    pub pending: Vec<Pending>,
+    /// Files uploading for a pending message, by its nonce.
+    pub uploads: HashMap<String, UploadJob>,
+}
+
+/// What [`Outbox::retry`] asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Retry {
+    /// Upload the files that are not up yet.
+    Upload,
+    /// Send it again.
+    Send,
+    Nothing,
+}
+
+impl Outbox {
+    /// A new message: `@silent` taken off the front (web
+    /// `takeSilentPrefix`). `None` when there is nothing to send.
+    pub fn compose(channel: &str, content: &str, replies: Vec<(String, bool)>, has_files: bool) -> Option<Pending> {
+        let content = content.trim();
+        if content.is_empty() && !has_files {
+            return None;
+        }
+        let (content, silent) = zrzur_logic::text::silent::take_silent_prefix(Some(content));
+        let mut pending = Pending::new(channel, &content);
+        pending.replies = replies;
+        pending.silent = silent;
+        Some(pending)
+    }
+
+    pub fn push(&mut self, pending: Pending) {
+        self.pending.push(pending);
+    }
+
+    /// A message with files: it waits (`Sending`) until every file is up.
+    pub fn push_with_files(&mut self, mut pending: Pending, files: Vec<OutgoingFile>) {
+        pending.status = Status::Sending;
+        self.uploads.insert(pending.nonce.clone(), UploadJob { files, ids: vec![], error: None });
+        self.pending.push(pending);
+    }
+
+    /// The messages to send now, marked `Sending`.
+    pub fn take_unsent(&mut self) -> Vec<Pending> {
+        self.pending
+            .iter_mut()
+            .filter(|p| p.status == Status::Unsent)
+            .map(|p| {
+                p.status = Status::Sending;
+                p.clone()
+            })
+            .collect()
+    }
+
+    /// The answer to a send. True when it must be tried again (`Wait`).
+    pub fn settle(&mut self, nonce: &str, outcome: Outcome) -> bool {
+        match outcome {
+            Outcome::Sent => {
+                self.pending.retain(|p| p.nonce != nonce);
+                false
+            }
+            Outcome::Wait => match self.pending.iter_mut().find(|p| p.nonce == nonce) {
+                Some(p) => {
+                    p.status = Status::Unsent;
+                    p.failures += 1;
+                    true
+                }
+                None => false,
+            },
+            Outcome::Failed(error) => {
+                if let Some(p) = self.pending.iter_mut().find(|p| p.nonce == nonce) {
+                    p.status = Status::Failed { error };
+                }
+                false
+            }
+        }
+    }
+
+    /// "Retry" on a failed message: its uploads again if they stopped,
+    /// else the send, with the failures count reset.
+    pub fn retry(&mut self, nonce: &str) -> Retry {
+        if let Some(job) = self.uploads.get_mut(nonce).filter(|j| j.error.is_some()) {
+            job.error = None;
+            if let Some(p) = self.pending.iter_mut().find(|p| p.nonce == nonce) {
+                p.status = Status::Sending;
+            }
+            return Retry::Upload;
+        }
+        match self.pending.iter_mut().find(|p| p.nonce == nonce) {
+            Some(p) => {
+                p.status = Status::Unsent;
+                p.failures = 0;
+                Retry::Send
+            }
+            None => Retry::Nothing,
+        }
+    }
+
+    pub fn discard(&mut self, nonce: &str) {
+        self.pending.retain(|p| p.nonce != nonce);
+        self.uploads.remove(nonce);
+    }
+
+    pub fn channel_of(&self, nonce: &str) -> Option<String> {
+        self.pending.iter().find(|p| p.nonce == nonce).map(|p| p.channel.clone())
+    }
+
+    /// The files of a pending message not up yet (none when discarded).
+    pub fn upload_todo(&self, nonce: &str) -> Vec<OutgoingFile> {
+        self.uploads.get(nonce).map(|j| j.files[j.ids.len()..].to_vec()).unwrap_or_default()
+    }
+
+    /// One file is up. False when the message was discarded meanwhile.
+    pub fn upload_done(&mut self, nonce: &str, id: String) -> bool {
+        match self.uploads.get_mut(nonce) {
+            Some(job) => {
+                job.ids.push(id);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn upload_failed(&mut self, nonce: &str, error: UploadError) {
+        if let Some(job) = self.uploads.get_mut(nonce) {
+            job.error = Some(error);
+        }
+    }
+
+    /// Every file is up: the message takes their ids and goes out like any
+    /// other. False when it was discarded meanwhile.
+    pub fn uploads_complete(&mut self, nonce: &str) -> bool {
+        let Some(job) = self.uploads.remove(nonce) else { return false };
+        match self.pending.iter_mut().find(|p| p.nonce == nonce) {
+            Some(p) => {
+                p.attachments = job.ids;
+                p.status = Status::Unsent;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.pending.clear();
+        self.uploads.clear();
+    }
+}
+
+// ----------------------------------------------------------------- AppCore
+
+/// Friend and block actions (the web's user context menu).
+#[derive(Clone, Copy, Debug)]
+pub enum Relation {
+    Request,
+    Accept,
+    Remove,
+    Block,
+    Unblock,
+}
+
+struct Inner {
+    platform: Platform,
+    events: mpsc::UnboundedSender<CoreEvent>,
+    /// A new session (start, stop) makes results of the old one stale.
+    generation: AtomicU64,
+    api: RwLock<Option<Api>>,
+    config: RwLock<Option<InstanceConfig>>,
+    socket: Mutex<Option<GatewayHandle>>,
+    online: AtomicBool,
+    outbox: Mutex<Outbox>,
+    accounts: Mutex<Accounts>,
+}
+
+/// One session's core; cheap to clone (all clones are the same session).
+#[derive(Clone)]
+pub struct AppCore {
+    inner: Arc<Inner>,
+}
+
+/// Messages per page, as the web.
+pub const PAGE: usize = 50;
+
+impl AppCore {
+    /// A core with no session yet, and the stream of its events (one
+    /// reader: the app's bridge).
+    pub fn new(platform: Platform) -> (Self, mpsc::UnboundedReceiver<CoreEvent>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let accounts = Accounts::load_from(platform.paths.as_ref());
+        let core = Self {
+            inner: Arc::new(Inner {
+                platform,
+                events: tx,
+                generation: AtomicU64::new(0),
+                api: RwLock::new(None),
+                config: RwLock::new(None),
+                socket: Mutex::new(None),
+                online: AtomicBool::new(false),
+                outbox: Mutex::new(Outbox::default()),
+                accounts: Mutex::new(accounts),
+            }),
+        };
+        (core, rx)
+    }
+
+    pub fn platform(&self) -> &Platform {
+        &self.inner.platform
+    }
+
+    fn generation(&self) -> u64 {
+        self.inner.generation.load(Ordering::SeqCst)
+    }
+
+    /// Sends `event` if the session `generation` is still the current one.
+    fn emit(&self, generation: u64, event: CoreEvent) {
+        if self.generation() == generation {
+            let _ = self.inner.events.send(event);
+        }
+    }
+
+    pub fn api(&self) -> Option<Api> {
+        self.inner.api.read().clone()
+    }
+
+    pub fn config(&self) -> Option<InstanceConfig> {
+        self.inner.config.read().clone()
+    }
+
+    /// Whether the socket is connected (Ready or resumed).
+    pub fn online(&self) -> bool {
+        self.inner.online.load(Ordering::SeqCst)
+    }
+
+    // ------------------------------------------------------------ accounts
+
+    /// The accounts on this device (a copy).
+    pub fn accounts(&self) -> Accounts {
+        self.inner.accounts.lock().clone()
+    }
+
+    /// The saved token of an account, from the credential store.
+    pub fn token_for(&self, user_id: &str) -> Option<String> {
+        self.inner.platform.secure.get(user_id)
+    }
+
+    /// After a sign-in: the token into the credential store, the account
+    /// into the list (as the current one), the list saved.
+    pub fn remember(&self, api_base: &str, session: &v0::Session) {
+        if let Err(e) = self.inner.platform.secure.set(&session.user_id, &session.token) {
+            log::error!("could not store the session in the credential store: {e}");
+        }
+        let mut accounts = self.inner.accounts.lock();
+        accounts.upsert(Account {
+            api: api_base.to_owned(),
+            user_id: session.user_id.clone(),
+            session_id: session.id.clone(),
+            name: session.name.clone(),
+        });
+        accounts.save_to(self.inner.platform.paths.as_ref());
+    }
+
+    /// Makes another saved account the current one (does not start it).
+    pub fn select_account(&self, user_id: &str) -> Option<Account> {
+        let mut accounts = self.inner.accounts.lock();
+        let account = accounts.list.iter().find(|a| a.user_id == user_id).cloned()?;
+        accounts.current = Some(account.user_id.clone());
+        accounts.save_to(self.inner.platform.paths.as_ref());
+        Some(account)
+    }
+
+    /// Drops an account (and its token); the current one stays current
+    /// unless it is the one dropped (`keep_current` false picks the next).
+    pub fn forget_account(&self, user_id: &str, keep_current: bool) {
+        let mut accounts = self.inner.accounts.lock();
+        let current = accounts.current.clone();
+        accounts.remove_with(user_id, self.inner.platform.secure.as_ref());
+        if keep_current && current.as_deref() != Some(user_id) {
+            accounts.current = current;
+        }
+        accounts.save_to(self.inner.platform.paths.as_ref());
+    }
+
+    /// Logs out of a saved account that is not open (the web's
+    /// `logoutSavedAccount`), then forgets it.
+    pub fn log_out_saved(&self, user_id: &str) {
+        let api_base = self.inner.accounts.lock().list.iter().find(|a| a.user_id == user_id).map(|a| a.api.clone());
+        if let (Some(base), Some(token)) = (api_base, self.token_for(user_id)) {
+            let api = Api::new(&base).with_token(Some(&token));
+            runtime::spawn(async move {
+                let _ = api.logout().await;
+            });
+        }
+        self.forget_account(user_id, true);
+    }
+
+    // ------------------------------------------------------------- session
+
+    /// Starts a session with a token: the configuration, then the socket.
+    /// Events of any earlier session stop here.
+    pub fn start(&self, api_base: &str, token: &str) {
+        self.stop_socket();
+        let generation = self.inner.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let _guard = runtime::runtime().enter();
+        *self.inner.api.write() = Some(Api::new(api_base).with_token(Some(token)));
+        let base = Api::new(api_base);
+        let (core, token) = (self.clone(), token.to_owned());
+        runtime::spawn(async move {
+            let config = match base.config().await {
+                Ok(c) => c,
+                Err(e) => {
+                    core.emit(generation, CoreEvent::StartFailed(Failure::Api(e)));
+                    return;
+                }
+            };
+            if core.generation() != generation {
+                return;
+            }
+            *core.inner.config.write() = Some(config.clone());
+            let ws = config.ws.clone();
+            core.emit(generation, CoreEvent::Config(Box::new(config)));
+            let (handle, mut events) = gateway::spawn(&ws, &token, ReadyFields::app());
+            *core.inner.socket.lock() = Some(handle);
+            while let Some(event) = events.recv().await {
+                if core.generation() != generation {
+                    break;
+                }
+                let (flush, end) = match &event {
+                    GatewayEvent::Connecting(_) | GatewayEvent::Disconnected { .. } => {
+                        core.inner.online.store(false, Ordering::SeqCst);
+                        (false, false)
+                    }
+                    GatewayEvent::Resumed => {
+                        core.inner.online.store(true, Ordering::SeqCst);
+                        (true, false)
+                    }
+                    GatewayEvent::Event(e) if matches!(e.as_ref(), crate::types::EventV1::Ready { .. }) => {
+                        core.inner.online.store(true, Ordering::SeqCst);
+                        (true, false)
+                    }
+                    GatewayEvent::LoggedOut => (false, true),
+                    GatewayEvent::Event(_) => (false, false),
+                };
+                core.emit(generation, CoreEvent::Gateway(event));
+                if flush {
+                    core.flush_outbox();
+                }
+                if end {
+                    break;
+                }
+            }
+        });
+    }
+
+    fn stop_socket(&self) {
+        if let Some(s) = self.inner.socket.lock().take() {
+            s.stop();
+        }
+        self.inner.online.store(false, Ordering::SeqCst);
+    }
+
+    /// Ends the session here (socket stopped, outbox emptied); results still
+    /// on their way are dropped. Does not log out on the server.
+    pub fn stop(&self) {
+        self.inner.generation.fetch_add(1, Ordering::SeqCst);
+        self.stop_socket();
+        *self.inner.api.write() = None;
+        *self.inner.config.write() = None;
+        self.inner.outbox.lock().clear();
+    }
+
+    /// Logs out on the server (fire and forget), then [`Self::stop`].
+    pub fn sign_out(&self) {
+        if let Some(api) = self.api() {
+            runtime::spawn(async move {
+                let _ = api.logout().await;
+            });
+        }
+        self.stop();
+    }
+
+    // -------------------------------------------------------------- socket
+
+    pub fn socket_send(&self, message: crate::types::ClientMessage) {
+        if let Some(s) = self.inner.socket.lock().as_ref() {
+            s.send(message);
+        }
+    }
+
+    pub fn begin_typing(&self, channel: &str) {
+        if let Some(s) = self.inner.socket.lock().as_ref() {
+            s.begin_typing(channel);
+        }
+    }
+
+    pub fn end_typing(&self, channel: &str) {
+        if let Some(s) = self.inner.socket.lock().as_ref() {
+            s.end_typing(channel);
+        }
+    }
+
+    pub fn subscribe(&self, server: &str) {
+        if let Some(s) = self.inner.socket.lock().as_ref() {
+            s.subscribe(server);
+        }
+    }
+
+    // -------------------------------------------------------------- outbox
+
+    /// A copy of the outbox (messages on their way, uploads).
+    pub fn outbox(&self) -> Outbox {
+        self.inner.outbox.lock().clone()
+    }
+
+    /// The biggest attachment and the most files per message.
+    pub fn attachment_limits(&self) -> (u64, usize) {
+        attachment_limits(self.inner.config.read().as_ref())
+    }
+
+    /// Queues a message and sends it (the web's outbox). False when there
+    /// was nothing to send.
+    pub fn send(&self, channel: &str, content: &str, replies: Vec<(String, bool)>) -> bool {
+        let Some(pending) = Outbox::compose(channel, content, replies, false) else { return false };
+        self.inner.outbox.lock().push(pending);
+        self.end_typing(channel);
+        self.flush_outbox();
+        let _ = self.inner.events.send(CoreEvent::Outbox { channel: channel.to_owned() });
+        true
+    }
+
+    /// Queues a message with files: they upload one after the other
+    /// (`POST {files}/attachments`), then the message goes out through the
+    /// outbox with their ids.
+    pub fn send_with_files(&self, channel: &str, content: &str, replies: Vec<(String, bool)>, files: Vec<OutgoingFile>) {
+        if files.is_empty() {
+            self.send(channel, content, replies);
+            return;
+        }
+        let Some(pending) = Outbox::compose(channel, content, replies, true) else { return };
+        let nonce = pending.nonce.clone();
+        self.inner.outbox.lock().push_with_files(pending, files);
+        self.end_typing(channel);
+        self.run_upload(nonce);
+        let _ = self.inner.events.send(CoreEvent::Outbox { channel: channel.to_owned() });
+    }
+
+    pub fn retry(&self, nonce: &str) {
+        let (what, channel) = {
+            let mut outbox = self.inner.outbox.lock();
+            (outbox.retry(nonce), outbox.channel_of(nonce))
+        };
+        match what {
+            Retry::Upload => self.run_upload(nonce.to_owned()),
+            Retry::Send => self.flush_outbox(),
+            Retry::Nothing => {}
+        }
+        if let Some(channel) = channel {
+            let _ = self.inner.events.send(CoreEvent::Outbox { channel });
+        }
+    }
+
+    pub fn discard(&self, nonce: &str) {
+        let channel = {
+            let mut outbox = self.inner.outbox.lock();
+            let channel = outbox.channel_of(nonce);
+            outbox.discard(nonce);
+            channel
+        };
+        if let Some(channel) = channel {
+            let _ = self.inner.events.send(CoreEvent::Outbox { channel });
+        }
+    }
+
+    /// Sends every unsent message (after a delay for those that failed).
+    pub fn flush_outbox(&self) {
+        let Some(api) = self.api() else { return };
+        let generation = self.generation();
+        let todo = self.inner.outbox.lock().take_unsent();
+        for pending in todo {
+            let (core, api) = (self.clone(), api.clone());
+            runtime::spawn(async move {
+                if pending.failures > 0 {
+                    tokio::time::sleep(outbox::retry_delay(pending.failures)).await;
+                }
+                let body: v0::DataMessageSend = match serde_json::from_value(pending.body()) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        log::error!("bad message body: {e}");
+                        return;
+                    }
+                };
+                let outcome = match api.send_message(&pending.channel, &body, None).await {
+                    Ok(message) => {
+                        core.emit(generation, CoreEvent::Sent(Box::new(message)));
+                        Outcome::Sent
+                    }
+                    Err(e) => {
+                        log::warn!("send failed: {e:?}");
+                        outbox::outcome_of_error(&e)
+                    }
+                };
+                if core.generation() != generation {
+                    return;
+                }
+                if let Outcome::Failed(error) = &outcome {
+                    log::warn!("message refused by the server: {error}");
+                }
+                let again = core.inner.outbox.lock().settle(&pending.nonce, outcome);
+                if again && core.online() {
+                    core.flush_outbox();
+                }
+                core.emit(generation, CoreEvent::Outbox { channel: pending.channel.clone() });
+            });
+        }
+    }
+
+    /// Uploads the files of a pending message that are not up yet, then
+    /// sends it.
+    fn run_upload(&self, nonce: String) {
+        let generation = self.generation();
+        let channel = self.inner.outbox.lock().channel_of(&nonce).unwrap_or_default();
+        let (Some(api), Some(base)) = (self.api(), self.config().and_then(|c| c.files_url())) else {
+            self.inner.outbox.lock().upload_failed(&nonce, UploadError::NoFileServer);
+            return;
+        };
+        let todo = self.inner.outbox.lock().upload_todo(&nonce);
+        let core = self.clone();
+        runtime::spawn(async move {
+            for file in todo {
+                // discarded while uploading: stop
+                if core.generation() != generation || !core.inner.outbox.lock().uploads.contains_key(&nonce) {
+                    return;
+                }
+                let bytes = match &file.source {
+                    FileSource::Path(p) => match core.inner.platform.files.read(p) {
+                        Ok(b) => Arc::new(b),
+                        Err(_) => {
+                            core.inner.outbox.lock().upload_failed(&nonce, UploadError::Read);
+                            core.emit(generation, CoreEvent::Outbox { channel });
+                            return;
+                        }
+                    },
+                    FileSource::Bytes(b) => b.clone(),
+                };
+                match api.upload(&base, "attachments", &file.name, &bytes, &file.content_type).await {
+                    Ok(id) => {
+                        if !core.inner.outbox.lock().upload_done(&nonce, id) {
+                            return;
+                        }
+                        core.emit(generation, CoreEvent::Outbox { channel: channel.clone() });
+                    }
+                    Err(e) => {
+                        log::warn!("upload failed: {e:?}");
+                        core.inner.outbox.lock().upload_failed(&nonce, UploadError::Api(e));
+                        core.emit(generation, CoreEvent::Outbox { channel });
+                        return;
+                    }
+                }
+            }
+            if core.generation() != generation {
+                return;
+            }
+            // every file is up: the message goes out like any other
+            if core.inner.outbox.lock().uploads_complete(&nonce) {
+                core.flush_outbox();
+            }
+            core.emit(generation, CoreEvent::Outbox { channel });
+        });
+    }
+
+    // ------------------------------------------------------------ messages
+
+    /// Fetches a page of messages (`before`: older than that id; `None`:
+    /// the newest page).
+    pub fn fetch_page(&self, channel: &str, before: Option<String>) {
+        let Some(api) = self.api() else { return };
+        let generation = self.generation();
+        let (core, channel) = (self.clone(), channel.to_owned());
+        runtime::spawn(async move {
+            let newest = before.is_none();
+            let opts: v0::OptionsQueryMessages = match serde_json::from_value(serde_json::json!({
+                "limit": PAGE, "before": before, "include_users": true
+            })) {
+                Ok(o) => o,
+                Err(e) => {
+                    log::error!("message page options: {e}");
+                    return;
+                }
+            };
+            let event = match api.messages(&channel, &opts).await {
+                Ok(page) => CoreEvent::Page { channel, page, newest },
+                Err(e) => CoreEvent::PageFailed { channel, error: Failure::Api(e) },
+            };
+            core.emit(generation, event);
+        });
+    }
+
+    /// Runs `call` with the session's API; an error becomes
+    /// [`CoreEvent::Error`], a value goes through `then`.
+    fn act<T, F, Fut>(&self, call: F, then: impl FnOnce(T) -> Option<CoreEvent> + Send + 'static)
+    where
+        F: FnOnce(Api) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<T, ApiError>> + Send + 'static,
+        T: Send + 'static,
+    {
+        let Some(api) = self.api() else { return };
+        let generation = self.generation();
+        let core = self.clone();
+        runtime::spawn(async move {
+            match call(api).await {
+                Ok(v) => {
+                    if let Some(event) = then(v) {
+                        core.emit(generation, event);
+                    }
+                }
+                Err(e) => core.emit(generation, CoreEvent::Error(Failure::Api(e))),
+            }
+        });
+    }
+
+    /// Marks a channel read up to `message` on the server (quietly).
+    pub fn ack(&self, channel: &str, message: &str) {
+        let Some(api) = self.api() else { return };
+        let (c, m) = (channel.to_owned(), message.to_owned());
+        runtime::spawn(async move {
+            let _ = api.ack(&c, &m).await;
+        });
+    }
+
+    /// Marks every channel of a server read on the server (quietly).
+    pub fn ack_server(&self, server: &str) {
+        let Some(api) = self.api() else { return };
+        let s = server.to_owned();
+        runtime::spawn(async move {
+            let _ = api.ack_server(&s).await;
+        });
+    }
+
+    /// Adds (`add`) or removes our reaction.
+    pub fn react(&self, channel: &str, message: &str, emoji: &str, add: bool) {
+        let (c, m, e) = (channel.to_owned(), message.to_owned(), emoji.to_owned());
+        self.act(
+            move |api| async move { if add { api.react(&c, &m, &e).await } else { api.unreact(&c, &m, &e).await } },
+            |_| None,
+        );
+    }
+
+    pub fn delete_message(&self, channel: &str, message: &str) {
+        let (c, m) = (channel.to_owned(), message.to_owned());
+        self.act(move |api| async move { api.delete_message(&c, &m).await }, |_| None);
+    }
+
+    pub fn edit_message(&self, channel: &str, message: &str, content: &str) {
+        let Ok(body) = serde_json::from_value::<v0::DataEditMessage>(serde_json::json!({ "content": content })) else {
+            return;
+        };
+        let (c, m) = (channel.to_owned(), message.to_owned());
+        self.act(move |api| async move { api.edit_message(&c, &m, &body).await }, |_| None);
+    }
+
+    pub fn relation(&self, action: Relation, user: &str) {
+        let u = user.to_owned();
+        self.act(
+            move |api| async move {
+                match action {
+                    Relation::Request => api.send_friend_request(&u).await,
+                    Relation::Accept => api.accept_friend(&u).await,
+                    Relation::Remove => api.remove_friend(&u).await,
+                    Relation::Block => api.block(&u).await,
+                    Relation::Unblock => api.unblock(&u).await,
+                }
+            },
+            |user| Some(CoreEvent::User(Box::new(user))),
+        );
+    }
+
+    /// Opens (or creates) the direct message with someone.
+    pub fn open_dm(&self, user: &str) {
+        let u = user.to_owned();
+        self.act(move |api| async move { api.open_dm(&u).await }, |c| Some(CoreEvent::DmOpened(Box::new(c))));
+    }
+
+    /// The members of a server (our own membership after joining it).
+    pub fn fetch_members(&self, server: &str) {
+        let Some(api) = self.api() else { return };
+        let generation = self.generation();
+        let (core, s) = (self.clone(), server.to_owned());
+        runtime::spawn(async move {
+            if let Ok(page) = api.members(&s, false).await {
+                core.emit(generation, CoreEvent::Members(page));
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(name: &str) -> OutgoingFile {
+        OutgoingFile { name: name.into(), size: 3, content_type: "text/plain".into(), source: FileSource::Bytes(Arc::new(vec![1, 2, 3])) }
+    }
+
+    #[test]
+    fn compose_takes_silent_and_skips_empty() {
+        assert!(Outbox::compose("C", "   ", vec![], false).is_none());
+        assert!(Outbox::compose("C", "", vec![], true).is_some());
+        let p = Outbox::compose("C", "@silent hi", vec![("M".into(), false)], false).unwrap();
+        assert!(p.silent);
+        assert_eq!(p.content, "hi");
+        assert_eq!(p.replies.len(), 1);
+        assert_eq!(p.status, Status::Unsent);
+    }
+
+    #[test]
+    fn outbox_retry_cycle() {
+        let mut o = Outbox::default();
+        let p = Outbox::compose("C", "hi", vec![], false).unwrap();
+        let nonce = p.nonce.clone();
+        o.push(p);
+        let sent = o.take_unsent();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(o.pending[0].status, Status::Sending);
+        // nothing twice while on its way
+        assert!(o.take_unsent().is_empty());
+        // offline: back to unsent, one failure more, to be tried again
+        assert!(o.settle(&nonce, Outcome::Wait));
+        assert_eq!(o.pending[0].status, Status::Unsent);
+        assert_eq!(o.pending[0].failures, 1);
+        assert_eq!(outbox::retry_delay(o.pending[0].failures), std::time::Duration::from_secs(2));
+        o.take_unsent();
+        assert!(o.settle(&nonce, Outcome::Wait));
+        assert_eq!(o.pending[0].failures, 2);
+        assert_eq!(outbox::retry_delay(o.pending[0].failures), std::time::Duration::from_secs(4));
+        // refused: stays, failed
+        o.take_unsent();
+        assert!(!o.settle(&nonce, Outcome::Failed("TooLong".into())));
+        assert_eq!(o.pending[0].status, Status::Failed { error: "TooLong".into() });
+        // "Retry": unsent again, failures reset
+        assert_eq!(o.retry(&nonce), Retry::Send);
+        assert_eq!(o.pending[0].failures, 0);
+        assert_eq!(o.take_unsent().len(), 1);
+        // sent: gone
+        assert!(!o.settle(&nonce, Outcome::Sent));
+        assert!(o.pending.is_empty());
+        // an answer for a message no longer here changes nothing
+        assert!(!o.settle(&nonce, Outcome::Wait));
+        assert_eq!(o.retry(&nonce), Retry::Nothing);
+    }
+
+    #[test]
+    fn uploads_then_send() {
+        let mut o = Outbox::default();
+        let p = Outbox::compose("C", "files", vec![], true).unwrap();
+        let nonce = p.nonce.clone();
+        o.push_with_files(p, vec![file("a"), file("b")]);
+        // waits for the files
+        assert!(o.take_unsent().is_empty());
+        assert_eq!(o.upload_todo(&nonce).len(), 2);
+        assert!(o.upload_done(&nonce, "A".into()));
+        assert_eq!(o.upload_todo(&nonce).len(), 1);
+        o.upload_failed(&nonce, UploadError::Read);
+        // retry goes back to the upload of what is left
+        assert_eq!(o.retry(&nonce), Retry::Upload);
+        assert!(o.uploads[&nonce].error.is_none());
+        assert_eq!(o.upload_todo(&nonce).iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["b"]);
+        assert!(o.upload_done(&nonce, "B".into()));
+        assert!(o.uploads_complete(&nonce));
+        assert!(o.uploads.is_empty());
+        let sent = o.take_unsent();
+        assert_eq!(sent[0].attachments, ["A", "B"]);
+        assert_eq!(sent[0].body()["attachments"][1], "B");
+    }
+
+    #[test]
+    fn discarded_while_uploading() {
+        let mut o = Outbox::default();
+        let p = Outbox::compose("C", "x", vec![], true).unwrap();
+        let nonce = p.nonce.clone();
+        o.push_with_files(p, vec![file("a")]);
+        o.discard(&nonce);
+        assert!(!o.upload_done(&nonce, "A".into()));
+        assert!(!o.uploads_complete(&nonce));
+        assert!(o.pending.is_empty());
+    }
+
+    #[test]
+    fn upload_limits_from_config() {
+        assert_eq!(attachment_limits(None), (20_000_000, 10));
+        let config: InstanceConfig = serde_json::from_value(serde_json::json!({
+            "ws": "ws://x",
+            "features": { "limits": { "default": {
+                "file_upload_size_limits": { "attachments": 5_000_000u64 },
+                "message_attachments": 4
+            } } }
+        }))
+        .unwrap();
+        assert_eq!(attachment_limits(Some(&config)), (5_000_000, 4));
+        let partial: InstanceConfig =
+            serde_json::from_value(serde_json::json!({ "ws": "ws://x", "features": { "limits": { "default": {} } } })).unwrap();
+        assert_eq!(attachment_limits(Some(&partial)), (20_000_000, 10));
+    }
+
+    #[test]
+    fn accounts_through_the_core() {
+        let dir = std::env::temp_dir().join(format!("zrzur-core-session-{}", std::process::id()));
+        let (core, _rx) = AppCore::new(Platform::plain(dir.clone()));
+        let session: v0::Session = serde_json::from_value(serde_json::json!({
+            "_id": "S1", "user_id": "U1", "token": "T1", "name": "desk"
+        }))
+        .unwrap();
+        core.remember("http://api", &session);
+        assert_eq!(core.token_for("U1").as_deref(), Some("T1"));
+        assert_eq!(core.accounts().current().map(|a| a.api.as_str()), Some("http://api"));
+        // a second core on the same folder sees the list (not the token: memory store)
+        let (again, _rx2) = AppCore::new(Platform::plain(dir.clone()));
+        assert_eq!(again.accounts().list.len(), 1);
+        core.forget_account("U1", true);
+        assert!(core.accounts().list.is_empty());
+        assert!(core.token_for("U1").is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

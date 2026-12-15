@@ -9,7 +9,7 @@ use std::cell::RefCell;
 
 use gpui::{
     AnyElement, App, BoxShadow, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, hsla, point, px,
+    StatefulInteractiveElement, Styled, Window, div, hsla, point, prelude::FluentBuilder as _, px,
 };
 use gpui_component::{WindowExt as _, h_flex, v_flex};
 use zrzur_core::models as v0;
@@ -94,7 +94,15 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
                     }))
                     .child(answer(SharedString::from(format!("ring-accept:{id}")), "phone", t("Accept").into_owned(), success, tok::bg_app(), move |cx| accept(&st3, &c3, cx))),
             )
-            .into_any_element(),
+            // `scrimFadeIn .2s ease-out`: the card's fill comes in (lane motion)
+            .map(|d| {
+                let id = SharedString::from(format!("ring-in:{id}"));
+                crate::ui::kit::presence::css_once(d, id, 200, crate::ui::kit::presence::Curve::EaseOut, |d, t| {
+                    let mut bg = tok::bg_popover();
+                    bg.a *= t;
+                    d.bg(bg)
+                })
+            }),
     )
 }
 

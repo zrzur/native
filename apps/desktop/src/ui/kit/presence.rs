@@ -696,7 +696,7 @@ thread_local! {
 pub fn mark_arrival(id: &str) {
     ARRIVALS.with(|a| {
         let mut a = a.borrow_mut();
-        a.retain(|_, at| at.elapsed() < Duration::from_secs(5));
+        a.retain(|_, at| at.elapsed() < Duration::from_millis(motion::slow(5000)));
         a.insert(id.to_owned(), Instant::now());
     })
 }
@@ -704,7 +704,8 @@ pub fn mark_arrival(id: &str) {
 /// A message row: rises in (area "messages", rise 180 smooth, only with
 /// Animations on) when it just arrived live; else as it is.
 pub fn arrival_enter(row: AnyElement, id: &str, cx: &App) -> AnyElement {
-    let fresh = ARRIVALS.with(|a| a.borrow().get(id).is_some_and(|at| at.elapsed() < Duration::from_millis(1500)));
+    // long enough for the enter to finish (the wrapper must stay while it plays)
+    let fresh = ARRIVALS.with(|a| a.borrow().get(id).is_some_and(|at| at.elapsed() < Duration::from_millis(motion::slow(1500))));
     if !fresh {
         return row;
     }
@@ -1064,6 +1065,138 @@ impl gpui::RenderOnce for ImageIn {
             }
         }
     }
+}
+
+/// `zIconSwap 240ms` bouncy (AccountBar / call card mute and deafen): a new
+/// glyph arrives from half size, turned -20 degrees and faded. GPUI can
+/// scale and turn an SVG: `apply` sets the transformation on it. Plays when
+/// `id` changes (name the glyph in it); not with device reduced motion.
+pub fn icon_swap<E>(icon: E, id: impl Into<ElementId>, apply: impl Fn(E, gpui::Transformation) -> E + 'static) -> AnyElement
+where
+    E: IntoElement + 'static,
+{
+    css_once(icon, id, 240, Curve::Bouncy, move |i, t| {
+        let s = 0.5 + 0.5 * t;
+        let tr = gpui::Transformation::scale(gpui::size(s, s))
+            .with_rotation(gpui::radians((-20f32).to_radians() * (1. - t)))
+            .with_alpha(t.clamp(0., 1.));
+        apply(i, tr)
+    })
+}
+
+/// `zNudge 0.36s ease` (SettingsForm save bar when leaving was held back):
+/// 0 → -6px (25%) → 6px (75%) → 0, played each time `round` changes; not
+/// with device reduced motion. For an element in flow.
+pub fn nudge<E>(e: E, id: &str, round: u64) -> AnyElement
+where
+    E: IntoElement + Styled + 'static,
+{
+    if round == 0 {
+        return e.into_any_element();
+    }
+    const X: [(f32, f32); 4] = [(0., 0.), (0.25, -6.), (0.75, 6.), (1., 0.)];
+    css_once(e, ElementId::Name(format!("nudge:{id}:{round}").into()), 360, Curve::Linear, |d, t| {
+        d.relative().left(px(keyframes_eased(&X, t, Curve::Ease)))
+    })
+}
+
+/// A tile whose look follows an eased hover (`transition: background-color
+/// 150ms ease` and the like) where the caller has no `Window`: `build(t)`
+/// draws it with t 0 (rest) to 1 (hovered). An invisible sensor over it
+/// tracks the pointer; clicks and tooltips still reach the tile.
+pub fn hovered(id: impl Into<ElementId>, ms: u32, build: impl FnOnce(f32) -> AnyElement + 'static) -> Hovered {
+    Hovered { id: id.into(), ms, build: Box::new(build) }
+}
+
+/// See [`hovered`].
+#[derive(gpui::IntoElement)]
+pub struct Hovered {
+    id: ElementId,
+    ms: u32,
+    build: Box<dyn FnOnce(f32) -> AnyElement>,
+}
+
+impl gpui::RenderOnce for Hovered {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (t, sensor) = hover(self.id, self.ms, Curve::Ease, window, cx);
+        div().relative().flex_none().child((self.build)(t)).child(sensor)
+    }
+}
+
+/// A CSS transition where the caller has no `Window`: `build(v)` draws
+/// with `v` easing toward `target` over `ms` (straight to it with device
+/// reduced motion).
+pub fn tweened(
+    id: impl Into<ElementId>,
+    target: f32,
+    ms: u32,
+    curve: Curve,
+    build: impl FnOnce(f32) -> AnyElement + 'static,
+) -> Tweened {
+    Tweened { id: id.into(), target, ms, curve, build: Box::new(build) }
+}
+
+/// See [`tweened`].
+#[derive(gpui::IntoElement)]
+pub struct Tweened {
+    id: ElementId,
+    target: f32,
+    ms: u32,
+    curve: Curve,
+    build: Box<dyn FnOnce(f32) -> AnyElement>,
+}
+
+impl gpui::RenderOnce for Tweened {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let v = tween(self.id, self.target, self.ms, self.curve, window, cx);
+        (self.build)(v)
+    }
+}
+
+/// EphemeralMessages.tsx `Dots`: three 6px dots, 3px apart, `zThinking
+/// 1.2s infinite ease-in-out` (0/80/100% at 30% and scale .8, 40% full),
+/// the second and third 150 and 300 ms behind; the scale is the dot's size
+/// in its 6px box. Still (at 30%) with device reduced motion.
+pub fn thinking_dots(id: impl Into<ElementId>, color: Hsla) -> AnyElement {
+    const STOPS_O: [(f32, f32); 4] = [(0., 0.3), (0.4, 1.), (0.8, 0.3), (1., 0.3)];
+    const STOPS_S: [(f32, f32); 4] = [(0., 0.8), (0.4, 1.), (0.8, 0.8), (1., 0.8)];
+    let dot = move |p: f32| {
+        let o = keyframes_eased(&STOPS_O, p, Curve::EaseInOut);
+        let k = keyframes_eased(&STOPS_S, p, Curve::EaseInOut);
+        div()
+            .size(px(6.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(div().size(px(6. * k)).rounded_full().bg(color).opacity(o))
+    };
+    let base = div().flex().items_center().gap(px(3.)).flex_none();
+    looping(base, id, 1200, Curve::Linear, 0., move |d, t| {
+        let at = |delay: f32| (t - delay / 1200.).rem_euclid(1.);
+        d.child(dot(at(0.))).child(dot(at(150.))).child(dot(at(300.)))
+    })
+}
+
+/// dmCall.css `z-dmcall-speak`: a 2px ring in `color` leaves a round face
+/// of `size` px while its person speaks (1.2s ease-out, endless: scale 1 →
+/// 1.18 as a growing inset, opacity .7 → 0). Absolute: put it in the face's
+/// `relative()` box. Nothing with device reduced motion.
+pub fn speak_ripple(id: impl Into<ElementId>, size: f32, color: Hsla) -> AnyElement {
+    if css_still() {
+        return div().into_any_element();
+    }
+    looping(div().absolute(), id, 1200, Curve::EaseOut, 1., move |d, t| {
+        let r = size / 2. + 3.;
+        let out = -3. - r * 0.18 * t;
+        d.top(px(out))
+            .left(px(out))
+            .right(px(out))
+            .bottom(px(out))
+            .rounded_full()
+            .border_2()
+            .border_color(Hsla { a: color.a * 0.7 * (1. - t), ..color })
+    })
 }
 
 // ------------------------------------------------------------ dev commands

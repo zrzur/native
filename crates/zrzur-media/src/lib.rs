@@ -17,13 +17,26 @@ use std::sync::{Arc, Weak};
 use parking_lot::{Condvar, Mutex};
 
 mod fetch;
+mod stream;
 #[cfg(windows)]
 mod mf;
 pub mod output;
 #[cfg(windows)]
 mod player;
+/// voice notes' waveform (`readVoice`), lane msgx; (lane xplat) on every
+/// system, decoding only on Windows so far (see wave.rs)
+pub mod wave;
 
 pub use fetch::extension;
+
+/// (lane xplat) Whether this system has a decoder behind [`Engine`]:
+/// Media Foundation on Windows. Elsewhere (until GStreamer on Linux and
+/// AVFoundation on macOS) every `play()` ends in [`State::Failed`]; the UI
+/// then offers to open the file in the system's own player
+/// (`cx.open_url(src)`) instead of "Try again".
+pub const fn supported() -> bool {
+    cfg!(windows)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -76,6 +89,8 @@ pub(crate) struct Ctl {
     pub visible_changed: bool,
     pub device: String,
     pub quit: bool,
+    /// load only for the first picture and the duration, then let go
+    pub poster: bool,
 }
 
 pub(crate) struct Shared {
@@ -171,6 +186,7 @@ impl Engine {
                 visible_changed: false,
                 device: output_device.to_owned(),
                 quit: false,
+                poster: false,
             }),
             cv: Condvar::new(),
             state: AtomicU8::new(State::Idle as u8),
@@ -184,7 +200,12 @@ impl Engine {
             queue: output::Queue::new(1.0),
             suspended: AtomicBool::new(false),
         });
-        Engine { h: Arc::new(Handle { shared, thread: Mutex::new(None) }) }
+        Engine {
+            h: Arc::new(Handle {
+                shared,
+                thread: Mutex::new(None),
+            }),
+        }
     }
 
     fn s(&self) -> &Shared {
@@ -217,7 +238,25 @@ impl Engine {
         if self.state() == State::Idle {
             self.s().set_state(State::Loading);
         }
-        self.change(|c| c.load = true);
+        self.change(|c| {
+            c.load = true;
+            c.poster = false;
+        });
+        self.ensure_thread();
+    }
+
+    /// The web's `preload="metadata"`: the duration and the first picture
+    /// (decoded at the display size, in software), then the player lets go
+    /// of everything but that picture. A URL is fetched only as far as
+    /// needed (its header and first samples). Nothing when already loaded.
+    pub fn poster(&self) {
+        if self.state() != State::Idle {
+            return;
+        }
+        self.change(|c| {
+            c.load = true;
+            c.poster = true;
+        });
         self.ensure_thread();
     }
 
@@ -242,6 +281,7 @@ impl Engine {
         self.change(|c| {
             c.load = true;
             c.play = true;
+            c.poster = false;
         });
         self.ensure_thread();
     }
@@ -251,7 +291,8 @@ impl Engine {
     }
 
     pub fn toggle(&self) {
-        if self.s().ctl.lock().play && self.state() != State::Ended && self.state() != State::Failed {
+        if self.s().ctl.lock().play && self.state() != State::Ended && self.state() != State::Failed
+        {
             self.pause();
         } else {
             self.play();
@@ -267,7 +308,11 @@ impl Engine {
     /// is shown.
     pub fn seek(&self, secs: f64) {
         let d = self.duration();
-        let t = if d > 0.0 { secs.clamp(0.0, d) } else { secs.max(0.0) };
+        let t = if d > 0.0 {
+            secs.clamp(0.0, d)
+        } else {
+            secs.max(0.0)
+        };
         self.s().set_position(t);
         // a suspended player opens again to show the picture there
         let wake = self.s().suspended.load(Ordering::Relaxed);
@@ -279,7 +324,10 @@ impl Engine {
     }
 
     pub fn set_volume(&self, v: f32) {
-        self.s().queue.volume.store(v.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+        self.s()
+            .queue
+            .volume
+            .store(v.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
         self.s().bump();
     }
 

@@ -1,7 +1,7 @@
 //! (lane pages) `tournaments/MatchView.tsx`: one match. The face-off (two
 //! sides, the score, who is ready), the result, "I'm ready", the dispute,
 //! the reported scores, your report, the referee's decision and the
-//! stream. Evidence uploads, the league schedule, the map veto, the match
+//! stream. (League time and map veto: match_extras.rs.) Evidence uploads, the match
 //! rooms and commentary are not ported yet (see the report).
 
 #[allow(unused_imports)]
@@ -169,15 +169,14 @@ impl Detail {
                 .items_center()
                 .gap(px(6.))
                 .child(
-                    div()
-                        .size(px(56.))
-                        .rounded_full()
-                        .bg(tok::rgba(240, 241, 248, 0.08))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .font_weight(FontWeight::BOLD)
-                        .child(data::initials(&this.name(id))),
+                    // (lane pagesx) `entryPictureUrl`: the player's avatar, the team's logo
+                    super::super::tournament_bits::entry_picture(
+                        this.state.read(cx),
+                        id.and_then(|i| this.parts_list().iter().find(|p| data::id(p) == i)),
+                        n(tv, "team_size"),
+                        56.,
+                        &p,
+                    ),
                 )
                 .child(kit::auto_dir(&this.name(id)).text_size(px(16.)).font_weight(FontWeight::BOLD))
                 .when(won, |d| d.child(parts::tone_chip(labels::Tone::Champion, t("Winner").into_owned())))
@@ -313,6 +312,14 @@ impl Detail {
                 }
             }
             col = col.child(b);
+        }
+
+        // (lane pagesx) `MatchExtras`: league time, map veto
+        if let Some(e) = self.render_schedule(tv, m, my_side, referee, window, cx) {
+            col = col.child(e);
+        }
+        if let Some(e) = self.render_veto(tv, m, my_side, cx) {
+            col = col.child(e);
         }
 
         // dispute

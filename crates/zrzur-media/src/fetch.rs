@@ -10,7 +10,7 @@ use anyhow::{Context as _, Result, bail};
 use futures_util::StreamExt as _;
 
 /// Largest file fetched (attachments are far smaller)
-const MAX_BYTES: u64 = 1 << 30;
+pub(crate) const MAX_BYTES: u64 = 1 << 30;
 
 /// A downloaded file, removed on drop
 pub struct TempFile(PathBuf);
@@ -30,7 +30,13 @@ impl Drop for TempFile {
 /// The extension Media Foundation needs to pick its reader: from the
 /// content type, else from the URL's path, else none.
 pub fn extension(content_type: Option<&str>, url: &str) -> &'static str {
-    let ct = content_type.unwrap_or("").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let ct = content_type
+        .unwrap_or("")
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     let by_type = match ct.as_str() {
         "video/mp4" => "mp4",
         "video/webm" | "audio/webm" => "webm",
@@ -66,6 +72,11 @@ pub fn extension(content_type: Option<&str>, url: &str) -> &'static str {
     }
 }
 
+/// A new temp file name for `url` (its extension kept)
+pub(crate) fn temp_path_for(url: &str) -> PathBuf {
+    temp_path(extension(None, url))
+}
+
 fn temp_path(ext: &str) -> PathBuf {
     static N: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join("zrzur-media");
@@ -74,18 +85,32 @@ fn temp_path(ext: &str) -> PathBuf {
     if n == 0 {
         sweep(&dir);
     }
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let name = format!("{}-{t:x}-{n}", std::process::id());
-    dir.join(if ext.is_empty() { name } else { format!("{name}.{ext}") })
+    dir.join(if ext.is_empty() {
+        name
+    } else {
+        format!("{name}.{ext}")
+    })
 }
 
 /// Files an earlier run left (it ended without dropping its players):
 /// anything not of this process and older than an hour goes
 fn sweep(dir: &Path) {
     let me = format!("{}-", std::process::id());
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
-        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 3600);
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|d| d.as_secs() > 3600);
         if old && !e.file_name().to_string_lossy().starts_with(&me) {
             let _ = std::fs::remove_file(e.path());
         }
@@ -93,8 +118,14 @@ fn sweep(dir: &Path) {
 }
 
 /// Fetch `url`; `progress(0..1)` as it comes; `cancelled()` stops it.
-pub fn download(url: &str, progress: &dyn Fn(f64), cancelled: &dyn Fn() -> bool) -> Result<TempFile> {
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+pub fn download(
+    url: &str,
+    progress: &dyn Fn(f64),
+    cancelled: &dyn Fn() -> bool,
+) -> Result<TempFile> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
     rt.block_on(async {
         let client = reqwest::Client::builder().build()?;
         let resp = client.get(url).send().await?.error_for_status()?;
@@ -102,9 +133,14 @@ pub fn download(url: &str, progress: &dyn Fn(f64), cancelled: &dyn Fn() -> bool)
         if total > MAX_BYTES {
             bail!("file too large");
         }
-        let ct = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let ct = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
         let file = TempFile(temp_path(extension(ct.as_deref(), url)));
-        let mut out = std::io::BufWriter::new(std::fs::File::create(file.path()).context("temp file")?);
+        let mut out =
+            std::io::BufWriter::new(std::fs::File::create(file.path()).context("temp file")?);
         let mut got = 0u64;
         let mut stream = resp.bytes_stream();
         while let Some(chunk) = stream.next().await {
@@ -134,8 +170,17 @@ mod tests {
     #[test]
     fn extensions() {
         assert_eq!(extension(Some("video/mp4"), "http://x/a"), "mp4");
-        assert_eq!(extension(Some("audio/ogg; codecs=opus"), "http://x/a"), "ogg");
-        assert_eq!(extension(None, "http://x/attachments/abc/voice.M4A?x=1"), "m4a");
-        assert_eq!(extension(Some("application/octet-stream"), "http://x/a"), "");
+        assert_eq!(
+            extension(Some("audio/ogg; codecs=opus"), "http://x/a"),
+            "ogg"
+        );
+        assert_eq!(
+            extension(None, "http://x/attachments/abc/voice.M4A?x=1"),
+            "m4a"
+        );
+        assert_eq!(
+            extension(Some("application/octet-stream"), "http://x/a"),
+            ""
+        );
     }
 }

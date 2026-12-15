@@ -57,19 +57,19 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             .tooltip(crate::ui::kit::tooltip::tooltip(home_tip.clone()))
             .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
             .child(
+                crate::ui::kit::presence::hovered("rail-home-hover", 150, move |hover_t| {
                 div()
                     .relative()
                     .size(px(48.))
                     .rounded(px(14.))
-                    .bg(if home_selected { tok::bg_raised() } else { tok::bg_sidebar() })
-                    .group_hover("rail-home", |d| d.bg(tok::bg_raised()))
+                    .bg(crate::ui::kit::presence::lerp_color(tok::bg_sidebar(), tok::bg_raised(), if home_selected { 1. } else { hover_t }))
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(
                         img("frame/mark-white.svg")
                             .size(px(44.))
-                            .opacity(if home_selected { 1. } else { 0.9 })
+                            .opacity(if home_selected { 1. } else { 0.9 + 0.1 * hover_t })
                             .object_fit(gpui::ObjectFit::Contain),
                     )
                     .when(requests > 0, |d| {
@@ -120,7 +120,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                                     .items_center()
                                     .child(t("Beta").into_owned()),
                             ),
-                    ),
+                    )
+                    .into_any_element()
+                }),
             ),
     );
 
@@ -179,6 +181,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     let st = state.clone();
     let end_state = state.clone();
     list = list.child(
+        // background-color 120ms ease (ServerList.tsx `&[role='button']`)
+        crate::ui::kit::presence::hovered("rail-add-hover", 120, move |hover_t| {
         div()
             .id("rail-add")
             .drag_over::<RailDrag>(|d, _, _, _| d.border_t_2().border_color(tok::accent()))
@@ -193,14 +197,20 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             .flex()
             .items_center()
             .justify_center()
-            .text_color(tok::icon_neutral())
-            .hover(|d| d.bg(tok::bg_raised()).text_color(tok::fg_primary()))
+            .text_color(crate::ui::kit::presence::lerp_color(tok::icon_neutral(), tok::fg_primary(), hover_t))
+            .bg({
+                let mut c = tok::bg_raised();
+                c.a *= hover_t;
+                c
+            })
             .active(|d| d.bg(tok::nav_selected()))
             .tooltip(crate::ui::kit::tooltip::tooltip(t("Create or join a server").into_owned()))
             .on_click(move |_, window, cx| {
                 super::modals::add_server(window, cx, &st);
             })
-            .child(icon("plus", 30.)),
+            .child(icon("plus", 30.))
+            .into_any_element()
+        }),
     );
     // Discover (Zrzur's own: servers and bots)
     let discover_selected = matches!(s.route, Route::Discover);
@@ -212,16 +222,22 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             .tooltip(crate::ui::kit::tooltip::tooltip(t("Find new servers to join").into_owned()))
             .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Discover, cx)))
             .child(
+                crate::ui::kit::presence::hovered("rail-discover-hover", 120, move |hover_t| {
                 div()
                     .size(px(48.))
                     .rounded(px(14.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_color(if discover_selected { tok::fg_primary() } else { tok::icon_neutral() })
-                    .when(discover_selected, |d| d.bg(tok::bg_raised()))
-                    .group_hover("rail-discover", |d| d.bg(tok::bg_raised()).text_color(tok::fg_primary()))
-                    .child(icon("compass", 24.)),
+                    .text_color(if discover_selected { tok::fg_primary() } else { crate::ui::kit::presence::lerp_color(tok::icon_neutral(), tok::fg_primary(), hover_t) })
+                    .bg(if discover_selected { tok::bg_raised() } else { {
+                        let mut c = tok::bg_raised();
+                        c.a *= hover_t;
+                        c
+                    } })
+                    .child(icon("compass", 24.))
+                    .into_any_element()
+                }),
             ),
     );
 

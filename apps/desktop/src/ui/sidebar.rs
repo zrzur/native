@@ -435,6 +435,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
+        // UnreadCallout (messages/unread_callout.rs)
+        .track_scroll(&super::messages::unread_callout::handle(server_id))
         .mb(px(8.))
         // the empty part of the list: the server sidebar's menu
         .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
@@ -519,7 +521,19 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .text_color(tok::fg_muted())
                             .hover(|d| d.text_color(tok::fg_primary()))
                             // the chevron points down while open, along the line when closed
-                            .child(icon(if open { "caret-down" } else if rtl { "caret-left" } else { "caret-right" }, 12.))
+                            // (lane motion: turns 90 degrees, --transitions-fast)
+                            .child(crate::ui::kit::presence::tweened(
+                                SharedString::from(format!("cat-chevron:{cat_id}")),
+                                if open { 1. } else { 0. },
+                                120,
+                                crate::ui::kit::presence::Curve::Standard,
+                                move |v| {
+                                    let turn = std::f32::consts::FRAC_PI_2 * v * if rtl { -1. } else { 1. };
+                                    icon(if rtl { "caret-left" } else { "caret-right" }, 12.)
+                                        .transform(gpui::Transformation::rotate(gpui::radians(turn)))
+                                        .into_any_element()
+                                },
+                            ))
                             .child(div().min_w_0().truncate().child(title.clone())),
                     )
                     .when(manage, |d| {
@@ -544,6 +558,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                 continue;
             }
             let row = channel_entry(state, s, server_id, &id, active, cx);
+            let row = super::messages::unread_callout::mark(&id, !active && s.store.is_unread(&id), s.store.mention_count(&id), row);
             match &toggle_key {
                 Some(key) => {
                     let ix = moving;
@@ -624,7 +639,14 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
             ),
         )
         .children(view_as_banner(s, server_id))
-        .child(list)
+        .child(
+            v_flex()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(list)
+                .children(super::messages::unread_callout::callout(server_id, &super::colors(cx), cx)),
+        )
         .into_any_element()
 }
 

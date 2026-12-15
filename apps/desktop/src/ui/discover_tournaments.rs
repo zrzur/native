@@ -17,7 +17,7 @@ use serde_json::Value;
 use zrzur_i18n::{t, t_ctx};
 
 use super::home_kit::{self as kit, hrow, icon, tok};
-use super::pages::tournaments::{data, labels, list};
+use super::pages::tournaments::{data, labels};
 use super::settings::parts::{self, Variant};
 use crate::state::AppState;
 
@@ -149,7 +149,8 @@ impl DiscoverTournaments {
         let server = data::s(item, "server").unwrap_or_default().to_owned();
         let id = data::id(item).to_owned();
         let server_name = data::s(item, "server_name").map(str::to_owned);
-        list::tournament_card(s, item, None, server_name, move |_, cx| {
+        // (lane pagesx) `DiscoverCard`: the banner card, not the server's list card
+        super::pages::tournament_discover_card::discover_card(s, item, server_name, move |_, cx| {
             super::pages::tournaments::open_tournament(&st, &server, &id, cx)
         })
     }

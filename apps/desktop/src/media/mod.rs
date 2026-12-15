@@ -24,8 +24,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Pixels, RenderImage,
-    Styled as _, StyledImage as _, Window, canvas, div, img,
+    AnyElement, App, Bounds, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
+    Pixels, RenderImage, Styled as _, StyledImage as _, Window, canvas, div, img,
 };
 use parking_lot::Mutex;
 pub use zrzur_media::{Engine, Kind, State, media_time};
@@ -40,7 +40,9 @@ static OUTPUT: Mutex<String> = Mutex::new(String::new());
 pub fn engine(src: &str, kind: Kind) -> Engine {
     let mut g = ENGINES.lock();
     let map = g.get_or_insert_with(HashMap::new);
-    map.entry(src.to_owned()).or_insert_with(|| Engine::new(src, kind, &OUTPUT.lock())).clone()
+    map.entry(src.to_owned())
+        .or_insert_with(|| Engine::new(src, kind, &OUTPUT.lock()))
+        .clone()
 }
 
 /// The engine of `src` if one was made
@@ -81,7 +83,14 @@ struct Surfaces {
 struct Picture {
     serial: u64,
     image: Option<Arc<RenderImage>>,
-    seen: Arc<Mutex<Instant>>,
+    seen: Arc<Mutex<Seen>>,
+}
+
+/// When a surface was last drawn, and by which view (only that view is
+/// redrawn for a new frame, not every window)
+struct Seen {
+    at: Instant,
+    view: Option<gpui::EntityId>,
 }
 
 impl gpui::Global for Surfaces {}
@@ -94,13 +103,22 @@ fn surfaces(cx: &mut App) -> &mut Surfaces {
 }
 
 /// Take the engine's newest frame into a GPU image if there is one
-fn refresh_image(src: &str, e: &Engine, window: &mut Window, cx: &mut App) -> (Option<Arc<RenderImage>>, Arc<Mutex<Instant>>) {
+fn refresh_image(
+    src: &str,
+    e: &Engine,
+    window: &mut Window,
+    cx: &mut App,
+) -> (Option<Arc<RenderImage>>, Arc<Mutex<Seen>>) {
     let serial = e.serial();
     let s = surfaces(cx);
-    let pic = s
-        .images
-        .entry(src.to_owned())
-        .or_insert_with(|| Picture { serial: 0, image: None, seen: Arc::new(Mutex::new(Instant::now())) });
+    let pic = s.images.entry(src.to_owned()).or_insert_with(|| Picture {
+        serial: 0,
+        image: None,
+        seen: Arc::new(Mutex::new(Seen {
+            at: Instant::now(),
+            view: None,
+        })),
+    });
     let mut old = None;
     if pic.serial != serial {
         pic.serial = serial;
@@ -108,7 +126,9 @@ fn refresh_image(src: &str, e: &Engine, window: &mut Window, cx: &mut App) -> (O
             && let Some(buf) = image::RgbaImage::from_raw(f.width, f.height, f.bgra)
         {
             // GPUI images hold BGRA: the engine's bytes go in as they are
-            old = pic.image.replace(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])));
+            old = pic
+                .image
+                .replace(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])));
         }
     }
     let out = (pic.image.clone(), pic.seen.clone());
@@ -121,26 +141,46 @@ fn refresh_image(src: &str, e: &Engine, window: &mut Window, cx: &mut App) -> (O
 /// The picture of `src` filling its parent, the shape kept (`object-fit:
 /// contain`); nothing while there is no frame yet.
 pub fn surface(src: &str, window: &mut Window, cx: &mut App) -> AnyElement {
-    let Some(e) = peek(src) else { return div().into_any_element() };
+    // drawn before any play: the engine is made here and shows the poster
+    // (first picture, duration) once its size is known
+    let e = peek(src).unwrap_or_else(|| engine(src, Kind::Video));
     let (image, seen) = refresh_image(src, &e, window, cx);
     ensure_pump(cx);
-    let report = cx.try_global::<Surfaces>().and_then(|s| s.fullscreen.as_deref()) != Some(src) || window.is_fullscreen();
+    let report = cx
+        .try_global::<Surfaces>()
+        .and_then(|s| s.fullscreen.as_deref())
+        != Some(src)
+        || window.is_fullscreen();
     let e2 = e.clone();
     div()
         .relative()
         .size_full()
-        .children(image.map(|i| img(i).absolute().inset_0().size_full().object_fit(ObjectFit::Contain)))
+        .children(image.map(|i| {
+            img(i)
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(ObjectFit::Contain)
+        }))
         .child(
             canvas(
                 move |bounds: Bounds<Pixels>, window, _| {
                     let visible = window.content_mask().bounds.intersects(&bounds);
-                    *seen.lock() = Instant::now();
+                    *seen.lock() = Seen {
+                        at: Instant::now(),
+                        view: Some(window.current_view()),
+                    };
                     if report {
                         let s = window.scale_factor();
                         let w = (f32::from(bounds.size.width) * s).round() as u32;
                         let h = (f32::from(bounds.size.height) * s).round() as u32;
                         if w > 1 && h > 1 {
                             e2.set_display_size(w, h);
+                            // the web's preload="metadata": first picture and
+                            // duration, then the engine lets go (Idle only)
+                            if visible && e2.state() == State::Idle {
+                                e2.poster();
+                            }
                         }
                         e2.set_visible(visible);
                     }
@@ -164,13 +204,19 @@ fn ensure_pump(cx: &mut App) {
         let mut last_tick = Instant::now();
         let mut quiet = 0u32;
         loop {
-            cx.background_executor().timer(Duration::from_millis(15)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(15))
+                .await;
             let more = cx.update(|cx| {
-                let engines: Vec<(String, Engine)> =
-                    ENGINES.lock().as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+                let engines: Vec<(String, Engine)> = ENGINES
+                    .lock()
+                    .as_ref()
+                    .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                    .unwrap_or_default();
                 let s = surfaces(cx);
                 let mut redraw = false;
                 let mut busy = false;
+                let mut views = Vec::new();
                 for (src, e) in &engines {
                     let st = e.state();
                     if matches!(st, State::Playing | State::Loading) {
@@ -179,27 +225,52 @@ fn ensure_pump(cx: &mut App) {
                     // a new frame or state: draw once (whether or not a
                     // view of it is still on screen to take it)
                     let serial = e.serial();
-                    if s.looked.insert(src.clone(), serial) != Some(serial) {
-                        redraw = true;
-                    }
                     let pic = s.images.get(src);
+                    if s.looked.get(src) != Some(&serial) {
+                        // a video drawn by a view: that view again (a
+                        // window refresh alone skips cached views, so a
+                        // poster or a paused seek would not show)
+                        match pic.and_then(|p| p.seen.lock().view) {
+                            Some(v) => views.push(v),
+                            None => redraw = true,
+                        }
+                    }
                     // scrolled out of the list (not drawn any more): stop
                     // decoding its picture
                     if st == State::Playing
                         && let Some(p) = pic
-                        && p.seen.lock().elapsed() > Duration::from_millis(500)
+                        && p.seen.lock().at.elapsed() > Duration::from_millis(500)
                     {
                         e.set_visible(false);
                     }
                 }
+                // the time moves: 4 times a second, the views that draw a
+                // playing file (a sound has no surface: every window)
                 if busy && last_tick.elapsed() >= Duration::from_millis(250) {
-                    redraw = true;
                     last_tick = Instant::now();
+                    for (src, e) in &engines {
+                        if matches!(e.state(), State::Playing | State::Loading) {
+                            match s.images.get(src).and_then(|p| p.seen.lock().view) {
+                                Some(v) => views.push(v),
+                                None => redraw = true,
+                            }
+                        }
+                    }
+                }
+                for (src, e) in &engines {
+                    s.looked.insert(src.clone(), e.serial());
                 }
                 if redraw {
                     cx.refresh_windows();
                 }
-                quiet = if busy || redraw { 0 } else { quiet + 1 };
+                for v in &views {
+                    cx.notify(*v);
+                }
+                quiet = if busy || redraw || !views.is_empty() {
+                    0
+                } else {
+                    quiet + 1
+                };
                 // a state change (seek while paused) can still bring a frame
                 // shortly after: keep watching ~1 s
                 let go = quiet < 66;
@@ -284,7 +355,15 @@ impl crate::ui::messages::media::Playback for Engine {
 }
 
 /// The message players' engine for a file (what `engine_for` returns)
-pub fn playback_for(src: &str, kind: crate::ui::messages::media::Kind) -> std::rc::Rc<dyn crate::ui::messages::media::Playback> {
+/// The engine of `src` as the chat's `Playback`, if one was made
+pub fn peek_playback(src: &str) -> Option<std::rc::Rc<dyn crate::ui::messages::media::Playback>> {
+    peek(src).map(|e| std::rc::Rc::new(e) as std::rc::Rc<dyn crate::ui::messages::media::Playback>)
+}
+
+pub fn playback_for(
+    src: &str,
+    kind: crate::ui::messages::media::Kind,
+) -> std::rc::Rc<dyn crate::ui::messages::media::Playback> {
     let kind = match kind {
         crate::ui::messages::media::Kind::Video => Kind::Video,
         crate::ui::messages::media::Kind::Audio => Kind::Audio,

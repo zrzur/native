@@ -30,7 +30,7 @@ pub fn mention(message: &str, cx: &App) -> bool {
     !cx.try_global::<Quiet>().is_some_and(|q| q.0.contains(message))
 }
 
-fn toggle(message: &str, cx: &mut App) {
+pub fn toggle(message: &str, cx: &mut App) {
     if !cx.has_global::<Quiet>() {
         cx.set_global(Quiet::default());
     }

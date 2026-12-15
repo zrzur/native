@@ -48,7 +48,16 @@ pub struct MessageMenuTarget {
 pub fn open_message_menu(state: &Entity<AppState>, target: MessageMenuTarget, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
     prefs::ensure(state, cx);
     let st = state.clone();
-    let build: Build = Rc::new(move |_, cx| Menu::new(entries(&st, &target, cx)));
+    // (lane select) text selected with the mouse: "Copy" it, first
+    let selected = crate::ui::selection::selected_text(window, cx);
+    let build: Build = Rc::new(move |_, cx| {
+        let mut items = entries(&st, &target, cx);
+        if let Some(text) = selected.clone() {
+            items.insert(0, Item::new("copy-selection", t("Copy").into_owned()).icon("content_copy").on(move |_, cx| copy(cx, text.clone())).into());
+            items.insert(1, Entry::Divider);
+        }
+        Menu::new(items)
+    });
     open_at(at, Some(state), build, window, cx);
 }
 

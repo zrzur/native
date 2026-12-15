@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 zrzur-types = { path = "../zrzur-types" }
+# take_silent_prefix and the other web rules the session needs (no cycle: zrzur-logic has no zrzur dependency)
+zrzur-logic = { path = "../zrzur-logic" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_urlencoded = "0.7"

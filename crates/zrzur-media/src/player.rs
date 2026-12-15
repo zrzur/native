@@ -5,9 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use crate::mf::{self, Read, Reader};
+use crate::mf::{self, Read, Reader, Src};
 use crate::output::{Fit, Output};
-use crate::{Frame, Kind, Shared, State, fetch};
+use crate::stream::{self, Download};
+use crate::{Frame, Kind, Shared, State};
 
 /// Sound queued ahead of the speakers while playing
 const AHEAD_SECS: f64 = 1.0;
@@ -26,8 +27,8 @@ enum Exit {
 const SUSPEND_AFTER: Duration = Duration::from_secs(30);
 
 pub fn run(shared: &Arc<Shared>) {
-    // a fetched file stays for the player's life (a suspend keeps it)
-    let mut temp: Option<fetch::TempFile> = None;
+    // a URL's download stays for the player's life (a suspend keeps it)
+    let mut temp: Option<Download> = None;
     loop {
         // wait for a load (first play / preload, or "Try again")
         {
@@ -68,23 +69,18 @@ pub fn run(shared: &Arc<Shared>) {
     }
 }
 
-fn load_and_play(shared: &Arc<Shared>, temp: &mut Option<fetch::TempFile>) -> Exit {
+fn load_and_play(shared: &Arc<Shared>, temp: &mut Option<Download>) -> Exit {
+    // a poster: the first picture and the duration only, then let go
+    let poster = shared.ctl.lock().poster;
     if !shared.suspended.load(Ordering::Relaxed) {
         shared.set_state(State::Loading);
     }
     let src = shared.src.clone();
     let remote = src.starts_with("http://") || src.starts_with("https://");
-    let path = if let Some(t) = temp.as_ref() {
-        t.path().to_string_lossy().into_owned()
-    } else if remote {
-        let progress = |p: f64| shared.set_buffered(p);
-        let cancelled = || shared.ctl.lock().quit;
-        match fetch::download(&src, &progress, &cancelled) {
-            Ok(t) => {
-                let p = t.path().to_string_lossy().into_owned();
-                *temp = Some(t);
-                p
-            }
+    if remote && temp.is_none() {
+        // progressive: the readers start on the first bytes
+        match Download::start(&src) {
+            Ok(d) => *temp = Some(d),
             Err(e) => {
                 if shared.ctl.lock().quit {
                     return Exit::Quit;
@@ -92,10 +88,27 @@ fn load_and_play(shared: &Arc<Shared>, temp: &mut Option<fetch::TempFile>) -> Ex
                 return Exit::Failed(format!("{e:#}"));
             }
         }
+    }
+    if let Some(d) = temp.as_ref() {
+        d.inner.set_ahead(if poster {
+            stream::POSTER_AHEAD
+        } else {
+            stream::AHEAD
+        });
+        shared.set_buffered(d.inner.buffered());
     } else {
         shared.set_buffered(1.0);
-        src
+    }
+    log::debug!("media: source ready");
+    // a download Media Foundation will not read as it arrives (an Ogg
+    // file: its reader wants a file) is opened as a file once complete
+    let whole = temp.as_ref().and_then(|d| d.inner.whole_path());
+    let mut source = match (temp.as_ref(), whole.as_deref()) {
+        (_, Some(p)) => Src::Path(p),
+        (Some(d), None) => Src::Stream(d),
+        (None, None) => Src::Path(&src),
     };
+    let whole_path: String;
     let _session = match mf::Session::new() {
         Ok(s) => s,
         Err(e) => return Exit::Failed(format!("{e:#}")),
@@ -104,27 +117,59 @@ fn load_and_play(shared: &Arc<Shared>, temp: &mut Option<fetch::TempFile>) -> Ex
         let c = shared.ctl.lock();
         (c.device.clone(), c.display)
     };
-    let mut out = match Output::open(&device, shared.queue.clone()) {
+    let mut out = match if poster {
+        Err(anyhow::anyhow!("poster"))
+    } else {
+        Output::open(&device, shared.queue.clone())
+    } {
         Ok(o) => Some(o),
+        Err(_) if poster => None,
         Err(e) => {
             log::info!("media: no speakers ({e:#}); the picture plays without sound");
             None
         }
     };
-    let speakers = out.as_ref().map(|o| (o.rate, o.channels)).unwrap_or((48_000, 2));
+    let speakers = out
+        .as_ref()
+        .map(|o| (o.rate, o.channels))
+        .unwrap_or((48_000, 2));
     let video = shared.kind == Kind::Video;
     // the sound (and what the file holds) on one reader ...
-    let ar = match Reader::open(&path, false, true, false, speakers, display) {
+    let ar = match Reader::open_src(&source, false, !poster, false, speakers, display) {
         Ok(r) => r,
-        Err(e) => return Exit::Failed(format!("{e:#}")),
+        Err(e) => {
+            let Src::Stream(d) = source else {
+                return Exit::Failed(format!("{e:#}"));
+            };
+            log::debug!("media: not readable while it arrives ({e:#}); the whole file first");
+            let cancelled = || shared.ctl.lock().quit;
+            whole_path = match d.inner.complete(&cancelled) {
+                Ok(p) => p,
+                Err(e) => {
+                    return if cancelled() {
+                        Exit::Quit
+                    } else {
+                        Exit::Failed(format!("{e:#}"))
+                    };
+                }
+            };
+            shared.set_buffered(1.0);
+            source = Src::Path(&whole_path);
+            match Reader::open_src(&source, false, !poster, false, speakers, display) {
+                Ok(r) => r,
+                Err(e) => return Exit::Failed(format!("{e:#}")),
+            }
+        }
     };
+    log::debug!("media: sound reader open");
     // ... the picture on another, on the graphics card when there is one
     let vr = if video && ar.has_video() {
         // ZRZUR_MEDIA_SOFTWARE=1: never the graphics card (to compare, or a driver that misbehaves)
-        let hardware = std::env::var_os("ZRZUR_MEDIA_SOFTWARE").is_none();
-        let r = Reader::open(&path, true, false, hardware, speakers, display).or_else(|e| {
+        // (a poster is one picture: software, no graphics device made)
+        let hardware = !poster && std::env::var_os("ZRZUR_MEDIA_SOFTWARE").is_none();
+        let r = Reader::open_src(&source, true, false, hardware, speakers, display).or_else(|e| {
             log::info!("media: hardware open failed ({e:#}), trying software");
-            Reader::open(&path, true, false, false, speakers, display)
+            Reader::open_src(&source, true, false, false, speakers, display)
         });
         match r {
             Ok(r) => Some(r),
@@ -141,12 +186,18 @@ fn load_and_play(shared: &Arc<Shared>, temp: &mut Option<fetch::TempFile>) -> Ex
         ar.duration,
         vr.as_ref().is_some_and(|r| r.hardware)
     );
-    let duration = ar.duration.max(vr.as_ref().map(|r| r.duration).unwrap_or(0.0));
+    let duration = ar
+        .duration
+        .max(vr.as_ref().map(|r| r.duration).unwrap_or(0.0));
     shared.set_duration(duration);
     *shared.natural.lock() = ar.natural;
     shared.has_video.store(vr.is_some(), Ordering::Relaxed);
     let from = ar.audio_format.unwrap_or(speakers);
-    let ar = if ar.has_audio() && out.is_some() { Some(ar) } else { None };
+    let ar = if ar.has_audio() && out.is_some() && !poster {
+        Some(ar)
+    } else {
+        None
+    };
     if ar.is_none() {
         out = None;
     }
@@ -154,6 +205,7 @@ fn load_and_play(shared: &Arc<Shared>, temp: &mut Option<fetch::TempFile>) -> Ex
     let visible = shared.ctl.lock().visible;
     let mut p = Play {
         shared: shared.clone(),
+        dl: temp.as_ref().map(|d| d.inner.clone()),
         show_one: vr.is_some(),
         vr,
         ar,
@@ -184,6 +236,8 @@ type Sample = windows::Win32::Media::MediaFoundation::IMFSample;
 
 struct Play {
     shared: Arc<Shared>,
+    /// the download being played from (a URL)
+    dl: Option<Arc<stream::Inner>>,
     /// the picture's reader (a video on screen)
     vr: Option<Reader>,
     /// the sound's reader (None: no sound or no speakers)
@@ -229,7 +283,12 @@ impl Play {
             let played = self.shared.queue.played.load(Ordering::Relaxed) as f64;
             self.base + played / self.speakers.0 as f64
         } else {
-            self.base + self.wall_acc + self.wall_from.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0)
+            self.base
+                + self.wall_acc
+                + self
+                    .wall_from
+                    .map(|t| t.elapsed().as_secs_f64())
+                    .unwrap_or(0.0)
         }
     }
 
@@ -293,14 +352,20 @@ impl Play {
     }
 
     fn publish(&mut self, sample: &Sample) {
-        let Some(size) = self.vr.as_ref().map(|r| r.out) else { return };
+        let Some(size) = self.vr.as_ref().map(|r| r.out) else {
+            return;
+        };
         if size.0 == 0 || size.1 == 0 {
             return;
         }
         let mut bgra = Vec::new();
         match mf::copy_video(sample, size, &mut bgra) {
             Ok(()) => {
-                *self.shared.frame.lock() = Some(Frame { width: size.0, height: size.1, bgra });
+                *self.shared.frame.lock() = Some(Frame {
+                    width: size.0,
+                    height: size.1,
+                    bgra,
+                });
                 self.shared.bump();
                 self.shown += 1;
             }
@@ -319,7 +384,9 @@ impl Play {
     fn top_up_sound(&mut self) -> Result<(), String> {
         let (rate, ch) = (self.speakers.0 as f64, self.speakers.1 as f64);
         for _ in 0..16 {
-            let Some(ar) = self.ar.as_mut() else { return Ok(()) };
+            let Some(ar) = self.ar.as_mut() else {
+                return Ok(());
+            };
             if self.shared.queue.queued() as f64 / ch / rate > AHEAD_SECS {
                 return Ok(());
             }
@@ -336,7 +403,11 @@ impl Play {
                     if end <= self.audio_end {
                         continue;
                     }
-                    let skip = if pts < self.audio_end { (((self.audio_end - pts) * frate as f64) as usize).min(frames) } else { 0 };
+                    let skip = if pts < self.audio_end {
+                        (((self.audio_end - pts) * frate as f64) as usize).min(frames)
+                    } else {
+                        0
+                    };
                     if self.need_base {
                         self.base = pts.max(self.audio_end);
                         self.need_base = false;
@@ -358,7 +429,9 @@ impl Play {
     fn next_picture(&mut self) -> Result<bool, String> {
         let now = self.clock();
         for _ in 0..30 {
-            let Some(vr) = self.vr.as_mut() else { return Ok(false) };
+            let Some(vr) = self.vr.as_mut() else {
+                return Ok(false);
+            };
             match vr.read().map_err(|e| format!("{e:#}"))? {
                 Read::Video { pts, sample } => {
                     let dur = mf::sample_duration(&sample).max(0.001);
@@ -381,7 +454,8 @@ impl Play {
     }
 
     fn sound_done(&self) -> bool {
-        !self.has_sound() || (self.ar.as_ref().is_some_and(|r| r.done()) && self.shared.queue.queued() == 0)
+        !self.has_sound()
+            || (self.ar.as_ref().is_some_and(|r| r.done()) && self.shared.queue.queued() == 0)
     }
 
     fn picture_done(&self) -> bool {
@@ -431,11 +505,21 @@ impl Play {
                     }
                 }
             }
-            if realign && seek.is_none() && self.video_live() && let Err(e) = self.realign() {
+            if realign
+                && seek.is_none()
+                && self.video_live()
+                && let Err(e) = self.realign()
+            {
                 return Exit::Failed(e);
             }
             let go = play && !self.ended;
             self.set_playing(go);
+            if let Some(d) = &self.dl {
+                if go {
+                    d.set_ahead(stream::AHEAD);
+                }
+                self.shared.set_buffered(d.buffered());
+            }
             if self.shared.queue.broken.load(Ordering::Relaxed) && self.out.is_some() {
                 // speakers unplugged: the system's default from now on
                 drop(self.out.take());
@@ -466,7 +550,9 @@ impl Play {
                     self.clock(),
                     self.shown,
                     self.skipped,
-                    self.shared.queue.queued() as f64 / self.speakers.1.max(1) as f64 / self.speakers.0 as f64
+                    self.shared.queue.queued() as f64
+                        / self.speakers.1.max(1) as f64
+                        / self.speakers.0 as f64
                 );
                 self.shown = 0;
                 self.skipped = 0;
@@ -475,14 +561,25 @@ impl Play {
             if go || self.last_pos.elapsed() > Duration::from_millis(100) {
                 let now = self.clock();
                 let d = self.duration;
-                self.shared.set_position(if d > 0.0 { now.min(d) } else { now });
+                self.shared
+                    .set_position(if d > 0.0 { now.min(d) } else { now });
                 self.last_pos = Instant::now();
             }
 
             if !go && !self.show_one {
                 // paused, ended, or nothing to show: sleep until asked
                 let mut c = self.shared.ctl.lock();
-                if !c.quit && c.seek.is_none() && !c.display_changed && !c.visible_changed && c.play == play {
+                if !c.quit
+                    && c.seek.is_none()
+                    && !c.display_changed
+                    && !c.visible_changed
+                    && c.play == play
+                {
+                    // a poster lets go at once, once its picture is out
+                    if c.poster && !c.play {
+                        drop(c);
+                        return Exit::Suspend(self.clock());
+                    }
                     let slept = self.shared.cv.wait_for(&mut c, SUSPEND_AFTER).timed_out();
                     if slept && !c.play && c.seek.is_none() && !c.quit {
                         drop(c);
@@ -495,7 +592,10 @@ impl Play {
             if go && let Err(e) = self.top_up_sound() {
                 return Exit::Failed(e);
             }
-            if self.video_live() && self.pending.is_none() && !self.vr.as_ref().is_some_and(|r| r.done()) {
+            if self.video_live()
+                && self.pending.is_none()
+                && !self.vr.as_ref().is_some_and(|r| r.done())
+            {
                 match self.next_picture() {
                     Ok(_) => {}
                     Err(e) => return Exit::Failed(e),

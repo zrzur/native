@@ -12,6 +12,7 @@ pub mod badge_data;
 pub mod badges;
 pub mod browse;
 pub mod calendar;
+pub mod commentary_strip;
 pub mod design_bits;
 pub mod designs;
 pub mod developers;
@@ -35,6 +36,7 @@ pub mod support;
 pub mod teams_off;
 pub mod tickets;
 pub mod tournament_bits;
+pub mod tournament_discover_card;
 pub mod tournament_system;
 pub mod tournaments;
 pub mod video;
@@ -66,6 +68,7 @@ pub fn owns(route: &Route) -> bool {
             | Route::EventLink { .. }
             | Route::EventInvitation { .. }
             | Route::ConnectionReturn { .. }
+            | Route::PublicTournament { .. }
     )
 }
 
@@ -183,6 +186,12 @@ impl Pages {
             "my-events" => state.update(cx, |s, cx| s.navigate(Route::MyEvents, cx)),
             // (lane pagesx) `service-return <zrzur://connections/…/return?…>`
             "service-return" => service_return::dev(&state, arg, cx),
+            // (lane pagesx) `public-tournament <id>`
+            "public-tournament" => {
+                tournaments::public::FORCE.store(second.as_deref() == Some("force"), std::sync::atomic::Ordering::Relaxed);
+                let id = first.clone().unwrap_or_default();
+                state.update(cx, |s, cx| s.navigate(Route::PublicTournament { id }, cx))
+            }
             // (lane pagesx) `server-named <name>`: open a server by its name
             "server-named" => state.update(cx, |s, cx| {
                 let id = s.store.servers.values().find(|v| v.name == arg.trim()).map(|v| v.id.clone());
@@ -245,6 +254,7 @@ impl Render for Pages {
             Route::Video { .. } => self.video.clone().into_any_element(),
             Route::EventLink { .. } | Route::EventInvitation { .. } => self.event_link.clone().into_any_element(),
             Route::ConnectionReturn { .. } => service_return::render(&self.state, _window, cx).into_any_element(),
+            Route::PublicTournament { id } => tournaments::public::view(&self.state, &id, cx).into_any_element(),
             _ => div().into_any_element(),
         }
     }

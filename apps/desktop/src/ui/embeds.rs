@@ -73,20 +73,48 @@ pub struct SaveData {
 }
 impl gpui::Global for SaveData {}
 
-/// `saveData()`
+/// `saveData()`: the global, else the stored setting (before the first
+/// change in this run).
 pub fn save_data(cx: &App) -> bool {
-    cx.try_global::<SaveData>().is_some_and(|s| s.on)
+    match cx.try_global::<SaveData>() {
+        Some(s) => s.on,
+        None => stored_save_data(),
+    }
 }
 
-/// `setSaveData(value)`: the settings page's switch calls this.
+/// Settings store `data:save_data` (kept on disk with the other device
+/// settings).
+fn stored_save_data() -> bool {
+    crate::logic::stores().lock().settings.save_data
+}
+
+/// Reads the stored choice once into the global.
+fn ensure_save_data(cx: &mut App) -> &mut SaveData {
+    if !cx.has_global::<SaveData>() {
+        cx.set_global(SaveData { on: stored_save_data(), loaded: HashSet::new() });
+    }
+    cx.global_mut::<SaveData>()
+}
+
+/// `setSaveData(value)`: the settings page's switch calls this; the choice
+/// is saved.
 pub fn set_save_data(on: bool, cx: &mut App) {
-    cx.default_global::<SaveData>().on = on;
+    ensure_save_data(cx).on = on;
+    crate::logic::stores().lock().update("settings", |st| {
+        st.settings.save_data = on;
+    });
     cx.refresh_windows();
 }
 
-/// The set [`EmbedCtx::held`] wants: `Some` while Save data is on.
+/// The set [`EmbedCtx::held`] wants: `Some` while Save data is on. The
+/// stored choice is read at start (`init_save_data`).
 pub fn held_set(cx: &App) -> Option<&HashSet<String>> {
     cx.try_global::<SaveData>().filter(|s| s.on).map(|s| &s.loaded)
+}
+
+/// Loads the stored Save data choice (the chat calls it once).
+pub fn init_save_data(cx: &mut App) {
+    ensure_save_data(cx);
 }
 
 /// `HeldMedia`'s placeholder: the media box (or `frame`) with the icon and,
@@ -139,7 +167,7 @@ pub fn held_media(p: &Palette, key: String, id: String, gif: bool, compact: bool
         .hover(move |d| d.bg(hover))
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
-            cx.default_global::<SaveData>().loaded.insert(id.clone());
+            ensure_save_data(cx).loaded.insert(id.clone());
             window.refresh();
         })
         .child(

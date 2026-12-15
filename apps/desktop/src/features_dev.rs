@@ -42,6 +42,11 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
         }
         return;
     }
+    // `feat-redeem <code>`: press "Redeem" on a gift
+    if cmd == "feat-redeem" {
+        crate::ui::gift_card::dev_redeem(state, rest.trim(), cx);
+        return;
+    }
     if cmd != "feat-api" {
         return;
     }

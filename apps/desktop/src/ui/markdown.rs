@@ -229,7 +229,10 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         },
     };
     let shown = std::rc::Rc::new(runs.shown);
+    // (lane select) the mouse selects and copies message text
+    let order = super::selection::order_for_id(&id);
     BidiText::new(SharedString::from(id), SharedString::from(runs.text))
+        .selectable(order)
         .base(base)
         .highlights(runs.styles)
         .links(runs.links)
@@ -398,7 +401,12 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             .text_color(super::chat::tokens::hex(0xC9D1D9))
             .font_family(MONO_FONT)
             .when_some(lang.clone().filter(|_| false), |d, l: String| d.child(l))
-            .child(text.trim_end_matches('\n').to_owned())
+            // (lane select) selectable like the paragraphs (selection.rs)
+            .child(
+                gpui_base::SelectableText::new(SharedString::from(format!("{path}:code")), text.trim_end_matches('\n').to_owned())
+                    .document_order(super::selection::order_for_id(&path))
+                    .selection_color(p.accent.opacity(0.35)),
+            )
             .into_any_element(),
         Block::Table { header, rows, .. } => {
             let row = |cells: &[zrzur_markdown::TableCell], head: bool, key: String| {

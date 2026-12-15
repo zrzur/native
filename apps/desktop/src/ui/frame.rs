@@ -87,6 +87,14 @@ pub fn icon(name: &str, size: f32) -> FrameIcon {
 #[derive(IntoElement)]
 pub struct FrameIcon(Svg);
 
+impl FrameIcon {
+    /// Scale, turn or fade the glyph (lane motion: `presence::icon_swap`).
+    pub fn transform(mut self, t: gpui::Transformation) -> Self {
+        self.0 = self.0.with_transformation(t);
+        self
+    }
+}
+
 impl Styled for FrameIcon {
     fn style(&mut self) -> &mut gpui::StyleRefinement {
         self.0.style()

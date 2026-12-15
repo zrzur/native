@@ -87,7 +87,7 @@ fn proxied(s: &AppState, url: &str) -> Option<String> {
 }
 
 /// `steamImage`
-fn steam_image(s: &AppState, url: Option<&String>) -> Option<String> {
+pub(crate) fn steam_image(s: &AppState, url: Option<&String>) -> Option<String> {
     let url = url?;
     let host = https_host(url)?;
     ["media.steampowered.com", "cdn.cloudflare.steamstatic.com"].contains(&host.as_str()).then(|| proxied(s, url)).flatten()
@@ -111,7 +111,7 @@ fn number(n: u32) -> String {
 }
 
 /// `SteamTile`: the picture, or the first letter.
-fn tile(src: Option<String>, name: &str, size: f32, round: bool) -> gpui::Div {
+pub(crate) fn tile(src: Option<String>, name: &str, size: f32, round: bool) -> gpui::Div {
     let letter: String = name.trim().chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into());
     let radius = if round { size / 2. } else { 6. };
     let base = div().flex_shrink_0().size(px(size)).rounded(px(radius)).overflow_hidden().flex().items_center().justify_center();

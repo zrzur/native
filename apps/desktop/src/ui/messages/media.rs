@@ -200,7 +200,10 @@ fn clip(src: &str, kind: Kind, cx: &mut App) -> Rc<dyn Playback> {
 }
 
 fn peek(src: &str, cx: &App) -> Option<Rc<dyn Playback>> {
-    cx.try_global::<Clips>().and_then(|c| c.clips.get(src).cloned())
+    cx.try_global::<Clips>()
+        .and_then(|c| c.clips.get(src).cloned())
+        // (media lane) the engine the video's first draw made for its poster and duration
+        .or_else(|| crate::media::peek_playback(src))
 }
 
 /// Only one player plays at a time (`takeTurn`).
@@ -237,6 +240,61 @@ fn tick(cx: &mut App) {
         }
     })
     .detach();
+}
+
+thread_local! {
+    /// The players drawn in the last frames, newest last (for dev commands).
+    static SEEN: std::cell::RefCell<Vec<(String, Kind)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn seen(src: &str, kind: Kind) {
+    SEEN.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.last().is_some_and(|(l, _)| l == src) {
+            return;
+        }
+        s.retain(|(l, _)| l != src);
+        s.push((src.to_owned(), kind));
+        if s.len() > 64 {
+            s.remove(0);
+        }
+    })
+}
+
+/// Dev: the newest player of `kind` drawn ("video" / "audio" / any).
+fn last_seen(kind: &str) -> Option<(String, Kind)> {
+    SEEN.with(|s| {
+        s.borrow()
+            .iter()
+            .rev()
+            .find(|(_, k)| match kind {
+                "video" => *k == Kind::Video,
+                "audio" | "voice" => *k == Kind::Audio,
+                _ => true,
+            })
+            .cloned()
+    })
+}
+
+/// Dev (`msgx-play [video|audio]`): play or pause the newest player.
+pub fn dev_play(kind: &str, cx: &mut App) {
+    match last_seen(kind) {
+        Some((src, k)) => press_play(&src, k, cx),
+        None => log::warn!("msgx-play: no player on screen"),
+    }
+}
+
+/// Dev (`msgx-volume [0..1]`): show the newest video's volume slider, and
+/// set the volume when given.
+pub fn dev_volume(value: Option<f32>, cx: &mut App) {
+    let Some((src, _)) = last_seen("video") else {
+        log::warn!("msgx-volume: no video on screen");
+        return;
+    };
+    if let Some(v) = value {
+        clip(&src, Kind::Video, cx).set_volume(v.clamp(0., 1.));
+    }
+    set_volume_hover(&src, 0, true, cx);
 }
 
 fn press_play(src: &str, kind: Kind, cx: &mut App) {
@@ -289,6 +347,50 @@ pub fn placeholder_bars(seed: &str, count: usize) -> Vec<f32> {
 
 const WAVEFORM_BARS: usize = 40;
 
+enum Wave {
+    Loading,
+    Ready(Vec<f32>, f64),
+    Failed,
+}
+
+thread_local! {
+    static WAVES: std::cell::RefCell<HashMap<String, Wave>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// The voice note's bars and length (`readVoice`, decoded once off the UI
+/// thread by `zrzur_media::wave`); `None` while it loads or when it failed
+/// (the placeholder bars stay, as on the web).
+fn wave(src: &str, cx: &App) -> Option<(Vec<f32>, f64)> {
+    let known = WAVES.with(|w| match w.borrow().get(src) {
+        Some(Wave::Ready(b, d)) => Some(Some((b.clone(), *d))),
+        Some(_) => Some(None),
+        None => None,
+    });
+    if let Some(k) = known {
+        return k;
+    }
+    WAVES.with(|w| w.borrow_mut().insert(src.to_owned(), Wave::Loading));
+    let src = src.to_owned();
+    cx.spawn(async move |cx| {
+        let s2 = src.clone();
+        let r = cx
+            .background_executor()
+            .spawn(async move { zrzur_media::wave::read_voice(&s2, WAVEFORM_BARS) })
+            .await;
+        let w = match r {
+            Ok((bars, d)) => Wave::Ready(bars, d),
+            Err(e) => {
+                log::warn!("voice waveform: {e:#}");
+                Wave::Failed
+            }
+        };
+        WAVES.with(|m| m.borrow_mut().insert(src, w));
+        cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+    None
+}
+
 // ------------------------------------------------------------ voice note
 
 /// `VoiceMessage`: `title` / `detail` / `download` for songs and other audio.
@@ -301,14 +403,25 @@ pub fn voice_message(
     cx: &App,
 ) -> AnyElement {
     let rtl = is_rtl();
+    seen(src, Kind::Audio);
     let c = peek(src, cx);
     let state = c.as_ref().map(|c| c.state()).unwrap_or(State::Idle);
     let playing = state == State::Playing;
     let failed = state == State::Failed;
     let current = c.as_ref().map(|c| c.position()).unwrap_or(0.);
-    let duration = c.as_ref().map(|c| c.duration()).filter(|d| d.is_finite() && *d > 0.).unwrap_or(0.);
+    // `readVoice`: voice notes get their real waveform and length once decoded
+    let read = if title.is_none() { wave(src, cx) } else { None };
+    let duration = c
+        .as_ref()
+        .map(|c| c.duration())
+        .filter(|d| d.is_finite() && *d > 0.)
+        .or_else(|| read.as_ref().map(|(_, d)| *d).filter(|d| d.is_finite() && *d > 0.))
+        .unwrap_or(0.);
     let progress = if duration > 0. { (current / duration).min(1.) } else { 0. };
-    let bars = placeholder_bars(src, WAVEFORM_BARS);
+    let bars = match read {
+        Some((bars, _)) if !bars.is_empty() => bars,
+        _ => placeholder_bars(src, WAVEFORM_BARS),
+    };
     let n = bars.len();
     let played = p.accent_text;
     let rest = p.fg_primary.opacity(0.28);
@@ -463,6 +576,7 @@ pub fn voice_message(
 /// and the controls along the bottom on a dark fade.
 pub fn video_player(src: &str, w: f32, h: f32, p: &Palette, cx: &App) -> AnyElement {
     let rtl = is_rtl();
+    seen(src, Kind::Video);
     let c = peek(src, cx);
     let state = c.as_ref().map(|c| c.state()).unwrap_or(State::Idle);
     let playing = state == State::Playing;
@@ -551,25 +665,40 @@ pub fn video_player(src: &str, w: f32, h: f32, p: &Palette, cx: &App) -> AnyElem
                 .min_w_0()
                 .text_size(px(11.))
                 .whitespace_nowrap()
-                .when(rtl, |d| d.flex_row_reverse())
+                .overflow_hidden()
+                // the time reads left to right in Arabic too ("0:03 / 0:12")
+                .when(rtl, |d| d.justify_end())
                 .when(failed, |d| d.child(t("Try again").into_owned()))
                 .when(!failed, |d| {
                     d.child(media_time(current)).child(div().opacity(0.65).child(format!(" / {}", media_time(duration))))
                 }),
         )
-        .child(
-            button(
-                format!("video-mute:{src}"),
-                if muted { "speaker-slash" } else { "speaker-high" },
-                false,
-                if muted { t("Unmute").into_owned() } else { t("Mute").into_owned() },
-            )
-            .on_click(move |_, _, cx| {
-                let c = clip(&s3, Kind::Video, cx);
-                c.set_muted(!c.muted());
-                cx.refresh_windows();
-            }),
-        )
+        .child({
+            // `z-media-volume`: the speaker, and the volume above it while
+            // the pointer is on either
+            let (h1, h2) = (src.to_owned(), src.to_owned());
+            div()
+                .id(SharedString::from(format!("video-volume:{src}")))
+                .relative()
+                .on_hover(move |on, _, cx| set_volume_hover(&h1, 0, *on, cx))
+                .child(
+                    button(
+                        format!("video-mute:{src}"),
+                        if muted { "speaker-slash" } else { "speaker-high" },
+                        false,
+                        if muted { t("Unmute").into_owned() } else { t("Mute").into_owned() },
+                    )
+                    .on_click(move |_, _, cx| {
+                        let c = clip(&s3, Kind::Video, cx);
+                        c.set_muted(!c.muted());
+                        cx.refresh_windows();
+                    }),
+                )
+                .children(volume_open(src, cx).then(|| {
+                    let v = if muted { 0. } else { c.as_ref().map(|c| c.volume()).unwrap_or(1.) };
+                    volume_slider(&h2, v, p)
+                }))
+        })
         .child(
             button(format!("video-full:{src}"), "arrows-out", false, t("Fullscreen").into_owned())
                 .on_click(move |_, window, cx| open_fullscreen(s4.clone(), window, cx)),
@@ -605,6 +734,83 @@ pub fn video_player(src: &str, w: f32, h: f32, p: &Palette, cx: &App) -> AnyElem
         .into_any_element()
 }
 
+/// Which player's volume is shown: the speaker (0) or the slider (1) hovered.
+#[derive(Default)]
+struct VolumeHover(HashMap<String, [bool; 2]>);
+impl gpui::Global for VolumeHover {}
+
+fn set_volume_hover(src: &str, part: usize, on: bool, cx: &mut App) {
+    if !cx.has_global::<VolumeHover>() {
+        cx.set_global(VolumeHover::default());
+    }
+    let e = cx.global_mut::<VolumeHover>().0.entry(src.to_owned()).or_default();
+    e[part] = on;
+    cx.refresh_windows();
+}
+
+fn volume_open(src: &str, cx: &App) -> bool {
+    cx.try_global::<VolumeHover>().and_then(|v| v.0.get(src)).is_some_and(|e| e[0] || e[1])
+}
+
+/// `VolumeInput`: the upright volume slider over the speaker (28 × 86,
+/// popover colour, radius 6); a press or a drag sets the volume and unmutes.
+fn volume_slider(src: &str, volume: f32, p: &Palette) -> AnyElement {
+    let bounds: Rc<std::cell::Cell<Bounds<Pixels>>> = Rc::new(std::cell::Cell::new(Bounds::default()));
+    let (b1, b2, b3) = (bounds.clone(), bounds.clone(), bounds);
+    let (s1, s2, s3) = (src.to_owned(), src.to_owned(), src.to_owned());
+    let set = |b: Bounds<Pixels>, y: Pixels, src: &str, cx: &mut App| {
+        let h = f32::from(b.size.height).max(1.);
+        let v = (1. - (f32::from(y) - f32::from(b.origin.y)) / h).clamp(0., 1.);
+        let c = clip(src, Kind::Video, cx);
+        c.set_volume(v);
+        c.set_muted(false);
+        cx.refresh_windows();
+    };
+    let track = tokens::rgba(169, 177, 200, 0.25);
+    v_flex()
+        .id(SharedString::from(format!("video-volume-slider:{src}")))
+        .absolute()
+        .bottom_full()
+        .right_0()
+        .w(px(28.))
+        .h(px(86.))
+        .py(px(10.))
+        .items_center()
+        .rounded(px(6.))
+        .bg(tokens::popover_bg())
+        .cursor_pointer()
+        .on_hover(move |on, _, cx| set_volume_hover(&s1, 1, *on, cx))
+        .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, _, cx| {
+            cx.stop_propagation();
+            set(b2.get(), ev.position.y, &s2, cx)
+        })
+        .on_mouse_move(move |ev: &gpui::MouseMoveEvent, _, cx| {
+            if ev.pressed_button == Some(MouseButton::Left) {
+                set(b3.get(), ev.position.y, &s3, cx)
+            }
+        })
+        .child(
+            div()
+                .relative()
+                .w(px(3.))
+                .h_full()
+                .rounded(px(10.))
+                .bg(track)
+                .child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left_0()
+                        .right_0()
+                        .h(gpui::relative(volume))
+                        .rounded(px(10.))
+                        .bg(p.accent),
+                )
+                .child(canvas(move |b, _, _| b1.set(b), |_, _, _, _| {}).absolute().inset_0()),
+        )
+        .into_any_element()
+}
+
 /// The player for a message file, or `None` when the file is no voice
 /// note, song or video (the chat then draws its file card). `url` is the
 /// file's address on the media server (`/original` is added for playing).
@@ -625,11 +831,16 @@ pub fn attachment(f: &v0::File, url: &str, p: &Palette, cx: &App) -> Option<AnyE
             cx,
         )),
         v0::Metadata::Video { width, height, .. } => {
-            // `SizedContent`: at most 400 × 300, the file's own shape
+            // `SizedContent` / `fitMessageMedia`: at least 160 × 120, at
+            // most 420 a side, the file's own shape (media lane)
             let (w, h) = (*width as f32, *height as f32);
-            let scale = (400. / w.max(1.)).min(300. / h.max(1.)).min(1.);
-            let (w, h) = if w > 0. && h > 0. { (w * scale, h * scale) } else { (400., 225.) };
-            Some(video_player(&original, w.max(160.), h.max(90.), p, cx))
+            let (w, h) = if w > 0. && h > 0. {
+                let scale = 1f32.max(160. / w).max(120. / h).min(420. / w).min(420. / h);
+                (w * scale, h * scale)
+            } else {
+                (160., 120.)
+            };
+            Some(video_player(&original, w, h, p, cx))
         }
         _ => None,
     }

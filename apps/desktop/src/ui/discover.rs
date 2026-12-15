@@ -638,24 +638,35 @@ impl DiscoverView {
                     Some("SuperBoost") => t("Spotlight"),
                     _ => t("Promoted"),
                 };
+                // (lane pagesx) `Marks`: the tier pill, then the "Ad" label (`AdLabel`)
                 d.child(
                     hrow()
                         .absolute()
                         .top(px(8.))
                         .when(!rtl, |d| d.right(px(8.)))
                         .when(rtl, |d| d.left(px(8.)))
-                        .h(px(24.))
-                        .px(px(8.))
-                        .gap(px(4.))
+                        .gap(px(6.))
                         .items_center()
-                        .rounded(px(999.))
-                        .bg(tok::bg_raised())
-                        .border_1()
-                        .border_color(tok::accent())
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::BOLD)
-                        .child(icon("lightning", 12., tok::fg_primary()))
-                        .child(label.into_owned()),
+                        .child(
+                            hrow()
+                                .h(px(24.))
+                                .px(px(8.))
+                                .gap(px(4.))
+                                .items_center()
+                                .rounded(px(999.))
+                                .bg(tok::bg_raised())
+                                .border_1()
+                                .border_color(tok::accent())
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::BOLD)
+                                .child(icon("lightning", 12., tok::fg_primary()))
+                                .child(label.into_owned()),
+                        )
+                        .child(super::pages::ad_label::ad_label(
+                            SharedString::from(format!("ad-{}", item.id)),
+                            if item.bot { super::pages::ad_label::AdKind::Bots } else { super::pages::ad_label::AdKind::Servers },
+                            item.name.clone(),
+                        )),
                 )
             });
         let ring = div()
@@ -1506,6 +1517,12 @@ impl Render for DiscoverView {
                 ));
             }
         }
+        // (lane pagesx) `OfficialServerLink`: questions go to the Discover server
+        content = content.child(super::pages::official_server_link::official_server_link(
+            &self.state,
+            super::pages::official_server_link::OfficialServer::Discover,
+            cx,
+        ));
 
         v_flex().size_full().bg(tok::bg_page()).text_color(tok::fg_primary()).child(
             div()

@@ -42,7 +42,7 @@ enum Cmd {
 /// conversations and mentions in server channels, muted ones left out
 /// (`isMuted` for conversations, `isChannelMuted` for server channels, as
 /// the web does), plus incoming friend requests
-fn badge_count(s: &AppState) -> usize {
+pub(crate) fn badge_count(s: &AppState) -> usize {
     use zrzur_core::models::{Channel, RelationshipStatus};
     use zrzur_logic::state::notification_options::ChannelRef;
     let store = &s.store;

@@ -1,0 +1,48 @@
+//! The core's one tokio runtime, shared by every app on top of it (the
+//! desktop's GPUI bridge in `apps/desktop/src/runtime.rs`, the phone apps'
+//! UniFFI shell in `zrzur-ffi`).
+//!
+//! Network work (REST, the events socket, uploads) runs here, off the UI
+//! thread. Two worker threads: the work is I/O bound.
+
+use std::future::Future;
+use std::sync::OnceLock;
+
+static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+
+/// The shared runtime, started on first use. Registers itself with
+/// [`crate::api::set_runtime`], so a request awaited outside it (in a UI
+/// executor's task) moves onto it instead of panicking "no reactor running".
+pub fn runtime() -> &'static tokio::runtime::Runtime {
+    let rt = RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("zrzur-core")
+            .enable_all()
+            .build()
+            .expect("zrzur-core: tokio runtime")
+    });
+    static REGISTERED: std::sync::Once = std::sync::Once::new();
+    REGISTERED.call_once(|| crate::api::set_runtime(rt.handle().clone()));
+    rt
+}
+
+/// Runs `future` on the runtime; the returned future can be awaited from
+/// any executor. A panic inside becomes `Err(message)`, not a crash.
+pub fn run<F, T>(future: F) -> impl Future<Output = Result<T, String>> + Send + 'static
+where
+    F: Future<Output = T> + Send + 'static,
+    T: Send + 'static,
+{
+    let handle = runtime().spawn(future);
+    async move { handle.await.map_err(|e| format!("task failed: {e}")) }
+}
+
+/// Fire and forget on the runtime.
+pub fn spawn<F>(future: F)
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    runtime().spawn(future);
+}

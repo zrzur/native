@@ -16,6 +16,10 @@ use super::rpc_protocol::DataActivity;
 pub enum Event {
     Activity { conn: u64, client_id: String, pid: Option<u32>, activity: Option<Box<DataActivity>> },
     Closed { conn: u64 },
+    /// The browser extension paired (ws.rs); the origins to keep
+    Paired { origins: Vec<String> },
+    /// The pairing code ran out of tries (ws.rs)
+    PairingOver,
 }
 
 /// The listening pipe; stops when dropped
@@ -30,7 +34,13 @@ impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
         // wake the waiting listener so it sees the flag
+        #[cfg(windows)]
         let _ = std::fs::OpenOptions::new().read(true).write(true).open(&self.path);
+        #[cfg(unix)]
+        {
+            let _ = std::os::unix::net::UnixStream::connect(&self.path);
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 }
 
@@ -89,7 +99,106 @@ impl Server {
     }
 }
 
-#[cfg(not(windows))]
+/// (lane xplat) Linux and macOS: Unix sockets `zrzur-ipc-0..9` in the
+/// user's run folder (`$XDG_RUNTIME_DIR`, else the per-user temp folder,
+/// where the other chat apps keep theirs), the first free one, readable by
+/// this user only
+#[cfg(unix)]
+impl Server {
+    pub fn start(tx: UnboundedSender<Event>) -> Option<Server> {
+        use std::os::unix::fs::PermissionsExt as _;
+        use std::os::unix::net::{UnixListener, UnixStream};
+        use std::path::PathBuf;
+        use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(std::env::temp_dir);
+        let (path, listener) = (0..10).find_map(|i| {
+            let path = dir.join(format!("zrzur-ipc-{i}"));
+            // someone answers there: taken
+            if UnixStream::connect(&path).is_ok() {
+                return None;
+            }
+            let _ = std::fs::remove_file(&path);
+            let l = UnixListener::bind(&path).ok()?;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+            Some((path, l))
+        })?;
+        log::info!("activity: apps can report on {}", path.display());
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop2 = stop.clone();
+        let open = Arc::new(AtomicUsize::new(0));
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        std::thread::Builder::new()
+            .name("activity-rpc".into())
+            .spawn(move || {
+                for stream in listener.incoming() {
+                    if stop2.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let Ok(stream) = stream else { continue };
+                    // a handful of apps at once is plenty
+                    if open.load(Ordering::Relaxed) >= 8 {
+                        continue;
+                    }
+                    open.fetch_add(1, Ordering::Relaxed);
+                    let (tx, open2, stop3) = (tx.clone(), open.clone(), stop2.clone());
+                    let conn = NEXT.fetch_add(1, Ordering::Relaxed);
+                    let _ = std::thread::Builder::new().name("activity-rpc-app".into()).spawn(move || {
+                        serve_stream(stream, conn, &tx, &stop3);
+                        let _ = tx.unbounded_send(Event::Closed { conn });
+                        open2.fetch_sub(1, Ordering::Relaxed);
+                    });
+                }
+            })
+            .ok()?;
+        Some(Server { stop, path: path.to_string_lossy().into_owned() })
+    }
+}
+
+/// One app over a Unix socket: the same loop as `serve`
+#[cfg(unix)]
+fn serve_stream(
+    mut s: std::os::unix::net::UnixStream,
+    conn: u64,
+    tx: &UnboundedSender<Event>,
+    stop: &std::sync::atomic::AtomicBool,
+) {
+    use std::io::{Read as _, Write as _};
+
+    use super::rpc_protocol::{Change, Connection, FrameReader, encode_frame};
+    let mut reader = FrameReader::default();
+    let mut c = Connection::new(false);
+    let mut buf = vec![0u8; 8192];
+    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+        let n = match s.read(&mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => n,
+        };
+        let frames = match reader.push(&buf[..n]) {
+            Ok(f) => f,
+            Err(_) => return,
+        };
+        for frame in frames {
+            let step = c.receive(&frame);
+            for out in &step.send {
+                if s.write_all(&encode_frame(out.op, &out.data)).is_err() {
+                    return;
+                }
+            }
+            for ch in step.changes {
+                if let Change::Activity { client_id, pid, activity } = ch {
+                    let _ = tx.unbounded_send(Event::Activity { conn, client_id, pid, activity });
+                }
+            }
+            if step.close {
+                return;
+            }
+        }
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
 impl Server {
     pub fn start(_tx: UnboundedSender<Event>) -> Option<Server> {
         None

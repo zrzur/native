@@ -1,0 +1,93 @@
+# Builds the native desktop app on Windows, Linux and macOS (lane xplat,
+# 2026-12-15). Not enabled yet: it runs only when started by hand
+# (workflow_dispatch) once this repository is on GitHub and Maher turns
+# Actions on. Nothing is signed or published; the files are kept as build
+# artifacts for 7 days. Signing and notarisation: BUILDING.md.
+name: native-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Product version (YY.M.N); empty = crate version"
+        required: false
+  # pull_request:
+  #   paths: ["apps/**", "crates/**", "Cargo.toml", "Cargo.lock", "scripts/**", "packaging/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  ZRZUR_VERSION: ${{ inputs.version }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang cmake pkg-config \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev \
+            libasound2-dev libpulse-dev libssl-dev libdbus-1-dev libzstd-dev \
+            libgl-dev libegl-dev libgbm-dev libdrm-dev libglib2.0-dev
+      - name: Rust (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and package
+        run: OUT=dist bash scripts/build.sh
+      - name: Check the macOS code without a Mac
+        run: |
+          rustup target add aarch64-apple-darwin
+          bash scripts/build.sh --check-mac || echo "::warning::macOS cross-check did not finish (C deps need the macOS SDK)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zrzur-linux
+          path: dist/*
+          retention-days: 7
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: CMake
+        run: brew list cmake >/dev/null 2>&1 || brew install cmake
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and package (unsigned)
+        run: OUT=dist bash scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zrzur-macos
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS.txt
+          retention-days: 7
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust (rust-toolchain.toml)
+        run: rustup show active-toolchain; if ($LASTEXITCODE -ne 0) { rustup toolchain install }
+      - uses: Swatinem/rust-cache@v2
+      - name: NSIS
+        run: choco install nsis -y --no-progress
+      - name: Build and package (unsigned)
+        run: |
+          New-Item -ItemType Directory -Force tools | Out-Null
+          Copy-Item -Recurse "C:\Program Files (x86)\NSIS" tools\nsis
+          powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Target "$PWD\target" -Out "$PWD\dist" -Nsis "$PWD\tools\nsis"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zrzur-windows
+          path: dist/*
+          retention-days: 7

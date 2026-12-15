@@ -46,10 +46,20 @@ impl StaticPage {
         let p = colors(cx);
         let page = cx.entity();
         // Save data lives in a global the chat reads (lane chatfx)
-        let on = if key == "save_data" { crate::ui::embeds::save_data(cx) } else { self.flags.get(key).copied().unwrap_or(false) };
+        let on = if key == "save_data" {
+            crate::ui::embeds::save_data(cx)
+        } else if key == "name_styles" {
+            crate::ui::profile::name_style::shown()
+        } else {
+            self.flags.get(key).copied().unwrap_or(false)
+        };
         toggle(&p, SharedString::from(format!("sw-{key}")), on, move |v, _, cx| {
             if key == "save_data" {
                 crate::ui::embeds::set_save_data(v, cx);
+            }
+            if key == "name_styles" {
+                crate::ui::profile::name_style::set_shown(v);
+                cx.refresh_windows();
             }
             page.update(cx, |this, cx| {
                 this.flags.insert(key, v);

@@ -17,9 +17,11 @@ pub mod routes;
 pub mod routes_setx;
 pub mod routes_pagesx;
 pub mod routes_routes;
+pub mod runtime;
 pub mod store;
 
 pub use api::{Api, ApiError};
+pub use runtime::runtime;
 pub use routes::InstanceConfig;
 pub use store::{Changes, Store};
 pub use zrzur_types as types;

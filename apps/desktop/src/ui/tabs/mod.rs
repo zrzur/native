@@ -104,6 +104,10 @@ pub fn route_path(route: &Route) -> String {
         Route::EventLink { path } => format!("/e/{path}"),
         Route::EventInvitation { code } => format!("/e/join/{code}"),
         Route::ConnectionReturn { service } => format!("/connections/{service}/return"),
+        Route::PublicTournament { id } => format!("/t/{id}"),
+        // a page added later keeps the build green (it opens Home in a tab)
+        #[allow(unreachable_patterns)]
+        _ => "/app".into(),
     }
 }
 
@@ -137,6 +141,7 @@ pub fn path_route(path: &str) -> Route {
         Some("browse") => Route::Browse { page: (seg.len() > 1).then(|| rest(1).join("/")) },
         Some("video") => Route::Video { site: s(1), id: s(2) },
         Some("e") if s(1).as_deref() == Some("join") && seg.len() >= 3 => Route::EventInvitation { code: seg[2].clone() },
+        Some("t") if seg.len() >= 2 => Route::PublicTournament { id: seg[1].clone() },
         Some("e") if seg.len() >= 2 => Route::EventLink { path: rest(1).join("/") },
         Some("connections") if seg.len() >= 2 => Route::ConnectionReturn { service: seg[1].clone() },
         _ => Route::Home,

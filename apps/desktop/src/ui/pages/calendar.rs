@@ -569,7 +569,9 @@ impl Render for EventCalendar {
                     .id(SharedString::from(format!("calendar-day-{key}")))
                     .group(SharedString::from(format!("day-{key}")))
                     .flex_none()
-                    .self_start()
+                    // the day number at the start of the cell: the right in Arabic
+                    .when(!rtl, |d| d.self_start())
+                    .when(rtl, |d| d.self_end())
                     .cursor_pointer()
                     .on_click(move |_, _, cx| {
                         let _ = this2.update(cx, |v, cx| {

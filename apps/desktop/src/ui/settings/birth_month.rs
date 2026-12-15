@@ -2,7 +2,9 @@
 //! `birthMonth.ts` (`yearDigits`, `birthDateProblem`), and the editing part
 //! of `settings/user/account/AgeSettings.tsx`: month and year of birth
 //! (never the day), the month from a list in the app's language, the year
-//! typed as four digits (Arabic-Indic digits are read too). Nothing here
+//! typed as four digits (Arabic-Indic digits are read too). With the month
+//! focused, letters pick a month by name (type-ahead, `matchMonth`) and
+//! the arrow keys, Home and End move it. Nothing here
 //! checks the minimum age: the server decides that.
 //!
 //! [`open_age_dialog`] is what Account → "Month and year of birth" →
@@ -12,7 +14,12 @@
 use std::rc::Rc;
 
 use chrono::Datelike;
-use gpui::{AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px};
+use std::time::{Duration, Instant};
+
+use gpui::{
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
+    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+};
 use gpui_component::{
     input::{Input, InputEvent, InputState},
     menu::PopupMenuItem,
@@ -80,6 +87,18 @@ pub fn month_name(month: u32) -> String {
     chrono::NaiveDate::from_ymd_opt(2000, month.clamp(1, 12), 1).map(|d| d.format_localized("%B", locale).to_string()).unwrap_or_default()
 }
 
+/// `matchMonth`: the month (0-11) whose name starts with what was typed;
+/// a new search starts after `current`, a longer one includes it, and one
+/// letter typed again and again steps through the months with it.
+pub fn match_month(names: &[String], typed: &str, current: usize) -> Option<usize> {
+    let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+    let chars: Vec<char> = typed.chars().collect();
+    let repeat = chars.len() > 1 && chars.iter().all(|c| *c == chars[0]);
+    let needle: String = if repeat { chars[0].to_string() } else { typed.to_owned() };
+    let first = if repeat || chars.len() == 1 { 1 } else { 0 };
+    (first..=12).map(|step| (current + step) % 12).find(|i| lower[*i].starts_with(&needle))
+}
+
 /// `toBirthMonth`
 pub fn to_birth_month(year: i32, month: u32) -> String {
     format!("{year:04}-{month:02}")
@@ -96,6 +115,10 @@ pub struct BirthMonthField {
     month: u32,
     year: Entity<InputState>,
     disabled: bool,
+    focus: FocusHandle,
+    /// type-ahead: the letters so far and when the last came (600 ms)
+    typed: String,
+    typed_at: Instant,
 }
 
 impl BirthMonthField {
@@ -118,7 +141,44 @@ impl BirthMonthField {
             cx.notify();
         })
         .detach();
-        Self { month, year, disabled: false }
+        Self { month, year, disabled: false, focus: cx.focus_handle(), typed: String::new(), typed_at: Instant::now() }
+    }
+
+    /// `onKeyDown` on the month (the list closed).
+    fn on_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
+        if self.disabled {
+            return;
+        }
+        let k = &ev.keystroke;
+        let current = if self.month == 0 { 0 } else { self.month as usize - 1 };
+        let next = match k.key.as_str() {
+            "down" => Some(if self.month == 0 { 0 } else { (current + 1).min(11) }),
+            "up" => Some(current.saturating_sub(1)),
+            "home" => Some(0),
+            "end" => Some(11),
+            "pagedown" => Some((current + 4).min(11)),
+            "pageup" => Some(current.saturating_sub(4)),
+            _ => {
+                let m = &k.modifiers;
+                match k.key_char.as_deref().filter(|c| c.chars().count() == 1 && !m.control && !m.alt && !m.platform) {
+                    Some(c) => {
+                        if self.typed_at.elapsed() > Duration::from_millis(600) {
+                            self.typed.clear();
+                        }
+                        self.typed_at = Instant::now();
+                        self.typed.push_str(&c.to_lowercase());
+                        let names: Vec<String> = (1..=12).map(month_name).collect();
+                        match_month(&names, &self.typed, current)
+                    }
+                    None => None,
+                }
+            }
+        };
+        if let Some(i) = next {
+            self.month = i as u32 + 1;
+            cx.stop_propagation();
+            cx.notify();
+        }
     }
 
     pub fn set_disabled(&mut self, on: bool) {
@@ -178,7 +238,25 @@ impl Render for BirthMonthField {
         v_flex()
             .w_full()
             .gap(px(8.))
-            .child(hrow().gap(px(12.)).items_center().child(month).child(year))
+            .child(
+                hrow()
+                    .gap(px(12.))
+                    .items_center()
+                    .child(
+                        div()
+                            .id("birth-month-box")
+                            .track_focus(&self.focus)
+                            .rounded(px(10.))
+                            .when(self.focus.is_focused(_window), |d| d.border_1().border_color(p.accent))
+                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
+                                this.focus.clone().focus(window, cx);
+                                cx.notify();
+                            }))
+                            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.on_key(ev, cx)))
+                            .child(month),
+                    )
+                    .child(year),
+            )
             .when_some(problem, |d, pr| d.child(start(div().text_size(px(13.)).text_color(p.danger)).child(pr.into_owned())))
     }
 }
@@ -311,5 +389,10 @@ mod tests {
         assert_eq!(birth_date_problem("1994", 3, now), None);
         assert_eq!(from_birth_month("1994-03"), Some((1994, 3)));
         assert_eq!(to_birth_month(1994, 3), "1994-03");
+        let names: Vec<String> = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(match_month(&names, "j", 0), Some(5));
+        assert_eq!(match_month(&names, "jj", 5), Some(6));
+        assert_eq!(match_month(&names, "ma", 0), Some(2));
+        assert_eq!(match_month(&names, "x", 0), None);
     }
 }

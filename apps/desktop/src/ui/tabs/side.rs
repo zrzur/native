@@ -63,12 +63,15 @@ pub struct PlaceView {
     chat: Option<(String, Entity<ChatView>)>,
     friends: Option<Entity<crate::ui::friends::FriendsView>>,
     home: Option<Entity<crate::ui::home::HomeView>>,
+    /// the width it was drawn at (the room chat shows beside a call only
+    /// when the call keeps room)
+    width: std::rc::Rc<std::cell::Cell<f32>>,
 }
 
 impl PlaceView {
     pub fn new(state: Entity<AppState>, path: String, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        Self { state, path, chat: None, friends: None, home: None }
+        Self { state, path, chat: None, friends: None, home: None, width: Default::default() }
     }
 
     pub fn path(&self) -> &str {
@@ -83,10 +86,13 @@ impl PlaceView {
         }
     }
 
-    fn chat(&mut self, channel: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        if self.chat.as_ref().is_none_or(|(c, _)| c != channel) {
+    /// `room`: the room chat beside a call (drawn bare)
+    fn chat(&mut self, channel: &str, room: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let key = if room { format!("room:{channel}") } else { channel.to_owned() };
+        if self.chat.as_ref().is_none_or(|(c, _)| *c != key) {
             let (st, ch) = (self.state.clone(), channel.to_owned());
-            self.chat = Some((channel.to_owned(), cx.new(|cx| ChatView::for_channel(st, ch, window, cx))));
+            let view = if room { cx.new(|cx| ChatView::room_chat(st, ch, window, cx)) } else { cx.new(|cx| ChatView::for_channel(st, ch, window, cx)) };
+            self.chat = Some((key, view));
         }
         self.chat.as_ref().map(|(_, v)| v.clone().into_any_element()).unwrap_or_else(|| div().into_any_element())
     }
@@ -129,10 +135,11 @@ impl Render for PlaceView {
         let body = match path_route(&self.path) {
             Route::Channel { channel, .. } if crate::ui::voice_channel::is_voice(state.read(cx), &channel) => {
                 let linked = crate::ui::voice_channel::room_chat_of(state.read(cx), &channel).0;
-                let chat = crate::ui::voice_channel::chat_open().then(|| self.chat(&linked, window, cx));
+                let roomy = self.width.get() >= 820.;
+                let chat = (roomy && crate::ui::voice_channel::chat_open()).then(|| self.chat(&linked, true, window, cx));
                 crate::ui::voice_channel::render(&state, &channel, chat, window, cx)
             }
-            Route::Channel { channel, .. } | Route::Conversation(channel) => self.chat(&channel, window, cx),
+            Route::Channel { channel, .. } | Route::Conversation(channel) => self.chat(&channel, false, window, cx),
             Route::Server(server) => crate::ui::pages::server_home::render(&state, &server, window, cx).into_any_element(),
             Route::Friends => {
                 let st = state.clone();
@@ -144,7 +151,20 @@ impl Render for PlaceView {
             }
             _ => elsewhere(&state, &self.path, cx),
         };
-        div().size_full().min_w_0().min_h_0().flex().child(body)
+        let width = self.width.clone();
+        let probe = gpui::canvas(
+            move |b, window, _| {
+                let w = f32::from(b.size.width);
+                if (width.get() - w).abs() > 0.5 {
+                    width.set(w);
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
+        div().relative().size_full().min_w_0().min_h_0().flex().child(probe).child(body)
     }
 }
 
@@ -232,6 +252,7 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
                 cx.refresh_windows();
             }
         });
+    let split_round = view.entity_id().as_u64() as usize;
     let side = div()
         .id("split-side")
         .relative()
@@ -244,6 +265,15 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
         .on_mouse_down(MouseButton::Left, |_, _, cx| super::focus(true, cx))
         .child(h_flex().size_full().when(rtl, |d| d.flex_row_reverse()).children(list).child(div().flex_1().min_w_0().h_full().child(view)))
         .child(handle);
+    // `zSplitIn 0.22s` (0.2, 0.8, 0.2, 1): the view opens out of the page's
+    // edge, from no width and faded (lane motion)
+    let side = crate::ui::kit::presence::css_once(
+        side,
+        ("split-in", split_round),
+        220,
+        crate::ui::kit::presence::Curve::Micro,
+        move |d, t| d.w(px(side_w * t)).opacity(t),
+    );
     // while dragging: the whole window follows the pointer
     let drag = DRAGGING.with(Cell::get).then(|| {
         let size = window.viewport_size();

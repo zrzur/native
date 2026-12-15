@@ -115,6 +115,11 @@ impl Shell {
             // lane profilex: the profile card (`UserCard`) at a fixed spot
             "card" => super::profile::open_card(window, cx, &state, &first, second, gpui::point(gpui::px(320.), gpui::px(90.))),
             "server-card" => super::profile::server_card::open(&state, &first, gpui::point(gpui::px(420.), gpui::px(120.)), window, cx),
+            // lane profilex: one community design on the local stack, and away again
+            #[cfg(debug_assertions)]
+            "seed-design" => super::profile::dev_seed::seed(&state, &first, second.as_deref().unwrap_or_default(), it.next().unwrap_or("Test design"), cx),
+            #[cfg(debug_assertions)]
+            "unseed-design" => super::profile::dev_seed::unseed(&state, &first, cx),
             "close-dialog" => window.close_all_dialogs(cx),
             // lane routes: a link clicked in a message
             "open-link" => super::link_open::open_user_link(&first, &first, window, cx),
@@ -211,6 +216,21 @@ impl Shell {
                     state.update(cx, |s, cx| s.ack_server(&server, cx));
                 }
             }
+            // (lane parity) Composition.tsx and SearchBox.tsx: Ctrl+E, Ctrl+Shift+U,
+            // Ctrl+Shift+8 and Ctrl+F for the conversation on screen
+            K::OpenEmojiPicker | K::UploadFile | K::CreatePoll | K::SearchChannel if !dialog => {
+                let in_chat = matches!(state.read(cx).route, Route::Channel { .. } | Route::Conversation(_));
+                if !in_chat || !self.chat.update(cx, |c, cx| c.parity_shortcut(id, window, cx)) {
+                    cx.propagate();
+                }
+            }
+            K::OpenEvents if !dialog => {
+                if !crate::parity::shortcuts::open_events(&state, cx) {
+                    cx.propagate();
+                }
+            }
+            K::ToggleStreamer => crate::parity::shortcuts::toggle_streamer(cx),
+            K::SaveClip if in_call => crate::parity::shortcuts::save_clip(window, cx),
             _ => cx.propagate(),
         }
     }
@@ -317,6 +337,16 @@ impl Render for Shell {
         // (lane voicex) Screen layout's parts on a tall window, else split view's side
         crate::ui::screen_parts::set_window(window);
         crate::ui::tabs::set_wide(window.viewport_size().width >= px(crate::ui::tabs::WIDE));
+        // the call's card lives in the page's top-end corner (as on the web),
+        // never over the sidebar, nor over split view's side or another part
+        let main = div()
+            .relative()
+            .size_full()
+            .min_w_0()
+            .child(main)
+            .child(crate::ui::voice::float::area_probe())
+            .children(float)
+            .into_any_element();
         let main = if crate::ui::screen_parts::on_for(&route_now) {
             crate::ui::screen_parts::render(&self.state, main, window, cx)
         } else {
@@ -331,10 +361,6 @@ impl Render for Shell {
             .children(super::pages::support::notice_offer(cx).map(|n| {
                 div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(n)
             }))
-            // the call's card lives in the main area's top-end corner (as on
-            // the web), never over the sidebar
-            .child(crate::ui::voice::float::area_probe())
-            .children(float)
             // streamer-mode pill (web StreamerIndicator)
             .children(crate::ui::voice::streamer::render(cx));
         let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
@@ -343,6 +369,15 @@ impl Render for Shell {
             .size_full()
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::shortcut))
+            // (lane parity) the mouse's back and forward buttons
+            .on_mouse_down(
+                gpui::MouseButton::Navigate(gpui::NavigationDirection::Back),
+                cx.listener(|this, _, _, cx| crate::parity::history::back(&this.state, cx)),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Navigate(gpui::NavigationDirection::Forward),
+                cx.listener(|this, _, _, cx| crate::parity::history::forward(&this.state, cx)),
+            )
             .on_key_down(cx.listener(|_, ev: &KeyDownEvent, window, cx| {
                 // (lane voicex) Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+1…9 while tabs are on
                 if crate::ui::tabs::on_key(ev, window, cx) {

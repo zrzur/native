@@ -4,11 +4,8 @@
 //! or bot, the checklist, the statement and links, Content Creator's channel
 //! and its code, Verified Server's domain check, save a draft, send) and
 //! `MyApplications.tsx` `ApplicationsSection` (where each application
-//! stands: continue, withdraw). The API is `programsApi.ts`
-//! (`/badges/programs/…`, `/badges/applications/…`).
-//!
-//! Left out: appealing a refusal (the web's `AppealDialog`); the row says
-//! until when an appeal is possible.
+//! stands: continue, appeal, withdraw) with its `AppealDialog`. The API is
+//! `programsApi.ts` (`/badges/programs/…`, `/badges/applications/…`).
 
 use std::rc::Rc;
 
@@ -218,6 +215,11 @@ fn num(n: i64) -> String {
     n.to_string()
 }
 
+/// `count`: `toLocaleString()` (grouped digits in the app's language).
+fn count(n: i64) -> String {
+    zrzur_i18n::current().format_number(n)
+}
+
 /// `words.check`
 fn check_line(line: &Value, program: &str) -> String {
     let code = kit::s(line, "code");
@@ -240,9 +242,9 @@ fn check_line(line: &Value, program: &str) -> String {
             }
             "followers" => {
                 return if met.is_none() {
-                    tx("At least {0} real followers on that one platform", &[&n])
+                    tx("At least {0} real followers on that one platform", &[&count(needed)])
                 } else {
-                    tx("Followers the reviewer saw: {0} of {1}", &[&v, &n])
+                    tx("Followers the reviewer saw: {0} of {1}", &[&count(value), &count(needed)])
                 };
             }
             "active_days" => {
@@ -513,18 +515,20 @@ impl ProgramDialog {
         };
         if program != "content_creator" && !fixed_target {
             let kind = if program == "verified_bot" { "bot" } else { "server" };
-            kit::load(&this.state, cx, |api| async move { api.setx_get("/badges/programs/targets").await }, move |this: &mut Self, l| {
-                this.targets = match l {
-                    Load::Ready(v) => {
+            crate::ui::api_call(&this.state, cx, |api| async move { api.setx_get("/badges/programs/targets").await }, move |this: &mut Self, r, cx| {
+                this.targets = match r {
+                    Ok(v) => {
                         let list: Vec<Value> = v.as_array().into_iter().flatten().filter(|e| e["kind"] == kind).cloned().collect();
                         // one server or bot: chosen for you
                         if this.target.is_empty() && list.len() == 1 {
                             this.target = kit::s(&list[0], "id").to_owned();
+                            this.measure(cx);
                         }
                         Load::Ready(Value::Array(list))
                     }
-                    other => other,
+                    Err(e) => Load::Failed(e),
                 };
+                cx.notify();
             });
         }
         this.measure(cx);
@@ -729,7 +733,7 @@ impl Render for ProgramDialog {
                 .items_start()
                 .gap(px(12.))
                 .child(super::my_badges::mark(badge_of(self.program), 32., false))
-                .child(hint(&p, t("Meeting the numbers only lets you apply. A person on the Zrzur team reviews every application. Zrzur is run by volunteers, so we can't promise when.").into_owned())),
+                .child(div().flex_1().min_w_0().child(hint(&p, t("Meeting the numbers only lets you apply. A person on the Zrzur team reviews every application. Zrzur is run by volunteers, so we can't promise when.").into_owned()))),
         );
         let mut frame = Frame::new("program-dialog").title(tx("Apply for {0}", &[&program_name(self.program)])).disabled(busy).error(self.error.clone());
         if self.sent {
@@ -1039,6 +1043,13 @@ pub fn applications_section<V: 'static>(
                 open_program_dialog(&st, &program, Some(a2.clone()), target.clone(), ch.clone(), window, cx);
             }));
         }
+        // `canAppeal`
+        if status == "Refused" && a["appeal"].is_null() && appeal_until.is_some_and(|u| u > now) {
+            let (st, ch, id2) = (state.clone(), changed.clone(), id.clone());
+            controls = controls.child(parts::button(p, SharedString::from(format!("app-appeal-{id}")), t("Appeal"), Variant::Tonal).on_click(move |_, window, cx| {
+                open_appeal_dialog(&st, &id2, ch.clone(), window, cx);
+            }));
+        }
         if matches!(status.as_str(), "Draft" | "Submitted" | "InReview" | "MoreInfo") {
             let (st, ch, id2) = (state.clone(), changed.clone(), id.clone());
             controls = controls.child(parts::button(p, SharedString::from(format!("app-off-{id}")), t("Withdraw"), Variant::Tonal).on_click(move |_, _, cx| {
@@ -1062,3 +1073,78 @@ pub fn applications_section<V: 'static>(
     }
     sec.render(p)
 }
+
+// ------------------------------------------------------------ AppealDialog
+
+/// `AppealDialog`: one appeal against a refusal, with your reasons.
+pub struct AppealDialog {
+    state: Entity<AppState>,
+    id: String,
+    text: Entity<TextareaState>,
+    busy: bool,
+    error: Option<String>,
+    changed: Changed,
+}
+
+pub fn open_appeal_dialog(state: &Entity<AppState>, id: &str, changed: Changed, window: &mut Window, cx: &mut App) {
+    let (state, id) = (state.clone(), id.to_owned());
+    let view = cx.new(|cx| {
+        let text = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 10));
+        cx.subscribe(&text, |_, _, _: &InputEvent, cx| cx.notify()).detach();
+        AppealDialog { state, id, text, busy: false, error: None, changed }
+    });
+    frame::open(window, cx, Size::Md, false, view);
+}
+
+impl AppealDialog {
+    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let text: String = self.text.read(cx).value().chars().take(2000).collect();
+        let id = self.id.clone();
+        self.busy = true;
+        self.error = None;
+        crate::ui::modals::call(
+            &self.state,
+            window,
+            cx,
+            move |api| async move { api.setx_post(&format!("/badges/applications/{id}/appeal"), json!({ "text": text })).await },
+            |this: &mut Self, r, window, cx| {
+                this.busy = false;
+                match r {
+                    Ok(_) => {
+                        (this.changed)(cx);
+                        frame::close(window, cx);
+                    }
+                    Err(e) => this.error = Some(error_text(e)),
+                }
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+}
+
+impl Render for AppealDialog {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = colors(cx);
+        let ok = !self.busy && self.text.read(cx).value().trim().chars().count() >= 20;
+        let w = cx.entity().downgrade();
+        Frame::new("appeal-dialog")
+            .title(t("Appeal the decision").into_owned())
+            .disabled(self.busy)
+            .error(self.error.clone())
+            .action(Action::new(t("Send appeal").into_owned()).disabled(!ok).loading(self.busy).on_click(move |window, cx| {
+                let _ = w.update(cx, |this, cx| this.send(window, cx));
+            }))
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(px(12.))
+                    .child(hint(&p, t("You can appeal once. Say what the team missed or what changed; a person reads it.").into_owned()))
+                    .child(labelled(&p, t("Your appeal").into_owned(), Textarea::new(&self.text).appearance(false).w_full().into_any_element(), true, false)),
+            )
+    }
+}
+

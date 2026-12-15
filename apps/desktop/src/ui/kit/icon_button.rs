@@ -258,7 +258,8 @@ impl RenderOnce for IconButton {
                     .focus_visible(move |s| s.shadow(focus_ring(focus)))
             })
             .when(shaped && enabled, |d| {
-                d.child(ripple(group.clone(), fg, false))
+                // .z-control-feedback: 4% of the colour, eased in 120 ms
+                d.child(ripple(group.clone(), fg, false).group_hover(group.clone(), move |s| s.opacity(0.04 * ht)))
             })
             .child(
                 div()

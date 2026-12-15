@@ -1407,8 +1407,8 @@ impl EventsPage {
                     .text_size(px(22.))
                     .line_height(px(32.))
                     .font_weight(FontWeight::BOLD)
-                    .text_color(tok::header_primary())
-                    .child(js(v, "title").unwrap_or_default().to_owned()),
+                    // auto_dir already holds the title: a second child drew it twice
+                    .text_color(tok::header_primary()),
             )
             .when(phase == Phase::Live, |d| d.children(join_button(&st, v, cx)));
 

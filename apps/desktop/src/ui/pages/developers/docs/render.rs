@@ -16,7 +16,6 @@ use std::ops::Range;
 use gpui::{
     AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, StrikethroughStyle, Styled, StyledText, UnderlineStyle, WeakEntity, div, prelude::FluentBuilder, px,
-    relative,
 };
 use gpui_component::{h_flex, v_flex};
 use markdown::mdast::Node;

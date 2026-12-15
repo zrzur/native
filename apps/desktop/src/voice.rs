@@ -543,6 +543,13 @@ impl VoiceState {
             }
             CallEvent::Media { id, camera, screen, screen_audio } => {
                 if Some(&id) != self.me.as_ref() {
+                    // (lane voicex) a screen that starts takes the big tile
+                    // when nothing has it (the web's and Discord's focus)
+                    let started = screen && !self.media.get(&id).is_some_and(|m| m.screen);
+                    if started && self.focus.is_none() {
+                        self.focus = Some((id.clone(), VideoSource::Screen));
+                        self.show_bar = true;
+                    }
                     self.media.insert(id, Media { camera, screen, screen_audio });
                 }
             }

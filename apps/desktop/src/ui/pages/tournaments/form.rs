@@ -999,6 +999,8 @@ impl Form {
             "format" => self.format = value.to_owned(),
             "veto" => self.veto = value != "off",
             "commentary" => self.commentary = value != "off",
+            // (lane pagesx) `public [off]`: shown on Discover
+            "public" => self.public = value != "off",
             "question" => self.add_question(window, cx),
             "name" => {
                 if let Some(i) = &self.inputs {

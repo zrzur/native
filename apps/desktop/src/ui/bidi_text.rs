@@ -26,6 +26,8 @@ use zrzur_bidi::{BaseDirection, LayoutOptions, ParagraphLayout, layout_paragraph
 
 /// RIGHT-TO-LEFT MARK: 3 bytes in UTF-8.
 const RLM: &str = "\u{200F}";
+/// Bytes a right-to-left piece's shaped text starts with (selection.rs).
+pub(crate) const RLM_LEN: usize = RLM.len();
 
 type LinkHandler = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
@@ -38,6 +40,9 @@ pub struct BidiText {
     highlights: Vec<(Range<usize>, HighlightStyle)>,
     links: Vec<(Range<usize>, String)>,
     on_link: Option<LinkHandler>,
+    /// Takes part in the window's text selection, at this reading order
+    /// (`selection.rs`).
+    selectable: Option<u64>,
     /// Filled by the measure closure in `request_layout`.
     measured: Rc<RefCell<Option<Prepared>>>,
 }
@@ -51,6 +56,7 @@ impl BidiText {
             highlights: Vec::new(),
             links: Vec::new(),
             on_link: None,
+            selectable: None,
             measured: Rc::default(),
         }
     }
@@ -73,6 +79,13 @@ impl BidiText {
         self
     }
 
+    /// Lets the mouse select and copy this text (`selection.rs`); `order`
+    /// places it among the other selectable paragraphs.
+    pub fn selectable(mut self, order: u64) -> Self {
+        self.selectable = Some(order);
+        self
+    }
+
     /// Called with the URL of a clicked link.
     pub fn on_link_click(mut self, f: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
         self.on_link = Some(Rc::new(f));
@@ -92,13 +105,15 @@ struct Key {
 
 /// One shaped piece of a visual run: one style, one link at most.
 #[derive(Clone)]
-struct Piece {
-    line: usize,
+pub(crate) struct Piece {
+    pub(crate) line: usize,
     /// Left edge relative to the line's content origin.
-    x: f32,
-    width: f32,
-    range: Range<usize>,
-    shaped: ShapedLine,
+    pub(crate) x: f32,
+    pub(crate) width: f32,
+    pub(crate) range: Range<usize>,
+    /// Shaped between two RLMs (see `shaping_text`).
+    pub(crate) rtl: bool,
+    pub(crate) shaped: ShapedLine,
 }
 
 /// A layout for one width, shaped and ready to paint.
@@ -111,6 +126,17 @@ struct Prepared {
 }
 
 impl Prepared {
+    /// What the text selection reads (`selection.rs`), lines aligned in `available`.
+    fn geometry(&self, available: f32) -> super::selection::Geometry {
+        super::selection::Geometry {
+            text: self.key.text.clone(),
+            layout: self.layout.clone(),
+            pieces: self.pieces.clone(),
+            line_height: f32::from(self.key.line_height),
+            available,
+        }
+    }
+
     fn content_width(&self) -> f32 {
         self.layout.width()
     }
@@ -182,7 +208,7 @@ impl Element for BidiText {
         bounds: Bounds<Pixels>,
         _: &mut (),
         window: &mut Window,
-        _cx: &mut App,
+        cx: &mut App,
     ) -> PrepaintState {
         let key = self.key(window);
         let width = f32::from(bounds.size.width);
@@ -200,6 +226,9 @@ impl Element for BidiText {
             (prepared, state)
         });
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+        if let Some(order) = self.selectable {
+            super::selection::register(id, order, &hitbox, bounds, &prepared.geometry(width), window, cx);
+        }
         PrepaintState { hitbox, prepared }
     }
 
@@ -222,6 +251,11 @@ impl Element for BidiText {
         };
         for piece in prepared.pieces.iter() {
             let _ = piece.shaped.paint_background(origin_of(piece), line_height, TextAlign::Left, None, window, cx);
+        }
+        if self.selectable.is_some()
+            && let Some(id) = id
+        {
+            super::selection::paint(id, &state.hitbox, bounds, &prepared.geometry(available), window, cx);
         }
         for piece in prepared.pieces.iter() {
             let _ = piece.shaped.paint(origin_of(piece), line_height, TextAlign::Left, None, window, cx);
@@ -294,6 +328,7 @@ impl Element for BidiText {
             if hitbox.is_hovered(window)
                 && let Some(ix) = hit(event.position)
                 && down == Some(ix)
+                && !super::selection::has_selection(window, cx)
             {
                 on_link(&links[ix].1, window, cx);
             }
@@ -358,7 +393,7 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
             let widths: Vec<f32> = shaped.iter().map(|(_, s)| f32::from(s.width())).collect();
             let xs = place_pieces(run.x, run.width, run.is_rtl, &widths);
             for ((range, shaped), (x, width)) in shaped.into_iter().zip(xs.into_iter().zip(widths)) {
-                pieces.push(Piece { line: line_ix, x, width, range, shaped });
+                pieces.push(Piece { line: line_ix, x, width, range, rtl: run.is_rtl, shaped });
             }
         }
     }

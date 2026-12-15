@@ -1224,7 +1224,11 @@ impl Render for CreateGroup {
                             uniform_list(
                                 "create-group-list",
                                 count,
-                                cx.processor(Self::render_rows),
+                                cx.processor(|this, range, window, cx| {
+                // rows' pictures in the app's bounded cache (image_cache.rs)
+                let rows = this.render_rows(range, window, cx);
+                crate::image_cache::held_rows(rows, cx)
+            }),
                             )
                             .size_full(),
                         ),

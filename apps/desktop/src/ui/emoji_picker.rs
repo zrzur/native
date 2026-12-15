@@ -150,6 +150,9 @@ impl EmojiPicker {
                     rows.push(PickerRow::Cells(chunk.to_vec()));
                 }
             };
+            // (lane parity) the web's favourites, then the emoji used most
+            add(t("Favorites").into_owned(), super::emoji_prefs::favourites());
+            add(t("Most used").into_owned(), super::emoji_prefs::most_used(super::emoji_prefs::MOST_USED));
             for server in s.store.ordered_servers() {
                 add(server.name.clone(), custom_of(&server.id));
             }
@@ -214,9 +217,10 @@ impl EmojiPicker {
                                 .text_size(px(24.))
                                 .line_height(px(30.))
                                 .when(cfg!(target_os = "windows"), |d| d.font_family("Segoe UI Emoji"))
-                                .child(*text)
+                                .child(super::emoji_prefs::toned(text))
                                 .into_any_element(),
                         };
+                        let pick3 = pick.clone();
                         div()
                             .id(ElementId::NamedInteger("emoji-cell".into(), (ix * COLUMNS + ci) as u64))
                             .size(px(CELL))
@@ -230,7 +234,19 @@ impl EmojiPicker {
                                 let name = format!(":{}:", pick.name());
                                 move |window, cx| crate::ui::kit::tooltip::tooltip(name.clone())(window, cx)
                             })
-                            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(PickerEvent::Picked(pick2.clone()))))
+                            // (lane parity) counted for "Most used", sent in the chosen skin tone
+                            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                                super::emoji_prefs::record(&pick2);
+                                cx.emit(PickerEvent::Picked(super::emoji_prefs::toned_pick(&pick2)))
+                            }))
+                            // the web's right-click: add to or remove from Favorites
+                            .on_mouse_down(
+                                gpui::MouseButton::Right,
+                                cx.listener(move |this, _, _, cx| {
+                                    super::emoji_prefs::toggle_favourite(&pick3);
+                                    this.rebuild(cx);
+                                }),
+                            )
                             .child(glyph)
                     }))
                     .into_any_element(),
@@ -270,7 +286,11 @@ impl Render for EmojiPicker {
                 .child(div().text_sm().text_color(p.fg_muted).child(t("Try another search.").into_owned()))
                 .into_any_element()
         } else {
-            uniform_list("emoji-rows", self.rows.len(), cx.processor(Self::render_rows))
+            uniform_list("emoji-rows", self.rows.len(), cx.processor(|this, range, window, cx| {
+                // rows' pictures in the app's bounded cache (image_cache.rs)
+                let rows = this.render_rows(range, window, cx);
+                crate::image_cache::held_rows(rows, cx)
+            }))
                 .track_scroll(&self.scroll)
                 .flex_1()
                 .px_2()
@@ -310,6 +330,26 @@ impl Render for EmojiPicker {
                     .border_color(p.float_border)
                     .bg(p.bg_input)
                     .child(div().flex_1().child(Input::new(&self.search).appearance(false).small()))
+                    // (lane parity) the skin tone for people and hands: each press the next
+                    .child(
+                        div()
+                            .id("emoji-tone")
+                            .size(px(26.))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .hover(|d| d.bg(p.box_top))
+                            .text_size(px(18.))
+                            .when(cfg!(target_os = "windows"), |d| d.font_family("Segoe UI Emoji"))
+                            .child(super::emoji_prefs::tone_sample())
+                            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                                super::emoji_prefs::next_tone();
+                                cx.notify();
+                            })),
+                    )
                     .child(if searching {
                         Button::new("emoji-clear")
                             .ghost()

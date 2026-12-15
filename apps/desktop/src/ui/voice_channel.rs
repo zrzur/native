@@ -168,7 +168,8 @@ fn room_chat(state: &Entity<AppState>, room: &str, chat: AnyElement, p: &crate::
         .min_h_0()
         .h_full()
         .bg(p.bg_chat)
-        .rounded_l(px(16.))
+        .when(!crate::ui::is_rtl(), |d| d.rounded_l(px(16.)))
+        .when(crate::ui::is_rtl(), |d| d.rounded_r(px(16.)))
         .overflow_hidden()
         .child(
             h_flex()
@@ -176,12 +177,13 @@ fn room_chat(state: &Entity<AppState>, room: &str, chat: AnyElement, p: &crate::
                 .h(px(sizes::HEADER))
                 .pl(px(16.))
                 .pr(px(8.))
+                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse().pl(px(8.)).pr(px(16.)))
                 .gap(px(10.))
                 .border_b_1()
                 .border_color(tok::border_subtle())
                 .text_color(tok::fg_primary())
                 .child(icon(if linked { "hash" } else { "chat-circle" }, 20., tok::fg_muted()))
-                .child(div().flex_1().min_w_0().truncate().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(name))
+                .child(div().flex_1().min_w_0().truncate().when(crate::ui::is_rtl(), |d| d.text_right()).text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(name))
                 .when(linked, |h| {
                     h.child(
                         div()
@@ -241,6 +243,11 @@ fn room_chat(state: &Entity<AppState>, room: &str, chat: AnyElement, p: &crate::
         .into_any_element()
 }
 
+thread_local! {
+    /// (lane voicex) the width each voice page was drawn at, by channel
+    static WIDTHS: std::cell::RefCell<std::collections::HashMap<String, f32>> = Default::default();
+}
+
 /// The page of a voice channel; goes where the chat is. `chat`: the room's
 /// chat (the shell's chat view of this channel), drawn beside the call
 /// while open.
@@ -268,21 +275,45 @@ pub fn render(state: &Entity<AppState>, channel: &str, chat: Option<AnyElement>,
     if fullscreen {
         return div().size_full().bg(tok::call_bg()).child(stage).into_any_element();
     }
-    let beside = chat_open() && chat.is_some();
+    // (lane pagesx) `CommentaryStrip`: a tournament's commentary room
+    let strip = server_of(state.read(cx), channel).and_then(|sv| crate::ui::pages::commentary_strip::strip(state, &sv, channel, cx));
+    // (lane voicex) the room chat beside the call only while the call keeps
+    // room for itself (split view and Screen layout give narrow places)
+    let key = channel.to_owned();
+    let roomy = WIDTHS.with(|w| w.borrow().get(&key).copied()).is_none_or(|w| w >= 820.);
+    let beside = roomy && chat_open() && chat.is_some();
+    let probe = gpui::canvas(
+        move |b, window, _| {
+            let w = f32::from(b.size.width);
+            let old = WIDTHS.with(|m| m.borrow_mut().insert(key.clone(), w));
+            if old.is_none_or(|o| (o >= 820.) != (w >= 820.)) {
+                window.refresh();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full();
     let column = v_flex()
         .flex_1()
         .min_w_0()
         .min_h_0()
         .h_full()
         .bg(tok::call_bg())
-        .when(beside, |c| c.rounded_r(px(16.)).overflow_hidden())
+        .when(beside && !crate::ui::is_rtl(), |c| c.rounded_r(px(16.)).overflow_hidden())
+        .when(beside && crate::ui::is_rtl(), |c| c.rounded_l(px(16.)).overflow_hidden())
         .child(header(&name))
+        .children(strip)
         .child(div().relative().flex().flex_1().min_h_0().min_w_0().bg(tok::call_bg()).child(stage));
     h_flex()
+        .relative()
         .size_full()
         .min_w_0()
         .min_h_0()
+        .child(probe)
         .when(beside, |r| r.gap(px(8.)).bg(tok::bg_frame()))
+        // (lane voicex) the room chat at the reading end, mirrored in Arabic
+        .when(crate::ui::is_rtl(), |r| r.flex_row_reverse())
         .child(column)
         .when_some(chat.filter(|_| beside), |r, chat| r.child(room_chat(state, channel, chat, &p, cx)))
         .into_any_element()

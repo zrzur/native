@@ -88,21 +88,53 @@ pub fn entry_stamp(tournament: &Value, entry: Option<&Value>, still: bool) -> Op
     })
 }
 
+/// `sampleAvatarFor`: the same face of the pack for the same name.
+pub fn sample_avatar_for(name: &str) -> String {
+    let mut sum: u32 = 0;
+    for ch in name.chars() {
+        // `letter.charCodeAt(0)`: the first UTF-16 unit of the letter
+        let unit = ch.encode_utf16(&mut [0u16; 2])[0] as u32;
+        sum = (sum * 31 + unit) % 9973;
+    }
+    let pack = &crate::ui::avatar::AVATARS;
+    format!("frame/avatars/{}.webp", pack[sum as usize % pack.len()])
+}
+
 /// `entryPictureUrl`: the player's avatar (or their default face), the
 /// team's logo, else a face of the team's name. Never empty for an entry.
 pub fn entry_picture_url(s: &AppState, entry: &Value, team_size: i64) -> String {
     let name = data::s(entry, "name").unwrap_or_default();
-    let sample = || crate::ui::avatar::default_avatar_for(name);
     if data::s(entry, "team").is_some() {
         let media = s.config.as_ref().and_then(|c| c.files_url());
         return match (media, data::s(entry, "team_logo")) {
             (Some(m), Some(logo)) => format!("{m}/icons/{logo}"),
-            _ => sample(),
+            _ => sample_avatar_for(name),
         };
     }
     if team_size > 1 {
-        return sample();
+        return sample_avatar_for(name);
     }
     let captain = data::s(entry, "captain").unwrap_or_default();
     crate::ui::avatar::user_avatar(s, captain, None).unwrap_or_else(|| crate::ui::avatar::default_avatar_for(captain))
+}
+
+/// `EntryPicture`: a player their own avatar (or Zrzur's default face,
+/// never a letter), a Zrzur team its logo, else its crest, else its
+/// monogram, a team made only for this tournament the face of its name.
+/// No entry yet: an empty seat.
+pub fn entry_picture(s: &AppState, entry: Option<&Value>, team_size: i64, size: f32, p: &crate::theme::Palette) -> AnyElement {
+    let Some(entry) = entry else {
+        // an empty seat
+        return div().size(px(size)).flex_none().rounded_full().bg(tok::bg_raised()).into_any_element();
+    };
+    let name = data::s(entry, "name").unwrap_or_default();
+    if let Some(team) = data::s(entry, "team") {
+        let v = serde_json::json!({ "_id": team, "name": name, "logo": entry.get("team_logo").cloned().unwrap_or(Value::Null) });
+        return crate::ui::team_page::crest::team_avatar(s, &v, size, Some(false));
+    }
+    if team_size > 1 {
+        return crate::ui::frame::square_avatar(Some(sample_avatar_for(name)), name, size);
+    }
+    let captain = data::s(entry, "captain").unwrap_or_default();
+    crate::ui::avatar::avatar(crate::ui::avatar::user_avatar(s, captain, None), size, p, None)
 }

@@ -493,6 +493,8 @@ impl Render for CreatePoll {
                     .w_full()
                     .min_w_0()
                     .items_center()
+                    // right to left: the emoji at the right, the tools at the left
+                    .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
                     .gap(px(8.))
                     .child(div().relative().flex_none().child(emoji_button).children(picker))
                     .child(

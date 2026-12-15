@@ -4,7 +4,6 @@
 //! to the tray, starting in the tray, the title bar.
 //!
 //! Not here, with reasons:
-//! - "Spell check": GPUI's text fields have no spell checker.
 //! - "Hardware acceleration": GPUI always draws with the graphics card
 //!   (Direct3D 11) and has no software renderer to switch to.
 
@@ -23,11 +22,16 @@ pub struct DesktopConfig {
     pub start_minimised_to_tray: bool,
     /// "Zrzur title bar": Zrzur draws its own (changes after a restart)
     pub custom_frame: bool,
+    /// "Spell check" (`spellchecker`, default on): ui/spellcheck.rs (lane select)
+    pub spellchecker: bool,
+    /// (lane parity) the main window's size, place and maximised state
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<crate::parity::window_place::WindowPlace>,
 }
 
 impl Default for DesktopConfig {
     fn default() -> Self {
-        Self { minimise_to_tray: true, start_minimised_to_tray: false, custom_frame: true }
+        Self { minimise_to_tray: true, start_minimised_to_tray: false, custom_frame: true, window: None, spellchecker: true }
     }
 }
 
@@ -40,6 +44,21 @@ pub fn load() -> DesktopConfig {
 }
 
 pub fn save(c: &DesktopConfig) {
+    // (lane parity) the window's place is written by window_place.rs only:
+    // a settings page's older copy keeps the one on disk
+    let mut c = c.clone();
+    c.window = load().window;
+    write(&c);
+}
+
+/// (lane parity) Keeps the main window's place.
+pub fn save_window(place: crate::parity::window_place::WindowPlace) {
+    let mut c = load();
+    c.window = Some(place);
+    write(&c);
+}
+
+fn write(c: &DesktopConfig) {
     if let Ok(text) = serde_json::to_string_pretty(c) {
         let _ = std::fs::write(file(), text);
     }
@@ -96,7 +115,13 @@ fn other_running() -> bool {
     true
 }
 
-#[cfg(not(windows))]
+/// (lane xplat) Linux and macOS: the old copy's socket still answers
+#[cfg(unix)]
+fn other_running() -> bool {
+    crate::platform::instance::other_running()
+}
+
+#[cfg(not(any(windows, unix)))]
 fn other_running() -> bool {
     false
 }

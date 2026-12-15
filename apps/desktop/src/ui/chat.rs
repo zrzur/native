@@ -361,6 +361,9 @@ impl IconBtn {
 enum Row {
     Start,
     Day(String),
+    /// `MessageDivider unread`: before the first message after the last
+    /// read one (as it was when the channel opened)
+    Unread(String),
     Message { id: String, head: bool },
     Pending(String),
 }
@@ -370,6 +373,7 @@ impl Row {
         match self {
             Row::Start => "start".into(),
             Row::Day(id) => format!("day:{id}"),
+            Row::Unread(id) => format!("unread:{id}"),
             Row::Message { id, .. } => id.clone(),
             Row::Pending(n) => format!("pending:{n}"),
         }
@@ -419,8 +423,13 @@ pub struct ChatView {
     picker_closed: Option<Instant>,
     viewer: Option<Viewer>,
     viewer_focus: FocusHandle,
+    /// The conversation itself (no text field): keys typed here go to the
+    /// composer or to the message under the pointer
+    chat_focus: FocusHandle,
     /// The message under the pointer (its toolbar shows).
     hovered: Option<String>,
+    /// The message with keyboard focus (Up/Down in the conversation)
+    focused_msg: Option<String>,
     /// Text file previews by file id, and the ones opened in full.
     previews: HashMap<String, TextPreview>,
     previews_open: HashSet<String>,
@@ -442,6 +451,9 @@ pub struct ChatView {
     _subs: Vec<Subscription>,
     _typing_timer: Task<()>,
 }
+
+// (lane parity) Ctrl+E, Ctrl+Shift+U, Ctrl+Shift+8, Ctrl+F (chat/parity_keys.rs)
+mod parity_keys;
 
 /// What a chosen emoji is for.
 #[derive(Clone, Debug, PartialEq)]
@@ -472,7 +484,9 @@ impl ChatView {
 
     fn build(state: Entity<AppState>, fixed: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         super::link_open::set_state(&state, cx);
-        let composer = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 12).submit_on_enter(true));
+        super::embeds::init_save_data(cx);
+        // (lane select) spell checking: ui/spellcheck.rs
+        let composer = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 12).submit_on_enter(true).spell_checker(super::spellcheck::checker()));
         let list = ListState::new(0, ListAlignment::Bottom, px(600.));
         list.set_follow_mode(FollowMode::Tail);
         let weak = cx.weak_entity();
@@ -598,7 +612,9 @@ impl ChatView {
             picker_closed: None,
             viewer: None,
             viewer_focus: cx.focus_handle(),
+            chat_focus: cx.focus_handle(),
             hovered: None,
+            focused_msg: None,
             previews: HashMap::new(),
             previews_open: HashSet::new(),
             docs: Default::default(),
@@ -806,6 +822,220 @@ impl ChatView {
         cx.notify();
     }
 
+    /// `setEditingMessage(true)`: your newest message that you may edit.
+    fn edit_last_own(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(channel) = self.channel.clone() else { return false };
+        let found = {
+            let s = self.state.read(cx);
+            let me = s.store.me.clone().unwrap_or_default();
+            s.store.messages.get(&channel).and_then(|l| {
+                l.by_id
+                    .values()
+                    .rev()
+                    .find(|m| zrzur_logic::text::editable::editable_by_me(m.author == me, m.forwarded.is_some(), m.poll.is_some()))
+                    .map(|m| (m.id.clone(), m.content.clone().unwrap_or_default()))
+            })
+        };
+        let Some((id, text)) = found else { return false };
+        self.start_edit(id, text, window, cx);
+        true
+    }
+
+    /// `CHAT_JUMP_END` (TextChannel.tsx): mark read, forget the last read
+    /// mark, scroll to the newest message; the composer takes the keys.
+    fn jump_end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(channel) = self.channel.clone() else { return };
+        crate::ui::jump::to_present(&self.state, &channel, cx);
+        self.state.update(cx, |s, cx| s.ack_current(cx));
+        crate::ui::messages::bars::clear_last_read_mark(cx);
+        self.list.set_follow_mode(FollowMode::Tail);
+        self.list.scroll_to_end();
+        self.composer.update(cx, |s, cx| s.focus(window, cx));
+        self.rebuild(cx);
+    }
+
+    /// Escape for the conversation: a picker or the viewer closes first
+    /// (CloseFloating; the autocomplete closes in its own key interceptor,
+    /// before this), then a reply or the last file goes
+    /// (`CHAT_REMOVE_COMPOSITION_ELEMENT`), else `CHAT_JUMP_END`.
+    fn composer_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.picker.is_some() || self.viewer.is_some() {
+            return false;
+        }
+        self.focused_msg = None;
+        if self.reply_to.take().is_some() || self.files.pop().is_some() {
+            self.file_error = None;
+        } else {
+            self.jump_end(window, cx);
+        }
+        cx.notify();
+        true
+    }
+
+    /// The chat's keys (Composition.tsx, TextChannel.tsx, keybindHandler,
+    /// messageKeys.ts): Up in an empty box edits your last message; Escape
+    /// drops a reply or a file first (`CHAT_REMOVE_COMPOSITION_ELEMENT`),
+    /// else marks read and jumps to the newest (`CHAT_JUMP_END`); with no
+    /// text field focused, R/E/Delete/P/Ctrl+C act on the message under the
+    /// pointer and any other letter starts typing in the composer
+    /// (`CHAT_FOCUS_COMPOSITION` and its filter).
+    fn on_key(&mut self, ev: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let ks = &ev.keystroke;
+        let m = ks.modifiers;
+        let in_composer = self.composer.read(cx).focus_handle(cx).is_focused(window);
+        let in_chat = self.chat_focus.is_focused(window);
+        log::warn!("chat key {} composer={in_composer} chat={in_chat}", ks.key);
+        if !in_composer && !in_chat {
+            return;
+        }
+        let plain = !m.control && !m.alt && !m.platform && !m.shift;
+        match ks.key.as_str() {
+            "up" if in_composer && plain && self.composer.read(cx).value().is_empty() => {
+                if self.edit_last_own(window, cx) {
+                    cx.stop_propagation();
+                }
+                return;
+            }
+            "escape" if plain => {
+                if self.composer_escape(window, cx) {
+                    cx.stop_propagation();
+                }
+                return;
+            }
+            _ => {}
+        }
+        if !in_chat {
+            return;
+        }
+        // `moveMessageFocus`: Up / Down between the messages; from the
+        // conversation itself the newest one takes the focus first
+        if let Some(arrow) = match ks.key.as_str() {
+            "up" => Some(zrzur_logic::text::message_keys::Arrow::Up),
+            "down" => Some(zrzur_logic::text::message_keys::Arrow::Down),
+            _ => None,
+        } {
+            let ids: Vec<(usize, String)> = self
+                .rows
+                .iter()
+                .enumerate()
+                .filter_map(|(ix, r)| match r {
+                    Row::Message { id, .. } => Some((ix, id.clone())),
+                    _ => None,
+                })
+                .collect();
+            let from = self.focused_msg.as_ref().and_then(|f| ids.iter().position(|(_, id)| id == f));
+            if let Some(at) = zrzur_logic::text::message_keys::move_message_focus(arrow, !plain, ids.len(), from, None) {
+                let (row_ix, id) = ids[at].clone();
+                self.focused_msg = Some(id);
+                self.list.scroll_to_reveal_item(row_ix);
+                cx.notify();
+            }
+            cx.stop_propagation();
+            return;
+        }
+        // messageKeys.ts on the message with the keys, else the one under
+        // the pointer
+        if let Some(id) = self.focused_msg.clone().or_else(|| self.hovered.clone()) {
+            let code = match ks.key.as_str() {
+                "r" => "KeyR",
+                "e" => "KeyE",
+                "p" => "KeyP",
+                "c" => "KeyC",
+                "delete" => "Delete",
+                "backspace" => "Backspace",
+                _ => "",
+            };
+            let key = zrzur_logic::text::message_keys::KeyLike { code, ctrl: m.control, meta: m.platform, shift: m.shift, alt: m.alt, composing: false };
+            if let Some(action) = zrzur_logic::text::message_keys::message_key_action(&key, cfg!(target_os = "macos")) {
+                if self.message_key(&id, action, window, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
+            }
+        }
+        // CHAT_FOCUS_COMPOSITION: one character, no modifier but for paste
+        // and select all
+        let modifier = m.control || m.platform;
+        // a synthetic keystroke may carry no `key_char`: a plain letter key
+        // stands for itself
+        let typed = ks
+            .key_char
+            .clone()
+            .or_else(|| (!modifier && !m.alt && ks.key.chars().count() == 1).then(|| if m.shift { ks.key.to_uppercase() } else { ks.key.clone() }))
+            .filter(|c| c.chars().count() == 1 && c != " ");
+        let allowed = !modifier || matches!(ks.key.as_str(), "v" | "a");
+        if allowed && (typed.is_some() || modifier) {
+            let text = if modifier { None } else { typed };
+            let paste = modifier && ks.key == "v";
+            self.composer.update(cx, |s, cx| {
+                if let Some(c) = text {
+                    let v = format!("{}{c}", s.value());
+                    s.set_value(v, window, cx);
+                }
+                s.focus(window, cx);
+            });
+            // Ctrl+V: the paste lands in the composer (files too, through
+            // its own Paste handler)
+            if paste {
+                window.defer(cx, |window, cx| window.dispatch_action(Box::new(Paste), cx));
+            }
+            self.focused_msg = None;
+            cx.stop_propagation();
+        }
+    }
+
+    /// `handleMessageKey`: what the key does to message `id`; the same rules
+    /// as its menu. Returns whether it did something.
+    fn message_key(&mut self, id: &str, action: zrzur_logic::text::message_keys::MessageKeyAction, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        use zrzur_logic::text::message_keys::MessageKeyAction as K;
+        let Some(channel) = self.channel.clone() else { return false };
+        let (mine, official, forwarded, poll, content, can_send, can_manage) = {
+            let s = self.state.read(cx);
+            let Some(m) = s.store.messages.get(&channel).and_then(|l| l.by_id.get(id)) else { return false };
+            let me = s.store.me.clone().unwrap_or_default();
+            let official = s.store.users.get(&m.author).is_some_and(|u| u.official);
+            (
+                m.author == me,
+                official,
+                m.forwarded.is_some(),
+                m.poll.is_some(),
+                m.content.clone().unwrap_or_default(),
+                can(&s.store, &channel, Permission::SendMessage),
+                can(&s.store, &channel, Permission::ManageMessages),
+            )
+        };
+        if official {
+            return false;
+        }
+        let is_dm = matches!(
+            self.state.read(cx).store.channels.get(&channel),
+            Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. } | v0::Channel::SavedMessages { .. })
+        );
+        match action {
+            K::Reply if can_send => {
+                self.reply_to = Some(id.to_owned());
+                self.composer.update(cx, |s, cx| s.focus(window, cx));
+            }
+            K::Edit if can_send && zrzur_logic::text::editable::editable_by_me(mine, forwarded, poll) => {
+                self.start_edit(id.to_owned(), content, window, cx);
+            }
+            K::Delete if mine => {
+                crate::ui::modals::message::open_delete_message(window, cx, &self.state, &channel, id);
+            }
+            K::DeleteNow if mine => {
+                let id = id.to_owned();
+                self.state.update(cx, |s, cx| s.delete_message(&channel, &id, cx));
+            }
+            K::Pin if is_dm || can_manage => {
+                crate::ui::modals::message::open_pin_message(window, cx, &self.state, &channel, id);
+            }
+            K::Copy if !content.is_empty() => cx.write_to_clipboard(ClipboardItem::new_string(content)),
+            _ => return false,
+        }
+        cx.notify();
+        true
+    }
+
     fn last_message_id(&self) -> Option<String> {
         self.rows.iter().rev().find_map(|r| match r {
             Row::Message { id, .. } => Some(id.clone()),
@@ -842,6 +1072,19 @@ impl ChatView {
                     self.on_pick(pick, window, cx);
                 }
             }
+            // lane msgx: `reply-last [off]` replies to the last message
+            // (MessageReplyPreview; `off`: without the mention)
+            "reply-last" => {
+                if let Some(id) = self.last_message_id() {
+                    let quiet = arg.trim() == "off";
+                    if quiet == crate::ui::messages::reply_preview::mention(&id, cx) {
+                        crate::ui::messages::reply_preview::toggle(&id, cx);
+                    }
+                    self.reply_to = Some(id);
+                    self.composer.update(cx, |s, cx| s.focus(window, cx));
+                    cx.notify();
+                }
+            }
             "hover-last" => {
                 self.hovered = self.last_message_id();
                 cx.notify();
@@ -859,6 +1102,44 @@ impl ChatView {
                     })
                     .nth(n - 1);
                 cx.notify();
+            }
+            // (lane chatfx) `chat-key <combo> [<combo>…]`: synthetic keystrokes into
+            // the focused element ("up", "escape", "r", "ctrl-v", "shift-delete");
+            // `focus-chat` / `focus-composer` set where they go (lane parity's
+            // `key` takes one keystroke)
+            "chat-key" => {
+                // every chat view gets the command: the one showing the open
+                // channel takes it, once
+                static LAST: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+                let current = self.state.read(cx).current_channel();
+                if current.is_none() || self.channel != current {
+                    return;
+                }
+                {
+                    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+                    if last.as_ref().is_some_and(|(a, at)| a == arg && at.elapsed().as_millis() < 500) {
+                        return;
+                    }
+                    *last = Some((arg.to_owned(), std::time::Instant::now()));
+                }
+                log::warn!("dev chat-key {arg}");
+                // after this update: the keystroke comes back into this view
+                let (chat_focus, composer) = (self.chat_focus.clone(), self.composer.clone());
+                let combos: Vec<String> = arg.split_whitespace().map(str::to_owned).collect();
+                window.defer(cx, move |window, cx| {
+                    for combo in &combos {
+                        match combo.as_str() {
+                            "focus-chat" => chat_focus.focus(window, cx),
+                            "focus-composer" => composer.update(cx, |s, cx| s.focus(window, cx)),
+                            _ => match gpui::Keystroke::parse_with_os(combo, cx.platform_info().os) {
+                                Ok(ks) => {
+                                    window.dispatch_keystroke(ks, cx);
+                                }
+                                Err(e) => log::warn!("dev key {combo}: {e}"),
+                            },
+                        }
+                    }
+                });
             }
             // (lane chatfx) `edit-last`: the inline editor on my last message
             "edit-last" => {
@@ -951,7 +1232,7 @@ impl ChatView {
     /// `setEditingMessage(message)`: the message's text in its own editor,
     /// focused; the composer keeps its draft.
     fn start_edit(&mut self, id: String, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        let ed = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 12).submit_on_enter(true));
+        let ed = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 12).submit_on_enter(true).spell_checker(super::spellcheck::checker()));
         ed.update(cx, |s, cx| {
             s.set_value(text, window, cx);
             s.focus(window, cx);
@@ -1138,6 +1419,8 @@ impl ChatView {
     }
 
     fn build_rows(&mut self, cx: &mut Context<Self>) -> Vec<Row> {
+        let unread_mark = self.channel.as_deref().and_then(|c| crate::ui::messages::bars::last_read_mark(c, cx));
+        let mut unread_placed = false;
         let s = self.state.read(cx);
         let Some(channel) = &self.channel else { return vec![] };
         let mut rows = Vec::new();
@@ -1151,8 +1434,15 @@ impl ChatView {
             if new_day && (prev.is_some() || list.reached_start) {
                 rows.push(Row::Day(m.id.clone()));
             }
+            // the "New" line: never as the first row
+            let unread_here = !unread_placed && prev.is_some() && unread_mark.as_deref().is_some_and(|mark| m.id.as_str() > mark);
+            if unread_here {
+                unread_placed = true;
+                rows.push(Row::Unread(m.id.clone()));
+            }
             let head = match prev {
                 None => true,
+                Some(_) if unread_here => true,
                 Some(p) => {
                     new_day
                         || p.author != m.author
@@ -1190,6 +1480,7 @@ impl ChatView {
         let el = match row {
             Row::Start => self.render_start(&p, cx),
             Row::Day(id) => message_divider(&time::day_label(&id), &p),
+            Row::Unread(id) => unread_divider(&id, &p),
             // blocked / ignored runs fold into one row (messages/folds.rs)
             Row::Message { id, head } => {
                 use crate::ui::messages::folds::{Fold, fold};
@@ -1330,7 +1621,10 @@ impl ChatView {
         let can_react = can(&s.store, &channel, Permission::React);
         let edited = m.edited.is_some();
         let mentioned = m.mentions.as_ref().is_some_and(|ms| ms.contains(&me));
-        let hovered = self.hovered.as_deref() == Some(id);
+        // the message with the keys (messageKeys.ts focus): a ring, and
+        // its toolbar as on hover
+        let key_focused = self.focused_msg.as_deref() == Some(id) && self.chat_focus.is_focused(window);
+        let hovered = self.hovered.as_deref() == Some(id) || key_focused;
         // "New to Zrzur": an account made in the last day (Message.tsx)
         let new_user = m.masquerade.is_none()
             && (chrono::Utc::now().timestamp_millis() - time::ulid_ms(&m.author)) < 24 * 3_600_000;
@@ -1502,9 +1796,13 @@ impl ChatView {
                 let st = state.clone();
                 let (ch, mid, em) = (channel.clone(), id.to_owned(), emoji.clone());
                 let colour = if active { p.accent_text } else { p.fg_secondary };
-                // Reactions.tsx `Chip`
+                // Reactions.tsx `Chip`; its background eases on hover (120 ms)
+                let (rest_bg, on_bg, on_border) = (p.fg_primary.opacity(0.07), p.fg_primary.opacity(0.10), p.accent);
+                let count = users.len().to_string();
+                let chip_id = SharedString::from(format!("react:{id}:{emoji}"));
+                crate::ui::kit::presence::hovered((gpui::ElementId::from(chip_id.clone()), "hover"), 120, move |ht| {
                 h_flex()
-                    .id(SharedString::from(format!("react:{id}:{emoji}")))
+                    .id(chip_id)
                     .h(px(28.))
                     .gap(px(6.))
                     .pl(px(8.))
@@ -1513,8 +1811,8 @@ impl ChatView {
                     .border_1()
                     .cursor_pointer()
                     .text_color(colour)
-                    .when(active, |d| d.bg(p.fg_primary.opacity(0.10)).border_color(p.accent))
-                    .when(!active, |d| d.bg(p.fg_primary.opacity(0.07)).border_color(gpui::transparent_black()).hover(move |d| d.bg(chip_hover)))
+                    .when(active, |d| d.bg(on_bg).border_color(on_border))
+                    .when(!active, |d| d.bg(crate::ui::kit::presence::lerp_color(rest_bg, chip_hover, ht)).border_color(gpui::transparent_black()))
                     .on_click(move |_, _, cx| st.update(cx, |s, cx| s.toggle_reaction(&ch, &mid, &em, cx)))
                     .child(
                         div()
@@ -1527,8 +1825,10 @@ impl ChatView {
                             .child(label),
                     )
                     .child(
-                        div().text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::SEMIBOLD).child(users.len().to_string()),
+                        div().text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::SEMIBOLD).child(count),
                     )
+                    .into_any_element()
+                })
             });
             // the "add reaction" chip shows while the row is hovered
             let weak = cx.weak_entity();
@@ -1560,6 +1860,9 @@ impl ChatView {
 
         let calendar = calendar_time(&m.id);
         let time_short = time::short_time(&m.id);
+        // the full date and time on hover (Discord parity)
+        let full_time = time::timestamp(time::ulid_ms(&m.id) / 1000, zrzur_markdown::TimestampStyle::LongDateTime);
+        let full_tip = move |text: String| move |window: &mut Window, cx: &mut gpui::App| crate::ui::kit::tooltip::tooltip(text.clone())(window, cx);
 
         // Body: the name row, then the content column (gap 4, line 1.5)
         let user_menu = {
@@ -1610,7 +1913,7 @@ impl ChatView {
                 .child(
                     div()
                         .min_w_0()
-                        .truncate()
+                        .flex()
                         .text_size(px(14.))
                         .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
@@ -1618,7 +1921,18 @@ impl ChatView {
                         .cursor_pointer()
                         .on_mouse_down(MouseButton::Left, user_card)
                         .on_mouse_down(MouseButton::Right, user_menu)
-                        .child(name),
+                        // their name style (lane profilex); own colour wins over a role colour
+                        .child(crate::ui::profile::name_style::styled_name(
+                            name,
+                            crate::ui::profile::name_style::NameLook::of(
+                                m.masquerade.is_none().then(|| s.store.user(&m.author).and_then(|u| u.style.as_ref())).flatten(),
+                                true,
+                            ),
+                            14.,
+                            20.,
+                            FontWeight::MEDIUM,
+                            name_color,
+                        )),
                 )
                 // `OfficialLabel` beside an official account's name
                 .when(author_official, |d| d.child(crate::ui::profile::official_label()))
@@ -1640,7 +1954,7 @@ impl ChatView {
                         .text_size(px(12.))
                         .line_height(px(16.))
                         .text_color(p.fg_muted)
-                        .child(calendar)
+                        .child(div().id(SharedString::from(format!("time-full:{id}"))).tooltip(full_tip(full_time.clone())).child(calendar))
                         .when(edited, |d| d.child(t("(edited)").into_owned())),
                 )
         });
@@ -1742,7 +2056,7 @@ impl ChatView {
                 .line_height(px(24.))
                 .text_color(p.fg_muted)
                 .when(!edited, |d| d.opacity(0.).group_hover("msg", |s| s.opacity(1.)))
-                .child(if edited { t("(edited)").into_owned() } else { time_short })
+                .child(div().id(SharedString::from(format!("time-side:{id}"))).tooltip(full_tip(full_time.clone())).child(if edited { t("(edited)").into_owned() } else { time_short }))
         };
 
         let toolbar = hovered.then(|| message_toolbar(&actions, p));
@@ -1782,6 +2096,9 @@ impl ChatView {
             .child(h_flex().items_start().gap(px(8.)).when(rtl, |d| d.flex_row_reverse()).child(info).child(body_col))
             .children(toolbar)
             .children(select)
+            .when(key_focused, |d| {
+                d.child(div().absolute().inset_0().rounded(px(4.)).border_2().border_color(p.accent))
+            })
             .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
                 menu_actions.open_menu(None, ev.position, window, cx)
             });
@@ -2451,6 +2768,19 @@ impl ChatView {
                             .when(rtl, |d| d.mr(px(-4.)))
                             .text_size(px(16.))
                             .line_height(px(22.4))
+                            // Up in an empty box edits your last message; Escape drops
+                            // a reply or file, else jumps to the newest (the box's own
+                            // MoveUp / Escape come after these)
+                            .capture_action(cx.listener(|this, _: &gpui_component::input::MoveUp, window, cx| {
+                                if this.composer.read(cx).value().is_empty() && this.edit_last_own(window, cx) {
+                                    cx.stop_propagation();
+                                }
+                            }))
+                            .capture_action(cx.listener(|this, _: &gpui_component::input::Escape, window, cx| {
+                                if this.composer_escape(window, cx) {
+                                    cx.stop_propagation();
+                                }
+                            }))
                             .capture_action(move |_: &Paste, _, cx| {
                                 let took = paste_view.update(cx, |this, cx| this.paste_files(cx)).unwrap_or(false);
                                 if took {
@@ -2614,6 +2944,50 @@ fn attachment_card(
 }
 
 /// `MessageDivider.tsx`: a line, the date, a line.
+/// `MessageDivider unread`: the accent line, then "New" with the flock
+/// dots at its end (`--z-accent-text`, 12/16 600).
+fn unread_divider(id: &str, p: &Palette) -> AnyElement {
+    h_flex()
+        .mt(px(16.))
+        .mx(px(16.))
+        .mb(px(8.))
+        .gap(px(8.))
+        .when(super::is_rtl(), |d| d.flex_row_reverse())
+        // zLineGrow 360ms standard from "New" outward (lane motion); the
+        // word fades in after 120 ms (zFadeIn 300ms ease-out)
+        .child({
+            let (accent, rtl) = (p.accent, super::is_rtl());
+            div().flex_1().h(px(1.)).relative().child(crate::ui::kit::presence::css_once(
+                div().absolute().top_0().h_full().bg(accent).when(rtl, |d| d.left_0()).when(!rtl, |d| d.right_0()),
+                SharedString::from(format!("unread-line:{id}")),
+                360,
+                crate::ui::kit::presence::Curve::Standard,
+                |d, t| d.w(gpui::relative(t)),
+            ))
+        })
+        .child(crate::ui::kit::presence::css_once(
+            h_flex()
+                .flex_none()
+                .gap(px(6.))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.accent_text)
+                .when(super::is_rtl(), |d| d.flex_row_reverse())
+                .child(crate::ui::kit::presence::flock_dots(SharedString::from(format!("unread-flock:{id}")), true, p.accent_text))
+                .child(t("New").into_owned()),
+            SharedString::from(format!("unread-word:{id}")),
+            420,
+            crate::ui::kit::presence::Curve::Linear,
+            |d, t| {
+                // 120 ms wait, then 300 ms ease-out
+                let k = ((t * 420. - 120.) / 300.).clamp(0., 1.);
+                d.opacity(crate::ui::kit::presence::Curve::EaseOut.ease(k))
+            },
+        ))
+        .into_any_element()
+}
+
 fn message_divider(label: &str, p: &Palette) -> AnyElement {
     h_flex()
         .mt(px(16.))
@@ -2893,9 +3267,16 @@ impl Render for ChatView {
         // TextChannel.tsx: the header over the whole width, then the
         // conversation and the member sidebar side by side
         let bare = self.bare;
+        // nothing has the keys (a dialog closed, the app just opened): the
+        // conversation takes them, so typing goes to the composer
+        if window.focused(cx).is_none() && self.viewer.is_none() {
+            self.chat_focus.focus(window, cx);
+        }
         v_flex()
             .size_full()
             .bg(p.bg_chat)
+            .track_focus(&self.chat_focus)
+            .on_key_down(cx.listener(Self::on_key))
             .when(!bare, |d| d.child(header))
             .child(
                 h_flex()
@@ -2923,11 +3304,31 @@ impl Render for ChatView {
                                     .child(crate::ui::kit::skeleton::messages("history-skeleton", 30, true, cx))
                                     .into_any_element()
                             } else {
-                                list(self.list.clone(), cx.processor(|this, ix, window, cx| {
-                                    // the rows' pictures in the app's bounded cache (image_cache.rs)
-                                    let row = this.render_row(ix, window, cx);
-                                    crate::image_cache::held(row, cx)
-                                })).flex_1().w_full().into_any_element()
+                                div()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .w_full()
+                                    .flex()
+                                    .flex_col()
+                                    // a press in the conversation takes the keys from the
+                                    // composer (a browser blurs the editor the same way),
+                                    // unless it went into the message being edited
+                                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
+                                        let editing = this.edit_box.as_ref().is_some_and(|(ed, _)| ed.read(cx).focus_handle(cx).is_focused(window));
+                                        if !editing {
+                                            this.chat_focus.focus(window, cx);
+                                        }
+                                    }))
+                                    .child(
+                                        list(self.list.clone(), cx.processor(|this, ix, window, cx| {
+                                            // the rows' pictures in the app's bounded cache (image_cache.rs)
+                                            let row = this.render_row(ix, window, cx);
+                                            crate::image_cache::held(row, cx)
+                                        }))
+                                        .flex_1()
+                                        .w_full(),
+                                    )
+                                    .into_any_element()
                             })
                             .when(!is_forum, |d| {
                                 d.children(ephemeral)

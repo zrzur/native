@@ -52,9 +52,31 @@ keyring = { version = "3", features = ["windows-native", "apple-native", "linux-
 # devportal docs: the bundled pages (deflate) and their Markdown tree (both already in Cargo.lock)
 flate2 = "1.1"
 markdown = "=1.0.0"
+# lane select: word bounds for a double click on message text (already in Cargo.lock)
+unicode-segmentation = "=1.14.0"
+# lane parity: the update's SHA-256 check (already in Cargo.lock)
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Security"] }
+# lane parity: toasts with reply and picture, the taskbar badge and flash, the
+# time since the last input (the version and features the workspace already builds)
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Graphics_Gdi", "Data_Xml_Dom", "UI_Notifications", "Foundation", "Foundation_Collections", "Win32_Globalization"] }
+# (lane select added Win32_Globalization: the system spell checker, ui/spellcheck.rs)
+
+# (lane xplat) gpui_platform turns no window system on by default: X11 and
+# Wayland on Linux, the system's text (Core Text) on macOS
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_platform = { version = "=0.3.0", features = ["x11", "wayland"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_platform = { version = "=0.3.0", features = ["font-kit"] }
+
+[features]
+# (lane xplat) check the macOS code without a Mac: gpui compiles its Metal
+# shaders at run time instead of with xcrun at build time
+# (`scripts/build.sh --check-mac`). Real Mac builds leave it off.
+mac-runtime-shaders = ["gpui_platform/runtime_shaders"]
 
 # the exe's icon (also the window's: GPUI loads icon resource 1) and its
 # version information (packaging lane; see packaging/build-windows.ps1)

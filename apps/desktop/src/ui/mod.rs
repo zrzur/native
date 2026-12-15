@@ -2,6 +2,11 @@
 
 pub mod avatar;
 pub mod bidi_text;
+// lane select: selecting and copying message text
+pub mod selection;
+// lane select: spell checking in text fields (Windows spell checker)
+pub mod spellcheck;
+pub mod selection_dev;
 pub mod chat;
 pub mod composer_files;
 pub mod dock;
@@ -9,6 +14,8 @@ pub mod emoji_data;
 // lane chatfx: message embeds
 pub mod embeds;
 pub mod emoji_picker;
+// (lane parity) favourites, most used, skin tone
+pub mod emoji_prefs;
 pub mod image_viewer;
 pub mod frame;
 pub mod friends;
@@ -161,6 +168,9 @@ pub struct ZrzurApp {
     login: Option<Entity<login::LoginView>>,
     shell: Option<Entity<shell::Shell>>,
     settings: Option<Entity<settings::SettingsView>>,
+    /// start-up timing marks written (startup.rs)
+    startup_frame: bool,
+    startup_ready: bool,
 }
 
 impl ZrzurApp {
@@ -178,7 +188,7 @@ impl ZrzurApp {
             }
         })
         .detach();
-        Self { state, login: None, shell: None, settings: None }
+        Self { state, login: None, shell: None, settings: None, startup_frame: false, startup_ready: false }
     }
 }
 
@@ -190,6 +200,15 @@ impl Render for ZrzurApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let phase = self.state.read(cx).phase.clone();
+        // start-up timing (startup.rs)
+        crate::startup::mark("first render");
+        if !std::mem::replace(&mut self.startup_frame, true) {
+            window.on_next_frame(|_, _| crate::startup::mark("first frame drawn"));
+        }
+        if self.state.read(cx).store.ready && !std::mem::replace(&mut self.startup_ready, true) {
+            crate::startup::mark("Ready: servers and channels known");
+            window.on_next_frame(|_, _| crate::startup::mark("first usable frame drawn"));
+        }
         if phase != Phase::SignedOut && SIGNED_OUT_NOTICE.swap(false, std::sync::atomic::Ordering::Relaxed) {
             let st = self.state.clone();
             window.defer(cx, move |window, cx| {

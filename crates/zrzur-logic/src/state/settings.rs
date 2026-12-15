@@ -94,6 +94,10 @@ pub struct Settings {
     pub own_window: bool,
     #[serde(rename = "advanced:browser")]
     pub browser: bool,
+    /// Save data on this device (the web keeps it in `zrzur:save-data`,
+    /// `saveData.ts`); left out of the JSON while off (lane chatfx)
+    #[serde(rename = "data:save_data", default, skip_serializing_if = "std::ops::Not::not")]
+    pub save_data: bool,
     #[serde(rename = "privacy:streamer_mode", default, skip_serializing_if = "Option::is_none")]
     pub streamer_mode_value: Option<bool>,
     #[serde(
@@ -128,6 +132,7 @@ impl StoreKind for Settings {
             video_tab: false,
             own_window: false,
             browser: false,
+            save_data: false,
             streamer_mode_value: None,
             streamer_on_share: None,
             streamer_by_share: None,
@@ -192,6 +197,7 @@ impl Settings {
             "advanced:video_tab" => self.video_tab,
             "advanced:own_window" => self.own_window,
             "advanced:browser" => self.browser,
+            "data:save_data" => self.save_data,
             "privacy:streamer_mode" => return self.streamer_mode_value,
             "privacy:streamer_on_share" => return self.streamer_on_share,
             "privacy:streamer_by_share" => return self.streamer_by_share,
@@ -213,6 +219,7 @@ impl Settings {
             "advanced:video_tab" => &mut self.video_tab,
             "advanced:own_window" => &mut self.own_window,
             "advanced:browser" => &mut self.browser,
+            "data:save_data" => &mut self.save_data,
             "privacy:streamer_mode" | "privacy:streamer_on_share" | "privacy:streamer_by_share" => {
                 let opt = match key {
                     "privacy:streamer_mode" => &mut self.streamer_mode_value,

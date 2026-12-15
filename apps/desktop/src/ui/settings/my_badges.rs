@@ -487,6 +487,11 @@ impl Render for MyBadgesPage {
                     .into_any_element(),
             );
         }
+        // `repeat(auto-fill, minmax(250px, 1fr))`: empty fillers keep the
+        // last row's tiles one column wide instead of stretching them
+        for _ in 0..3 {
+            tiles.push(div().flex_1().min_w(px(250.)).h(px(0.)).into_any_element());
+        }
         let st = self.state.clone();
         let earn_sec = v_flex()
             .gap(px(10.))

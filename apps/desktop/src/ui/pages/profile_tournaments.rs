@@ -13,7 +13,7 @@ use serde_json::Value;
 use zrzur_i18n::t;
 
 use super::tournaments::labels;
-use crate::state::{AppState, Route};
+use crate::state::AppState;
 use crate::ui::home_kit::tok;
 use crate::ui::profile::sections::{chip, row, section};
 
@@ -92,8 +92,7 @@ impl ProfileTournaments {
         }
         // `onClose`: a card or a profile dialog closes first
         window.close_dialog(cx);
-        let path = vec![e.tournament.clone()];
-        state.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server, path }, cx));
+        super::tournaments::open_tournament(state, &server, &e.tournament, cx);
     }
 }
 

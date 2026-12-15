@@ -97,11 +97,27 @@ pub struct Detail {
     pub(super) mvp: Option<Value>,
     pub(super) form: super::entry::EntryForm,
     pub(super) form_hint: bool,
+    /// (lane pagesx) `PublicTournament`: a read-only copy (no loading, no
+    /// match pages to open)
+    pub(super) read_only: bool,
+    /// (lane pagesx) `MatchExtras`: the veto and the league time
+    pub(super) extras: super::match_extras::Extras,
 }
 
 impl Detail {
-    pub fn new(state: Entity<AppState>, server: String, tid: String, cx: &mut Context<Self>) -> Self {
-        let mut this = Self {
+    /// (lane pagesx) The public page's bracket: the data given, nothing loaded.
+    pub(super) fn offline(state: Entity<AppState>, server: String, tid: String, tournament: Value, participants: Vec<Value>, matches: Vec<Value>, standings: Vec<Value>) -> Self {
+        let mut this = Self::blank(state, server, tid);
+        this.tournament = Some(tournament);
+        this.participants = Some(participants);
+        this.matches = Some(matches);
+        this.standings = standings;
+        this.read_only = true;
+        this
+    }
+
+    fn blank(state: Entity<AppState>, server: String, tid: String) -> Self {
+        Self {
             state,
             server,
             tid,
@@ -134,7 +150,13 @@ impl Detail {
             mvp: None,
             form: Default::default(),
             form_hint: false,
-        };
+            read_only: false,
+            extras: Default::default(),
+        }
+    }
+
+    pub fn new(state: Entity<AppState>, server: String, tid: String, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::blank(state, server, tid);
         this.reload(cx);
         this.load_calendar(cx);
         let path = format!("/servers/{}/perks", zrzur_core::api::seg(&this.server));
@@ -390,6 +412,9 @@ impl Detail {
 
     /// The opener of a match, for the bracket and the lists.
     pub(super) fn opener(&self) -> std::rc::Rc<dyn Fn(&str, &mut gpui::App)> {
+        if self.read_only {
+            return std::rc::Rc::new(|_: &str, _: &mut gpui::App| {});
+        }
         let st = self.state.clone();
         let server = self.server.clone();
         let tid = self.tid.clone();
@@ -1024,7 +1049,7 @@ impl Detail {
     }
 
     /// `ChampionTile`
-    fn render_champion(&mut self, tv: &Value, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn render_champion(&mut self, tv: &Value, cx: &mut Context<Self>) -> Option<AnyElement> {
         let champion = s(tv, "champion")?.to_owned();
         let name = self.name(Some(&champion));
         // `finalOf`
@@ -1093,18 +1118,14 @@ impl Detail {
                             hrow()
                                 .items_center()
                                 .gap(px(8.))
-                                .child(
-                                    div()
-                                        .size(px(28.))
-                                        .rounded_full()
-                                        .bg(tok::rgba(240, 241, 248, 0.1))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .text_size(px(11.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .child(data::initials(&name)),
-                                )
+                                // (lane pagesx) `EntryPicture`, never initials
+                                .child(super::super::tournament_bits::entry_picture(
+                                    self.state.read(cx),
+                                    self.parts_list().iter().find(|p| data::id(p) == champion),
+                                    n(tv, "team_size"),
+                                    28.,
+                                    &crate::ui::colors(cx),
+                                ))
                                 .child(kit::auto_dir(&name).text_size(px(20.)).font_weight(FontWeight::BOLD)),
                         )
                         .child(
@@ -1316,7 +1337,7 @@ impl Detail {
     }
 
     /// `ArchivedStandings`: the final tables an archived tournament keeps.
-    fn render_archived_standings(&mut self, tv: &Value, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_archived_standings(&mut self, tv: &Value, cx: &mut Context<Self>) -> AnyElement {
         let table: Vec<Value> = if self.standings.is_empty() {
             tv.get("final_standings").and_then(Value::as_array).cloned().unwrap_or_default()
         } else {

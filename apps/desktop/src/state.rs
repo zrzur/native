@@ -60,6 +60,9 @@ pub enum Route {
     /// (lane pagesx) `/connections/:service/return`: a linked account
     /// finishing after the service's sign-in page (ui/pages/service_return.rs)
     ConnectionReturn { service: String },
+    /// (lane pagesx) `/t/:id`: a public tournament, read-only, for someone
+    /// outside its server (ui/pages/tournaments/public.rs)
+    PublicTournament { id: String },
 }
 
 /// Which settings are open, and on which page.
@@ -201,6 +204,7 @@ impl AppState {
         self.error = None;
         cx.notify();
         let base = Api::new(&self.api_base);
+        crate::startup::mark("session found, asking the config");
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let config = run(async move { base.config().await }).await;
             let config = match config {
@@ -214,6 +218,7 @@ impl AppState {
                     return;
                 }
             };
+            crate::startup::mark("config answered");
             let ws = config.ws.clone();
             // custom emoji pictures in message text (ui/markdown.rs)
             crate::ui::markdown::set_files_url(config.files_url());
@@ -222,6 +227,7 @@ impl AppState {
             let (handle, mut events) =
                 crate::runtime::runtime().block_on(async { gateway::spawn(&ws, &token, ReadyFields::app()) });
             let _ = this.update(cx, |this, _| this.socket = Some(handle));
+            crate::startup::mark("socket opening");
             while let Some(event) = events.recv().await {
                 let keep = this.update(cx, |this, cx| this.on_gateway(event, cx));
                 if !matches!(keep, Ok(true)) {
@@ -373,7 +379,8 @@ impl AppState {
                     if let Some((title, body)) = crate::logic::notifications::for_message(&self.store, m, open.as_deref(), focused, true, cx) {
                         // (lane overlay) also over the game for a few seconds
                         crate::overlay::note(title.clone(), body.clone(), m.author.clone(), m.channel.clone(), cx);
-                        crate::notify::show(title, body);
+                        // (lane parity) click opens it, reply, picture, taskbar flash
+                        crate::parity::toast::show(self, title, body, m);
                     }
                 }
                 // (lane overlay) what you play: Ready, privacy, refusals
@@ -496,6 +503,7 @@ impl AppState {
             Route::EventLink { .. } | Route::EventInvitation { .. } => true,
             // nothing to finish after a restart
             Route::ConnectionReturn { .. } => false,
+            Route::PublicTournament { .. } => true,
         };
         if !valid {
             self.route = Route::Friends;
@@ -529,6 +537,8 @@ impl AppState {
         if let Route::Channel { server, channel } = &route {
             self.last_channel.insert(server.clone(), channel.clone());
         }
+        // (lane parity) back and forward (Alt+Left/Right, the mouse's side buttons)
+        crate::parity::history::record(&self.route, &route);
         self.route = route;
         // recent places for the quick switcher (Ctrl+K)
         crate::ui::modals::switcher::note_place(self.store.me.as_deref(), &self.route);

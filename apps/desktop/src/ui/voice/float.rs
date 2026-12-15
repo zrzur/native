@@ -154,6 +154,10 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
         if vs.phase == Phase::Idle || vs.channel.is_none() || on_call_page || vs.fullscreen {
             return None;
         }
+        // (lane parity) the call has a window of its own now
+        if crate::parity::popout::is_open() {
+            return None;
+        }
     }
     // a focused video shows in the card: keep receiving it
     voice::mark_seen(cx);
@@ -283,6 +287,13 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
             vs.phase != Phase::Connected || vs.share_busy,
             move |cx| super::screen::toggle(&st3, cx),
         ))
+        // (lane parity) Discord's "Pop Out": the call in a window of its own
+        .child({
+            let st = state.clone();
+            small("pip-popout", "arrow-square-out", t("Open in a new window").into_owned(), tok::fg_primary(), neutral, false, move |cx| {
+                crate::parity::popout::open(&st, cx)
+            })
+        })
         .child(small("pip-leave", "phone-disconnect", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), false, |cx| voice::leave(cx)));
 
     let dragging = DRAG.with(|d| d.get()).is_some();

@@ -57,6 +57,18 @@ pub fn note_last_read(channel: &str, unread: bool, last_id: Option<String>, cx: 
     b.last_read = if unread { last_id } else { None };
 }
 
+/// (lane chatfx) The last read message as it was when `channel` opened,
+/// while it stands: the chat's inline "New" divider follows it.
+pub fn last_read_mark(channel: &str, cx: &App) -> Option<String> {
+    let b = cx.try_global::<Bars>()?;
+    (b.opened.as_deref() == Some(channel)).then(|| b.last_read.clone()).flatten()
+}
+
+/// (lane chatfx) `CHAT_JUMP_END`: "Clear the last unread id".
+pub fn clear_last_read_mark(cx: &mut App) {
+    bars(cx).last_read = None;
+}
+
 /// The row of the chat's list where a message is (the chat's rows: the
 /// start, a day line before each new day, the messages), for "jump to".
 fn row_of(list: &ChannelMessages, target: &str) -> usize {

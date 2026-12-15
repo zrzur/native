@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
 
 use super::{hrow, surface::focus_ring, tokens};
@@ -58,7 +58,7 @@ impl LineTabs {
 }
 
 impl RenderOnce for LineTabs {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = tokens(cx);
         let focus = t.focus;
         hrow()
@@ -73,21 +73,30 @@ impl RenderOnce for LineTabs {
                     .enumerate()
                     .map(|(i, (value, label, count))| {
                         let selected = value == self.value;
-                        let hover = t.fg_primary;
                         let f = self.on_change.clone();
+                        // colour 120 ms and the underline growing from the
+                        // middle (scaleX, here its width), 120 ms standard
+                        let tab_id = super::sub(&self.id, i);
+                        let (ht, sensor) = if selected {
+                            (0., None)
+                        } else {
+                            let (h, s) = super::presence::hover((tab_id.clone(), "lt-hover"), 120, super::presence::Curve::Standard, window, cx);
+                            (h, Some(s))
+                        };
+                        let sel = super::presence::tween((tab_id.clone(), "lt-sel"), if selected { 1. } else { 0. }, 120, super::presence::Curve::Standard, window, cx);
+                        let colour = super::presence::lerp_color(t.fg_muted, t.fg_primary, ht.max(sel));
+                        let k = 0.5 * (1. - sel);
                         hrow()
-                            .id(super::sub(&self.id, i))
+                            .id(tab_id)
                             .relative()
                             .h(px(36.))
                             .gap(px(6.))
                             .items_center()
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if selected { t.fg_primary } else { t.fg_muted })
+                            .text_color(colour)
                             .whitespace_nowrap()
-                            .when(!selected, move |d| {
-                                d.cursor_pointer().hover(move |s| s.text_color(hover))
-                            })
+                            .when(!selected, |d| d.cursor_pointer())
                             .focus_visible(move |s| s.shadow(focus_ring(focus)))
                             .child(label)
                             .when_some(count, |d, c| {
@@ -98,18 +107,19 @@ impl RenderOnce for LineTabs {
                                         .child(c),
                                 )
                             })
-                            .when(selected, |d| {
+                            .when(sel > 0.01, |d| {
                                 d.child(
                                     div()
                                         .absolute()
-                                        .left_0()
-                                        .right_0()
+                                        .left(relative(k))
+                                        .right(relative(k))
                                         .bottom(px(if self.ruled { -1. } else { 0. }))
                                         .h(px(2.))
                                         .rounded_t(px(2.))
                                         .bg(t.accent),
                                 )
                             })
+                            .children(sensor)
                             .when_some(f.filter(|_| !selected), move |d, f| {
                                 d.on_click(move |_, w, cx| f(value.clone(), w, cx))
                             })

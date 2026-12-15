@@ -21,6 +21,8 @@ pub enum Link {
     /// sign-in page sends the person back (`/connections/:service/return`,
     /// `/connections/steam/return` on the web): the query, decoded
     ConnectionReturn { service: String, query: Vec<(String, String)> },
+    /// (lane pagesx) `zrzur://t/<id>`: a public tournament (`/t/:id`)
+    Tournament(String),
 }
 
 fn safe(s: &str) -> bool {
@@ -41,6 +43,7 @@ pub fn parse(link: &str) -> Option<Link> {
     match parts.as_slice() {
         ["invite", code] => Some(Link::Invite((*code).to_owned())),
         ["server", id] => Some(Link::Server((*id).to_owned())),
+        ["t", id] => Some(Link::Tournament((*id).to_owned())),
         ["channel", server, channel] => Some(Link::Channel { server: (*server).to_owned(), channel: (*channel).to_owned() }),
         // (lane setx) `zrzur://app/connections/…`: the return address the
         // server builds from the origin "zrzur://app" (it appends
@@ -68,6 +71,7 @@ fn open(link: &Link, state: &Entity<AppState>, window: AnyWindowHandle, cx: &mut
         Link::Server(id) => state.update(cx, |s, cx| s.open_server(&id, cx)),
         Link::Channel { server, channel } => state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx)),
         Link::ConnectionReturn { service, query } => crate::ui::pages::service_return::open(state, service, query, cx),
+        Link::Tournament(id) => state.update(cx, |s, cx| s.navigate(Route::PublicTournament { id }, cx)),
     }
 }
 

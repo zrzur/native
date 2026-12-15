@@ -10,6 +10,7 @@ members = [
     "crates/zrzur-voice",
     "crates/zrzur-logic",
     "crates/zrzur-media",
+    "crates/zrzur-ffi",
     "apps/desktop",
 ]
 
@@ -60,6 +61,9 @@ incremental = false
 # tract-linalg, deep-filter-rt) stays at 3 for real-time audio.
 [profile.release.package.zrzur-desktop]
 opt-level = "s"
+# the phone apps' core library (was its own workspace's profile)
+[profile.release.package.zrzur-ffi]
+opt-level = "s"
 [profile.release.package.tract-onnx]
 opt-level = "s"
 [profile.release.package.tract-onnx-opl]
@@ -72,6 +76,10 @@ opt-level = "s"
 opt-level = "s"
 
 [profile.dev.package."*"]
+opt-level = 2
+# the media engine copies every video frame pixel by pixel: unoptimised it
+# costs a whole core in full screen in the debug app (lane media)
+[profile.dev.package.zrzur-media]
 opt-level = 2
 
 # Release code with the debug-only test hooks (dev token, dev commands), to

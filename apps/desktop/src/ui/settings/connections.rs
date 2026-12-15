@@ -14,8 +14,8 @@
 //! the service's `return_origins`). While a sign-in is open this page asks
 //! the server again every few seconds, so the card turns linked by itself.
 //!
-//! Left out: Steam's game list and hiding single games (Steam shows its
-//! counts, the switch, refresh and disconnect here).
+//! Steam (`SteamLinked`) also lists its most played games with a tick
+//! each (hidden ones show nowhere) and "Open preview" (`SteamGames`).
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -47,6 +47,11 @@ const MAX_SHOWN_REPOS: usize = 6;
 
 const SERVICES: [&str; 6] = ["twitch", "github", "battlenet", "spotify", "xbox", "playstation"];
 const US_TRANSFER: [&str; 3] = ["twitch", "battlenet", "playstation"];
+
+/// `number`: `Intl.NumberFormat` in the app's language.
+fn fmt(n: i64) -> String {
+    zrzur_i18n::current().format_number(n)
+}
 
 fn service_name(s: &str) -> &'static str {
     match s {
@@ -186,6 +191,8 @@ struct Card {
     handle: Option<Entity<InputState>>,
     challenge: Option<Value>,
     copied: bool,
+    /// Steam: the game list open (None: open while it is a preview)
+    games_open: Option<bool>,
 }
 
 pub struct ConnectionsPage {
@@ -332,6 +339,33 @@ fn check(p: &Palette, id: SharedString, on: bool, disabled: bool, label: String,
                 .when(on, |d| d.child(Icon::new(L::Check).size(px(12.)).text_color(gpui::white()))),
         )
         .child(start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary)).child(label))
+        .into_any_element()
+}
+
+/// A web `Checkbox` whose label is an element (Steam's game rows).
+fn check_el(p: &Palette, id: SharedString, on: bool, disabled: bool, label: AnyElement, f: impl Fn(&mut gpui::App) + 'static) -> AnyElement {
+    let accent = p.accent;
+    hrow()
+        .id(id)
+        .w_full()
+        .items_center()
+        .gap(px(10.))
+        .when(disabled, |d| d.opacity(0.5))
+        .when(!disabled, |d| d.cursor_pointer().on_click(move |_, _, cx| f(cx)))
+        .child(
+            div()
+                .flex_none()
+                .size(px(18.))
+                .rounded(px(4.))
+                .border_2()
+                .border_color(if on { accent } else { parts::field_border() })
+                .when(on, |d| d.bg(accent))
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(on, |d| d.child(Icon::new(L::Check).size(px(12.)).text_color(gpui::white()))),
+        )
+        .child(div().flex_1().min_w_0().child(label))
         .into_any_element()
 }
 
@@ -636,16 +670,16 @@ impl ConnectionsPage {
             }
             "steam" => format!(
                 "{} · {}",
-                tx("{0} games", &[&account["game_count"].as_u64().unwrap_or(0).to_string()]),
-                tx("{0} hours played", &[&account["total_hours"].as_f64().unwrap_or(0.).round().to_string()])
+                tx("{0} games", &[&fmt(account["game_count"].as_i64().unwrap_or(0))]),
+                tx("{0} hours played", &[&fmt(account["total_hours"].as_f64().unwrap_or(0.).round() as i64)])
             ),
             "twitch" if account["display_name"].as_str().is_none_or(str::is_empty) => t("Waiting for Twitch: the name shows again once Twitch answers.").into_owned(),
             "twitch" if account["live"].as_bool() == Some(true) => {
                 format!("{} {}", t("Live now"), account["live_title"].as_str().unwrap_or_default())
             }
             "twitch" => t("Not live right now.").into_owned(),
-            "github" => tx("{0} public repositories", &[&account["repos"].as_array().map(Vec::len).unwrap_or(0).to_string()]),
-            "battlenet" => tx("Confirm within {0} days", &[&days.to_string()]),
+            "github" => tx("{0} public repositories", &[&fmt(account["repos"].as_array().map(Vec::len).unwrap_or(0) as i64)]),
+            "battlenet" => tx("Confirm within {0} days", &[&fmt(days)]),
             "spotify" => t("Spotify profile").into_owned(),
             "xbox" => t("Gamertag").into_owned(),
             "playstation" => t("PSN online ID").into_owned(),
@@ -727,7 +761,87 @@ impl ConnectionsPage {
             body.push(consent_box(p, tx("Updated consent for {0}", &[name]), c));
         }
         if !shown {
-            body.push(para(p, None, t("This is a preview. Nothing shows on your profile until you switch it on.").into_owned()));
+            body.push(para(
+                p,
+                None,
+                if id == "steam" {
+                    t("A preview: nothing shows on your profile until you turn it on. Untick any game you want to keep to yourself.")
+                } else {
+                    t("This is a preview. Nothing shows on your profile until you switch it on.")
+                }
+                .into_owned(),
+            ));
+        }
+        // Steam: the most played games, each with its own tick (`hidden_titles`)
+        if id == "steam" {
+            let games: Vec<Value> = account["games"].as_array().cloned().unwrap_or_default();
+            if !games.is_empty() {
+                let hidden: Vec<i64> = account["hidden_titles"].as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
+                let open = self.card(id).games_open.unwrap_or(!shown);
+                let showing = games.iter().filter(|g| !hidden.contains(&g["appid"].as_i64().unwrap_or(-1))).count();
+                let v = view.clone();
+                body.push(
+                    hrow()
+                        .id("steam-games-toggle")
+                        .w_full()
+                        .justify_between()
+                        .items_center()
+                        .py(px(6.))
+                        .cursor_pointer()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.fg_primary)
+                        .child(tx("Games on your profile: {0} of {1}", &[&fmt(showing as i64), &fmt(games.len() as i64)]))
+                        .child(Icon::new(if open { L::ChevronUp } else { L::ChevronDown }).size(px(16.)).text_color(p.fg_secondary))
+                        .on_click(move |_, _, cx| {
+                            let _ = v.update(cx, |this, cx| {
+                                let c = this.card("steam");
+                                c.games_open = Some(!open);
+                                cx.notify();
+                            });
+                        })
+                        .into_any_element(),
+                );
+                if open {
+                    let st = self.state.read(cx);
+                    let mut list = v_flex().w_full().gap(px(8.));
+                    for game in &games {
+                        let appid = game["appid"].as_i64().unwrap_or(-1);
+                        let on = !hidden.contains(&appid);
+                        let name = kit::s(game, "name").to_owned();
+                        let mut facts = tx("{0} h", &[&fmt(game["hours"].as_f64().unwrap_or(0.).round() as i64)]);
+                        if let Some(total) = game["achievements_total"].as_i64().filter(|n| *n > 0) {
+                            facts = format!("{facts} · {}", tx("{0} of {1} achievements", &[&fmt(game["achievements_unlocked"].as_i64().unwrap_or(0)), &fmt(total)]));
+                        }
+                        let icon = crate::ui::profile::interests::steam_image(st, game["icon_url"].as_str().map(str::to_owned).as_ref());
+                        let next: Vec<i64> = if on { hidden.iter().copied().chain([appid]).collect() } else { hidden.iter().copied().filter(|x| *x != appid).collect() };
+                        let (v, b) = (view.clone(), base.clone());
+                        list = list.child(check_el(
+                            p,
+                            SharedString::from(format!("steam-game-{appid}")),
+                            on,
+                            busy,
+                            hrow()
+                                .gap(px(10.))
+                                .items_center()
+                                .min_w_0()
+                                .child(crate::ui::profile::interests::tile(icon, &name, 28., false))
+                                .child(
+                                    v_flex()
+                                        .min_w_0()
+                                        .child(div().truncate().text_size(px(14.)).text_color(p.fg_primary).child(name))
+                                        .child(div().text_size(px(12.)).text_color(p.fg_muted).child(facts)),
+                                )
+                                .into_any_element(),
+                            move |cx| {
+                                let (b, next) = (b.clone(), next.clone());
+                                let _ = v.update(cx, |this, cx| this.run("steam", "patch", b, json!({ "hidden_titles": next }), cx));
+                            },
+                        ));
+                    }
+                    body.push(list.into_any_element());
+                }
+            }
         }
         // GitHub: the repositories to show
         let repos = if id == "github" { account["repos"].as_array().filter(|r| !r.is_empty()).cloned() } else { None };
@@ -746,7 +860,7 @@ impl ConnectionsPage {
                 if let Some(l) = repo["language"].as_str() {
                     tail.push_str(&format!("{l} · "));
                 }
-                tail.push_str(&tx("{0} stars", &[&repo["stars"].as_u64().unwrap_or(0).to_string()]));
+                tail.push_str(&tx("{0} stars", &[&fmt(repo["stars"].as_i64().unwrap_or(0))]));
                 facts.push(tail);
                 let label = format!("{} — {}", kit::s(repo, "name"), facts.join(" · "));
                 let v = view.clone();
@@ -777,6 +891,27 @@ impl ConnectionsPage {
         .into_owned();
         let mut actions = hrow().gap(px(8.)).flex_wrap().justify_end();
         let can_refresh = kit::ms(&account["refresh_after"]).is_none_or(|r| now >= r);
+        // Steam: "Open preview", what others would see (`SteamGames`)
+        if id == "steam" && account["private"].as_bool() != Some(true) {
+            let hidden: Vec<i64> = account["hidden_titles"].as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
+            let keep = |list: &Value| -> Value {
+                Value::Array(list.as_array().into_iter().flatten().filter(|g| !hidden.contains(&g["appid"].as_i64().unwrap_or(-1))).cloned().collect())
+            };
+            let games = json!({
+                "service": account["service"],
+                "display_name": account["display_name"],
+                "profile_url": account["profile_url"],
+                "private": account["private"],
+                "game_count": account["game_count"],
+                "total_hours": account["total_hours"],
+                "games": keep(&account["games"]),
+                "achievements": keep(&account["achievements"]),
+            });
+            let st = self.state.clone();
+            actions = actions.child(parts::button(p, "cl-steam-preview", t("Open preview"), Variant::Outlined).on_click(move |_, window, cx| {
+                crate::ui::modals::community::open_steam_games(window, cx, &st, games.clone());
+            }));
+        }
         if id == "github" || id == "steam" {
             let v = view.clone();
             let b = format!("{base}/refresh");

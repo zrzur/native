@@ -123,6 +123,19 @@ impl ProfilePage {
             _look_sub: look_sub,
         };
         page.load_bio(cx);
+        // debug builds: `ZRZUR_DEV_SAVE=1` presses Save once the page is up
+        // (lane profilex: the look save test)
+        #[cfg(debug_assertions)]
+        if std::env::var("ZRZUR_DEV_SAVE").is_ok_and(|v| v == "1") {
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    log::info!("dev save: dirty={}", this.dirty(cx));
+                    this.save(&ClickEvent::default(), window, cx)
+                });
+            })
+            .detach();
+        }
         page
     }
 
@@ -282,6 +295,7 @@ impl ProfilePage {
                 this.busy = false;
                 match r {
                     Ok(user) => {
+                        log::info!("profile saved; style now {:?}", user.style.as_ref().map(|s| (&s.name_font, &s.name_colour, &s.name_effect, &s.decoration)));
                         this.saved = (name, pronouns, bio);
                         this.banner_pick = None;
                         this.avatar_pick = None;
@@ -292,7 +306,10 @@ impl ProfilePage {
                             cx.notify();
                         });
                     }
-                    Err(e) => this.error = Some(e),
+                    Err(e) => {
+                        log::warn!("profile save failed: {e}");
+                        this.error = Some(e)
+                    }
                 }
                 cx.notify();
             },
@@ -456,13 +473,16 @@ impl Render for ProfilePage {
         let look = self.look.clone();
 
         // `SaveBar`: only with a change, while saving, or after an error
+        // (lane setx) the unsaved-changes guard and its nudge
+        super::leave_guard::report("profile-save", dirty || self.busy);
         let save_bar = (dirty || self.busy || self.error.is_some()).then(|| {
             let words = match &self.error {
-                Some(e) => text(e.clone(), 14., 20., FontWeight::NORMAL, p.error),
-                None if self.busy => text(t("Saving… one moment."), 14., 20., FontWeight::NORMAL, p.fg_secondary),
-                None => text(t("Unsaved changes"), 14., 20., FontWeight::NORMAL, p.fg_secondary),
+                Some(e) => text(e.clone(), 14., 20., FontWeight::NORMAL, p.error).into_any_element(),
+                None if self.busy => text(t("Saving… one moment."), 14., 20., FontWeight::NORMAL, p.fg_secondary).into_any_element(),
+                None => super::leave_guard::nudge_text(&p)
+                    .unwrap_or_else(|| text(t("Unsaved changes"), 14., 20., FontWeight::NORMAL, p.fg_secondary).into_any_element()),
             };
-            hrow()
+            let bar = hrow()
                 .items_center()
                 .gap(px(8.))
                 .py(px(10.))
@@ -483,7 +503,8 @@ impl Render for ProfilePage {
                     )
                     .when(self.busy || !dirty, |d| d.opacity(0.5))
                     .on_click(cx.listener(Self::save)),
-                )
+                );
+            super::leave_guard::bar(&p, bar, "profile-save")
         });
 
         let column = v_flex()

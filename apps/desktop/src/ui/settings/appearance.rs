@@ -268,8 +268,6 @@ impl Render for AppearancePage {
         v_flex()
             .w_full()
             .gap(px(28.))
-            // lane setx: `LivePreview` (the web keeps it unmounted)
-            .child(super::appearance_preview::preview(cx))
             .child(theme.render(&p))
             .child(colours.render(&p))
             .child(layout.render(&p))

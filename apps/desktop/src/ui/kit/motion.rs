@@ -481,6 +481,28 @@ pub fn system_reduced() -> bool {
             return on == 0;
         }
     }
+    // (lane xplat) GNOME's "Animations" switch; macOS "Reduce motion".
+    // Asked once: a helper program per frame would cost too much
+    #[cfg(unix)]
+    {
+        static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        return *ASKED.get_or_init(|| {
+            let run = |cmd: &str, args: &[&str]| {
+                std::process::Command::new(cmd)
+                    .args(args)
+                    .output()
+                    .ok()
+                    .filter(|o| o.status.success())
+                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+            };
+            if cfg!(target_os = "macos") {
+                run("/usr/bin/defaults", &["read", "com.apple.universalaccess", "reduceMotion"]).is_some_and(|v| v == "1")
+            } else {
+                run("gsettings", &["get", "org.gnome.desktop.interface", "enable-animations"]).is_some_and(|v| v == "false")
+            }
+        });
+    }
+    #[allow(unreachable_code)]
     false
 }
 

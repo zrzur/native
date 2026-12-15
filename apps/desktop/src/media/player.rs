@@ -12,9 +12,11 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, BoxShadow, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Task, Window, WindowBounds, WindowOptions, canvas, div, linear_color_stop, linear_gradient, point, px,
+    AnyElement, App, AppContext as _, BoxShadow, Context, Entity, FocusHandle,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Task, Window, WindowBounds, WindowOptions, canvas, div, linear_color_stop,
+    linear_gradient, point, px,
 };
 use zrzur_i18n::t;
 
@@ -63,9 +65,8 @@ impl Player {
             // the inline view of the same file stops steering the frame size
             super::set_fullscreen_src(Some(src.clone()), cx);
         }
-        let release = fullscreen.then(|| {
-            cx.on_release(|_, cx| super::set_fullscreen_src(None, cx))
-        });
+        let release =
+            fullscreen.then(|| cx.on_release(|_, cx| super::set_fullscreen_src(None, cx)));
         Player {
             src,
             engine,
@@ -116,7 +117,9 @@ impl Player {
             cx.notify();
         }
         self._idle_timer = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(2500)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(2500))
+                .await;
             let _ = this.update(cx, |p, cx| {
                 p.idle = true;
                 cx.notify();
@@ -131,19 +134,31 @@ impl Player {
             window.remove_window();
             return;
         }
-        let bounds = window.display(cx).map(|d| d.bounds()).unwrap_or_else(|| window.bounds());
+        let bounds = window
+            .display(cx)
+            .map(|d| d.bounds())
+            .unwrap_or_else(|| window.bounds());
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Fullscreen(bounds)),
             titlebar: None,
             ..Default::default()
         };
         let src = self.src.clone();
-        let kind = if self.video() { Kind::Video } else { Kind::Audio };
+        let kind = if self.video() {
+            Kind::Video
+        } else {
+            Kind::Audio
+        };
         // the task must live on: dropping it cancels the window
-    cx.open_window(options, move |window, cx| {
+        let opening = cx.open_window(options, move |window, cx| {
             let view = cx.new(|cx| Player::new(src, kind, true, cx));
             view.read(cx).focus.clone().focus(window, cx);
             cx.new(|cx| gpui_component::Root::new(view, window, cx))
+        });
+        cx.spawn(async move |_, _| {
+            if let Ok(w) = opening.await {
+                FULL_WINDOW.with(|f| f.set(Some(w.into())));
+            }
         })
         .detach();
     }
@@ -187,7 +202,13 @@ impl Player {
     }
 
     /// `.z-media-player button` (the web's aria-label is not drawn)
-    fn button(&self, id: &str, icon: &'static str, filled: bool, fg: gpui::Hsla) -> gpui::Stateful<gpui::Div> {
+    fn button(
+        &self,
+        id: &str,
+        icon: &'static str,
+        filled: bool,
+        fg: gpui::Hsla,
+    ) -> gpui::Stateful<gpui::Div> {
         let hover = tokens::rgba(134, 143, 190, 0.2);
         div()
             .id(SharedString::from(format!("{id}:{}", self.src)))
@@ -199,13 +220,21 @@ impl Player {
             .justify_center()
             .cursor_pointer()
             .hover(move |d| d.bg(hover))
-            .child(if filled { icons::filled(icon, 18., fg) } else { icons::icon(icon, 18., fg) })
+            .child(if filled {
+                icons::filled(icon, 18., fg)
+            } else {
+                icons::icon(icon, 18., fg)
+            })
     }
 
     fn seek_bar(&self, accent: gpui::Hsla, cx: &mut Context<Self>) -> AnyElement {
         let d = self.engine.duration();
         let known = d.is_finite() && d > 0.0;
-        let progress = if known { (self.engine.position() / d).clamp(0.0, 1.0) as f32 } else { 0.0 };
+        let progress = if known {
+            (self.engine.position() / d).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        };
         let rtl = crate::ui::is_rtl();
         let track = tokens::rgba(169, 177, 200, 0.25);
         let bx = self.seek_box.clone();
@@ -218,19 +247,29 @@ impl Player {
             .items_center()
             .when(known, |d| d.cursor_pointer())
             .when(!known, |d| d.opacity(0.4))
-            .child(canvas(move |b, _, _| bx.set(b), |_, _, _, _| {}).absolute().inset_0())
             .child(
-                div().relative().w_full().h(px(3.)).rounded(px(10.)).bg(track).child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .when(!rtl, |d| d.left_0())
-                        .when(rtl, |d| d.right_0())
-                        .w(gpui::relative(progress))
-                        .rounded(px(10.))
-                        .bg(accent),
-                ),
+                canvas(move |b, _, _| bx.set(b), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .h(px(3.))
+                    .rounded(px(10.))
+                    .bg(track)
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .when(!rtl, |d| d.left_0())
+                            .when(rtl, |d| d.right_0())
+                            .w(gpui::relative(progress))
+                            .rounded(px(10.))
+                            .bg(accent),
+                    ),
             )
             .child(
                 // the thumb: 9 px, #c8cede
@@ -257,7 +296,11 @@ impl Player {
 
     fn volume(&self, fg: gpui::Hsla, cx: &mut Context<Self>) -> AnyElement {
         let muted = self.engine.muted() || self.engine.volume() == 0.0;
-        let level = if self.engine.muted() { 0.0 } else { self.engine.volume() };
+        let level = if self.engine.muted() {
+            0.0
+        } else {
+            self.engine.volume()
+        };
         let bx = self.volume_box.clone();
         let popup = div()
             .id(SharedString::from(format!("media-volume:{}", self.src)))
@@ -272,18 +315,28 @@ impl Player {
             .flex()
             .justify_center()
             .cursor_pointer()
-            .child(canvas(move |b, _, _| bx.set(b), |_, _, _, _| {}).absolute().inset_0())
             .child(
-                div().relative().w(px(3.)).h_full().rounded(px(10.)).bg(tokens::rgba(169, 177, 200, 0.25)).child(
-                    div()
-                        .absolute()
-                        .bottom(gpui::relative(level))
-                        .mb(px(-4.5))
-                        .left(px(-3.))
-                        .size(px(9.))
-                        .rounded_full()
-                        .bg(tokens::hex(0xC8CEDE)),
-                ),
+                canvas(move |b, _, _| bx.set(b), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
+            .child(
+                div()
+                    .relative()
+                    .w(px(3.))
+                    .h_full()
+                    .rounded(px(10.))
+                    .bg(tokens::rgba(169, 177, 200, 0.25))
+                    .child(
+                        div()
+                            .absolute()
+                            .bottom(gpui::relative(level))
+                            .mb(px(-4.5))
+                            .left(px(-3.))
+                            .size(px(9.))
+                            .rounded_full()
+                            .bg(tokens::hex(0xC8CEDE)),
+                    ),
             )
             .on_mouse_down(
                 MouseButton::Left,
@@ -294,7 +347,10 @@ impl Player {
                 }),
             );
         div()
-            .id(SharedString::from(format!("media-volume-group:{}", self.src)))
+            .id(SharedString::from(format!(
+                "media-volume-group:{}",
+                self.src
+            )))
             .relative()
             .flex()
             .items_center()
@@ -304,11 +360,20 @@ impl Player {
                 cx.notify();
             }))
             .child(
-                self.button("media-mute", if muted { "speaker-slash" } else { "speaker-high" }, false, fg)
-                    .on_click(cx.listener(|p, _, _, cx| {
-                        p.engine.set_muted(!p.engine.muted());
-                        cx.notify();
-                    })),
+                self.button(
+                    "media-mute",
+                    if muted {
+                        "speaker-slash"
+                    } else {
+                        "speaker-high"
+                    },
+                    false,
+                    fg,
+                )
+                .on_click(cx.listener(|p, _, _, cx| {
+                    p.engine.set_muted(!p.engine.muted());
+                    cx.notify();
+                })),
             )
             .when(self.volume_open, |d| d.child(popup))
             .into_any_element()
@@ -330,13 +395,32 @@ impl Render for Player {
         let idle = playing && self.idle && video;
         let current = self.engine.position();
         let duration = self.engine.duration();
-        let fg = if video { tokens::hex(0xF5F6FF) } else { p.fg_primary };
+        let fg = if video {
+            tokens::hex(0xF5F6FF)
+        } else {
+            p.fg_primary
+        };
 
         let play_btn = self
-            .button("media-play", if failed { "arrow-clockwise" } else if playing { "pause" } else { "play" }, !failed, fg)
+            .button(
+                "media-play",
+                if failed {
+                    "arrow-clockwise"
+                } else if playing {
+                    "pause"
+                } else {
+                    "play"
+                },
+                !failed,
+                fg,
+            )
             .when(!video, |d| {
                 // audio: the round play button
-                d.size(px(32.)).rounded_full().border_1().border_color(p.border_soft).bg(p.card)
+                d.size(px(32.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(p.border_soft)
+                    .bg(p.card)
             })
             .on_click(cx.listener(|p, _, _, cx| p.toggle_play(cx)));
         let rtl = crate::ui::is_rtl();
@@ -351,13 +435,26 @@ impl Render for Player {
             .flex()
             .when(failed, |d| d.child(t("Try again").into_owned()))
             .when(!failed, |d| {
-                d.child(media_time(current)).child(div().opacity(0.65).child(format!(" / {}", media_time(duration))))
+                d.child(media_time(current)).child(
+                    div()
+                        .opacity(0.65)
+                        .child(format!(" / {}", media_time(duration))),
+                )
             });
         let seek = self.seek_bar(p.accent, cx);
         let volume = self.volume(fg, cx);
         let full = video.then(|| {
-            self.button("media-full", if self.fullscreen { "arrows-in" } else { "arrows-out" }, false, fg)
-                .on_click(cx.listener(|p, _, window, cx| p.toggle_fullscreen(window, cx)))
+            self.button(
+                "media-full",
+                if self.fullscreen {
+                    "arrows-in"
+                } else {
+                    "arrows-out"
+                },
+                false,
+                fg,
+            )
+            .on_click(cx.listener(|p, _, window, cx| p.toggle_fullscreen(window, cx)))
         });
 
         let root = div()
@@ -378,7 +475,10 @@ impl Render for Player {
                 }
                 p.wake_controls(cx);
             }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|p, _, _, _| p.dragging = None));
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|p, _, _, _| p.dragging = None),
+            );
 
         if !video {
             // `.z-media-player--audio`: one row, transparent
@@ -401,27 +501,33 @@ impl Render for Player {
 
         let picture = super::surface(&self.src, window, cx);
         let big_play = (!playing && !failed).then(|| {
-            div().absolute().inset_0().flex().items_center().justify_center().child(
-                div()
-                    .id(SharedString::from(format!("media-bigplay:{}", self.src)))
-                    .size(px(60.))
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(p.accent)
-                    .hover(|d| d.bg(p.accent_hover))
-                    .shadow(vec![BoxShadow {
-                        color: gpui::black().opacity(0.45),
-                        offset: point(px(0.), px(8.)),
-                        blur_radius: px(28.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    }])
-                    .cursor_pointer()
-                    .child(icons::filled("play", 26., gpui::white()))
-                    .on_click(cx.listener(|p, _, _, cx| p.toggle_play(cx))),
-            )
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .id(SharedString::from(format!("media-bigplay:{}", self.src)))
+                        .size(px(60.))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(p.accent)
+                        .hover(|d| d.bg(p.accent_hover))
+                        .shadow(vec![BoxShadow {
+                            color: gpui::black().opacity(0.45),
+                            offset: point(px(0.), px(8.)),
+                            blur_radius: px(28.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }])
+                        .cursor_pointer()
+                        .child(icons::filled("play", 26., gpui::white()))
+                        .on_click(cx.listener(|p, _, _, cx| p.toggle_play(cx))),
+                )
         });
         root.size_full()
             .bg(tokens::hex(0x080A10))
@@ -474,23 +580,71 @@ impl Render for Player {
 /// video, 480 x 120 for a sound), playing at once.
 pub fn open_test(src: String, cx: &mut App) {
     let kind = kind_of(&src);
-    let size = if kind == Kind::Video { gpui::size(px(720.), px(460.)) } else { gpui::size(px(480.), px(120.)) };
+    let size = if kind == Kind::Video {
+        gpui::size(px(720.), px(460.))
+    } else {
+        gpui::size(px(480.), px(120.))
+    };
     let bounds = gpui::Bounds::centered(None, size, cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: Some(gpui::TitlebarOptions { title: Some("media-test".into()), ..Default::default() }),
+        titlebar: Some(gpui::TitlebarOptions {
+            title: Some("media-test".into()),
+            ..Default::default()
+        }),
         ..Default::default()
     };
     log::info!("media-test {src}");
     *LAST_TEST.lock() = src.clone();
     // the task must live on: dropping it cancels the window
-    cx.open_window(options, move |window, cx| {
+    let opening = cx.open_window(options, move |window, cx| {
         let view: Entity<Player> = cx.new(|cx| Player::new(src, kind, false, cx));
         view.read(cx).focus.clone().focus(window, cx);
-        let shell = cx.new(|_| TestShell { player: view.clone() });
+        TEST_PLAYER.with(|t| *t.borrow_mut() = Some(view.downgrade()));
+        let shell = cx.new(|_| TestShell {
+            player: view.clone(),
+        });
         cx.new(|cx| gpui_component::Root::new(shell, window, cx))
+    });
+    cx.spawn(async move |_| {
+        if let Ok(w) = opening.await {
+            TEST_WINDOW.with(|f| f.set(Some(w.into())));
+        }
     })
     .detach();
+}
+
+thread_local! {
+    /// the last `media-test` window and its player, for `media-test-cmd full`
+    static TEST_WINDOW: Cell<Option<gpui::AnyWindowHandle>> = const { Cell::new(None) };
+    static TEST_PLAYER: std::cell::RefCell<Option<gpui::WeakEntity<Player>>> = const { std::cell::RefCell::new(None) };
+    /// the last full-screen player window opened
+    static FULL_WINDOW: Cell<Option<gpui::AnyWindowHandle>> = const { Cell::new(None) };
+}
+
+/// `media-test-cmd full`: the test player full screen, or, when a
+/// full-screen player is open, that one closed (its Escape)
+fn test_full(cx: &mut App) {
+    if let Some(w) = FULL_WINDOW.with(|f| f.take())
+        && w.update(cx, |_, window, _| window.remove_window()).is_ok()
+    {
+        log::info!("media-test: full screen closed");
+        return;
+    }
+    let (Some(w), Some(p)) = (
+        TEST_WINDOW.with(|f| f.get()),
+        TEST_PLAYER.with(|t| t.borrow().as_ref().and_then(|p| p.upgrade())),
+    ) else {
+        log::info!("media-test: no test player for full screen");
+        return;
+    };
+    let r = w.update(cx, |_, window, cx| {
+        p.update(cx, |p, cx| p.toggle_fullscreen(window, cx))
+    });
+    log::info!(
+        "media-test: full screen opened ({})",
+        if r.is_ok() { "ok" } else { "window gone" }
+    );
 }
 
 /// The file of the last `media-test` window
@@ -510,6 +664,7 @@ pub fn test_cmd(rest: &str, cx: &mut App) {
             "seek" => e.seek(arg),
             "mute" => e.set_muted(!e.muted()),
             "vol" => e.set_volume(arg as f32),
+            "full" => test_full(cx),
             "info" => log::info!(
                 "media-test: {:?} at {:.2} / {:.2} s, serial {}, volume {} muted {}, video {:?}",
                 e.state(),
@@ -542,6 +697,11 @@ impl Render for TestShell {
             .flex()
             .flex_col()
             .justify_center()
-            .child(div().when(video, |d| d.flex_1()).w_full().child(self.player.clone()))
+            .child(
+                div()
+                    .when(video, |d| d.flex_1())
+                    .w_full()
+                    .child(self.player.clone()),
+            )
     }
 }

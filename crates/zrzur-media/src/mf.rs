@@ -42,6 +42,12 @@ impl Drop for Session {
     }
 }
 
+/// Where a reader reads from
+pub enum Src<'a> {
+    Path(&'a str),
+    Stream(&'a crate::stream::Download),
+}
+
 /// What a read gave
 pub enum Read {
     /// a decoded picture, not yet copied out (late ones never are)
@@ -55,6 +61,8 @@ pub enum Read {
 }
 
 pub struct Reader {
+    // first: closed (its waiting reads ended) before the reader goes
+    _stream: StreamGuard,
     reader: IMFSourceReader,
     // kept alive as long as the reader decodes on them
     _manager: Option<IMFDXGIDeviceManager>,
@@ -75,6 +83,18 @@ pub struct Reader {
     pub duration: f64,
 }
 
+/// Our byte stream under a reader, closed when the reader goes (or its
+/// opening failed)
+struct StreamGuard(Option<IMFByteStream>);
+
+impl Drop for StreamGuard {
+    fn drop(&mut self) {
+        if let Some(s) = self.0.take() {
+            let _ = unsafe { s.Close() };
+        }
+    }
+}
+
 fn attrs(n: u32) -> Result<IMFAttributes> {
     let mut a = None;
     unsafe { MFCreateAttributes(&mut a, n)? };
@@ -85,7 +105,12 @@ fn attrs(n: u32) -> Result<IMFAttributes> {
 fn d3d() -> Result<(ID3D11Device, IMFDXGIDeviceManager)> {
     unsafe {
         let mut device = None;
-        let levels = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0];
+        let levels = [
+            D3D_FEATURE_LEVEL_11_1,
+            D3D_FEATURE_LEVEL_11_0,
+            D3D_FEATURE_LEVEL_10_1,
+            D3D_FEATURE_LEVEL_10_0,
+        ];
         D3D11CreateDevice(
             None,
             D3D_DRIVER_TYPE_HARDWARE,
@@ -139,7 +164,26 @@ impl Reader {
     /// one reader for each, so the file's interleaving never couples them); `hardware`: try the graphics card;
     /// `speakers`: the (rate, channels) wanted for the sound;
     /// `max`: the largest size frames come out at.
-    pub fn open(path: &str, video: bool, audio: bool, hardware: bool, speakers: (u32, u16), max: (u32, u32)) -> Result<Reader> {
+    pub fn open(
+        path: &str,
+        video: bool,
+        audio: bool,
+        hardware: bool,
+        speakers: (u32, u16),
+        max: (u32, u32),
+    ) -> Result<Reader> {
+        Self::open_src(&Src::Path(path), video, audio, hardware, speakers, max)
+    }
+
+    /// [`Reader::open`] on a local path or a download in progress
+    pub fn open_src(
+        src: &Src,
+        video: bool,
+        audio: bool,
+        hardware: bool,
+        speakers: (u32, u16),
+        max: (u32, u32),
+    ) -> Result<Reader> {
         let (device, manager) = if hardware && video {
             match d3d() {
                 Ok((d, m)) => (Some(d), Some(m)),
@@ -160,8 +204,37 @@ impl Reader {
             // colour conversion and resizing (on the card with a device)
             a.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)?;
         }
-        let reader = unsafe { MFCreateSourceReaderFromURL(&HSTRING::from(path), &a) }.context("open")?;
+        let mut guard = StreamGuard(None);
+        let reader = match src {
+            Src::Path(path) => {
+                unsafe { MFCreateSourceReaderFromURL(&HSTRING::from(*path), &a) }.context("open")?
+            }
+            Src::Stream(dl) => unsafe {
+                // our byte stream over the download; the name only hints
+                // the format (the content decides)
+                let bs = crate::stream::ByteStream::new(dl.inner.clone());
+                guard.0 = Some(bs.clone());
+                let resolver = MFCreateSourceResolver()?;
+                let mut kind = MF_OBJECT_INVALID;
+                let mut obj = None;
+                resolver
+                    .CreateObjectFromByteStream(
+                        &bs,
+                        &HSTRING::from(dl.hint()),
+                        (MF_RESOLUTION_MEDIASOURCE.0
+                            | MF_RESOLUTION_CONTENT_DOES_NOT_HAVE_TO_MATCH_EXTENSION_OR_MIME_TYPE.0)
+                            as u32,
+                        None,
+                        &mut kind,
+                        &mut obj,
+                    )
+                    .context("open")?;
+                let source: IMFMediaSource = obj.ok_or_else(|| anyhow!("no source"))?.cast()?;
+                MFCreateSourceReaderFromMediaSource(&source, &a).context("open")?
+            },
+        };
         let mut r = Reader {
+            _stream: guard,
             reader,
             hardware: manager.is_some(),
             _manager: manager,
@@ -177,15 +250,21 @@ impl Reader {
             duration: 0.0,
         };
         unsafe {
-            let _ = r.reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
+            let _ = r
+                .reader
+                .SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
             for i in 0..32u32 {
-                let Ok(t) = r.reader.GetNativeMediaType(i, 0) else { break };
+                let Ok(t) = r.reader.GetNativeMediaType(i, 0) else {
+                    break;
+                };
                 match major(&t) {
                     Some(g) if g == MFMediaType_Video && r.video_stream.is_none() => {
                         r.video_stream = Some(i);
                         r.natural = t.GetUINT64(&MF_MT_FRAME_SIZE).ok().map(split);
                     }
-                    Some(g) if g == MFMediaType_Audio && r.audio_stream.is_none() => r.audio_stream = Some(i),
+                    Some(g) if g == MFMediaType_Audio && r.audio_stream.is_none() => {
+                        r.audio_stream = Some(i)
+                    }
                     _ => {}
                 }
             }
@@ -204,7 +283,10 @@ impl Reader {
                 r.audio_format = Some(r.set_audio(i, speakers).context("audio output")?);
                 r.audio_done = false;
             }
-            if let Ok(v) = r.reader.GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE.0 as u32, &MF_PD_DURATION) {
+            if let Ok(v) = r
+                .reader
+                .GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE.0 as u32, &MF_PD_DURATION)
+            {
                 r.duration = v.Anonymous.Anonymous.Anonymous.uhVal as f64 / 1e7;
             }
         }
@@ -233,7 +315,10 @@ impl Reader {
             t.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, channels as u32)?;
             t.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 32)?;
             t.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, 4 * channels as u32)?;
-            t.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 4 * channels as u32 * rate)?;
+            t.SetUINT32(
+                &MF_MT_AUDIO_AVG_BYTES_PER_SECOND,
+                4 * channels as u32 * rate,
+            )?;
             if self.reader.SetCurrentMediaType(i, None, &t).is_err() {
                 // the file's own rate and channels, as float
                 let t = MFCreateMediaType()?;
@@ -242,13 +327,18 @@ impl Reader {
                 self.reader.SetCurrentMediaType(i, None, &t)?;
             }
             let now = self.reader.GetCurrentMediaType(i)?;
-            Ok((now.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)?, now.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)? as u16))
+            Ok((
+                now.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)?,
+                now.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)? as u16,
+            ))
         }
     }
 
     /// Frames from now on at this size (even, at most the natural size)
     pub fn set_video_size(&mut self, size: (u32, u32)) -> Result<()> {
-        let Some(i) = self.video_stream else { return Ok(()) };
+        let Some(i) = self.video_stream else {
+            return Ok(());
+        };
         if size == self.out {
             return Ok(());
         }
@@ -387,5 +477,10 @@ pub fn copy_audio(sample: &IMFSample, out: &mut Vec<f32>) -> Result<()> {
 
 /// Sample duration in seconds (0 when unknown)
 pub fn sample_duration(sample: &IMFSample) -> f64 {
-    unsafe { sample.GetSampleDuration().map(|d| d as f64 / 1e7).unwrap_or(0.0) }
+    unsafe {
+        sample
+            .GetSampleDuration()
+            .map(|d| d as f64 / 1e7)
+            .unwrap_or(0.0)
+    }
 }

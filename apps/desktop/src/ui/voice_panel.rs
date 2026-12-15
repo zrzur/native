@@ -34,21 +34,37 @@ pub fn signal_bars(phase: Phase, signal: Option<Signal>, size: f32) -> impl Into
         _ => tok::status_warning(),
     };
     let inner = size - size / 4.;
-    h_flex()
-        .flex_none()
-        .size(px(size))
-        .py(px(size / 8.))
-        .items_end()
-        .justify_center()
-        .gap(px(size / 8.))
-        .children([0.4f32, 0.7, 1.].into_iter().enumerate().map(move |(i, h)| {
-            div()
-                .w(px(size / 5.))
-                .h(px(inner * h))
-                .rounded_full()
-                .bg(color)
-                .when(lost && i > 0, |d| d.opacity(0.3))
-        }))
+    let bars = move |pulse: Option<f32>| {
+        h_flex()
+            .flex_none()
+            .size(px(size))
+            .py(px(size / 8.))
+            .items_end()
+            .justify_center()
+            .gap(px(size / 8.))
+            .children([0.4f32, 0.7, 1.].into_iter().enumerate().map(move |(i, h)| {
+                // connecting: zSignalPulse 1.2s ease-in-out, 1 → .35 → 1,
+                // each bar 150 ms behind the one before (lane motion)
+                let o = pulse.map(|t| {
+                    const STOPS: [(f32, f32); 3] = [(0., 1.), (0.5, 0.35), (1., 1.)];
+                    let p = (t - i as f32 * 150. / 1200.).rem_euclid(1.);
+                    crate::ui::kit::presence::keyframes_eased(&STOPS, p, crate::ui::kit::presence::Curve::EaseInOut)
+                });
+                div()
+                    .w(px(size / 5.))
+                    .h(px(inner * h))
+                    .rounded_full()
+                    .bg(color)
+                    .when(lost && i > 0, |d| d.opacity(0.3))
+                    .when_some(o, |d, o| d.opacity(o))
+            }))
+    };
+    if !matches!(phase, Phase::Connecting | Phase::Reconnecting) {
+        return bars(None).into_any_element();
+    }
+    crate::ui::kit::presence::looping(div().flex_none(), ("signal-pulse", size as usize), 1200, crate::ui::kit::presence::Curve::Linear, 0., move |d, t| {
+        d.child(bars(Some(t)))
+    })
 }
 
 /// `voiceAction`: a 32 px tile in the call's row of actions.

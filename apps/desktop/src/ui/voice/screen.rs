@@ -296,6 +296,7 @@ impl Picker {
                     .min_w_0()
                     .gap(px(8.))
                     .px(px(2.))
+                    .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(20.))

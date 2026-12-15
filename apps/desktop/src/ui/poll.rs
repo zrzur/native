@@ -436,6 +436,8 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
             .relative()
             .overflow_hidden()
             .items_center()
+            // right to left: mark and answer on the right, the share on the left
+            .when(rtl, |d| d.flex_row_reverse())
             .gap(px(8.))
             .min_h(px(44.))
             .p(px(12.))
@@ -469,7 +471,8 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
             .child(
                 v_flex()
                     .flex_none()
-                    .items_end()
+                    .when(!rtl, |d| d.items_end())
+                    .when(rtl, |d| d.items_start())
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(format!("{share}%"))
@@ -496,6 +499,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
     let (st, ch, msg) = (state.clone(), channel.to_owned(), message.to_owned());
     let footer = h_flex()
         .flex_wrap()
+        .when(rtl, |d| d.flex_row_reverse())
         .items_center()
         .justify_between()
         .gap(px(8.))

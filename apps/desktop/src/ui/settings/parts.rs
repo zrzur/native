@@ -497,7 +497,11 @@ pub fn toggle(
     on_change: impl Fn(bool, &mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
     let travel = if is_rtl() { -16. } else { 16. };
-    let start_x = if is_rtl() { 38. - 2. - 2. - 16. } else { 0. };
+    // Toggle.tsx: the knob sits at `insetInlineStart: 2px` and moves 16px
+    // towards the end (`translateX(-16px)` under dir=rtl), so in Arabic
+    // "off" is on the right and "on" on the left, like the web. The offset
+    // counts from the padding box (38 wide less the 1px border each side).
+    let start_x = if is_rtl() { 36. - 2. - 2. - 16. } else { 0. };
     div()
         .id(id)
         .flex_none()

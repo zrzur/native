@@ -281,11 +281,47 @@ impl Render for ActivityPage {
             }
             apps = apps.row(
                 row(SharedString::from(format!("app-{}", app.id)), app.name.clone())
-                    .icon(L::AppWindow)
+                    .icon(if app.id == super::ws::EXTENSION_ID { L::Globe } else { L::AppWindow })
                     .description(status)
                     .control(tools),
             );
         }
+        // "Browser extension": pair with a code shown here (`websocket.rs`)
+        let code = a.pairing_code();
+        let paired = !a.choices.paired_origins.is_empty();
+        let shares = a.sharing == Some(true) && a.ext_port().is_some();
+        let ext_desc: gpui::AnyElement = match &code {
+            Some(code) => div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .gap(px(6.))
+                .items_center()
+                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+                .child(t("Type this code in the extension:").into_owned())
+                .child(
+                    div()
+                        .id("activity-pairing-code")
+                        .px(px(6.))
+                        .rounded(px(4.))
+                        .bg(p.field)
+                        .text_color(p.fg_primary)
+                        .font_family("Consolas")
+                        .child(code.clone()),
+                )
+                .into_any_element(),
+            None => div()
+                .child(if paired { t("Paired.") } else { t("Shows the site you choose, never the page or its title.") }.into_owned())
+                .into_any_element(),
+        };
+        let a5 = self.activity.clone();
+        let ext_ctl = if code.is_some() {
+            parts::button(&p, "activity-pair-stop", t("Cancel"), Variant::Text).on_click(move |_, _, cx| a5.update(cx, |a, cx| a.stop_pairing(cx)))
+        } else {
+            let b = parts::button(&p, "activity-pair", t("Pair"), Variant::Tonal);
+            if shares { b.on_click(move |_, _, cx| a5.update(cx, |a, cx| a.start_pairing(cx))) } else { b.opacity(0.5) }
+        };
+        apps = apps.row(row("activity-extension", t("Browser extension")).icon(L::Globe).description_el(ext_desc).control(ext_ctl));
         div()
             .w_full()
             .flex()

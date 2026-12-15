@@ -26,6 +26,7 @@ pub mod activity;
 pub mod activity_page;
 pub mod rpc;
 pub mod rpc_protocol;
+pub mod ws;
 pub mod config;
 pub mod settings_rows;
 mod view;
@@ -149,7 +150,7 @@ pub fn init(state: Entity<AppState>, cx: &mut App) {
             }),
             cx.subscribe(&state, |this: &mut Overlay, _, ev: &StateEvent, cx| {
                 if let StateEvent::Messages(ch) = ev
-                    && this.shown
+                    && this.draws("chat")
                     && Some(ch) == this.chat_target().as_ref()
                     && let Some(v) = &this.view
                 {
@@ -188,7 +189,7 @@ pub fn init(state: Entity<AppState>, cx: &mut App) {
         cx.observe(&a, |a, cx| {
             if let Some(o) = get(cx) {
                 o.update(cx, |o, cx| {
-                    if o.shown
+                    if o.draws("activity")
                         && let Some(v) = &o.view
                     {
                         v.update(cx, |_, cx| cx.notify());
@@ -212,6 +213,11 @@ pub fn note(title: String, body: String, author: String, channel: String, cx: &m
 
 impl Overlay {
     /// The overlay works at all right now
+    /// Whether a widget is on screen now (open, or pinned while shown)
+    fn draws(&self, name: &str) -> bool {
+        self.shown && (self.open || self.config.widget(name).pinned)
+    }
+
     fn active(&self) -> bool {
         self.config.overlay && (self.snap.in_call || !self.toasts.is_empty()) || self.preview
     }
@@ -330,7 +336,11 @@ impl Overlay {
         }
         if snap != self.snap {
             self.snap = snap;
-            self.redraw(cx);
+            // the call is drawn by the bar (open) and these widgets alone:
+            // with none of them up, nothing is drawn again
+            if self.open || ["voice", "video", "streams", "chat"].iter().any(|n| self.draws(n)) {
+                self.redraw(cx);
+            }
         }
         self.run(cx);
     }
@@ -577,8 +587,14 @@ impl Overlay {
                 self.game = front.hwnd;
             }
             self.opened_at = Some(Instant::now());
-            win::interactive(self.hwnd, true);
-            win::take_focus(self.hwnd);
+            // on the UI thread outside this update (win.rs: the window gets
+            // messages at once)
+            let h = self.hwnd;
+            cx.spawn(async move |_: WeakEntity<Self>, _: &mut AsyncApp| {
+                win::interactive(h, true);
+                win::take_focus(h);
+            })
+            .detach();
             if let Some(ch) = self.chat_target() {
                 // the chat's messages, if not loaded yet
                 let loaded = self.state.read(cx).store.messages.contains_key(&ch);
@@ -589,8 +605,12 @@ impl Overlay {
         } else {
             self.opened_at = None;
             self.chat_channel = None;
-            win::interactive(self.hwnd, false);
-            win::give_back(self.game);
+            let (h, game) = (self.hwnd, self.game);
+            cx.spawn(async move |_: WeakEntity<Self>, _: &mut AsyncApp| {
+                win::interactive(h, false);
+                win::give_back(game);
+            })
+            .detach();
         }
         self.redraw(cx);
         if let Some(v) = &self.view {
@@ -705,7 +725,8 @@ pub fn dev(rest: &str, cx: &mut App) {
             o.add_toast("Zrzur".into(), arg.clone(), &me, ch, cx)
         }
         "state" => log::warn!(
-            "overlay: on={} in_call={} shown={} open={} hwnd={} area={:?} front={:?}",
+            "overlay: renders={} on={} in_call={} shown={} open={} hwnd={} area={:?} front={:?}",
+            view::RENDERS.load(std::sync::atomic::Ordering::Relaxed),
             o.config.overlay,
             o.snap.in_call,
             o.shown,
@@ -714,6 +735,56 @@ pub fn dev(rest: &str, cx: &mut App) {
             o.area,
             win::front()
         ),
+        // the overlay's settings menu and someone's volume, for screenshots
+        "menu" => {
+            if let Some(v) = o.view.clone() {
+                let name: &'static str = config::WIDGETS.iter().find(|n| **n == arg).copied().unwrap_or("voice");
+                cx.defer(move |cx| {
+                    let Some(w) = get(cx).and_then(|o| o.read(cx).window) else { return };
+                    let _ = w.update(cx, |_, window, cx| v.update(cx, |v, cx| v.toggle_menu(name, window, cx)));
+                });
+            }
+        }
+        "volume" => {
+            if let Some(p) = o.snap.people.iter().find(|p| !p.me).cloned() {
+                cx.defer(move |cx| view::open_volume(p.id, p.name, gpui::point(gpui::px(300.), gpui::px(120.)), cx));
+            }
+        }
+        // share activity on/off (PATCH /users/@me/privacy), the detection's state
+        "share" => {
+            if let Some(a) = activity::get(cx) {
+                a.update(cx, |a, cx| a.toggle_sharing(cx));
+            }
+        }
+        "activity" => {
+            if let Some(a) = activity::get(cx) {
+                let a = a.read(cx);
+                log::warn!(
+                    "activity: sharing={:?} enabled={} detected={:?} rpc={} ext={:?} sources={} apps={:?}",
+                    a.sharing,
+                    a.enabled,
+                    a.detected.as_ref().map(|e| e.name.clone()),
+                    a.rpc_running(),
+                    a.ext_port(),
+                    a.rpc_sources.len(),
+                    a.choices.apps.iter().map(|x| (x.name.clone(), x.decided, x.blocked)).collect::<Vec<_>>()
+                );
+            }
+        }
+        // show a pairing code for the browser extension (Settings shows it)
+        "pair" => {
+            if let Some(a) = activity::get(cx) {
+                a.update(cx, |a, cx| a.start_pairing(cx));
+            }
+        }
+        "app" => {
+            // `overlay app show|block <id>`
+            let (what, id) = arg.split_once(' ').unwrap_or((arg.as_str(), ""));
+            let (show, id) = (what == "show", id.to_owned());
+            if let Some(a) = activity::get(cx) {
+                a.update(cx, |a, cx| a.decide_app(&id, show, cx));
+            }
+        }
         _ => {}
     });
 }

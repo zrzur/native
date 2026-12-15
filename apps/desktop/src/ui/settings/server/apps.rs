@@ -343,8 +343,32 @@ impl Render for AppsPage {
         let manage = have(s, &self.server, bits::MANAGE_SERVER);
         let kick = have(s, &self.server, bits::KICK_MEMBERS);
         let hooks = have(s, &self.server, bits::MANAGE_WEBHOOKS);
+        // (lane setx) `AppsPage`'s Zrzur Assistant entry
+        let assistant_on = super::assistant::listed(s, &self.server);
         let bots = (manage || kick).then(|| self.bots_section(&p, cx));
+        let assistant = assistant_on.then(|| {
+            let (state, server) = (self.state.clone(), self.server.clone());
+            parts::untitled()
+                .row(
+                    row("assistant-entry", t("Zrzur Assistant").into_owned())
+                        .icon(L::Bot)
+                        .description(t("Choose modules and set them up.").into_owned())
+                        .navigational()
+                        .on_click(move |_, cx| layout::navigate(&state, &server, "apps/assistant", cx)),
+                )
+                .render(&p)
+        });
         page_stack()
+            .when_some(assistant, |d, body| {
+                d.child(anchor(
+                    &p,
+                    "assistant",
+                    Some(t("Zrzur Assistant").into_owned().into()),
+                    Some(t("The official bot: safety, community and support in one place.").into_owned().into()),
+                    None,
+                    body,
+                ))
+            })
             .when_some(bots, |d, body| d.child(anchor(&p, "bots", Some(t("Bots").into_owned().into()), None, None, body)))
             .when(hooks, |d| {
                 d.child(anchor(

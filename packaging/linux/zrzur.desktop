@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Zrzur
+GenericName=Chat
+Comment=Group chat for friends and communities
+Exec=zrzur %u
+Icon=zrzur
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+MimeType=x-scheme-handler/zrzur;
+StartupWMClass=zrzur

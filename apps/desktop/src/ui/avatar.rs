@@ -30,7 +30,7 @@ pub fn user_avatar(state: &AppState, user: &str, server: Option<&str>) -> Option
 /// Zrzur's own avatar pack (the web's `sampleAvatars.ts`, `public/avatars`):
 /// twenty faces built from the logo, the default picture of anyone without
 /// one. Nobody is ever a letter on a colour.
-const AVATARS: [&str; 20] = [
+pub(crate) const AVATARS: [&str; 20] = [
     "avatar-01-raspberry",
     "avatar-02-cherry",
     "avatar-03-coral",

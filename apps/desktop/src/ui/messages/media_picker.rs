@@ -105,7 +105,15 @@ pub fn overlay(channel: &str, cx: &App) -> Option<AnyElement> {
                 .mb_2()
                 .when(rtl, |d| d.left(px(12.)))
                 .when(!rtl, |d| d.right(px(12.)))
-                .child(open.view.clone()),
+                // z-picker-pop 160ms standard: from 6px lower (and 0.96,
+                // read as 1.6px more) and faded (lane motion)
+                .child(crate::ui::kit::presence::css_once(
+                    div().relative().child(open.view.clone()),
+                    ("media-picker-pop", open.view.entity_id().as_u64() as usize),
+                    160,
+                    crate::ui::kit::presence::Curve::Standard,
+                    |d, t| d.opacity(t).top(px(7.6 * (1. - t))),
+                )),
         )
         .with_priority(1)
         .into_any_element(),

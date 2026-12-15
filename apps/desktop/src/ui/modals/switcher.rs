@@ -714,7 +714,11 @@ impl Render for QuickSwitcher {
                 .child(t("Nothing found. Try another name.").into_owned())
                 .into_any_element()
         } else {
-            uniform_list("switch-results", count, cx.processor(Self::render_rows))
+            uniform_list("switch-results", count, cx.processor(|this, range, window, cx| {
+                // rows' pictures in the app's bounded cache (image_cache.rs)
+                let rows = this.render_rows(range, window, cx);
+                crate::image_cache::held_rows(rows, cx)
+            }))
                 .track_scroll(&self.scroll)
                 .size_full()
                 .into_any_element()

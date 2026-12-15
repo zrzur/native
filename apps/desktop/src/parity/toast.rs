@@ -1,0 +1,279 @@
+//! Message notifications as Windows toasts the way Discord's desktop app
+//! shows them: the sender's picture, a click opens the conversation, and a
+//! reply box sends a message to it without opening the app. The rules for
+//! *whether* to notify (muted channels and servers, Do not disturb, the
+//! open conversation, streamer mode) stay in `logic::notifications`; this
+//! only shows what it decided. The taskbar button flashes while the window
+//! is in the background (taskbar.rs).
+//!
+//! Other systems, or when the toast cannot be shown, fall back to the plain
+//! notification of `notify.rs`.
+
+use std::sync::{Mutex, OnceLock};
+
+use futures::StreamExt as _;
+use gpui::{AnyWindowHandle, App, AsyncApp, Entity};
+use zrzur_core::models as v0;
+use zrzur_core::permissions::{Permission, can};
+
+use crate::state::{AppState, Route};
+
+/// What the person did with a toast (from Windows' thread to the app's)
+#[derive(Clone, Debug, PartialEq)]
+pub enum Activation {
+    Open(String),
+    Reply(String, String),
+}
+
+static SENDER: OnceLock<futures::channel::mpsc::UnboundedSender<Activation>> = OnceLock::new();
+
+/// One toast to show
+struct Toast {
+    title: String,
+    body: String,
+    channel: String,
+    avatar: Option<String>,
+    reply: bool,
+}
+
+/// Reads the arguments a toast comes back with: `open|<channel>` (the toast
+/// itself) or `reply|<channel>` (the reply box's button).
+pub fn parse_arguments(arguments: &str, reply: Option<String>) -> Option<Activation> {
+    let (kind, channel) = arguments.split_once('|')?;
+    if channel.is_empty() || !channel.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    match kind {
+        "open" => Some(Activation::Open(channel.to_owned())),
+        "reply" => {
+            let text = reply?.trim().to_owned();
+            (!text.is_empty()).then(|| Activation::Reply(channel.to_owned(), text))
+        }
+        _ => None,
+    }
+}
+
+/// After the window opened: carry out what the person does with a toast.
+pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
+    let (tx, mut rx) = futures::channel::mpsc::unbounded::<Activation>();
+    let _ = SENDER.set(tx);
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        while let Some(action) = rx.next().await {
+            cx.update(|cx| act(&state, window, action, cx));
+        }
+    })
+    .detach();
+}
+
+fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Activation, cx: &mut App) {
+    match action {
+        Activation::Open(channel) => {
+            crate::desktop::tray::show(window, cx);
+            let route = match state.read(cx).store.channels.get(&channel) {
+                Some(v0::Channel::TextChannel { server, .. }) => Route::Channel { server: server.clone(), channel },
+                Some(_) => Route::Conversation(channel),
+                None => return,
+            };
+            state.update(cx, |s, cx| {
+                if s.settings.is_some() {
+                    s.close_settings(cx);
+                }
+                s.navigate(route, cx)
+            });
+        }
+        Activation::Reply(channel, text) => {
+            let allowed = can(&state.read(cx).store, &channel, Permission::SendMessage);
+            if allowed {
+                state.update(cx, |s, cx| s.send_message(&channel, &text, Vec::new(), cx));
+            }
+        }
+    }
+}
+
+/// Shows the notification for `message` (`title` and `body` from
+/// `logic::notifications::for_message`), and flashes the taskbar button.
+pub fn show(state: &AppState, title: String, body: String, message: &v0::Message) {
+    super::taskbar::flash();
+    let server = match state.store.channels.get(&message.channel) {
+        Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
+        _ => None,
+    };
+    let streamer = crate::logic::stores().lock().settings.streamer_mode();
+    // only pictures on the instance's own file server (a bot's masquerade
+    // picture can be any address: fetching it would tell that site about you)
+    let avatar = if streamer || message.masquerade.as_ref().is_some_and(|m| m.avatar.is_some()) {
+        None
+    } else {
+        crate::ui::avatar::user_avatar(state, &message.author, server.as_deref())
+    };
+    let toast = Toast {
+        title,
+        body,
+        channel: message.channel.clone(),
+        avatar,
+        reply: can(&state.store, &message.channel, Permission::SendMessage),
+    };
+    std::thread::spawn(move || {
+        #[cfg(windows)]
+        {
+            match imp::show(&toast) {
+                Ok(()) => return,
+                Err(e) => log::warn!("toast not shown ({e}); plain notification instead"),
+            }
+        }
+        crate::notify::show(toast.title, toast.body);
+    });
+}
+
+/// `&`, `<`, `>`, quotes: the text goes into the toast's XML
+pub fn xml_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            // control characters are not allowed in XML 1.0
+            c if (c as u32) < 0x20 && c != '\n' && c != '\t' => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The toast's XML
+fn xml(t: &Toast, picture: Option<&std::path::Path>) -> String {
+    use zrzur_i18n::t as tr;
+    let image = picture
+        .map(|p| {
+            let src = format!("file:///{}", p.to_string_lossy().replace('\\', "/"));
+            format!(r#"<image placement="appLogoOverride" hint-crop="circle" src="{}"/>"#, xml_escape(&src))
+        })
+        .unwrap_or_default();
+    let actions = if t.reply {
+        format!(
+            r#"<actions><input id="reply" type="text" placeHolderContent="{}"/><action content="{}" arguments="reply|{}" hint-inputId="reply" activationType="foreground"/></actions>"#,
+            xml_escape(&tr("Reply")),
+            xml_escape(&tr("Send")),
+            xml_escape(&t.channel),
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        r#"<toast launch="open|{}" activationType="foreground"><visual><binding template="ToastGeneric"><text hint-maxLines="1">{}</text><text>{}</text>{}</binding></visual>{}</toast>"#,
+        xml_escape(&t.channel),
+        xml_escape(&t.title),
+        xml_escape(&t.body),
+        image,
+        actions,
+    )
+}
+
+/// The sender's picture as a small PNG on disk (toasts read files), kept
+/// by its address so a second message does not fetch it again.
+fn picture(url: &str) -> Option<std::path::PathBuf> {
+    let dir = crate::session::data_dir().join("notification-pictures");
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in url.bytes() {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    let path = dir.join(format!("{hash:016x}.png"));
+    if path.exists() {
+        return Some(path);
+    }
+    let bytes: Vec<u8> = if url.starts_with("https://") || url.starts_with("http://") {
+        let small = crate::ui::avatar::at_display_size(url, 48.);
+        let fetch = async move {
+            let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(5)).build().ok()?;
+            let res = client.get(&small).send().await.ok()?.error_for_status().ok()?;
+            // a picture, and a small one
+            if res.content_length().is_some_and(|n| n > 4 * 1024 * 1024) {
+                return None;
+            }
+            res.bytes().await.ok().map(|b| b.to_vec())
+        };
+        crate::runtime::runtime().block_on(fetch)?
+    } else {
+        use gpui::AssetSource as _;
+        crate::assets::Assets.load(url).ok().flatten()?.into_owned()
+    };
+    let image = image::load_from_memory(&bytes).ok()?;
+    let image = image.resize_to_fill(96, 96, image::imageops::FilterType::Triangle);
+    std::fs::create_dir_all(&dir).ok()?;
+    // keep the folder small: start over past a few hundred pictures
+    if std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0) > 300 {
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).ok()?;
+    }
+    image.save_with_format(&path, image::ImageFormat::Png).ok()?;
+    Some(path)
+}
+
+#[cfg(windows)]
+mod imp {
+    use super::*;
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::Foundation::{IReference, TypedEventHandler};
+    use windows::UI::Notifications::{ToastActivatedEventArgs, ToastNotification, ToastNotificationManager};
+    use windows::core::{HSTRING, IInspectable, Interface as _};
+
+    /// Toasts stay alive while they can still be clicked in the Action
+    /// Center: their click handler lives with them
+    static ALIVE: Mutex<Vec<ToastNotification>> = Mutex::new(Vec::new());
+
+    fn reply_text(args: &ToastActivatedEventArgs) -> Option<String> {
+        let input = args.UserInput().ok()?;
+        let value = input.Lookup(&HSTRING::from("reply")).ok()?;
+        let text = value.cast::<IReference<HSTRING>>().ok()?.Value().ok()?;
+        Some(text.to_string_lossy())
+    }
+
+    pub(super) fn show(t: &Toast) -> windows::core::Result<()> {
+        let picture = t.avatar.as_deref().and_then(picture);
+        let doc = XmlDocument::new()?;
+        doc.LoadXml(&HSTRING::from(xml(t, picture.as_deref())))?;
+        let toast = ToastNotification::CreateToastNotification(&doc)?;
+        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(|_, args| {
+            if let Ok(args) = args.ok().and_then(|a| a.cast::<ToastActivatedEventArgs>()) {
+                let arguments = args.Arguments().map(|a| a.to_string_lossy()).unwrap_or_default();
+                if let Some(action) = parse_arguments(&arguments, reply_text(&args)) {
+                    if let Some(tx) = SENDER.get() {
+                        let _ = tx.unbounded_send(action);
+                    }
+                }
+            }
+            Ok(())
+        }))?;
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(crate::platform::identity::APP_ID))?;
+        notifier.Show(&toast)?;
+        if let Ok(mut alive) = ALIVE.lock() {
+            alive.push(toast);
+            let extra = alive.len().saturating_sub(20);
+            alive.drain(..extra);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arguments() {
+        assert_eq!(parse_arguments("open|01ABC", None), Some(Activation::Open("01ABC".into())));
+        assert_eq!(parse_arguments("reply|01ABC", Some("  hi ".into())), Some(Activation::Reply("01ABC".into(), "hi".into())));
+        assert_eq!(parse_arguments("reply|01ABC", Some("   ".into())), None);
+        assert_eq!(parse_arguments("open|../x", None), None);
+        assert_eq!(parse_arguments("delete|01ABC", None), None);
+    }
+
+    #[test]
+    fn escaping() {
+        assert_eq!(xml_escape(r#"<b>"x" & 'y'"#), "&lt;b&gt;&quot;x&quot; &amp; &apos;y&apos;");
+    }
+}

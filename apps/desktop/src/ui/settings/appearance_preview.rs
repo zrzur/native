@@ -1,8 +1,7 @@
 //! (lane setx) `settings/user/appearance/LivePreview.tsx`: a miniature
 //! Zrzur window drawn with the current appearance (colours and density),
 //! clearly labelled sample data. The web keeps the component without
-//! mounting it; here it sits at the top of Appearance so a change to the
-//! theme or the density shows at once. The web's palette prop (previewing
+//! mounting it, so nothing mounts it here either (kept for later). The web's palette prop (previewing
 //! a theme before choosing it) is left out: it draws the live tokens.
 
 use gpui::{AnyElement, App, Hsla, IntoElement, ParentElement, Styled, div, img, prelude::FluentBuilder, px, rgb};

@@ -29,6 +29,7 @@ use super::parts::{self, Variant, hrow, section, text};
 use crate::state::{AppState, Route};
 use crate::ui::menus::icons::icon;
 use crate::ui::pages::designs::data;
+use crate::ui::profile::name_style;
 use crate::ui::{api_call, colors, is_rtl, tf};
 
 /// `SHOWN`: designs a shelf shows; the Designs page has the rest
@@ -120,6 +121,26 @@ pub fn painted_name(name: &str, inks: &[Hsla], fallback: Hsla) -> StyledText {
     }
 }
 
+/// `display: grid; repeat(cols, 1fr); gap 8`: rows of equal cells
+fn grid(cols: usize, cells: Vec<AnyElement>) -> gpui::Div {
+    let rtl = is_rtl();
+    let mut out = v_flex().gap(px(8.));
+    let mut cells = cells.into_iter().peekable();
+    while cells.peek().is_some() {
+        let chunk: Vec<AnyElement> = cells.by_ref().take(cols).collect();
+        let n = chunk.len();
+        let mut line = h_flex().gap(px(8.)).when(rtl, |d| d.flex_row_reverse());
+        for c in chunk {
+            line = line.child(div().flex_1().min_w_0().child(c));
+        }
+        for _ in n..cols {
+            line = line.child(div().flex_1());
+        }
+        out = out.child(line);
+    }
+    out
+}
+
 fn font_weight(font: &str) -> FontWeight {
     data::NAME_FONTS.iter().find(|(id, _)| *id == font).map_or(FontWeight::BOLD, |(_, w)| FontWeight(*w as f32))
 }
@@ -134,6 +155,12 @@ impl ProfileLook {
             && let Some(id) = ["decoration", "name", "nameplate", "effect", "frame"].into_iter().find(|r| *r == row)
         {
             look.toggle(id, cx);
+        }
+        // debug builds: `ZRZUR_DEV_LOOK_STYLE=<json patch>` changes the look
+        // as the editor would (null removes a key), for save tests
+        #[cfg(debug_assertions)]
+        if let Some(patch) = std::env::var("ZRZUR_DEV_LOOK_STYLE").ok().and_then(|j| serde_json::from_str::<Value>(&j).ok()) {
+            look.set(patch, cx);
         }
         look
     }
@@ -435,7 +462,10 @@ impl ProfileLook {
                 .when(!dashed, |d| d.bg(p.bg_app))
                 .when(dashed, |d| d.border_dashed())
                 .cursor_pointer()
-                .hover(|d| d.border_color(if picked { p.accent } else { p.fg_muted }))
+                .hover(move |d| {
+                    let d = d.border_color(if picked { p.accent } else { p.fg_muted });
+                    if dashed { d.text_color(p.fg_primary) } else { d }
+                })
         };
         let label = |s: String| div().max_w_full().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(s);
         let maker = |s: String| div().max_w_full().truncate().mt(px(-2.)).text_size(px(12.)).text_color(p.fg_muted).child(s);
@@ -494,7 +524,6 @@ impl ProfileLook {
             grid = grid.child(
                 tile("shelf-more".into(), false, true)
                     .text_color(p.fg_secondary)
-                    .hover(|d| d.text_color(p.fg_primary))
                     .on_click(move |_, _, cx| {
                         st.update(cx, |s, cx| {
                             s.close_settings(cx);
@@ -523,7 +552,7 @@ impl ProfileLook {
                     .into_any_element(),
             )
         } else if !loading && items.is_empty() {
-            Some(div().text_size(px(13.)).text_color(p.fg_muted).child(t("Nobody has published one yet.").into_owned()).into_any_element())
+            Some(div().text_size(px(13.)).text_color(p.fg_muted).when(rtl, |d| d.text_right()).child(t("Nobody has published one yet.").into_owned()).into_any_element())
         } else {
             None
         };
@@ -554,18 +583,20 @@ impl ProfileLook {
             _ => "spectrum",
         };
         let label = |s: String| text(s, 13., 18., FontWeight::SEMIBOLD, p.fg_secondary);
+        // `nsTile`
+        let input_bg = p.bg_input;
         let pill = |id: SharedString, on: bool| {
             div()
                 .id(id)
-                .px(px(12.))
-                .h(px(32.))
+                .w_full()
+                .px(px(4.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded(px(10.))
                 .border_1()
                 .border_color(if on { p.accent } else { parts::card_border() })
-                .bg(if on { p.accent.opacity(0.14) } else { p.bg_app })
+                .bg(if on { mix(input_bg, p.accent, 0.10) } else { input_bg })
                 .cursor_pointer()
                 .hover(|d| d.border_color(if on { p.accent } else { p.fg_muted }))
         };
@@ -581,11 +612,9 @@ impl ProfileLook {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .text_size(px(20.))
-                    .font_weight(font_weight(&font))
-                    .when(rtl, |d| d.text_right())
-                    .child(painted_name(&name, &inks, p.fg_primary)),
+                    .flex()
+                    .when(rtl, |d| d.justify_end())
+                    .child(name_style::styled_name(name.clone(), name_style::NameLook::of_value(&self.style), 20., 26., font_weight(&font), p.fg_primary).moving(true)),
             )
             .child(
                 div()
@@ -597,25 +626,28 @@ impl ProfileLook {
                     .child(t("Reset").into_owned()),
             );
 
-        let mut fonts = h_flex().flex_wrap().gap(px(6.)).when(rtl, |d| d.flex_row_reverse());
+        let mut fonts: Vec<AnyElement> = Vec::new();
         for (id, weight) in std::iter::once(("default", 600u16)).chain(data::NAME_FONTS.iter().copied()) {
             let on = font == id;
-            fonts = fonts.child(
+            fonts.push(
                 pill(SharedString::from(format!("ns-font-{id}")), on)
-                    .min_w(px(48.))
+                    .h(px(52.))
                     .tooltip(crate::ui::kit::tooltip::tooltip(data::font_label(id)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set(json!({ "name_font": if id == "default" { Value::Null } else { json!(id) } }), cx)
                     }))
-                    .child(div().text_size(px(16.)).font_weight(FontWeight(weight as f32)).text_color(p.fg_primary).child(sample)),
+                    .child(name_style::styled_name(sample, name_style::NameLook::default().with_font(id), 20., 26., FontWeight(weight as f32), p.fg_primary))
+                    .into_any_element(),
             );
         }
+        let fonts = grid(5, fonts);
 
-        let mut modes = h_flex().gap(px(6.)).flex_wrap().when(rtl, |d| d.flex_row_reverse());
+        let mut modes: Vec<AnyElement> = Vec::new();
         for (id, word) in [("none", t("None")), ("solid", t("Solid")), ("gradient", t("Gradient")), ("spectrum", t("Spectrum"))] {
             let now = colour.clone();
-            modes = modes.child(
+            modes.push(
                 pill(SharedString::from(format!("ns-mode-{id}")), mode == id)
+                    .min_h(px(44.))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let next: Vec<String> = match id {
                             "none" => vec![],
@@ -627,12 +659,14 @@ impl ProfileLook {
                         };
                         this.set(json!({ "name_colour": if next.is_empty() { Value::Null } else { json!(next) } }), cx)
                     }))
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::BOLD)
                     .text_color(p.fg_primary)
-                    .child(word.into_owned()),
+                    .child(div().truncate().child(word.into_owned()))
+                    .into_any_element(),
             );
         }
+        let modes = grid(4, modes);
 
         let mut colour_part = v_flex().gap(px(10.)).child(label(t("Choose colour").into_owned())).child(modes);
         if mode != "none" {
@@ -668,7 +702,7 @@ impl ProfileLook {
                     let list = colour.clone();
                     stops = stops.child(
                         pill("ns-stop-minus".into(), false)
-                            .size(px(40.))
+                            .size(px(44.))
                             .tooltip(crate::ui::kit::tooltip::tooltip(t("Remove the last colour").into_owned()))
                             .on_click(cx.listener(move |this, _, _, cx| this.set(json!({ "name_colour": list[..list.len() - 1].to_vec() }), cx)))
                             .child(icon("minus", 18., p.fg_primary)),
@@ -678,7 +712,7 @@ impl ProfileLook {
                     let list = colour.clone();
                     stops = stops.child(
                         pill("ns-stop-plus".into(), false)
-                            .size(px(40.))
+                            .size(px(44.))
                             .tooltip(crate::ui::kit::tooltip::tooltip(t("Add a colour").into_owned()))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let mut next = list.clone();
@@ -719,22 +753,31 @@ impl ProfileLook {
             colour_part = colour_part.child(stops).child(grid);
         }
 
-        let mut effects = h_flex().flex_wrap().gap(px(6.)).when(rtl, |d| d.flex_row_reverse());
+        let mut effects: Vec<AnyElement> = Vec::new();
         let demo: Vec<Hsla> = if inks.is_empty() { vec![rgb(0x6dd5ed).into(), rgb(0xb794ff).into()] } else { inks.clone() };
         for id in std::iter::once(None).chain(EFFECTS.iter().map(|e| Some(*e))) {
             let on = effect.as_deref() == id;
             let word = id.and_then(effect_label).unwrap_or_else(|| t("No effect").into_owned());
-            effects = effects.child(
+            effects.push(
                 pill(SharedString::from(format!("ns-effect-{}", id.unwrap_or("none"))), on)
-                    .h(px(64.))
-                    .w(px(88.))
+                    .min_h(px(72.))
+                    .py(px(8.))
                     .flex_col()
-                    .gap(px(2.))
+                    .gap(px(4.))
                     .on_click(cx.listener(move |this, _, _, cx| this.set(json!({ "name_effect": id }), cx)))
-                    .child(div().text_size(px(20.)).font_weight(FontWeight::EXTRA_BOLD).child(painted_name(sample, &demo, p.fg_primary)))
-                    .child(div().text_size(px(12.)).text_color(p.fg_secondary).child(word)),
+                    .child(name_style::styled_name(
+                        sample,
+                        name_style::NameLook { inks: demo.clone(), ..name_style::NameLook::of_value(&self.style) }.with_effect(id),
+                        22.,
+                        28.,
+                        FontWeight::EXTRA_BOLD,
+                        p.fg_primary,
+                    ))
+                    .child(div().text_size(px(12.)).line_height(px(16.)).text_color(if on { p.fg_primary } else { p.fg_secondary }).child(word))
+                    .into_any_element(),
             );
         }
+        let effects = grid(5, effects);
         let note = |s: String| div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).when(rtl, |d| d.text_right()).child(s);
 
         v_flex()
@@ -857,8 +900,8 @@ impl ProfileLook {
             presets = presets.child(
                 div()
                     .id(SharedString::from(format!("theme-{id}")))
-                    .w(px(120.))
-                    .flex_grow()
+                    .min_w(px(120.))
+                    .flex_1()
                     .h(px(46.))
                     .rounded(px(10.))
                     .border_2()

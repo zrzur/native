@@ -8,9 +8,8 @@
 //! (`zrzur_voice::audio::start`, 10 ms frames at 48 kHz, cleaned as in a
 //! call). Not while a call runs: the call owns the microphone.
 //!
-//! The file sent is `voice-message-<ms>.wav` (16 kHz mono PCM). The web
-//! records AAC / Opus; no encoder for those is in the tree yet (see
-//! `native-test/WIRING-TODO.md`), so other clients show it as an audio file.
+//! The file sent is `voice-message-<ms>.ogg`, Opus in Ogg at 48 kbit/s
+//! (`voice_ogg.rs`), as the web records it.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -35,7 +34,6 @@ const BARS: usize = 40;
 /// `MAX_VOICE_SECONDS`
 const MAX_SECONDS: f64 = 300.;
 const RATE: u32 = 48_000;
-const OUT_RATE: u32 = 16_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -177,35 +175,8 @@ fn meter(channel: String, cx: &mut App) {
     .detach();
 }
 
-/// 48 kHz mono to a 16 kHz mono 16-bit WAV file.
-fn wav(samples: &[i16]) -> Vec<u8> {
-    let step = (RATE / OUT_RATE) as usize;
-    let down: Vec<i16> = samples
-        .chunks(step)
-        .map(|c| (c.iter().map(|&s| s as i32).sum::<i32>() / c.len() as i32) as i16)
-        .collect();
-    let data = (down.len() * 2) as u32;
-    let mut out = Vec::with_capacity(44 + data as usize);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    out.extend_from_slice(&1u16.to_le_bytes()); // mono
-    out.extend_from_slice(&OUT_RATE.to_le_bytes());
-    out.extend_from_slice(&(OUT_RATE * 2).to_le_bytes());
-    out.extend_from_slice(&2u16.to_le_bytes());
-    out.extend_from_slice(&16u16.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data.to_le_bytes());
-    for s in down {
-        out.extend_from_slice(&s.to_le_bytes());
-    }
-    out
-}
-
 /// `send()`: under half a second only closes.
-fn send(state: &Entity<AppState>, cx: &mut App) {
+pub fn send(state: &Entity<AppState>, cx: &mut App) {
     let Some(r) = cx.global_mut::<Recorder>().0.take() else { return };
     drop(r.engine);
     let samples = r.samples.lock().map(|mut s| std::mem::take(&mut *s)).unwrap_or_default();
@@ -213,12 +184,21 @@ fn send(state: &Entity<AppState>, cx: &mut App) {
         cx.refresh_windows();
         return;
     }
-    let bytes = Arc::new(wav(&samples));
+    // Opus in Ogg, as the web records (`voice-message-<ms>.ogg`)
+    let bytes = match super::voice_ogg::encode(&samples) {
+        Ok(b) => Arc::new(b),
+        Err(e) => {
+            log::warn!("voice message: {e}");
+            state.update(cx, |s, cx| s.show_error(t("This browser can't record voice messages.").into_owned(), cx));
+            cx.refresh_windows();
+            return;
+        }
+    };
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let file = OutgoingFile {
-        name: format!("voice-message-{ms}.wav"),
+        name: format!("voice-message-{ms}.ogg"),
         size: bytes.len() as u64,
-        content_type: "audio/wav".into(),
+        content_type: "audio/ogg".into(),
         source: FileSource::Bytes(bytes),
     };
     let channel = r.channel.clone();

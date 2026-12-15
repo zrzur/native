@@ -9,9 +9,11 @@ fn main() {
     let mut secs = 3.0;
     let mut size = (640u32, 360u32);
     let mut files = Vec::new();
+    let mut poster = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            "--poster" => poster = true,
             "--secs" => secs = it.next().unwrap().parse().unwrap(),
             "--size" => {
                 let s = it.next().unwrap();
@@ -26,6 +28,33 @@ fn main() {
         e.set_display_size(size.0, size.1);
         e.set_volume(0.05);
         let t0 = Instant::now();
+        if poster {
+            // the chat's first draw: first picture and duration, then let go
+            e.poster();
+            let mut got = None;
+            while t0.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(5));
+                if let Some(fr) = e.take_frame() {
+                    let mean = fr.bgra.iter().map(|&b| b as u64).sum::<u64>() / fr.bgra.len().max(1) as u64;
+                    got = Some((fr.width, fr.height, t0.elapsed(), mean));
+                }
+                if got.is_some() && e.state() != State::Loading {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(1500));
+            println!(
+                "{f}: poster {:?}, state {:?}, dur {:.2}, buffered {:.3}",
+                got,
+                e.state(),
+                e.duration(),
+                e.buffered()
+            );
+            drop(e);
+            // the player thread lets go of its download (and temp file)
+            std::thread::sleep(Duration::from_millis(400));
+            continue;
+        }
         e.play();
         let mut frames = 0;
         let mut first = None;
@@ -35,6 +64,10 @@ fn main() {
             if let Some(fr) = e.take_frame() {
                 frames += 1;
                 last_size = (fr.width, fr.height);
+                if first.is_none() || frames % 30 == 0 {
+                    let mean = fr.bgra.iter().map(|&b| b as u64).sum::<u64>() / fr.bgra.len().max(1) as u64;
+                    eprintln!("   frame {frames} mean {mean}");
+                }
                 first.get_or_insert(t0.elapsed());
             }
             if matches!(e.state(), State::Failed | State::Ended) {
@@ -42,8 +75,14 @@ fn main() {
             }
         }
         println!(
-            "{f}: state {:?}, dur {:.2}, pos {:.2}, video {:?} -> frames {frames} at {:?}, first after {:?}",
-            e.state(), e.duration(), e.position(), e.video_size(), last_size, first
+            "{f}: state {:?}, dur {:.2}, pos {:.2}, buffered {:.3}, video {:?} -> frames {frames} at {:?}, first after {:?}",
+            e.state(),
+            e.duration(),
+            e.position(),
+            e.buffered(),
+            e.video_size(),
+            last_size,
+            first
         );
         // seek and pause check
         if e.state() == State::Playing {
@@ -54,7 +93,12 @@ fn main() {
             std::thread::sleep(Duration::from_millis(300));
             let p = e.position();
             std::thread::sleep(Duration::from_millis(500));
-            println!("   paused: {:?} pos {:.2} -> {:.2}", e.state(), p, e.position());
+            println!(
+                "   paused: {:?} pos {:.2} -> {:.2}",
+                e.state(),
+                p,
+                e.position()
+            );
             if let Ok(h) = std::env::var("PROBE_HOLD") {
                 std::thread::sleep(Duration::from_secs(h.parse().unwrap_or(10)));
                 let before = e.position();
@@ -63,21 +107,49 @@ fn main() {
                 let mut n = 0;
                 while t.elapsed() < Duration::from_secs(2) {
                     std::thread::sleep(Duration::from_millis(5));
-                    if e.take_frame().is_some() { n += 1; }
+                    if e.take_frame().is_some() {
+                        n += 1;
+                    }
                 }
-                println!("   resumed: {:?} pos {:.2} -> {:.2}, {n} frames in 2 s", e.state(), before, e.position());
+                println!(
+                    "   resumed: {:?} pos {:.2} -> {:.2}, {n} frames in 2 s",
+                    e.state(),
+                    before,
+                    e.position()
+                );
             }
         }
+        drop(e);
+        std::thread::sleep(Duration::from_millis(400));
     }
 }
+
+static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
 fn env_logger_lite() {
     struct L;
     impl log::Log for L {
-        fn enabled(&self, m: &log::Metadata) -> bool { m.level() <= log::Level::Info }
-        fn log(&self, r: &log::Record) { if self.enabled(r.metadata()) { eprintln!("[{}] {}", r.level(), r.args()); } }
+        fn enabled(&self, m: &log::Metadata) -> bool {
+            m.level()
+                <= if std::env::var_os("PROBE_DEBUG").is_some() {
+                    log::Level::Debug
+                } else {
+                    log::Level::Info
+                }
+        }
+        fn log(&self, r: &log::Record) {
+            if self.enabled(r.metadata()) {
+                eprintln!(
+                    "[{} {:?}] {}",
+                    r.level(),
+                    START.get_or_init(Instant::now).elapsed(),
+                    r.args()
+                );
+            }
+        }
         fn flush(&self) {}
     }
     let _ = log::set_logger(&L);
-    log::set_max_level(log::LevelFilter::Info);
+    START.get_or_init(Instant::now);
+    log::set_max_level(log::LevelFilter::Debug);
 }
