@@ -405,11 +405,10 @@ impl Render for Picker {
                 .child(
                     div()
                         .size(px(48.))
-                        .rounded_full()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(tok::nav_hover())
+                        // bare icon, no filled circle (Maher 2026-12-15)
                         .child(icon(if self.tab == Kind::Screen { "monitor" } else { "squares-four" }, 24., tok::fg_muted())),
                 )
                 .child(div().text_center().child(text.into_owned()))
@@ -491,7 +490,7 @@ impl Render for Picker {
                 .py(px(12.))
                 .border_t_1()
                 .border_color(tok::border_subtle())
-                .child(div().flex_none().size(px(36.)).flex().items_center().justify_center().rounded(px(10.)).bg(p.hover).child(icon("speaker-high", 18., tok::fg_secondary())))
+                .child(div().flex_none().size(px(36.)).flex().items_center().justify_center().child(icon("speaker-high", 18., tok::fg_secondary())))
                 .child(
                     v_flex()
                         .flex_1()

@@ -727,15 +727,11 @@ impl VerificationTab {
             (Stage::Withdrawn, _) => t("You can send a new request whenever you're ready.").into_owned(),
         };
         let tone_color = tone.unwrap_or(p.fg_secondary);
-        let badge_bg = match tone {
-            Some(c) if c == p.danger => c.opacity(0.12),
-            Some(c) => c.opacity(0.14),
-            None => p.fg_primary.opacity(0.07),
-        };
         let head = hrow()
             .items_start()
             .gap(px(14.))
-            .child(div().flex_none().size(px(40.)).rounded_full().bg(badge_bg).flex().items_center().justify_center().child(Icon::new(icon).size(px(22.)).text_color(tone_color)))
+            // bare icon in the tone, no filled circle (Maher 2026-12-15)
+            .child(div().flex_none().size(px(40.)).flex().items_center().justify_center().child(Icon::new(icon).size(px(22.)).text_color(tone_color)))
             .child(
                 v_flex()
                     .flex_1()

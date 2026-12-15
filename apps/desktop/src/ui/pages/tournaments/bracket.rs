@@ -29,6 +29,7 @@ struct Side {
     seed: Option<i64>,
     score: Option<i64>,
     won: bool,
+    lost: bool,
     mine: bool,
     empty: bool,
 }
@@ -36,147 +37,257 @@ struct Side {
 impl Detail {
     fn side(&self, m: &Value, key: &str, mine: Option<&str>) -> Side {
         let id = s(m, key);
-        let r = m.get("result").filter(|r| r.is_object());
+        // a bye is no match: no score, the one side goes on
+        let bye = m.get("result").and_then(|r| s(r, "decided")) == Some("Bye");
+        let r = m.get("result").filter(|r| r.is_object() && !bye);
         let score = r.and_then(|r| r.get(if key == "a" { "score_a" } else { "score_b" })).and_then(Value::as_i64);
         let winner = r.and_then(|r| s(r, "winner"));
         Side {
-            name: if data::is_bye(m) && id.is_none() {
-                t_ctx("tournament match", "Bye").into_owned()
-            } else {
-                self.name(id)
+            name: match id {
+                Some(_) => self.name(id),
+                None if s(m, "status") == Some("Done") => t_ctx("tournament match", "Bye").into_owned(),
+                None => t("To be decided").into_owned(),
             },
             seed: id.and_then(|i| self.seed(i)),
             score,
-            won: id.is_some() && winner == id,
+            won: r.is_some() && id.is_some() && winner == id,
+            lost: r.is_some() && id.is_some() && winner != id,
             mine: id.is_some() && id == mine,
             empty: id.is_none(),
         }
     }
 
-    /// `MatchCard`: two lines, the scores, the live mark.
+    /// `MatchBox`: both sides in rows, the score in its own cell at the
+    /// end, the winner bold with the score cell in the accent, the state's
+    /// flag on the top edge. `width` None: in the flow (the list of rounds),
+    /// each side a 44 px row.
     pub(super) fn match_card(&self, m: &Value, open: Open, width: Option<f32>, cx: &gpui::App) -> AnyElement {
         let mine = self.entry(cx).map(|e| data::id(&e).to_owned());
         let a = self.side(m, "a", mine.as_deref());
         let b = self.side(m, "b", mine.as_deref());
-        let status = s(m, "status").unwrap_or_default();
-        let live = status == "Running";
-        let disputed = status == "Disputed";
+        let status = s(m, "status").unwrap_or_default().to_owned();
+        let bye = m.get("result").and_then(|r| s(r, "decided")) == Some("Bye");
         let id = data::id(m).to_owned();
-        let line = |x: Side| {
-            hrow()
-                .h(px(CARD_H / 2. - 1.))
-                .px(px(10.))
-                .gap(px(6.))
+        let rtl = crate::ui::is_rtl();
+        let flow = width.is_none();
+        let r = 12.;
+        let line = move |x: Side, first: bool| {
+            let mut cell = div()
+                .flex_none()
+                .min_w(px(34.))
+                .h_full()
+                .flex()
                 .items_center()
-                .when(x.mine, |d| d.bg(tok::accent().opacity(0.12)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .text_size(px(13.))
-                        .when(x.won, |d| d.font_weight(FontWeight::BOLD))
-                        .text_color(if x.empty { tok::fg_muted() } else { tok::fg_primary() })
-                        .child(x.name),
-                )
+                .justify_center()
+                .border_color(tok::border_subtle())
+                .when(rtl, |d| d.border_r_1())
+                .when(!rtl, |d| d.border_l_1())
+                .text_color(if x.won { tok::accent_text() } else { tok::fg_secondary() })
+                .font_weight(if x.won { FontWeight::EXTRA_BOLD } else { FontWeight::SEMIBOLD })
+                .bg(if x.won { tok::accent().opacity(0.12) } else { tok::fg_primary().opacity(0.04) });
+            // the card is not clipped (the flag sits on its edge): the end cells round their own corners
+            cell = match (first, rtl) {
+                (true, false) => cell.rounded_tr(px(r - 1.)),
+                (true, true) => cell.rounded_tl(px(r - 1.)),
+                (false, false) => cell.rounded_br(px(r - 1.)),
+                (false, true) => cell.rounded_bl(px(r - 1.)),
+            };
+            hrow()
+                .relative()
+                .when(flow, |d| d.flex_none().min_h(px(44.)))
+                .when(!flow, |d| d.flex_1().min_h_0())
+                .items_center()
+                .text_size(px(13.))
+                .text_color(if x.won {
+                    tok::fg_primary()
+                } else if x.lost || x.empty {
+                    tok::fg_muted()
+                } else {
+                    tok::fg_secondary()
+                })
+                .when(x.won, |d| d.font_weight(FontWeight::SEMIBOLD))
+                .when(x.empty, |d| d.italic())
+                .when(!first, |d| d.border_t_1().border_color(tok::border_subtle()))
+                .when(x.mine, |d| {
+                    // `inset 3px 0 0 var(--z-accent)` on the start edge
+                    d.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .w(px(3.))
+                            .bg(tok::accent())
+                            .when(rtl, |d| d.right_0())
+                            .when(!rtl, |d| d.left_0()),
+                    )
+                })
                 .when_some(x.seed, |d, seed| {
                     d.child(
                         div()
-                            .text_size(px(10.))
+                            .flex_none()
+                            .min_w(px(14.))
+                            .when(rtl, |d| d.mr(px(10.)))
+                            .when(!rtl, |d| d.ml(px(10.)))
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_center()
                             .text_color(tok::fg_muted())
-                            .child(crate::ui::dir_text::says_line(crate::ui::tf("Seed {0}", &[seed.into()]))),
+                            .child(seed.to_string()),
                     )
                 })
                 .child(
                     div()
-                        .w(px(22.))
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(if x.won { tok::fg_primary() } else { tok::fg_secondary() })
-                        .child(x.score.map(|v| v.to_string()).unwrap_or_default()),
+                        .flex_1()
+                        .min_w_0()
+                        .px(px(10.))
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .child(crate::ui::dir_text::auto_one(x.name)),
                 )
+                .when_some(x.score, |d, v| d.child(cell.child(v.to_string())))
         };
         let clickable = s(m, "a").is_some() || s(m, "b").is_some();
+        let border = match status.as_str() {
+            "Ready" => tok::accent(),
+            "Running" => parts::live_red().opacity(0.85),
+            _ => tok::card_border(),
+        };
+        let flag = match status.as_str() {
+            "Running" => Some(parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true).into_any_element()),
+            "Disputed" => Some(
+                hrow()
+                    .min_h(px(18.))
+                    .pl(px(5.))
+                    .pr(px(7.))
+                    .gap(px(4.))
+                    .items_center()
+                    .rounded(px(4.))
+                    .bg(tok::warning().opacity(0.2))
+                    .text_size(px(11.))
+                    .text_color(tok::fg_primary())
+                    .child(super::super::super::home_kit::icon("warning", 12., tok::warning()))
+                    .child(labels::match_status("Disputed"))
+                    .into_any_element(),
+            ),
+            _ => None,
+        };
         v_flex()
             .id(SharedString::from(format!("match-card-{id}")))
             .relative()
-            .when_some(width, |d, w| d.w(px(w)))
-            .when(width.is_none(), |d| d.w_full())
-            .h(px(CARD_H))
-            .rounded(px(10.))
-            .overflow_hidden()
-            .bg(tok::box_bg())
+            .when_some(width, |d, w| d.w(px(w)).h(px(CARD_H)))
+            .when(flow, |d| d.w_full())
+            .justify_center()
+            .rounded(px(r))
             .border_1()
-            .border_color(if live {
-                parts::live_red()
-            } else if disputed {
-                tok::warning()
-            } else {
-                tok::card_border()
-            })
+            .when(bye, |d| d.border_dashed().border_color(tok::card_border()))
+            .when(!bye, |d| d.bg(tok::box_bg()).border_color(border).shadow_sm())
             .when(clickable, |d| {
-                d.cursor_pointer().hover(|d| d.bg(tok::card_bg_hover())).on_click(move |_, _, cx| open(&id, cx))
+                d.cursor_pointer()
+                    .hover(|d| d.bg(tok::card_bg_hover()).border_color(tok::border_strong()))
+                    .on_click(move |_, _, cx| open(&id, cx))
             })
-            .child(line(a))
-            .child(div().h(px(1.)).bg(tok::border_subtle()))
-            .child(line(b))
-            .when(live, |d| {
+            .child(line(a, true))
+            .child(line(b, false))
+            .when_some(flag, |d, f| {
                 d.child(
                     div()
                         .absolute()
-                        .top(px(-8.))
-                        .right(px(8.))
-                        .child(parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true)),
+                        .top(px(-9.))
+                        .when(rtl, |d| d.left(px(10.)))
+                        .when(!rtl, |d| d.right(px(10.)))
+                        .child(f),
                 )
             })
             .into_any_element()
     }
 
-    /// The tree of one knockout section.
-    fn tree(&self, rounds: &[Vec<Value>], with_heads: bool, cx: &gpui::App) -> AnyElement {
+    /// `Tree`: one knockout part, columns of match cards joined by elbows
+    /// (`M x1 y1 H mid V y2 H x2`, 1.5 px, the way a winner went on
+    /// brighter). Narrower than the tree and under 640 px: the list of
+    /// rounds instead (`stacks`). `heads` None: no round titles (the road).
+    fn tree(&self, rounds: &[Vec<Value>], heads: Option<(&Value, Kind)>, cx: &gpui::App) -> AnyElement {
         let tree = data::layout_tree(rounds);
         let rtl = crate::ui::is_rtl();
         let x_of = |x: f32, w: f32| if rtl { tree.width - x - w } else { x };
         let open = self.opener();
         let columns = rounds.len();
-        let mut canvas = div().relative().w(px(tree.width)).h(px(tree.height + if with_heads { 28. } else { 0. }));
-        let top = if with_heads { 28. } else { 0. };
-        if with_heads {
+        let head_of = |c: usize, kind: Kind| -> String {
+            match kind {
+                Kind::GrandFinal => labels::part(data::Part { kind, index: 0 }),
+                Kind::Losers => labels::round(data::RoundName::Round(c as i64 + 1)),
+                _ => labels::round(data::round_name(c, columns)),
+            }
+        };
+        // a final played longer than the rest says so under its title
+        let longer = |c: usize, tv: &Value, kind: Kind| -> Option<i64> {
+            let bo = tv.get("best_of")?;
+            let fin = bo.get("final").and_then(Value::as_i64)?;
+            let last = c + 1 == columns
+                && (kind == Kind::GrandFinal || (kind == Kind::Winners && s(tv, "format") == Some("SingleElimination")));
+            (last && fin > 0 && Some(fin) != bo.get("default").and_then(Value::as_i64)).then_some(fin)
+        };
+        let title = |c: usize, tv: &Value, kind: Kind| {
+            hrow()
+                .gap(px(6.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_muted())
+                .child(head_of(c, kind))
+                .when_some(longer(c, tv, kind), |d, n| {
+                    d.child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(format!("\u{b7} {}", crate::ui::tf("Best of {0}", &[n.into()]))),
+                    )
+                })
+        };
+        let room = self.bracket_w.get();
+        if let Some((tv, kind)) = heads
+            && room > 0.
+            && room < 640.
+            && tree.width > room
+        {
+            // `Rounds`: the list of rounds, each card full width
+            let mut list = v_flex().w_full().gap(px(16.));
+            for (c, round) in rounds.iter().enumerate() {
+                let mut r = v_flex().gap(px(8.)).child(title(c, tv, kind));
+                for m in round {
+                    r = r.child(self.match_card(m, open.clone(), None, cx));
+                }
+                list = list.child(r);
+            }
+            return list.into_any_element();
+        }
+        let top = if heads.is_some() { 28. } else { 0. };
+        let mut canvas = div().relative().w(px(tree.width)).h(px(tree.height + top));
+        if let Some((tv, kind)) = heads {
             for c in 0..columns {
                 let x = c as f32 * (CARD + data::GAP_X);
-                canvas = canvas.child(
-                    div()
-                        .absolute()
-                        .left(px(x_of(x, CARD)))
-                        .top(px(0.))
-                        .w(px(CARD))
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(tok::fg_muted())
-                        .child(labels::round(data::round_name(c, columns))),
-                );
+                canvas = canvas.child(div().absolute().left(px(x_of(x, CARD))).top(px(0.)).w(px(CARD)).child(title(c, tv, kind)));
             }
         }
-        // lines: across, down, across (three thin boxes)
-        let line = tok::border_strong();
+        let done: std::collections::HashSet<&str> =
+            rounds.iter().flatten().filter(|m| s(m, "status") == Some("Done")).map(data::id).collect();
+        const W: f32 = 1.5;
         for e in &tree.edges {
-            let mid = (e.x1 + e.x2) / 2.;
-            let (y1, y2) = (e.y1 + top, e.y2 + top);
-            let (a, b) = (x_of(e.x1, mid - e.x1), x_of(mid, e.x2 - mid));
+            let line = if done.contains(e.from.as_str()) { tok::fg_secondary() } else { tok::border_strong() };
+            let mid = ((e.x1 + e.x2) / 2.).round();
+            let (y1, y2) = (e.y1 + top - W / 2., e.y2 + top - W / 2.);
             canvas = canvas
-                .child(div().absolute().left(px(a)).top(px(y1)).w(px(mid - e.x1)).h(px(1.)).bg(line))
+                .child(div().absolute().left(px(x_of(e.x1, mid - e.x1))).top(px(y1)).w(px(mid - e.x1)).h(px(W)).bg(line))
                 .child(
                     div()
                         .absolute()
-                        .left(px(x_of(mid, 1.)))
+                        .left(px(x_of(mid - W / 2., W)))
                         .top(px(y1.min(y2)))
-                        .w(px(1.))
-                        .h(px((y2 - y1).abs() + 1.))
+                        .w(px(W))
+                        .h(px((y2 - y1).abs() + W))
                         .bg(line),
                 )
-                .child(div().absolute().left(px(b)).top(px(y2)).w(px(e.x2 - mid)).h(px(1.)).bg(line));
+                .child(div().absolute().left(px(x_of(mid, e.x2 - mid))).top(px(y2)).w(px(e.x2 - mid)).h(px(W)).bg(line));
         }
         for node in &tree.nodes {
             canvas = canvas.child(div().absolute().left(px(x_of(node.x, CARD))).top(px(node.y + top)).child(self.match_card(
@@ -193,6 +304,8 @@ impl Detail {
             )))
             .w_full()
             .overflow_x_scroll()
+            // room for the flags on the top edge of the first cards
+            .pt(px(10.))
             .pb(px(8.))
             .child(canvas)
             .into_any_element()
@@ -231,21 +344,43 @@ impl Detail {
         for section in data::sections(&matches) {
             let all: Vec<Value> = section.rounds.iter().flatten().cloned().collect();
             let done = all.iter().filter(|m| s(m, "status") == Some("Done")).count() as i64;
+            let table = matches!(section.part.kind, Kind::League | Kind::Group);
+            // a single knockout's one part needs no title; a table says how far it is
+            let titled = !(format == "SingleElimination" && section.part.kind == Kind::Winners);
             let head = hrow()
                 .items_center()
                 .gap(px(12.))
                 .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).child(labels::part(section.part)))
-                .child(parts::note(crate::ui::tf(
-                    "{0} of {1, plural, one {# match played} other {# matches played}}",
-                    &[done.into(), (all.len() as i64).into()],
-                )));
+                .when(table, |d| {
+                    d.child(parts::note(crate::ui::tf(
+                        "{0} of {1, plural, one {# match played} other {# matches played}}",
+                        &[done.into(), (all.len() as i64).into()],
+                    )))
+                });
             let body = match section.part.kind {
                 Kind::League | Kind::Group => self.table(tv, &all, section.part.kind == Kind::Group, cx),
-                _ => self.tree(&section.rounds, true, cx),
+                _ => self.tree(&section.rounds, Some((tv, section.part.kind)), cx),
             };
-            col = col.child(v_flex().gap(px(12.)).child(head).child(body));
+            col = col.child(v_flex().gap(px(12.)).when(titled, |d| d.child(head)).child(body));
         }
-        col.into_any_element()
+        // the part's own width decides between the tree and the list of rounds
+        let cell = self.bracket_w.clone();
+        col.relative()
+            .child(
+                gpui::canvas(
+                    move |b, window, _| {
+                        let w = f32::from(b.size.width);
+                        let old = cell.replace(w);
+                        if (old - w).abs() > 0.5 && (old < 640. || w < 640.) {
+                            window.refresh();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
+            .into_any_element()
     }
 
     /// `Table`: the standings of a league or a group.
@@ -280,20 +415,10 @@ impl Detail {
         for r in rows {
             let through = group && advance.is_some_and(|a| (r.rank as i64) <= a);
             let me = mine.as_deref() == Some(r.participant.as_str());
-            let mut form = hrow().w(px(84.)).flex_none().gap(px(3.));
+            let mut form = hrow().w(px(84.)).flex_none().gap(px(3.)).items_center();
             for w in r.form.iter().rev().take(5).rev() {
-                form = form.child(
-                    div()
-                        .size(px(14.))
-                        .rounded(px(3.))
-                        .bg(if *w { tok::success() } else { tok::danger() })
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(9.))
-                        .text_color(gpui::white())
-                        .child(if *w { t_ctx("standings: won", "W") } else { t_ctx("standings: lost", "L") }.into_owned()),
-                );
+                // `Form`: an 8 px dot per result, won in the success colour, lost in the error colour
+                form = form.child(div().size(px(8.)).rounded(px(999.)).bg(if *w { tok::success() } else { tok::danger() }));
             }
             table = table.child(
                 hrow()
@@ -363,7 +488,7 @@ impl Detail {
             .overflow_x_scroll()
             .gap(px(24.))
             .items_center()
-            .child(self.tree(&road.left, false, cx))
+            .child(self.tree(&road.left, None, cx))
             .child(
                 v_flex()
                     .flex_none()

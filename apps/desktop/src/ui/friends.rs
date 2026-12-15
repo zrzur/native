@@ -55,6 +55,10 @@ pub struct FriendsView {
     width: std::rc::Rc<std::cell::Cell<f32>>,
     /// narrow: the search opened in the header in place of the filters
     search_open: bool,
+    /// (lane rtlfix) the filters scroll sideways when the header is short
+    /// (`ListTabs` overflowX auto); in Arabic it starts at its right end
+    tabs_scroll: gpui::ScrollHandle,
+    tabs_placed: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -105,6 +109,8 @@ impl FriendsView {
             show_spam: false,
             width: Default::default(),
             search_open: false,
+            tabs_scroll: gpui::ScrollHandle::new(),
+            tabs_placed: false,
             spam: HashSet::new(),
             spam_loaded: false,
             _subs: subs,
@@ -209,11 +215,11 @@ impl Render for FriendsView {
             (Page::Pending, t("Pending")),
             (Page::Blocked, t("Blocked")),
         ];
-        let mut tab_row = hrow().flex_none().gap(px(4.));
+        let mut tab_items: Vec<AnyElement> = Vec::new();
         for (page, label) in tabs {
             let selected = self.page == page;
             let v = view.clone();
-            tab_row = tab_row.child(
+            tab_items.push(
                 hrow()
                     .id(SharedString::from(format!("friends-tab-{page:?}")))
                     .flex_none()
@@ -237,9 +243,33 @@ impl Render for FriendsView {
                     .child(label.into_owned())
                     .when(page == Page::Pending && pending_count > 0, |d| {
                         d.child(kit::list_count(pending_count))
-                    }),
+                    })
+                    .into_any_element(),
             );
         }
+        // (lane rtlfix) GPUI cannot scroll a reversed row: the strip is laid out
+        // left to right with the tabs in reading order for the language, and in
+        // Arabic it first shows its right end (the first tab)
+        let rtl = crate::ui::is_rtl();
+        let tab_count = tab_items.len();
+        if rtl {
+            tab_items.reverse();
+            if !self.tabs_placed {
+                self.tabs_scroll.scroll_to_item(tab_count.saturating_sub(1));
+                self.tabs_placed = true;
+            }
+        }
+        let tab_row = gpui::div()
+            .id("friends-tabs-strip")
+            .flex() // ltr-ok: a scrolling strip, ordered by hand above
+            .flex_row()
+            .items_center()
+            .flex_shrink_1()
+            .min_w_0()
+            .gap(px(4.))
+            .overflow_x_scroll()
+            .track_scroll(&self.tabs_scroll)
+            .children(tab_items);
         let st = self.state.clone();
         let add_button = hrow()
             .id("friends-add")
@@ -287,19 +317,9 @@ impl Render for FriendsView {
             })
             .child(icon("magnifying-glass", 18., tok::fg_secondary()));
         let divider = || div().flex_none().w(px(1.)).h(px(20.)).mx(px(4.)).bg(tok::slate2());
-        // (lane rtlfix) the title gives way with "…" before the filters or the
-        // button are cut in a narrow pane (Arabic needs more room)
         let title_text = t("Friends").into_owned();
-        let title = div()
-            .text_size(px(16.))
-            .line_height(px(24.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(tok::fg_primary())
-            .flex_shrink_1()
-            .min_w_0()
-            .truncate()
-            .when(crate::ui::dir_text::has_arabic(&title_text), |d| d.flex().when(crate::ui::is_rtl(), |d| d.justify_end()))
-            .child(crate::ui::dir_text::says_one(&title_text));
+        // the title keeps its word; the filters scroll instead (ListTabs)
+        let title = kit::header_title(title_text, 16.);
         let mut header = kit::page_header("users").child(title);
         let mut filters = None;
         if rows {
@@ -313,7 +333,7 @@ impl Render for FriendsView {
                     .pb(px(12.))
                     .border_b_1()
                     .border_color(tok::border_subtle())
-                    .child(div().id("friends-tabs-row").w_full().overflow_x_scroll().child(tab_row))
+                    .child(hrow().w_full().child(tab_row))
                     .child(search_box().w_full().h(px(44.))),
             );
         } else if narrow && show_field {

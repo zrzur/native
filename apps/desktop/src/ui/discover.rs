@@ -822,7 +822,7 @@ impl DiscoverView {
             }
             None => {
                 let st = self.state.clone();
-                let (fill, hover, fg) = (tk.accent_fill, tk.accent_hover, tk.on_accent);
+                let fg = tk.on_accent;
                 hrow()
                     .id("discover-owners-link")
                     .flex_none()
@@ -834,12 +834,10 @@ impl DiscoverView {
                     .rounded(px(tk.shape_button()))
                     .border_1()
                     .border_color(gpui::transparent_black())
-                    .bg(fill)
-                    .hover(move |d| d.bg(hover))
+                    .map(crate::ui::kit::button::filled_look)
                     .cursor_pointer()
                     .text_size(px(14.))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(fg)
                     .on_click(move |_, _, cx| {
                         if bot {
                             // the portal is part of the app (`/developers`)
@@ -1109,7 +1107,7 @@ impl Render for DiscoverView {
         // (lane screens) `@media (max-width: 899px)`: the tabs scroll on one
         // line, the search is an icon that opens its own row below
         let narrow = crate::ui::screens::width() <= 899.;
-        let phone = dz::phone(window);
+        let phone = dparts::phone(window);
         // `Content`: padding 16 clamp(16px, 3vw, 40px) 24, gap 24; phones 8 16 24, gap 16
         let pad_x = if phone { 16. } else { (win_w * 0.03).clamp(16., 40.) };
         let pad_top = if phone { 8. } else { 16. };
@@ -1243,7 +1241,7 @@ impl Render for DiscoverView {
         let find = hrow()
             .id("discover-search")
             .relative()
-            .when(!narrow, |d| d.w(px(320.)).flex_shrink().min_w(px(160.)))
+            .when(!narrow, |d| d.w(px(320.)).min_w(px(160.)))
             .when(narrow, |d| d.w_full().min_w(px(120.)).mb(px(8.)))
             .h(px(if narrow { 44. } else { 40. }))
             .px(px(12.))
@@ -1349,7 +1347,7 @@ impl Render for DiscoverView {
                 }
                 .into_owned();
                 let lit = self.browse.popular.len() + self.browse.featured.len();
-                let height = if pane_w < 600. { 280. } else { 340. };
+                let height: f32 = if pane_w < 600. { 280. } else { 340. };
                 let top = pad_top + bar_h + gap - if pane_w < 600. { 68. } else { 104. };
                 hero_block = Some(
                     div()

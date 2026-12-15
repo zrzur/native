@@ -593,7 +593,8 @@ fn server_of(c: &zrzur_core::models::Channel) -> Option<String> {
     }
 }
 
-/// `PickerState`: a 48 px rounded icon tile, the title, the words.
+/// `PickerState`: the bare 30 px icon in a 48 px slot (no tile: Maher
+/// 2026-12-15; the web still draws one), the title, the words.
 fn picker_state(icon: &str, title: String, body: Option<String>, action: Option<AnyElement>, p: &crate::theme::Palette) -> AnyElement {
     v_flex()
         .flex_1()
@@ -606,8 +607,6 @@ fn picker_state(icon: &str, title: String, body: Option<String>, action: Option<
         .child(
             div()
                 .size(px(48.))
-                .rounded(px(12.))
-                .bg(p.boxed)
                 .flex()
                 .items_center()
                 .justify_center()

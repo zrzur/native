@@ -378,7 +378,7 @@ impl Detail {
                             .gap(px(8.))
                             .p(px(12.))
                             .rounded(px(12.))
-                            .bg(tok::rgba(240, 241, 248, 0.04))
+                            .bg(tok::fg_primary().opacity(0.04))
                             .child(
                                 hrow()
                                     .items_center()
@@ -848,7 +848,7 @@ impl Detail {
                             .flex_1()
                             .h(px(6.))
                             .rounded(px(3.))
-                            .bg(tok::rgba(240, 241, 248, 0.08))
+                            .bg(tok::fg_primary().opacity(0.08))
                             .child(div().h_full().w(gpui::relative(share)).rounded(px(3.)).bg(parts::gold())),
                     )
                     .child(div().w(px(32.)).text_color(tok::fg_secondary()).child(n(r, "votes").to_string())),
@@ -876,7 +876,7 @@ impl Detail {
                             .items_center()
                             .p(px(6.))
                             .rounded(px(8.))
-                            .bg(tok::rgba(240, 241, 248, 0.04))
+                            .bg(tok::fg_primary().opacity(0.04))
                             .child(kit::auto_dir(&name))
                             .child(
                                 sp::button(&p, SharedString::from(format!("mvp-vote-{c}")), t("Vote").into_owned(), Variant::Tonal).on_click(

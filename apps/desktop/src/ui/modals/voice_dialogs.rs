@@ -243,6 +243,7 @@ fn mix(c: Hsla, amount: f32) -> Hsla {
 }
 
 /// `--z-danger-muted` (dark): rgb(218 55 60 / 0.16)
+#[allow(dead_code)]
 fn danger_muted() -> Hsla {
     parts::rgba(218, 55, 60, 0.16)
 }
@@ -433,12 +434,7 @@ impl Render for VoiceRoom {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(12.))
-                                .bg(if mic_on {
-                                    mix(fg, 0.08)
-                                } else {
-                                    danger_muted()
-                                })
+                                // bare mic, no tile (Maher 2026-12-15); red when muted
                                 .text_color(if mic_on { fg } else { p.danger })
                                 .child(
                                     Icon::new(if mic_on { L::Mic } else { L::MicOff })

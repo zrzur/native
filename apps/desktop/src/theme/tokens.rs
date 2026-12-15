@@ -239,6 +239,23 @@ pub fn hexa(c: u32, a: f32) -> Hsla {
 
 /// CSS `color-mix(in srgb, a share, b)` (alpha included, premultiplied as
 /// browsers do, so `color-mix(x 16%, transparent)` is x at 16%).
+impl Tokens {
+    /// generateZrzurColourScheme's `secondary` and `secondary-container`
+    /// from the primary (the web's `mix(a, b, w)` is `mix(b, a, w)` here).
+    /// Dark: mix(primary, fgMuted, .4), mix(bgRaised, primary, .18);
+    /// light: mix(primary, muted, .35), mix(primary, #FFF, .88).
+    fn derive_md_secondary(&mut self) {
+        let white = gpui::Hsla::white();
+        if self.dark {
+            self.md_secondary = mix(self.fg_muted, self.md_primary, 0.4);
+            self.md_secondary_container = mix(self.md_primary, self.bg_raised, 0.18);
+        } else {
+            self.md_secondary = mix(self.fg_muted, self.md_primary, 0.35);
+            self.md_secondary_container = mix(white, self.md_primary, 0.88);
+        }
+    }
+}
+
 pub fn mix(a: Hsla, b: Hsla, share: f32) -> Hsla {
     let a: Rgba = a.into();
     let b: Rgba = b.into();
@@ -606,6 +623,10 @@ pub struct Tokens {
     pub md_surface_container_low: Hsla,
     pub md_on_surface: Hsla,
     pub md_outline: Hsla,
+    /// (lane kit) `secondary` / `secondary-container` of
+    /// generateZrzurColourScheme (markdown quotes: bar and fill)
+    pub md_secondary: Hsla,
+    pub md_secondary_container: Hsla,
 
     // measures
     /// `--z-radius` (Appearance corner setting, 10 by default)
@@ -1334,6 +1355,8 @@ impl Tokens {
             md_surface_container_low: hex(bg_sidebar_hex),
             md_on_surface: fg_primary,
             md_outline: fg_muted,
+            md_secondary: fg_muted,
+            md_secondary_container: fg_muted,
             radius: s.radius,
             density_pad,
             row_height,
@@ -1350,6 +1373,7 @@ impl Tokens {
             t.md_primary = accent;
             t.md_on_primary = hex(contrast_on(accent_hex));
         }
+        t.derive_md_secondary();
         if let Some(lib) = active_library_theme(&s.preset, is_dark) {
             t.apply_library(lib);
         }
@@ -1436,6 +1460,7 @@ impl Tokens {
         self.md_surface_container_low = c(th.nav);
         self.md_on_surface = c(th.fg);
         self.md_outline = c(th.muted);
+        self.derive_md_secondary();
         // the tokens derived from the ones above (var() chains in the web)
         self.icon_muted = mix(self.fg_muted, self.icon_accent, 0.88);
         self.icon_neutral = mix(self.fg_secondary, self.icon_accent, 0.90);

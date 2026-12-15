@@ -250,7 +250,8 @@ fn art_body(a: Art) -> String {
     }
 }
 
-/// `ServerFlowArt`: 32 px, the tile (accent 22%, radius 9) under the drawing.
+/// `ServerFlowArt`: 32 px, the drawing alone (the web's accent-22% tile is
+/// left out: Maher 2026-12-15, no icon tiles).
 pub fn art(a: Art, size: f32) -> impl IntoElement {
     static CACHE: OnceLock<Mutex<HashMap<Art, Arc<Image>>>> = OnceLock::new();
     let pic = CACHE
@@ -261,7 +262,7 @@ pub fn art(a: Art, size: f32) -> impl IntoElement {
         .or_insert_with(|| {
             // drawn at four times the size so the edges stay smooth
             let svg = format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="{ACCENT}" fill-opacity="0.22"/>{}</svg>"#,
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 32 32">{}</svg>"#,
                 art_body(a)
             );
             Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))

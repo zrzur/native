@@ -597,7 +597,7 @@ fn chip(icon: Option<AnyElement>, text: String, open: bool) -> impl IntoElement 
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .when(open, |d| d.bg(tok::success().opacity(0.16)).text_color(tok::success()))
-        .when(!open, |d| d.bg(tok::rgba(240, 241, 248, 0.07)).text_color(tok::fg_secondary()))
+        .when(!open, |d| d.bg(tok::fg_primary().opacity(0.07)).text_color(tok::fg_secondary()))
         .children(icon)
         .child(text)
 }
@@ -686,7 +686,7 @@ impl Render for Page {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .hover(|d| d.bg(tok::rgba(240, 241, 248, 0.07)))
+                        .hover(|d| d.bg(tok::fg_primary().opacity(0.07)))
                         .tooltip(crate::ui::kit::tooltip::tooltip(t("Back to leagues").into_owned()))
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Leagues { season: None }, cx)))
                         // the arrow turns round in right-to-left

@@ -70,7 +70,7 @@ pub fn chip(icon: Option<&str>, dot: Hsla, fg: Hsla, label: impl Into<SharedStri
         .pl(px(8.))
         .pr(px(9.))
         .rounded(px(8.))
-        .bg(tok::rgba(240, 241, 248, 0.07))
+        .bg(tok::fg_primary().opacity(0.07))
         .text_size(px(12.))
         .line_height(px(16.))
         .font_weight(FontWeight::SEMIBOLD)

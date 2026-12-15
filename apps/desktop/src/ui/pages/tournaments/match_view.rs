@@ -371,13 +371,38 @@ impl Detail {
                         d.child(parts::tone_chip(labels::Tone::Warning, t("The reports differed").into_owned()))
                     }),
             );
+            // (lane tourney) `reportLine`: who won and by how much, never a bare "0–1"
+            let count = ra.is_some() as u8 + rb.is_some() as u8;
+            let mut shown = 0;
             for (slot, r) in [("a", ra.clone()), ("b", rb.clone())] {
                 if let Some(r) = r {
+                    shown += 1;
+                    let (sa, sb) = (n(&r, "score_a"), n(&r, "score_b"));
+                    let winner = if sa > sb { "a" } else { "b" };
+                    // left to right in every language, as a score is written
+                    let score = format!("\u{2066}{}\u{2013}{}\u{2069}", sa.max(sb), sa.min(sb));
+                    let says = kit::plain(&zrzur_i18n::t_args(
+                        "says <0>{winnerName}</0> won {score}",
+                        &[("winnerName", self.name(s(m, winner)).into()), ("score", score.into())],
+                    ));
+                    let by = if team { s(&r, "by").map(|u| self.user_name(u, cx)) } else { None };
+                    let when = labels::when(data::at(&r, "at"), false);
+                    let note = match by {
+                        Some(u) => format!("{u} \u{b7} {when}"),
+                        None => when,
+                    };
                     b = b.child(
                         hrow()
-                            .gap(px(12.))
-                            .child(kit::auto_dir(&self.name(s(m, slot))).flex_1().font_weight(FontWeight::SEMIBOLD))
-                            .child(format!("{} \u{2013} {}", n(&r, "score_a"), n(&r, "score_b"))),
+                            .flex_wrap()
+                            .items_baseline()
+                            .gap_x(px(8.))
+                            .gap_y(px(4.))
+                            .py(px(8.))
+                            .text_size(px(14.))
+                            .when(shown < count, |d| d.border_b_1().border_color(tok::border_subtle()))
+                            .child(kit::auto_dir(&self.name(s(m, slot))).font_weight(FontWeight::BOLD))
+                            .child(crate::ui::dir_text::says(says))
+                            .child(div().text_size(px(13.)).text_color(tok::fg_muted()).child(note)),
                     );
                 }
             }

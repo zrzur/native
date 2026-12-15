@@ -2036,11 +2036,10 @@ impl Render for InstallApp {
                                 div()
                                     .flex_none()
                                     .size(px(40.))
-                                    .rounded(px(10.))
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .bg(frame::float_button())
+                                    // bare glyph, no tile (Maher 2026-12-15)
                                     .child(Icon::new(icon).size(px(20.)).text_color(p.fg_primary)),
                             )
                     }),

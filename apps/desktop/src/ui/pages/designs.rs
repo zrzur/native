@@ -29,6 +29,8 @@ pub mod dock;
 pub mod flock_stage;
 pub mod guide;
 pub mod try_on;
+// (lane designs) Wall.tsx tiles and pack.ts
+pub mod wall;
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -109,6 +111,8 @@ enum Tile {
     Ink { colours: Vec<u32> },
     Paint,
     Mood { id: String },
+    /// `useOpenTile`: "Your design could be here"
+    Open,
 }
 
 impl Tile {
@@ -125,6 +129,7 @@ impl Tile {
             Tile::Ink { .. } => "ink",
             Tile::Paint => "paint",
             Tile::Mood { .. } => "mood",
+            Tile::Open => "open",
         }
     }
 }
@@ -267,6 +272,13 @@ impl Page {
             }
             "designs-save" => {
                 self.try_on_save(cx);
+                true
+            }
+            // (lane designs) `designs-scroll <px>`: the page scrolled down by px
+            "designs-scroll" => {
+                let y: f32 = arg.trim().parse().unwrap_or(0.);
+                self.scroll.set_offset(gpui::point(px(0.), px(-y)));
+                cx.notify();
                 true
             }
             "designs-more" => {
@@ -629,7 +641,7 @@ impl Page {
             .filter(|l| has(&data::look_text(l.0).0))
             .map(|l| Tile::Look { id: l.0.to_owned() })
             .collect();
-        let types: Vec<Tile> = data::NAME_FONTS.iter().filter(|f| has(&data::font_label(f.0))).map(|f| Tile::Type { font: f.0.to_owned() }).collect();
+        let types: Vec<Tile> = data::NAME_FONTS.iter().filter(|f| f.0 != "default").filter(|f| has(&data::font_label(f.0))).map(|f| Tile::Type { font: f.0.to_owned() }).collect();
         let inks: Vec<Tile> = data::NAME_SOLIDS
             .iter()
             .map(|c| vec![*c])
@@ -661,11 +673,12 @@ impl Page {
                         ("frame", frames),
                         ("plate", plates),
                         ("effect", effects),
-                        ("card", cards),
                         ("type", types),
                         ("ink", inks.into_iter().take(4).collect()),
                         ("paint", vec![Tile::Paint]),
-                        ("mood", data::VIBES.iter().map(|v| Tile::Mood { id: v.0.to_owned() }).collect()),
+                        ("mood", data::VIBES.iter().filter(|v| v.0 != "all").map(|v| Tile::Mood { id: v.0.to_owned() }).collect()),
+                        // no creators' tiles; the open slot while there are few designs
+                        ("open", if community.len() < 6 { vec![Tile::Open] } else { vec![] }),
                     ]))
                 }
             }
@@ -1078,7 +1091,7 @@ impl Page {
         let wall: AnyElement = if first_page && !tiles.is_empty() {
             self.render_wall(tiles, false, cx)
         } else if self.wall.loading {
-            holders()
+            wall::holders(self.wall_width())
         } else if self.wall.failed {
             load_error(me.clone())
         } else if filter.creators_only() && self.asked_query.is_empty() {
@@ -1130,7 +1143,7 @@ impl Page {
             }
         }
         if self.favourites.loading && tiles.is_empty() {
-            holders()
+            wall::holders(self.wall_width())
         } else if self.favourites.failed {
             load_error(me)
         } else if tiles.is_empty() {
@@ -1149,31 +1162,6 @@ impl Page {
         } else {
             self.render_wall(tiles, true, cx)
         }
-    }
-
-    /// `Wall` with `ShowMore` under it.
-    fn render_wall(&mut self, tiles: Vec<Tile>, favourites: bool, cx: &mut Context<Self>) -> AnyElement {
-        let total = tiles.len();
-        let shown = self.shown.min(total);
-        let mut grid = div().w_full().flex().flex_wrap().gap(px(16.));
-        for (i, tile) in tiles.into_iter().take(shown).enumerate() {
-            grid = grid.child(self.tile(i, tile, cx));
-        }
-        let list = if favourites { &self.favourites } else { &self.wall };
-        let state = if total == 0 {
-            "none"
-        } else if shown < total {
-            "more"
-        } else if list.loading {
-            "loading"
-        } else if list.more {
-            "more"
-        } else if total > data::PAGE_TILES {
-            "end"
-        } else {
-            "none"
-        };
-        v_flex().w_full().gap(px(20.)).child(grid).children(self.render_more(state, cx)).into_any_element()
     }
 
     /// `ShowMore`
@@ -1210,273 +1198,6 @@ impl Page {
     fn file_url(&self, item: &Value, cx: &App) -> Option<String> {
         let file = item.get("file")?;
         kit::file_url_of(self.state.read(cx), file, if s(item, "kind") == "Effect" { "effects" } else { "decorations" })
-    }
-
-    /// `DesignTile`, `PaintBand`, `MoodTile`: one thing on the wall.
-    fn tile(&self, index: usize, tile: Tile, cx: &mut Context<Self>) -> AnyElement {
-        let p = crate::ui::colors(cx);
-        let me = cx.entity().downgrade();
-        let style = self.style();
-        let (avatar_url, my_name) = self.wearer(cx);
-        let id = SharedString::from(format!("designs-tile-{index}"));
-        let caption = |name: String, maker: Option<String>| {
-            v_flex()
-                .gap(px(2.))
-                .px(px(4.))
-                .child(kit::auto_dir(&name).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).overflow_hidden().text_ellipsis().whitespace_nowrap())
-                .children(maker.map(|m| {
-                    let by = crate::ui::tf("by <0>{0}</0>", &[crate::ui::arg(m)]);
-                    kit::auto_dir(&kit::plain(&by)).text_size(px(12.)).text_color(tok::fg_muted()).overflow_hidden().text_ellipsis().whitespace_nowrap()
-                }))
-        };
-        let worn_mark = || {
-            hrow()
-                .absolute()
-                .top(px(10.))
-                // `insetInlineStart` (lane rtlfix)
-                .when(!crate::ui::is_rtl(), |d| d.left(px(10.)))
-                .when(crate::ui::is_rtl(), |d| d.right(px(10.)))
-                .gap(px(4.))
-                .px(px(8.))
-                .h(px(24.))
-                .items_center()
-                .rounded(px(999.))
-                .bg(tok::accent())
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(gpui::white())
-                .child(kit::icon("check", 12., gpui::white()))
-                .child(t("You wear this").into_owned())
-        };
-        let art = |w: f32, h: f32| div().relative().w(px(w)).h(px(h)).rounded(px(14.)).overflow_hidden().bg(art_ground()).border_1().border_color(tok::card_border());
-        match tile {
-            Tile::Community { item, maker, big } => {
-                let kind = s(&item, "kind").to_owned();
-                let url = self.file_url(&item, cx);
-                let on = data::is_on(&style, &data::wear_of(&item));
-                let (w, h) = match kind.as_str() {
-                    "Nameplate" => (if big { 664. } else { 324. }, 96.),
-                    "Effect" => (200., 356.),
-                    "Frame" => (240., 306.),
-                    _ => (if big { 324. } else { 200. }, if big { 324. } else { 200. }),
-                };
-                let picture: AnyElement = match kind.as_str() {
-                    // the plate behind your row: avatar and name on it
-                    "Nameplate" => div()
-                        .size_full()
-                        .relative()
-                        .children(url.map(|u| img(u).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
-                        .child(
-                            hrow()
-                                .absolute()
-                                .inset_0()
-                                .px(px(16.))
-                                .gap(px(10.))
-                                .items_center()
-                                .child(crate::ui::avatar::avatar(avatar_url.clone(), 36., &p, None))
-                                .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(gpui::white()).child(my_name.clone())),
-                        )
-                        .into_any_element(),
-                    "Frame" => div()
-                        .size_full()
-                        .relative()
-                        .child(div().absolute().top(px(306. * 140. / 1020.)).bottom(px(306. * 80. / 1020.)).left(px(240. * 60. / 800.)).right(px(240. * 60. / 800.)).rounded(px(8.)).bg(tok::box_bg()))
-                        .children(url.map(|u| img(u).absolute().inset_0().size_full().object_fit(ObjectFit::Contain)))
-                        .into_any_element(),
-                    "Effect" => div().size_full().children(url.map(|u| img(u).size_full().object_fit(ObjectFit::Cover))).into_any_element(),
-                    // a decoration round your avatar
-                    _ => {
-                        let size = h * 0.5;
-                        div()
-                            .size_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .relative()
-                                    .size(px(size * 1.2))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(crate::ui::avatar::avatar(avatar_url.clone(), size, &p, None))
-                                    .children(url.map(|u| img(u).absolute().inset_0().size_full().object_fit(ObjectFit::Contain))),
-                            )
-                            .into_any_element()
-                    }
-                };
-                let open = {
-                    let me = me.clone();
-                    let state = self.state.clone();
-                    let item = item.clone();
-                    let can_erase = self.may_erase();
-                    move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut App| open_design_dialog(window, cx, &state, me.clone(), item.clone(), can_erase)
-                };
-                let slug = s(&item, "_id").to_owned();
-                let caption_me = me.clone();
-                v_flex()
-                    .w(px(w))
-                    .gap(px(8.))
-                    .child(art(w, h).id(id).cursor_pointer().hover(|d| d.border_color(tok::border_strong())).on_click(open).child(picture).when(on, |d| d.child(worn_mark())))
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("designs-caption-{index}")))
-                            .cursor_pointer()
-                            .on_click(move |_, _, cx| {
-                                let _ = caption_me.update(cx, |v, cx| v.go(&slug, cx));
-                            })
-                            .child(caption(s(&item, "name").to_owned(), Some(maker))),
-                    )
-                    .into_any_element()
-            }
-            Tile::Look { id: look } => {
-                let Some(l) = data::look(&look) else { return div().into_any_element() };
-                let wear = data::look_style(&look).unwrap_or_default();
-                let on = data::is_on(&style, &wear);
-                let (name, _) = data::look_text(&look);
-                let slug = format!("look-{look}");
-                let st_me = me.clone();
-                let cap_me = me.clone();
-                v_flex()
-                    .w(px(200.))
-                    .gap(px(8.))
-                    .child(
-                        art(200., 250.)
-                            .id(id)
-                            .cursor_pointer()
-                            .on_click(move |ev, _, cx| {
-                                try_on::tapped_at(ev.position());
-                                let _ = st_me.update(cx, |v, cx| v.toggle(wear.clone(), cx));
-                            })
-                            .child(style_card(l.1, l.3.first().copied().unwrap_or(0xffffff), font_weight(l.2), avatar_url.clone(), my_name.clone(), &p))
-                            .when(on, |d| d.child(worn_mark())),
-                    )
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("designs-caption-{index}")))
-                            .cursor_pointer()
-                            .on_click(move |_, _, cx| {
-                                let _ = cap_me.update(cx, |v, cx| v.go(&slug, cx));
-                            })
-                            .child(caption(name, Some(t("The Zrzur team").into_owned()))),
-                    )
-                    .into_any_element()
-            }
-            Tile::Type { font } => {
-                let wear = json!({ "name_font": font });
-                let on = data::is_on(&style, &wear);
-                let label = data::font_label(&font);
-                let w = font_weight(&font);
-                v_flex()
-                    .w(px(200.))
-                    .gap(px(8.))
-                    .child(
-                        art(200., 120.)
-                            .id(id)
-                            .cursor_pointer()
-                            .on_click(move |ev, _, cx| {
-                                try_on::tapped_at(ev.position());
-                                let _ = me.update(cx, |v, cx| v.toggle(wear.clone(), cx));
-                            })
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(div().text_size(px(22.)).font_weight(w).text_color(gpui::white()).child(my_name.clone()))
-                            .when(on, |d| d.child(worn_mark())),
-                    )
-                    .child(caption(label, None))
-                    .into_any_element()
-            }
-            Tile::Ink { colours } => {
-                let wear = json!({ "name_colour": colours.iter().map(|c| data::hex(*c)).collect::<Vec<_>>() });
-                let on = data::is_on(&style, &wear);
-                let name = if colours.len() == 1 { t("Colour") } else { t("Gradient") }.into_owned();
-                let first = colours[0];
-                let last = *colours.last().unwrap_or(&first);
-                v_flex()
-                    .w(px(200.))
-                    .gap(px(8.))
-                    .child(
-                        art(200., 120.)
-                            .id(id)
-                            .cursor_pointer()
-                            .on_click(move |ev, _, cx| {
-                                try_on::tapped_at(ev.position());
-                                let _ = me.update(cx, |v, cx| v.toggle(wear.clone(), cx));
-                            })
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(8.))
-                            .child(div().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(rgb(first)).child(my_name.clone()))
-                            .child(div().w(px(120.)).h(px(6.)).rounded(px(3.)).bg(gradient(first, last, 90.)))
-                            .when(on, |d| d.child(worn_mark())),
-                    )
-                    .child(caption(name, None))
-                    .into_any_element()
-            }
-            Tile::Paint => {
-                // `PaintBand`: every profile colour preset
-                let mut band = div().w_full().flex().flex_wrap().gap(px(8.));
-                for (pid, colours) in data::THEME_PRESETS {
-                    let wear = json!({ "theme": [data::hex(colours[0]), data::hex(colours[1])] });
-                    let on = data::is_on(&style, &wear);
-                    let me = me.clone();
-                    band = band.child(
-                        div()
-                            .id(SharedString::from(format!("designs-paint-{pid}")))
-                            .w(px(120.))
-                            .h(px(120.))
-                            .rounded(px(14.))
-                            .cursor_pointer()
-                            .bg(gradient(colours[0], colours[1], 180.))
-                            .when(on, |d| d.border_2().border_color(gpui::white()))
-                            .flex()
-                            .items_end()
-                            .p(px(10.))
-                            .on_click(move |ev, _, cx| {
-                                try_on::tapped_at(ev.position());
-                                let _ = me.update(cx, |v, cx| v.toggle(wear.clone(), cx));
-                            })
-                            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(gpui::white()).child(data::theme_label(pid))),
-                    );
-                }
-                band.into_any_element()
-            }
-            Tile::Mood { id: mood } => {
-                let (name, line) = data::vibe_text(&mood);
-                let looks: Vec<_> = data::VIBES.iter().find(|v| v.0 == mood).map(|v| v.1.iter().take(3).filter_map(|l| data::look(l)).collect()).unwrap_or_default();
-                let mut deck = hrow().justify_center();
-                for (i, l) in looks.into_iter().enumerate() {
-                    deck = deck.child(div().when(i > 0, |d| d.ml(px(-24.))).w(px(72.)).h(px(90.)).rounded(px(10.)).border_2().border_color(tok::box_bg()).bg(gradient(l.1[0], l.1[1], 180.)));
-                }
-                let m = mood.clone();
-                v_flex()
-                    .id(id)
-                    .w(px(200.))
-                    .h(px(250.))
-                    .p(px(16.))
-                    .gap(px(8.))
-                    .rounded(px(14.))
-                    .bg(tok::box_bg())
-                    .border_1()
-                    .border_color(tok::card_border())
-                    .cursor_pointer()
-                    .hover(|d| d.border_color(tok::border_strong()))
-                    .on_click(move |_, _, cx| {
-                        let _ = me.update(cx, |v, cx| {
-                            v.mood = Some(m.clone());
-                            v.go("", cx);
-                            cx.notify();
-                        });
-                    })
-                    .child(div().flex_1().flex().items_center().justify_center().child(deck))
-                    .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(name))
-                    .child(div().text_size(px(13.)).text_color(tok::fg_secondary()).child(line))
-                    .into_any_element()
-            }
-        }
     }
 
     /// `DesignPage`

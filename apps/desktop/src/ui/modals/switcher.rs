@@ -508,11 +508,10 @@ impl QuickSwitcher {
                 SwitchKind::Channel => div()
                     .flex_none()
                     .size(px(32.))
-                    .rounded(px(8.))
-                    .bg(tok::bg_raised())
                     .flex()
                     .items_center()
                     .justify_center()
+                    // bare glyph, no tile (Maher 2026-12-15)
                     .child(
                         crate::ui::frame::icon(
                             if entry.voice { "speaker-high" } else { "hash" },

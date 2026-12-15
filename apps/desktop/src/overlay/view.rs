@@ -465,12 +465,11 @@ impl OverlayView {
                         .child(
                             div()
                                 .size(px(44.))
-                                .rounded(px(10.))
-                                .bg(raised())
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .text_color(fg2())
+                                // no game picture: the bare pad, no tile (Maher 2026-12-15)
                                 .child(Icon::new(L::Gamepad2).size(px(24.))),
                         )
                         .child(

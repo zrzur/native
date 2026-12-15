@@ -587,9 +587,6 @@ pub fn promote_slot(
     on: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let tk = crate::ui::frame::tok::current();
-    let on_premium = tk.on_accent;
-    let fill = tk.accent_fill;
-    let hover = crate::ui::frame::mix(gpui::white(), fill, 0.06);
     v_flex()
         .id("discover-promote-slot")
         .min_w_0()
@@ -626,12 +623,10 @@ pub fn promote_slot(
                 .px(px(16.))
                 .items_center()
                 .rounded(px(tk.shape_button()))
-                .bg(fill)
-                .hover(move |d| d.bg(hover))
+                .map(crate::ui::kit::button::filled_look)
                 .cursor_pointer()
                 .text_size(px(14.))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(on_premium)
                 .on_click(move |_, window, cx| on(window, cx))
                 .child(div().min_w_0().truncate().child(crate::ui::dir_text::says_line(super::tf("Promote {0}", &[kit::s(name)])))),
         )

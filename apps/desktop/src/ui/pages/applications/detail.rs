@@ -122,11 +122,10 @@ fn box_title(icon: L, text: String) -> gpui::Div {
             div()
                 .flex_none()
                 .size(px(26.))
-                .rounded(px(8.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(tok::rgba(240, 241, 248, 0.07))
+                // bare icon, no tile (Maher 2026-12-15)
                 .child(
                     Icon::new(icon)
                         .size(px(16.))
@@ -888,15 +887,14 @@ pub fn answer_files(
                         div()
                             .flex_none()
                             .size(px(32.))
-                            .rounded(px(8.))
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(tok::rgba(240, 241, 248, 0.07))
+                            // bare icon in the web's accent (`FileIcon`), no tile (Maher 2026-12-15)
                             .child(
                                 Icon::new(file_icon(&content_type))
                                     .size(px(18.))
-                                    .text_color(tok::fg_secondary()),
+                                    .text_color(tok::accent()),
                             ),
                     )
                     .child(

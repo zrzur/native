@@ -745,7 +745,8 @@ impl EventCalendar {
                     let _ = this.update(cx, |v, cx| v.open_extra(&x, window, cx));
                 }
             })
-            .child(div().flex_none().size(px(36.)).rounded(px(10.)).bg(color.opacity(0.16)).flex().items_center().justify_center().child(kit::icon(icon, 18., color)))
+            // bare icon, no tile (Maher 2026-12-15)
+            .child(div().flex_none().size(px(36.)).flex().items_center().justify_center().child(kit::icon(icon, 18., color)))
             .child(
                 v_flex()
                     .flex_1()

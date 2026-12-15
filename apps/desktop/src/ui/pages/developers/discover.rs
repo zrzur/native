@@ -359,7 +359,7 @@ impl DiscoverTab {
     }
 }
 
-/// `Banner`: a calm box; only the 38px icon tile carries the tone.
+/// `Banner`: a calm box; only the bare icon (in a 38px slot) carries the tone.
 fn banner(
     p: &crate::theme::Palette,
     icon: L,
@@ -383,8 +383,7 @@ fn banner(
             div()
                 .flex_none()
                 .size(px(38.))
-                .rounded(px(10.))
-                .bg(tone.opacity(0.14))
+                // bare icon in the tone, no tile (Maher 2026-12-15)
                 .flex()
                 .items_center()
                 .justify_center()

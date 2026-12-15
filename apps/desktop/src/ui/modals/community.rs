@@ -542,11 +542,10 @@ impl Render for ApplyApplication {
                                 div()
                                     .flex_none()
                                     .size(px(40.))
-                                    .rounded(px(10.))
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .bg(if checked { p.accent.opacity(0.14) } else { p.fg_primary.opacity(0.06) })
+                                    // bare icon, no tile (Maher 2026-12-15)
                                     .text_color(if checked { p.accent_text } else { p.fg_secondary })
                                     .child(Icon::new(L::FileText).size(px(20.))),
                             )

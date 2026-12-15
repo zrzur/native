@@ -920,11 +920,10 @@ impl Render for ForwardMessage {
                 div()
                     .flex_none()
                     .size(px(32.))
-                    .rounded(px(8.))
-                    .bg(p.boxed)
                     .flex()
                     .items_center()
                     .justify_center()
+                    // bare `#`, no tile (Maher 2026-12-15)
                     .child(Icon::new(L::Hash).size(px(20.)).text_color(if is_selected { accent } else { parts::icon_muted() }))
                     .into_any_element()
             } else {

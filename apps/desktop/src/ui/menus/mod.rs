@@ -625,7 +625,7 @@ impl MenuHost {
             .items_center()
             .min_h(px(36.))
             .px(px(10.))
-            .rounded(px(8.))
+            .rounded(px(crate::ui::kit::shape::row()))
             .text_size(px(15.))
             .line_height(px(21.))
             .font_weight(FontWeight::NORMAL)

@@ -92,6 +92,8 @@ pub struct Detail {
     pub(super) perks: Value,
     /// state of the match view, the organiser tools and the log
     pub(super) mv: super::match_view::MatchState,
+    /// (lane tourney) the bracket's own width (`stacks`)
+    pub(super) bracket_w: std::rc::Rc<std::cell::Cell<f32>>,
     pub(super) org: super::organiser::OrgState,
     pub(super) mvp: Option<Value>,
     pub(super) form: super::entry::EntryForm,
@@ -150,6 +152,7 @@ impl Detail {
             cancel_asked: false,
             perks: Value::Null,
             mv: Default::default(),
+            bracket_w: Default::default(),
             org: Default::default(),
             mvp: None,
             form: Default::default(),
@@ -828,7 +831,7 @@ impl Detail {
                 .gap(px(2.))
                 .p(px(14.))
                 .rounded(px(12.))
-                .bg(tok::rgba(240, 241, 248, 0.04))
+                .bg(tok::fg_primary().opacity(0.04))
                 .child(kit::icon(icon, 20., tok::fg_secondary()))
                 .child(div().mt(px(4.)).text_size(px(12.)).text_color(tok::fg_muted()).child(head))
                 .child(
@@ -869,7 +872,7 @@ impl Detail {
                     .h(px(4.))
                     .w_full()
                     .rounded(px(2.))
-                    .bg(tok::rgba(240, 241, 248, 0.08))
+                    .bg(tok::fg_primary().opacity(0.08))
                     .child(div().h_full().w(gpui::relative(fill)).rounded(px(2.)).bg(tok::accent())),
             )
             .when(waiting > 0, |d| {
@@ -969,7 +972,7 @@ impl Detail {
             v_flex()
                 .mx(px(20.))
                 .rounded(px(12.))
-                .bg(tok::rgba(240, 241, 248, 0.04))
+                .bg(tok::fg_primary().opacity(0.04))
                 .child(
                     hrow()
                         .id("rules-toggle")

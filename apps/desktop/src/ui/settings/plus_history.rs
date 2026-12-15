@@ -369,11 +369,10 @@ impl Render for BillingHistory {
                         div()
                             .flex_none()
                             .size(px(36.))
-                            .rounded(px(10.))
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(premium.opacity(0.12))
+                            // bare icon in premium, no tile (Maher 2026-12-15)
                             .child(billing::icon(icon_of(&order.product), 18., premium)),
                     )
                     .child(main),

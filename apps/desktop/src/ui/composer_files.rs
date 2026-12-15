@@ -182,8 +182,7 @@ pub fn preview(file: &ComposerFile, size: f32, p: &Palette) -> AnyElement {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(6.))
-            .bg(p.field)
+            // no fill behind a bare type icon (Maher 2026-12-15: no icon tiles)
             .child(Icon::new(file_icon(&file.file.content_type)).size(px(28.)).text_color(p.fg_secondary))
             .into_any_element(),
     }

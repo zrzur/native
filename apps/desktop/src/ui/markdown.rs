@@ -368,9 +368,14 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             .gap_1()
             .when(!super::is_rtl(), |d| d.border_l_4())
             .when(super::is_rtl(), |d| d.border_r_4())
-            .border_color(super::chat::tokens::hex(0xC34D80))
-            .bg(super::chat::tokens::hex(0x3D1B34))
-            .text_color(p.fg_secondary)
+            // (lane kit) secondary / secondary-container / on-secondary-container
+            // of the theme in effect
+            .border_color(crate::ui::frame::tok::current().md_secondary)
+            .bg(crate::ui::frame::tok::current().md_secondary_container)
+            .text_color({
+                let t = crate::ui::frame::tok::current();
+                if t.dark { t.fg_secondary } else { t.fg_primary }
+            })
             .children(blocks.iter().enumerate().map(|(i, b)| block(cx, b, format!("{path}.{i}"))))
             .into_any_element(),
         Block::List { ordered, start, items, .. } => v_flex()

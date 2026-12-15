@@ -227,7 +227,7 @@ impl RenderOnce for MenuButton {
             .h(px(h))
             .gap(px(gap))
             .items_center()
-            .rounded(px(8.))
+            .rounded(px(t.shape_chip()))
             .text_size(px(font))
             .font_weight(if selected {
                 FontWeight::SEMIBOLD
