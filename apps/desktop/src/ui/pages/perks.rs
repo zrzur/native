@@ -208,7 +208,7 @@ pub fn level_lock(
             }
         })
         .child(kit::icon("lock-simple", 12., tok::fg_secondary()))
-        .child(crate::ui::tf("Level {0}", &[level.into()]))
+        .child(crate::ui::dir_text::says_line(crate::ui::tf("Level {0}", &[level.into()])))
         .into_any_element()
 }
 
@@ -230,7 +230,7 @@ pub fn limit_hint(
             .gap(px(6.))
             .text_size(px(12.))
             .text_color(tok::fg_secondary())
-            .child(div().child(crate::ui::tf("Up to {0}", &[number.as_str().into()])))
+            .child(div().child(crate::ui::dir_text::says_line(crate::ui::tf("Up to {0}", &[number.as_str().into()]))))
             .when(raised, |d| d.child(level_lock(state, server, None, on_open)))
             .into_any_element(),
     )

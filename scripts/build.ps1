@@ -24,6 +24,8 @@ if ($Check) {
     if ($Target) { $env:CARGO_TARGET_DIR = $Target }
     Push-Location $root
     try {
+        # cargo writes its progress to stderr: not an error for PowerShell
+        $ErrorActionPreference = "Continue"
         cargo check -p zrzur-desktop
         if ($LASTEXITCODE -ne 0) { throw "cargo check failed" }
     } finally { Pop-Location }

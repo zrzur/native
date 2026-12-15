@@ -561,7 +561,7 @@ impl Render for EventCalendar {
                                     cx.notify();
                                 });
                             })
-                            .child(crate::ui::tf("{0} more", &[(total - CELL_EVENTS).into()])),
+                            .child(crate::ui::dir_text::says_line(crate::ui::tf("{0} more", &[(total - CELL_EVENTS).into()]))),
                     );
                 }
                 let this2 = this.clone();

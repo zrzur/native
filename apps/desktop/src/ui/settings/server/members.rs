@@ -901,7 +901,7 @@ impl MembersPage {
                                     .text_size(px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(p.fg_primary)
-                                    .child(crate::ui::dir_text::auto_line(&name)),
+                                    .child(crate::ui::dir_text::auto_one(&name)),
                             )
                             .when(is_bot, |d| d.child(bot_label(p)))
                             .when(owner, |d| {

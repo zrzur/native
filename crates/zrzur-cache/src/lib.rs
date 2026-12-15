@@ -45,7 +45,8 @@ use zrzur_types::models::{
     Channel, ChannelUnread, Emoji, Member, Message, ReplyIntent, Server, User, UserSettings,
 };
 
-pub use cipher::{Cipher, Plain, XChaCha};
+pub use cipher::{Cipher, KEY_LEN, Plain, XChaCha};
+pub use zeroize::Zeroizing;
 pub use error::{Error, Result};
 
 /// Shape of the tables. A file with another version is emptied on open.

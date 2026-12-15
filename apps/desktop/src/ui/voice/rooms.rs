@@ -422,7 +422,7 @@ impl Render for Controls {
             return col.into_any_element();
         }
         if role == Some(RoomRole::Moderator) {
-            col = col.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(tf("You are moderating {0}'s room.", &[arg(name_of(&owner))])));
+            col = col.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says_line(tf("You are moderating {0}'s room.", &[arg(name_of(&owner))]))));
         } else {
             col = col.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("This room is yours while you are in it. It is removed when everyone has left."))));
         }

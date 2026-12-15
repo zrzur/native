@@ -17,7 +17,10 @@
 //! - [`line`]: the string form of [`says`] for one-line places that take a
 //!   string (dates, titles in a `truncate()`): RLMs only.
 
-use gpui::{AnyElement, ElementId, IntoElement, SharedString};
+use gpui::{
+    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
+    Pixels, ShapedLine, SharedString, TextAlign, Window, point, px, size,
+};
 use zrzur_bidi::{BaseDirection, Direction, first_strong_direction};
 
 use super::bidi_text::BidiText;
@@ -131,6 +134,149 @@ pub fn auto(s: impl AsRef<str>) -> AnyElement {
     }
     let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
     BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).into_any_element()
+}
+
+/// (lane setx, round 8) One line with Arabic in it that ends in an ellipsis
+/// when it does not fit, the way the web's `text-overflow: ellipsis` does
+/// in a right-to-left line: the logical end is cut and the ellipsis sits on
+/// the left. GPUI's own truncation cuts the end of the string but puts the
+/// ellipsis on the right of a right-to-left run. Here the longest prefix
+/// that fits (with the ellipsis) is found by shaping, then drawn in visual
+/// order ([`visual`]) at the start side of the box.
+pub struct OneLine {
+    text: SharedString,
+    base: BaseDirection,
+}
+
+const ELLIPSIS: char = '\u{2026}';
+
+/// Shape `vis` (a [`visual`] string) in the current text style.
+fn shape_visual(vis: &SharedString, window: &mut Window) -> (ShapedLine, Pixels) {
+    let style = window.text_style();
+    let font_size = style.font_size.to_pixels(window.rem_size());
+    let line_height = window.pixel_snap(style.line_height.to_pixels(font_size.into(), window.rem_size()));
+    let mut run = style.to_run(vis.len());
+    // Arabic has no italic: the synthesized face paints wrong glyphs (bidi_text.rs)
+    run.font.style = gpui::FontStyle::Normal;
+    let shaped = window.text_system().shape_line(vis.clone(), font_size, &[run], None);
+    (shaped, line_height)
+}
+
+impl OneLine {
+    /// The text that fits `width`, in visual order, and whether it reads right to left.
+    fn fit(&self, width: Pixels, window: &mut Window) -> (ShapedLine, Pixels, bool) {
+        let rtl = match self.base {
+            BaseDirection::Fixed(d) => d.is_rtl(),
+            BaseDirection::Auto { fallback } => first_strong_direction(&self.text).unwrap_or(fallback).is_rtl(),
+        };
+        let (shaped, lh) = shape_visual(&visual(&self.text, self.base), window);
+        if shaped.width <= width {
+            return (shaped, lh, rtl);
+        }
+        let ends: Vec<usize> = self.text.char_indices().map(|(i, _)| i).skip(1).collect();
+        let (mut lo, mut hi) = (0usize, ends.len());
+        let mut best = None;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let cut = format!("{}{ELLIPSIS}", self.text[..ends[mid]].trim_end());
+            let (line, _) = shape_visual(&visual(&cut, self.base), window);
+            if line.width <= width {
+                best = Some(line);
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let line = best.unwrap_or_else(|| shape_visual(&SharedString::from(ELLIPSIS.to_string()), window).0);
+        (line, lh, rtl)
+    }
+}
+
+impl Element for OneLine {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<(ShapedLine, Pixels, bool)>;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        _cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let full = visual(&self.text, self.base);
+        let layout_id = window.request_measured_layout(gpui::Style::default(), move |known, available, window, _cx| {
+            let (shaped, lh) = shape_visual(&full, window);
+            let width = match (known.width, available.width) {
+                (Some(w), _) => w,
+                (None, AvailableSpace::Definite(w)) => shaped.width.min(w),
+                (None, AvailableSpace::MinContent) => px(0.),
+                (None, AvailableSpace::MaxContent) => shaped.width,
+            };
+            size(width.ceil(), lh)
+        });
+        (layout_id, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        _cx: &mut App,
+    ) -> Self::PrepaintState {
+        Some(self.fit(bounds.size.width, window))
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        state: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some((line, lh, rtl)) = state.take() else { return };
+        let x = if rtl { bounds.origin.x + bounds.size.width - line.width } else { bounds.origin.x };
+        let _ = line.paint(point(x, bounds.origin.y), lh, TextAlign::Left, None, window, cx);
+    }
+}
+
+fn bare(s: &str) -> SharedString {
+    s.trim_matches(|c| c == RLM || c == LRM).to_owned().into()
+}
+
+/// [`says_line`] that ends in an ellipsis on the correct side when it
+/// overflows. Text without Arabic stays a plain string: the parent's
+/// `truncate()` handles it.
+pub fn says_one(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) {
+        return SharedString::from(s.to_owned()).into_any_element();
+    }
+    let base = if is_rtl() { BaseDirection::Fixed(Direction::Rtl) } else { BaseDirection::Auto { fallback: Direction::Ltr } };
+    OneLine { text: bare(s), base }.into_any_element()
+}
+
+/// [`auto_line`] that ends in an ellipsis on the correct side when it overflows.
+pub fn auto_one(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) {
+        return SharedString::from(s.to_owned()).into_any_element();
+    }
+    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    OneLine { text: bare(s), base: BaseDirection::Auto { fallback } }.into_any_element()
 }
 
 #[cfg(test)]

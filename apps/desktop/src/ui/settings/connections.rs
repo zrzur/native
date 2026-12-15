@@ -791,7 +791,7 @@ impl ConnectionsPage {
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.fg_primary)
-                        .child(tx("Games on your profile: {0} of {1}", &[&fmt(showing as i64), &fmt(games.len() as i64)]))
+                        .child(crate::ui::dir_text::says_line(tx("Games on your profile: {0} of {1}", &[&fmt(showing as i64), &fmt(games.len() as i64)])))
                         .child(Icon::new(if open { L::ChevronUp } else { L::ChevronDown }).size(px(16.)).text_color(p.fg_secondary))
                         .on_click(move |_, _, cx| {
                             let _ = v.update(cx, |this, cx| {

@@ -92,6 +92,24 @@ pub fn text(s: impl Into<SharedString>, size: f32, line: f32, weight: FontWeight
     div().text_size(px(size)).line_height(px(line)).font_weight(weight).text_color(color).child(crate::ui::dir_text::says(s.into()))
 }
 
+/// (lane setx) [`text`] for one line that may be cut: Arabic ends in "…"
+/// on the left, like the web (`dir_text::says_one`). Add `.truncate()` for
+/// the other scripts.
+pub fn text_one(s: impl AsRef<str>, size: f32, line: f32, weight: FontWeight, color: Hsla) -> gpui::Div {
+    let s = s.as_ref();
+    // the cut line sits at the start side of the box
+    let arabic = zrzur_bidi::has_letter_of(s, zrzur_bidi::Direction::Rtl);
+    div()
+        .min_w_0()
+        .overflow_hidden()
+        .when(arabic, |d| d.flex().when(crate::ui::is_rtl(), |d| d.justify_end()))
+        .text_size(px(size))
+        .line_height(px(line))
+        .font_weight(weight)
+        .text_color(color)
+        .child(crate::ui::dir_text::says_one(s))
+}
+
 /// A row that mirrors in right-to-left.
 pub fn hrow() -> gpui::Div {
     h_flex().when(is_rtl(), |d| d.flex_row_reverse())

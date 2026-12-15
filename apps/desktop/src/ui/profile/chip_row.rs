@@ -53,7 +53,7 @@ pub fn more(id: &'static str, hidden: usize, on_more: Rc<dyn Fn(&mut App)>) -> g
         .cursor_pointer()
         .hover(|d| d.bg(super::tone::nav_hover()))
         .on_click(move |_, _, cx| on_more(cx))
-        .child(div().child(crate::ui::tf("+{0} more", &[zrzur_i18n::Arg::Int(hidden as i64)])))
+        .child(div().child(crate::ui::dir_text::says_line(crate::ui::tf("+{0} more", &[zrzur_i18n::Arg::Int(hidden as i64)]))))
         .into_any_element()
 }
 

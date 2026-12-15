@@ -1024,7 +1024,7 @@ impl Render for PlusCheckout {
                 false,
                 v_flex()
                     .gap(px(2.))
-                    .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(tf("{0}/month", &[arg(price.clone())])))
+                    .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says_line(tf("{0}/month", &[arg(price.clone())]))))
                     .child(div().text_size(px(12.)).text_color(p.fg_muted).child(t("Monthly, cancel any time").into_owned())),
             )
             .when(!pending, |d| {
@@ -1047,7 +1047,7 @@ impl Render for PlusCheckout {
                             .gap(px(8.))
                             .text_size(px(14.))
                             .font_weight(FontWeight::BOLD)
-                            .child(tf("{0} a year", &[arg(year_price.clone())]))
+                            .child(crate::ui::dir_text::says_line(tf("{0} a year", &[arg(year_price.clone())])))
                             .child(
                                 div()
                                     .px(px(7.))
@@ -1889,7 +1889,7 @@ impl Render for GiftLinkBuy {
                             .text_size(px(13.))
                             .text_color(p.fg_secondary)
                             .child(icon("check", 14., p.fg_secondary))
-                            .child(tf("Sent to {0}.", &[arg(n)])),
+                            .child(crate::ui::dir_text::says_line(tf("Sent to {0}.", &[arg(n)]))),
                     )
                 })
                 .child(search_box(&p, &self.filter, rows));

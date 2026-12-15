@@ -678,7 +678,7 @@ impl Page {
                                 .text_size(px(15.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(tok::fg_secondary())
-                                .child(crate::ui::tf("{0} video", &[name.into()])),
+                                .child(crate::ui::dir_text::says_line(crate::ui::tf("{0} video", &[name.into()]))),
                         )
                         .child(open),
                 ),

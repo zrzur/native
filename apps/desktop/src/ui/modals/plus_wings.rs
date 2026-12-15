@@ -392,7 +392,7 @@ impl Render for SuperchargeServer {
                             .text_size(px(12.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(if reached { gold } else { p.fg_muted })
-                            .child(tf("Level {0}", &[n(entry.level as i64)])),
+                            .child(crate::ui::dir_text::says_line(tf("Level {0}", &[n(entry.level as i64)]))),
                     ),
             );
         }
@@ -411,10 +411,10 @@ impl Render for SuperchargeServer {
                 d.child(crate::ui::dir_text::says(tf("{0, plural, one {# on server perks} other {# on server perks}}", &[n(perks_used as i64)])))
             })
             .child(match &next {
-                Some(nx) => div().child(tf(
+                Some(nx) => div().child(crate::ui::dir_text::says_line(tf(
                     "{0} more for Level {1}",
                     &[n((nx.supercharges - level_count) as i64), n(nx.level as i64)],
-                )),
+                ))),
                 None => div().text_color(gold).font_weight(FontWeight::BOLD).child(t("Highest level!").into_owned()),
             });
 
@@ -469,7 +469,7 @@ impl Render for SuperchargeServer {
                     div()
                         .text_size(px(14.))
                         .text_color(gold)
-                        .child(tf("Level {0} unlocked for everyone here", &[n(level as i64)])),
+                        .child(crate::ui::dir_text::says_line(tf("Level {0} unlocked for everyone here", &[n(level as i64)]))),
                 )
             })
             .child(hrow().flex_wrap().justify_center().gap(px(10.)).mt(px(6.)).child(give_cta).children(plus_cta))
@@ -579,7 +579,7 @@ impl Render for SuperchargeServer {
                                             .text_size(px(15.))
                                             .font_weight(FontWeight::EXTRA_BOLD)
                                             .text_color(p.fg_primary)
-                                            .child(tf("Level {0}", &[n(entry.level as i64)])),
+                                            .child(crate::ui::dir_text::says_line(tf("Level {0}", &[n(entry.level as i64)]))),
                                     )
                                     .child(
                                         hrow()
@@ -594,10 +594,10 @@ impl Render for SuperchargeServer {
                                     ),
                             )
                             .when(!unlocked, |d| {
-                                d.child(div().text_size(px(12.)).text_color(p.fg_muted).child(tf(
+                                d.child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(tf(
                                     "{0} more to unlock",
                                     &[n(entry.supercharges.saturating_sub(level_count) as i64)],
-                                )))
+                                ))))
                             }),
                     )
                     .child(list),
@@ -685,10 +685,10 @@ impl Render for SuperchargeServer {
                                         .gap(px(10.))
                                         .text_size(px(13.))
                                         .text_color(p.fg_secondary)
-                                        .child(tf(
+                                        .child(crate::ui::dir_text::says_line(tf(
                                             "{0} badges to choose from, all free.",
                                             &[n(tags::server_tag_badges_all().len() as i64)],
-                                        ))
+                                        )))
                                         .child(chip),
                                 )
                                 .children(tag_button),
@@ -734,7 +734,7 @@ impl Render for SuperchargeServer {
                                         .child(t("Next").into_owned()),
                                 )
                             })
-                            .child(div().font_weight(FontWeight::BOLD).child(tf("Level {0}", &[n(entry.level as i64)])))
+                            .child(div().font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says_line(tf("Level {0}", &[n(entry.level as i64)]))))
                             .child(
                                 div()
                                     .text_size(px(11.))
@@ -955,7 +955,7 @@ impl Render for SuperchargeServer {
                 btn = if unplaced.is_empty() {
                     btn.child(t("Give a Wing").into_owned())
                         .child(div().w(px(1.)).h(px(16.)).bg(gpui::rgb(0x191B27)).opacity(0.3))
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(tf("{0}/month", &[arg(price.clone())])))
+                        .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(crate::ui::dir_text::says_line(tf("{0}/month", &[arg(price.clone())]))))
                 } else {
                     btn.child(if free_wing { t("Give your free Wing") } else { t("Give your Wing") }.into_owned())
                 };
@@ -1271,7 +1271,7 @@ impl Render for SuperchargeTeam {
                         .gap(px(8.))
                         .child(icon("feather", 16., gpui::white()))
                         .child(t("Buy a Wing for this team").into_owned())
-                        .when(plans.is_some(), |d| d.child(div().opacity(0.85).font_weight(FontWeight::MEDIUM).child(tf("{0}/month", &[arg(price.clone())]))))
+                        .when(plans.is_some(), |d| d.child(div().opacity(0.85).font_weight(FontWeight::MEDIUM).child(crate::ui::dir_text::says_line(tf("{0}/month", &[arg(price.clone())])))))
                         .when(blocked, |d| d.opacity(0.5).cursor_default())
                         .when(!blocked, |d| {
                             d.on_click(move |_, window, cx| {
@@ -1327,7 +1327,7 @@ impl Render for SuperchargeTeam {
                     .gap(px(8.))
                     .text_size(px(13.))
                     .child(icon("feather", 16., p.fg_secondary))
-                    .child(div().flex_1().text_color(p.fg_primary).child(tf("You gave this team ×{0}", &[n(mine_here as i64)])))
+                    .child(div().flex_1().text_color(p.fg_primary).child(crate::ui::dir_text::says_line(tf("You gave this team ×{0}", &[n(mine_here as i64)]))))
                     .child(
                         crate::ui::settings::parts::button(&p, "team-take-wing", t("Take one back").into_owned(), crate::ui::settings::parts::Variant::Text)
                             .when(pending, |d| d.opacity(0.5).cursor_default())

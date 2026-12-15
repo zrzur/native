@@ -60,6 +60,10 @@ thread_local! {
     static LAYOUT: Cell<Layout> = const { Cell::new(Layout::Desktop) };
     /// phones: the menu is shown (the page slid aside)
     static MENU: Cell<bool> = const { Cell::new(false) };
+    /// the development command `win-size` set the size
+    static DEV_SIZED: Cell<bool> = const { Cell::new(false) };
+    /// the main window's width
+    static WIDTH: Cell<f32> = const { Cell::new(1280.) };
     /// phones: a server was just picked on the rail
     static PICKED: Cell<bool> = const { Cell::new(false) };
     /// desktop and tablet: the channel list folded away by the header's toggle
@@ -75,6 +79,7 @@ thread_local! {
 /// The window's size, read once per frame by the shell.
 pub fn set_window(window: &Window) {
     let s = window.viewport_size();
+    WIDTH.with(|w| w.set(f32::from(s.width)));
     let next = layout_for(f32::from(s.width), f32::from(s.height));
     let was = LAYOUT.with(|l| l.replace(next));
     if was != next {
@@ -87,6 +92,16 @@ pub fn set_window(window: &Window) {
             MEMBERS.with(|m| m.set(false));
         }
     }
+}
+
+/// `win-size` was used: the window's place is not kept
+pub fn dev_sized() -> bool {
+    DEV_SIZED.with(Cell::get)
+}
+
+/// The main window's width, as last drawn (the web's `100vw` queries)
+pub fn width() -> f32 {
+    WIDTH.with(Cell::get)
 }
 
 pub fn layout() -> Layout {
@@ -198,6 +213,8 @@ pub fn dev(cmd: &str, rest: &str, cx: &mut App) {
     let Some(main) = crate::redraw::main_handle(cx) else { return };
     match cmd {
         "win-size" if a > 0. && b > 0. => {
+            // a test's size is not kept for the next start (window_place)
+            DEV_SIZED.with(|d| d.set(true));
             let _ = main.update(cx, |_, window, _| {
                 // larger than this machine's screen: allowed in development
                 #[cfg(all(windows, debug_assertions))]

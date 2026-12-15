@@ -356,6 +356,9 @@ impl AppState {
     /// in on this device but not open (the web's `logoutSavedAccount`).
     pub fn log_out_saved(&mut self, user_id: &str, cx: &mut Context<Self>) {
         self.core.log_out_saved(user_id);
+        // its local cache and the key that opens it go too
+        let _ = zrzur_cache::Cache::wipe_account(&session::data_dir().join("cache"), user_id);
+        session::delete_cache_key(user_id);
         self.accounts = self.core.accounts();
         cx.notify();
     }
@@ -368,6 +371,9 @@ impl AppState {
         self.accounts = self.core.accounts();
         if let Some(cache) = self.cache.take() {
             let _ = cache.wipe();
+        }
+        if let Some(me) = self.store.me.clone() {
+            session::delete_cache_key(&me);
         }
         self.api = None;
         self.store = Store::new();
@@ -469,6 +475,22 @@ impl AppState {
         true
     }
 
+    /// (privacy lane) A small value in this account's local cache, which is
+    /// encrypted at rest; `None` without a cache.
+    pub fn cached_value<T: serde::de::DeserializeOwned>(&self, key: &str) -> Option<T> {
+        self.cache.as_ref()?.get_value(key).ok()?
+    }
+
+    /// (privacy lane) Keeps (`Some`) or removes (`None`) a value in the
+    /// encrypted local cache. Returns false when there is no cache.
+    pub fn set_cached_value<T: serde::Serialize + ?Sized>(&mut self, key: &str, value: Option<&T>) -> bool {
+        let Some(cache) = self.cache.as_mut() else { return false };
+        match value {
+            Some(v) => cache.set_value(key, v).is_ok(),
+            None => cache.remove_value(key).is_ok(),
+        }
+    }
+
     /// Opens this account's local cache and returns to the last place.
     fn open_cache(&mut self) {
         let Some(me) = self.store.me.clone() else { return };
@@ -477,7 +499,21 @@ impl AppState {
             log::warn!("cache folder: {e}");
             return;
         }
-        match zrzur_cache::Cache::open(&dir, &me) {
+        // encrypted at rest (privacy lane): the key lives in the credential
+        // store; without one there is no cache, never a plain one
+        let started = std::time::Instant::now();
+        let Some((key, fresh)) = session::cache_key(&me) else {
+            log::warn!("cache: no key in the credential store, running without a local cache");
+            return;
+        };
+        if fresh {
+            // an older cache (plain, or under a lost key) cannot be read: drop it
+            let _ = zrzur_cache::Cache::wipe_account(&dir, &me);
+        }
+        let cipher = Box::new(zrzur_cache::XChaCha::new(&key));
+        let opened = zrzur_cache::Cache::open_with(&dir, &me, zrzur_cache::Options::default(), cipher);
+        log::info!("cache: key and open took {:?}", started.elapsed());
+        match opened {
             Ok(cache) => {
                 if let Ok(Some(route)) = cache.get_value::<Route>("route") {
                     self.route = route;

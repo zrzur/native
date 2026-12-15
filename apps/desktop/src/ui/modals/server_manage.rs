@@ -1054,7 +1054,7 @@ impl Render for ServerIdentity {
                         .text_size(px(12.))
                         .line_height(px(18.))
                         .text_color(p.fg_muted)
-                        .child(tf("Up to {0}", &[arg(limit)])),
+                        .child(crate::ui::dir_text::says_line(tf("Up to {0}", &[arg(limit)]))),
                 )
         } else {
             v_flex()

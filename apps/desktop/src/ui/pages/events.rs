@@ -582,7 +582,7 @@ pub fn event_hero(state: &Entity<AppState>, v: &Value, now: i64, cx: &App) -> Ro
             div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tok::success())
-                .child(crate::ui::tf("Started {0}", &[crate::ui::arg(relative::starts_in(started, now))])),
+                .child(crate::ui::dir_text::says_line(crate::ui::tf("Started {0}", &[crate::ui::arg(relative::starts_in(started, now))]))),
         )
         .child(place_line(s, v))
         .child(div().text_color(tok::fg_muted()).child(count_line(v)));
@@ -1682,7 +1682,7 @@ impl EventsPage {
                         .line_height(px(28.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(tok::fg_secondary())
-                        .child(crate::ui::tf("of {0}", &[cap.into()])),
+                        .child(crate::ui::dir_text::says_line(crate::ui::tf("of {0}", &[cap.into()]))),
                 );
             let note = if v.get("over_capacity").and_then(Value::as_bool) == Some(true) {
                 t("Over its limit: an organiser seated more people than there are seats.").into_owned()

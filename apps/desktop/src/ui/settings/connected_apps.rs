@@ -109,7 +109,7 @@ impl Render for ConnectedAppsPage {
             } else {
                 details = details.child(div().child(abilities.join(" · ")));
                 if let Some(since) = since {
-                    details = details.child(div().child(tx("Connected on {0}", &[&since])));
+                    details = details.child(div().child(crate::ui::dir_text::says_line(tx("Connected on {0}", &[&since]))));
                 }
             }
             if let Some((eid, e)) = &self.error

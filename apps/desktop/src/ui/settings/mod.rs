@@ -718,7 +718,7 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
             v_flex()
                 .min_w_0()
                 .flex_1()
-                .child(text(crate::ui::dir_text::says_line(name), 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
+                .child(crate::ui::settings::parts::text_one(name, 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
                 .child(
                     text(t("My account"), 12., 16., FontWeight::MEDIUM, if selected { p.accent_text } else { p.fg_muted })
                         .when(rtl, |d| d.text_right()),
@@ -760,7 +760,7 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
             v_flex()
                 .min_w_0()
                 .flex_1()
-                .child(text(crate::ui::dir_text::says_line(name), 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
+                .child(crate::ui::settings::parts::text_one(name, 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
                 .child(text(t("Server settings"), 12., 16., FontWeight::MEDIUM, p.fg_muted).when(rtl, |d| d.text_right())),
         )
 }

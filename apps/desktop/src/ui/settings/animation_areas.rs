@@ -201,7 +201,7 @@ pub fn editor(mut s: Section, p: &Palette, cx: &App) -> Section {
         .gap(px(12.))
         .items_center()
         .justify_between()
-        .child(div().flex_1().min_w_0().text_size(px(13.)).text_color(p.fg_secondary).child(note.into_owned()))
+        .child(div().flex_1().min_w_0().text_size(px(13.)).text_color(p.fg_secondary).when(is_rtl(), |d| d.text_right()).child(parts::rtl_sentence(note.into_owned().into())))
         .child(play);
     s = s.child(
         div()
@@ -235,7 +235,8 @@ pub fn editor(mut s: Section, p: &Palette, cx: &App) -> Section {
                     .pb(px(12.))
                     .text_size(px(13.))
                     .text_color(p.fg_muted)
-                    .child(t("This part only animates as it opens.").into_owned()),
+                    .when(is_rtl(), |d| d.text_right())
+                    .child(parts::rtl_sentence(t("This part only animates as it opens.").into_owned().into())),
             );
         } else {
             s = s.rows(phase_rows(p, area, "exit", settings.exit, settings.enabled));
@@ -260,6 +261,7 @@ fn phase_title(p: &Palette, s: Cow<'static, str>) -> Div {
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.fg_secondary)
+        .when(is_rtl(), |d| d.text_right())
         .child(s.into_owned())
 }
 
@@ -380,7 +382,7 @@ fn phase_rows(p: &Palette, area: MotionArea, phase: &'static str, v: motion::Pha
                         .line_height(px(18.))
                         .text_color(p.fg_secondary)
                         .when(!is_rtl(), |d| d.text_right())
-                        .child(zrzur_i18n::t_args("{v} ms", &[("v", zrzur_i18n::Arg::Int(ms as i64))])),
+                        .child(crate::ui::dir_text::says_line(zrzur_i18n::t_args("{v} ms", &[("v", zrzur_i18n::Arg::Int(ms as i64))]))),
                 )
                 .into_any_element(),
         )),

@@ -486,7 +486,7 @@ impl SafetyPage {
         match until {
             Some(until) => {
                 let time = crate::ui::time::timestamp(until, zrzur_markdown::TimestampStyle::ShortTime);
-                r = r.description_el(div().text_color(p.warning).child(tn("Paused until {0}.", &[&time]))).control(
+                r = r.description_el(div().text_color(p.warning).child(crate::ui::dir_text::says_line(tn("Paused until {0}.", &[&time])))).control(
                     parts::button(p, SharedString::from(format!("{id}-end")), t("End now").into_owned(), Variant::Tonal)
                         .h(px(32.))
                         .when(disabled, |d| d.opacity(0.5))

@@ -38,6 +38,22 @@ impl Render for NotificationsPage {
                         page2.update(cx, |_, cx| cx.notify());
                     })),
             )
+            .row({
+                // (privacy lane) off: a notification says only who wrote
+                let content = crate::notify::show_content();
+                let (pg, pg2) = (cx.entity(), cx.entity());
+                row("nt-content", t("Message content"))
+                    .icon(L::MessageSquareText)
+                    .description(t("Changes how notifications are shown"))
+                    .on_click(move |_, cx| {
+                        crate::notify::set_show_content(!crate::notify::show_content());
+                        pg.update(cx, |_, cx| cx.notify());
+                    })
+                    .control(toggle(&p, "nt-content-t", content, move |v, _, cx| {
+                        crate::notify::set_show_content(v);
+                        pg2.update(cx, |_, cx| cx.notify());
+                    }))
+            })
             .row(
                 row("nt-test", t("Test notification")).icon(L::Send).description(t("Send one to this device now.")).control(
                     row_button(&p, "nt-test-send", t("Send"), Variant::Tonal)

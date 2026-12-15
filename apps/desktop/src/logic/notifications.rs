@@ -64,5 +64,9 @@ pub fn for_message(
     if shown.sound {
         super::sounds::play(SoundKey::Message, false, cx);
     }
+    // (privacy lane) "Message content" off: only who wrote, never the text
+    if !crate::notify::show_content() {
+        return Some((shown.title, t("New message").into_owned()));
+    }
     Some((shown.title, shown.body.as_ref().map(text).unwrap_or_default()))
 }

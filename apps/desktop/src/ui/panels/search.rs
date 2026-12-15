@@ -12,7 +12,7 @@
 
 use std::collections::HashSet;
 
-use chrono::{Datelike, Local, NaiveDate, TimeZone, Utc};
+use chrono::{Local, NaiveDate};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, SharedString,
@@ -41,10 +41,6 @@ pub const SEARCH_KEYS: [&str; 8] = [
 ];
 pub const HAS_VALUES: [&str; 6] = ["link", "file", "image", "video", "embed", "sound"];
 
-/// What the server takes (DataMessageSearch limits)
-pub const MAX_QUERY: usize = 64;
-pub const MAX_AUTHORS: usize = 10;
-pub const MAX_CHANNELS: usize = 50;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Token {
@@ -102,432 +98,102 @@ pub trait Resolver {
     fn in_server(&self) -> bool;
 }
 
-fn key_of(word: &str) -> Option<&'static str> {
-    let lower = word.to_ascii_lowercase();
-    SEARCH_KEYS.iter().copied().find(|k| *k == lower)
-}
+// (lane core) The syntax itself is the shared port in
+// `zrzur_logic::text::search_syntax`; these keep the panel's own types.
+use zrzur_logic::text::search_syntax as syn;
 
-fn is_ulid(value: &str) -> bool {
-    value.len() == 26
-        && value.chars().all(|c| {
-            let c = c.to_ascii_uppercase();
-            c.is_ascii_digit() || (c.is_ascii_uppercase() && !matches!(c, 'I' | 'L' | 'O' | 'U'))
-        })
-}
-
-/// Whether `\s+[A-Za-z]+:` starts at byte `i`.
-fn filter_ahead(s: &str, i: usize) -> bool {
-    let rest = &s[i..];
-    let trimmed = rest.trim_start();
-    if trimmed.len() == rest.len() {
-        return false;
-    }
-    let letters = trimmed
-        .chars()
-        .take_while(|c| c.is_ascii_alphabetic())
-        .count();
-    letters > 0 && trimmed[letters..].starts_with(':')
-}
-
-/// The value after `key:` at byte `i`, as the web's TOKEN expression reads
-/// it: `"quoted"`, a quote left open (it ends before the next filter), or
-/// one word; `@` and `#` may come before the quote. Returns its end.
-fn value_end(s: &str, i: usize) -> usize {
-    let bytes = s.as_bytes();
-    let mut q = i;
-    if q < bytes.len() && (bytes[q] == b'@' || bytes[q] == b'#') {
-        q += 1;
-    }
-    if q < bytes.len() && bytes[q] == b'"' {
-        // closed quote
-        if let Some(close) = s[q + 1..].find('"') {
-            return q + 1 + close + 1;
-        }
-        // open quote: up to a quote or the next filter
-        let mut j = q + 1;
-        while j < s.len() {
-            if filter_ahead(s, j) {
-                break;
-            }
-            let c = s[j..].chars().next().unwrap();
-            if c == '"' {
-                break;
-            }
-            j += c.len_utf8();
-        }
-        return j;
-    }
-    let mut j = i;
-    while j < s.len() {
-        let c = s[j..].chars().next().unwrap();
-        if c.is_whitespace() {
-            break;
-        }
-        j += c.len_utf8();
-    }
-    j
-}
-
-fn unquote(value: &str) -> String {
-    let mut v = value.to_owned();
-    let sign = v.starts_with('@') || v.starts_with('#');
-    let at = if sign { 1 } else { 0 };
-    if v[at..].starts_with('"') {
-        v.remove(at);
-    }
-    if v.ends_with('"') {
-        v.pop();
-    }
-    v.trim_end().to_owned()
-}
-
-fn drop_prefix(value: String, sign: &str) -> String {
-    if !sign.is_empty() && value.starts_with(sign) {
-        value[sign.len()..].to_owned()
-    } else {
-        value
+fn reason_of(r: syn::SearchProblemReason) -> Reason {
+    use syn::SearchProblemReason as S;
+    match r {
+        S::UnknownUser => Reason::UnknownUser,
+        S::UnknownChannel => Reason::UnknownChannel,
+        S::BadDate => Reason::BadDate,
+        S::BadHas => Reason::BadHas,
+        S::BadPinned => Reason::BadPinned,
+        S::OneOnly => Reason::OneOnly,
+        S::TooMany => Reason::TooMany,
+        S::NoServer => Reason::NoServer,
     }
 }
 
-/// Split the input into words and filters.
+/// Words plus `key:value` filters (`parseSearch`).
 pub fn parse(input: &str) -> Parsed {
-    let mut tokens = vec![];
-    let mut words = String::new();
-    let mut last = 0;
-    let mut pos = 0;
-    while pos < input.len() {
-        // `(^|\s)` then `[A-Za-z]+:`
-        let starts: Vec<usize> = {
-            let mut v = vec![];
-            if pos == 0 {
-                v.push(0);
-            }
-            let c = input[pos..].chars().next().unwrap();
-            if c.is_whitespace() {
-                v.push(pos + c.len_utf8());
-            }
-            v
-        };
-        let mut matched = None;
-        for start in starts {
-            let letters = input[start..]
-                .chars()
-                .take_while(|c| c.is_ascii_alphabetic())
-                .count();
-            if letters == 0 || !input[start + letters..].starts_with(':') {
-                continue;
-            }
-            let end = value_end(input, start + letters + 1);
-            matched = Some((start, letters, end));
-            break;
-        }
-        match matched {
-            Some((start, letters, end)) => {
-                if let Some(key) = key_of(&input[start..start + letters]) {
-                    words.push_str(&input[last..start]);
-                    words.push(' ');
-                    last = end;
-                    let sign = match key {
-                        "from" | "mentions" => "@",
-                        "in" => "#",
-                        _ => "",
-                    };
-                    tokens.push(Token {
-                        key,
-                        value: drop_prefix(unquote(&input[start + letters + 1..end]), sign),
-                        start,
-                        end,
-                    });
-                }
-                pos = end.max(pos + 1);
-                // keep on a char boundary
-                while pos < input.len() && !input.is_char_boundary(pos) {
-                    pos += 1;
-                }
-            }
-            None => pos += input[pos..].chars().next().unwrap().len_utf8(),
-        }
-    }
-    words.push_str(&input[last.min(input.len())..]);
+    let p = syn::parse_search(input);
     Parsed {
-        words: words.split_whitespace().collect::<Vec<_>>().join(" "),
-        tokens,
+        words: p.words,
+        tokens: p
+            .tokens
+            .into_iter()
+            .map(|t| Token { key: t.key.as_str(), value: t.value, start: t.start, end: t.end })
+            .collect(),
     }
 }
 
-/// `٠-٩` and `۰-۹` as `0-9`.
-fn ascii_digits(value: &str) -> String {
-    value
-        .chars()
-        .map(|c| match c {
-            '\u{0660}'..='\u{0669}' => char::from(b'0' + (c as u32 - 0x0660) as u8),
-            '\u{06F0}'..='\u{06F9}' => char::from(b'0' + (c as u32 - 0x06F0) as u8),
-            c => c,
-        })
-        .collect()
-}
-
-/// A `YYYY-MM-DD` day (`-`, `/` or `.` between), or nothing.
+/// A day typed in `before:` / `after:` / `during:` (Arabic-Indic digits too).
 pub fn parse_day(value: &str) -> Option<NaiveDate> {
-    let v = ascii_digits(value.trim());
-    let parts: Vec<&str> = v.split(['-', '/', '.']).collect();
-    if parts.len() != 3
-        || parts[0].len() != 4
-        || parts[1].is_empty()
-        || parts[1].len() > 2
-        || parts[2].is_empty()
-        || parts[2].len() > 2
-    {
-        return None;
-    }
-    if !parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit())) {
-        return None;
-    }
-    NaiveDate::from_ymd_opt(
-        parts[0].parse().ok()?,
-        parts[1].parse().ok()?,
-        parts[2].parse().ok()?,
-    )
+    syn::parse_day(value)
 }
 
-/// Local midnight of a day as `Date.toISOString()` writes it.
-fn iso_midnight(day: NaiveDate) -> String {
-    let local = Local
-        .from_local_datetime(&day.and_hms_opt(0, 0, 0).unwrap())
-        .earliest()
-        .unwrap_or_else(|| Local::now());
-    local
-        .with_timezone(&Utc)
-        .format("%Y-%m-%dT%H:%M:%S%.3fZ")
-        .to_string()
-}
+struct Shared<'a>(&'a dyn Resolver);
 
-fn earlier(a: Option<&Value>, b: String) -> String {
-    match a.and_then(|v| v.as_str()) {
-        Some(a) if a < b.as_str() => a.to_owned(),
-        _ => b,
+impl syn::SearchResolver for Shared<'_> {
+    fn user(&self, name: &str) -> Option<String> {
+        self.0.user(name)
+    }
+    fn channel(&self, name: &str) -> Option<String> {
+        self.0.channel(name)
+    }
+    fn in_server(&self) -> bool {
+        self.0.in_server()
     }
 }
 
-fn later(a: Option<&Value>, b: String) -> String {
-    match a.and_then(|v| v.as_str()) {
-        Some(a) if a > b.as_str() => a.to_owned(),
-        _ => b,
-    }
-}
-
-/// Turn parsed input into API parameters, with what could not be read.
+/// The API parameters for parsed input, with what could not be read
+/// (`toSearchRequest`; days are local days).
 pub fn to_request(parsed: &Parsed, resolver: &dyn Resolver) -> Request {
-    let mut params = Map::new();
-    let mut problems: Vec<Problem> = vec![];
-    let mut authors: Vec<String> = vec![];
-    let mut channels: Vec<String> = vec![];
-    let mut has: Vec<&'static str> = vec![];
-    let mut server_wide = false;
-    let user = |name: &str| {
-        if is_ulid(name) {
-            Some(name.to_uppercase())
-        } else {
-            resolver.user(name)
-        }
-    };
-
-    for token in &parsed.tokens {
-        let mut problem = |reason: Reason| {
-            problems.push(Problem {
-                key: token.key,
-                value: token.value.clone(),
-                reason,
+    let p = syn::ParsedSearch {
+        words: parsed.words.clone(),
+        tokens: parsed
+            .tokens
+            .iter()
+            .filter_map(|t| {
+                Some(syn::SearchToken { key: syn::SearchKey::parse(t.key)?, value: t.value.clone(), start: t.start, end: t.end })
             })
-        };
-        let value = token.value.trim();
-        if token.key == "in" {
-            if !resolver.in_server() {
-                // one plain problem, not "no channel called …" as well
-                let seen = problems.iter().any(|p| p.reason == Reason::NoServer);
-                if !seen {
-                    problems.push(Problem {
-                        key: token.key,
-                        value: token.value.clone(),
-                        reason: Reason::NoServer,
-                    });
-                }
-                continue;
-            }
-            server_wide = true;
-        }
-        if value.is_empty() {
-            continue;
-        }
-        match token.key {
-            "from" => match user(value) {
-                None => problem(Reason::UnknownUser),
-                Some(id) if authors.contains(&id) => {}
-                Some(_) if authors.len() >= MAX_AUTHORS => problem(Reason::TooMany),
-                Some(id) => authors.push(id),
-            },
-            "mentions" => match user(value) {
-                None => problem(Reason::UnknownUser),
-                Some(id) => match params.get("mentions").and_then(|v| v.as_str()) {
-                    Some(m) if m != id => problem(Reason::OneOnly),
-                    _ => {
-                        params.insert("mentions".into(), json!(id));
-                    }
-                },
-            },
-            "has" => {
-                let kind = value.to_lowercase();
-                match HAS_VALUES.iter().find(|h| **h == kind) {
-                    None => problem(Reason::BadHas),
-                    Some(h) if !has.contains(h) => has.push(h),
-                    Some(_) => {}
-                }
-            }
-            "in" => {
-                let id = if is_ulid(value) {
-                    Some(value.to_uppercase())
-                } else {
-                    resolver.channel(value)
-                };
-                match id {
-                    None => problem(Reason::UnknownChannel),
-                    Some(id) if channels.contains(&id) => {}
-                    Some(_) if channels.len() >= MAX_CHANNELS => problem(Reason::TooMany),
-                    Some(id) => channels.push(id),
-                }
-            }
-            "pinned" => {
-                let v = value.to_lowercase();
-                let yes = ["true", "yes", "1"].contains(&v.as_str());
-                let no = ["false", "no", "0"].contains(&v.as_str());
-                if yes || no {
-                    params.insert("pinned".into(), json!(yes));
-                } else {
-                    problem(Reason::BadPinned);
-                }
-            }
-            "before" | "after" | "during" => {
-                if is_ulid(value) && token.key != "during" {
-                    let id = value.to_uppercase();
-                    if token.key == "before" {
-                        let v = earlier(params.get("before"), id);
-                        params.insert("before".into(), json!(v));
-                    } else {
-                        let v = later(params.get("after"), id);
-                        params.insert("after".into(), json!(v));
-                    }
-                    continue;
-                }
-                let Some(day) = parse_day(value) else {
-                    problem(Reason::BadDate);
-                    continue;
-                };
-                let start = iso_midnight(day);
-                let end = iso_midnight(day.succ_opt().unwrap_or(day));
-                if token.key != "after" {
-                    let v = earlier(
-                        params.get("before_date"),
-                        if token.key == "before" {
-                            start.clone()
-                        } else {
-                            end.clone()
-                        },
-                    );
-                    params.insert("before_date".into(), json!(v));
-                }
-                if token.key != "before" {
-                    let v = later(
-                        params.get("after_date"),
-                        if token.key == "after" { end } else { start },
-                    );
-                    params.insert("after_date".into(), json!(v));
-                }
-            }
-            _ => {}
-        }
-    }
-
-    // by characters, so an emoji is never cut in half
-    let characters: Vec<char> = parsed.words.chars().collect();
-    if !characters.is_empty() {
-        params.insert(
-            "query".into(),
-            json!(characters.iter().take(MAX_QUERY).collect::<String>()),
-        );
-    }
-    if !authors.is_empty() {
-        params.insert("authors".into(), json!(authors));
-    }
-    if !has.is_empty() {
-        params.insert("has".into(), json!(has));
-    }
-    if !channels.is_empty() {
-        params.insert("channels".into(), json!(channels));
-    }
-    let empty = params.is_empty();
+            .collect(),
+    };
+    let r = syn::to_search_request(&p, &Shared(resolver), &Local);
+    let params = match serde_json::to_value(&r.params) {
+        Ok(Value::Object(m)) => m,
+        _ => Map::new(),
+    };
     Request {
         params,
-        server_wide,
-        problems,
-        empty,
-        truncated: characters.len() > MAX_QUERY,
+        server_wide: r.server_wide,
+        problems: r
+            .problems
+            .into_iter()
+            .map(|p| Problem { key: p.key.as_str(), value: p.value, reason: reason_of(p.reason) })
+            .collect(),
+        empty: r.empty,
+        truncated: r.truncated,
     }
 }
 
-/// The word under the caret: a keyword and what is typed after it, or a
-/// bare word (byte offsets).
+/// The filter (or word) under the caret: its key, what is typed after it,
+/// and its byte range (`tokenAt`).
 pub fn token_at(input: &str, caret: usize) -> (Option<&'static str>, String, usize, usize) {
-    let caret = caret.min(input.len());
-    let before = &input[..caret];
-    let quoted = before.matches('"').count() % 2 == 1;
-    let mut start = if quoted {
-        before.rfind('"').unwrap_or(caret)
-    } else {
-        caret
-    };
-    while start > 0 {
-        let prev = input[..start].chars().next_back().unwrap();
-        if prev.is_whitespace() {
-            break;
-        }
-        start -= prev.len_utf8();
-    }
-    let mut end = caret;
-    while end < input.len() {
-        let c = input[end..].chars().next().unwrap();
-        if c.is_whitespace() {
-            break;
-        }
-        end += c.len_utf8();
-    }
-    let word = &input[start..caret];
-    if let Some(colon) = word.find(':')
-        && colon > 0
-        && let Some(key) = key_of(&word[..colon])
-    {
-        return (Some(key), unquote(&word[colon + 1..]), start, end);
-    }
-    (None, word.to_owned(), start, end)
+    let t = syn::token_at_caret(input, caret);
+    (t.key.map(syn::SearchKey::as_str), t.partial, t.start, t.end)
 }
 
-/// Put `text` in place of `input[start..end]` and a space after it; the
-/// new text and caret.
+/// Puts `text` in place of `start..end`; the new text and caret.
 pub fn replace_token(input: &str, start: usize, end: usize, text: &str) -> (String, usize) {
-    let head = format!("{}{}", &input[..start], text);
-    let tail = input[end..].trim_start();
-    // a keyword waits for its value: no space after "from:"
-    let spacer = if text.ends_with(':') { "" } else { " " };
-    let caret = head.len() + spacer.len();
-    (format!("{head}{spacer}{tail}"), caret)
+    syn::replace_token(input, start, end, text)
 }
 
 /// A value as the input needs it: quoted when it has a space.
 pub fn quote_value(value: &str) -> String {
-    if value.chars().any(char::is_whitespace) {
-        format!("\"{}\"", value.replace('"', ""))
-    } else {
-        value.to_owned()
-    }
+    syn::quote_value(value)
 }
 
 /// The query without the filter `key:value` (searchChoices.ts).

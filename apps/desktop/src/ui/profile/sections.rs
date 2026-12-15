@@ -413,6 +413,8 @@ pub struct Note {
     serial: u64,
 }
 
+/// The plain file older builds kept notes in; read once, moved into the
+/// encrypted cache and emptied (privacy lane).
 fn notes_file() -> std::path::PathBuf {
     crate::session::data_dir().join("profile-notes.json")
 }
@@ -421,29 +423,46 @@ fn local_key(me: &str, them: &str) -> String {
     format!("zrzur:note:{me}:{them}")
 }
 
-fn read_local(key: &str) -> String {
+fn plain_notes() -> serde_json::Map<String, Value> {
     std::fs::read_to_string(notes_file())
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok())
-        .and_then(|m| m.get(key).and_then(|v| v.as_str()).map(str::to_owned))
         .unwrap_or_default()
 }
 
-fn write_local(key: &str, text: Option<&str>) {
-    let mut map = std::fs::read_to_string(notes_file())
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok())
-        .unwrap_or_default();
-    match text.filter(|t| !t.trim().is_empty()) {
-        Some(t) => {
-            map.insert(key.to_owned(), Value::String(t.to_owned()));
-        }
-        None => {
-            map.remove(key);
-        }
+/// Moves this account's notes out of the old plain file into the encrypted
+/// cache; the file goes when nothing is left in it.
+fn migrate_plain(s: &mut AppState, me: &str) {
+    let path = notes_file();
+    if !path.exists() || me.is_empty() {
+        return;
     }
-    if let Ok(text) = serde_json::to_string(&map) {
-        let _ = std::fs::write(notes_file(), text);
+    let mut map = plain_notes();
+    let prefix = format!("zrzur:note:{me}:");
+    let mine: Vec<String> = map.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
+    for key in mine {
+        let Some(text) = map.get(&key).and_then(|v| v.as_str()).map(str::to_owned) else { continue };
+        if s.cached_value::<String>(&key).is_none() && !s.set_cached_value(&key, Some(&text)) {
+            return; // no cache to move into: leave the file as it is
+        }
+        map.remove(&key);
+    }
+    if map.is_empty() {
+        let _ = std::fs::remove_file(&path);
+    } else if let Ok(text) = serde_json::to_string(&map) {
+        let _ = std::fs::write(&path, text);
+    }
+}
+
+fn read_local(s: &mut AppState, me: &str, key: &str) -> String {
+    migrate_plain(s, me);
+    s.cached_value::<String>(key).unwrap_or_default()
+}
+
+fn write_local(s: &mut AppState, key: &str, text: Option<&str>) {
+    let text = text.filter(|t| !t.trim().is_empty());
+    if !s.set_cached_value(key, text) {
+        log::warn!("profile note: no local cache, the note is not kept on this device");
     }
 }
 
@@ -460,7 +479,8 @@ impl Note {
     {
         let me = state.read(cx).store.me.clone().unwrap_or_default();
         let key = local_key(&me, them);
-        let local = read_local(&key);
+        let local = state.update(cx, |s, _| read_local(s, &me, &key));
+        let st = state.clone();
         let Some(api) = state.read(cx).api.clone() else { return };
         let path = format!("/users/{}/note", zrzur_core::api::seg(them));
         cx.spawn_in(window, async move |this, cx| {
@@ -473,7 +493,7 @@ impl Note {
                         note.synced = true;
                         if !server.is_empty() {
                             if !local.is_empty() {
-                                write_local(&key, None);
+                                st.update(cx, |s, _| write_local(s, &key, None));
                             }
                             note.saved = server.clone();
                             note.value = server;
@@ -504,7 +524,7 @@ impl Note {
         self.value = text.clone();
         if !self.synced {
             let me = state.read(cx).store.me.clone().unwrap_or_default();
-            write_local(&local_key(&me, them), Some(&text));
+            state.update(cx, |s, _| write_local(s, &local_key(&me, them), Some(&text)));
             return;
         }
         self.serial += 1;

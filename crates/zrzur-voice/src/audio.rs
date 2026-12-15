@@ -1282,6 +1282,11 @@ fn clean_mic(
         if shared.loopback.load(Ordering::Relaxed) {
             shared.push_peer(LOOPBACK, &frame);
         }
+        // muted or deafened: the track is muted for everyone (call.rs), so
+        // no silent frames are fed to it either (no encoding while muted)
+        if !cleaning {
+            continue;
+        }
         // never wait here either: a full queue drops a frame
         let _ = frames.try_send(frame);
     }

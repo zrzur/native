@@ -281,7 +281,7 @@ fn small(text: impl Into<SharedString>) -> gpui::Div {
     div()
         .text_size(px(13.))
         .text_color(tok::fg_muted())
-        .child(text.into())
+        .child(crate::ui::dir_text::says(text.into()))
 }
 
 /// `Dot`: the live mark.
@@ -1627,7 +1627,7 @@ impl Render for Page {
                     .gap(px(6.))
                     .text_color(tok::success())
                     .child(dot())
-                    .child(crate::ui::tf("{0} in voice", &[(in_voice as i64).into()])),
+                    .child(crate::ui::dir_text::says_line(crate::ui::tf("{0} in voice", &[(in_voice as i64).into()]))),
             );
         }
         if let Some(level) = srv
@@ -1642,7 +1642,7 @@ impl Render for Page {
                     .gap(px(6.))
                     .text_color(tok::warning())
                     .child(kit::icon("sparkle", 16., tok::warning()))
-                    .child(crate::ui::tf("Wings level {0}", &[(level as i64).into()])),
+                    .child(crate::ui::dir_text::says_line(crate::ui::tf("Wings level {0}", &[(level as i64).into()]))),
             );
         }
         let identity = hrow().items_end().gap(px(16.)).child(icon).child(

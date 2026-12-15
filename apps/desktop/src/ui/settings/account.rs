@@ -417,8 +417,8 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
                         .flex_1()
                         .min_w_0()
                         .gap(px(2.))
-                        .child(text(crate::ui::dir_text::says_line(name), 20., 26., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
-                        .child(text(crate::ui::dir_text::says_line(username), 14., 21., FontWeight::NORMAL, p.fg_secondary).truncate().when(rtl, |d| d.text_right()))
+                        .child(crate::ui::settings::parts::text_one(name, 20., 26., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
+                        .child(crate::ui::settings::parts::text_one(username, 14., 21., FontWeight::NORMAL, p.fg_secondary).truncate().when(rtl, |d| d.text_right()))
                         .child(
                             hrow()
                                 .mt(px(4.))

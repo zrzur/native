@@ -643,7 +643,7 @@ impl Render for CreatePoll {
                 div()
                     .text_size(px(12.))
                     .text_color(p.fg_muted)
-                    .child(tf("Open for {0}", &[arg(duration_label(self.duration))])),
+                    .child(crate::ui::dir_text::says_line(tf("Open for {0}", &[arg(duration_label(self.duration))]))),
             );
 
         let w = weak.clone();

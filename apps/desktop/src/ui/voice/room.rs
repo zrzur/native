@@ -430,8 +430,11 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
     let middle = if screen_focus {
         crate::ui::screens::call_bar::faded(crate::ui::screens::call_bar::essentials(state, vs, server_call, cx), fade)
     } else {
-        fullscreen.then(|| actions(state, vs, server_call, cx))
+        // (lane screens) phones: the dock with the call buttons is behind
+        // the menu, so the call view carries them, as the web's phone call
+        (fullscreen || crate::ui::screens::phone()).then(|| actions(state, vs, server_call, cx))
     };
+    let phone = crate::ui::screens::phone();
     let end = h_flex()
         .flex_1()
         .self_center()
@@ -461,9 +464,12 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
                 // the row keeps its height while faded out (the stream does not jump)
                 .min_h(px(64.))
                 .overflow_hidden()
-                .child(h_flex().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).justify_start().child(status(vs, !fullscreen, state)))
+                .when(phone, |r| r.justify_center())
+                .when(!phone, |r| {
+                    r.child(h_flex().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).justify_start().child(status(vs, !fullscreen, state)))
+                })
                 .children(middle)
-                .child(div().flex_1().flex().justify_end().children(end)),
+                .when(!phone, |r| r.child(div().flex_1().flex().justify_end().children(end))),
         )
         .into_any_element()
 }

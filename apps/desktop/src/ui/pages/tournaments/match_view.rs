@@ -208,7 +208,7 @@ impl Detail {
                 div()
                     .text_size(px(12.))
                     .text_color(tok::fg_muted())
-                    .child(crate::ui::tf("Best of {0}", &[best_of.into()])),
+                    .child(crate::ui::dir_text::says_line(crate::ui::tf("Best of {0}", &[best_of.into()]))),
             )
             .child(parts::tone_chip(labels::Tone::Quiet, labels::match_status(&status)));
         let mut col = v_flex().w_full().gap(px(16.));

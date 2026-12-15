@@ -36,7 +36,7 @@ pub fn card(s: &AppState, p: &Palette, id: &str) -> Option<gpui::AnyElement> {
             .child(
                 v_flex()
                     .min_w_0()
-                    .child(layout::start(text(crate::ui::dir_text::says_line(category.title.clone()), 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate()))
+                    .child(layout::start(crate::ui::settings::parts::text_one(category.title.clone(), 14., 18., FontWeight::SEMIBOLD, p.fg_primary).truncate()))
                     .child(layout::start(text(t("Category settings").into_owned(), 12., 16., FontWeight::MEDIUM, p.fg_muted))),
             )
             .into_any_element(),

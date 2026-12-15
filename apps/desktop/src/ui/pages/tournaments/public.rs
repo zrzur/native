@@ -195,7 +195,7 @@ impl PublicTournament {
             ))
             .child(fact_el(
                 t("Matches").into_owned(),
-                v_flex().child(crate::ui::tf("Best of {0}", &[bo_default.into()])).when_some(
+                v_flex().child(crate::ui::dir_text::says_line(crate::ui::tf("Best of {0}", &[bo_default.into()]))).when_some(
                     bo_final.filter(|f| *f != bo_default && data::has_final(format)),
                     |d, f| d.child(small(crate::ui::tf("Final: best of {0}", &[f.into()]))),
                 ),

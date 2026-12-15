@@ -86,7 +86,7 @@ impl Detail {
                         div()
                             .text_size(px(10.))
                             .text_color(tok::fg_muted())
-                            .child(crate::ui::tf("Seed {0}", &[seed.into()])),
+                            .child(crate::ui::dir_text::says_line(crate::ui::tf("Seed {0}", &[seed.into()]))),
                     )
                 })
                 .child(

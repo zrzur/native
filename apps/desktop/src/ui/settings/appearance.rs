@@ -104,7 +104,7 @@ fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), ac
                 .justify_between()
                 .gap(px(4.))
                 .px(px(2.))
-                .child(text(crate::ui::dir_text::says_line(t(name)), 13., 18., FontWeight::MEDIUM, if active { p.fg_primary } else { p.fg_secondary }).truncate())
+                .child(crate::ui::settings::parts::text_one(t(name), 13., 18., FontWeight::MEDIUM, if active { p.fg_primary } else { p.fg_secondary }).truncate())
                 .child(if active {
                     div()
                         .size(px(16.))

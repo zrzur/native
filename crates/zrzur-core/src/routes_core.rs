@@ -425,6 +425,79 @@ impl Api {
     }
 }
 
+/// One change on a server event's side panel (`/servers/:id/events/:event/…`)
+#[derive(Clone, Debug, PartialEq)]
+pub enum EventAction {
+    /// `PUT …/link` (the public link's settings)
+    SetLink(Value),
+    /// `DELETE …/link`
+    RemoveLink,
+    /// `POST …/invitations` (`expires_in`, `max_uses`…)
+    CreateInvitation(Value),
+    /// `DELETE …/invitations/:code`
+    RemoveInvitation(String),
+    /// `POST …/attendees/:user/seat` (`over_capacity` when full)
+    Seat { user: String, over_capacity: bool },
+    /// `DELETE …/attendees/:user`
+    Unseat(String),
+}
+
+impl EventAction {
+    pub fn parts(&self, server: &str, event: &str) -> (reqwest::Method, String, Option<Value>) {
+        use reqwest::Method as M;
+        let base = format!("/servers/{}/events/{}", seg(server), seg(event));
+        match self {
+            EventAction::SetLink(b) => (M::PUT, format!("{base}/link"), Some(b.clone())),
+            EventAction::RemoveLink => (M::DELETE, format!("{base}/link"), None),
+            EventAction::CreateInvitation(b) => (M::POST, format!("{base}/invitations"), Some(b.clone())),
+            EventAction::RemoveInvitation(c) => (M::DELETE, format!("{base}/invitations/{}", seg(c)), None),
+            EventAction::Seat { user, over_capacity } => (
+                M::POST,
+                format!("{base}/attendees/{}/seat", seg(user)),
+                Some(if *over_capacity { json!({ "over_capacity": true }) } else { json!({}) }),
+            ),
+            EventAction::Unseat(u) => (M::DELETE, format!("{base}/attendees/{}", seg(u)), None),
+        }
+    }
+}
+
+impl Api {
+    /// One event change; the answer (often the whole event) as JSON
+    pub async fn event_action(&self, server: &str, event: &str, action: &EventAction) -> Result<Value> {
+        let (method, path, body) = action.parts(server, event);
+        self.request(method, &path, body, &Default::default()).await
+    }
+
+    /// `GET …/attendees?answer=&limit=25[&after=]` (an audit reason when a
+    /// moderator reads it)
+    pub async fn event_attendees(
+        &self,
+        server: &str,
+        event: &str,
+        answer: &str,
+        after: Option<&str>,
+        reason: Option<String>,
+    ) -> Result<Value> {
+        let mut path =
+            format!("/servers/{}/events/{}/attendees?answer={answer}&limit=25", seg(server), seg(event));
+        if let Some(a) = after {
+            path.push_str(&format!("&after={}", seg(a)));
+        }
+        let extra = crate::api::Extra { audit_reason: reason, ..Default::default() };
+        self.request(reqwest::Method::GET, &path, None, &extra).await
+    }
+
+    /// `GET /servers/:id/events/:event/stats`
+    pub async fn event_stats(&self, server: &str, event: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/events/{}/stats", seg(server), seg(event))).await
+    }
+
+    /// `GET /servers/:id/events/:event/invitations`
+    pub async fn event_invitations(&self, server: &str, event: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/events/{}/invitations", seg(server), seg(event))).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -634,7 +634,7 @@ impl Render for ReportsPage {
                                         cx.notify();
                                     });
                                 })
-                                .child(tx("Show all ({0})", &[&all.len().to_string()]))
+                                .child(crate::ui::dir_text::says_line(tx("Show all ({0})", &[&all.len().to_string()])))
                                 .into_any_element(),
                         );
                     }

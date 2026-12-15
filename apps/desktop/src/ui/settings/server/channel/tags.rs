@@ -343,7 +343,7 @@ impl Render for ForumTagsPage {
                                 .min_w_0()
                                 .text_size(px(14.))
                                 .text_color(p.fg_primary)
-                                .child(tf("Remove “{0}”?", &[arg(shown)])),
+                                .child(crate::ui::dir_text::says_line(tf("Remove “{0}”?", &[arg(shown)]))),
                         )
                         .child(
                             parts::button(

@@ -2224,7 +2224,7 @@ impl ChatView {
                         .text_size(px(14.))
                         .text_color(p.fg_secondary)
                         .child(Spinner::new().small().color(p.fg_muted))
-                        .child(div().flex_1().truncate().child(tf("Uploading {0}", &[arg(current)]))),
+                        .child(div().flex_1().truncate().child(crate::ui::dir_text::says_line(tf("Uploading {0}", &[arg(current)])))),
                 )
                 .child(Progress::new(SharedString::from(format!("upload:{nonce}"))).value(done * 100.).color(p.accent))
         });

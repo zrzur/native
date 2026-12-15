@@ -485,7 +485,7 @@ impl Render for TeamsView {
                     div()
                         .text_size(px(13.))
                         .text_color(tok::fg_muted())
-                        .child(super::tf("{0} of {1}", &[kit::n(count), kit::n(TEAMS_PER_USER)])),
+                        .child(crate::ui::dir_text::says_line(super::tf("{0} of {1}", &[kit::n(count), kit::n(TEAMS_PER_USER)]))),
                 ),
         );
         mine = match &self.teams {

@@ -469,10 +469,10 @@ impl Render for Inbox {
                                 .text_size(px(13.))
                                 .line_height(px(18.))
                                 .text_color(if full { tok::warning() } else { tok::fg_muted() })
-                                .child(super::tf(
+                                .child(crate::ui::dir_text::says_line(super::tf(
                                     "{0} of {1} waiting.",
                                     &[kit::n(r.waiting.len() as i64), kit::n(r.max_active)],
-                                )),
+                                ))),
                         ))
                     }
                     _ => head.child(line(t("Messages you asked to be reminded of.").into_owned())),

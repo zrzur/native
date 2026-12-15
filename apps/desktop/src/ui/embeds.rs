@@ -359,9 +359,14 @@ fn media_box(
 /// address (the app's own player engine, lane media; nothing loads before
 /// Play). A right click opens the file menu.
 fn video_box(cx: &EmbedCtx, id: String, link: String, (w, h): (f32, f32)) -> AnyElement {
+    // (privacy lane) without the instance's media proxy (january) the video
+    // is never loaded from the other site: that would show it this
+    // computer's address. A link through the link rules instead.
+    let Some(src) = proxied(cx.s, &link) else {
+        return link_text(format!("{id}:link"), link.clone(), Some(link), 14., FontWeight::NORMAL, cx.p.link);
+    };
     let (fw, fh) = fit(w, h);
     let on_menu = cx.on_menu.clone();
-    let src = proxied(cx.s, &link).unwrap_or_else(|| link.clone());
     div()
         .id(SharedString::from(id))
         .flex_none()

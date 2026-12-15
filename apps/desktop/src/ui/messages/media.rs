@@ -562,8 +562,9 @@ pub fn voice_message(
 
     h_flex()
         .id(id)
-        .w(px(320.))
-        .max_w_full()
+        // (lane screens) narrower windows: the player shrinks with the message
+        .w_full()
+        .max_w(px(320.))
         .h(px(48.))
         .gap(px(10.))
         .when(!rtl, |d| d.pl(px(8.)).pr(px(14.)))

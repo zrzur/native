@@ -62,7 +62,7 @@ fn column_align() -> gpui::Div {
 
 /// `<Text>` in a dialog body: 15/24, centred in an aligned column.
 fn body_text(s: impl Into<SharedString>) -> gpui::Div {
-    div().w_full().text_center().text_size(px(15.)).line_height(px(24.)).child(s.into())
+    div().w_full().text_center().text_size(px(15.)).line_height(px(24.)).child(crate::ui::dir_text::says(s.into()))
 }
 
 fn hex(c: u32) -> Hsla {

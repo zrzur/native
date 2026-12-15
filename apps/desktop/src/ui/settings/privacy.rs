@@ -3,6 +3,7 @@
 //! `user/IgnoredUsers.tsx` and `user/myData/MyData.tsx`. Privacy reads and
 //! changes `/users/@me/privacy` as the web does.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Window};
 use gpui_component::menu::PopupMenuItem;
 use gpui_kit_assets::IconName as L;
@@ -202,25 +203,31 @@ impl PrivacyPage {
                 })
             })
             .row(row("pv-online", t("Online status")).icon(L::CircleDot).description(set_by("To look offline, set your status to Invisible.")));
+        // (privacy lane) as the web: only when the instance runs media safety
+        // and the account has a filter (`mediaSafetyOn && media_filter`), and
+        // the words say what this app does (ui/messages/shield.rs): under 18
+        // pictures are covered; the native app has no on-device check yet, so
+        // for adults the section is not offered here (no false promise).
+        let safety_on = self.state.read(cx).config.as_ref().is_some_and(|c| c.feature("media_safety"))
+            && self.privacy.as_ref().is_some_and(|v| v.get("media_filter").is_some());
+        let young = crate::ui::gates::mature_access(cx) == crate::ui::gates::Mature::Minor;
+        let show_media = safety_on && young;
         let media = section(t("Sensitive media"))
-            .description(t("Your device checks pictures and covers the ones that may be sexual. Nothing is sent anywhere."))
+            .description(t("Under 18, flagged pictures are always blurred or hidden."))
             .row(row("pv-m-friends", t("Direct messages from friends")).icon(L::Users).text_width(424.).control(self.media("pv-m-friends-s", "friends", "Show", cx)))
             .row(row("pv-m-others", t("Direct messages from others")).icon(L::User).text_width(424.).control(self.media("pv-m-others-s", "others", "Blur", cx)))
             .row(row("pv-m-servers", t("Servers")).icon(L::Hash).text_width(424.).control(self.media("pv-m-servers-s", "servers", "Blur", cx)));
-        let sites = section(t("Media from other sites")).row(
-            row("pv-embeds", t("Always load media players from other sites"))
-                .icon(L::Play)
-                .description(t("Players load right away, and their sites see your IP address."))
-                .control(toggle(&p, "pv-embeds-t", false, |_, _, _| {})),
-        );
+        // (privacy lane) the web's "Always load media players from other
+        // sites" is not shown: the native app never loads a site's player
+        // (a player is its picture through the proxy; a click opens the page
+        // in the browser), so the switch would promise nothing.
 
         parts::page()
             .child(top.render(&p))
             .child(reach.render(&p))
             .child(games.render(&p))
             .child(see.render(&p))
-            .child(media.render(&p))
-            .child(sites.render(&p))
+            .when(show_media, |d| d.child(media.render(&p)))
     }
 }
 

@@ -327,7 +327,7 @@ impl Render for ServerCard {
             .child(name)
             .child(meta)
             .when_some(since(&self.server), |d, when| {
-                d.child(div().text_size(px(13.)).text_color(p.fg_muted).child(tf("Since {0}", &[arg(when)])))
+                d.child(div().text_size(px(13.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(tf("Since {0}", &[arg(when)]))))
             })
             .when_some(pr.description.clone(), |d, text| {
                 d.child(

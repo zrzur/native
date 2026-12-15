@@ -12,6 +12,7 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 pub fn init() {
     let off = std::fs::read_to_string(crate::session::data_dir().join("notifications")).is_ok_and(|v| v.trim() == "off");
     ENABLED.store(!off, Ordering::Relaxed);
+    init_content();
 }
 
 pub fn enabled() -> bool {
@@ -22,6 +23,27 @@ pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
     let dir = crate::session::data_dir();
     let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("notifications"), if on { "on" } else { "off" }));
+}
+
+static SHOW_CONTENT: AtomicBool = AtomicBool::new(true);
+
+/// Whether a message notification shows the message text (privacy lane).
+/// Off: it says only who wrote ("New message"), so nothing of the text lands
+/// in the system's notification history. Read at start with [`init_content`].
+pub fn show_content() -> bool {
+    SHOW_CONTENT.load(Ordering::Relaxed)
+}
+
+pub fn init_content() {
+    let off = std::fs::read_to_string(crate::session::data_dir().join("notification-content")).is_ok_and(|v| v.trim() == "off");
+    SHOW_CONTENT.store(!off, Ordering::Relaxed);
+}
+
+pub fn set_show_content(on: bool) {
+    SHOW_CONTENT.store(on, Ordering::Relaxed);
+    let dir = crate::session::data_dir();
+    let _ = std::fs::create_dir_all(&dir)
+        .and_then(|_| std::fs::write(dir.join("notification-content"), if on { "on" } else { "off" }));
 }
 
 /// Shows the notification without holding up the window.

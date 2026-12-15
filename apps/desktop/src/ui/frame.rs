@@ -245,7 +245,9 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
 
     let maximised = window.is_maximized();
     // (lane voicex) in-app tabs: the tab bar takes the mark's and the centre's place
-    let strip = state.and_then(|_| crate::ui::tabs::strip::render(window, cx));
+    // (lane screens) not on phones: the strip has no room there (the place
+    // shows in the header instead)
+    let strip = state.filter(|_| !crate::ui::screens::phone()).and_then(|_| crate::ui::tabs::strip::render(window, cx));
     let has_strip = strip.is_some();
     let control = |id: &'static str, area: WindowControlArea, name: &'static str, size: f32, close: bool| {
         div()

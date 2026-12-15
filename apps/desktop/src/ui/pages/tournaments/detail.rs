@@ -853,7 +853,7 @@ impl Detail {
                         div()
                             .text_size(px(12.))
                             .text_color(tok::accent())
-                            .child(crate::ui::tf("Starts in {0}", &[labels::countdown(starts.unwrap_or(0) - self.now).into()])),
+                            .child(crate::ui::dir_text::says_line(crate::ui::tf("Starts in {0}", &[labels::countdown(starts.unwrap_or(0) - self.now).into()]))),
                     )
                 }),
         );

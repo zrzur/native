@@ -308,7 +308,8 @@ fn media(
     cx: &App,
 ) -> Option<AnyElement> {
     let url = match (&m.url, &m.attachment) {
-        (Some(u), _) if u.to_ascii_lowercase().starts_with("https://") => Some(u.clone()),
+        // (privacy lane) a bot's outside picture only through the media proxy
+        (Some(u), _) if u.to_ascii_lowercase().starts_with("https://") => crate::ui::avatar::proxy_file(state.read(cx), u),
         (_, Some(a)) => file_of(state, message, a, cx)
             .and_then(|f| crate::ui::avatar::file_url(state.read(cx), &f)),
         _ => None,

@@ -240,6 +240,10 @@ pub fn read_only_note(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
 /// `PageWithAside`: the sections and a 280 side card, 24 apart; the card
 /// is level with the first box (36 down when the first section has a head).
 pub fn with_aside(main: impl IntoElement, aside: impl IntoElement, first_has_head: bool) -> gpui::Div {
+    // (lane screens) `@media (max-width: 1100px)`: one column, the aside first
+    if crate::ui::screens::width() <= 1100. {
+        return v_flex().w_full().gap(px(24.)).child(div().w_full().child(aside)).child(div().w_full().min_w_0().child(main));
+    }
     hrow()
         .w_full()
         .items_start()

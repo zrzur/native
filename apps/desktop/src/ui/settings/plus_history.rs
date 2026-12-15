@@ -337,7 +337,7 @@ impl Render for BillingHistory {
                     actions = actions.child(
                         hrow()
                             .gap(px(8.))
-                            .child(div().text_size(px(12.)).text_color(p.fg_muted).child(tf("Until {0}", &[arg(until)])))
+                            .child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(tf("Until {0}", &[arg(until)]))))
                             .child(
                                 parts::button(
                                     &p,

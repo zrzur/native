@@ -225,7 +225,7 @@ pub fn level_lock(state: &gpui::Entity<crate::state::AppState>, server: Option<S
         .hover(|d| d.text_color(tok::fg_primary()))
         .cursor_pointer()
         .child(gpui_component::Icon::new(gpui_kit_assets::IconName::Lock).size(px(12.)))
-        .child(crate::ui::tf("Level {0}", &[level.into()]))
+        .child(crate::ui::dir_text::says_line(crate::ui::tf("Level {0}", &[level.into()])))
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
             if let Some(server) = server.clone() {

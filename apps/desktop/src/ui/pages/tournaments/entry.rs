@@ -518,7 +518,7 @@ impl Detail {
                         div()
                             .mt(px(8.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(crate::ui::tf("Substitutes ({0} of {1})", &[(seats as i64).into(), (SUBSTITUTES as i64).into()])),
+                            .child(crate::ui::dir_text::says_line(crate::ui::tf("Substitutes ({0} of {1})", &[(seats as i64).into(), (SUBSTITUTES as i64).into()]))),
                     );
                     if seats == 0 {
                         team = team.child(parts::note(

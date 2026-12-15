@@ -22,9 +22,8 @@ use gpui::{
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
-use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_core::api::{Extra, seg};
+use zrzur_core::routes_core::EventAction;
 use zrzur_i18n::{t, t_ctx};
 
 use super::super::home_kit::{self as kit, hrow, tok};
@@ -298,17 +297,15 @@ impl EventPeople {
         let mine = self.request;
         self.loading = true;
         self.error = None;
-        let mut path = format!("/servers/{}/events/{}/attendees?answer={}&limit=25", seg(&self.server), seg(&self.id), self.filter.api());
-        if more && let Some(after) = &self.next {
-            path.push_str(&format!("&after={}", seg(after)));
-        }
+        let after = if more { self.next.clone() } else { None };
+        let (server, event, answer) = (self.server.clone(), self.id.clone(), self.filter.api());
         let reason = self.reason.read(cx).value().trim().to_owned();
-        let extra = Extra { audit_reason: (!reason.is_empty()).then_some(reason), ..Default::default() };
+        let reason = (!reason.is_empty()).then_some(reason);
         let filter = self.filter;
         let st = self.state.clone();
         let Some(api) = self.state.read(cx).api.clone() else { return };
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let r = flat(crate::runtime::run(async move { api.request::<Value>(Method::GET, &path, None, &extra).await }).await);
+            let r = flat(crate::runtime::run(async move { api.event_attendees(&server, &event, answer, after.as_deref(), reason).await }).await);
             let _ = this.update(cx, |this, cx| {
                 if mine != this.request {
                     return;
@@ -352,17 +349,13 @@ impl EventPeople {
         let user = attendee.get("user").and_then(|u| js(u, "_id")).unwrap_or_default().to_owned();
         self.acting = Some(user.clone());
         self.error = None;
-        let base = format!("/servers/{}/events/{}/attendees/{}", seg(&self.server), seg(&self.id), seg(&user));
+        let (server, event, who) = (self.server.clone(), self.id.clone(), user.clone());
         let Some(api) = self.state.read(cx).api.clone() else { return };
         cx.notify();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
             let r = flat(crate::runtime::run(async move {
-                if seat {
-                    let body = if over { json!({ "over_capacity": true }) } else { json!({}) };
-                    api.request::<Value>(Method::POST, &format!("{base}/seat"), Some(body), &Extra::default()).await
-                } else {
-                    api.request::<Value>(Method::DELETE, &base, None, &Extra::default()).await
-                }
+                let action = if seat { EventAction::Seat { user: who, over_capacity: over } } else { EventAction::Unseat(who) };
+                api.event_action(&server, &event, &action).await
             })
             .await);
             let _ = this.update(cx, |this, cx| {
@@ -388,8 +381,8 @@ impl EventPeople {
     }
 
     fn load_stats(&mut self, cx: &mut Context<Self>) {
-        let path = format!("/servers/{}/events/{}/stats", seg(&self.server), seg(&self.id));
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, cx| {
+        let (server, event) = (self.server.clone(), self.id.clone());
+        kit::load(&self.state, cx, move |api| async move { api.event_stats(&server, &event).await }, |this: &mut Self, r, cx| {
             this.stats = Some(r);
             cx.notify();
         });
@@ -474,7 +467,7 @@ impl EventPeople {
                     .rounded(px(12.))
                     .border_1()
                     .border_color(tok::warning())
-                    .child(div().font_weight(FontWeight::BOLD).child(crate::ui::tf("Seat {0} past the limit?", &[name.as_str().into()])))
+                    .child(div().font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says_line(crate::ui::tf("Seat {0} past the limit?", &[name.as_str().into()]))))
                     .child(super::note(crate::ui::tf(
                         "All {0} seats are taken. The event then shows as over its limit, and the audit log notes it under your name.",
                         &[cap.into()],
@@ -551,7 +544,7 @@ impl EventPeople {
                             .min_w_0()
                             .child(kit::auto_dir(&name).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()))
                             .when(self.filter == Filter::Waiting, |d| {
-                                d.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::tf("Number {0} in line", &[(i + 1).into()])))
+                                d.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says_line(crate::ui::tf("Number {0} in line", &[(i + 1).into()]))))
                             }),
                     )
                     .child(actions),
@@ -752,13 +745,14 @@ impl EventShare {
         app_origin(self.state.read(cx))
     }
 
-    fn act(&mut self, method: Method, path: String, body: Option<Value>, reload_invitations: bool, cx: &mut Context<Self>) {
+    fn act(&mut self, action: EventAction, reload_invitations: bool, cx: &mut Context<Self>) {
         self.busy = true;
         self.error = None;
         cx.notify();
         let Some(api) = self.state.read(cx).api.clone() else { return };
+        let (server, event) = (self.server.clone(), self.id.clone());
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let r = flat(crate::runtime::run(async move { api.request::<Value>(method, &path, body, &Extra::default()).await }).await);
+            let r = flat(crate::runtime::run(async move { api.event_action(&server, &event, &action).await }).await);
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 match r {
@@ -782,14 +776,13 @@ impl EventShare {
     }
 
     fn set_link(&mut self, data: Value, cx: &mut Context<Self>) {
-        let path = format!("/servers/{}/events/{}/link", seg(&self.server), seg(&self.id));
-        self.act(Method::PUT, path, Some(data), false, cx);
+        self.act(EventAction::SetLink(data), false, cx);
     }
 
     fn load_invitations(&mut self, cx: &mut Context<Self>) {
         self.invitations_asked = true;
-        let path = format!("/servers/{}/events/{}/invitations", seg(&self.server), seg(&self.id));
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, cx| {
+        let (server, event) = (self.server.clone(), self.id.clone());
+        kit::load(&self.state, cx, move |api| async move { api.event_invitations(&server, &event).await }, |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => this.invitations = Some(v.get("invitations").and_then(Value::as_array).cloned().unwrap_or_default()),
                 Err(e) => this.error = Some(e),
@@ -911,17 +904,15 @@ impl Render for EventShare {
                     );
                 }
                 let this = this.clone();
-                let (sv, id) = (self.server.clone(), self.id.clone());
                 sharing = sharing.row(
                     row("event-link-remove", t("Remove the link").into_owned())
                         .icon(L::CircleX)
                         .description(t("The link stops working at once.").into_owned())
                         .danger(true)
                         .on_click(move |_, cx| {
-                            let path = format!("/servers/{}/events/{}/link", seg(&sv), seg(&id));
                             let _ = this.update(cx, |v, cx| {
                                 if !v.busy {
-                                    v.act(Method::DELETE, path, None, false, cx)
+                                    v.act(EventAction::RemoveLink, false, cx)
                                 }
                             });
                         }),
@@ -948,7 +939,6 @@ impl Render for EventShare {
                 let (t1, t2) = (this.clone(), this.clone());
                 let (c1, u1) = (code.clone(), url.clone());
                 let copied = self.copied.as_deref() == Some(code.as_str());
-                let (sv, id) = (self.server.clone(), self.id.clone());
                 sec = sec.row(
                     row(SharedString::from(format!("event-invitation-{code}")), url.clone())
                         .icon(L::Link)
@@ -964,10 +954,10 @@ impl Render for EventShare {
                                 ))
                                 .child(parts::icon_button(&p, SharedString::from(format!("event-invitation-remove-{code}")), L::Trash, "", Variant::Text).on_click(
                                     move |_, _, cx| {
-                                        let path = format!("/servers/{}/events/{}/invitations/{}", seg(&sv), seg(&id), seg(&code));
+                                        let gone = code.clone();
                                         let _ = t2.update(cx, |v, cx| {
                                             if !v.busy {
-                                                v.act(Method::DELETE, path, None, true, cx)
+                                                v.act(EventAction::RemoveInvitation(gone), true, cx)
                                             }
                                         });
                                     },
@@ -1012,7 +1002,6 @@ impl Render for EventShare {
                     cx.notify();
                 });
             });
-            let (sv, id) = (self.server.clone(), self.id.clone());
             let (u, e) = (self.uses.clone(), self.expires.clone());
             let disabled = self.busy || full;
             sec.child(
@@ -1043,8 +1032,7 @@ impl Render for EventShare {
                                         {
                                             body["expires_in"] = json!(n);
                                         }
-                                        let path = format!("/servers/{}/events/{}/invitations", seg(&sv), seg(&id));
-                                        let _ = tm.update(cx, |v, cx| v.act(Method::POST, path, Some(body), true, cx));
+                                        let _ = tm.update(cx, |v, cx| v.act(EventAction::CreateInvitation(body), true, cx));
                                     }),
                             ),
                     )

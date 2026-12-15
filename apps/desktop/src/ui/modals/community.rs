@@ -910,10 +910,10 @@ impl Render for SteamGames {
                                     .line_height(px(16.))
                                     .text_color(p.fg_secondary)
                                     .child(div().min_w_0().when(total > 0., |d| {
-                                        d.child(tf(
+                                        d.child(crate::ui::dir_text::says_line(tf(
                                             "{0} of {1} achievements",
                                             &[arg(number(unlocked)), arg(number(total))],
-                                        ))
+                                        )))
                                     }))
                                     .child(
                                         hrow()
@@ -921,7 +921,7 @@ impl Render for SteamGames {
                                             .items_center()
                                             .gap(px(4.))
                                             .child(Icon::new(L::Clock).size(px(13.)))
-                                            .child(tf("{0} h", &[arg(number(n(item, "hours").unwrap_or(0.)))])),
+                                            .child(crate::ui::dir_text::says_line(tf("{0} h", &[arg(number(n(item, "hours").unwrap_or(0.)))]))),
                                     ),
                             ),
                     );

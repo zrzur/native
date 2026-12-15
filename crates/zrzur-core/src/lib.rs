@@ -21,6 +21,8 @@ pub mod platform_spell;
 pub mod routes;
 pub mod routes_setx;
 pub mod routes_pagesx;
+pub mod errors;
+pub mod links;
 pub mod routes_core;
 pub mod routes_routes;
 pub mod runtime;

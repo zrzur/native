@@ -128,7 +128,7 @@ fn own_dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App,
 }
 
 fn body_text(s: impl Into<SharedString>) -> gpui::Div {
-    div().child(s.into())
+    div().child(crate::ui::dir_text::says(s.into()))
 }
 
 // =============================================================== links

@@ -1344,7 +1344,7 @@ impl Render for Interests {
                                         .text_size(px(12.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(tok::fg_muted())
-                                        .child(tf("Role: {0}", &[arg(role.name.clone())])),
+                                        .child(crate::ui::dir_text::says_line(tf("Role: {0}", &[arg(role.name.clone())]))),
                                 ))
                             }),
                     )

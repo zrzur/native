@@ -1192,7 +1192,7 @@ impl DiscoverView {
                             super::modals::promote::open_promote_server(window, cx, &st, &target.id);
                         }
                     })
-                    .child(div().max_w(px(220.)).truncate().child(super::tf("Promote {0}", &[kit::s(name)]))),
+                    .child(div().max_w(px(220.)).truncate().child(crate::ui::dir_text::says_line(super::tf("Promote {0}", &[kit::s(name)])))),
             )
             .into_any_element()
     }

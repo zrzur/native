@@ -39,10 +39,29 @@ pub fn on_a_screen(place: &WindowPlace, screens: &[(f32, f32, f32, f32)]) -> boo
     })
 }
 
+/// (lane screens) `ZRZUR_WINDOW_SIZE=1280x800`: a size forced from outside
+pub fn forced_size() -> Option<(f32, f32)> {
+    let v = std::env::var("ZRZUR_WINDOW_SIZE").ok()?;
+    let (w, h) = v.split_once(['x', 'X'])?;
+    Some((w.trim().parse().ok()?, h.trim().parse().ok()?))
+}
+
+/// Whether the place may be written: not while a size is forced (the env
+/// above, or the development command `win-size`), so a test's size never
+/// becomes the next start's.
+fn may_keep() -> bool {
+    crate::desktop::current().remember_window && forced_size().is_none() && !crate::ui::screens::dev_sized()
+}
+
 /// The bounds to open with: the kept ones when still on a screen, else
 /// `fallback` (centred).
 pub fn initial(fallback: Bounds<Pixels>, cx: &App) -> WindowBounds {
     // (lane toggles) Settings › Desktop: not kept, always centred
+    // (lane screens) `ZRZUR_WINDOW_SIZE=WxH` (lanes, tests): that size,
+    // centred, and nothing kept
+    if let Some((w, h)) = forced_size() {
+        return WindowBounds::Windowed(Bounds::centered(None, size(px(w.max(MIN.0)), px(h.max(MIN.1))), cx));
+    }
     let kept = crate::desktop::current().remember_window.then(|| crate::desktop::load().window).flatten();
     let Some(place) = kept else {
         return WindowBounds::Windowed(fallback);
@@ -97,7 +116,7 @@ pub fn watch(window: AnyWindowHandle, cx: &mut App) {
     cx.set_global(Watch { window, task: None });
     set_enabled(crate::desktop::current().remember_window, cx);
     cx.on_app_quit(move |cx| {
-        if let Some(now) = read(cx).filter(|_| crate::desktop::current().remember_window) {
+        if let Some(now) = read(cx).filter(|_| may_keep()) {
             crate::desktop::save_window(now);
         }
         async {}
@@ -130,7 +149,7 @@ pub fn set_enabled(on: bool, cx: &mut App) {
         loop {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             let Some(now) = cx.update(|cx| read(cx)) else { continue };
-            if Some(now) != last {
+            if Some(now) != last && may_keep() {
                 last = Some(now);
                 crate::desktop::save_window(now);
             }

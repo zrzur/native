@@ -1136,7 +1136,7 @@ impl Render for PromoteServer {
                         .text_size(px(22.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .line_height(px(28.))
-                        .child(tf("Top {0}", &[arg(tier.guarantee.to_string())])),
+                        .child(crate::ui::dir_text::says_line(tf("Top {0}", &[arg(tier.guarantee.to_string())]))),
                 );
             let tier_body = v_flex()
                 .flex_1()
@@ -1205,7 +1205,7 @@ impl Render for PromoteServer {
                         div()
                             .text_size(px(12.))
                             .text_color(p.fg_muted)
-                            .child(tf("Running until {0}", &[arg(ends)])),
+                            .child(crate::ui::dir_text::says_line(tf("Running until {0}", &[arg(ends)]))),
                     )
                 });
             tiers = tiers.child(
@@ -1256,10 +1256,10 @@ impl Render for PromoteServer {
                 .when(is_rtl(), |d| d.mr(px(6.)))
                 .when(!is_rtl(), |d| d.ml(px(6.)))
                 .whitespace_nowrap()
-                .child(tf(
+                .child(crate::ui::dir_text::says_line(tf(
                     "{0} of {1} open",
                     &[arg(s.promoted_open.to_string()), arg(s.promoted_slots.to_string())],
-                )),
+                ))),
         );
         let mut section = v_flex()
             .gap(px(12.))
@@ -1299,10 +1299,10 @@ impl Render for PromoteServer {
                     .text_size(px(13.))
                     .text_color(p.fg_secondary)
                     .child(Icon::new(L::Users).size(px(14.)).text_color(premium()))
-                    .child(tf(
+                    .child(crate::ui::dir_text::says_line(tf(
                         "~{0} people browsed Discover this week",
                         &[arg(number(s.weekly_browsers))],
-                    )),
+                    ))),
             );
         }
         if let Some(stats) = &s.promoted {
@@ -1336,7 +1336,7 @@ impl Render for PromoteServer {
                     div()
                         .text_size(px(12.))
                         .text_color(p.fg_muted)
-                        .child(tf("In the top row until {0}", &[arg(date(&stats.ends_at))])),
+                        .child(crate::ui::dir_text::says_line(tf("In the top row until {0}", &[arg(date(&stats.ends_at))]))),
                 );
         }
         // the footer: where the line stands, the length, the price, the button
@@ -1370,7 +1370,7 @@ impl Render for PromoteServer {
                     .text_size(px(12.))
                     .text_color(p.fg_secondary)
                     .when_some(line_note, |d, n| d.child(n))
-                    .when_some(top_starts, |d, iso| d.child(tf("Starts about {0}", &[arg(date(&iso))]))),
+                    .when_some(top_starts, |d, iso| d.child(crate::ui::dir_text::says_line(tf("Starts about {0}", &[arg(date(&iso))])))),
             );
         }
         if durations.len() > 1 {
@@ -1480,10 +1480,10 @@ impl PromoteServer {
             ));
             text = text.child(div().child(line));
         } else {
-            text = text.child(div().child(tf(
+            text = text.child(div().child(crate::ui::dir_text::says_line(tf(
                 "{0} for {1} days: {2}, paid once.",
                 &[arg(name), arg(pending.days.to_string()), arg(price)],
-            )));
+            ))));
         }
         text = text.child(vat(p));
 

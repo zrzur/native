@@ -44,6 +44,58 @@ pub fn delete_token(user_id: &str) -> anyhow::Result<()> {
     }
 }
 
+/// The key that encrypts this account's local cache (`zrzur_cache::XChaCha`),
+/// kept in the credential store next to the token, never in the data folder.
+/// Made on first use; the flag is true when it was just made (an older cache
+/// of the account, plain or under a lost key, is then wiped by the caller).
+/// `None` when the credential store cannot keep it: then no cache at all.
+pub fn cache_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
+    let entry = cache_key_entry(user_id).ok()?;
+    if let Ok(stored) = entry.get_password() {
+        let stored = zrzur_cache::Zeroizing::new(stored);
+        if let Some(key) = from_hex(stored.trim()) {
+            return Some((key, false));
+        }
+        log::warn!("cache key: unreadable, making a new one");
+    }
+    let key = zrzur_cache::XChaCha::new_key().ok()?;
+    let hex = zrzur_cache::Zeroizing::new(key.iter().map(|b| format!("{b:02x}")).collect::<String>());
+    if let Err(e) = entry.set_password(&hex) {
+        log::warn!("cache key: the credential store refused it: {e}");
+        return None;
+    }
+    // read back: a store that forgets would leave a cache nobody can open
+    let back = zrzur_cache::Zeroizing::new(entry.get_password().ok()?);
+    (back.trim() == hex.as_str()).then_some((key, true))
+}
+
+pub fn delete_cache_key(user_id: &str) {
+    if let Ok(entry) = cache_key_entry(user_id) {
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(e) => log::warn!("cache key: {e}"),
+        }
+    }
+}
+
+fn cache_key_entry(user_id: &str) -> keyring::Result<keyring::Entry> {
+    keyring::Entry::new(SERVICE, &format!("cache-key/{user_id}"))
+}
+
+fn from_hex(s: &str) -> Option<zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>> {
+    let bytes = s.as_bytes();
+    if bytes.len() != zrzur_cache::KEY_LEN * 2 {
+        return None;
+    }
+    let mut key = zrzur_cache::Zeroizing::new([0u8; zrzur_cache::KEY_LEN]);
+    for (i, pair) in bytes.chunks(2).enumerate() {
+        let hi = (pair[0] as char).to_digit(16)?;
+        let lo = (pair[1] as char).to_digit(16)?;
+        key[i] = (hi * 16 + lo) as u8;
+    }
+    Some(key)
+}
+
 /// The chosen interface language, kept outside any account (the sign-in
 /// screen uses it too).
 pub fn save_locale(code: &str) -> std::io::Result<()> {

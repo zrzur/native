@@ -202,11 +202,11 @@ impl Detail {
                         .into_any_element(),
                 ),
                 Some(st) if s(st, "action") == Some("Decider") => {
-                    Some(div().child(tf("Game {0} · decider", &[game.into()])).into_any_element())
+                    Some(div().child(crate::ui::dir_text::says_line(tf("Game {0} · decider", &[game.into()]))).into_any_element())
                 }
                 Some(st) => Some(
                     div()
-                        .child(tf("Game {0} · {1}", &[game.into(), arg(self.side_name(m, s(st, "slot").unwrap_or("a")))]))
+                        .child(crate::ui::dir_text::says_line(tf("Game {0} · {1}", &[game.into(), arg(self.side_name(m, s(st, "slot").unwrap_or("a")))])))
                         .into_any_element(),
                 ),
                 None if my_turn => Some(
@@ -368,10 +368,10 @@ impl Detail {
                     .rounded(px(8.))
                     .bg(tok::bg_input())
                     .text_size(px(14.))
-                    .child(div().flex_1().min_w(px(200.)).child(tf(
+                    .child(div().flex_1().min_w(px(200.)).child(crate::ui::dir_text::says_line(tf(
                         "{0} proposed {1}.",
                         &[arg(self.side_name(m, slot)), arg(labels::when(pr_at, true))],
-                    )))
+                    ))))
                     .when(theirs && can_set, |d| {
                         d.child(
                             sp::button(&p, "schedule-accept", t("Agree to this time").into_owned(), Variant::Filled)

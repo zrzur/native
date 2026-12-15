@@ -856,15 +856,15 @@ pub fn forwarded_frame(
                     let id = origin.message.clone();
                     move |_, _, cx| crate::ui::jump::jump_to(&st, &ch, &id, cx)
                 })
-                .child(tf(
+                .child(crate::ui::dir_text::says_line(tf(
                     "From {0} · {1}",
                     &[arg(format!("\u{2068}{place}\u{2069}")), arg(sent.clone())],
-                ))
+                )))
                 .into_any_element()
         }
         None => div()
             .truncate()
-            .child(tf("Sent {0}", &[arg(sent)]))
+            .child(crate::ui::dir_text::says_line(tf("Sent {0}", &[arg(sent)])))
             .into_any_element(),
     };
     let rtl = panels::rtl();
@@ -963,8 +963,10 @@ pub fn game_invite_card(
     let art = invite
         .game
         .large_image
-        .clone()
-        .filter(|u| u.starts_with("https://"));
+        .as_deref()
+        .filter(|u| u.starts_with("https://"))
+        // (privacy lane) set by another person's client: only through the proxy
+        .and_then(|u| crate::ui::avatar::proxy_file(s, u));
     let id = invite.id.clone();
     let voice = invite.voice_channel.clone();
     let caption = if own {
@@ -1055,13 +1057,13 @@ pub fn game_invite_card(
                                     panels::start_text(div())
                                         .text_size(px(13.))
                                         .text_color(z::fg_secondary())
-                                        .child(tf(
+                                        .child(crate::ui::dir_text::says_line(tf(
                                             "{0} of {1} in the group",
                                             &[
                                                 zrzur_i18n::Arg::from(party.size as i64),
                                                 zrzur_i18n::Arg::from(party.max as i64),
                                             ],
-                                        )),
+                                        ))),
                                 )
                             })
                             .child(

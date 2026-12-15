@@ -186,7 +186,7 @@ impl Render for PlusPage {
                             .text_size(px(12.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(p.fg_secondary)
-                            .child(tf("or {0} a year", &[arg(billing::format_price(year, &cur))]))
+                            .child(crate::ui::dir_text::says_line(tf("or {0} a year", &[arg(billing::format_price(year, &cur))])))
                             .child(
                                 div()
                                     .px(px(7.))

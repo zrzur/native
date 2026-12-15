@@ -147,7 +147,7 @@ fn muted(text: impl Into<SharedString>) -> gpui::Div {
         .text_size(px(13.))
         .line_height(px(20.))
         .text_color(tok::fg_secondary())
-        .child(text.into())
+        .child(crate::ui::dir_text::says(text.into()))
 }
 
 /// One fact of the hero (`Facts`: dt above dd).

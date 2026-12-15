@@ -262,7 +262,7 @@ impl Render for BadgeGuide {
                 .line_height(px(20.))
                 .text_color(tok::fg_secondary())
                 .child(start(div()).child(crate::ui::dir_text::says(t("Retired badges are not listed here; people who have one keep it."))))
-                .child(start(div()).child(crate::ui::tf("Criteria last changed on {0}.", &[crate::ui::arg(long_date(2026, 11, 24))]))),
+                .child(start(div()).child(crate::ui::dir_text::says_line(crate::ui::tf("Criteria last changed on {0}.", &[crate::ui::arg(long_date(2026, 11, 24))])))),
         );
 
         v_flex()

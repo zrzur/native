@@ -1085,7 +1085,7 @@ pub fn ephemeral_messages(
                                 SharedString::from(format!("thinking:{}", e.application)),
                                 z::fg_muted(),
                             ))
-                            .child(tf("{name} is thinking…", &[arg(name)]))
+                            .child(crate::ui::dir_text::says_line(tf("{name} is thinking…", &[arg(name)])))
                             .into_any_element()
                     }
                     PendingState::Pending => div()
@@ -1210,7 +1210,7 @@ pub fn bot_start_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> Optio
                     .flex_1()
                     .text_size(px(14.))
                     .text_color(z::fg_primary())
-                    .child(tf("You opened a link to {0}.", &[arg(name)])),
+                    .child(crate::ui::dir_text::says_line(tf("You opened a link to {0}.", &[arg(name)]))),
             )
             .child(panels::button(
                 "bot-start",

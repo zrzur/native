@@ -86,6 +86,24 @@ impl PlaceView {
     pub fn set_path(&mut self, path: &str, cx: &mut Context<Self>) {
         if self.path != path {
             self.path = path.to_owned();
+            // (lane screens, low RAM) the views of the place left go: only
+            // the one the new place draws stays (a chat is made again)
+            let keep = path_route(path);
+            if !matches!(keep, Route::Friends) {
+                self.friends = None;
+            }
+            if !matches!(keep, Route::Home) {
+                self.home = None;
+            }
+            if !matches!(keep, Route::Discover) {
+                self.discover = None;
+            }
+            if !matches!(keep, Route::Teams) {
+                self.teams = None;
+            }
+            if !matches!(keep, Route::Channel { .. } | Route::Conversation(_)) {
+                self.chat = None;
+            }
             cx.notify();
         }
     }
