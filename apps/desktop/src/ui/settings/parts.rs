@@ -458,6 +458,8 @@ pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedStri
     );
     let (hover, pressed, hover_border, hover_fg, focus) = (lk.hover, lk.pressed, lk.hover_border, lk.hover_fg, tk.focus);
     let label: SharedString = label.into();
+    // in the UI direction, so «…» and mixed words stay in order in Arabic
+    let label: SharedString = if label.is_empty() { label } else { crate::ui::dir_text::says_line(&label) };
     hrow()
         .id(id)
         .flex_none()

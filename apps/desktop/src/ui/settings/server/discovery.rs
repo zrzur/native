@@ -474,7 +474,7 @@ fn action(
             d.cursor_pointer().hover(move |d| d.bg(hover))
         })
         .when_some(icon, |d, i| d.child(Icon::new(i).size(px(16.))))
-        .child(label)
+        .child(crate::ui::dir_text::says_line(&label))
 }
 
 impl Render for DiscoveryPage {

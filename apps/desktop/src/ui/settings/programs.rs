@@ -297,9 +297,8 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
     // Status is a small coloured dot before the line, a hairline between
     // rows (Maher 2026-12-15: no check marks for status).
     let lines: Vec<&Value> = eligibility["checks"].as_array().into_iter().flatten().collect();
-    let count = lines.len();
-    let mut list = v_flex().w_full();
-    for (i, line) in lines.into_iter().enumerate() {
+    // two side by side (Maher 2026-12-15), a hairline between the pairs
+    let cell = |line: &Value| {
         let met = line["met"].as_bool();
         let color = match met {
             None => p.fg_muted,
@@ -310,16 +309,30 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
         if met.is_none() && kit::s(line, "code") != "retention" {
             text = format!("{text} · {}", t("a person checks it"));
         }
-        list = list.child(
-            hrow()
-                .w_full()
-                .items_start()
-                .gap(px(10.))
-                .when(i > 0, |d| d.pt(px(10.)).border_t_1().border_color(frame::box_border()))
-                .when(i + 1 < count, |d| d.pb(px(10.)))
-                .child(div().flex_none().h(px(20.)).flex().items_center().child(div().size(px(6.)).rounded_full().bg(color)))
-                .child(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(crate::ui::dir_text::says(text))),
-        );
+        hrow()
+            .flex_1()
+            .min_w_0()
+            .items_start()
+            .gap(px(10.))
+            .child(div().flex_none().h(px(20.)).flex().items_center().child(div().size(px(6.)).rounded_full().bg(color)))
+            .child(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(crate::ui::dir_text::says(text)))
+    };
+    let pairs: Vec<&[&Value]> = lines.chunks(2).collect();
+    let count = pairs.len();
+    let mut list = v_flex().w_full();
+    for (i, pair) in pairs.into_iter().enumerate() {
+        let mut r = hrow()
+            .w_full()
+            .items_start()
+            .gap(px(24.))
+            .when(i > 0, |d| d.pt(px(10.)).border_t_1().border_color(frame::box_border()))
+            .when(i + 1 < count, |d| d.pb(px(10.)))
+            .child(cell(pair[0]));
+        r = match pair.get(1) {
+            Some(second) => r.child(cell(second)),
+            None => r.child(div().flex_1()),
+        };
+        list = list.child(r);
     }
     if let Some(blocked) = eligibility["blocked"].as_str() {
         let mut line = failure(blocked).unwrap_or_else(|| blocked.to_owned());
