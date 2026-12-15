@@ -1201,7 +1201,7 @@ fn stepper(
         .px(px(4.))
         .gap(px(4.))
         .items_center()
-        .rounded(px(10.))
+        .rounded(px(crate::ui::kit::shape::field()))
         .bg(p.field)
         .border_1()
         .border_color(if invalid { p.error } else { sp::field_border() })
@@ -1244,7 +1244,7 @@ fn textarea(id: &'static str, state: &Entity<TextareaState>, p: &crate::theme::P
         .min_h(px(96.))
         .px(px(14.))
         .py(px(10.))
-        .rounded(px(10.))
+        .rounded(px(crate::ui::kit::shape::field()))
         .bg(p.field)
         .border_1()
         .border_color(if invalid { p.error } else { sp::field_border() })
@@ -1553,8 +1553,7 @@ impl Form {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .rounded(px(10.))
-                            .bg(if on { p.accent.opacity(0.14) } else { tok::fg_primary().opacity(0.06) })
+                            // the web's Glyph tile (6 % fill) left out: no icon tiles (Maher, 2026-12-15)
                             .child(format_glyph(format, if on { tok::accent_text() } else { tok::fg_secondary() })),
                     )
                     .child(

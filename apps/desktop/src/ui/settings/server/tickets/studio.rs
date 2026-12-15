@@ -358,7 +358,7 @@ pub(super) fn area(p: &Palette, id: SharedString, label: String, input: &Entity<
                 .w_full()
                 .px(px(14.))
                 .py(px(10.))
-                .rounded(px(10.))
+                .rounded(px(crate::ui::kit::shape::field()))
                 .bg(p.field)
                 .border_1()
                 .border_color(if focus { p.accent } else { parts::field_border() })

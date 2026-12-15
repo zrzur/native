@@ -342,7 +342,7 @@ fn card_base() -> gpui::Div {
         .my(px(4.))
         .py(px(12.))
         .px(px(16.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::card_border())

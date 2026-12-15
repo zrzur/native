@@ -39,7 +39,7 @@ use parking_lot::Mutex;
 use tokio::sync::mpsc;
 
 use crate::api::{Api, ApiError};
-use crate::gateway::GatewayEvent;
+use crate::gateway::{GatewayEvent, ReadyFields};
 use crate::models as v0;
 use crate::platform::Platform;
 use crate::routes::InstanceConfig;
@@ -129,8 +129,6 @@ impl From<Failure> for Error {
     fn from(e: Failure) -> Self {
         match e {
             Failure::Api(e) => Error::Api(e),
-            Failure::Task(t) if t == "not signed in" => Error::NotSignedIn,
-            Failure::Task(t) if t == "empty message" => Error::Empty,
             Failure::Task(t) => Error::Task(t),
         }
     }
@@ -199,6 +197,8 @@ pub struct ClientBuilder {
     platform: Option<Platform>,
     data_dir: Option<PathBuf>,
     no_state: bool,
+    user_agent: Option<String>,
+    ready: Option<ReadyFields>,
 }
 
 impl std::fmt::Debug for ClientBuilder {
@@ -209,6 +209,8 @@ impl std::fmt::Debug for ClientBuilder {
             .field("platform", &self.platform.is_some())
             .field("data_dir", &self.data_dir)
             .field("no_state", &self.no_state)
+            .field("user_agent", &self.user_agent)
+            .field("ready", &self.ready)
             .finish()
     }
 }
@@ -257,6 +259,22 @@ impl ClientBuilder {
         self
     }
 
+    /// The `User-Agent` sent with every request, e.g. `"my-bot/1.0"`.
+    /// Default: `ZrzurCore/<version> (bot)` or `(client)`.
+    pub fn user_agent(mut self, user_agent: impl Into<String>) -> Self {
+        self.user_agent = Some(user_agent.into());
+        self
+    }
+
+    /// Which parts of `Ready` the socket asks for. Default
+    /// [`ReadyFields::app`] (users, servers, channels, members, emojis,
+    /// voice states, unreads, policy changes);
+    /// [`ReadyFields::server_default`] or [`ReadyFields::only`] for less.
+    pub fn ready_fields(mut self, fields: ReadyFields) -> Self {
+        self.ready = Some(fields);
+        self
+    }
+
     /// Makes the client. Nothing goes over the network yet; call
     /// [`Client::connect`] for the socket, or use [`Client::api`] at once.
     pub fn build(self) -> Result<Client> {
@@ -264,10 +282,29 @@ impl ClientBuilder {
         let platform = self.platform.unwrap_or_else(|| {
             Platform::plain(self.data_dir.unwrap_or_else(|| std::env::temp_dir().join("zrzur-core")))
         });
+        // the TLS provider reqwest and the socket use (once per process; a
+        // second call is a no-op, also when the app installed it already)
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let (core, events) = if self.no_state { AppCore::new(platform) } else { AppCore::new_with_store(platform) };
+        if let Some(ready) = self.ready {
+            core.set_ready_fields(ready);
+        }
+        let is_bot = self.token.as_ref().is_some_and(Token::is_bot);
+        let agent = self.user_agent.unwrap_or_else(|| {
+            format!("ZrzurCore/{} ({})", env!("CARGO_PKG_VERSION"), if is_bot { "bot" } else { "client" })
+        });
         match &self.token {
-            Some(Token::User(t)) => core.set_session(&api_base, t),
-            Some(Token::Bot(t)) => core.set_bot_session(&api_base, t),
+            Some(token) => {
+                let api = {
+                    let _guard = crate::runtime::runtime().enter();
+                    Api::with_user_agent(&api_base, &agent)
+                };
+                let api = match token {
+                    Token::User(t) => api.with_token(Some(t)),
+                    Token::Bot(t) => api.with_bot_token(t),
+                };
+                core.set_session_api(&api_base, api);
+            }
             None => core.set_base(&api_base),
         }
         Ok(Client { core, events: Arc::new(Mutex::new(Some(events))), api_base })
@@ -435,7 +472,7 @@ impl Client {
     /// Sends a text message through the outbox (nonce, `@silent`, retried
     /// while offline) and returns it as the server stored it.
     pub async fn send(&self, channel: &str, content: &str) -> Result<v0::Message> {
-        Ok(self.core.send_and_wait(channel, content).await?)
+        self.core.send_text(channel, content).await
     }
 
     /// Replies to a message (mentioning its author when `mention`).
@@ -619,6 +656,8 @@ mod tests {
         let api = client.api().unwrap();
         assert!(api.is_bot());
         assert_eq!(api.token(), Some("x"));
+        let agent = Client::builder().api(LOCAL_API).data_dir(&dir).bot_token("x").user_agent("my-bot/1").build().unwrap();
+        assert!(agent.api().unwrap().is_bot());
         let user = Client::builder().api(LOCAL_API).data_dir(&dir).user_token("y").build().unwrap();
         assert!(!user.api().unwrap().is_bot());
     }
@@ -640,7 +679,7 @@ mod tests {
 
     #[test]
     fn failure_maps_to_typed_errors() {
-        assert!(matches!(Error::from(Failure::Task("not signed in".into())), Error::NotSignedIn));
+        assert!(matches!(Error::from(Failure::Task("x".into())), Error::Task(_)));
         assert!(matches!(Error::from(Failure::Api(ApiError::Network("x".into()))), Error::Api(_)));
     }
 }

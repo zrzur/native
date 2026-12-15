@@ -779,7 +779,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         .items_start()
         .gap(px(12.))
         .p(px(12.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tokens::box_bg())
         .border_1()
         .border_color(tokens::box_border())

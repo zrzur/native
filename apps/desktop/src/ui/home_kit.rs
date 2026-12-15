@@ -529,7 +529,7 @@ pub fn search_box(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .items_center()
         .when(!rtl, |d| d.pl(px(12.)).pr(px(4.)))
         .when(rtl, |d| d.pr(px(12.)).pl(px(4.)))
-        .rounded(px(10.))
+        .rounded(px(crate::ui::kit::shape::field()))
         // (lane kit, review item 5) the field colours of the theme in effect
         .bg(crate::ui::frame::tok::current().field_bg)
         .border_1()

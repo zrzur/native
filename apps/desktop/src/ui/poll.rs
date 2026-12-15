@@ -530,7 +530,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
             .my(px(4.))
             .p(px(12.))
             .gap(px(8.))
-            .rounded(px(16.))
+            .rounded(px(crate::ui::kit::shape::card()))
             .border_1()
             .border_color(box_border())
             .bg(box_bg())

@@ -522,9 +522,8 @@ impl LoginView {
             .justify_center()
             .gap_2()
             .rounded(px(12.))
-            .bg(p.accent)
-            .hover(|s| s.bg(p.accent_hover))
-            .active(|s| s.bg(p.accent_pressed))
+            // (lane kit, review item 4) the Filled look: theme fill, press, focus ring
+            .map(crate::ui::kit::button::filled_look)
             .cursor_pointer()
             // gpui's blur radius is the standard deviation: half the CSS blur
             .shadow(vec![
@@ -545,10 +544,10 @@ impl LoginView {
             ])
             .when(busy, |d| {
                 d.child(
-                    gpui_component::spinner::Spinner::new().color(gpui::white()).with_size(px(16.)),
+                    gpui_component::spinner::Spinner::new().color(crate::ui::frame::tok::current().on_accent).with_size(px(16.)),
                 )
             })
-            .child(text(label, 15., 20., FontWeight::BOLD, gpui::white()))
+            .child(text(label, 15., 20., FontWeight::BOLD, crate::ui::frame::tok::current().on_accent))
             .on_click(cx.listener(move |this, ev, window, cx| {
                 if !this.busy {
                     on_click(this, ev, window, cx)

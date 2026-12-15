@@ -79,7 +79,7 @@ fn name_look(style: &Value) -> (Option<Hsla>, FontWeight) {
 }
 
 impl Page {
-    fn style_file(&self, style: &Value, field: &str, cx: &App) -> Option<String> {
+    pub(super) fn style_file(&self, style: &Value, field: &str, cx: &App) -> Option<String> {
         let worn = style.get(field).and_then(Value::as_str).is_some_and(|v| v.starts_with("c:"));
         let file = style.get(format!("{field}_file")).and_then(Value::as_str).filter(|f| !f.is_empty() && worn)?;
         let base = self.state.read(cx).config.as_ref()?.files_url()?;
@@ -87,7 +87,7 @@ impl Page {
     }
 
     /// `WornAvatar`: you in the style's decoration.
-    fn worn_avatar(&self, style: &Value, size: f32, online: bool, cx: &App) -> AnyElement {
+    pub(super) fn worn_avatar(&self, style: &Value, size: f32, online: bool, cx: &App) -> AnyElement {
         let p = crate::ui::colors(cx);
         let (url, _) = self.wearer(cx);
         let decoration = self.style_file(style, "decoration", cx);
@@ -96,8 +96,9 @@ impl Page {
             .size(px(size))
             .flex_none()
             .child(crate::ui::avatar::avatar(url, size, &p, None))
+            // `AvatarDecoration`: the art 1.5x the avatar, centred on it
             .children(decoration.map(|u| {
-                let room = size * 0.1;
+                let room = size * 0.25;
                 img(u).absolute().top(px(-room)).left(px(-room)).size(px(size + room * 2.)).object_fit(ObjectFit::Contain)
             }))
             .when(online, |d| {
@@ -117,7 +118,7 @@ impl Page {
             .into_any_element()
     }
 
-    fn styled_name(&self, style: &Value, size: f32, cx: &App) -> gpui::Div {
+    pub(super) fn styled_name(&self, style: &Value, size: f32, cx: &App) -> gpui::Div {
         let (_, name) = self.wearer(cx);
         let (colour, weight) = name_look(style);
         kit::auto_dir(&name)

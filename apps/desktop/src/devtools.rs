@@ -18,6 +18,9 @@ use gpui::{App, AsyncApp, Entity};
 
 use crate::state::{AppState, DevCommand, Route};
 
+// (lane coresdk) `dev-bot-token`, `dev-delete`: test bots for the core examples
+mod bot_token;
+
 pub fn start(state: Entity<AppState>, cx: &mut App) {
     let Ok(path) = std::env::var("ZRZUR_DEV_COMMANDS") else { return };
     let path = PathBuf::from(path);
@@ -121,6 +124,10 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                             crate::ui::screens::dev(cmd, &rest, cx)
                         }
                     });
+                    continue;
+                }
+                if cmd == "dev-bot-token" || cmd == "dev-delete" {
+                    let _ = cx.update(|cx| bot_token::run(&state, cmd, &rest, cx));
                     continue;
                 }
                 if cmd == "tabs" || cmd == "screen-parts" {

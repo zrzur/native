@@ -409,7 +409,7 @@ impl StaticPage {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(10.))
+                .rounded(px(crate::ui::kit::shape::field()))
                 .bg(p.field)
                 .border_1()
                 .border_color(parts::field_border())

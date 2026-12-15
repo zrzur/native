@@ -126,7 +126,7 @@ fn sky_svg(lit: usize, rtl: bool) -> String {
 
 /// The sky picture, made once per (lit, direction, colours) and kept: a new
 /// `Image` each render rebuilt 200 birds of SVG every frame of the fade.
-fn sky_picture(lit: usize, rtl: bool) -> Arc<Image> {
+pub(crate) fn sky_picture(lit: usize, rtl: bool) -> Arc<Image> {
     thread_local! {
         static LAST: std::cell::RefCell<Option<((usize, bool, String), Arc<Image>)>> = const { std::cell::RefCell::new(None) };
     }

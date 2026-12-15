@@ -572,7 +572,7 @@ fn game_art(state: &AppState, game: &Value, size: f32) -> AnyElement {
 
 /// `Box` of the teams pages.
 fn boxed(body: AnyElement) -> AnyElement {
-    v_flex().p(px(16.)).rounded(px(16.)).border_1().border_color(tok::card_border()).bg(tok::box_bg()).child(body).into_any_element()
+    v_flex().p(px(16.)).rounded(px(crate::ui::kit::shape::card())).border_1().border_color(tok::card_border()).bg(tok::box_bg()).child(body).into_any_element()
 }
 
 /// `BoxHead`: an icon, the title, a quiet note at the end.
@@ -623,7 +623,7 @@ fn empty(text: String) -> AnyElement {
     v_flex()
         .items_center()
         .p(px(24.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .border_1()
         .border_color(tok::card_border())
         .bg(tok::box_bg())

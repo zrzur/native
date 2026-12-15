@@ -214,7 +214,7 @@ pub fn discover_card(
         .min_w_0()
         .h_full()
         .overflow_hidden()
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .border_1()
         .border_color(tok::card_border())
         .bg(tok::box_bg())

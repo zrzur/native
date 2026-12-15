@@ -503,7 +503,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         .max_w(px(440.))
         .gap(px(12.))
         .p(px(12.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .border_1()
         .border_color(tok::border_subtle())
         .bg(tok::box_bg())

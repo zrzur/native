@@ -157,16 +157,31 @@ pub fn start(url: String, name: String, window: &mut Window, cx: &mut App) {
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_default();
                 log::info!("media: downloaded to {}", path.display());
-                format!("{}: {file}", downloaded_word())
+                (format!("{}:", downloaded_word()), Some(file))
             }
             Err(e) => {
                 log::info!("media: download failed: {e:#}");
-                t("Something went wrong.").into_owned()
+                (t("Something went wrong.").into_owned(), None)
             }
         };
         let _ = handle.update(cx, |_, window, cx| {
             use gpui_component::WindowExt as _;
-            window.push_notification(gpui_component::notification::Notification::new().message(text), cx);
+            // (lane rtlfix) the word in the interface's direction, the file name
+            // isolated in its own: "اكتمل التنزيل: report.pdf" reads right
+            let (word, file) = text;
+            let note = match file {
+                None => gpui_component::notification::Notification::new().message(word),
+                Some(file) => gpui_component::notification::Notification::new().content(move |_, _, _| {
+                    use gpui::{IntoElement as _, ParentElement as _, Styled as _};
+                    crate::ui::kit::hrow()
+                        .min_w_0()
+                        .gap(gpui::px(4.))
+                        .child(gpui::div().flex_none().child(crate::ui::dir_text::says_line(&word)))
+                        .child(gpui::div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&file)))
+                        .into_any_element()
+                }),
+            };
+            window.push_notification(note, cx);
             cx.refresh_windows();
         });
     })

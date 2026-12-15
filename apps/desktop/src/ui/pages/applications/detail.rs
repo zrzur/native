@@ -107,7 +107,7 @@ fn box_() -> gpui::Div {
         .w_full()
         .gap(px(12.))
         .p(px(16.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::card_border())

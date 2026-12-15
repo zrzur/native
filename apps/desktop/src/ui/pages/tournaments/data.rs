@@ -133,9 +133,15 @@ impl Fail {
             zrzur_core::ApiError::Server { error, .. } => serde_json::to_value(error).ok(),
             _ => None,
         };
-        let get = |k: &str| body.as_ref().and_then(|b| b.get(k));
+        let get = |k: &str| body.as_ref().and_then(|b| b.get(k).or_else(|| b.get("type").and_then(|t| t.get(k))));
+        let kind = e.kind();
+        let sget = |k: &str| get(k).and_then(Value::as_str);
+        let text = kind
+            .as_deref()
+            .and_then(|k| tournament_error(k, sget("reason"), sget("field"), get("level").and_then(Value::as_i64), get("max").and_then(Value::as_i64), get("instance").and_then(Value::as_bool) == Some(true)))
+            .unwrap_or_else(|| crate::ui::modals::error_message(e));
         Fail {
-            text: crate::ui::modals::error_message(e),
+            text,
             kind: e.kind(),
             level: get("level").and_then(Value::as_i64),
             reason: get("reason").and_then(Value::as_str).map(str::to_owned),
@@ -153,6 +159,91 @@ impl Fail {
 }
 
 pub const TOP_LEVEL: i64 = 3;
+
+/// (lane tourney) `TranslatedError` for the errors of server levels and
+/// tournaments (components/i18n/errors.tsx, "not in the SDK's error list yet").
+fn tournament_error(kind: &str, reason: Option<&str>, field: Option<&str>, level: Option<i64>, max: Option<i64>, instance: bool) -> Option<String> {
+    use zrzur_i18n::{t, t_args};
+    let s = |k: &str| t(k).into_owned();
+    Some(match kind {
+        "LevelRequired" => t_args(
+            "This needs a server at level {level}. Supercharge the server with Wings to unlock it.",
+            &[("level", level.unwrap_or(TOP_LEVEL).into())],
+        ),
+        "CommentaryRoomFull" if instance => s("Zrzur's live rooms are full right now. Try again later."),
+        "CommentaryRoomFull" => s("The commentary room is full. Try again in a moment."),
+        "TournamentsDisabled" => s("Tournaments are turned off in this server."),
+        "TooManyTournaments" => match max {
+            Some(m) if m > 0 => t_args(
+                "This server already has {0, plural, one {# tournament} other {# tournaments}} that are not over. Finish or cancel one first.",
+                &[("0", m.into())],
+            ),
+            _ => s("This server has as many tournaments as it can run at once. Finish or cancel one first."),
+        },
+        "TournamentIneligible" => s(match reason {
+            Some("members_only") => "Only members of this server can take part.",
+            Some("account_age") => "Your account is too new to take part in this tournament.",
+            Some("bot") => "Bots can't take part in tournaments.",
+            Some("closed") => "Registration is closed.",
+            _ => "You can't take part in this tournament.",
+        }),
+        "TournamentConflict" => s(match reason {
+            Some("already_registered") => "You're already in this tournament.",
+            Some("not_registered") => "You're not in this tournament.",
+            Some("team_full") => "The team is full.",
+            Some("team_incomplete") => "The team doesn't have all its players yet.",
+            Some("not_invited") => "This invitation is no longer open.",
+            Some("not_enough_participants") => "There aren't enough participants to start.",
+            Some("matches_open") => "Some matches are not decided yet.",
+            Some("not_captain") => "Only the team's captain can do this.",
+            Some("not_your_turn") => "It's the other side's turn in the veto.",
+            Some("veto_over") => "The veto is already over.",
+            Some("no_veto") => "This tournament has no map veto.",
+            Some("busy") => "Someone else changed this tournament just now. Try again.",
+            Some("match_in_play") => "Swap players between matches, not while one is being played.",
+            Some("no_room") => "The commentary room isn't there any more, so the broadcast can't be reopened.",
+            Some("commentary_off") => "The commentary room is turned off for this tournament.",
+            Some("daily_limit") => "The broadcast time for today is used up; it opens again tomorrow. Level 3 has no limit.",
+            Some("instance_busy") => "Zrzur is busy right now. Try again later.",
+            Some("decided") => "This match already has a result.",
+            Some("already_voted") => "You already voted. A vote can't be changed.",
+            Some("has_entries") => "The team size can't change once people have registered.",
+            Some("captain") => "The captain can't leave the team. Withdraw the entry instead.",
+            Some("no_checkin") => "This tournament has no check-in.",
+            Some("full") => "The waitlist is full.",
+            Some("own_match") => "You play in this match, so another referee or organiser has to decide it.",
+            Some("too_many_invites") => "The team has as many open invitations as it can have. Withdraw one first.",
+            _ => "This can't be done at this stage of the tournament.",
+        }),
+        "TournamentInvalid" => s(match (field.unwrap_or_default(), reason.unwrap_or_default()) {
+            ("accept_rules", "required") => "Accept the rules to register.",
+            ("answers", "required") => "Answer the required questions to register.",
+            ("answers", "too_long") => "An answer can be 100 characters at most.",
+            ("at", "past") => "Pick a time that hasn't passed yet.",
+            ("at", "out_of_round") => "Pick a time inside this round's days.",
+            ("user", "yourself") => "You can't vote for yourself.",
+            ("user" | "out", "not_a_player") => "They didn't play in this tournament.",
+            ("user", "not_a_member") => "They're not a member of this server.",
+            ("in", "not_a_substitute") => "They're not one of the team's substitutes.",
+            ("map", "unknown") => "That map is already gone from the veto.",
+            ("starts_at", "out_of_range") => "Pick a start time that hasn't passed and isn't too far ahead.",
+            ("registration_closes_at", "order") => "Registration has to close after it opens and before the start.",
+            ("team_name", "empty") => "Give the team a name.",
+            ("url", "not_https") => "Use a link that starts with https://.",
+            ("commentators", "out_of_range") => "Choose one or two commentators.",
+            ("commentators", "too_many") => "This server's level allows fewer commentators.",
+            ("commentators", "not_a_member") => "Commentators have to be members of this server.",
+            ("max_participants", "channel_budget") => {
+                "The match rooms for this many places wouldn't fit in the server's channel limit. Choose fewer places or turn the match rooms off."
+            }
+            ("winner", "not_a_side") => "The winner has to be one of the two sides.",
+            ("score", "score") => "The winner needs the higher score, within the series.",
+            ("reason", "empty") => "Write a reason.",
+            _ => "Something you entered isn't valid. Check it and try again.",
+        }),
+        _ => return None,
+    })
+}
 
 // --------------------------------------------------------------------- api
 

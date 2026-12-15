@@ -716,7 +716,7 @@ impl Render for OnJoinSettings {
                         div()
                             .w_full()
                             .p(px(12.))
-                            .rounded(px(16.))
+                            .rounded(px(crate::ui::kit::shape::card()))
                             .border_1()
                             .border_color(parts::card_border())
                             .bg(box_bg())

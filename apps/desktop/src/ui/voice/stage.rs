@@ -264,7 +264,7 @@ fn button(id: SharedString, label: String, filled: bool, glyph: Option<&'static 
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(fg)
-        .when(filled, |d| d.bg(tok::accent()).hover(|d| d.bg(tok::accent_hover())))
+        .when(filled, crate::ui::kit::button::filled_look)
         .when(!filled, |d| d.hover(|d| d.bg(tok::nav_hover())))
         .when(busy, |d| d.opacity(0.5))
         .cursor_pointer()

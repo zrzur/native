@@ -730,7 +730,7 @@ impl Render for MediaPicker {
             .w(px(WIDTH))
             .when(available, |d| d.h(px(HEIGHT)))
             .overflow_hidden()
-            .rounded(px(12.))
+            .rounded(px(crate::ui::kit::shape::menu()))
             .border_1()
             .border_color(tokens::popover_border())
             .bg(tokens::popover_bg())

@@ -20,6 +20,8 @@ futures-util = { workspace = true }
 reqwest = { workspace = true }
 parking_lot = { workspace = true }
 async-trait = "0.1"
+# the TLS provider, installed by ClientBuilder::build (already in Cargo.lock)
+rustls = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

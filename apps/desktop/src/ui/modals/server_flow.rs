@@ -284,7 +284,7 @@ fn row(id: &'static str, a: Art, label: impl Into<SharedString>, on_pick: impl F
         .px(px(12.))
         .gap(px(12.))
         .items_center()
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::card_border())
@@ -805,7 +805,7 @@ impl CreateServerFlow {
                 d.child(
                     div()
                         .p(px(12.))
-                        .rounded(px(16.))
+                        .rounded(px(crate::ui::kit::shape::card()))
                         .bg(tok::box_bg())
                         .border_1()
                         .border_color(tok::card_border())

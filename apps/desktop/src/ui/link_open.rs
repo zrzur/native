@@ -148,7 +148,7 @@ impl Render for LinkWarningView {
                     .gap(px(2.))
                     .py(px(12.))
                     .px(px(14.))
-                    .rounded(px(16.))
+                    .rounded(px(crate::ui::kit::shape::card()))
                     .border_1()
                     .border_color(tokens::box_border())
                     .bg(tokens::box_bg())

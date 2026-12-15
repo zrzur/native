@@ -1458,3 +1458,64 @@ impl Api {
         self.request(Method::POST, &format!("/billing/gifts/{}/redeem", seg(code)), None, &Extra::default()).await
     }
 }
+
+// ------------------------------------------------------------- by topic
+//
+// Every route is a method on [`Api`] (`api.send_message(..)`), wherever its
+// code lives. The request and answer types of the route files
+// (`routes_core.rs`, `routes_privacy.rs`, …) are gathered here by topic, so a
+// program needs one path: `zrzur_core::routes::messages::SearchIn`. The old
+// paths keep working.
+
+/// Sign-in, sign-up, password, e-mail and session flows.
+pub mod auth {
+    pub use crate::routes_core::AuthRequest;
+    pub use crate::routes_privacy::ProxyTicket;
+}
+
+/// The instance: configuration, voice nodes.
+pub mod instance {
+    pub use super::{InstanceConfig, VoiceNode};
+}
+
+/// Messages: search, pins.
+pub mod messages {
+    pub use crate::routes_core::SearchIn;
+}
+
+/// Servers and members: member search, permissions values.
+pub mod servers {
+    pub use super::{DataPermissionsValue, MemberQuery, Override};
+}
+
+/// Stickers and emoji.
+pub mod media {
+    pub use crate::routes_core::StickerOwner;
+}
+
+/// Voice: stage channels, voice nodes.
+pub mod voice {
+    pub use super::VoiceNode;
+    pub use crate::routes_core::StageAction;
+}
+
+/// Server events (calendar).
+pub mod events {
+    pub use crate::routes_core::EventAction;
+}
+
+/// Tournaments.
+pub mod tournaments {
+    pub use crate::routes_core::{TournamentCall, TournamentRef};
+}
+
+/// Badges and badge applications.
+pub mod badges {
+    pub use crate::routes_core::BadgeStep;
+}
+
+/// Query-string helpers for routes made by hand.
+pub mod util {
+    pub use super::query_pairs;
+    pub use crate::api::{query, seg};
+}

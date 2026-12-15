@@ -807,7 +807,7 @@ impl ServerImport {
         Some(
             div()
                 .p(px(12.))
-                .rounded(px(16.))
+                .rounded(px(crate::ui::kit::shape::card()))
                 .bg(tok::box_bg())
                 .border_1()
                 .border_color(tok::card_border())
@@ -1375,7 +1375,7 @@ fn area_field(window: &Window, cx: &App, label: String, input: &Entity<TextareaS
                 .min_h(px(64.))
                 .px(px(14.))
                 .py(px(10.))
-                .rounded(px(10.))
+                .rounded(px(crate::ui::kit::shape::field()))
                 .bg(p.field)
                 .border_1()
                 .border_color(if focused { p.accent } else { parts::field_border() })

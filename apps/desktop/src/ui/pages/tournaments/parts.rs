@@ -178,7 +178,7 @@ pub fn boxed() -> gpui::Div {
         .min_w_0()
         .p(px(20.))
         .gap(px(12.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::card_border())
@@ -333,11 +333,11 @@ pub fn tabs() -> gpui::Div {
         .overflow_hidden()
 }
 
-/// `GameArt`: the game's picture, or its initials on the game's hue.
+/// `GameArt`: the game's picture. Without one, the web draws a controller on
+/// the game's hue; Maher's rule (2026-12-15, no icon tiles) keeps the
+/// controller alone in the icon colour, in an empty frame of the same size.
 pub fn game_art(state: &crate::state::AppState, tournament: &serde_json::Value, size: f32, radius: f32) -> AnyElement {
-    let name = super::data::game_name(tournament);
     let pictures = super::data::game_pictures(state, tournament, size >= 48.);
-    let hue = super::data::game_hue(&name) / 360.;
     let frame = div()
         .flex_none()
         .size(px(size))
@@ -345,25 +345,13 @@ pub fn game_art(state: &crate::state::AppState, tournament: &serde_json::Value, 
         .overflow_hidden()
         .flex()
         .items_center()
-        .justify_center()
-        .bg(gpui::hsla(hue, 0.46, 0.32, 1.));
+        .justify_center();
     match pictures.into_iter().next() {
         Some(url) => frame.child(gpui::img(url).size_full().object_fit(gpui::ObjectFit::Cover)).into_any_element(),
-        None => {
-            let initials = super::data::game_initials(&name);
-            let font = (size * if initials.chars().count() > 2 { 0.28 } else { 0.36 }).round();
-            if name.trim().is_empty() {
-                frame
-                    .child(kit::icon("game-controller", (size * 0.5).round().max(16.), gpui::white()))
-                    .into_any_element()
-            } else {
-                frame
-                    .text_color(gpui::white())
-                    .text_size(px(font))
-                    .font_weight(FontWeight::BOLD)
-                    .child(initials)
-                    .into_any_element()
-            }
-        }
+        None => frame
+            .border_1()
+            .border_color(tok::border_subtle())
+            .child(kit::icon("game-controller", (size * 0.5).round().max(16.), tok::icon_neutral()))
+            .into_any_element(),
     }
 }

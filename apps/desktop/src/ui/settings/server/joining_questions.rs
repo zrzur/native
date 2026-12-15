@@ -528,7 +528,7 @@ impl Render for RoleQuestions {
                 .w_full()
                 .p(px(16.))
                 .gap(px(16.))
-                .rounded(px(16.))
+                .rounded(px(crate::ui::kit::shape::card()))
                 .border_1()
                 .border_color(parts::card_border())
                 .bg(box_bg())

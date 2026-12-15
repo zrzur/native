@@ -229,7 +229,7 @@ impl Render for BirthMonthField {
             .px(px(12.))
             .flex()
             .items_center()
-            .rounded(px(10.))
+            .rounded(px(crate::ui::kit::shape::field()))
             .bg(p.field)
             .border_1()
             .border_color(if problem.is_some() { p.danger } else { parts::field_border() })

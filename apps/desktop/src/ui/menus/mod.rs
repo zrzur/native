@@ -538,7 +538,7 @@ fn surface(min_w: &f32, max_w: Option<f32>) -> gpui::Div {
         .p(px(6.))
         .min_w(px(*min_w))
         .when_some(max_w, |d, w| d.max_w(px(w)))
-        .rounded(px(12.))
+        .rounded(px(crate::ui::kit::shape::menu()))
         .border_1()
         .border_color(look::popover_border())
         .bg(look::sheen())

@@ -53,6 +53,17 @@ impl ReadyFields {
         Self { fields: Some(fields.iter().map(|s| s.to_string()).collect()) }
     }
 
+    /// The server's defaults (no `ready=` query): what a bot gets.
+    pub fn server_default() -> Self {
+        Self { fields: None }
+    }
+
+    /// Only these parts (`users`, `servers`, `channels`, `members`, `emojis`,
+    /// `voice_states`, `channel_unreads`, `policy_changes`, …).
+    pub fn only<S: Into<String>>(fields: impl IntoIterator<Item = S>) -> Self {
+        Self { fields: Some(fields.into_iter().map(Into::into).collect()) }
+    }
+
     fn query(&self) -> String {
         match &self.fields {
             None => String::new(),

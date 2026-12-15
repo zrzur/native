@@ -110,7 +110,7 @@ impl Render for DraggedSection {
             .min_h(px(44.))
             .px(px(8.))
             .w(px(320.))
-            .rounded(px(10.))
+            .rounded(px(crate::ui::kit::shape::field()))
             .bg(p.bg_input)
             .shadow(parts::card_lift())
             .child(crate::ui::menus::icons::icon("dots-six-vertical", 16., parts::icon_muted()))
@@ -342,7 +342,7 @@ impl ProfileExtras {
                     .gap(px(8.))
                     .min_h(px(44.))
                     .px(px(8.))
-                    .rounded(px(10.))
+                    .rounded(px(crate::ui::kit::shape::field()))
                     .bg(p.bg_input)
                     .when(rtl, |d| d.flex_row_reverse())
                     // moved by hand like the role and channel lists: the row

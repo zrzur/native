@@ -942,7 +942,7 @@ impl Render for SuperchargeServer {
                 .w_full()
                 .gap(px(12.))
                 .p(px(18.))
-                .rounded(px(16.))
+                .rounded(px(crate::ui::kit::shape::card()))
                 .border_1()
                 .border_color(gold.opacity(0.5))
                 .bg(tk.card_bg)

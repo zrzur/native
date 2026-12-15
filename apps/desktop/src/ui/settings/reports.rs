@@ -137,7 +137,7 @@ fn pill(p: &Palette, label: impl Into<SharedString>, tone: Option<&str>) -> AnyE
         Some("warn") => (rgb(0x1b1300).into(), rgb(0xf5b942).into()),
         Some("ok") => (rgb(0x04170c).into(), p.success),
         Some("accent") => (gpui::white(), p.accent),
-        Some("danger") => (gpui::white(), rgb(0xD92D2D).into()),
+        Some("danger") => (gpui::white(), crate::ui::frame::tok::current().danger_strong),
         _ => (p.fg_secondary, p.bg_input),
     };
     div()
@@ -161,7 +161,7 @@ fn notice(p: &Palette, body: impl IntoElement) -> AnyElement {
     start(div())
         .px(px(12.))
         .py(px(10.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .border_1()
         .border_color(card_border())
         .bg(p.card)
@@ -180,7 +180,7 @@ fn empty(p: &Palette, icon: Option<L>, line: String, retry: Option<AnyElement>) 
         .gap(px(10.))
         .px(px(16.))
         .py(px(14.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .border_1()
         .border_color(card_border())
         .bg(p.card)
@@ -206,18 +206,20 @@ fn small_button(p: &Palette, id: SharedString, label: String, primary: bool, dis
         .rounded(px(10.))
         .border_1()
         .border_color(if primary { gpui::transparent_black() } else { border_subtle() })
-        .when(primary, |d| d.bg(p.accent).text_color(gpui::white()))
+        // (lane kit, review item 4) the Filled look; dimmed and still when off
+        .when(primary && !disabled, crate::ui::kit::button::filled_look)
+        .when(primary && disabled, |d| d.bg(crate::ui::frame::tok::current().accent_fill).text_color(crate::ui::frame::tok::current().on_accent))
         .when(!primary, |d| d.text_color(p.fg_primary))
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .when(disabled, |d| d.opacity(0.5))
-        .when(!disabled, |d| d.cursor_pointer().hover(move |d| if primary { d.opacity(0.9) } else { d.bg(hover) }))
+        .when(!disabled, |d| d.cursor_pointer().when(!primary, |d| d.hover(move |d| d.bg(hover))))
         .child(label)
 }
 
 /// `List`: rows on one box, a hairline between them.
 fn list(p: &Palette, rows: Vec<AnyElement>) -> AnyElement {
-    let mut col = v_flex().w_full().rounded(px(16.)).border_1().border_color(card_border()).bg(p.card).overflow_hidden();
+    let mut col = v_flex().w_full().rounded(px(crate::ui::kit::shape::card())).border_1().border_color(card_border()).bg(p.card).overflow_hidden();
     for (i, r) in rows.into_iter().enumerate() {
         col = col.child(div().w_full().when(i > 0, |d| d.border_t_1().border_color(border_subtle())).child(r));
     }
@@ -328,7 +330,7 @@ impl ReportsPage {
             None if raw_rule == "Terms of Service" => t("Terms of Service").into_owned(),
             None => raw_rule.to_owned(),
         };
-        let mut col = v_flex().gap(px(8.)).p(px(12.)).rounded(px(16.)).border_1().border_color(card_border()).bg(p.card);
+        let mut col = v_flex().gap(px(8.)).p(px(12.)).rounded(px(crate::ui::kit::shape::card())).border_1().border_color(card_border()).bg(p.card);
         let basis = kit::s(e, "basis");
         if !basis.is_empty() && basis != "Unknown" {
             let line = match basis {

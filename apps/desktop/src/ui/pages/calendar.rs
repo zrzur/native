@@ -455,7 +455,7 @@ impl Render for EventCalendar {
         // the grid
         let weeks: Vec<&[NaiveDate]> = days.chunks(7).collect();
         let mut grid = v_flex()
-            .rounded(px(16.))
+            .rounded(px(crate::ui::kit::shape::card()))
             .bg(tok::box_bg())
             .border_1()
             .border_color(tok::card_border())

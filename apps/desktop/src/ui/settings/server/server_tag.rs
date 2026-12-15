@@ -1072,7 +1072,7 @@ fn panel(p: &Palette) -> gpui::Div {
         .min_w_0()
         .gap(px(16.))
         .p(px(16.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .border_1()
         .border_color(parts::card_border())
         .bg(box_bg())

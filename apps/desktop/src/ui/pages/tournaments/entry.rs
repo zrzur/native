@@ -12,7 +12,7 @@ use gpui::{
     AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
     Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::input::{Input, InputState};
+use gpui_component::input::InputState;
 use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args, t_ctx};

@@ -186,7 +186,7 @@ fn area_field(p: &crate::theme::Palette, label: String, state: &Entity<TextareaS
                 .w_full()
                 .px(px(14.))
                 .py(px(10.))
-                .rounded(px(10.))
+                .rounded(px(crate::ui::kit::shape::field()))
                 .bg(p.field)
                 .border_1()
                 .border_color(field_border())

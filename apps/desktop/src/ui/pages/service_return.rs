@@ -138,7 +138,7 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
         .items_start()
         .gap(px(12.))
         .p(px(24.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::card_border());

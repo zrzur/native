@@ -314,6 +314,8 @@ struct Inner {
     store: Option<Arc<Mutex<crate::Store>>>,
     /// [`AppCore::send_and_wait`] callers, by nonce.
     waiters: Mutex<HashMap<String, tokio::sync::oneshot::Sender<Result<v0::Message, Failure>>>>,
+    /// The parts of `Ready` the socket asks for ([`AppCore::set_ready_fields`]).
+    ready: RwLock<ReadyFields>,
 }
 
 /// One session's core; cheap to clone (all clones are the same session).
@@ -362,6 +364,7 @@ impl AppCore {
                 socket_generation: AtomicU64::new(0),
                 store,
                 waiters: Mutex::new(HashMap::new()),
+                ready: RwLock::new(ReadyFields::app()),
             }),
         };
         (core, rx)
@@ -542,6 +545,13 @@ impl AppCore {
         Ok(config)
     }
 
+    /// Which parts of `Ready` the next [`Self::connect`] asks for. Default
+    /// [`ReadyFields::app`] (what the apps show); a bot may take
+    /// [`ReadyFields::server_default`] or [`ReadyFields::only`].
+    pub fn set_ready_fields(&self, fields: ReadyFields) {
+        *self.inner.ready.write() = fields;
+    }
+
     /// Closes the events socket (the session stays signed in for REST).
     pub fn disconnect(&self) {
         self.stop_socket();
@@ -560,6 +570,7 @@ impl AppCore {
         let core = self.clone();
         let cached = config_cache::load(&api_base);
         let cache_key = api_base.clone();
+        let ready = self.inner.ready.read().clone();
         runtime::spawn(async move {
             // the last answer opens the socket at once (one round trip less);
             // a fresh one is asked beside and saved for next time
@@ -594,7 +605,7 @@ impl AppCore {
             *core.inner.config.write() = Some(config.clone());
             let ws = config.ws.clone();
             core.emit(generation, CoreEvent::Config(Box::new(config)));
-            let (handle, mut events) = gateway::spawn(&ws, &token, ReadyFields::app());
+            let (handle, mut events) = gateway::spawn(&ws, &token, ready);
             *core.inner.socket.lock() = Some(handle);
             let mut synced = false;
             while let Some(event) = events.recv().await {
@@ -763,6 +774,18 @@ impl AppCore {
         self.flush_outbox();
         let _ = self.inner.events.send(CoreEvent::Outbox { channel: channel.to_owned() });
         rx.await.unwrap_or_else(|_| Err(Failure::Task("session ended".into())))
+    }
+
+    /// [`Self::send_and_wait`] with the typed [`crate::Error`]:
+    /// `NotSignedIn`, `Empty`, `Api(..)` instead of a [`Failure`] string.
+    pub async fn send_text(&self, channel: &str, content: &str) -> crate::Result<v0::Message> {
+        if self.api().is_none() {
+            return Err(crate::Error::NotSignedIn);
+        }
+        if Outbox::compose(channel, content, vec![], false).is_none() {
+            return Err(crate::Error::Empty);
+        }
+        self.send_and_wait(channel, content).await.map_err(crate::Error::from)
     }
 
     /// Queues a message with files: they upload one after the other

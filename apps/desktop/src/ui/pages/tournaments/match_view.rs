@@ -8,7 +8,7 @@
 use gpui::StyledImage as _;
 use gpui::prelude::*;
 use gpui::{AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder, px};
-use gpui_component::input::{Input, InputState};
+use gpui_component::input::InputState;
 use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_ctx};

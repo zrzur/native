@@ -398,7 +398,7 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
     v_flex()
         .w_full()
         .overflow_hidden()
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .border_1()
         .border_color(parts::card_border())
         .bg(p.card)

@@ -311,7 +311,7 @@ fn card(key: &(String, String)) -> AnyElement {
                 .w(px(240.))
                 .p(px(8.))
                 .gap(px(8.))
-                .rounded(px(12.))
+                .rounded(px(crate::ui::kit::shape::menu()))
                 .border_1()
                 .border_color(tok::border_subtle())
                 .bg(tok::bg_popover())

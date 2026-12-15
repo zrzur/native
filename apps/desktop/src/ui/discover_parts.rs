@@ -7,8 +7,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Background, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, px,
+    AnyElement, App, Background, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_i18n::t;
@@ -55,7 +56,11 @@ pub mod dz {
     /// Discover's `--z-card-bg`: linear-gradient(180deg, #151623, #12131E)
     pub fn card_bg() -> Background {
         use crate::ui::home_kit::tok::hex;
-        linear_gradient(180., linear_color_stop(hex(0x151623), 0.), linear_color_stop(hex(0x12131E), 1.))
+        linear_gradient(
+            180.,
+            linear_color_stop(hex(0x151623), 0.),
+            linear_color_stop(hex(0x12131E), 1.),
+        )
     }
     /// Discover's `--z-card-border`: rgb(160 170 255 / 0.08)
     pub fn card_border() -> Hsla {
@@ -88,29 +93,36 @@ pub fn primary_button(
 ) -> gpui::Stateful<gpui::Div> {
     let tk = crate::ui::frame::tok::current();
     let phone = phone(window);
-    let (bg, hover, border, hover_border, fg): (Background, Background, Hsla, Hsla, Hsla) = match look {
-        Look::Primary => (
-            tk.accent_fill.into(),
-            tk.accent_hover.into(),
-            gpui::transparent_black(),
-            gpui::transparent_black(),
-            tk.on_accent,
-        ),
-        Look::Secondary => (
-            tk.btn_surface_bg.into(),
-            tk.btn_surface_hover.into(),
-            tk.btn_surface_border,
-            tk.btn_outline_border,
-            tk.fg_primary,
-        ),
-    };
+    let (bg, hover, border, hover_border, fg): (Background, Background, Hsla, Hsla, Hsla) =
+        match look {
+            Look::Primary => (
+                tk.accent_fill.into(),
+                tk.accent_hover.into(),
+                gpui::transparent_black(),
+                gpui::transparent_black(),
+                tk.on_accent,
+            ),
+            Look::Secondary => (
+                tk.btn_surface_bg.into(),
+                tk.btn_surface_hover.into(),
+                tk.btn_surface_border,
+                tk.btn_outline_border,
+                tk.fg_primary,
+            ),
+        };
     let focus = tk.focus;
     hrow()
         .id(id)
         .flex_none()
         .h(px(if large { 40. } else { 32. }))
         .when(phone, |d| d.min_h(px(44.)))
-        .px(px(if phone { 16. } else if large { 18. } else { 12. }))
+        .px(px(if phone {
+            16.
+        } else if large {
+            18.
+        } else {
+            12.
+        }))
         .gap(px(6.))
         .items_center()
         .justify_center()
@@ -123,7 +135,10 @@ pub fn primary_button(
         .text_color(fg)
         .whitespace_nowrap()
         .when(disabled, |d| d.opacity(0.6))
-        .when(!disabled, move |d| d.cursor_pointer().hover(move |d| d.bg(hover).border_color(hover_border)))
+        .when(!disabled, move |d| {
+            d.cursor_pointer()
+                .hover(move |d| d.bg(hover).border_color(hover_border))
+        })
         .tab_index(0)
         .focus_visible(move |d| d.shadow(crate::ui::kit::surface::focus_ring(focus)))
         .child(label.into())
@@ -131,7 +146,12 @@ pub fn primary_button(
 
 /// `Section`: a heading (18/26 700, a 20 px icon in `--dz-mark`), "See all"
 /// at its end, then the body. 16 above, 8 between.
-pub fn section(icon_name: &'static str, title: String, more: Option<AnyElement>, body: AnyElement) -> gpui::Div {
+pub fn section(
+    icon_name: &'static str,
+    title: String,
+    more: Option<AnyElement>,
+    body: AnyElement,
+) -> gpui::Div {
     v_flex()
         .gap(px(8.))
         .mt(px(16.))
@@ -158,7 +178,11 @@ pub fn section(icon_name: &'static str, title: String, more: Option<AnyElement>,
 
 /// `SeeAll`: 32 high (phones 44), padding 8, 13/500 in `--dz-mark`, a 16 px
 /// caret; underlined on hover.
-pub fn see_all(id: &'static str, window: &Window, on: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+pub fn see_all(
+    id: &'static str,
+    window: &Window,
+    on: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
     let tk = crate::ui::frame::tok::current();
     hrow()
         .id(id)
@@ -244,7 +268,11 @@ pub fn listing_badge(item: &Listing) -> Option<&'static str> {
     if item.bot || (!item.verified && !item.official) {
         return None;
     }
-    Some(if item.official { "server_official" } else { "server_verified" })
+    Some(if item.official {
+        "server_official"
+    } else {
+        "server_verified"
+    })
 }
 
 /// `Pill`: 24 high, padding 8, 12/700 on a solid plate (`--dz-glass`) with
@@ -254,7 +282,12 @@ fn pill(tone: &str, icon_name: &'static str, label: String) -> AnyElement {
     let tk = crate::ui::frame::tok::current();
     let (bg, border, fg, ic) = match tone {
         "paid" => (dz::glass(), tk.accent, tk.fg_primary, tk.fg_primary),
-        "headline" => (tk.accent_fill, gpui::transparent_black(), tk.on_accent, tk.on_accent),
+        "headline" => (
+            tk.accent_fill,
+            gpui::transparent_black(),
+            tk.on_accent,
+            tk.on_accent,
+        ),
         _ => (dz::glass(), dz::edge(), tk.fg_primary, tk.fg_secondary),
     };
     hrow()
@@ -286,7 +319,11 @@ pub fn mark_pill(item: &Listing) -> Option<AnyElement> {
         "boosted" => pill("paid", "lightning", tier_name("Boost")),
         _ => pill("", "seal-check", t("Hand-picked").into_owned()),
     };
-    let kind = if item.bot { super::pages::ad_label::AdKind::Bots } else { super::pages::ad_label::AdKind::Servers };
+    let kind = if item.bot {
+        super::pages::ad_label::AdKind::Bots
+    } else {
+        super::pages::ad_label::AdKind::Servers
+    };
     Some(
         hrow()
             .flex_wrap()
@@ -354,9 +391,21 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .flex_none()
         .overflow_hidden()
         .bg(super::discover_art::sky(&item.id))
-        .child(super::discover_art::listing_art(item.bot, item.category.as_deref(), &item.id, item.count, item.online));
+        .child(super::discover_art::listing_art(
+            item.bot,
+            item.category.as_deref(),
+            &item.id,
+            item.count,
+            item.online,
+        ));
     if let Some(url) = input.banner {
-        banner = banner.child(img(url).absolute().inset_0().size_full().object_fit(ObjectFit::Cover));
+        banner = banner.child(
+            img(url)
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(ObjectFit::Cover),
+        );
     }
     if is_paid(item)
         && let Some(marks) = mark_pill(item)
@@ -388,7 +437,11 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
 
     let about = plain_description(&item.description);
     let description = if about.is_empty() {
-        kit::start(div().text_color(tk.fg_muted).child(t("No description yet.").into_owned()))
+        kit::start(
+            div()
+                .text_color(tk.fg_muted)
+                .child(t("No description yet.").into_owned()),
+        )
     } else {
         kit::auto_dir(&about).text_color(tk.fg_secondary)
     }
@@ -419,7 +472,12 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tk.fg_secondary)
                 .whitespace_nowrap()
-                .child(div().font_weight(FontWeight::BOLD).text_color(dz::mark()).child("#"))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(dz::mark())
+                        .child("#"),
+                )
                 .child(crate::ui::dir_text::auto_line(tag.clone())),
         );
     }
@@ -430,7 +488,10 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
             &[kit::n(item.count)],
         )
     } else {
-        super::tf("{0, plural, one {# member} other {# members}}", &[kit::n(item.count)])
+        super::tf(
+            "{0, plural, one {# member} other {# members}}",
+            &[kit::n(item.count)],
+        )
     };
     let has_tags = !item.tags.is_empty();
     let footer = hrow()
@@ -450,8 +511,14 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
                 .line_height(px(16.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tk.fg_secondary)
-                .child(icon(if item.bot { "robot" } else { "users" }, 16., dz::mark()))
-                .child(kit::start(div().min_w_0().child(crate::ui::dir_text::says(count)))),
+                .child(icon(
+                    if item.bot { "robot" } else { "users" },
+                    16.,
+                    dz::mark(),
+                ))
+                .child(kit::start(
+                    div().min_w_0().child(crate::ui::dir_text::says(count)),
+                )),
         )
         .children(input.action.map(|a| div().flex_none().child(a)));
 
@@ -464,9 +531,15 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .font_weight(FontWeight::SEMIBOLD)
         .child(kit::auto_dir(&item.name).min_w_0().truncate())
         .when_some(listing_badge(item), |d, id| {
-            d.children(crate::ui::profile::badges::mark(id, 16., &format!("discover-{}", item.id)))
+            d.children(crate::ui::profile::badges::mark(
+                id,
+                16.,
+                &format!("discover-{}", item.id),
+            ))
         })
-        .when(item.bot, |d| d.child(bot_label(item.verified, item.official)));
+        .when(item.bot, |d| {
+            d.child(bot_label(item.verified, item.official))
+        });
 
     let body = v_flex()
         .flex_1()
@@ -507,7 +580,12 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
 }
 
 /// `PromoteSlot`: a free top-row place, an invitation with a dashed edge.
-pub fn promote_slot(bot: bool, name: String, window: &Window, on: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+pub fn promote_slot(
+    bot: bool,
+    name: String,
+    window: &Window,
+    on: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
     let tk = crate::ui::frame::tok::current();
     let on_premium = tk.on_accent;
     let fill = tk.accent_fill;
@@ -620,7 +698,13 @@ pub fn hero(lit: usize, title: String, line: String, width: f32) -> AnyElement {
         .h(px(height))
         .overflow_hidden()
         .bg(dz::page())
-        .child(img(picture).absolute().inset_0().size_full().object_fit(ObjectFit::Cover))
+        .child(
+            img(picture)
+                .absolute()
+                .inset_0()
+                .size_full()
+                .object_fit(ObjectFit::Cover),
+        )
         .child(
             v_flex()
                 .absolute()
@@ -711,7 +795,12 @@ pub fn find_local(items: &[Listing], query: &str) -> Vec<Listing> {
 /// `mergeResults`: the API's order first, then what only this page knew.
 pub fn merge_results(answered: &[Listing], local: &[Listing]) -> Vec<Listing> {
     let mut out = answered.to_vec();
-    out.extend(local.iter().filter(|l| !answered.iter().any(|a| a.id == l.id)).cloned());
+    out.extend(
+        local
+            .iter()
+            .filter(|l| !answered.iter().any(|a| a.id == l.id))
+            .cloned(),
+    );
     out
 }
 
@@ -742,7 +831,10 @@ pub fn plain_description(source: &str) -> String {
             }
         }
         let digits = l.chars().take_while(|c| c.is_ascii_digit()).count();
-        if digits > 0 && l[digits..].starts_with([')', '.']) && l[digits + 1..].starts_with([' ', '\t']) {
+        if digits > 0
+            && l[digits..].starts_with([')', '.'])
+            && l[digits + 1..].starts_with([' ', '\t'])
+        {
             l = l[digits + 1..].trim_start();
         }
         for check in ["[ ] ", "[x] ", "[X] "] {
@@ -752,7 +844,11 @@ pub fn plain_description(source: &str) -> String {
         }
         // rules on a line of their own
         let rule: String = l.chars().filter(|c| !c.is_whitespace()).collect();
-        if rule.len() >= 3 && (rule.chars().all(|c| c == '-') || rule.chars().all(|c| c == '*') || rule.chars().all(|c| c == '_')) {
+        if rule.len() >= 3
+            && (rule.chars().all(|c| c == '-')
+                || rule.chars().all(|c| c == '*')
+                || rule.chars().all(|c| c == '_'))
+        {
             continue;
         }
         lines.push(l.to_owned());
@@ -773,7 +869,9 @@ pub fn plain_description(source: &str) -> String {
         let close = rest[open..].find("](").map(|c| open + c);
         let end = close.and_then(|c| rest[c..].find(')').map(|e| c + e));
         match (close, end) {
-            (Some(c), Some(e)) if !rest[c + 2..e].contains(' ') || rest[c + 2..e].contains(" \"") => {
+            (Some(c), Some(e))
+                if !rest[c + 2..e].contains(' ') || rest[c + 2..e].contains(" \"") =>
+            {
                 out.push_str(&rest[..if bang { open - 1 } else { open }]);
                 out.push_str(&rest[open + 1..c]);
                 rest = &rest[e + 1..];
@@ -786,7 +884,10 @@ pub fn plain_description(source: &str) -> String {
     }
     out.push_str(rest);
     // <https://…> and emphasis marks
-    let out = out.replace("<https://", "https://").replace("<http://", "http://").replace("<mailto:", "mailto:");
+    let out = out
+        .replace("<https://", "https://")
+        .replace("<http://", "http://")
+        .replace("<mailto:", "mailto:");
     let mut words = String::with_capacity(out.len());
     let chars: Vec<char> = out.chars().collect();
     for (i, c) in chars.iter().enumerate() {
@@ -823,7 +924,10 @@ mod tests {
 
     #[test]
     fn finds_like_the_web() {
-        let items = vec![listing("Chess club", &["games"], "We play"), listing("Arab games", &[], "ألعاب")];
+        let items = vec![
+            listing("Chess club", &["games"], "We play"),
+            listing("Arab games", &[], "ألعاب"),
+        ];
         assert_eq!(find_local(&items, "chess").len(), 1);
         assert_eq!(find_local(&items, "games")[0].id, "Arab games");
         assert!(score(&items[1], "العاب") > 0);
@@ -831,6 +935,9 @@ mod tests {
 
     #[test]
     fn plain_words() {
-        assert_eq!(plain_description("# Hi **there**\n- [site](https://x.y) ||secret||"), "Hi there site …");
+        assert_eq!(
+            plain_description("# Hi **there**\n- [site](https://x.y) ||secret||"),
+            "Hi there site …"
+        );
     }
 }

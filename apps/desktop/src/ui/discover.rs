@@ -14,8 +14,8 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Subscription, Task, Window, div, img, prelude::FluentBuilder, px,
+    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{Input, InputEvent, InputState},
@@ -24,9 +24,9 @@ use gpui_component::{
 use serde_json::Value;
 use zrzur_i18n::t;
 
-use super::frame::square_avatar;
-use super::home_kit::{self as kit, Art, hrow, icon, tok};
-use super::settings::parts::{self, Variant};
+use super::discover_parts::{self as dparts, dz};
+use super::home_kit::{self as kit, Art, hrow, icon};
+use super::settings::parts;
 use crate::state::{AppState, Phase, StateEvent};
 use gpui::App;
 
@@ -135,7 +135,13 @@ pub struct Listing {
     pub icon: Option<Value>,
     pub banner: Option<Value>,
     pub verified: bool,
+    /// Zrzur's own server: the official mark, not the verified seal
+    pub official: bool,
     pub featured: bool,
+    /// In the paid top row
+    pub promoted: bool,
+    /// Custom link name, for the public page address
+    pub link: Option<String>,
     pub boost: Option<String>,
     pub tags: Vec<String>,
     pub category: Option<String>,
@@ -162,7 +168,10 @@ impl Listing {
                 // ServerFlags.Verified (1) | Official (2)
                 v.get("flags").and_then(|x| x.as_i64()).unwrap_or(0) & 3 != 0
             },
+            official: !bot && v.get("flags").and_then(|x| x.as_i64()).unwrap_or(0) & 2 != 0,
             featured: v.get("featured").and_then(|x| x.as_bool()).unwrap_or(false),
+            promoted: v.get("promoted").and_then(|x| x.as_bool()).unwrap_or(false),
+            link: if bot { None } else { s("link") },
             boost: s("boost"),
             tags: v
                 .get("tags")
@@ -302,6 +311,14 @@ pub struct DiscoverView {
     /// The search as sent (after the pause)
     q: String,
     category: Option<String>,
+    /// (lane discover) `tag=`: one tag's listings (from a listing's page)
+    tag: Option<String>,
+    /// (lane discover) `language=`: listings in one language
+    language: Option<String>,
+    /// The search words the API last answered (`answered`)
+    answered: Option<String>,
+    /// A topic or "All" was picked: the field empties on the next draw
+    clear_field: bool,
     /// "See all": the whole list, without filters (`view=all`)
     show_all: bool,
     sort: Sort,
@@ -381,6 +398,10 @@ impl DiscoverView {
             query,
             q: String::new(),
             category: None,
+            tag: None,
+            language: None,
+            answered: None,
+            clear_field: false,
             show_all: false,
             sort: Sort::Popular,
             browse: Browse::default(),
@@ -424,6 +445,8 @@ impl DiscoverView {
         }
         self.tab = tab;
         self.category = None;
+        self.tag = None;
+        self.language = None;
         self.show_all = false;
         self.q.clear();
         self.query.update(cx, |s, cx| {
@@ -492,7 +515,7 @@ impl DiscoverView {
     }
 
     fn browsing(&self) -> bool {
-        !self.show_all && self.q.is_empty() && self.category.is_none()
+        !self.show_all && self.q.is_empty() && self.category.is_none() && self.tag.is_none() && self.language.is_none()
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -509,7 +532,10 @@ impl DiscoverView {
         if s.phase != Phase::Ready || s.api.is_none() {
             return;
         }
-        let key = format!("{:?}|{}|{:?}|{:?}|{}", self.tab, self.q, self.category, self.sort, self.show_all);
+        let key = format!(
+            "{:?}|{}|{:?}|{:?}|{:?}|{:?}|{}",
+            self.tab, self.q, self.category, self.language, self.tag, self.sort, self.show_all
+        );
         if self.loaded_key.as_deref() == Some(key.as_str()) {
             return;
         }
@@ -576,9 +602,12 @@ impl DiscoverView {
             return;
         }
         let offset = if reset { 0 } else { self.results.len() };
+        let asked = self.q.clone();
         let pairs: Vec<(&'static str, Option<String>)> = vec![
             ("query", (!self.q.is_empty()).then(|| self.q.clone())),
             ("category", self.category.clone()),
+            ("language", self.language.clone()),
+            ("tag", self.tag.clone()),
             ("sort", Some(if self.sort == Sort::New { "new" } else { "popular" }.into())),
             ("limit", Some(PAGE_SIZE.to_string())),
             ("offset", Some(offset.to_string())),
@@ -595,6 +624,7 @@ impl DiscoverView {
                 match r {
                     Ok(v) => {
                         let page = listings(&v, bot);
+                        this.answered = Some(asked);
                         this.has_more = page.len() == PAGE_SIZE;
                         if reset {
                             this.results = page;
@@ -653,19 +683,10 @@ impl DiscoverView {
         self.pane.columns(window)
     }
 
-    fn cards(&self, items: &[Listing], window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let mut grid = div().grid().grid_cols(self.columns(window)).gap(px(8.)).w_full();
-        for item in items {
-            grid = grid.child(self.card(item, cx));
-        }
-        grid.into_any_element()
-    }
-
-    /// `ListingCard`
-    fn card(&self, item: &Listing, cx: &mut Context<Self>) -> AnyElement {
+    /// `ListingCard` with the wall's quiet action (`cardAction`): Join or
+    /// Visit a server, Add a bot.
+    fn card(&self, item: &Listing, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
-        let p = super::colors(cx);
-        let rtl = super::is_rtl();
         let banner = item.banner.as_ref().and_then(|f| kit::file_url_of(s, f, "banners"));
         let icon_url = item
             .icon
@@ -673,129 +694,6 @@ impl DiscoverView {
             .and_then(|f| kit::file_url_of(s, f, if item.bot { "avatars" } else { "icons" }));
         let member = !item.bot && s.store.servers.contains_key(&item.id);
         let busy = self.busy.as_deref() == Some(item.id.as_str());
-
-        let picture = div()
-            .relative()
-            .h(px(100.))
-            .flex_none()
-            .bg(super::discover_art::sky(&item.id))
-            .child(super::discover_art::listing_art(
-                item.bot,
-                item.category.as_deref(),
-                &item.id,
-                item.count,
-                item.online,
-            ))
-            .when_some(banner, |d, url| {
-                d.child(img(url).absolute().inset_0().size_full().object_fit(ObjectFit::Cover))
-            })
-            .when(item.boost.is_some(), |d| {
-                // `useTierName`
-                let label = match item.boost.as_deref() {
-                    Some("MegaBoost") => t("Headline"),
-                    Some("SuperBoost") => t("Spotlight"),
-                    _ => t("Promoted"),
-                };
-                // (lane pagesx) `Marks`: the tier pill, then the "Ad" label (`AdLabel`)
-                d.child(
-                    hrow()
-                        .absolute()
-                        .top(px(8.))
-                        .when(!rtl, |d| d.right(px(8.)))
-                        .when(rtl, |d| d.left(px(8.)))
-                        .gap(px(6.))
-                        .items_center()
-                        .child(
-                            hrow()
-                                .h(px(24.))
-                                .px(px(8.))
-                                .gap(px(4.))
-                                .items_center()
-                                .rounded(px(999.))
-                                .bg(tok::bg_raised())
-                                .border_1()
-                                .border_color(tok::accent())
-                                .text_size(px(12.))
-                                .font_weight(FontWeight::BOLD)
-                                .child(icon("lightning", 12., tok::fg_primary()))
-                                .child(label.into_owned()),
-                        )
-                        .child(super::pages::ad_label::ad_label(
-                            SharedString::from(format!("ad-{}", item.id)),
-                            if item.bot { super::pages::ad_label::AdKind::Bots } else { super::pages::ad_label::AdKind::Servers },
-                            item.name.clone(),
-                        )),
-                )
-            });
-        let ring = div()
-            .absolute()
-            .top(px(70.))
-            .when(!rtl, |d| d.left(px(8.)))
-            .when(rtl, |d| d.right(px(8.)))
-            .p(px(4.))
-            .rounded(px(18.))
-            .bg(tok::box_bg())
-            .child(if item.bot {
-                super::avatar::avatar(icon_url, 52., &p, None)
-            } else {
-                square_avatar(icon_url, &item.name, 52.)
-            });
-
-        let mut meta = hrow()
-            .gap(px(10.))
-            .text_size(px(12.))
-            .line_height(px(16.))
-            .text_color(tok::fg_muted());
-        let mut has_meta = false;
-        if let Some(c) = item.category.as_deref().filter(|c| !category_label(c).is_empty()) {
-            let icon_name = (if item.bot { BOT_CATEGORIES } else { SERVER_CATEGORIES })
-                .iter()
-                .find(|(id, _)| *id == c)
-                .map(|(_, i)| *i)
-                .unwrap_or("squares-four");
-            meta = meta.child(
-                hrow()
-                    .gap(px(4.))
-                    .items_center()
-                    .child(icon(icon_name, 14., tok::fg_muted()))
-                    .child(category_label(c)),
-            );
-            has_meta = true;
-        }
-        if let Some(l) = &item.language {
-            meta = meta.child(
-                hrow()
-                    .gap(px(4.))
-                    .items_center()
-                    .child(icon("globe", 14., tok::fg_muted()))
-                    .child(language_label(l)),
-            );
-            has_meta = true;
-        }
-        let about = item.description.trim().to_owned();
-        let mut tags = div().flex().flex_wrap().gap(px(4.));
-        for tag in item.tags.iter().take(5) {
-            tags = tags.child(
-                hrow()
-                    .h(px(22.))
-                    .px(px(8.))
-                    .items_center()
-                    .rounded(px(999.))
-                    .bg(tok::fg_5())
-                    .text_size(px(12.))
-                    .text_color(tok::fg_secondary())
-                    .child(div().text_color(tok::fg_muted()).child("#"))
-                    .child(tag.clone()),
-            );
-        }
-        let count = if item.bot {
-            super::tf(
-                "{0, plural, =0 {Not in any servers yet} one {In # server} other {In # servers}}",
-                &[kit::n(item.count)],
-            )
-        } else {
-            super::tf("{0, plural, one {# member} other {# members}}", &[kit::n(item.count)])
-        };
         let action_label = if item.bot {
             t("Add")
         } else if member {
@@ -806,15 +704,21 @@ impl DiscoverView {
         let view = cx.entity();
         let st = self.state.clone();
         let it = item.clone();
-        let action = parts::button(
-            &p,
+        let action = dparts::primary_button(
             SharedString::from(format!("discover-act-{}", item.id)),
             action_label.into_owned(),
-            Variant::Tonal,
+            dparts::Look::Secondary,
+            false,
+            busy,
+            window,
         )
-        .when(busy, |d| d.opacity(0.5))
+        .px(px(8.))
+        .when(dparts::phone(window), |d| d.min_w(px(44.)))
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
+            if busy {
+                return;
+            }
             if it.bot {
                 super::modals::bots::open_add_bot(window, cx, &st, &it.id, None);
             } else {
@@ -824,137 +728,173 @@ impl DiscoverView {
                     }
                 });
             }
-        });
-
-        let body = v_flex()
-            .flex_1()
-            .gap(px(6.))
-            .pt(px(38.))
-            .px(px(12.))
-            .pb(px(12.))
-            .child(
-                hrow()
-                    .gap(px(6.))
-                    .items_center()
-                    .min_w_0()
-                    .child(
-                        kit::auto_dir(&item.name)
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(15.))
-                            .line_height(px(22.))
-                            .font_weight(FontWeight::SEMIBOLD),
-                    )
-                    .when(item.verified, |d| d.child(icon("seal-check", 16., tok::accent_text())))
-                    .when(item.bot, |d| {
-                        d.child(
-                            div()
-                                .flex_none()
-                                .px(px(4.))
-                                .rounded(px(4.))
-                                .bg(tok::accent())
-                                .text_size(px(10.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(gpui::white())
-                                .child(t("Bot").into_owned()),
-                        )
-                    }),
-            )
-            .when(has_meta, |d| d.child(meta))
-            .child(if about.is_empty() {
-                kit::start(
-                    div()
-                        .text_size(px(13.))
-                        .line_height(px(20.))
-                        .text_color(tok::fg_muted())
-                        .child(t("No description yet.").into_owned()),
-                )
-            } else {
-                kit::auto_dir(&about)
-                    .line_clamp(3)
-                    .text_size(px(13.))
-                    .line_height(px(20.))
-                    .text_color(tok::fg_secondary())
-            })
-            .when(!item.tags.is_empty(), |d| d.child(tags))
-            .child(div().flex_1())
-            .child(
-                hrow()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.))
-                    .child(
-                        hrow()
-                            .gap(px(6.))
-                            .items_center()
-                            .min_w_0()
-                            .text_size(px(13.))
-                            .text_color(tok::fg_secondary())
-                            .child(icon(if item.bot { "robot" } else { "users" }, 16., tok::fg_secondary()))
-                            .child(div().min_w_0().truncate().child(count)),
-                    )
-                    .child(action),
-            );
-
-        let st = self.state.clone();
+        })
+        .into_any_element();
+        let open = cx.entity();
         let it = item.clone();
-        let view_open = cx.entity();
-        v_flex()
-            .id(SharedString::from(format!("discover-card-{}", item.id)))
-            .relative()
-            .min_w_0()
-            .min_h(px(360.))
-            .overflow_hidden()
-            .rounded(px(16.))
-            .border_1()
-            .border_color(if item.featured {
-                tok::rgba(224, 25, 95, 0.55)
+        dparts::listing_card(
+            item,
+            dparts::CardInput {
+                banner,
+                icon: icon_url,
+                action: Some(action),
+                on_open: std::rc::Rc::new(move |_, cx| open.update(cx, |this, cx| this.open_detail(&it, cx))),
+            },
+            window,
+            cx,
+        )
+    }
+
+    /// `clearAll`: every filter off.
+    fn clear_all(&mut self, cx: &mut Context<Self>) {
+        self.timer = None;
+        self.page = None;
+        self.category = None;
+        self.tag = None;
+        self.language = None;
+        self.show_all = false;
+        self.q.clear();
+        self.clear_field = true;
+        self.reload(cx);
+    }
+
+    /// `pickCategory`: a topic starts a fresh list; pressed again it comes off.
+    fn pick_category(&mut self, id: String, cx: &mut Context<Self>) {
+        self.timer = None;
+        let off = self.category.as_deref() == Some(id.as_str());
+        self.category = (!off).then_some(id);
+        self.tag = None;
+        self.language = None;
+        self.show_all = false;
+        self.q.clear();
+        self.clear_field = true;
+        self.reload(cx);
+    }
+
+    /// `PromoteSlot`: the free top-row place, offered beside the paid ones.
+    fn promote_slot(&self, target: super::modals::promote::PromoteTarget, window: &Window) -> AnyElement {
+        let bot = self.tab == Tab::Bots;
+        let st = self.state.clone();
+        let name = target.name.clone();
+        dparts::promote_slot(bot, name, window, move |window, cx| {
+            if target.bot {
+                super::modals::promote::open_promote(window, cx, &st, target.clone());
             } else {
-                tok::card_border()
-            })
-            .bg(tok::box_bg())
-            .shadow(kit::card_lift())
-            .cursor_pointer()
-            .hover(|d| d.bg(tok::card_bg_hover()).border_color(tok::border_strong()))
-            .on_click(move |_, _, cx| {
-                // the listing's own page, in place of the lists (`openDetail`)
-                let _ = &st;
-                let it = it.clone();
-                view_open.update(cx, |this, cx| this.open_detail(&it, cx));
-            })
-            .child(picture)
-            .child(ring)
-            .child(body)
+                super::modals::promote::open_promote_server(window, cx, &st, &target.id);
+            }
+        })
+    }
+
+    /// `Owners`: how owners get listed, at the foot of every page; a server
+    /// of yours that is not listed yet gets the way there.
+    fn owners_card(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let bot = self.tab == Tab::Bots;
+        let tk = crate::ui::frame::tok::current();
+        let column = f32::from(window.viewport_size().width) <= 699.;
+        let on_art = dz::on_art();
+        // `unlisted`: a server you own that is not on Discover yet
+        let unlisted = if bot {
+            None
+        } else {
+            let s = self.state.read(cx);
+            let me = s.store.me.clone().unwrap_or_default();
+            s.store
+                .ordered_servers()
+                .into_iter()
+                .find(|srv| srv.owner == me && !srv.discoverable)
+                .map(|srv| (srv.id.clone(), srv.name.clone()))
+        };
+        let action: AnyElement = match unlisted {
+            Some((id, name)) => {
+                let st = self.state.clone();
+                dparts::primary_button(
+                    "discover-owners-add",
+                    kit::plain(&super::tf("Add <0>{0}</0> to Discover", &[kit::s(name)])),
+                    dparts::Look::Primary,
+                    true,
+                    false,
+                    window,
+                )
+                .on_click(move |_, window, cx| {
+                    super::pages::tournaments::parts::open_server_settings(&st, &id, "overview", window, cx)
+                })
+                .into_any_element()
+            }
+            None => {
+                let st = self.state.clone();
+                let (fill, hover, fg) = (tk.accent_fill, tk.accent_hover, tk.on_accent);
+                hrow()
+                    .id("discover-owners-link")
+                    .flex_none()
+                    .h(px(if dparts::phone(window) { 44. } else { 40. }))
+                    .px(px(16.))
+                    .gap(px(8.))
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(tk.shape_button()))
+                    .border_1()
+                    .border_color(gpui::transparent_black())
+                    .bg(fill)
+                    .hover(move |d| d.bg(hover))
+                    .cursor_pointer()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(fg)
+                    .on_click(move |_, _, cx| {
+                        if bot {
+                            // the portal is part of the app (`/developers`)
+                            st.update(cx, |s, cx| s.navigate(crate::state::Route::Developers { path: vec![] }, cx));
+                        } else {
+                            // the rules open beside the page
+                            cx.open_url("https://zrzur.com/legal/discover-guidelines");
+                        }
+                    })
+                    .child(crate::ui::dir_text::says_line(if bot { t("Developer Portal") } else { t("Discover rules") }))
+                    .child(icon("arrow-square-out", 16., fg))
+                    .into_any_element()
+            }
+        };
+        let words = v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap(px(4.))
+            .child(
+                kit::start(div().text_size(px(18.)).line_height(px(26.)).font_weight(FontWeight::BOLD).text_color(on_art))
+                    .child(crate::ui::dir_text::says_line(if bot { t("Made a bot?") } else { t("Own a server?") })),
+            )
+            .child(
+                kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(on_art)).child(kit::says(
+                    if bot {
+                        t("List it from the bot's settings.")
+                    } else {
+                        t("List it from Server settings → Discover.")
+                    }
+                    .into_owned(),
+                )),
+            );
+        let inner = if column {
+            v_flex().items_stretch().gap(px(16.)).p(px(16.))
+        } else {
+            hrow().items_center().gap(px(16.)).py(px(20.)).px(px(24.))
+        };
+        div()
+            .relative()
+            .overflow_hidden()
+            .rounded(px(tk.shape_card()))
+            .border_1()
+            .border_color(tk.accent.opacity(0.4))
+            .bg(crate::ui::frame::mix(tk.accent, dz::page(), 0.12))
+            .child(dparts::owners_dots())
+            .child(
+                inner
+                    .relative()
+                    .child(div().flex_none().child(icon(if bot { "robot" } else { "users-three" }, 24., on_art)))
+                    .child(words)
+                    .child(action),
+            )
             .into_any_element()
     }
 
-    fn section(icon_name: &'static str, title: String, more: Option<AnyElement>, body: AnyElement) -> AnyElement {
-        v_flex()
-            .gap(px(8.))
-            .mt(px(16.))
-            .child(
-                hrow()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(16.))
-                    .child(
-                        hrow()
-                            .gap(px(8.))
-                            .items_center()
-                            .child(icon(icon_name, 20., tok::accent_text()))
-                            .child(
-                                div()
-                                    .text_size(px(18.))
-                                    .line_height(px(26.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(title),
-                            ),
-                    )
-                    .children(more),
-            )
-            .child(body)
-            .into_any_element()
-    }
 }
 
 impl DiscoverView {
@@ -1137,63 +1077,6 @@ impl DiscoverView {
             icon: srv.icon.as_ref().and_then(|f| super::avatar::file_url(s, f)),
         })
     }
-
-    /// `PromoteSlot`: the free top-row place, offered beside the paid ones.
-    fn promote_slot(&self, target: super::modals::promote::PromoteTarget) -> AnyElement {
-        let bot = self.tab == Tab::Bots;
-        let st = self.state.clone();
-        let name = target.name.clone();
-        v_flex()
-            .id("discover-promote-slot")
-            .min_h(px(360.))
-            .p(px(20.))
-            .gap(px(10.))
-            .justify_center()
-            .items_center()
-            .rounded(px(16.))
-            .border_1()
-            .border_dashed()
-            .border_color(tok::border_strong())
-            .text_center()
-            .child(icon("megaphone", 24., tok::fg_primary()))
-            .child(
-                div()
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(if bot { t("Your bot here") } else { t("Your server here") }.into_owned()),
-            )
-            .child(
-                div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(
-                    if bot {
-                        t("Promoted bots show up first for everyone who looks for bots on Discover. Get added to more servers.")
-                    } else {
-                        t("Promoted servers show up first for everyone who opens Discover. Get seen and grow faster.")
-                    }
-                    .into_owned(),
-                ),
-            )
-            .child(
-                hrow()
-                    .id("discover-promote")
-                    .h(px(36.))
-                    .px(px(14.))
-                    .items_center()
-                    .rounded(px(10.))
-                    .map(crate::ui::kit::button::filled_look)
-                    .cursor_pointer()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .on_click(move |_, window, cx| {
-                        if target.bot {
-                            super::modals::promote::open_promote(window, cx, &st, target.clone());
-                        } else {
-                            super::modals::promote::open_promote_server(window, cx, &st, &target.id);
-                        }
-                    })
-                    .child(div().max_w(px(220.)).truncate().child(crate::ui::dir_text::says_line(super::tf("Promote {0}", &[kit::s(name)])))),
-            )
-            .into_any_element()
-    }
 }
 
 thread_local! {
@@ -1207,9 +1090,37 @@ impl Render for DiscoverView {
             cx.set_global(OpenOn(None));
             self.set_tab(tab, window, cx);
         }
+        if std::mem::take(&mut self.clear_field) {
+            self.query.update(cx, |s, cx| s.set_value("", window, cx));
+        }
         let p = super::colors(cx);
+        let tk = crate::ui::frame::tok::current();
         let view = cx.entity();
         let bot = self.tab == Tab::Bots;
+        let rtl = super::is_rtl();
+
+        // (lane discover) the sizes the web's media queries and `cqw` read
+        let win_w = f32::from(window.viewport_size().width);
+        let win_h = f32::from(window.viewport_size().height);
+        let pane_w = match self.pane.0.get() {
+            w if w > 0. => w,
+            _ => win_w - RAIL_W,
+        };
+        // (lane screens) `@media (max-width: 899px)`: the tabs scroll on one
+        // line, the search is an icon that opens its own row below
+        let narrow = crate::ui::screens::width() <= 899.;
+        let phone = dz::phone(window);
+        // `Content`: padding 16 clamp(16px, 3vw, 40px) 24, gap 24; phones 8 16 24, gap 16
+        let pad_x = if phone { 16. } else { (win_w * 0.03).clamp(16., 40.) };
+        let pad_top = if phone { 8. } else { 16. };
+        let gap = if phone { 16. } else { 24. };
+        let search_open = narrow && DISCOVER_SEARCH_OPEN.with(std::cell::Cell::get);
+        // `Bar`: 64 high and sticky; narrow 44, in the page, the field on its own row
+        let bar_h = if narrow { 44. + if search_open { 52. } else { 0. } } else { 64. };
+        let tab_h = if narrow { 44. } else { 64. };
+        let scrolled = -f32::from(self.scroll.offset().y);
+        // `TopMark` (24 down) has left the screen: the bar stands on a strip
+        let stuck = !narrow && scrolled > 24.;
 
         // ---- the bar: tabs and the search
         let mut tabs = vec![(Tab::Servers, "users-three", t("Servers")), (Tab::Bots, "robot", t("Bots"))];
@@ -1220,45 +1131,144 @@ impl Render for DiscoverView {
         if self.tournaments_on(cx) {
             tabs.push((Tab::Tournaments, "trophy", t("Tournaments")));
         }
-        // (lane screens) `@media (max-width: 899px)`: the tabs scroll on one
-        // line, the search is an icon that opens its own row below
-        let narrow = crate::ui::screens::width() <= 899.;
-        let search_open = narrow && DISCOVER_SEARCH_OPEN.with(std::cell::Cell::get);
         let mut tab_row = hrow()
             .id("discover-tabs")
+            .flex_none()
+            .h(px(tab_h))
             .gap(px(4.))
-            .items_center()
             .when(narrow, |d| d.flex_1().min_w_0().overflow_x_scroll());
         for (tab, ic, label) in tabs {
-            let selected = self.tab == tab && self.page.is_none();
+            // `tabSelected`: a listing's page keeps its kind's tab
+            let selected = self.tab == tab;
             let v = view.clone();
+            let label = label.into_owned();
+            let (muted, primary, fill) = (tk.fg_muted, tk.fg_primary, tk.accent_fill);
+            let pad = if narrow { 10. } else { 12. };
             tab_row = tab_row.child(
-                hrow()
+                div()
                     .id(SharedString::from(format!("discover-tab-{tab:?}")))
                     .flex_none()
-                    .h(px(40.))
-                    .px(px(if narrow { 10. } else { 12. }))
-                    .gap(px(8.))
-                    .items_center()
-                    .rounded(px(10.))
+                    .h_full()
                     .cursor_pointer()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
-                    .when(selected, |d| d.bg(tok::slate1()))
-                    .when(!selected, |d| d.hover(|d| d.bg(tok::nav_hover())))
                     .on_click(move |_, window, cx| v.update(cx, |this, cx| this.set_tab(tab, window, cx)))
-                    .child(icon(ic, 20., if selected { tok::fg_primary() } else { tok::fg_secondary() }))
-                    .child(label.into_owned()),
+                    .child(crate::ui::kit::presence::hovered(
+                        SharedString::from(format!("discover-tab-touch-{tab:?}")),
+                        120,
+                        move |ht| {
+                            let fg = if selected { primary } else { crate::ui::kit::presence::lerp_color(muted, primary, ht) };
+                            hrow()
+                                .relative()
+                                .h_full()
+                                .px(px(pad))
+                                .gap(px(8.))
+                                .items_center()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(fg)
+                                .whitespace_nowrap()
+                                .child(icon(ic, 20., fg))
+                                .child(crate::ui::dir_text::says_line(label))
+                                // the open one: a short underline
+                                .when(selected, |d| {
+                                    d.child(
+                                        div()
+                                            .absolute()
+                                            .bottom_0()
+                                            .left(px(12.))
+                                            .right(px(12.))
+                                            .h(px(3.))
+                                            .rounded_t(px(4.))
+                                            .bg(fill),
+                                    )
+                                })
+                                .into_any_element()
+                        },
+                    )),
             );
         }
-        let search = kit::search_box("discover-search").w(px(280.)).h(px(40.)).child(
+
+        // `Find`: the small search at the end of the bar
+        let field_value = self.query.read(cx).value().to_string();
+        let focused = self.query.read(cx).focus_handle(cx).is_focused(window);
+        let page_bg = dz::page();
+        let (rest_border, hover_border) = (tk.fg_primary.opacity(0.12), tk.fg_primary.opacity(0.20));
+        let trailing: AnyElement = if field_value.is_empty() {
+            // the key that jumps here
             div()
-                .flex_1()
-                .min_w_0()
-                .child(Input::new(&self.query).appearance(false).cleanable(true)),
-        );
+                .when(phone, |d| d.hidden())
+                .flex_none()
+                .size(px(20.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(dz::edge())
+                .text_size(px(12.))
+                .text_color(tk.fg_muted)
+                .child("/")
+                .into_any_element()
+        } else {
+            let v = view.clone();
+            let (secondary, primary) = (tk.fg_secondary, tk.fg_primary);
+            div()
+                .id("discover-clear-search")
+                .flex_none()
+                .size(px(if phone { 44. } else { 24. }))
+                .when(phone, |d| if rtl { d.ml(px(-12.)) } else { d.mr(px(-12.)) })
+                .rounded(px(tk.shape_chip()))
+                .cursor_pointer()
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Clear search").into_owned()))
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    v.update(cx, |this, cx| {
+                        this.query.update(cx, |s, cx| s.set_value("", window, cx));
+                        let focus = this.query.read(cx).focus_handle(cx);
+                        window.focus(&focus, cx);
+                        this.typed(cx);
+                    })
+                })
+                .child(crate::ui::kit::presence::hovered("discover-clear-touch", 120, move |ht| {
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon("x", 16., crate::ui::kit::presence::lerp_color(secondary, primary, ht)))
+                        .into_any_element()
+                }))
+                .into_any_element()
+        };
+        let focus_shadow = tk.field_focus_shadow();
+        let find = hrow()
+            .id("discover-search")
+            .relative()
+            .when(!narrow, |d| d.w(px(320.)).flex_shrink().min_w(px(160.)))
+            .when(narrow, |d| d.w_full().min_w(px(120.)).mb(px(8.)))
+            .h(px(if narrow { 44. } else { 40. }))
+            .px(px(12.))
+            .gap(px(8.))
+            .items_center()
+            .rounded(px(tk.shape_field()))
+            .border_1()
+            .border_color(if focused { tk.focus } else { rest_border })
+            .bg(page_bg.opacity(0.45))
+            .when(focused, |d| d.shadow(focus_shadow))
+            .when(!focused, |d| d.hover(move |d| d.border_color(hover_border).bg(page_bg.opacity(0.60))))
+            .text_color(tk.fg_muted)
+            .child(icon("magnifying-glass", 16., tk.fg_muted))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(if narrow { 16. } else { 14. }))
+                    .text_color(tk.fg_primary)
+                    .child(Input::new(&self.query).appearance(false)),
+            )
+            .child(trailing);
+
         let bar = if narrow {
+            let open = search_open;
             let toggle = div()
                 .id("discover-search-toggle")
                 .flex_none()
@@ -1266,34 +1276,50 @@ impl Render for DiscoverView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(10.))
+                .rounded(px(tk.shape_button()))
                 .cursor_pointer()
-                .hover(|d| d.bg(tok::nav_hover()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Search").into_owned()))
-                .on_click(|_, _, cx| {
-                    DISCOVER_SEARCH_OPEN.with(|o| o.set(!o.get()));
-                    cx.refresh_windows();
+                .on_click({
+                    let v = view.clone();
+                    move |_, window, cx| {
+                        DISCOVER_SEARCH_OPEN.with(|o| o.set(!o.get()));
+                        if !open {
+                            let focus = v.read(cx).query.read(cx).focus_handle(cx);
+                            window.focus(&focus, cx);
+                        }
+                        cx.refresh_windows();
+                    }
                 })
                 // (lane icons) Discover.tsx SearchToggle: x while open, 24 px
-                .child(icon(if DISCOVER_SEARCH_OPEN.with(|o| o.get()) { "x" } else { "magnifying-glass" }, 24., tok::fg_primary()));
+                .child(icon(if open { "x" } else { "magnifying-glass" }, 24., tk.fg_primary));
             v_flex()
                 .w_full()
-                .gap(px(8.))
+                .min_h(px(44.))
                 .child(hrow().w_full().items_center().gap(px(4.)).child(tab_row).child(toggle))
-                .when(search_open, |d| d.child(search.w_full()))
+                .when(search_open, |d| d.child(find))
         } else {
-            v_flex().child(hrow().items_center().justify_between().gap(px(12.)).child(tab_row).child(search))
+            v_flex().child(hrow().h(px(64.)).items_center().gap(px(16.)).child(tab_row).child(div().flex_1()).child(find))
+        };
+        let bar_layer = |bar: gpui::Div| {
+            div()
+                .w_full()
+                .relative()
+                .when(stuck, |d| {
+                    // the solid strip, edge to edge
+                    d.child(div().absolute().inset_0().bg(dz::page()).border_b_1().border_color(tk.border_subtle))
+                })
+                .child(div().w_full().max_w(px(1200.)).mx_auto().px(px(pad_x)).child(bar))
         };
 
+        // ---- below the bar
+        let mut hero_block: Option<AnyElement> = None;
         let mut content = v_flex()
             .w_full()
             .max_w(px(1200.))
             .mx_auto()
-            .pt(px(16.))
-            .px(px(32.))
+            .px(px(pad_x))
             .pb(px(24.))
-            .gap(px(24.))
-            .child(bar);
+            .gap(px(gap));
+        let mut on_hero = false;
 
         if let Some(page) = &self.page {
             content = content.child(match page {
@@ -1309,96 +1335,152 @@ impl Render for DiscoverView {
                 content = content.child(list.clone());
             }
         } else {
-            let typing = !self.query.read(cx).value().trim().is_empty();
+            let typed = self.query.read(cx).value().trim().to_owned();
+            let typing = !typed.is_empty();
             let show_results = !self.browsing() || typing;
+            let columns = self.columns(window);
             if !show_results {
-                // the hero: the page's one big line
-                let title = if bot {
-                    t("Find the right <0>bot</0>")
+                // `Hero`: the sky, edge to edge under the bar, its top under the bar too
+                let title = kit::plain(&if bot { t("Find the right <0>bot</0>") } else { t("Find your <0>community</0>") });
+                let line = if bot {
+                    t("See what each bot does and which permissions it asks for.")
                 } else {
-                    t("Find your <0>community</0>")
-                };
-                content = content.child(
-                    v_flex()
-                        .gap(px(8.))
-                        .py(px(24.))
-                        .px(px(24.))
-                        .rounded(px(20.))
-                        .bg(tok::hex(0x141B3A))
-                        // (lane kit, review item 5) the panel stays navy in every
-                        // theme, so its words keep the light ink
-                        .text_color(gpui::white())
-                        .child(kit::start(
-                            div()
-                                .text_size(px(36.))
-                                .line_height(px(44.))
-                                .font_weight(FontWeight::BOLD)
-                                .child(kit::plain(&title)),
-                        ))
-                        .child(kit::start(
-                            div()
-                                .text_size(px(15.))
-                                .line_height(px(22.))
-                                .text_color(gpui::white().opacity(0.72))
-                                .child(kit::says(
-                                    if bot {
-                                        t("See what each bot does and which permissions it asks for.")
-                                    } else {
-                                        t("Communities reviewed by the Zrzur team.")
-                                    }
-                                    .into_owned(),
-                                )),
-                        )),
+                    t("Communities reviewed by the Zrzur team.")
+                }
+                .into_owned();
+                let lit = self.browse.popular.len() + self.browse.featured.len();
+                let height = if pane_w < 600. { 280. } else { 340. };
+                let top = pad_top + bar_h + gap - if pane_w < 600. { 68. } else { 104. };
+                hero_block = Some(
+                    div()
+                        .relative()
+                        .w_full()
+                        .h(px((height + top).max(0.)))
+                        .overflow_hidden()
+                        .child(div().absolute().left_0().right_0().top(px(top)).child(dparts::hero(lit, title, line, pane_w)))
+                        .into_any_element(),
                 );
+                on_hero = true;
             }
 
-            // the topics as words
-            // `Words` (wider than 601: wrap, gap 4px 24px; 8px above, 4px block padding)
-            let mut words = div()
+            // `Words`: the topics as big words, the current one lit (wrapping
+            // from 601 px, gap 4/24; phones scroll them sideways, gap 16)
+            let mut row = div()
                 .flex()
-                .flex_wrap()
-                .mt(px(8.))
-                .py(px(4.))
-                .gap_x(px(24.))
-                .gap_y(px(4.))
-                .when(super::is_rtl(), |d| d.flex_row_reverse());
-            let word = |id: Option<&str>, label: String, current: bool, v: Entity<Self>| {
-                let id = id.map(str::to_owned);
+                .when(rtl, |d| d.flex_row_reverse())
+                .when(!phone, |d| d.flex_wrap().gap_x(px(24.)).gap_y(px(4.)))
+                .when(phone, |d| d.flex_none().gap(px(16.)));
+            let word = |id: String, label: String, current: bool, on: std::rc::Rc<dyn Fn(&mut App)>| {
+                let (muted, primary) = (tk.fg_muted, tk.fg_primary);
                 div()
-                    .id(SharedString::from(format!("discover-word-{}", id.as_deref().unwrap_or("all"))))
+                    .id(SharedString::from(format!("discover-word-{id}")))
+                    .flex_none()
                     .cursor_pointer()
                     .flex()
                     .items_center()
                     .min_h(px(44.))
-                    .text_size(px(18.))
+                    .when(phone, |d| d.min_w(px(44.)).justify_center())
+                    .text_size(px(if phone { 16. } else { 18. }))
                     .line_height(px(24.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if current { tok::fg_primary() } else { tok::fg_muted() })
-                    .hover(|d| d.text_color(tok::fg_primary()))
-                    .on_click(move |_, _, cx| {
-                        let id = id.clone();
-                        v.update(cx, |this, cx| {
-                            this.category = id;
-                            this.show_all = false;
-                            this.reload(cx);
-                        })
-                    })
-                    .child(label)
+                    .whitespace_nowrap()
+                    .text_color(if current { primary } else { muted })
+                    .hover(move |d| d.text_color(primary))
+                    .on_click(move |_, _, cx| on(cx))
+                    .child(crate::ui::dir_text::says_line(label))
             };
-            words = words.child(word(None, t("All").into_owned(), self.category.is_none() && !typing, view.clone()));
-            for (id, _) in if bot { BOT_CATEGORIES } else { SERVER_CATEGORIES } {
-                words = words.child(word(
-                    Some(id),
-                    category_label(id),
-                    self.category.as_deref() == Some(*id),
-                    view.clone(),
+            {
+                let v = view.clone();
+                // `clearAll`
+                row = row.child(word(
+                    "all".into(),
+                    t("All").into_owned(),
+                    self.category.is_none() && self.tag.is_none() && !typing,
+                    std::rc::Rc::new(move |cx: &mut App| v.update(cx, |this, cx| this.clear_all(cx))),
                 ));
             }
-            let mut main = v_flex().gap(px(8.)).min_w_0().child(words);
+            for (id, _) in if bot { BOT_CATEGORIES } else { SERVER_CATEGORIES } {
+                let v = view.clone();
+                let pick = (*id).to_owned();
+                row = row.child(word(
+                    (*id).to_owned(),
+                    category_label(id),
+                    self.category.as_deref() == Some(*id),
+                    std::rc::Rc::new(move |cx: &mut App| {
+                        let pick = pick.clone();
+                        v.update(cx, |this, cx| this.pick_category(pick, cx))
+                    }),
+                ));
+            }
+            if let Some(tag) = self.tag.clone() {
+                // the tag in use: pressed, it comes off
+                let v = view.clone();
+                let primary = tk.fg_primary;
+                row = row.child(
+                    hrow()
+                        .id("discover-word-tag")
+                        .flex_none()
+                        .min_h(px(44.))
+                        .gap(px(8.))
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(px(if phone { 16. } else { 18. }))
+                        .line_height(px(24.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(primary)
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Remove filter").into_owned()))
+                        .on_click(move |_, _, cx| {
+                            v.update(cx, |this, cx| {
+                                this.tag = None;
+                                this.reload(cx);
+                            })
+                        })
+                        .child(crate::ui::dir_text::auto_line(format!("#{tag}")))
+                        .child(icon("x", 16., primary)),
+                );
+            }
+            let words = div()
+                .id("discover-words")
+                .w_full()
+                .mt(px(8.))
+                .py(px(4.))
+                .when(phone, |d| d.overflow_x_scroll())
+                .child(row);
+            // `MainList`: at least a screen high, so the bar can stick
+            let mut main = v_flex().gap(px(8.)).min_w_0().min_h(px(win_h)).child(words);
 
             if show_results {
-                let title = if !self.q.is_empty() {
-                    super::tf("Results for “{0}”", &[kit::s(self.q.clone())])
+                // `shown`: what the page can tell now, then the API's list
+                let shown: Vec<Listing> = if typing {
+                    let pool: Vec<Listing> = self
+                        .browse
+                        .featured
+                        .iter()
+                        .chain(self.browse.popular.iter())
+                        .chain(self.browse.fresh.iter())
+                        .chain(self.results.iter())
+                        .filter(|i| {
+                            i.bot == bot
+                                && self.category.as_ref().is_none_or(|c| i.category.as_ref() == Some(c))
+                                && self.language.as_ref().is_none_or(|l| i.language.as_ref() == Some(l))
+                                && self.tag.as_ref().is_none_or(|t| i.tags.contains(t))
+                        })
+                        .cloned()
+                        .collect();
+                    let local = dparts::find_local(&pool, &typed);
+                    if self.answered.as_deref() == Some(typed.as_str()) {
+                        dparts::merge_results(&self.results, &local)
+                    } else {
+                        local
+                    }
+                } else {
+                    self.results.clone()
+                };
+                let waiting = self.loading || (typing && self.answered.as_deref() != Some(typed.as_str()));
+                let title = if typing || !self.q.is_empty() {
+                    super::tf("Results for “{0}”", &[kit::s(if typing { typed.clone() } else { self.q.clone() })])
+                } else if let Some(tag) = &self.tag {
+                    format!("#{tag}")
                 } else if let Some(c) = &self.category {
                     category_label(c)
                 } else if bot {
@@ -1419,44 +1501,47 @@ impl Render for DiscoverView {
                         })
                     },
                 );
+                // `ResultsHead`
                 main = main.child(
                     hrow()
-                        .mt(px(16.))
-                        .items_end()
+                        .flex_wrap()
+                        .my(px(8.))
+                        .items_center()
                         .justify_between()
                         .gap(px(16.))
                         .child(
                             v_flex()
                                 .min_w_0()
+                                .child(kit::auto_dir(&title).text_size(px(22.)).line_height(px(30.)).font_weight(FontWeight::BOLD))
                                 .child(
-                                    kit::auto_dir(&title)
-                                        .text_size(px(20.))
-                                        .line_height(px(28.))
-                                        .font_weight(FontWeight::BOLD),
-                                )
-                                .when(!self.results.is_empty(), |d| {
-                                    d.child(kit::start(div().text_size(px(13.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(super::tf(
-                                        "{0, plural, one {# result} other {# results}}",
-                                        &[kit::n(self.results.len() as i64)],
-                                    )))))
-                                }),
+                                    kit::start(div().min_h(px(20.)).text_size(px(13.)).line_height(px(20.)).text_color(tk.fg_muted)).when(
+                                        !shown.is_empty(),
+                                        |d| {
+                                            d.child(crate::ui::dir_text::says(super::tf(
+                                                "{0, plural, one {# result} other {# results}}",
+                                                &[kit::n(shown.len() as i64)],
+                                            )))
+                                        },
+                                    ),
+                                ),
                         )
                         .child(sort),
                 );
-                if self.loading && self.results.is_empty() {
-                    main = main.child(v_flex().items_center().py(px(36.)).child(kit::progress()));
-                } else {
-                    main = main.child(self.cards(&self.results.clone(), window, cx));
+                let mut grid = dparts::rows(columns);
+                for item in &shown {
+                    grid = grid.child(self.card(item, window, cx));
                 }
-                if !self.loading && !self.failed && self.results.is_empty() {
+                if waiting && shown.is_empty() {
+                    grid = grid.children(dparts::skeletons(6, window));
+                }
+                main = main.child(grid);
+                if !waiting && !self.failed && shown.is_empty() {
                     let v = view.clone();
-                    let clear = parts::button(&p, "discover-clear", t("Clear filters").into_owned(), Variant::Tonal)
+                    let clear = dparts::primary_button("discover-clear", t("Clear filters").into_owned(), dparts::Look::Secondary, false, false, window)
                         .on_click(move |_, window, cx| {
                             v.update(cx, |this, cx| {
-                                this.category = None;
-                                this.q.clear();
                                 this.query.update(cx, |s, cx| s.set_value("", window, cx));
-                                this.reload(cx);
+                                this.clear_all(cx);
                             })
                         })
                         .into_any_element();
@@ -1467,25 +1552,29 @@ impl Render for DiscoverView {
                         Some(clear),
                     ));
                     if !self.browse.popular.is_empty() {
-                        let four: Vec<Listing> = self.browse.popular.iter().take(4).cloned().collect();
-                        let cards = self.cards(&four, window, cx);
-                        main = main.child(Self::section(
+                        let mut four = dparts::rows(columns);
+                        for item in self.browse.popular.clone().iter().take(4) {
+                            four = four.child(self.card(item, window, cx));
+                        }
+                        main = main.child(div().flex_1()).child(dparts::section(
                             "lightning",
                             if bot { t("Popular bots") } else { t("Popular communities") }.into_owned(),
                             None,
-                            cards,
+                            four.into_any_element(),
                         ));
                     }
                 }
                 if self.has_more {
                     let v = view.clone();
                     main = main.child(
-                        hrow().justify_center().py(px(8.)).child(
-                            parts::button(
-                                &p,
+                        hrow().justify_center().child(
+                            dparts::primary_button(
                                 "discover-more",
                                 if self.loading { t("Loading…") } else { t("Load more") }.into_owned(),
-                                Variant::Tonal,
+                                dparts::Look::Secondary,
+                                true,
+                                self.loading,
+                                window,
                             )
                             .on_click(move |_, _, cx| {
                                 v.update(cx, |this, cx| {
@@ -1532,56 +1621,52 @@ impl Render for DiscoverView {
                     None
                 };
                 if !top.is_empty() || free.is_some() {
-                    let mut grid = div().grid().grid_cols(self.columns(window)).gap(px(8.)).w_full();
+                    let mut grid = dparts::rows(columns);
                     for item in &top {
-                        grid = grid.child(self.card(item, cx));
+                        grid = grid.child(self.card(item, window, cx));
                     }
                     if let Some(target) = free {
-                        grid = grid.child(self.promote_slot(target));
+                        grid = grid.child(self.promote_slot(target, window));
                     }
-                    main = main.child(Self::section("megaphone", t("Top row").into_owned(), None, grid.into_any_element()));
+                    // only a row that is on sale has the heading
+                    main = main.child(if self.browse.promoted.is_some() {
+                        dparts::section("megaphone", t("Top row").into_owned(), None, grid.into_any_element()).into_any_element()
+                    } else {
+                        grid.into_any_element()
+                    });
                 }
                 if !picked.is_empty() {
-                    let cards = self.cards(&picked, window, cx);
-                    main = main.child(Self::section("seal-check", t("Hand-picked").into_owned(), None, cards));
+                    let mut grid = dparts::rows(columns);
+                    for item in &picked {
+                        grid = grid.child(self.card(item, window, cx));
+                    }
+                    main = main.child(dparts::section("seal-check", t("Hand-picked").into_owned(), None, grid.into_any_element()));
                 }
                 if !list.is_empty() {
                     let more = (self.browse.popular.len() >= PAGE_SIZE).then(|| {
                         let v = view.clone();
-                        hrow()
-                            .id("discover-see-all")
-                            .h(px(32.))
-                            .px(px(8.))
-                            .gap(px(4.))
-                            .items_center()
-                            .rounded(px(10.))
-                            .cursor_pointer()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(tok::fg_secondary())
-                            .hover(|d| d.bg(tok::nav_hover()))
-                            .on_click(move |_, _, cx| {
-                                v.update(cx, |this, cx| {
-                                    // "view=all": the result list without filters
-                                    this.sort = Sort::Popular;
-                                    this.show_all = true;
-                                    this.reload(cx);
-                                })
+                        dparts::see_all("discover-see-all", window, move |_, cx| {
+                            v.update(cx, |this, cx| {
+                                // "view=all": the result list without filters
+                                this.sort = Sort::Popular;
+                                this.show_all = true;
+                                this.reload(cx);
                             })
-                            .child(t("See all").into_owned())
-                            .child(icon("caret-right", 16., tok::fg_secondary()))
-                            .into_any_element()
+                        })
                     });
-                    let cards = self.cards(&list, window, cx);
-                    main = main.child(Self::section(
+                    let mut grid = dparts::rows(columns);
+                    for item in &list {
+                        grid = grid.child(self.card(item, window, cx));
+                    }
+                    main = main.child(dparts::section(
                         "squares-four",
                         if bot { t("All bots") } else { t("All servers") }.into_owned(),
                         more,
-                        cards,
+                        grid.into_any_element(),
                     ));
                 }
                 if self.loading && list.is_empty() && picked.is_empty() {
-                    main = main.child(v_flex().items_center().py(px(36.)).child(kit::progress()));
+                    main = main.child(dparts::rows(columns).children(dparts::skeletons(8, window)));
                 }
                 if !self.loading && !self.failed && self.browse.popular.is_empty() && self.browse.featured.is_empty() {
                     main = main.child(kit::empty_state(
@@ -1596,7 +1681,8 @@ impl Render for DiscoverView {
                         None,
                     ));
                 }
-                main = main.child(self.owners_card(cx));
+                // the last section sits at the foot of the list
+                main = main.child(div().flex_1()).child(self.owners_card(window, cx));
             }
             content = content.child(main);
 
@@ -1607,98 +1693,51 @@ impl Render for DiscoverView {
                     t("Discover couldn't be loaded right now.").into_owned(),
                     None,
                     Some(
-                        parts::button(&p, "discover-retry", t("Try again").into_owned(), Variant::Tonal)
+                        dparts::primary_button("discover-retry", t("Try again").into_owned(), dparts::Look::Secondary, false, false, window)
                             .on_click(move |_, _, cx| v.update(cx, |this, cx| this.reload(cx)))
                             .into_any_element(),
                     ),
                 ));
             }
+            // (lane pagesx) `OfficialServerLink`: questions go to the Discover server
+            content = content.child(super::pages::official_server_link::official_server_link(
+                &self.state,
+                super::pages::official_server_link::OfficialServer::Discover,
+                cx,
+            ));
         }
-        // (lane pagesx) `OfficialServerLink`: questions go to the Discover server
-        content = content.child(super::pages::official_server_link::official_server_link(
-            &self.state,
-            super::pages::official_server_link::OfficialServer::Discover,
-            cx,
-        ));
+        let content = content.pt(px(if on_hero { gap } else { pad_top + bar_h + gap }));
 
-        v_flex().relative().size_full().bg(tok::bg_page()).text_color(tok::fg_primary()).child(self.pane.probe()).child(
-            div()
-                .id("discover-scroll")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .track_scroll(&self.scroll)
-                .child(content),
-        )
-    }
-}
-
-impl DiscoverView {
-    /// For owners: how to get listed.
-    fn owners_card(&self, cx: &mut Context<Self>) -> AnyElement {
-        let bot = self.tab == Tab::Bots;
-        let link = hrow()
-            .id("discover-owners-link")
-            .flex_none()
-            .h(px(40.))
-            .px(px(16.))
-            .gap(px(8.))
-            .items_center()
-            .rounded(px(10.))
-            .map(crate::ui::kit::button::filled_look)
-            .cursor_pointer()
-            .text_size(px(14.))
-            .font_weight(FontWeight::MEDIUM)
-            .on_click({
-                let st = self.state.clone();
-                move |_, _, cx| {
-                    if bot {
-                        // the web navigates in the app (`/developers`)
-                        st.update(cx, |s, cx| s.navigate(crate::state::Route::Developers { path: vec![] }, cx));
-                    } else {
-                        cx.open_url("https://zrzur.com/legal/discover-guidelines");
-                    }
-                }
-            })
-            .child(if bot { t("Developer Portal") } else { t("Discover rules") }.into_owned())
-            .child(icon("arrow-square-out", 16., gpui::white()));
-        let _ = cx;
-        hrow()
-            .mt(px(16.))
-            .items_center()
-            .gap(px(16.))
-            .py(px(20.))
-            .px(px(24.))
-            .rounded(px(16.))
-            .border_1()
-            .border_color(tok::rgba(224, 25, 95, 0.4))
-            .bg(tok::rgba(224, 25, 95, 0.12))
-            .child(icon(if bot { "robot" } else { "users-three" }, 24., tok::fg_primary()))
+        // the bar over the page: sticky on wide windows, in the page on narrow ones
+        let bar_el = bar_layer(bar);
+        let (bar_in_page, bar_on_top) = if narrow { (Some(bar_el), None) } else { (None, Some(bar_el)) };
+        let scroll_body = div()
+            .relative()
+            .w_full()
+            .children(hero_block)
+            .child(content)
+            .when_some(bar_in_page, |d, b| d.child(div().absolute().top(px(pad_top)).left_0().right_0().child(b)));
+        let root = v_flex()
+            .relative()
+            .size_full()
+            .bg(dz::page())
+            .text_color(tk.fg_primary)
+            .child(self.pane.probe())
             .child(
-                v_flex()
+                div()
+                    .id("discover-scroll")
                     .flex_1()
-                    .min_w_0()
-                    .gap(px(4.))
-                    .child(kit::start(
-                        div()
-                            .text_size(px(18.))
-                            .line_height(px(26.))
-                            .font_weight(FontWeight::BOLD)
-                            .child(if bot { t("Made a bot?") } else { t("Own a server?") }.into_owned()),
-                    ))
-                    .child(kit::start(
-                        div().text_size(px(13.)).line_height(px(20.)).child(kit::says(
-                            if bot {
-                                t("List it from the bot's settings.")
-                            } else {
-                                t("List it from Server settings → Discover.")
-                            }
-                            .into_owned(),
-                        )),
-                    )),
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    // the bar's strip follows the scroll
+                    .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+                    .child(scroll_body),
             )
-            .child(link)
-            .into_any_element()
+            .when_some(bar_on_top, |d, b| {
+                d.child(div().absolute().left_0().right_0().top(px((pad_top - scrolled).max(0.))).child(b))
+            });
+        root
     }
 }
 

@@ -841,7 +841,7 @@ impl Page {
                             .child(super::super::modals::frame::field_label(&p, t("Redirect URIs").into_owned()))
                             .child(
                                 div()
-                                    .rounded(px(10.))
+                                    .rounded(px(crate::ui::kit::shape::field()))
                                     .bg(p.field)
                                     .border_1()
                                     .border_color(parts::field_border())

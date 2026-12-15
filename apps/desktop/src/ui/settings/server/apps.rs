@@ -1002,7 +1002,7 @@ impl Render for AddressDialog {
                         .min_h(px(44.))
                         .px(px(14.))
                         .py(px(10.))
-                        .rounded(px(10.))
+                        .rounded(px(crate::ui::kit::shape::field()))
                         .bg(p.field)
                         .border_1()
                         .border_color(parts::field_border())

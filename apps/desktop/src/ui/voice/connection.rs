@@ -452,7 +452,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         .overflow_y_scroll()
         .gap(px(10.))
         .p(px(12.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .border_1()
         .border_color(rgba(0xa0aaff14))
         .bg(tok::box_bg())

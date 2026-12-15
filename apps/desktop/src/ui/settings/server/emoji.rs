@@ -403,7 +403,7 @@ impl Render for EmojiPage {
             .id("emoji-file")
             .flex_none()
             .size(px(44.))
-            .rounded(px(10.))
+            .rounded(px(crate::ui::kit::shape::field()))
             .overflow_hidden()
             .bg(p.field)
             .border_1()

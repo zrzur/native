@@ -326,7 +326,7 @@ impl Picker {
             .justify_center()
             .px(px(8.))
             .py(px(4.))
-            .rounded(px(10.))
+            .rounded(px(crate::ui::kit::shape::field()))
             .border_1()
             .border_color(tok::border_subtle())
             .bg(tok::bg_input())
@@ -507,7 +507,7 @@ impl Render for Picker {
                     });
                 }))
         });
-        let panel = v_flex().rounded(px(16.)).bg(tok::box_bg()).border_1().border_color(tok::border_subtle()).child(
+        let panel = v_flex().rounded(px(crate::ui::kit::shape::card())).bg(tok::box_bg()).border_1().border_color(tok::border_subtle()).child(
             crate::ui::kit::hrow()
                 .gap(px(16.))
                 .px(px(16.))

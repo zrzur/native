@@ -12468,6 +12468,7 @@ dependencies = [
  "log",
  "parking_lot",
  "reqwest 0.13.5",
+ "rustls",
  "serde",
  "serde_json",
  "serde_urlencoded",

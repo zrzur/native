@@ -2069,7 +2069,7 @@ impl Render for E2eeUnlock {
                                     .min_h(px(78.))
                                     .px(px(12.))
                                     .py(px(10.))
-                                    .rounded(px(10.))
+                                    .rounded(px(crate::ui::kit::shape::field()))
                                     .border_1()
                                     .border_color(if focused { p.accent } else { parts::field_border() })
                                     .bg(p.field)

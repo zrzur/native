@@ -36,6 +36,7 @@ pub mod app_links;
 pub mod jump;
 pub mod discover_art;
 pub mod discover_page;
+pub mod discover_parts;
 pub mod discover_tournaments;
 pub mod team_page;
 pub mod team_form;

@@ -363,7 +363,7 @@ impl Render for CommentaryStrip {
             .mb(px(8.))
             .py(px(8.))
             .px(px(12.))
-            .rounded(px(16.))
+            .rounded(px(crate::ui::kit::shape::card()))
             .border_1()
             .border_color(tok::card_border())
             .bg(tok::box_bg())

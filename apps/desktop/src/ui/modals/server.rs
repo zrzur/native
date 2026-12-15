@@ -951,7 +951,7 @@ impl Render for CreateInvite {
             .px(px(14.))
             .gap(px(10.))
             .items_center()
-            .rounded(px(10.))
+            .rounded(px(crate::ui::kit::shape::field()))
             .bg(p.field)
             .border_1()
             .border_color(field_border)
@@ -1015,7 +1015,7 @@ impl Render for CreateInvite {
         let has_link = self.link.is_some();
         let copied = self.copied;
         let w_copy = weak.clone();
-        let (accent, accent_hover) = (p.accent, p.accent_hover);
+        let accent = crate::ui::frame::tok::current().accent_fill;
         let copy_button = hrow()
             .id("copy-invite")
             .flex_none()
@@ -1037,10 +1037,11 @@ impl Render for CreateInvite {
                     .child(t("Copied").into_owned())
             })
             .when(!copied, move |d| {
-                d.text_color(gpui::white())
+                // (lane kit, review item 4) the Filled look when it can be pressed
+                d.text_color(crate::ui::frame::tok::current().on_accent)
                     .bg(accent)
                     .child(t("Copy").into_owned())
-                    .when(has_link, move |d| d.hover(move |d| d.bg(accent_hover)))
+                    .when(has_link, crate::ui::kit::button::filled_look)
             })
             .when(!has_link, |d| d.opacity(0.5))
             .when(has_link, move |d| {

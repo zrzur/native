@@ -359,7 +359,7 @@ fn labelled(p: &Palette, label: String, input: AnyElement, tall: bool, disabled:
                 .py(px(if tall { 8. } else { 0. }))
                 .flex()
                 .items_center()
-                .rounded(px(10.))
+                .rounded(px(crate::ui::kit::shape::field()))
                 .bg(p.field)
                 .border_1()
                 .border_color(parts::field_border())

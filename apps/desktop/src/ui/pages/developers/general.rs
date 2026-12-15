@@ -547,7 +547,7 @@ impl Render for GeneralTab {
                 .flex_none()
                 .overflow_hidden()
                 .when(round, |d| d.rounded_full())
-                .when(!round, |d| d.rounded(px(10.)))
+                .when(!round, |d| d.rounded(px(crate::ui::kit::shape::field())))
                 .bg(p.bg_input)
                 .border_1()
                 .border_color(border_strong())
@@ -819,7 +819,7 @@ impl Render for GeneralTab {
         };
         let card = v_flex()
             .w_full()
-            .rounded(px(12.))
+            .rounded(px(crate::ui::kit::shape::menu()))
             .overflow_hidden()
             .border_1()
             .border_color(parts::border_subtle())

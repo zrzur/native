@@ -1196,7 +1196,7 @@ pub fn bot_start_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> Optio
             .mb(px(8.))
             .px(px(12.))
             .py(px(8.))
-            .rounded(px(10.))
+            .rounded(px(crate::ui::kit::shape::field()))
             .bg(z::bg_input())
             .child(crate::ui::avatar::avatar(
                 crate::ui::avatar::user_avatar(s, &bot.id, None),
@@ -1249,7 +1249,7 @@ pub fn bot_stopped(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<
             .mb(px(12.))
             .px(px(12.))
             .py(px(10.))
-            .rounded(px(10.))
+            .rounded(px(crate::ui::kit::shape::field()))
             .bg(z::bg_input())
             .child(
                 panels::start_text(div())
@@ -1367,7 +1367,7 @@ impl Render for LinkWarning {
                         v_flex()
                             .gap(px(2.))
                             .p(px(12.))
-                            .rounded(px(10.))
+                            .rounded(px(crate::ui::kit::shape::field()))
                             .bg(z::bg_input())
                             .child(div().font_weight(FontWeight::SEMIBOLD).text_color(z::fg_primary()).child(self.host.clone()))
                             .child(div().text_size(px(13.)).text_color(z::fg_secondary()).child(self.url.clone())),

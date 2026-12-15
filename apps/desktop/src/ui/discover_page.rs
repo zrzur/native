@@ -68,7 +68,7 @@ fn banner_area(s: &AppState, item: Option<&Listing>) -> AnyElement {
         .h(px(280.))
         .flex_none()
         .overflow_hidden()
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .border_1()
         .border_color(tok::card_border());
     match item {
@@ -584,7 +584,7 @@ impl Render for ServerPage {
                         .gap(px(12.))
                         .items_center()
                         .p(px(12.))
-                        .rounded(px(16.))
+                        .rounded(px(crate::ui::kit::shape::card()))
                         .border_1()
                         .border_color(tok::card_border())
                         .bg(tok::box_bg())

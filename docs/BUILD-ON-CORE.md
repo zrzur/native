@@ -73,8 +73,13 @@ let client = Client::builder()
     .api("http://127.0.0.1:54702")
     .bot_token(token)            // .user_token(token) for a person
     .data_dir("E:/my-tool/data") // saved accounts, cached instance config (default: temp dir)
+    .user_agent("my-bot/1.0")    // default: ZrzurCore/<version> (bot|client)
+    .ready_fields(ReadyFields::only(["servers", "channels", "users"])) // default: ReadyFields::app()
     .build()?;
 ```
+
+`build()` also installs the TLS provider (aws-lc-rs) once per process, so HTTPS servers work with
+nothing else to set up.
 
 Errors are one type, `zrzur_core::Error` (`Api`, `NotSignedIn`, `MissingEnv`, `LoggedOut`,
 `Timeout`, `Io`, `NoFileServer`, …); `ApiError::kind()` gives the server's error name
@@ -96,8 +101,10 @@ client.react(&channel_id, &sent.id, "👍", true);
 ```
 
 The state (`Store`) follows every event: `client.with_store(|s| s.users.len())`, or
-`client.store()` for the lock. Everything else of the API is typed on `client.api()?`
-(`routes.rs`, `routes_core.rs`: servers, roles, invites, members, events, polls, …).
+`client.store()` for the lock. Everything else of the API is a typed method on `client.api()?`
+(servers, roles, invites, members, events, polls, …). Their request types are under
+`zrzur_core::routes::{auth, instance, messages, servers, media, voice, events, tournaments, badges}`
+(e.g. `routes::messages::SearchIn`), whichever file the route's code is in.
 
 ## Events
 
@@ -146,8 +153,36 @@ call.leave().await;
 ```
 
 `zrzur_voice::session::VoiceSession` adds what an app shows (phase, people, rights, ringing,
-saved settings). An app that links `zrzur-voice` installs the TLS provider once at start:
+saved settings). The TLS provider it needs is installed by `ClientBuilder::build`; a program
+that uses `zrzur-voice` without a `Client` installs it itself:
 `rustls::crypto::aws_lc_rs::default_provider().install_default()`.
+
+### Planned: voice inside the core (not done yet)
+
+Today `zrzur-voice` depends on `zrzur-core` (it takes the core's `Api` to ask for a room token),
+so the core cannot own a call. The plan turns that around with one small trait in zrzur-core:
+
+```rust
+// zrzur-core: what a voice engine needs from the session, and nothing else
+pub trait VoiceBackend: Send + Sync {
+    /// Joins `channel`: the session asks the server for a room token, the
+    /// engine connects; call events come back on `events`.
+    fn join(&self, api: Api, channel: &str, me: &str, node: Option<String>,
+            events: mpsc::UnboundedSender<VoiceEvent>) -> BoxFuture<'static, Result<Box<dyn VoiceCall>>>;
+}
+pub trait VoiceCall: Send + Sync {
+    fn set_muted(&self, muted: bool);
+    fn set_deafened(&self, deafened: bool);
+    fn leave(self: Box<Self>) -> BoxFuture<'static, ()>;
+}
+pub enum VoiceEvent { Joined, Left, Speaking { user: String, on: bool }, Muted { user: String, on: bool }, Dropped(String) }
+```
+
+`zrzur-voice` implements `VoiceBackend` (its `Voice`/`Call` already do all of it) and no longer
+needs zrzur-core's internals; `ClientBuilder::voice(Box<dyn VoiceBackend>)` plugs it in, and
+`Client::join_voice(channel)` / `CoreEvent::Voice(VoiceEvent)` join the one event stream. A phone
+app can pass its own engine through `zrzur-ffi` the same way. Until then, use `zrzur-voice`
+directly as above.
 
 ## Cache (feature `cache`, crate `zrzur-cache`)
 

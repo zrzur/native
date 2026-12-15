@@ -238,7 +238,7 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         .when(rtl, |d| d.pr(px(12.)).pl(px(8.)))
         .py(px(8.))
         .gap(px(12.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::border_subtle())

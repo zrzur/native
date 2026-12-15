@@ -488,7 +488,7 @@ impl FriendsView {
     fn group(&self, title: String, users: &[&User], kind: Kind, cx: &Context<Self>) -> AnyElement {
         let mut rows = v_flex()
             .w_full()
-            .rounded(px(16.))
+            .rounded(px(crate::ui::kit::shape::card()))
             .border_1()
             .border_color(tok::card_border())
             .bg(tok::box_bg())

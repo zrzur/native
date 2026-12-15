@@ -583,7 +583,7 @@ pub fn encryption_bar(
         .mb(px(8.))
         .px(px(12.))
         .py(px(8.))
-        .rounded(px(10.))
+        .rounded(px(crate::ui::kit::shape::field()))
         .bg(z::bg_input())
         .text_size(px(14.))
         .text_color(z::fg_primary())
@@ -662,11 +662,7 @@ pub fn message_request_banner(
                 .text_size(px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                .when(primary, |d| {
-                    d.bg(z::accent())
-                        .text_color(gpui::white())
-                        .hover(|s| s.bg(z::accent_hover()))
-                })
+                .when(primary, crate::ui::kit::button::filled_look)
                 .when(!primary, |d| {
                     d.bg(z::bg_input())
                         .text_color(z::fg_primary())

@@ -145,8 +145,14 @@ pub const USER_AGENT: &str = concat!("ZrzurDesktop/", env!("CARGO_PKG_VERSION"),
 
 impl Api {
     pub fn new(base: &str) -> Self {
+        Self::with_user_agent(base, USER_AGENT)
+    }
+
+    /// [`Self::new`] with another `User-Agent` (a bot's or a tool's name and
+    /// version, so the server's logs tell clients apart).
+    pub fn with_user_agent(base: &str, user_agent: &str) -> Self {
         let http = reqwest::Client::builder()
-            .user_agent(USER_AGENT)
+            .user_agent(user_agent)
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(60))
             .build()

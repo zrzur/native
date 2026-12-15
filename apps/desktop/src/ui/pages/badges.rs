@@ -84,7 +84,7 @@ fn bullets(lines: Vec<String>, size: f32, line: f32, gap: f32, color: gpui::Hsla
 
 /// `--z-box-*`: radius 16, the card border and background.
 fn boxed() -> gpui::Div {
-    v_flex().bg(tok::box_bg()).border_1().border_color(tok::card_border()).rounded(px(16.))
+    v_flex().bg(tok::box_bg()).border_1().border_color(tok::card_border()).rounded(px(crate::ui::kit::shape::card()))
 }
 
 /// `Intl.DateTimeFormat(locale, { dateStyle: "long" })`.

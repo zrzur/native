@@ -422,7 +422,7 @@ pub fn tournament_card(
         .items_start()
         .gap(px(14.))
         .p(px(16.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::card_border())

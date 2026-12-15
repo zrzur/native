@@ -709,7 +709,7 @@ fn notice(icon: &'static str, title: String, text: Option<String>, action: Optio
         .gap(px(12.))
         .py(px(48.))
         .px(px(24.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::card_border())
@@ -861,7 +861,7 @@ impl Page {
             .id("designs-find")
             .relative()
             .h(px(if narrow { 44. } else { 40. }))
-            .when(!narrow, |d| d.flex_shrink().flex_basis(px(320.)).min_w(px(160.)))
+            .when(!narrow, |d| d.flex_shrink_1().flex_basis(px(320.)).min_w(px(160.)))
             .when(narrow, |d| d.w_full().min_w(px(120.)).mb(px(8.)))
             .px(px(12.))
             .gap(px(8.))
@@ -1909,7 +1909,7 @@ impl Render for Page {
             KINDS.with(|k| k.set(None));
         }
 
-        let focused = self.query.read(cx).focus_handle(cx).is_focused(window);
+        let focused = gpui::Focusable::focus_handle(self.query.read(cx), cx).is_focused(window);
         let stage = self.render_stage(&view, geo.cw, focused, cx);
         let hero = self.render_hero(&view);
         let content: AnyElement = match &view {

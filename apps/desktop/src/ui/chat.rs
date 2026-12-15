@@ -2245,7 +2245,7 @@ impl ChatView {
                 .w(px(360.))
                 .py(px(8.))
                 .px(px(12.))
-                .rounded(px(16.))
+                .rounded(px(crate::ui::kit::shape::card()))
                 .bg(tokens::box_bg())
                 .border_1()
                 .border_color(tokens::box_border())
@@ -2850,7 +2850,8 @@ impl ChatView {
         let send = can_send.then(|| {
             let w = weak.clone();
             let btn = IconBtn::new("composer-send", "paper-plane-tilt", 40., 22.).tooltip(t("Send message").into_owned());
-            let btn = if ready { btn.colors(gpui::white(), gpui::white()).radius(10.) } else { btn };
+            let on = crate::ui::frame::tok::current().on_accent;
+            let btn = if ready { btn.colors(on, on).radius(10.) } else { btn };
             div()
                 .flex_none()
                 .size(px(40.))
@@ -3180,7 +3181,7 @@ fn attachment_card(
         .gap(px(8.))
         .py(px(8.))
         .px(px(12.))
-        .rounded(px(16.))
+        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tokens::box_bg())
         .border_1()
         .border_color(tokens::box_border())
