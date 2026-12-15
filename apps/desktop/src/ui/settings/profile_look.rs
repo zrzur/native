@@ -335,6 +335,11 @@ fn effect_label(id: &str) -> Option<String> {
 
 // ------------------------------------------------------------------ render
 
+thread_local! {
+    /// (lane motion) each Look drawer's content height, measured as it draws
+    static DRAWER_H: std::cell::RefCell<HashMap<&'static str, f32>> = std::cell::RefCell::new(HashMap::new());
+}
+
 impl ProfileLook {
     /// `LookItem`: the row, and its drawer when open
     fn item(&self, id: &'static str, glyph: &'static str, title: String, value: String, body: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
@@ -365,15 +370,33 @@ impl ProfileLook {
                     )
                     .child(icon(if open { "caret-up" } else { "caret-down" }, 16., parts::icon_muted())),
             )
-            // (lane motion) the drawer's content: `zFadeIn 220ms ease` each time it opens
+            // (lane motion) `Drawer`: grows open (grid rows 0fr -> 1fr, 220 ms
+            // (0.2, 0, 0, 1)) to the content's measured height, and the
+            // content fades in (`zFadeIn 220ms ease`), each time it opens
             .when_some(body, |d, b| {
-                d.child(crate::ui::kit::presence::css_once(
-                    div().px(px(16.)).pb(px(16.)).child(b),
+                use crate::ui::kit::presence::{Curve, css_once};
+                let content = css_once(
+                    div().flex_none().px(px(16.)).pb(px(16.)).child(b),
                     SharedString::from(format!("look-drawer:{id}")),
                     220,
-                    crate::ui::kit::presence::Curve::Ease,
+                    Curve::Ease,
                     |d, t| d.opacity(t.clamp(0., 1.)),
-                ))
+                );
+                let clip = div()
+                    .overflow_hidden()
+                    .on_children_prepainted(move |bounds, window, _| {
+                        let Some(b) = bounds.first() else { return };
+                        let h = f32::from(b.size.height);
+                        let old = DRAWER_H.with(|m| m.borrow_mut().insert(id, h));
+                        if old.is_none_or(|o| (o - h).abs() > 0.5) {
+                            window.refresh();
+                        }
+                    })
+                    .child(content);
+                d.child(css_once(clip, SharedString::from(format!("look-drawer-h:{id}")), 220, Curve::Standard, move |d, t| {
+                    let full = DRAWER_H.with(|m| m.borrow().get(id).copied().unwrap_or(0.));
+                    d.h(px(full * t.clamp(0., 1.)))
+                }))
             })
             .into_any_element()
     }

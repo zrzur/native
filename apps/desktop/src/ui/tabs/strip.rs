@@ -328,7 +328,16 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                     .when(l.server_name.is_some(), |d| {
                         d.child(icon(if in_call || l.voice { "speaker-high" } else { "hash" }, 14., if in_call { fg } else { tok::fg_muted() }))
                     })
-                    .child(div().flex_1().min_w_0().truncate().child(l.name.clone()))
+                    // (lane rtlfix) an Arabic name ends in "…" on its end side, as the web
+                    // (dir="auto", text-overflow: ellipsis); a plain cut lost the start
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .when(crate::ui::dir_text::has_arabic(&l.name), |d| d.flex().when(rtl, |d| d.justify_end()))
+                            .child(crate::ui::dir_text::auto_one(&l.name)),
+                    )
                     .children(end),
             )
             .when(closable, |d| {
