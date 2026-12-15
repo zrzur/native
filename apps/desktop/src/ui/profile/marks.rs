@@ -21,8 +21,8 @@ fn badge_tag(icon: &'static str, label: String) -> gpui::Div {
         .rounded(px(8.))
         .bg(gpui::linear_gradient(
             180.,
-            gpui::linear_color_stop(gpui::rgb(0x23253B), 0.),
-            gpui::linear_color_stop(gpui::rgb(0x1C1E30), 1.),
+            gpui::linear_color_stop(crate::ui::frame::tok::current().btn_surface_bg.top, 0.),
+            gpui::linear_color_stop(crate::ui::frame::tok::current().btn_surface_bg.bottom, 1.),
         ))
         .border_1()
         .border_color(crate::ui::settings::parts::btn_border())

@@ -80,7 +80,7 @@ fn border_subtle() -> gpui::Hsla {
 }
 /// `--z-border-strong`
 fn border_strong() -> gpui::Hsla {
-    gpui::rgb(0x2E3249).into()
+    crate::ui::frame::tok::current().border_strong
 }
 
 // ------------------------------------------------------------- create

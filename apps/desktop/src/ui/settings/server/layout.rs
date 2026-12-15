@@ -254,12 +254,12 @@ pub fn with_aside(main: impl IntoElement, aside: impl IntoElement, first_has_hea
 
 /// `--z-box-bg`
 pub fn box_bg() -> Hsla {
-    gpui::rgb(0x141522).into()
+    crate::ui::frame::tok::current().box_solid()
 }
 
 /// `--z-status-success`
 pub fn success() -> Hsla {
-    gpui::rgb(0x55DCC8).into()
+    crate::ui::frame::tok::current().status_success
 }
 
 /// Text aligned to the start side.
@@ -452,7 +452,7 @@ impl SaveBar {
                 .rounded(px(10.))
                 .border_1()
                 .border_color(p.float_border)
-                .bg(gpui::rgb(0x11121C))
+                .bg(crate::ui::frame::tok::current().popover_bg.flat())
                 .shadow(parts::card_lift())
                 .child(
                     start(div().flex_1().min_w_0().text_size(px(14.)).text_color(if error { p.error } else { p.fg_secondary }).child(message)),
@@ -529,7 +529,7 @@ pub fn override_switch(
         .gap(px(2.))
         .p(px(2.))
         .rounded(px(8.))
-        .bg(gpui::rgb(0x1D1F31))
+        .bg(crate::ui::frame::tok::current().bg_input)
         .border_1()
         .border_color(parts::rgba(255, 255, 255, 0.12))
         .when(disabled, |d| d.opacity(0.5));

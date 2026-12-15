@@ -207,7 +207,7 @@ impl RenderOnce for CategoryButton {
                                 .text_size(px(13.))
                                 .line_height(px(18.))
                                 .text_color(t.fg_muted)
-                                .child(s),
+                                .child(crate::ui::dir_text::says(s)),
                         )
                     }),
             )

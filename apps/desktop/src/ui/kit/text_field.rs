@@ -283,14 +283,15 @@ impl RenderOnce for TextField {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(tk.danger)
                         .child(icon("warning-circle", 14., tk.danger))
-                        .child(e),
+                        .child(crate::ui::dir_text::says(e)),
                 ),
                 (None, Some(h)) => d.child(
                     div()
                         .text_size(px(12.))
                         .line_height(px(16.))
                         .text_color(tk.fg_muted)
-                        .child(h),
+                        // (lane rtlfix) an Arabic hint keeps its full stop at its end
+                        .child(crate::ui::dir_text::says(h)),
                 ),
                 _ => d,
             })

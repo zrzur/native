@@ -343,3 +343,25 @@ pub fn chat_picture(s: &AppState, channel: &str, url: Option<String>, name: &str
         None => group_picture(url, name, size),
     }
 }
+
+/// Keeps the team chats in step with the socket (`noteTeam` / `forgetTeam`):
+/// a team you join or that changes, one that ends, and one you leave
+pub fn on_gateway(e: &zrzur_core::types::EventV1, me: Option<&str>, cx: &mut gpui::App) {
+    use zrzur_core::types::EventV1;
+    let forget = |team: &str| {
+        TEAM_CHATS.with(|t| t.borrow_mut().1.retain(|_, v| v.get("_id").and_then(|i| i.as_str()) != Some(team)))
+    };
+    match e {
+        EventV1::TeamUpdate(team) => {
+            let Ok(value) = serde_json::to_value(team) else { return };
+            forget(&team.id);
+            if let Some(chat) = team.chat.as_deref().filter(|c| !c.is_empty()) {
+                TEAM_CHATS.with(|t| t.borrow_mut().1.insert(chat.to_owned(), value));
+            }
+        }
+        EventV1::TeamDelete { id } => forget(id),
+        EventV1::TeamMemberUpdate { team, user, member: None } if Some(user.as_str()) == me => forget(team),
+        _ => return,
+    }
+    cx.refresh_windows();
+}

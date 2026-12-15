@@ -11,7 +11,10 @@ members = [
     "crates/zrzur-logic",
     "crates/zrzur-media",
     "crates/zrzur-ffi",
+    # one crate to build on (core + features), and the app template
+    "crates/zrzur",
     "apps/desktop",
+    "apps/template",
 ]
 
 [workspace.package]

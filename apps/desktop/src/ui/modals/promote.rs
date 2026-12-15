@@ -344,23 +344,23 @@ fn premium_gradient() -> gpui::Background {
 }
 /// `--z-bg-raised`
 fn bg_raised() -> Hsla {
-    hex(0x191B2A)
+    crate::ui::frame::tok::current().bg_raised
 }
 /// `--z-bg-floating` / `--z-popover-bg`
 fn bg_floating() -> Hsla {
-    hex(0x11121C)
+    crate::ui::frame::tok::current().popover_bg.flat()
 }
 /// `--z-bg-input`
 fn bg_input() -> Hsla {
-    hex(0x1D1F31)
+    crate::ui::frame::tok::current().bg_input
 }
 /// `--z-border-strong` (dark: slate2)
 fn border_strong() -> Hsla {
-    hex(0x2E3249)
+    crate::ui::frame::tok::current().border_strong
 }
 /// `--z-status-success`
 fn success() -> Hsla {
-    hex(0x55DCC8)
+    crate::ui::frame::tok::current().status_success
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -882,7 +882,7 @@ impl Render for PromoteServer {
                                 .size(px(48.))
                                 .object_fit(gpui::ObjectFit::Cover),
                         ),
-                        None => d.child(crate::ui::avatar::initials(&self.target.name)),
+                        None => d.child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&self.target.name))),
                     }),
             )
             .child(

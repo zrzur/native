@@ -142,7 +142,7 @@ impl RenderOnce for Avatar {
                 .text_color(fg)
                 .text_size(px(12. * k))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                .child(crate::ui::frame::initials(&self.fallback))
+                .child(crate::ui::dir_text::says_line(crate::ui::frame::initials(&self.fallback)))
                 .into_any_element(),
         };
         let ring = self.ring.unwrap_or(t.bg_sidebar);

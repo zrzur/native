@@ -771,7 +771,7 @@ pub fn thread_chip(
             .text_color(z::fg_primary())
             .cursor_pointer()
             .hover(|s| {
-                s.bg(z::rgba(0x1d, 0x1e, 0x2b, 1.))
+                s.bg(crate::ui::frame::tok::current().nav_hover)
                     .border_color(z::border_strong())
             })
             .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))

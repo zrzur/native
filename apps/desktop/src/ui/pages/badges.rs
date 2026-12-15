@@ -139,12 +139,10 @@ impl Render for BadgeGuide {
                     .min_h(px(44.))
                     .px(px(16.))
                     .rounded(px(999.))
-                    .bg(tok::accent())
-                    .hover(|d| d.bg(tok::accent_hover()))
+                    .map(crate::ui::kit::button::filled_look)
                     .cursor_pointer()
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(gpui::white())
                     .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
                     .child(t("Open Zrzur").into_owned()),
             );

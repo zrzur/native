@@ -1179,12 +1179,10 @@ impl DiscoverView {
                     .px(px(14.))
                     .items_center()
                     .rounded(px(10.))
-                    .bg(tok::accent())
-                    .hover(|d| d.bg(tok::accent_hover()))
+                    .map(crate::ui::kit::button::filled_look)
                     .cursor_pointer()
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(gpui::white())
                     .on_click(move |_, window, cx| {
                         if target.bot {
                             super::modals::promote::open_promote(window, cx, &st, target.clone());
@@ -1647,12 +1645,10 @@ impl DiscoverView {
             .gap(px(8.))
             .items_center()
             .rounded(px(10.))
-            .bg(tok::accent())
-            .hover(|d| d.bg(tok::accent_hover()))
+            .map(crate::ui::kit::button::filled_look)
             .cursor_pointer()
             .text_size(px(14.))
             .font_weight(FontWeight::MEDIUM)
-            .text_color(gpui::white())
             .on_click({
                 let st = self.state.clone();
                 move |_, _, cx| {

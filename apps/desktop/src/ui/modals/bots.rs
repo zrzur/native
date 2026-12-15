@@ -93,7 +93,7 @@ fn hex(c: u32) -> Hsla {
 
 /// `--z-status-warning`
 fn status_warning() -> Hsla {
-    hex(0xF3B96B)
+    crate::ui::frame::tok::current().status_warning
 }
 
 /// A Lingui rich message whose `<0>…</0>` keeps its words.

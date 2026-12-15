@@ -249,15 +249,13 @@ impl Render for FriendsView {
             .gap(px(8.))
             .items_center()
             .rounded(px(10.))
-            .bg(tok::accent())
-            .hover(|d| d.bg(tok::accent_hover()))
+            .map(crate::ui::kit::button::filled_look)
             .cursor_pointer()
             .text_size(px(15.))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(gpui::white())
             .tooltip(crate::ui::kit::tooltip::tooltip(t("Add friend").into_owned()))
             .on_click(move |_, window, cx| open_add_friend(window, cx, &st))
-            .child(icon("user-plus", 16., gpui::white()))
+            .child(icon("user-plus", 16., crate::ui::frame::tok::current().on_accent))
             // the words come with room (the main area is 900 wide or more)
             .when(width >= 900., |d| d.child(t("Add friend").into_owned()));
         let search_box = || {
@@ -289,7 +287,20 @@ impl Render for FriendsView {
             })
             .child(icon("magnifying-glass", 18., tok::fg_secondary()));
         let divider = || div().flex_none().w(px(1.)).h(px(20.)).mx(px(4.)).bg(tok::slate2());
-        let mut header = kit::page_header("users").child(kit::header_title(t("Friends").into_owned(), 16.));
+        // (lane rtlfix) the title gives way with "…" before the filters or the
+        // button are cut in a narrow pane (Arabic needs more room)
+        let title_text = t("Friends").into_owned();
+        let title = div()
+            .text_size(px(16.))
+            .line_height(px(24.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tok::fg_primary())
+            .flex_shrink_1()
+            .min_w_0()
+            .truncate()
+            .when(crate::ui::dir_text::has_arabic(&title_text), |d| d.flex().when(crate::ui::is_rtl(), |d| d.justify_end()))
+            .child(crate::ui::dir_text::says_one(&title_text));
+        let mut header = kit::page_header("users").child(title);
         let mut filters = None;
         if rows {
             header = header.child(div().flex_1());

@@ -93,6 +93,18 @@ impl Detail {
         });
     }
 
+    /// (lane tourney) Development: `ready` or `report:<a>-<b>` on the open match.
+    pub(super) fn dev_match(&mut self, what: &str, cx: &mut Context<Self>) {
+        let Some(mid) = self.match_id.clone() else { return };
+        if what == "ready" {
+            self.run_match(Tc::Ready(self.tr(), mid), cx);
+        } else if let Some((a, b)) = what["report:".len()..].split_once('-') {
+            let (a, b) = (a.parse::<i64>().unwrap_or(0), b.parse::<i64>().unwrap_or(0));
+            let body = json!({ "score_a": a, "score_b": b, "evidence": [] });
+            self.run_match(Tc::Report { t: self.tr(), m: mid, body }, cx);
+        }
+    }
+
     /// − n + : a score typed with two buttons.
     fn stepper(&self, id: &str, value: i64, max: i64, set: impl Fn(&mut MatchState, i64) + Clone + 'static, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);

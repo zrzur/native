@@ -179,6 +179,23 @@ pub struct Look {
     pub hover_fg: Hsla,
 }
 
+/// (lane kit, review item 4) The Filled button's look and behaviour for a
+/// hand-made box that keeps its own web size and corners: the theme's
+/// accent fill, hover and press, the on-accent words, and the keyboard
+/// focus ring (Tab, then Enter or Space). The box needs an id.
+pub fn filled_look(e: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+    use gpui::{InteractiveElement as _, StatefulInteractiveElement as _, Styled as _};
+    let t = crate::ui::frame::tok::current();
+    let (fill, hover, pressed, fg, ring) = (t.accent_fill, t.accent_hover, t.accent_pressed, t.on_accent, t.focus);
+    e.bg(fill)
+        .text_color(fg)
+        .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(pressed))
+        .tab_index(0)
+        .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+        .focus_visible(move |s| s.shadow(super::surface::focus_ring(ring)))
+}
+
 pub fn look(variant: ButtonVariant, cx: &App) -> Look {
     look_of(variant, &tokens(cx))
 }

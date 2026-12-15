@@ -144,9 +144,12 @@ fn sky_picture(lit: usize, rtl: bool) -> Arc<Image> {
     })
 }
 
-/// `FlockStage`: 340 high, the sky behind, the words on its lower part
-/// (24 from the bottom, 16 in; the title 40/46 700, the line 15/24).
-pub fn flock_stage(lit: usize, title: String, text: String, cx: &App) -> AnyElement {
+/// `FlockStage`: the box's whole width `cw` (`100cqw`), 340 high (280 in a
+/// box under 600), the sky behind, the words on its lower part: 24 from the
+/// bottom, `max(16px, 50cqw - 560px)` in from each side; the title
+/// `clamp(30px, 3.8cqw, 48px)` / 1.15 (1.25 in Arabic) 700, at most 520
+/// wide; the line 15/24, at most 48ch.
+pub fn flock_stage(lit: usize, title: String, text: String, cw: f32, cx: &App) -> AnyElement {
     let rtl = crate::ui::is_rtl();
     let picture = sky_picture(lit, rtl);
     let still = crate::ui::kit::motion::reduced(cx);
@@ -161,10 +164,12 @@ pub fn flock_stage(lit: usize, title: String, text: String, cx: &App) -> AnyElem
         )
         .into_any_element()
     };
+    let inset = (cw / 2. - 560.).max(16.);
+    let size = (cw * 0.038).clamp(30., 48.);
     div()
         .relative()
         .w_full()
-        .h(px(340.))
+        .h(px(if cw < 600. { 280. } else { 340. }))
         .overflow_hidden()
         .bg(tok::bg_page())
         .child(sky)
@@ -172,15 +177,15 @@ pub fn flock_stage(lit: usize, title: String, text: String, cx: &App) -> AnyElem
             v_flex()
                 .absolute()
                 .bottom(px(24.))
-                .left(px(16.))
-                .right(px(16.))
+                .left(px(inset))
+                .right(px(inset))
                 .gap(px(8.))
                 .when(rtl, |d| d.items_end())
                 .child(
                     div()
                         .max_w(px(520.))
-                        .text_size(px(40.))
-                        .line_height(px(if rtl { 50. } else { 46. }))
+                        .text_size(px(size))
+                        .line_height(px((size * if rtl { 1.25 } else { 1.15 }).round()))
                         .font_weight(FontWeight::BOLD)
                         .text_color(tok::fg_primary())
                         .when(rtl, |d| d.text_right())
@@ -188,7 +193,8 @@ pub fn flock_stage(lit: usize, title: String, text: String, cx: &App) -> AnyElem
                 )
                 .child(
                     div()
-                        .max_w(px(480.))
+                        // 48ch of the 15 px text
+                        .max_w(px(48. * 15. * 0.55))
                         .text_size(px(15.))
                         .line_height(px(24.))
                         .text_color(tok::fg_secondary())

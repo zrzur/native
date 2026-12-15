@@ -278,11 +278,11 @@ fn border_subtle() -> Hsla {
 }
 /// `--z-border-strong` (slate2)
 fn border_strong() -> Hsla {
-    gpui::rgb(0x2E3249).into()
+    crate::ui::frame::tok::current().border_strong
 }
 /// `--z-box-bg`
 fn box_bg() -> Hsla {
-    gpui::rgb(0x141522).into()
+    crate::ui::frame::tok::current().box_solid()
 }
 /// `--z-box-border`
 fn box_border() -> Hsla {

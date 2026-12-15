@@ -47,6 +47,8 @@ impl Detail {
             "checkin-me" => self.run_entry(Tc::CheckIn(base), cx),
             // (lane core) `schedule:agree` or `schedule:<rfc3339>` on the open match
             w if w.starts_with("schedule:") => self.dev_schedule(&w["schedule:".len()..], cx),
+            // (lane tourney) `ready` or `report:<a>-<b>` on the open match
+            w if w == "ready" || w.starts_with("report:") => self.dev_match(w, cx),
             _ => {}
         }
     }

@@ -325,7 +325,8 @@ impl Frame {
     }
     pub fn description(mut self, d: impl Into<SharedString>) -> Self {
         let s: SharedString = d.into();
-        self.description = Some(s.into_any_element());
+        // (lane rtlfix) an Arabic sentence keeps its full stop at its end
+        self.description = Some(crate::ui::dir_text::says(s));
         self
     }
     pub fn description_el(mut self, d: impl IntoElement) -> Self {
@@ -692,7 +693,7 @@ pub fn text_field(
 
 /// The helper line under a field (12px muted).
 pub fn helper(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    div().when(crate::ui::is_rtl(), |d| d.text_right()).text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(s.into())
+    div().when(crate::ui::is_rtl(), |d| d.text_right()).text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(s.into()))
 }
 
 /// A field label as the web's `Form2.Select` / `TextField` draw it.

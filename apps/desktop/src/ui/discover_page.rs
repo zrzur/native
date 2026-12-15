@@ -331,10 +331,7 @@ fn primary(id: &'static str, label: String, disabled: bool) -> gpui::Stateful<gp
         .text_size(px(16.))
         .font_weight(FontWeight::SEMIBOLD)
         .when(!disabled, |d| {
-            d.bg(tok::accent())
-                .text_color(gpui::white())
-                .cursor_pointer()
-                .hover(|d| d.bg(tok::accent_hover()))
+            crate::ui::kit::button::filled_look(d).cursor_pointer()
         })
         .when(disabled, |d| d.bg(tok::bg_page()).text_color(tok::fg_muted()))
         .child(div().min_w_0().truncate().child(label))
@@ -678,7 +675,7 @@ impl Render for ServerPage {
                 hrow()
                     .gap(px(6.))
                     .items_center()
-                    .child(div().size(px(8.)).rounded(px(4.)).bg(gpui::rgb(0x55DCC8)))
+                    .child(div().size(px(8.)).rounded(px(4.)).bg(crate::ui::frame::tok::current().status_success))
                     .child(number(item.online))
                     .into_any_element(),
             ));

@@ -310,7 +310,7 @@ impl DocsPortal {
             .px(px(12.))
             .min_h(px(36.))
             .rounded(px(8.))
-            .bg(tok::hex(0x161826))
+            .bg(crate::ui::frame::tok::current().field_bg)
             .border_1()
             .border_color(crate::ui::settings::parts::field_border())
             .text_color(p.fg_muted)

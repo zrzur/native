@@ -1,0 +1,18 @@
+[package]
+name = "zrzur-app-template"
+description = "A minimal Zrzur app on GPUI: copy it to start a new project (scripts/new-project)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "zrzur-app-template"
+path = "src/main.rs"
+
+[dependencies]
+# everything that is not drawing
+zrzur-core = { path = "../../crates/zrzur-core" }
+# the window (same versions as apps/desktop)
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"

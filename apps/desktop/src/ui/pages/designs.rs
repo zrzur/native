@@ -36,7 +36,7 @@ use std::time::Duration;
 use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement,
     ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Task,
-    WeakEntity, Window, div, img, linear_color_stop, linear_gradient, prelude::FluentBuilder, px, relative,
+    WeakEntity, Window, canvas, div, img, linear_color_stop, linear_gradient, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
@@ -182,6 +182,9 @@ pub struct Page {
     version: u64,
     /// (lane pagesx) `TryOnProvider`: what you try on
     try_on: try_on::TryOn,
+    /// the page's scrolling box, and its measures as last drawn
+    scroll: gpui::ScrollHandle,
+    geo: Geo,
     _subs: Vec<Subscription>,
 }
 
@@ -222,6 +225,8 @@ impl Page {
             copied: false,
             version: 0,
             try_on: Default::default(),
+            scroll: gpui::ScrollHandle::new(),
+            geo: Geo::default(),
             _subs: subs,
         }
     }
@@ -715,11 +720,28 @@ fn notice(icon: &'static str, title: String, text: Option<String>, action: Optio
         .into_any_element()
 }
 
+/// An icon in `normal`, in `hover` while `group` is hovered (the web's
+/// `--z-icon-color: currentColor` on a button whose colour changes).
+fn hover_icon(group: &str, name: &str, size: f32, normal: Hsla, hover: Hsla) -> AnyElement {
+    let group = SharedString::from(group.to_owned());
+    div()
+        .relative()
+        .flex_none()
+        .size(px(size))
+        .child(crate::ui::menus::icons::icon(name, size, normal))
+        .child(div().absolute().inset_0().opacity(0.).group_hover(group, |s| s.opacity(1.)).child(crate::ui::menus::icons::icon(name, size, hover)))
+        .into_any_element()
+}
+
 impl Page {
-    /// `Stage`: the way back, the name, the chapters, the search.
-    fn render_stage(&self, view: &View, cx: &mut Context<Self>) -> AnyElement {
-        let p = crate::ui::colors(cx);
+    /// `Stage` (Stage.tsx): one slim bar of its own, start to end the way
+    /// back, the name, the chapters as text tabs with a short pink underline,
+    /// the search. `cw` is the page's own width (the web's `@container`).
+    /// Its place (in the flow, or held at the top once the page scrolls) is
+    /// the caller's.
+    fn render_stage(&self, view: &View, cw: f32, focused: bool, cx: &mut Context<Self>) -> gpui::Div {
         let me = cx.entity().downgrade();
+        let rtl = crate::ui::is_rtl();
         let on_gallery = matches!(view, View::Home | View::Wall(_));
         let mut chapters: Vec<(&'static str, &'static str, String, String, bool)> = vec![
             ("home", "compass", t("Gallery").into_owned(), t("Find a look you like").into_owned(), on_gallery),
@@ -731,197 +753,264 @@ impl Page {
             let read_only = matches!(&self.perms, Load::Done(p) if p.get("creator").and_then(Value::as_str) != Some("Active"));
             chapters.push((
                 "studio",
-                "paint-brush",
+                "upload-simple",
                 t("Creator Studio").into_owned(),
                 if read_only { t("The designs you made") } else { t("Upload your designs") }.into_owned(),
                 matches!(view, View::Studio(_)),
             ));
         }
+        // `@media (max-width: 899px)` (the window) and `_phone`
+        let narrow = crate::ui::screens::width() <= 899.;
+        let phone = crate::ui::screens::phone();
+        // `@container (max-width: 1099px)`: the icons alone
+        let labels = phone || (!narrow && cw > 1099.);
         let leave = {
             let st = self.state.clone();
             hrow()
                 .id("designs-leave")
+                .group("designs-leave")
                 .flex_none()
-                .h(px(36.))
-                .px(px(10.))
+                .h(px(if phone { 44. } else { 32. }))
+                .when(phone, |d| d.min_w(px(44.)).justify_center())
+                .px(px(8.))
                 .gap(px(6.))
                 .items_center()
-                .rounded(px(8.))
+                .rounded(px(10.))
                 .cursor_pointer()
                 .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(FontWeight(650.))
                 .text_color(tok::fg_secondary())
                 .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
+                .active(|d| d.bg(tok::nav_selected()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Leave designs").into_owned()))
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
-                .child(gpui_component::Icon::new(if crate::ui::is_rtl() { L::ArrowRight } else { L::ArrowLeft }).size(px(18.)))
-                .child(t("Home").into_owned())
+                .child(hover_icon("designs-leave", if rtl { "arrow-right" } else { "arrow-left" }, 18., tok::fg_secondary(), tok::fg_primary()))
+                .when(!narrow, |d| d.child(t("Home").into_owned()))
         };
         let brand = hrow()
             .flex_none()
+            .when(phone, |d| d.flex_1())
             .gap(px(8.))
             .items_center()
             // (lane icons) Stage.tsx Brand: `<FeatherIcon size={20} tone="plain" />` in fg-primary
             .child(crate::ui::kit::icon::feather_icon(20., crate::ui::kit::icon::FeatherTone::Plain, tok::fg_primary(), tok::fg_muted()))
-            .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(t("Designs").into_owned()));
-        // (lane screens) Stage.tsx `@media (max-width: 899px)`: the chapters
-        // as icons on the name's row, the search an icon opening its own row
-        let narrow = crate::ui::screens::width() <= 899.;
-        let search_open = narrow && DESIGNS_SEARCH_OPEN.with(std::cell::Cell::get);
-        let mut tabs = hrow().flex_1().min_w_0().gap(px(4.)).items_center().overflow_hidden();
+            .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).whitespace_nowrap().text_color(tok::fg_primary()).child(t("Designs").into_owned()));
+        let mut tabs = hrow().min_w_0().overflow_hidden().items_center();
+        tabs = if phone {
+            // `_phone`: a line of its own, chips with their names
+            tabs.w_full().gap(px(8.)).pt(px(6.)).pb(px(10.))
+        } else {
+            tabs.flex_1().gap(px(4.)).h(px(if narrow { 44. } else { 64. }))
+        };
         for (id, icon, label, hint, on) in chapters {
             let me = me.clone();
-            tabs = tabs.child(
-                hrow()
-                    .id(SharedString::from(format!("designs-chapter-{id}")))
-                    .flex_none()
-                    .h(px(44.))
-                    .when(narrow, |d| d.min_w(px(44.)).justify_center())
-                    .px(px(if narrow { 8. } else { 12. }))
-                    .gap(px(8.))
-                    .items_center()
-                    .cursor_pointer()
-                    .border_b_2()
-                    .border_color(if on { tok::accent() } else { gpui::transparent_black() })
+            let group = SharedString::from(format!("designs-chapter-{id}"));
+            let inset = if narrow { 8. } else if labels { 12. } else { 10. };
+            let tab = hrow()
+                .id(group.clone())
+                .group(group.clone())
+                .relative()
+                .flex_none()
+                .items_center()
+                .cursor_pointer()
+                .tooltip(crate::ui::kit::tooltip::tooltip(hint.clone()))
+                .on_click(move |_, _, cx| {
+                    let _ = me.update(cx, |v, cx| v.go(if id == "home" { "" } else { id }, cx));
+                });
+            let tab = if phone {
+                tab.h(px(36.))
+                    .gap(px(6.))
+                    .when(!rtl, |d| d.pl(px(12.)).pr(px(14.)))
+                    .when(rtl, |d| d.pr(px(12.)).pl(px(14.)))
+                    .rounded(px(18.))
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if on { tok::fg_primary() } else { tok::fg_secondary() })
+                    .bg(if on { tok::nav_selected() } else { tok::fg_5() })
+                    .child(crate::ui::menus::icons::icon(icon, 20., if on { tok::fg_primary() } else { tok::fg_secondary() }))
+                    .child(label)
+            } else {
+                tab.h_full()
+                    .min_h(px(44.))
+                    .when(!labels, |d| d.min_w(px(44.)).justify_center())
+                    .px(px(inset))
+                    .gap(px(8.))
+                    .text_size(px(15.))
+                    .font_weight(FontWeight(650.))
+                    .whitespace_nowrap()
+                    .text_color(if on { tok::fg_primary() } else { tok::fg_muted() })
                     .hover(|d| d.text_color(tok::fg_primary()))
-                    .tooltip(crate::ui::kit::tooltip::tooltip(hint.clone()))
-                    .on_click(move |_, _, cx| {
-                        let _ = me.update(cx, |v, cx| v.go(if id == "home" { "" } else { id }, cx));
+                    .child(if on {
+                        crate::ui::menus::icons::icon(icon, 20., tok::fg_primary()).into_any_element()
+                    } else {
+                        hover_icon(&group, icon, 20., tok::fg_muted(), tok::fg_primary())
                     })
-                    .child(kit::icon(icon, 20., if on { tok::accent() } else { tok::icon_muted() }))
-                    .when(!narrow, |d| d.child(label)),
-            );
+                    .when(labels, |d| d.child(label))
+                    // the open one: a short highlight underline
+                    .when(on, |d| {
+                        d.child(div().absolute().bottom_0().left(px(inset)).right(px(inset)).h(px(3.)).rounded_t(px(3.)).bg(tok::accent()))
+                    })
+            };
+            tabs = tabs.child(tab);
         }
-        let search = kit::search_box("designs-search").w(px(260.)).child(div().flex_1().min_w_0().child(Input::new(&self.query).appearance(false).cleanable(true)));
-        let bar = if narrow {
-            let toggle = div()
-                .id("designs-search-toggle")
-                .flex_none()
-                .size(px(44.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .cursor_pointer()
-                .hover(|d| d.bg(tok::nav_hover()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Search").into_owned()))
-                .on_click(|_, _, cx| {
-                    DESIGNS_SEARCH_OPEN.with(|o| o.set(!o.get()));
-                    cx.refresh_windows();
-                })
-                // (lane icons) Stage.tsx SearchToggle: x while open
-                .child(kit::icon(if DESIGNS_SEARCH_OPEN.with(|o| o.get()) { "x" } else { "magnifying-glass" }, 20., tok::fg_primary()));
-            gpui_component::v_flex()
-                .w_full()
-                .gap(px(4.))
-                .pb(px(4.))
-                .border_b_1()
-                .border_color(tok::border_subtle())
-                .child(hrow().w_full().min_h(px(44.)).gap(px(4.)).items_center().child(leave).child(brand).child(tabs).child(toggle))
-                .when(search_open, |d| d.child(search.w_full()))
-        } else {
-            gpui_component::v_flex().w_full().child(
-                hrow()
-                    .w_full()
-                    .gap(px(12.))
-                    .items_center()
-                    .pb(px(4.))
-                    .border_b_1()
-                    .border_color(tok::border_subtle())
-                    .child(leave)
-                    .child(brand)
-                    .child(tabs)
-                    .child(search),
-            )
-        };
 
-        // tools, each with its name, for those who have them (their dialogs
-        // are not native yet: shown, quiet)
-        let review = self.can("cosmetics.review");
-        let creators = self.can("cosmetics.manage_creators");
-        let tools = (review || creators).then(|| {
-            hrow()
-                .gap(px(8.))
-                .items_center()
-                .flex_wrap()
-                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(t("For creators").into_owned()))
-                .when(review, |d| d.child(parts::icon_button(&p, "designs-review", L::BadgeCheck, t("Review queue").into_owned(), Variant::Outlined).opacity(0.6)))
-                .when(creators, |d| d.child(parts::icon_button(&p, "designs-creators", L::Users, t("Manage creators").into_owned(), Variant::Outlined).opacity(0.6)))
-        });
+        // `Find`: the small search at the end of the bar
+        let typed = !self.query.read(cx).value().is_empty();
+        let clear_me = me.clone();
+        let find = hrow()
+            .id("designs-find")
+            .relative()
+            .h(px(if narrow { 44. } else { 40. }))
+            .when(!narrow, |d| d.flex_shrink().flex_basis(px(320.)).min_w(px(160.)))
+            .when(narrow, |d| d.w_full().min_w(px(120.)).mb(px(8.)))
+            .px(px(12.))
+            .gap(px(8.))
+            .items_center()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(if focused { tok::focus() } else { tok::fg_primary().opacity(0.12) })
+            .bg(tok::bg_page().opacity(0.45))
+            .when(!focused, |d| d.hover(|d| d.border_color(tok::fg_primary().opacity(0.20)).bg(tok::bg_page().opacity(0.60))))
+            .child(crate::ui::menus::icons::icon("magnifying-glass", 16., tok::fg_muted()))
+            .child(div().flex_1().min_w_0().text_size(px(if narrow { 16. } else { 14. })).child(Input::new(&self.query).appearance(false)))
+            .when(typed, |d| {
+                d.child(
+                    div()
+                        .id("designs-find-clear")
+                        .group("designs-find-clear")
+                        .flex_none()
+                        .size(px(if phone { 44. } else { 24. }))
+                        .when(phone, |d| if rtl { d.ml(px(-12.)) } else { d.mr(px(-12.)) })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Clear search").into_owned()))
+                        .on_click(move |_, window, cx| {
+                            let _ = clear_me.update(cx, |v, cx| {
+                                v.query.update(cx, |q, cx| q.set_value("", window, cx));
+                                v.asked_query.clear();
+                                v.shown = data::PAGE_TILES;
+                                cx.notify();
+                            });
+                        })
+                        .child(hover_icon("designs-find-clear", "x", 16., tok::fg_secondary(), tok::fg_primary())),
+                )
+            })
+            // the key that jumps here
+            .when(!typed && !phone, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .size(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(tok::border_subtle())
+                        .text_size(px(12.))
+                        .text_color(tok::fg_muted())
+                        .child("/"),
+                )
+            });
 
-        // the title of a chapter without a sky of its own
-        let hero = matches!(view, View::Favourites).then(|| {
-            v_flex()
-                .gap(px(6.))
-                .child(kit::start(div()).text_size(px(28.)).font_weight(FontWeight(750.)).text_color(tok::header_primary()).child(t("Your saved designs").into_owned()))
-                .child(kit::start(div()).text_size(px(15.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("Tap the heart on any design to keep it here. Only you see this list."))))
-        });
-        v_flex().w_full().gap(px(16.)).child(bar).children(tools).children(hero).into_any_element()
+        if !narrow {
+            return hrow().w_full().min_h(px(64.)).items_center().gap(px(16.)).child(leave).child(brand).child(tabs).child(find);
+        }
+        // narrow: the search opens from an icon
+        let search_open = DESIGNS_SEARCH_OPEN.with(std::cell::Cell::get);
+        let toggle = div()
+            .id("designs-search-toggle")
+            .flex_none()
+            .size(px(44.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(10.))
+            .cursor_pointer()
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Search designs").into_owned()))
+            .on_click(|_, _, cx| {
+                DESIGNS_SEARCH_OPEN.with(|o| o.set(!o.get()));
+                cx.refresh_windows();
+            })
+            // (lane icons) Stage.tsx SearchToggle: x while open
+            .child(crate::ui::menus::icons::icon(if search_open { "x" } else { "magnifying-glass" }, 20., tok::fg_primary()));
+        let row = hrow().w_full().min_h(px(44.)).gap(px(4.)).items_center().child(leave).child(brand);
+        let (top, under) = if phone { (row.child(toggle), Some(tabs)) } else { (row.child(tabs).child(toggle), None) };
+        v_flex().w_full().child(top).children(under).when(search_open, |d| d.child(find))
     }
 
-    /// `DesignsHome`: the sky, the kinds, the wall.
-    fn render_home(&mut self, filter: Filter, cx: &mut Context<Self>) -> AnyElement {
+    /// `Stage` `Body` with `quiet`: the title of a chapter without a sky.
+    fn render_hero(&self, view: &View) -> Option<gpui::Div> {
+        matches!(view, View::Favourites).then(|| {
+            v_flex()
+                .w_full()
+                .gap(px(8.))
+                .child(kit::start(div()).text_size(px(28.)).line_height(px(36.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(t("Your saved designs").into_owned()))
+                .child(
+                    kit::start(div())
+                        .max_w(px(640.))
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .text_color(tok::fg_secondary())
+                        .child(crate::ui::dir_text::says(t("Tap the heart on any design to keep it here. Only you see this list."))),
+                )
+        })
+    }
+
+
+    /// `Kinds` (Home.tsx): every kind at a glance, big words on the page
+    /// itself, the one shown bright with a short pink mark under it; they
+    /// wrap onto a second line where the row is short. `measure`: this is
+    /// the row in the flow, the gallery's start (`data-designs-start`).
+    fn render_kinds(&self, filter: Filter, measure: bool, cx: &mut Context<Self>) -> gpui::Div {
         let me = cx.entity().downgrade();
-        let p = crate::ui::colors(cx);
-        let quiet = self.asked_query.is_empty();
-        // (lane pagesx) `FlockStage`: one lit bird per maker
-        let sky = quiet.then(|| {
-            let lit = self.wall.creators.len() + 1;
-            div()
-                .mx(px(-24.))
-                .mt(px(-24.))
-                .child(flock_stage::flock_stage(
-                    lit,
-                    t("Pick a bird. Wear its colours.").into_owned(),
-                    t("Every bird in this flock is a design for your Zrzur profile. Tap one and it lands on you.").into_owned(),
-                    cx,
-                ))
-        });
-        let mut kinds = hrow().gap(px(6.)).flex_wrap().items_center();
+        let phone = crate::ui::screens::phone();
+        let word = |id: SharedString, on: bool| {
+            hrow()
+                .id(id)
+                .relative()
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .min_h(px(44.))
+                .when(phone, |d| d.min_w(px(44.)).justify_center())
+                .text_size(px(if phone { 18. } else { 20. }))
+                .line_height(px(if phone { 24. } else { 28. }))
+                .font_weight(FontWeight::BOLD)
+                .whitespace_nowrap()
+                .cursor_pointer()
+                .text_color(if on { tok::fg_primary() } else { tok::fg_muted() })
+                .hover(|d| d.text_color(tok::fg_primary()))
+                .when(on, |d| d.child(div().absolute().left_0().right_0().bottom(px(4.)).h(px(3.)).rounded_full().bg(tok::accent())))
+        };
+        let mut kinds = hrow()
+            .w_full()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(if phone { 16. } else { 24. }))
+            .when(measure, |d| d.mt(px(8.)))
+            .py(px(4.))
+            .bg(tok::bg_page());
         for (f, label) in Filter::tabs() {
             let on = f == filter && self.mood.is_none();
             let me = me.clone();
-            kinds = kinds.child(
-                div()
-                    .id(SharedString::from(format!("designs-kind-{}", f.path())))
-                    .h(px(36.))
-                    .px(px(14.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(999.))
-                    .cursor_pointer()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .when(on, |d| d.bg(tok::accent()).text_color(gpui::white()))
-                    .when(!on, |d| d.bg(tok::bg_raised()).text_color(tok::fg_secondary()).hover(|d| d.text_color(tok::fg_primary()).bg(tok::nav_selected())))
-                    .on_click(move |_, _, cx| {
-                        let _ = me.update(cx, |v, cx| {
-                            v.mood = None;
-                            v.shown = data::PAGE_TILES;
-                            v.go(f.path(), cx);
-                        });
-                    })
-                    .child(label.into_owned()),
-            );
+            kinds = kinds.child(word(SharedString::from(format!("designs-kind-{}{}", f.path(), u8::from(measure))), on).child(label.into_owned()).on_click(move |_, _, cx| {
+                let _ = me.update(cx, |v, cx| {
+                    v.mood = None;
+                    v.shown = data::PAGE_TILES;
+                    v.go(f.path(), cx);
+                });
+            }));
         }
         if let Some(mood) = self.mood.clone() {
             let me = me.clone();
             let (name, _) = data::vibe_text(&mood);
             kinds = kinds.child(
-                hrow()
-                    .id("designs-mood")
-                    .h(px(36.))
-                    .px(px(14.))
-                    .gap(px(6.))
-                    .items_center()
-                    .rounded(px(999.))
-                    .cursor_pointer()
-                    .bg(tok::accent())
-                    .text_color(gpui::white())
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                word(SharedString::from(format!("designs-mood{}", u8::from(measure))), true)
+                    .tooltip(crate::ui::kit::tooltip::tooltip(crate::ui::tf("Remove filter {0}", &[crate::ui::arg(name.clone())])))
                     .on_click(move |_, _, cx| {
                         let _ = me.update(cx, |v, cx| {
                             v.mood = None;
@@ -929,9 +1018,61 @@ impl Page {
                         });
                     })
                     .child(name)
-                    .child(kit::icon("x", 16., gpui::white())),
+                    .child(crate::ui::menus::icons::icon("x", 16., tok::fg_primary())),
             );
         }
+        if measure {
+            let scroll = self.scroll.clone();
+            kinds = kinds.child(
+                canvas(
+                    move |b, window, _| {
+                        let Some(v) = VIEW.with(std::cell::Cell::get) else { return };
+                        let at = gpui::Bounds::new(
+                            gpui::point(b.origin.x - v.origin.x, b.origin.y - v.origin.y - scroll.offset().y),
+                            b.size,
+                        );
+                        if KINDS.with(std::cell::Cell::get) != Some(at) {
+                            KINDS.with(|k| k.set(Some(at)));
+                            window.refresh();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            );
+        }
+        kinds
+    }
+
+    /// `DesignsHome`: the sky, the kinds, the wall.
+    fn render_home(&mut self, filter: Filter, cx: &mut Context<Self>) -> AnyElement {
+        let me = cx.entity().downgrade();
+        let p = crate::ui::colors(cx);
+        let quiet = self.asked_query.trim().is_empty();
+        let geo = self.geo;
+        let rtl = crate::ui::is_rtl();
+        // (lane pagesx) `FlockStage`: one lit bird per maker; the whole page
+        // wide and up under the bar (`marginBlockStart: -104px`, -68 in a box
+        // under 600)
+        let sky = quiet.then(|| {
+            let lit = self.wall.creators.len() + 1;
+            let back = geo.pages_start();
+            div()
+                .flex_none()
+                .w(px(geo.cw))
+                .mt(px(if geo.cw < 600. { -68. } else { -104. }))
+                .when(!rtl, |d| d.ml(px(-back)))
+                .when(rtl, |d| d.mr(px(-back)))
+                .child(flock_stage::flock_stage(
+                    lit,
+                    t("Pick a bird. Wear its colours.").into_owned(),
+                    t("Every bird in this flock is a design for your Zrzur profile. Tap one and it lands on you.").into_owned(),
+                    geo.cw,
+                    cx,
+                ))
+        });
+        let kinds = self.render_kinds(filter, true, cx);
         let tiles = self.tiles(filter);
         let first_page = !self.wall.loading || !self.wall.items.is_empty();
         let wall: AnyElement = if first_page && !tiles.is_empty() {
@@ -974,7 +1115,8 @@ impl Page {
                 ),
             )
         };
-        v_flex().w_full().gap(px(20.)).children(sky).child(kinds).child(wall).into_any_element()
+        // `Pages` gap 24; `Layout`'s column: the kinds, the wall, 8 apart
+        v_flex().w_full().gap(px(24.)).children(sky).child(v_flex().w_full().min_w_0().gap(px(8.)).child(kinds).child(wall)).into_any_element()
     }
 
     /// `Favourites`
@@ -1682,25 +1824,110 @@ fn load_error(me: WeakEntity<Page>) -> AnyElement {
     )
 }
 
+/// The page's measures, from its own box as last drawn (the web's
+/// `@container` queries on `Scroll`, and `WithLook`'s grid).
+#[derive(Clone, Copy, Default)]
+pub(super) struct Geo {
+    /// the scrolling box's width (`100cqw`) and height (`--dz-view-h`)
+    pub cw: f32,
+    pub vh: f32,
+    /// `Content`'s inline padding: `clamp(16px, 3vw, 40px)`, 16 on a phone
+    pub pad: f32,
+    /// `Content`'s width: up to 1200, 1680 with you beside the pages
+    pub content: f32,
+    /// you beside the pages (`LOOK_SIDE_PX`), and that column's width
+    /// (`clamp(440px, 30cqw, 520px)`)
+    pub side: bool,
+    pub look: f32,
+    /// how far the page scrolled
+    pub scrolled: f32,
+}
+
+impl Geo {
+    fn of(cw: f32, vh: f32, vw: f32, look_shown: bool, scrolled: f32) -> Self {
+        let phone = crate::ui::screens::phone();
+        let side = look_shown && cw >= dock::LOOK_SIDE_PX;
+        let max = if !side {
+            1200.
+        } else if cw >= 2200. {
+            2240.
+        } else {
+            1680.
+        };
+        Geo {
+            cw,
+            vh,
+            pad: if phone { 16. } else { (vw * 0.03).clamp(16., 40.) },
+            content: cw.min(max),
+            side,
+            look: (cw * 0.3).clamp(440., 520.),
+            scrolled,
+        }
+    }
+
+    /// From the box's start edge to the pages' start edge.
+    pub fn pages_start(&self) -> f32 {
+        (self.cw - self.content) / 2. + self.pad
+    }
+
+    /// From the box's start edge to the start of the column beside the pages.
+    pub fn look_start(&self) -> f32 {
+        (self.cw - self.content) / 2. + self.content - self.pad - self.look
+    }
+}
+
+thread_local! {
+    /// (lane screens) narrow windows: the designs search row is open
+    static DESIGNS_SEARCH_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the scrolling box and the kinds row, as last drawn (window space)
+    static VIEW: std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>> = const { std::cell::Cell::new(None) };
+    static BAR_H: std::cell::Cell<f32> = const { std::cell::Cell::new(44.) };
+    /// (in the scrolling box's own space, from its start edge and the top
+    /// of what it scrolls: they do not move as the page scrolls)
+    pub(super) static KINDS: std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>> = const { std::cell::Cell::new(None) };
+}
+
 impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = data::view_of(&self.path(cx));
         self.ensure(&view, window, cx);
-        let stage = self.render_stage(&view, cx);
         let me = cx.entity().downgrade();
+        // `lookShown`: you in what you try on, beside the gallery only
+        let look_shown = matches!(view, View::Home | View::Wall(_));
+        let vw = f32::from(window.viewport_size().width);
+        let (cw, vh) = VIEW
+            .with(std::cell::Cell::get)
+            .map(|b| (f32::from(b.size.width), f32::from(b.size.height)))
+            .unwrap_or((vw - 72., f32::from(window.viewport_size().height) - 40.));
+        let scrolled = (-f32::from(self.scroll.offset().y)).max(0.);
+        self.geo = Geo::of(cw, vh, vw, look_shown, scrolled);
+        let geo = self.geo;
+        let phone = crate::ui::screens::phone();
+        let narrow = crate::ui::screens::width() <= 899.;
+        let rtl = crate::ui::is_rtl();
+        if !matches!(view, View::Home | View::Wall(_)) {
+            KINDS.with(|k| k.set(None));
+        }
+
+        let focused = self.query.read(cx).focus_handle(cx).is_focused(window);
+        let stage = self.render_stage(&view, geo.cw, focused, cx);
+        let hero = self.render_hero(&view);
         let content: AnyElement = match &view {
             View::Home => self.render_home(Filter::All, cx),
             View::Wall(f) => self.render_home(*f, cx),
             View::Favourites => self.render_favourites(cx),
             View::Design(_) => self.render_design(cx),
-            View::Guide => guide::render(
-                &self.state,
-                None,
-                move |cx| {
-                    let _ = me.update(cx, |v, cx| v.go("", cx));
-                },
-                cx,
-            ),
+            View::Guide => {
+                let me = me.clone();
+                guide::render(
+                    &self.state,
+                    None,
+                    move |cx| {
+                        let _ = me.update(cx, |v, cx| v.go("", cx));
+                    },
+                    cx,
+                )
+            }
             // Creator Studio lives in the web's profile settings and is not
             // native yet: the chapter says so in the web's own words
             View::Studio(_) => match &self.perms {
@@ -1710,54 +1937,149 @@ impl Render for Page {
                     Some(t("We couldn't check your creator rank. Try again in a moment.").into_owned()),
                     None,
                 ),
-                Load::Done(_) => notice("paint-brush", t("Creator Studio").into_owned(), Some(t("Upload your designs").into_owned()), None),
-                _ => notice("paint-brush", t("Loading…").into_owned(), None, None),
+                Load::Done(_) => notice("upload-simple", t("Creator Studio").into_owned(), Some(t("Upload your designs").into_owned()), None),
+                _ => notice("", t("Loading…").into_owned(), None, None),
             },
         };
-        // (lane pagesx) `WithLook` + `Dock`: you beside the gallery on a
-        // wide page, a bar along the bottom on a narrow one (home and walls)
-        let look_shown = matches!(view, View::Home | View::Wall(_));
-        let beside = look_shown && Self::dock_beside(window);
-        let dock = look_shown.then(|| if beside { self.render_dock_side(cx) } else { self.render_dock_bottom(cx) });
-        let flight = self.render_flight(cx);
         let state = self.state.clone();
-        let scroll = div()
-            .id("designs-scroll")
+        // `Pages`: the page's parts one under another, and the official
+        // server under them, in their column
+        let pages = v_flex()
             .flex_1()
             .min_w_0()
-            .min_h_0()
-            .h_full()
+            .gap(px(if phone { 16. } else { 24. }))
+            .child(content)
+            .child(super::official_server_link::official_server_link(&state, super::official_server_link::OfficialServer::Designs, cx));
+        // `WithLook`: beside them (its room kept here, the panel itself is
+        // held in view over the page), else the bar along the bottom
+        let with_look = hrow().w_full().items_start().gap(px(32.)).child(pages).when(geo.side, |d| d.child(div().flex_none().w(px(geo.look))));
+        // the bar: drawn over the page (so the sky passes behind it, as the
+        // web's z-index 5), its room kept here; from 900 px it is held at the
+        // top once the page scrolls (`position: sticky`)
+        let sticky = !narrow;
+        let pad_top = if phone { 8. } else { 16. };
+        let bar_h = if sticky { 64. } else { BAR_H.with(std::cell::Cell::get).max(44.) };
+        let content_box = v_flex()
+            .w_full()
+            .max_w(px(geo.content))
+            .mx_auto()
+            .when(phone, |d| d.pt(px(8.)).px(px(16.)).pb(px(24.)).gap(px(16.)))
+            .when(!phone, |d| d.pt(px(16.)).px(px(geo.pad)).pb(px(24.)).gap(px(24.)))
+            .child(div().h(px(bar_h)).flex_none())
+            .children(hero)
+            .child(with_look)
+            // room for the bar along the bottom
+            .when(look_shown && !geo.side, |d| d.pb(px(96.)));
+        let scroll = div()
+            .id("designs-scroll")
+            .size_full()
             .overflow_y_scroll()
-            .child(
-                v_flex()
-                    .w_full()
-                    .max_w(px(1280.))
-                    .mx_auto()
-                    .p(px(24.))
-                    .gap(px(24.))
-                    .child(stage)
-                    .child(content)
-                    // (lane pagesx) `OfficialServerLink`, under the pages
-                    .child(super::official_server_link::official_server_link(&state, super::official_server_link::OfficialServer::Designs, cx))
-                    // room for the bar along the bottom
-                    .when(look_shown && !beside, |d| d.pb(px(96.))),
-            );
+            .track_scroll(&self.scroll)
+            .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+            .child(content_box);
+
+        // the bar held at the top: flat on the page at first, then a solid
+        // strip edge to edge with a hairline under it (`data-stuck`)
+        let bar_overlay = {
+            let top = if sticky { (pad_top - geo.scrolled).max(0.) } else { pad_top - geo.scrolled };
+            let stuck = sticky && geo.scrolled > pad_top - 1.;
+            let start = (geo.cw - geo.content) / 2. + geo.pad;
+            div()
+                .absolute()
+                .top(px(top))
+                .left_0()
+                .right_0()
+                .h(px(bar_h))
+                .when(stuck, |d| d.bg(tok::bg_page()).border_b_1().border_color(tok::border_subtle()).block_mouse_except_scroll())
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(start))
+                        .right(px(start))
+                        .min_h(px(if sticky { 64. } else { 44. }))
+                        .flex()
+                        .flex_col()
+                        .justify_center()
+                        .child(stage)
+                        // the bar's own height (its search row opens below 900 px)
+                        .child(
+                            canvas(
+                                |b, window, _| {
+                                    let h = f32::from(b.size.height);
+                                    if (BAR_H.with(std::cell::Cell::get) - h).abs() > 0.5 {
+                                        BAR_H.with(|c| c.set(h));
+                                        window.refresh();
+                                    }
+                                },
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        ),
+                )
+        };
+
+        // `Kinds` is sticky under the bar (top 64; 0 below 900 px): once the
+        // page scrolls past it, it is held there on the page's ground
+        let kinds_overlay = KINDS.with(std::cell::Cell::get).and_then(|k| {
+            let line = if narrow { 0. } else { 64. };
+            let at = f32::from(k.origin.y) - geo.scrolled;
+            (!phone && look_shown && at < line).then(|| {
+                let x = f32::from(k.origin.x);
+                let filter = match &view {
+                    View::Wall(f) => *f,
+                    _ => Filter::All,
+                };
+                div()
+                    .absolute()
+                    .top(px(line))
+                    .left(px(x))
+                    .w(k.size.width)
+                    .block_mouse_except_scroll()
+                    .child(self.render_kinds(filter, false, cx))
+            })
+        });
+
+        // `Dock`: beside the gallery, or along the bottom
+        let dock = look_shown.then(|| {
+            if geo.side {
+                // `SidePanel`: level with the kinds row, then held 64 from the
+                // top; it ends 16 above the bottom of the page's box
+                let kinds_at = KINDS.with(std::cell::Cell::get).map(|k| f32::from(k.origin.y) - geo.scrolled).unwrap_or(64.);
+                let top = kinds_at.max(64.);
+                let height = (geo.vh - top - 16.).min(geo.vh - 80.).max(120.);
+                let x = geo.look_start();
+                div()
+                    .absolute()
+                    .top(px(top))
+                    .when(!rtl, |d| d.left(px(x)))
+                    .when(rtl, |d| d.right(px(x)))
+                    .w(px(geo.look))
+                    .h(px(height))
+                    .flex()
+                    .flex_col()
+                    .child(self.render_dock_side(cx))
+                    .into_any_element()
+            } else {
+                self.render_dock_bottom(cx)
+            }
+        });
+        let flight = self.render_flight(cx);
         super::page().child(
-            crate::ui::kit::hrow()
+            div()
                 .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
                 .child(scroll)
+                .child(canvas(|b, _, _| VIEW.with(|v| v.set(Some(b))), |_, _, _, _| {}).absolute().inset_0())
+                .children(kinds_overlay)
+                .child(bar_overlay)
                 .children(dock)
                 .children(flight),
         )
     }
-}
-
-thread_local! {
-    /// (lane screens) narrow windows: the designs search row is open
-    static DESIGNS_SEARCH_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 // ------------------------------------------------------------ dialogs

@@ -738,19 +738,11 @@ pub fn message_request_banner(
             .bg(z::box_bg())
             .child(
                 row()
-                    .items_start()
+                    .items_center()
                     .gap(px(12.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(40.))
-                            .rounded_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(z::accent_muted())
-                            .child(icon("shield-check", 24., z::accent())),
-                    )
+                    // `Mark`: the bare shield in the accent, no tile (web
+                    // MessageRequestBanner.tsx; Maher 2026-12-15: no icon tiles)
+                    .child(div().flex_none().flex().items_center().justify_center().child(icon("shield-check", 24., z::accent())))
                     .child(
                         v_flex()
                             .flex_1()

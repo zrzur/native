@@ -1,0 +1,33 @@
+[package]
+name = "zrzur"
+description = "Build on Zrzur: the client core plus voice, cache, media, translations, Markdown and RTL text behind features"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# One crate to depend on. Default: the core (REST, socket, state, sessions)
+# and the web client's logic. Everything else is opt-in, so a bot or a CLI
+# does not build WebRTC or SQLite. No feature pulls in GPUI.
+[features]
+default = []
+voice = ["dep:zrzur-voice"]
+cache = ["dep:zrzur-cache"]
+media = ["dep:zrzur-media"]
+i18n = ["dep:zrzur-i18n"]
+markdown = ["dep:zrzur-markdown"]
+bidi = ["dep:zrzur-bidi"]
+# the light text pieces together (what a text client needs besides the core)
+text = ["i18n", "markdown", "bidi"]
+full = ["voice", "cache", "media", "text"]
+
+[dependencies]
+zrzur-core = { path = "../zrzur-core" }
+zrzur-types = { path = "../zrzur-types" }
+zrzur-logic = { path = "../zrzur-logic" }
+zrzur-voice = { path = "../zrzur-voice", optional = true }
+zrzur-cache = { path = "../zrzur-cache", optional = true }
+zrzur-media = { path = "../zrzur-media", optional = true }
+zrzur-i18n = { path = "../zrzur-i18n", optional = true }
+zrzur-markdown = { path = "../zrzur-markdown", optional = true }
+zrzur-bidi = { path = "../zrzur-bidi", optional = true }

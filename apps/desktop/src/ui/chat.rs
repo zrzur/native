@@ -2064,7 +2064,7 @@ impl ChatView {
                             .w(px(16.))
                             .h(px(20.))
                             .tooltip(crate::ui::kit::tooltip::tooltip(t("New to Zrzur").into_owned()))
-                            .child(icons::filled("sprout", 16., tokens::hex(0x999DB2))),
+                            .child(icons::filled("sprout", 16., crate::ui::frame::tok::current().icon_muted)),
                     )
                 })
                 .child(

@@ -381,7 +381,7 @@ fn server_avatar(server: Option<&Owned>, p: &Palette) -> AnyElement {
             .text_size(px(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.fg_primary)
-            .child(crate::ui::avatar::initials(server.map(|s| s.name.as_str()).unwrap_or("?")))
+            .child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(server.map(|s| s.name.as_str()).unwrap_or("?"))))
             .into_any_element(),
     }
 }

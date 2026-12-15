@@ -322,16 +322,10 @@ fn tile(id: impl Into<gpui::ElementId>) -> gpui::Stateful<gpui::Div> {
         .hover(|d| d.bg(tok::card_bg_hover()))
 }
 
+/// `TileIcon`: 24 px, no fill (web Lobby.tsx; Maher 2026-12-15: no icon
+/// tiles), the glyph in `--z-accent-text`.
 fn tile_icon(glyph: AnyElement) -> gpui::Div {
-    div()
-        .flex_none()
-        .size(px(34.))
-        .rounded(px(10.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(tok::rgba(240, 241, 248, 0.07))
-        .child(glyph)
+    div().flex_none().size(px(24.)).flex().items_center().justify_center().child(glyph)
 }
 
 /// `ChannelTile`
@@ -344,7 +338,7 @@ fn channel_tile(state: &Entity<AppState>, server: &str, channel: &str, cx: &App)
         .and_then(|sv| sv.rules_channel.as_deref())
         == Some(channel);
     let glyph: AnyElement = if rules {
-        crate::ui::kit::icon::rules_icon(18., tok::fg_secondary()).into_any_element()
+        crate::ui::kit::icon::rules_icon(18., tok::accent_text()).into_any_element()
     } else {
         Icon::new(if announcement(s, channel) {
             L::Megaphone
@@ -352,7 +346,7 @@ fn channel_tile(state: &Entity<AppState>, server: &str, channel: &str, cx: &App)
             L::Hash
         })
         .size(px(18.))
-        .text_color(tok::fg_secondary())
+        .text_color(tok::accent_text())
         .into_any_element()
     };
     let last = last_id(s, channel);
@@ -1104,7 +1098,7 @@ impl Page {
                             .child(tile_icon(
                                 Icon::new(L::Volume2)
                                     .size(px(18.))
-                                    .text_color(tok::fg_secondary())
+                                    .text_color(tok::accent_text())
                                     .into_any_element(),
                             ))
                             .child(
@@ -1449,9 +1443,7 @@ fn action_button(id: impl Into<gpui::ElementId>, main: bool) -> gpui::Stateful<g
         .cursor_pointer()
         .map(|d| {
             if main {
-                d.bg(tok::accent())
-                    .text_color(gpui::white())
-                    .hover(|d| d.bg(tok::accent_hover()))
+                crate::ui::kit::button::filled_look(d)
             } else {
                 d.bg(tok::rgba(240, 241, 248, 0.08))
                     .text_color(tok::fg_primary())
@@ -1598,7 +1590,7 @@ impl Render for Page {
                 None => d
                     .text_size(px(26.))
                     .font_weight(FontWeight::BOLD)
-                    .child(crate::ui::avatar::initials(&srv.name)),
+                    .child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&srv.name))),
             });
         let mut fact_row = hrow()
             .flex_wrap()

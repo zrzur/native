@@ -188,7 +188,7 @@ impl Field {
                     .child(div().flex_1().min_w_0().child(input))
                     .when_some(self.suffix, |d, e| d.child(div().flex_none().text_size(px(14.)).text_color(p.fg_muted).child(e))),
             )
-            .when_some(self.helper, |d, h| d.child(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(h)))
+            .when_some(self.helper, |d, h| d.child(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(h))))
             .into_any_element()
     }
 }

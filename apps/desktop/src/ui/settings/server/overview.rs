@@ -539,7 +539,7 @@ impl OverviewPage {
                 div()
                     .h(px(96.))
                     .w_full()
-                    .bg(gpui::rgb(0x1D1F31))
+                    .bg(crate::ui::frame::tok::current().bg_input)
                     .overflow_hidden()
                     .when_some(banner, |d, b| d.child(b.size_full().object_fit(ObjectFit::Cover))),
             )

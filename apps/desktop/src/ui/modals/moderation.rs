@@ -1057,7 +1057,7 @@ impl ReportContent {
     /// `Choice`: a row with a title, a hint and the reading-direction arrow.
     fn choice(&self, cx: &App, id: (&'static str, usize), name: String, hint: Option<String>, pressed: bool) -> gpui::Stateful<gpui::Div> {
         let p = colors(cx);
-        let hover_border = hex(0x2E3249);
+        let hover_border = crate::ui::frame::tok::current().border_strong;
         hrow()
             .id(id)
             .w_full()

@@ -182,7 +182,7 @@ pub fn avatar_of(state: &AppState, file: Option<&Value>, name: &str, size: f32, 
             .text_size(px((size * 0.4).round()))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.fg_primary)
-            .child(crate::ui::avatar::initials(name))
+            .child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(name)))
             .into_any_element(),
     }
 }

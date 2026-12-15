@@ -751,7 +751,7 @@ impl WebhooksPanel {
                 .justify_center()
                 .text_size(px(13.))
                 .text_color(p.fg_secondary)
-                .child(crate::ui::avatar::initials(&hook.name))
+                .child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&hook.name)))
                 .into_any_element(),
         };
         let by_bot = Self::made_by_bot(s, &hook.creator_id);

@@ -608,7 +608,7 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
                     .when(!rtl, |d| d.left_0())
                     .w(px(3.))
                     .rounded(px(2.))
-                    .bg(gpui::rgb(0xE0195F)),
+                    .bg(crate::ui::frame::tok::current().accent_fill),
             )
         })
         .on_click(move |_, window, cx| {
@@ -750,7 +750,7 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
             .text_size(px(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.fg_primary)
-            .child(crate::ui::avatar::initials(&name))
+            .child(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&name)))
             .into_any_element(),
     };
     hrow()
@@ -801,7 +801,7 @@ fn version_lines(p: &Palette) -> impl IntoElement {
                         .px(px(6.))
                         .rounded(px(999.))
                         .border_1()
-                        .border_color(gpui::rgb(0x22253A))
+                        .border_color(crate::ui::frame::tok::current().border_soft)
                         .bg(p.boxed)
                         .text_size(px(11.))
                         .line_height(px(14.))

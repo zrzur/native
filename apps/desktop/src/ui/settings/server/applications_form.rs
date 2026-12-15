@@ -1436,7 +1436,7 @@ impl Input {
             .flex()
             .items_center()
             .rounded(px(10.))
-            .bg(gpui::rgb(0x1D1F31))
+            .bg(crate::ui::frame::tok::current().bg_input)
             .border_1()
             .border_color(parts::field_border())
             .text_size(px(14.))

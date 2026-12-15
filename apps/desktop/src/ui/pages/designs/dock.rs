@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, Context, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, Pixels, Point, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window,
+    ObjectFit, ParentElement, Pixels, Point, SharedString, StatefulInteractiveElement, Styled, StyledImage,
     anchored, canvas, deferred, div, img, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
@@ -28,7 +28,7 @@ use super::Page;
 use super::data;
 
 /// `LOOK_SIDE_PX`: how wide the page has to be for you to stand beside it.
-const LOOK_SIDE_PX: f32 = 1100.;
+pub(super) const LOOK_SIDE_PX: f32 = 1100.;
 
 thread_local! {
     /// where the ring with you was last drawn (`[data-dock-ring]`)
@@ -111,7 +111,7 @@ impl Page {
                         .rounded_full()
                         .border_2()
                         .border_color(tok::bg_page())
-                        .bg(gpui::rgb(0x55dcc8)),
+                        .bg(crate::ui::frame::tok::current().presence_online),
                 )
             })
             .into_any_element()
@@ -266,7 +266,7 @@ impl Page {
         }
         if self.try_on.saved.is_some() && !self.try_on_changed() {
             let me = cx.entity().downgrade();
-            let online: Hsla = gpui::rgb(0x55dcc8).into();
+            let online: Hsla = crate::ui::frame::tok::current().presence_online;
             return Some(
                 hrow()
                     .px(px(8.))
@@ -329,12 +329,6 @@ impl Page {
             .into_any_element()
     }
 
-    /// Whether you stand beside the gallery (the page at least 1100 wide).
-    pub(super) fn dock_beside(window: &Window) -> bool {
-        // the page is the window less the server rail and the side list
-        window.viewport_size().width - px(72. + 240.) >= px(LOOK_SIDE_PX)
-    }
-
     /// `Side`: always open, the preview and Save.
     pub(super) fn render_dock_side(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let style = self.style();
@@ -365,13 +359,13 @@ impl Page {
                         .px(px(10.))
                         .rounded(px(10.))
                         .border_1()
-                        .border_color(tok::card_border())
+                        .border_color(tok::border_subtle())
                         .bg(tok::bg_raised())
                         .text_size(px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(tok::fg_secondary())
                         .cursor_pointer()
-                        .hover(|d| d.text_color(tok::fg_primary()).bg(tok::nav_hover()))
+                        .hover(|d| d.text_color(tok::fg_primary()).bg(tok::nav_selected()))
                         .on_click(move |_, _, cx| {
                             let _ = me.update(cx, |v, cx| v.try_on_reset(cx));
                         })
@@ -386,19 +380,17 @@ impl Page {
                 .gap(px(8.))
                 .pt(px(12.))
                 .border_t_1()
-                .border_color(tok::card_border())
+                .border_color(tok::border_subtle())
                 .children(status)
                 .when(changed, |d| d.child(self.save_button("designs-save", cx).w_full()))
         });
+        // `SidePanel`: no box round it; the head and foot stay, only the
+        // preview between them scrolls (its place and height: the page's)
         v_flex()
-            .w(px(480.))
-            .flex_none()
-            .h_full()
-            .pt(px(24.))
-            .pb(px(16.))
-            .px(px(16.))
+            .size_full()
+            .min_h_0()
             .child(head)
-            .child(div().id("designs-look-body").flex_1().min_h_0().overflow_y_scroll().pt(px(8.)).pb(px(16.)).child(self.mirror(&style, cx)))
+            .child(div().id("designs-look-body").flex_1().min_h_0().overflow_y_scroll().pb(px(16.)).child(self.mirror(&style, cx)))
             .children(foot)
             .into_any_element()
     }
@@ -463,8 +455,9 @@ impl Page {
             .p(px(8.))
             .rounded(px(14.))
             .border_1()
-            .border_color(tok::card_border())
-            .bg(tok::box_bg())
+            .border_color(tok::border_subtle())
+            // a step darker than the other floating boxes
+            .bg(tok::box_bg().blend(tok::bg_page().opacity(0.35)))
             .shadow(vec![gpui::BoxShadow {
                 color: gpui::black().opacity(0.45),
                 offset: point(px(0.), px(12.)),

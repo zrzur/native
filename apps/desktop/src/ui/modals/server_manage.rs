@@ -255,7 +255,7 @@ impl Render for ServerInfo {
                     .text_color(p.fg_primary)
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(initials(&sv.name))
+                    .child(crate::ui::dir_text::says_line(initials(&sv.name)))
                     .into_any_element(),
             });
         let mut badge_ids = vec![];
@@ -385,7 +385,7 @@ impl Render for ServerInfo {
             .cursor_pointer()
             .text_size(px(13.))
             .text_color(p.fg_secondary)
-            .hover(move |d| d.bg(hex(0x181A27)).text_color(hover_fg))
+            .hover(move |d| d.bg(crate::ui::frame::tok::current().nav_hover).text_color(hover_fg))
             .on_click(cx.listener(|this, _, _, cx| this.copy_id(cx)))
             .child(div().child(short))
             .child(Icon::new(if self.copied { L::Check } else { L::Copy }).size(px(16.)));

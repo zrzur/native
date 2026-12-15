@@ -411,7 +411,7 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
                 .pt(px(12.))
                 .px(px(20.))
                 .pb(px(16.))
-                .child(div().flex_none().mt(px(-50.)).p(px(4.)).rounded_full().bg(gpui::rgb(0x111220)).child(avatar(pic, 76., p, Some(presence))))
+                .child(div().flex_none().mt(px(-50.)).p(px(4.)).rounded_full().bg(crate::ui::frame::tok::current().bg_popover).child(avatar(pic, 76., p, Some(presence))))
                 .child(
                     v_flex()
                         .flex_1()

@@ -1506,7 +1506,7 @@ impl LobbyPage {
                         div()
                             .size(px(18.))
                             .rounded_full()
-                            .bg(gpui::rgb(0xE0195F))
+                            .bg(crate::ui::frame::tok::current().accent_fill)
                             .flex()
                             .items_center()
                             .justify_center()

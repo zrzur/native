@@ -167,8 +167,8 @@ impl LoginView {
                     }))
             });
 
-        let box_bg = gpui::rgb(0x141522);
-        let box_border = gpui::rgba(0xa0aaff14);
+        let box_bg: gpui::Rgba = crate::ui::frame::tok::current().box_solid().into();
+        let box_border: gpui::Rgba = crate::ui::frame::tok::current().box_border().into();
         let flow = std::mem::replace(&mut self.flow, Flow::Login);
         let body: Div = match &flow {
             Flow::Invite { state: Invite::Loading, .. } => v_flex()
@@ -179,7 +179,7 @@ impl LoginView {
                 .bg(box_bg)
                 .border_1()
                 .border_color(box_border)
-                .child(div().h(px(180.)).bg(gpui::rgb(0x191b2a)))
+                .child(div().h(px(180.)).bg(crate::ui::frame::tok::current().bg_raised))
                 .child(
                     v_flex()
                         .gap(px(12.))
@@ -252,7 +252,7 @@ impl LoginView {
         let inviter_avatar = self.file(data.get("user_avatar"), "avatars");
         let users = self.art.icon("users", 16., p.fg_secondary, 0., 0.);
 
-        let banner = div().h(px(180.)).w_full().bg(gpui::rgb(0x191b2a)).overflow_hidden().children(
+        let banner = div().h(px(180.)).w_full().bg(crate::ui::frame::tok::current().bg_raised).overflow_hidden().children(
             banner.map(|u| img(u).size_full().object_fit(ObjectFit::Cover)),
         );
         let icon_el = div().p(px(4.)).rounded(px(14.)).bg(p.bg_app).child(match icon {
@@ -264,7 +264,7 @@ impl LoginView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(text(crate::ui::avatar::initials(&name), 28., 36., FontWeight::BOLD, p.fg_primary))
+                .child(text(crate::ui::dir_text::says_line(crate::ui::avatar::initials(&name)), 28., 36., FontWeight::BOLD, p.fg_primary))
                 .into_any_element(),
         });
         let meta = row(rtl)

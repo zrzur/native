@@ -733,16 +733,14 @@ impl HomeView {
             .gap(px(8.))
             .items_center()
             .rounded(px(12.))
-            .bg(tok::accent())
-            .hover(|d| d.bg(tok::accent_hover()))
+            .map(crate::ui::kit::button::filled_look)
             .cursor_pointer()
             .text_size(px(16.))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(gpui::white())
             .on_click(move |_, window, cx| {
                 super::modals::add_server(window, cx, &st);
             })
-            .child(icon("plus", 20., gpui::white()))
+            .child(icon("plus", 20., crate::ui::frame::tok::current().on_accent))
             .child(t("Create your server").into_owned());
         let (st1, st2, st3) = (self.state.clone(), self.state.clone(), self.state.clone());
         let ways = div()

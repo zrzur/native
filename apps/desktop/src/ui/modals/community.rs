@@ -681,7 +681,7 @@ fn steam_tile(url: Option<String>, name: &str, size: Option<f32>, cx: &App) -> g
         .justify_center()
         .overflow_hidden()
         .rounded(px(8.))
-        .bg(hex(0x191B2A))
+        .bg(crate::ui::frame::tok::current().bg_raised)
         .text_color(p.fg_primary)
         .map(|d| match size {
             Some(s) => d.size(px(s)),
@@ -739,7 +739,7 @@ impl Render for SteamGames {
         let empty = vec![];
         let games = g.get("games").and_then(|x| x.as_array()).unwrap_or(&empty);
         let achievements = g.get("achievements").and_then(|x| x.as_array()).unwrap_or(&empty);
-        let divider = hex(0x242739);
+        let divider = crate::ui::frame::tok::current().float_divider;
         let name = s(g, "display_name").to_owned();
 
         // head: the account's letter, its name and facts, View on Steam

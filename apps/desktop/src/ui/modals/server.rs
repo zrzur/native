@@ -36,7 +36,7 @@ fn hex(c: u32) -> gpui::Hsla {
 
 /// `--z-live`
 fn live() -> gpui::Hsla {
-    hex(0x55DCC8)
+    crate::ui::frame::tok::current().status_success
 }
 
 /// The web's `Avatar` with a fallback: a picture, else the name's initials
@@ -61,7 +61,7 @@ fn fallback_avatar(url: Option<String>, name: &str, size: f32, cx: &App) -> gpui
             .text_color(gpui::white())
             .text_size(px(size * 0.4))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(initials(name))
+            .child(crate::ui::dir_text::says_line(initials(name)))
             .into_any_element(),
     }
 }
@@ -863,7 +863,7 @@ impl CreateInvite {
             })
             .when(!sent, |d| {
                 d.text_color(fg)
-                    .bg(hex(0x23253B))
+                    .bg(crate::ui::frame::tok::current().btn_surface_bg.top)
                     .border_color(fg.opacity(0.10))
                     .when(sending, |d| d.opacity(0.6))
                     .child(t("Invite").into_owned())

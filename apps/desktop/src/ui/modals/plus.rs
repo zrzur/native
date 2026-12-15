@@ -2143,7 +2143,7 @@ impl Render for MoveSupercharge {
         if servers.is_empty() {
             list = list.child(empty(&p, t("No servers to show.").into_owned()));
         }
-        let raised = hex(0x191B2A);
+        let raised = crate::ui::frame::tok::current().bg_raised;
         for (id, name, picture, level) in servers {
             let selected = self.target.as_deref() == Some(&id);
             list = list.child(

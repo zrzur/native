@@ -198,6 +198,25 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 let _ = state.update(cx, |s, cx| match cmd {
                     "friends" => s.navigate(Route::Friends, cx),
                     "dm" => s.navigate(Route::Conversation(rest), cx),
+                    // (lane rtlfix) `open-dm <name>`: a group by its name, or a DM by the
+                    // other person's display name
+                    "open-dm" => {
+                        let want = rest.trim().to_lowercase();
+                        let found = s.store.conversations().into_iter().find_map(|c| {
+                            let (id, name) = match c {
+                                zrzur_core::models::Channel::Group { id, name, .. } => (id.clone(), name.clone()),
+                                zrzur_core::models::Channel::DirectMessage { id, .. } => (
+                                    id.clone(),
+                                    s.store.dm_partner(c).map(|u| s.store.display_name(&u.id, None)).unwrap_or_default(),
+                                ),
+                                _ => return None,
+                            };
+                            (name.to_lowercase() == want).then_some(id)
+                        });
+                        if let Some(id) = found {
+                            s.navigate(Route::Conversation(id), cx);
+                        }
+                    }
                     "server" => s.open_server(&rest, cx),
                     "channel" => {
                         let mut it = rest.split_whitespace();
