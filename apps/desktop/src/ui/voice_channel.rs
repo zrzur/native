@@ -106,7 +106,7 @@ fn header(name: &str) -> AnyElement {
         .gap(px(8.))
         .text_color(tok::fg_primary())
         .font_weight(FontWeight::SEMIBOLD)
-        .child(icon("speaker-high", 20., tok::icon_muted()))
+        .child(icon("speaker-high", 22., tok::icon_muted())) // (lane icons) ChannelHeader.tsx HeaderIcon: 22
         .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
         .child(
             div()

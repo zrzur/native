@@ -21,7 +21,7 @@ use zrzur_i18n::{t, t_ctx};
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::super::super::settings::parts::{self as sp, Variant};
-use super::data::{self, Fail, View, at, n, s};
+use super::data::{self, Fail, TournamentCall as Tc, TournamentRef, View, at, n, s};
 use super::{labels, parts};
 use crate::state::{AppState, Route};
 
@@ -159,8 +159,8 @@ impl Detail {
         let mut this = Self::blank(state, server, tid);
         this.reload(cx);
         this.load_calendar(cx);
-        let path = format!("/servers/{}/perks", zrzur_core::api::seg(&this.server));
-        data::call(&this.state, cx, Method::GET, path, None, |this: &mut Self, r, cx| {
+        let server = this.server.clone();
+        data::fetch(&this.state, cx, move |api| async move { api.server_perks::<Value>(&server).await }, |this: &mut Self, r, cx| {
             if let Ok(v) = r {
                 this.perks = v;
                 cx.notify();
@@ -221,9 +221,8 @@ impl Detail {
     }
 
     pub(super) fn load_tournament(&mut self, cx: &mut Context<Self>) {
-        let path = data::one(&self.server, &self.tid);
         let first = self.tournament.is_none();
-        data::call(&self.state, cx, Method::GET, path, None, move |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, Tc::Get(self.tr()), move |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => {
                     let view = data::view_of(v);
@@ -271,16 +270,11 @@ impl Detail {
             data::all_pages(
                 &self.state,
                 cx,
-                move |after| {
-                    format!(
-                        "{}/participants{}",
-                        data::one(&server, &tid),
-                        data::q(&[
-                            ("status", status.map(str::to_owned)),
-                            ("after", after.map(str::to_owned)),
-                            ("limit", Some(data::PARTICIPANT_PAGE.to_string()))
-                        ])
-                    )
+                move |after| Tc::Participants {
+                    t: data::tref(&server, &tid),
+                    status: status.map(str::to_owned),
+                    after: after.map(str::to_owned),
+                    limit: data::PARTICIPANT_PAGE,
                 },
                 "participants",
                 data::PARTICIPANT_PAGE,
@@ -300,8 +294,7 @@ impl Detail {
     }
 
     pub(super) fn load_matches(&mut self, cx: &mut Context<Self>) {
-        let path = format!("{}/matches", data::one(&self.server, &self.tid));
-        data::call(&self.state, cx, Method::GET, path, None, |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, Tc::Matches(self.tr()), |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => {
                     this.matches = Some(data::list_of(&v, "matches"));
@@ -318,8 +311,7 @@ impl Detail {
     }
 
     fn load_mvp(&mut self, cx: &mut Context<Self>) {
-        let path = format!("{}/mvp", data::one(&self.server, &self.tid));
-        data::call(&self.state, cx, Method::GET, path, None, |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, Tc::Mvp(self.tr()), |this: &mut Self, r, cx| {
             if let Ok(v) = r {
                 this.mvp = Some(v);
                 cx.notify();
@@ -389,8 +381,8 @@ impl Detail {
             return name;
         }
         if self.asked_users.insert(id.to_owned()) {
-            let path = format!("/users/{}", zrzur_core::api::seg(id));
-            data::call(&self.state, cx, Method::GET, path, None, |this: &mut Self, r, cx| {
+            let user = id.to_owned();
+            data::fetch(&self.state, cx, move |api| async move { api.user_json(&user).await }, |this: &mut Self, r, cx| {
                 if let Ok(v) = r
                     && let Ok(user) = serde_json::from_value::<zrzur_core::models::User>(v)
                 {
@@ -447,7 +439,7 @@ impl Detail {
     }
 
     /// Runs one call of the entry button (`run`), then reads the entries again.
-    pub(super) fn run_entry(&mut self, method: Method, path: String, body: Option<Value>, cx: &mut Context<Self>) {
+    pub(super) fn run_entry(&mut self, call: Tc, cx: &mut Context<Self>) {
         if self.pending {
             return;
         }
@@ -455,7 +447,7 @@ impl Detail {
         self.entry_error = None;
         self.armed = None;
         cx.notify();
-        data::call(&self.state, cx, method, path, body, |this: &mut Self, r, cx| {
+        data::call(&self.state, cx, call, |this: &mut Self, r, cx| {
             this.pending = false;
             match r {
                 Ok(v) => {
@@ -542,7 +534,7 @@ impl Detail {
     /// The .ics file of the tournament, saved where the person chooses.
     fn download_calendar(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.state.read(cx).api.clone() else { return };
-        let path = format!("{}/calendar.ics", data::one(&self.server, &self.tid));
+        let tr = self.tr();
         let name = self.tournament.as_ref().and_then(|t| s(t, "name")).unwrap_or("tournament").to_owned();
         let clean: String = name
             .chars()
@@ -556,7 +548,7 @@ impl Detail {
         let rx = cx.prompt_for_new_path(&dir, Some(&file));
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
             let Ok(Ok(Some(target))) = rx.await else { return };
-            let fut = async move { api.send_raw(Method::GET, &path, None, &zrzur_core::api::Extra::default()).await };
+            let fut = async move { api.tournament_calendar(&tr).await };
             let result = match crate::runtime::run(fut).await {
                 Ok(Ok(bytes)) => std::fs::write(&target, bytes).map_err(|e| e.to_string()),
                 Ok(Err(e)) => Err(crate::ui::modals::error_message(&e)),
@@ -1189,12 +1181,7 @@ impl Detail {
         let can_read = self.organiser(cx) || self.referee(cx);
         if can_read && !self.cancel_asked {
             self.cancel_asked = true;
-            let path = format!(
-                "{}/log{}",
-                data::one(&self.server, &self.tid),
-                data::q(&[("limit", Some(data::LOG_PAGE.to_string()))])
-            );
-            data::call(&self.state, cx, Method::GET, path, None, |this: &mut Self, r, cx| {
+            data::call(&self.state, cx, Tc::Log { t: self.tr(), before: None, limit: data::LOG_PAGE }, |this: &mut Self, r, cx| {
                 if let Ok(v) = r {
                     this.cancel_entry = data::list_of(&v, "log").into_iter().find(|x| s(x, "action") == Some("Cancel"));
                     cx.notify();

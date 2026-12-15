@@ -94,7 +94,14 @@ mod tests {
     /// typeScale.test.ts "uses only sizes from the scale"
     #[test]
     fn uses_only_sizes_from_the_scale() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        // the desktop crate's sources, also when this file is compiled into
+        // the zrzur-logic test `desktop_type_scale` (which the build loop can't skip)
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let root = if here.join("src/ui/kit/type_scale.rs").exists() {
+            here.join("src")
+        } else {
+            here.join("../../apps/desktop/src")
+        };
         let mut files = Vec::new();
         sources(&root, &mut files);
         let mut off = Vec::new();

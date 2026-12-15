@@ -6,9 +6,8 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{Context, Entity};
-use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_core::api::{Extra, seg};
+pub use zrzur_core::routes_core::{TournamentCall, TournamentRef};
 
 use crate::state::AppState;
 
@@ -157,35 +156,34 @@ pub const TOP_LEVEL: i64 = 3;
 
 // --------------------------------------------------------------------- api
 
-pub fn base(server: &str) -> String {
-    format!("/servers/{}/tournaments", seg(server))
-}
-
-pub fn one(server: &str, t: &str) -> String {
-    format!("{}/{}", base(server), seg(t))
-}
-
-/// `q`: a query string of the set values.
-pub fn q(params: &[(&str, Option<String>)]) -> String {
-    let parts: Vec<String> = params
-        .iter()
-        .filter_map(|(k, v)| v.as_ref().filter(|v| !v.is_empty()).map(|v| format!("{}={}", seg(k), seg(v))))
-        .collect();
-    if parts.is_empty() { String::new() } else { format!("?{}", parts.join("&")) }
+/// A tournament of `server` for [`TournamentCall`].
+pub fn tref(server: &str, t: &str) -> TournamentRef {
+    TournamentRef::new(server, t)
 }
 
 /// One call to the API, answered on the view.
 pub fn call<V: 'static>(
     state: &Entity<AppState>,
     cx: &mut Context<V>,
-    method: Method,
-    path: String,
-    body: Option<Value>,
+    call: TournamentCall,
     done: impl FnOnce(&mut V, Result<Value, Fail>, &mut Context<V>) + 'static,
 ) {
+    fetch(state, cx, move |api| async move { api.tournament(&call).await }, done)
+}
+
+/// Another API call of the tournament pages (perks, a server, a user),
+/// answered on the view like [`call`].
+pub fn fetch<V: 'static, Fut>(
+    state: &Entity<AppState>,
+    cx: &mut Context<V>,
+    ask: impl FnOnce(zrzur_core::Api) -> Fut,
+    done: impl FnOnce(&mut V, Result<Value, Fail>, &mut Context<V>) + 'static,
+) where
+    Fut: std::future::Future<Output = zrzur_core::api::Result<Value>> + Send + 'static,
+{
     let Some(api) = state.read(cx).api.clone() else { return };
+    let fut = ask(api);
     cx.spawn(async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
-        let fut = async move { api.request::<Value>(method, &path, body, &Extra::default()).await };
         let result = match crate::runtime::run(fut).await {
             Ok(Ok(v)) => Ok(v),
             Ok(Err(e)) => Err(Fail::of(&e)),
@@ -205,15 +203,15 @@ pub fn call<V: 'static>(
 pub fn get_all<V: 'static>(
     state: &Entity<AppState>,
     cx: &mut Context<V>,
-    paths: Vec<String>,
+    calls: Vec<TournamentCall>,
     done: impl FnOnce(&mut V, Vec<Result<Value, Fail>>, &mut Context<V>) + 'static,
 ) {
     let Some(api) = state.read(cx).api.clone() else { return };
     cx.spawn(async move |this: gpui::WeakEntity<V>, cx: &mut gpui::AsyncApp| {
         let mut out = vec![];
-        for path in paths {
+        for call in calls {
             let api = api.clone();
-            let fut = async move { api.get::<Value>(&path).await };
+            let fut = async move { api.tournament(&call).await };
             out.push(match crate::runtime::run(fut).await {
                 Ok(Ok(v)) => Ok(v),
                 Ok(Err(e)) => Err(Fail::of(&e)),
@@ -234,7 +232,7 @@ pub fn get_all<V: 'static>(
 pub fn all_pages<V: 'static>(
     state: &Entity<AppState>,
     cx: &mut Context<V>,
-    path: impl Fn(Option<&str>) -> String + Send + 'static,
+    page_call: impl Fn(Option<&str>) -> TournamentCall + Send + 'static,
     key: &'static str,
     size: usize,
     done: impl FnOnce(&mut V, Result<Vec<Value>, Fail>, &mut Context<V>) + 'static,
@@ -247,8 +245,8 @@ pub fn all_pages<V: 'static>(
         let mut failed = None;
         for _ in 0..40 {
             let api = api.clone();
-            let p = path(cursor.as_deref());
-            let page = match crate::runtime::run(async move { api.get::<Value>(&p).await }).await {
+            let c = page_call(cursor.as_deref());
+            let page = match crate::runtime::run(async move { api.tournament(&c).await }).await {
                 Ok(Ok(v)) => list_of(&v, key),
                 Ok(Err(e)) => {
                     failed = Some(Fail::of(&e));

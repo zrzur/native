@@ -743,7 +743,7 @@ impl Inbox {
                     .items_center()
                     .text_size(px(13.))
                     .text_color(tok::fg_muted())
-                    .child(icon("paperclip", 14., tok::fg_muted()))
+                    .child(icon("paperclip", 16., tok::icon_neutral())) // (lane icons) InboxEntry.tsx Files: 16, --z-icon-neutral
                     .child(kit::auto_dir(&files[0]).min_w_0().truncate())
                     .when(rest > 0, |d| d.child(format!("+{rest}"))),
             );
