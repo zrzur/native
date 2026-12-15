@@ -1130,7 +1130,7 @@ impl Render for CreateInvite {
         };
 
         Frame::new("create-invite")
-            .title(tf("Invite friends to {0}", &[arg(self.place.clone())]))
+            .title(tf("Invite friends to {0}", &[arg(crate::ui::pages::applications::isolate(&self.place))]) /* (lane sweep) */)
             .description(t("Send it straight to a friend, or share the link.").into_owned())
             .max_height(680.)
             .child(
@@ -1233,7 +1233,7 @@ impl Render for LeaveServer {
         let weak = cx.entity().downgrade();
         let w2 = weak.clone();
         Frame::new("leave-server")
-            .title(tf("Leave {0}?", &[arg(self.name.clone())]))
+            .title(tf("Leave {0}?", &[arg(crate::ui::pages::applications::isolate(&self.name))]) /* (lane sweep) */)
             .danger()
             .disabled(self.busy)
             .error(self.error.clone())

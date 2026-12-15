@@ -1218,9 +1218,10 @@ impl Editor {
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .when(now, |d| d.bg(tok::accent()).text_color(gpui::white()))
-                    .when(done, |d| d.border_1().border_color(tok::success()).text_color(tok::success()))
+                    // a finished step: its number on a filled success circle, no check glyph (Maher 2026-12-15)
+                    .when(done, |d| d.bg(tok::success()).text_color(gpui::white()))
                     .when(!now && !done, |d| d.bg(tok::bg_raised()).text_color(tok::fg_secondary()))
-                    .child(if done { crate::ui::kit::icon("check", 14., tok::success()) } else { div().child(num(i as i64 + 1)).into_any_element() });
+                    .child(num(i as i64 + 1));
                 hrow()
                     .id(sid("studio-step", id))
                     .when(!narrow, |d| d.flex_1())
@@ -1253,12 +1254,17 @@ impl Editor {
         let place = fixed.unwrap_or(self.place);
         let guides = fixed.is_none() && self.guides;
         let light = self.ground == "light";
-        let (ground, on, soft, card, banner) = if light {
-            (tok::hex(0xF5F6FB), tok::hex(0x171925), tok::hex(0x171925).opacity(0.68), tok::hex(0xF7F8FC), tok::hex(0x171925).opacity(0.14))
+        // solid grounds and the theme's real card surface; the banner in the
+        // accent colour, never a faded grey (Maher 2026-12-15)
+        let (ground, on, soft, card) = if light {
+            (tok::hex(0xEEF0F6), tok::hex(0x171925), tok::hex(0x4A4E63), tok::hex(0xFFFFFF))
         } else {
-            (super::home::art_ground(), tok::hex(0xF7F8FC), tok::rgba(247, 248, 252, 0.72), tok::bg_raised(), p.selected)
+            (tok::bg_page(), tok::fg_primary(), tok::fg_secondary(), tok::bg_modal())
         };
-        let Some(art) = self.art(cx) else { return div().w_full().min_h(px(400.)).bg(ground).into_any_element() };
+        let accent = tok::accent();
+        let deep = gpui::Hsla { l: accent.l * 0.55, ..accent };
+        let banner = gpui::linear_gradient(160., gpui::linear_color_stop(accent, 0.), gpui::linear_color_stop(deep, 1.));
+        let Some(art) = self.art(cx) else { return div().p(px(16.)).child(div().w_full().min_h(px(400.)).rounded(px(12.)).bg(ground)).into_any_element() };
         let (avatar, name) = self.studio.upgrade().map(|s| s.read(cx).wearer(cx)).unwrap_or_default();
         let decorated = |size: f32| {
             div()
@@ -1325,6 +1331,8 @@ impl Editor {
                 .w(px(300.))
                 .rounded(px(14.))
                 .overflow_hidden()
+                .border_1()
+                .border_color(crate::ui::modals::frame::box_border())
                 .bg(card)
                 .child(div().h(px(84.)).bg(banner))
                 .child(
@@ -1397,6 +1405,8 @@ impl Editor {
                     .w(px(300.))
                     .rounded(px(14.))
                     .overflow_hidden()
+                    .border_1()
+                    .border_color(crate::ui::modals::frame::box_border())
                     .bg(card)
                     .child(div().h(px(84.)).bg(banner))
                     .child(
@@ -1414,7 +1424,10 @@ impl Editor {
                     .into_any_element(),
             }
         };
-        div().id("studio-preview").w_full().min_h(px(400.)).px(px(24.)).py(px(40.)).flex().items_center().justify_center().bg(ground).text_color(on).child(inner).into_any_element()
+        div()
+            .p(px(16.))
+            .child(div().id("studio-preview").w_full().min_h(px(400.)).px(px(24.)).py(px(40.)).flex().items_center().justify_center().rounded(px(12.)).bg(ground).text_color(on).child(inner))
+            .into_any_element()
     }
 
     /// `checkPanel`
@@ -1598,7 +1611,15 @@ impl Editor {
     }
 
     fn stage_box(&self) -> gpui::Div {
-        v_flex().w_full().min_w_0().rounded(px(14.)).border_1().border_color(tok::border_subtle()).bg(tok::bg_input()).overflow_hidden()
+        // the same card as the side panels ("File check", "Adjust"): Maher 2026-12-15
+        v_flex()
+            .w_full()
+            .min_w_0()
+            .rounded(px(crate::ui::modals::frame::box_radius()))
+            .border_1()
+            .border_color(crate::ui::modals::frame::box_border())
+            .bg(tok::box_bg())
+            .overflow_hidden()
     }
 
     fn option(&self, id: impl Into<SharedString>, label: String, on: bool, pick: impl Fn(&mut Self, &mut Context<Self>) + 'static, cx: &mut Context<Self>) -> AnyElement {
@@ -1738,7 +1759,7 @@ impl Render for Editor {
                         .rounded(px(crate::ui::modals::frame::box_radius()))
                         .border_1()
                         .border_color(if on { tok::accent() } else { crate::ui::modals::frame::box_border() })
-                        .bg(if on { tok::accent().opacity(0.08) } else { tok::box_bg() })
+                        .bg(if on { tok::accent_14() } else { tok::box_bg() })
                         .cursor_pointer()
                         .on_click(move |_, _, cx| {
                             let _ = m.update(cx, |v, cx| {

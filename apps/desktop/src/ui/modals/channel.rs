@@ -760,7 +760,7 @@ pub fn delete_channel(
         }) => (
             Kind::Delete,
             name.clone(),
-            tf("Delete {0}?", &[arg(name.clone())]),
+            tf("Delete {0}?", &[arg(crate::ui::pages::applications::isolate(&name))]),
             t("Once it's deleted, there's no going back."),
             t("Delete"),
             ticket
@@ -771,7 +771,7 @@ pub fn delete_channel(
         Some(v0::Channel::Group { name, .. }) => (
             Kind::Leave,
             name.clone(),
-            tf("Leave {0}?", &[arg(name.clone())]),
+            tf("Leave {0}?", &[arg(crate::ui::pages::applications::isolate(&name))]),
             t("You won't be able to rejoin unless you are re-invited."),
             t("Leave"),
             None,

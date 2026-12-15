@@ -152,9 +152,9 @@ pub fn empty_state(icon: &str, title: impl Into<SharedString>, hint: Option<Stri
                 .text_size(px(15.))
                 .font_weight(FontWeight(650.))
                 .text_color(tok::fg_primary())
-                .child(title.into()),
+                .child(crate::ui::dir_text::says(title.into())), // (lane sweep) Arabic full stop at the end
         )
-        .when_some(hint, |d, h| d.child(div().text_center().child(h)))
+        .when_some(hint, |d, h| d.child(div().text_center().child(crate::ui::dir_text::says(h))))
         .when_some(action, |d, a| d.child(a))
 }
 

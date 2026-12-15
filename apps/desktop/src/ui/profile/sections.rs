@@ -282,7 +282,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                 .child(icons::icon("plus", 14., super::tone::fg_primary())),
         );
     }
-    Some(section(Some(tf("Roles in {0}", &[arg(sv.name.clone())]))).child(row))
+    Some(section(Some(tf("Roles in {0}", &[arg(crate::ui::pages::applications::isolate(&sv.name))]) /* (lane sweep) name kept whole */)).child(row))
 }
 
 fn remove_role(state: &Entity<AppState>, server: &str, user: &str, roles: &[String], role: &str, cx: &mut App) {
@@ -372,7 +372,7 @@ pub fn joined(s: &AppState, user: &str, server: Option<&str>, member: Option<&v0
         let icon = sv.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
         facts = facts.child(fact(
             crate::ui::frame::square_avatar(icon, &sv.name, 16.),
-            tf("in {0} since {1}", &[arg(sv.name.clone()), arg(date(joined_ms))]),
+            tf("in {0} since {1}", &[arg(crate::ui::pages::applications::isolate(&sv.name)), arg(date(joined_ms))]),
         ));
     }
     section(None).child(facts)

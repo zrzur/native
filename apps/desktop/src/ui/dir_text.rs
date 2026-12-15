@@ -132,6 +132,17 @@ pub fn says(s: impl AsRef<str>) -> AnyElement {
     line(s).into_any_element()
 }
 
+/// (lane sweep) A short interface sentence that may wrap (a dialog title):
+/// in Arabic always laid out by `BidiText`, so a wrapped line keeps its
+/// first word on the first line ("أتريد تسجيل الخروج …؟").
+pub fn says_wrap(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if is_rtl() && has_rtl(s) && !s.starts_with(RLM) && !s.starts_with(LRM) {
+        return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Rtl)).into_any_element();
+    }
+    says(s)
+}
+
 /// Text people wrote: the direction of its own first strong letter.
 pub fn auto(s: impl AsRef<str>) -> AnyElement {
     let s = s.as_ref();

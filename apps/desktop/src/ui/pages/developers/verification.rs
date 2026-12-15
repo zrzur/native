@@ -749,7 +749,9 @@ impl VerificationTab {
                     .items_stretch()
                     .rounded(px(10.))
                     .overflow_hidden()
-                    .bg(p.fg_primary.opacity(0.05))
+                    .bg(crate::ui::modals::frame::box_bg()) // (lane sweep) real surface, not a pale wash
+                    .border_1()
+                    .border_color(crate::ui::modals::frame::box_border())
                     .child(div().flex_none().w(px(3.)).bg(p.warning))
                     .child(
                         v_flex()

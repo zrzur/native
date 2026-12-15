@@ -988,7 +988,7 @@ impl LobbyPage {
                 .when(pressed, |d| d.border_color(p.accent).bg(p.accent.opacity(0.10)))
                 .when(!pressed, |d| {
                     d.border_color(parts::border_subtle())
-                        .bg(p.fg_primary.opacity(0.03))
+                        .bg(crate::ui::modals::frame::box_bg()) // (lane sweep) real surface, not a pale wash
                         .hover(move |d| d.bg(hover_bg).border_color(hover_border))
                 })
                 .on_click(move |_, w, cx| f(w, cx))

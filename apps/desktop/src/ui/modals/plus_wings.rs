@@ -1018,7 +1018,7 @@ impl Render for SuperchargeServer {
         // the sticky bar of the web becomes the dialog's footer action
         let me2 = me.clone();
         Frame::new("supercharge-server")
-            .title(tf("Wings for {0}", &[arg(name.clone())]))
+            .title(tf("Wings for {0}", &[arg(crate::ui::pages::applications::isolate(&name))]))
             .max_height(820.)
             .child(body)
             .action(Action::close())
@@ -1292,7 +1292,7 @@ impl Render for SuperchargeTeam {
             if billing::billing_available(cx) {
                 let checkout_open = billing::checkout_available(cx);
                 let blocked = pending || !checkout_open || plans.is_none() || !self.pay.consent;
-                let mut buy = v_flex().gap(px(10.)).p(px(14.)).rounded(px(10.)).bg(p.fg_primary.opacity(0.04));
+                let mut buy = v_flex().gap(px(10.)).p(px(14.)).rounded(px(10.)).bg(super::frame::box_bg()).border_1().border_color(super::frame::box_border()); // (lane sweep) real surface
                 if checkout_open {
                     buy = buy.child(pay_picker(&p, &self.pay, pending, false, cx, |v: &mut Self| &mut v.pay));
                 }
@@ -1413,7 +1413,7 @@ impl Render for SuperchargeTeam {
 
         let me = cx.entity().downgrade();
         let mut frame = Frame::new("supercharge-team")
-            .title(tf("Wings for {0}", &[arg(name)]))
+            .title(tf("Wings for {0}", &[arg(crate::ui::pages::applications::isolate(&name))]))
             .error(self.error.clone())
             .child(body)
             .action(Action::new(t("Close").into_owned()).variant(ActionVariant::Text).on_click(|window, cx| window.close_dialog(cx)));

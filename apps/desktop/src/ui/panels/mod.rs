@@ -774,7 +774,7 @@ pub fn empty_state(
         .text_size(px(14.))
         .text_color(color)
         .child(icon(glyph, size, icon_color))
-        .children(lines.into_iter().map(|l| div().text_center().child(l)))
+        .children(lines.into_iter().map(|l| div().text_center().child(crate::ui::dir_text::says(l))))
 }
 
 /// The box a notice sits in (`Reason`, `Notice`, `ThreadNotice`): box

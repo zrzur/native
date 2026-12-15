@@ -316,7 +316,7 @@ impl Render for ServerInfo {
                                             .font_weight(FontWeight::BOLD)
                                             .line_height(px(23.4))
                                             .text_color(p.fg_primary)
-                                            .child(sv.name.clone()),
+                                            .child(crate::ui::dir_text::auto_line(&sv.name)),
                                     )
                                     .child(badges),
                             )
@@ -1488,7 +1488,7 @@ impl Render for DeleteServer {
         };
         Frame::new("delete-server")
             .danger()
-            .title(tf("Delete {0}?", &[arg(self.name.clone())]))
+            .title(tf("Delete {0}?", &[arg(crate::ui::pages::applications::isolate(&self.name))]))
             .disabled(self.busy)
             .error(self.error.clone())
             .action(Action::cancel())

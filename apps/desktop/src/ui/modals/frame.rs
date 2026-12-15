@@ -318,7 +318,7 @@ impl Frame {
         let s: SharedString = title.into();
         // (lane sweep) "حذف General؟", "Leave Native زرزور?": a name in the
         // title and the question mark at the sentence's end
-        self.title = Some(crate::ui::dir_text::says(s));
+        self.title = Some(crate::ui::dir_text::says_wrap(s));
         self
     }
     pub fn title_el(mut self, title: impl IntoElement) -> Self {

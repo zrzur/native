@@ -1129,7 +1129,7 @@ fn choice_box(
         .when(checked, |d| d.border_color(tint).bg(tint.opacity(0.14)))
         .when(!checked, |d| {
             d.border_color(parts::btn_border())
-                .bg(p.fg_primary.opacity(0.04))
+                .bg(crate::ui::modals::frame::box_bg()) // (lane sweep) real surface, not a pale wash
         })
 }
 
