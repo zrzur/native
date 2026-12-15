@@ -40,11 +40,6 @@ pub(super) const MANAGE_JOIN_REQUESTS: u64 = 1 << 42;
 
 // ------------------------------------------------------------- shared
 
-/// `/servers/:id`
-pub(super) fn server_path(server: &str) -> String {
-    format!("/servers/{}", zrzur_core::api::seg(server))
-}
-
 /// `server.edit(..)`: `PATCH /servers/:id` with a JSON body; the server it
 /// answers with goes into the store at once (the socket's update follows).
 pub(super) fn edit_server<V: 'static>(
@@ -54,12 +49,12 @@ pub(super) fn edit_server<V: 'static>(
     body: Value,
     done: impl FnOnce(&mut V, Result<(), String>, &mut Context<V>) + 'static,
 ) {
-    let path = server_path(server);
+    let id = server.to_owned();
     let st = state.clone();
     api_call(
         state,
         cx,
-        move |api| async move { api.patch::<v0::Server>(&path, &body).await },
+        move |api| async move { api.edit_server_as::<v0::Server>(&id, &body).await },
         move |view, r, cx| {
             let r = r.map(|sv| {
                 st.update(cx, |s, cx| {

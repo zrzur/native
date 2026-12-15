@@ -100,7 +100,7 @@ pub fn ensure(state: &Entity<AppState>, cx: &mut App) {
     prefs.update(cx, |p, _| p.fetched = true);
     let weak = prefs.downgrade();
     cx.spawn(async move |cx| {
-        let ignored = crate::runtime::run(async move { api.get::<Value>("/users/@me/ignored").await }).await;
+        let ignored = crate::runtime::run(async move { api.ignored_users().await }).await;
         let _ = weak.update(cx, |p, cx| {
             if let Ok(Ok(v)) = ignored {
                 p.take_ignored(&v);
@@ -308,17 +308,11 @@ pub fn is_ignored(cx: &App, user: &str) -> bool {
 pub fn toggle_ignore(state: &Entity<AppState>, user: &str, cx: &mut App) {
     let Some(api) = state.read(cx).api.clone() else { return };
     let ignored = is_ignored(cx, user);
-    let path = format!("/users/{}/ignore", zrzur_core::api::seg(user));
+    let who = user.to_owned();
     let prefs = entity(cx).downgrade();
     let st = state.downgrade();
     cx.spawn(async move |cx| {
-        let result = crate::runtime::run(async move {
-            if ignored {
-                api.request::<Value>(reqwest::Method::DELETE, &path, None, &zrzur_core::api::Extra::default()).await
-            } else {
-                api.put::<Value>(&path, &serde_json::json!({})).await
-            }
-        })
+        let result = crate::runtime::run(async move { api.set_ignored(&who, !ignored).await })
         .await;
         match result {
             Ok(Ok(v)) => {

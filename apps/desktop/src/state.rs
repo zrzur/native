@@ -818,8 +818,7 @@ impl AppState {
                 let off = command.name == "core-room-off";
                 cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     let made = crate::runtime::run(async move {
-                        let maker_on = zrzur_core::routes_core::RoomAction::EditChannel(serde_json::json!({ "voice": { "maker": !off } }));
-                        api.room_action(&maker, &maker_on).await?;
+                        api.edit_channel_json(&maker, &serde_json::json!({ "voice": { "maker": !off } })).await?;
                         if off {
                             return Ok::<_, zrzur_core::ApiError>(None);
                         }

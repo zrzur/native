@@ -24,7 +24,7 @@ pub fn render(_cx: &App) -> Option<AnyElement> {
         return None;
     }
     let label = t("Streamer mode is on. Press to turn it off.").into_owned();
-    let pill = h_flex()
+    let pill = crate::ui::kit::hrow()
         .id("streamer-indicator")
         .min_h(px(32.))
         .px(px(12.))

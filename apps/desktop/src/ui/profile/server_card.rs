@@ -246,23 +246,21 @@ impl Render for ServerCard {
             .bg(bg)
             .child(crate::ui::frame::square_avatar(pr.icon.clone(), &pr.name, 72.));
 
-        let name = h_flex()
+        let name = crate::ui::kit::hrow()
             .gap(px(6.))
             .min_w_0()
             .max_w_full()
-            .when(rtl, |d| d.flex_row_reverse())
             .child(div().min_w_0().truncate().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::BOLD).child(pr.name.clone()))
             .when_some(pr.tag.clone(), |d, look| d.child(crate::ui::settings::server::server_tag::pill(&p, &look)));
 
         let dot = |online: bool| div().size(px(8.)).rounded_full().bg(if online { p.success } else { p.fg_muted });
-        let fact = |online: bool, text: String| h_flex().gap(px(6.)).items_center().when(rtl, |d| d.flex_row_reverse()).child(dot(online)).child(text);
-        let meta = h_flex()
+        let fact = |online: bool, text: String| crate::ui::kit::hrow().gap(px(6.)).items_center().child(dot(online)).child(text);
+        let meta = crate::ui::kit::hrow()
             .flex_wrap()
             .gap_x(px(14.))
             .gap_y(px(4.))
             .text_size(px(13.))
             .text_color(p.fg_secondary)
-            .when(rtl, |d| d.flex_row_reverse())
             .when_some(pr.online, |d, n| {
                 d.child(fact(true, tf("{0, plural, one {# online} other {# online}}", &[zrzur_i18n::Arg::Int(n)])))
             })
@@ -271,7 +269,7 @@ impl Render for ServerCard {
             });
 
         let chip = |child: AnyElement| {
-            h_flex()
+            crate::ui::kit::hrow()
                 .gap(px(4.))
                 .max_w_full()
                 .px(px(10.))
@@ -285,14 +283,13 @@ impl Render for ServerCard {
                 .child(child)
         };
         let has_chips = pr.link.is_some() || !pr.tags.is_empty();
-        let chips = h_flex()
+        let chips = crate::ui::kit::hrow()
             .flex_wrap()
             .gap(px(6.))
             .mt(px(6.))
-            .when(rtl, |d| d.flex_row_reverse())
             .when_some(pr.link.clone(), |d, l| {
                 d.child(chip(
-                    h_flex().gap(px(4.)).child(icon("link", 12., p.fg_muted)).child(div().truncate().child(format!("zrzur.cc/{l}"))).into_any_element(),
+                    crate::ui::kit::hrow().gap(px(4.)).child(icon("link", 12., p.fg_muted)).child(div().truncate().child(format!("zrzur.cc/{l}"))).into_any_element(),
                 ))
             })
             .children(pr.tags.iter().map(|tag| chip(div().truncate().child(tag.clone()).into_any_element())));

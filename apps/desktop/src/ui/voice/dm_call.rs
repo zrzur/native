@@ -220,19 +220,22 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
     let ids: Vec<String> = s.store.voice.get(channel).map(|l| l.iter().map(|v| v.id.clone()).collect()).unwrap_or_default();
     let names = ids.iter().map(|id| s.store.display_name(id, None)).collect::<Vec<_>>().join(&t(", "));
     let since = call_since(s, channel).map(call_duration);
-    let mut faces = h_flex().flex_none();
+    let rtl = crate::ui::is_rtl();
+    let mut faces = crate::ui::kit::hrow().flex_none();
     for (i, id) in ids.iter().take(4).enumerate() {
-        faces = faces.child(div().when(i > 0, |d| d.ml(px(-8.))).child(avatar(user_avatar(s, id, None), 32., &p, None)));
+        // margin-inline-start: -8px
+        faces = faces.child(div().when(i > 0 && !rtl, |d| d.ml(px(-8.))).when(i > 0 && rtl, |d| d.mr(px(-8.))).child(avatar(user_avatar(s, id, None), 32., &p, None)));
     }
     let (st, ch) = (state.clone(), channel.to_owned());
     let (st2, ch2) = (state.clone(), channel.to_owned());
-    h_flex()
+    crate::ui::kit::hrow()
         .flex_none()
         .min_h(px(56.))
         .mx(px(16.))
         .my(px(8.))
-        .pl(px(12.))
-        .pr(px(8.))
+        // padding-inline: 12px 8px
+        .when(!rtl, |d| d.pl(px(12.)).pr(px(8.)))
+        .when(rtl, |d| d.pr(px(12.)).pl(px(8.)))
         .py(px(8.))
         .gap(px(12.))
         .rounded(px(16.))
@@ -259,7 +262,7 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                 ),
         )
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
                 .gap(px(8.))
                 .child(
@@ -281,7 +284,7 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                 .child(
                     Button::new("dm-join")
                         .primary()
-                        .child(h_flex().gap(px(6.)).child(icon("phone", 18., tok::on_accent())).child(t("Join").into_owned()))
+                        .child(crate::ui::kit::hrow().gap(px(6.)).child(icon("phone", 18., tok::on_accent())).child(t("Join").into_owned()))
                         .on_click(move |_, _, cx| voice::join(&st2, &ch2, cx)),
                 ),
         )
@@ -329,7 +332,7 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut 
         Some(big) => {
             let strip_h = if vs.show_bar { (inner_h * 0.25).max(64.) } else { 0. };
             let fh = inner_h - strip_h - 12.;
-            let mut strip = h_flex().id("dm-strip").h(px(strip_h)).gap(px(8.)).justify_center().overflow_x_scroll();
+            let mut strip = h_flex().id("dm-strip").h(px(strip_h)).gap(px(8.)).justify_center().overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
             if vs.show_bar {
                 for d in list.iter().filter(|d| d.key != big.key) {
                     strip = strip.child(tile::render(d, strip_h * 16. / 9., strip_h, &p));
@@ -348,7 +351,7 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut 
             // as many tiles as fit side by side, 16:9, within the stage
             let n = list.len().max(1) as f32;
             let h = inner_h.min(((vw * 0.6) / n - 12.) * 9. / 16.).max(80.);
-            let mut row = h_flex().id("dm-tiles").flex_1().min_h_0().gap(px(12.)).justify_center().items_center().overflow_x_scroll();
+            let mut row = h_flex().id("dm-tiles").flex_1().min_h_0().gap(px(12.)).justify_center().items_center().overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
             for d in &list {
                 row = row.child(tile::render(d, h * 16. / 9., h, &p));
             }
@@ -370,10 +373,11 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut 
         .overflow_hidden()
         .child(tiles)
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .absolute()
                 .top(px(12.))
-                .right(px(12.))
+                // inset-inline-end: 12px
+                .when(!crate::ui::is_rtl(), |d| d.right(px(12.))).when(crate::ui::is_rtl(), |d| d.left(px(12.)))
                 .gap(px(4.))
                 .opacity(0.)
                 .group_hover("dm-stage", |s| s.opacity(1.))
@@ -401,7 +405,7 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         _ if vs.outgoing.as_ref().is_some_and(|o| o.channel == channel && !o.ringing.is_empty()) => t("Ringing…").into_owned(),
         _ => vs.joined_at.map(|at| call_duration(at.elapsed().as_secs())).unwrap_or_default(),
     };
-    let mut faces = h_flex().flex_none().gap(px(8.));
+    let mut faces = crate::ui::kit::hrow().flex_none().gap(px(8.));
     let me = vs.me.clone().unwrap_or_default();
     for id in std::iter::once(me).chain(vs.people.iter().map(|p| p.id.clone())) {
         let speaking = vs.is_speaking(&id);
@@ -434,11 +438,11 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
             .on_click(move |_, _, cx| on(cx))
     };
     let neutral = crate::ui::frame::mix(tok::fg_primary(), tok::bg_raised(), 0.10);
-    h_flex()
+    crate::ui::kit::hrow()
         .flex_none()
         .h(px(56.))
-        .pl(px(16.))
-        .pr(px(8.))
+        // padding-inline: 16px 8px
+        .when(!crate::ui::is_rtl(), |d| d.pl(px(16.)).pr(px(8.))).when(crate::ui::is_rtl(), |d| d.pr(px(16.)).pl(px(8.)))
         .gap(px(12.))
         .bg(tok::bg_frame())
         .border_b_1()
@@ -446,7 +450,7 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         .text_color(tok::fg_primary())
         .child(faces)
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_1()
                 .min_w_0()
                 .gap(px(8.))
@@ -454,7 +458,7 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                 .child(div().text_color(tok::fg_secondary()).child(status)),
         )
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
                 .gap(px(4.))
                 .child(small(

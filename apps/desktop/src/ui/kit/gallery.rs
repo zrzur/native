@@ -964,6 +964,8 @@ fn apply_preset(id: &str, cx: &mut App) {
         let mut s = theme_settings(cx);
         s.apply_preset(&p);
         set_theme(s, cx);
+        // and gpui-component's colours, as the Appearance page does
+        crate::ui::apply_theme(crate::ui::is_rtl(), crate::session::load_text_size().unwrap_or(16.), cx);
     }
 }
 

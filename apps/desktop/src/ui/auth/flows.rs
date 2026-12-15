@@ -563,7 +563,7 @@ impl LoginView {
         on_click: impl Fn(&mut Self, &ClickEvent, &mut Window, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        h_flex()
+        crate::ui::kit::hrow()
             .id(id)
             .w_full()
             .h(px(40.))

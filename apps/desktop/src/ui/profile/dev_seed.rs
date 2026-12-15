@@ -38,7 +38,7 @@ pub fn seed(state: &Entity<AppState>, kind: &str, path: &str, name: &str, cx: &m
             "submit": true,
             "rights": { "confirmed": true, "terms_version": TERMS },
         });
-        let item: Value = api.request(reqwest::Method::POST, &format!("/community/{kind}"), Some(body), &Default::default()).await?;
+        let item: Value = api.publish_community_item(&kind, body).await?;
         Ok::<_, zrzur_core::ApiError>(item.get("_id").or_else(|| item.get("id")).and_then(Value::as_str).unwrap_or("?").to_owned())
     };
     cx.spawn(async move |_cx| match crate::runtime::run(fut).await {
@@ -56,8 +56,8 @@ pub fn unseed(state: &Entity<AppState>, id: &str, cx: &mut App) {
     }
     let id = id.to_owned();
     let fut = async move {
-        let _: Value = api.request(reqwest::Method::POST, &format!("/community/items/{id}/archive"), None, &Default::default()).await?;
-        api.delete(&format!("/community/items/{id}")).await?;
+        api.archive_community_item(&id).await?;
+        api.delete_community_item(&id).await?;
         Ok::<_, zrzur_core::ApiError>(id)
     };
     cx.spawn(async move |_cx| match crate::runtime::run(fut).await {

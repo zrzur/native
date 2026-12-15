@@ -140,7 +140,7 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
     let bg = if mentions > 0 { p.error } else { p.accent };
     let fg = if bg.l > 0.6 { gpui::hsla(bg.h, 0.6, 0.12, 1.) } else { gpui::white() };
     let server = server.to_owned();
-    let pill = h_flex()
+    let pill = crate::ui::kit::hrow()
         .id("unread-callout")
         .gap(px(4.))
         .py(px(4.))
@@ -152,7 +152,6 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
         .line_height(px(16.))
         .font_weight(gpui::FontWeight::MEDIUM)
         .cursor_pointer()
-        .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
         .child(icons::icon(if above { "caret-up" } else { "caret-down" }, 16., fg))
         .child(label)
         .on_click(move |_, _, cx| scroll_to(&server, &target, cx));
@@ -163,7 +162,7 @@ pub fn callout(server: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
             .into_any_element()
     };
     Some(
-        h_flex()
+        crate::ui::kit::hrow()
             .absolute()
             .left_0()
             .right_0()

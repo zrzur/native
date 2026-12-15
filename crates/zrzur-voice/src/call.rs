@@ -344,7 +344,11 @@ impl Call {
                         }
                         RoomEvent::TrackPublished { publication, participant } => {
                             subscribe_if_voice(&publication);
-                            subscribe_if_video(&publication, want_video.load(Ordering::Relaxed));
+                            // (lane callvideo) a new video: received when the call
+                            // is on screen, else asked for when it comes back
+                            if want_video.load(Ordering::Relaxed) {
+                                subscribe_if_video(&publication, true);
+                            }
                             if publication.source() == TrackSource::Microphone {
                                 let id = participant.identity().as_str().to_owned();
                                 let _ = events.send(CallEvent::Muted { id, muted: publication.is_muted() });
@@ -379,6 +383,10 @@ impl Call {
                             let Some(src) = VideoSource::of(publication.source()) else { continue };
                             let id = participant.identity().as_str().to_string();
                             log::info!("video subscribed: {id} {src:?}");
+                            // (lane callvideo) arrived while the call is off screen: paused
+                            if !want_video.load(Ordering::Relaxed) {
+                                publication.set_enabled(false);
+                            }
                             let key = format!("{id}#{src:?}");
                             let reader = video::spawn_reader(track, id, src, videos.clone());
                             if let Some(old) = readers.insert(key, reader) {
@@ -545,7 +553,19 @@ impl Call {
         let _rt = self.rt.enter();
         for p in self.room.remote_participants().into_values() {
             for publication in p.track_publications().into_values() {
-                subscribe_if_video(&publication, on);
+                if publication.kind() != TrackKind::Video || VideoSource::of(publication.source()).is_none() {
+                    continue;
+                }
+                // (lane callvideo) a video asked for once stays subscribed
+                // and is paused while the call is off screen (the voice
+                // server stops sending it), as the web's adaptiveStream: one
+                // unsubscribed and subscribed again never came back
+                // (livekit 0.12.2, two connections)
+                if publication.is_desired() {
+                    publication.set_enabled(on);
+                } else if on {
+                    publication.set_subscribed(true);
+                }
             }
         }
         if !on {
@@ -682,5 +702,20 @@ impl Drop for Call {
             t.abort();
         }
         self.stop_audio();
+    }
+}
+
+#[cfg(test)]
+mod layer_tests {
+    use super::layer_step;
+
+    #[test]
+    fn a_tile_gets_the_layer_that_fits() {
+        // the web's camera layers: 320x180, 640x360, 1280x720
+        assert_eq!(layer_step(268, 151), 0);
+        assert_eq!(layer_step(584, 329), 1);
+        assert_eq!(layer_step(1184, 666), 2);
+        // a tall tile is measured by its height
+        assert_eq!(layer_step(300, 600), 2);
     }
 }

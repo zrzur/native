@@ -374,7 +374,7 @@ impl Render for SettingsView {
         let phone = crate::ui::screens::phone();
         let list = crate::ui::screens::settings_list_shown();
 
-        h_flex()
+        crate::ui::kit::hrow()
             .id("settings")
             .key_context("Settings")
             .track_focus(&self.focus)
@@ -382,7 +382,6 @@ impl Render for SettingsView {
             .size_full()
             .items_start()
             .bg(p.bg_app)
-            .when(rtl, |d| d.flex_row_reverse())
             .when(!phone || list, |d| d.child(sidebar))
             .when(!phone || !list, |d| d.child(content))
     }
@@ -428,14 +427,14 @@ impl SettingsView {
         if matches!(self.target, SettingsTarget::User(_)) {
             list = list.child(version_lines(p));
         }
-        h_flex()
+        crate::ui::kit::hrow()
             .id("settings-side")
             .flex_grow_1()
             .flex_shrink_0()
             .flex_basis(px(218.))
             .h_full()
             .items_start()
-            .when(rtl, |d| d.pr(px(8.)).justify_end().flex_row_reverse())
+            .when(rtl, |d| d.pr(px(8.)).justify_end())
             .when(!rtl, |d| d.pl(px(8.)).justify_end())
             .overflow_y_scroll()
             // (lane screens) phones: the list is the screen (`width: 100%`, 12 px in)
@@ -481,7 +480,7 @@ impl SettingsView {
         let mut column = v_flex()
             .w_full()
             .gap(px(24.))
-            .children(back.map(|b| h_flex().w_full().when(rtl, |d| d.justify_end()).child(b)))
+            .children(back.map(|b| crate::ui::kit::hrow().w_full().child(b)))
             .child(
                 v_flex()
                     .gap(px(4.))
@@ -518,7 +517,7 @@ impl SettingsView {
 
         let state = self.state.clone();
         let _ = cx;
-        h_flex()
+        crate::ui::kit::hrow()
             .flex_grow_1()
             .flex_shrink_1()
             .flex_basis(px(800.))
@@ -528,7 +527,7 @@ impl SettingsView {
             .bg(p.bg_chat)
             .border_t_1()
             .border_color(parts::border_subtle())
-            .when(rtl, |d| d.border_r_1().rounded_tr(px(10.)).flex_row_reverse())
+            .when(rtl, |d| d.border_r_1().rounded_tr(px(10.)))
             .when(!rtl, |d| d.border_l_1().rounded_tl(px(10.)))
             .child(
                 div()
@@ -669,7 +668,12 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
                 }
             })
         })
-        .child(Icon::new(e.icon).size(px(20.)).flex_none().text_color(icon_color))
+        // (lane icons) UserSettings.tsx: the Feather row shows the Plus
+        // badge's own art (`<BadgeMark id="plus" />`, sm = 20), not a glyph
+        .child(match (e.id, crate::ui::profile::badges::picture("plus")) {
+            ("plus", Some(pic)) => gpui::img(pic).size(px(20.)).flex_none().into_any_element(),
+            _ => Icon::new(e.icon).size(px(20.)).flex_none().text_color(icon_color).into_any_element(),
+        })
         .child(div().flex_1().min_w_0().pr(px(8.)).truncate().when(rtl, |d| d.text_right()).child(e.label.clone()))
 }
 
@@ -824,7 +828,7 @@ pub fn section(p: &Palette, title: impl Into<String>, body: impl IntoElement) ->
 
 /// A rounded card row (older server pages use it until they are ported).
 pub fn card(p: &Palette) -> gpui::Div {
-    h_flex().w_full().p_3().gap_3().rounded(px(8.)).bg(p.card).when(is_rtl(), |d| d.flex_row_reverse())
+    crate::ui::kit::hrow().w_full().p_3().gap_3().rounded(px(8.)).bg(p.card)
 }
 
 /// The group heading with the web's context (server settings groups).

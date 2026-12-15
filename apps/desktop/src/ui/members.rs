@@ -61,7 +61,7 @@ pub fn panel_columns(state: &Entity<AppState>, width: f32, cx: &App) -> Option<g
     let n = (((width - 16.) + 12.) / (220. + 12.)).floor().max(1.) as usize;
     let per = rows.len().div_ceil(n).max(1);
     let rtl = super::is_rtl();
-    let mut columns = h_flex().w_full().items_start().gap(px(12.)).when(rtl, |d| d.flex_row_reverse());
+    let mut columns = crate::ui::kit::hrow().w_full().items_start().gap(px(12.));
     let mut rows = rows.into_iter().peekable();
     while rows.peek().is_some() {
         let mut col = v_flex().flex_1().min_w_0();
@@ -152,7 +152,7 @@ fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
                 let (st, open_uid, sid) = (state.clone(), uid.clone(), server_id.to_owned());
                 let (st2, menu_uid, menu_sid, menu_ch) =
                     (state.clone(), uid.clone(), server_id.to_owned(), s.current_channel());
-                h_flex()
+                crate::ui::kit::hrow()
                     .id(gpui::SharedString::from(format!("member:{uid}")))
                     .h(px(sizes::MEMBER_ROW))
                     .flex_none()
@@ -161,7 +161,6 @@ fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
                     .gap(px(8.))
                     .rounded(px(8.))
                     .cursor_pointer()
-                    .when(rtl, |d| d.flex_row_reverse())
                     .hover(|d| d.bg(p.hover))
                     // `floatingUserMenus`: the card beside the row (`UserCard`)
                     .on_click(move |ev, window, cx| super::profile::open_card_at(
@@ -199,10 +198,9 @@ fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
                             .min_w_0()
                             .justify_center()
                             .child(
-                                h_flex()
+                                crate::ui::kit::hrow()
                                     .min_w_0()
                                     .gap(px(5.))
-                                    .when(rtl, |d| d.flex_row_reverse())
                                     .child(
                                         div()
                                             .min_w_0()

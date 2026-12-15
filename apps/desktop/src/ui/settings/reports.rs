@@ -254,12 +254,12 @@ impl ReportsPage {
 
     fn load_standing(&mut self, cx: &mut Context<Self>) {
         self.standing = Load::Loading;
-        kit::load(&self.state, cx, |api| async move { api.setx_get("/safety/standing").await }, |this: &mut Self, l| this.standing = l);
+        kit::load(&self.state, cx, |api| async move { api.safety_standing().await }, |this: &mut Self, l| this.standing = l);
     }
 
     fn load_reports(&mut self, cx: &mut Context<Self>) {
         self.reports = Load::Loading;
-        kit::load(&self.state, cx, |api| async move { api.setx_get("/safety/reports").await }, |this: &mut Self, l| this.reports = l);
+        kit::load(&self.state, cx, |api| async move { api.my_reports().await }, |this: &mut Self, l| this.reports = l);
     }
 
     fn open_box(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {

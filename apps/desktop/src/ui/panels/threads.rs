@@ -123,20 +123,10 @@ pub fn fetch_threads(
     cx: &mut App,
 ) -> Option<Task<Result<usize, Failure>>> {
     let api = super::api(state, cx)?;
-    let mut path = format!("/channels/{channel}/threads");
-    let mut q = vec![];
-    if archived {
-        q.push("archived=true".to_owned());
-    }
-    if let Some(l) = limit {
-        q.push(format!("limit={l}"));
-    }
-    if !q.is_empty() {
-        path = format!("{path}?{}", q.join("&"));
-    }
+    let channel = channel.to_owned();
     let st = state.clone();
     Some(cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let list = call(async move { api.get::<Vec<Value>>(&path).await }).await?;
+        let list = call(async move { api.threads_as::<Vec<Value>>(&channel, archived, limit).await }).await?;
         let channels: Vec<v0::Channel> = list
             .into_iter()
             .filter_map(|c| serde_json::from_value(c).ok())
@@ -587,7 +577,7 @@ impl Render for ThreadBeside {
             },
         )
         .into_any_element();
-        let actions = h_flex()
+        let actions = crate::ui::kit::hrow()
             .gap(px(10.))
             .children(badge)
             .child(page)

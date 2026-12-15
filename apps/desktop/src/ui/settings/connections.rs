@@ -202,6 +202,16 @@ pub struct ConnectionsPage {
     _poll: Option<gpui::Task<()>>,
 }
 
+/// One change to a linked account (`run`)
+enum Change {
+    /// `PATCH` (shown, consent, lists…)
+    Edit(Value),
+    /// `POST …/refresh`
+    Refresh,
+    /// `DELETE` (disconnect)
+    Remove,
+}
+
 impl ConnectionsPage {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
         let mut this = Self { state, data: kit::Load::Loading, cards: HashMap::new(), _poll: None };
@@ -210,7 +220,7 @@ impl ConnectionsPage {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        kit::load(&self.state, cx, |api| async move { api.setx_get("/users/@me/connections").await }, |this: &mut Self, l| {
+        kit::load(&self.state, cx, |api| async move { api.connections().await }, |this: &mut Self, l| {
             // a failed poll keeps what is shown
             if matches!(l, kit::Load::Ready(_)) || this.data.value().is_none() {
                 this.data = l;
@@ -258,8 +268,7 @@ impl ConnectionsPage {
         let card = self.card(id);
         card.busy = true;
         card.error = None;
-        let path = format!("/users/@me/connections/{id}/start");
-        crate::ui::api_call(&self.state, cx, move |api| async move { api.setx_post(&path, json!({ "origin": ORIGIN })).await }, move |this: &mut Self, r, cx| {
+        crate::ui::api_call(&self.state, cx, move |api| async move { api.start_connection(id, ORIGIN).await }, move |this: &mut Self, r, cx| {
             match r.map(|v| v["url"].as_str().map(str::to_owned)) {
                 Ok(Some(url)) if url.starts_with("https://") => {
                     cx.open_url(&url);
@@ -283,7 +292,7 @@ impl ConnectionsPage {
     }
 
     /// `run`: a change to a linked account, then the list again.
-    fn run(&mut self, id: &'static str, method: &'static str, path: String, body: Value, cx: &mut Context<Self>) {
+    fn run(&mut self, id: &'static str, change: Change, cx: &mut Context<Self>) {
         let card = self.card(id);
         if card.busy {
             return;
@@ -294,10 +303,10 @@ impl ConnectionsPage {
             &self.state,
             cx,
             move |api| async move {
-                match method {
-                    "patch" => api.setx_patch(&path, body).await,
-                    "delete" => api.setx_delete(&path).await.map(|_| Value::Null),
-                    _ => api.setx_post(&path, body).await,
+                match change {
+                    Change::Edit(body) => api.edit_connection(id, &body).await,
+                    Change::Remove => api.remove_connection(id).await.map(|_| Value::Null),
+                    Change::Refresh => api.refresh_connection(id).await,
                 }
             },
             move |this: &mut Self, r, cx| {
@@ -568,7 +577,7 @@ impl ConnectionsPage {
                                 crate::ui::api_call(
                                     &this.state,
                                     cx,
-                                    move |api| async move { api.setx_post("/users/@me/connections/bluesky/start", json!({ "handle": handle })).await },
+                                    move |api| async move { api.bluesky_connection(false, &handle).await },
                                     |this: &mut Self, r, cx| {
                                         let c = this.card("bluesky");
                                         c.busy = false;
@@ -599,7 +608,7 @@ impl ConnectionsPage {
                                 crate::ui::api_call(
                                     &this.state,
                                     cx,
-                                    move |api| async move { api.setx_post("/users/@me/connections/bluesky/finish", json!({ "handle": handle })).await },
+                                    move |api| async move { api.bluesky_connection(true, &handle).await },
                                     |this: &mut Self, r, cx| {
                                         let c = this.card("bluesky");
                                         c.busy = false;
@@ -685,16 +694,14 @@ impl ConnectionsPage {
             "playstation" => t("PSN online ID").into_owned(),
             _ => t("Bluesky handle").into_owned(),
         };
-        let base = format!("/users/@me/connections/{id}");
-        let (v, b) = (view.clone(), base.clone());
+        let v = view.clone();
         let mut sec = section(if id == "steam" { t("Steam").into_owned() } else { name.to_owned() }).aside(status_pill(p, on_profile)).row(
             row(SharedString::from(format!("cl-{id}")), display).icon(service_icon(id)).description(desc).control(parts::toggle(
                 p,
                 SharedString::from(format!("cl-{id}-shown")),
                 shown,
                 move |on, _, cx| {
-                    let b = b.clone();
-                    let _ = v.update(cx, |this, cx| this.run(id, "patch", b, json!({ "shown": on }), cx));
+                    let _ = v.update(cx, |this, cx| this.run(id, Change::Edit(json!({ "shown": on })), cx));
                 },
             )),
         );
@@ -720,7 +727,6 @@ impl ConnectionsPage {
             }));
             let (v1, v2) = (view.clone(), view.clone());
             let ok = agree_new && !busy;
-            let b = base.clone();
             let save: AnyElement = if id == "battlenet" {
                 parts::button(p, "cl-bn-continue", tx("Continue to {0}", &[name]), Variant::Filled)
                     .when(!ok, |d| d.opacity(0.5))
@@ -735,8 +741,7 @@ impl ConnectionsPage {
                     .when(!ok, |d| d.opacity(0.5))
                     .on_click(move |_, _, cx| {
                         if ok {
-                            let b = b.clone();
-                            let _ = v2.update(cx, |this, cx| this.run(id, "patch", b, json!({ "consent": CONSENT_VERSION }), cx));
+                            let _ = v2.update(cx, |this, cx| this.run(id, Change::Edit(json!({ "consent": CONSENT_VERSION })), cx));
                         }
                     })
                     .into_any_element()
@@ -815,7 +820,7 @@ impl ConnectionsPage {
                         }
                         let icon = crate::ui::profile::interests::steam_image(st, game["icon_url"].as_str().map(str::to_owned).as_ref());
                         let next: Vec<i64> = if on { hidden.iter().copied().chain([appid]).collect() } else { hidden.iter().copied().filter(|x| *x != appid).collect() };
-                        let (v, b) = (view.clone(), base.clone());
+                        let v = view.clone();
                         list = list.child(check_el(
                             p,
                             SharedString::from(format!("steam-game-{appid}")),
@@ -834,8 +839,8 @@ impl ConnectionsPage {
                                 )
                                 .into_any_element(),
                             move |cx| {
-                                let (b, next) = (b.clone(), next.clone());
-                                let _ = v.update(cx, |this, cx| this.run("steam", "patch", b, json!({ "hidden_titles": next }), cx));
+                                let next = next.clone();
+                                let _ = v.update(cx, |this, cx| this.run("steam", Change::Edit(json!({ "hidden_titles": next })), cx));
                             },
                         ));
                     }
@@ -865,12 +870,10 @@ impl ConnectionsPage {
                 let label = format!("{} — {}", kit::s(repo, "name"), facts.join(" · "));
                 let v = view.clone();
                 let list = shown_repos.clone();
-                let b = base.clone();
                 body.push(check(p, SharedString::from(format!("repo-{rid}")), on, busy || full, label, move |cx| {
                     // `toggleRepo`
                     let next: Vec<u64> = if on { list.iter().copied().filter(|x| *x != rid).collect() } else { list.iter().copied().chain([rid]).collect() };
-                    let b = b.clone();
-                    let _ = v.update(cx, |this, cx| this.run("github", "patch", b, json!({ "shown_repos": next }), cx));
+                    let _ = v.update(cx, |this, cx| this.run("github", Change::Edit(json!({ "shown_repos": next })), cx));
                 }));
             }
         }
@@ -914,20 +917,18 @@ impl ConnectionsPage {
         }
         if id == "github" || id == "steam" {
             let v = view.clone();
-            let b = format!("{base}/refresh");
             let ok = !busy && can_refresh;
             actions = actions.child(parts::button(p, SharedString::from(format!("cl-{id}-refresh")), t("Refresh"), Variant::Outlined).when(!ok, |d| d.opacity(0.5)).on_click(
                 move |_, _, cx| {
                     if !ok {
                         return;
                     }
-                    let b = b.clone();
                     let _ = v.update(cx, |this, cx| {
                         if needs_consent {
                             this.card(id).not_now = false;
                             cx.notify();
                         } else {
-                            this.run(id, "post", b, Value::Null, cx);
+                            this.run(id, Change::Refresh, cx);
                         }
                     });
                 },
@@ -949,11 +950,9 @@ impl ConnectionsPage {
             ));
         }
         let v = view.clone();
-        let b = base.clone();
         actions = actions.child(parts::button(p, SharedString::from(format!("cl-{id}-off")), t("Disconnect"), Variant::Outlined).when(busy, |d| d.opacity(0.5)).on_click(
             move |_, _, cx| {
-                let b = b.clone();
-                let _ = v.update(cx, |this, cx| this.run(id, "delete", b, Value::Null, cx));
+                let _ = v.update(cx, |this, cx| this.run(id, Change::Remove, cx));
             },
         ));
         body.push(

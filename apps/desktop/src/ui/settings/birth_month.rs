@@ -318,7 +318,7 @@ impl AgeDialog {
             &self.state,
             window,
             cx,
-            move |api| async move { api.setx_patch("/auth/account/age", body).await },
+            move |api| async move { api.set_account_age(&body).await },
             move |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 this.field.update(cx, |f, _| f.set_disabled(false));

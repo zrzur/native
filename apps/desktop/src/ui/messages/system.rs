@@ -223,13 +223,12 @@ pub fn row(state: &Entity<AppState>, channel: &str, id: &str, p: &Palette, cx: &
         }
     };
     Some(
-        h_flex()
+        crate::ui::kit::hrow()
             .w_full()
             .min_h(px(24.))
             .py(px(2.))
             .gap(px(8.))
             .items_center()
-            .when(rtl, |d| d.flex_row_reverse())
             .when(!rtl, |d| d.border_l(px(2.)))
             .when(rtl, |d| d.border_r(px(2.)))
             .border_color(gpui::transparent_black())
@@ -310,9 +309,8 @@ pub fn raid_alert(
         let pending = st == RaidState::Pending;
         let (id1, id2) = (id.to_owned(), id.to_owned());
         let (state2, server) = (state.clone(), server.clone().unwrap_or_default());
-        h_flex()
+        crate::ui::kit::hrow()
             .gap(px(8.))
-            .when(rtl, |d| d.flex_row_reverse())
             .child(
                 Button::new(SharedString::from(format!("raid-ignore:{id}")))
                     .label(t("Ignore").into_owned())
@@ -328,11 +326,11 @@ pub fn raid_alert(
                     .disabled(pending)
                     .on_click(move |_, _, cx| {
                         set_raid(cx, &id2, (RaidState::Pending, None));
-                        let (id3, path) = (id2.clone(), format!("/servers/{}/safety/pause", zrzur_core::api::seg(&server)));
+                        let (id3, sv) = (id2.clone(), server.clone());
                         super::call(
                             &state2,
                             cx,
-                            move |api| async move { api.put::<serde_json::Value>(&path, &serde_json::json!({ "invites_hours": 1 })).await },
+                            move |api| async move { api.pause_server(&sv, &serde_json::json!({ "invites_hours": 1 })).await },
                             move |r, cx| match r {
                                 Ok(_) => set_raid(cx, &id3, (RaidState::Paused, None)),
                                 Err(e) => set_raid(cx, &id3, (RaidState::Open, Some(e))),
@@ -342,11 +340,10 @@ pub fn raid_alert(
             )
             .into_any_element()
     });
-    h_flex()
+    crate::ui::kit::hrow()
         .flex_wrap()
         .items_center()
         .gap(px(8.))
-        .when(rtl, |d| d.flex_row_reverse())
         .text_color(p.warning)
         .child(div().child(text))
         .children(actions)

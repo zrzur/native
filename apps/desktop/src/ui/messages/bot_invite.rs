@@ -97,7 +97,7 @@ fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Loa
         _ => t("Add this bot to a server or group.").into_owned(),
     };
     // `BotLabel`
-    let label = h_flex()
+    let label = crate::ui::kit::hrow()
         .flex_shrink_0()
         .gap(px(3.))
         .h(px(18.))
@@ -117,7 +117,7 @@ fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Loa
         .on_click(move |_, window, cx| {
             crate::ui::modals::bots::open_add_bot(window, cx, &st, &bid, permissions);
         });
-    h_flex()
+    crate::ui::kit::hrow()
         .flex_wrap()
         .items_center()
         .gap(px(12.))
@@ -129,7 +129,6 @@ fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Loa
         .bg(p.boxed)
         .border_1()
         .border_color(p.border_soft)
-        .when(rtl, |d| d.flex_row_reverse())
         .child(crate::ui::avatar::avatar(Some(avatar_url), 48., p, None))
         .child(
             v_flex()
@@ -137,12 +136,11 @@ fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Loa
                 .min_w(px(200.))
                 .gap(px(2.))
                 .child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .items_center()
                         .gap(px(6.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.fg_primary)
-                        .when(rtl, |d| d.flex_row_reverse())
                         .child(div().min_w_0().truncate().child(name))
                         .child(label),
                 )

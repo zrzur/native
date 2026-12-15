@@ -39,9 +39,9 @@ pub fn on_gateway(event: &EventV1, state: &Entity<AppState>, cx: &mut App) {
             let st = state.clone();
             let item = SnackbarItem::new(message).closeable().action(t("Accept").into_owned(), move |_, cx| {
                 let Some(api) = st.read(cx).api.clone() else { return };
-                let path = format!("/game-invites/requests/{}/accept", zrzur_core::api::seg(&id));
+                let rid = id.clone();
                 cx.spawn(async move |cx: &mut AsyncApp| {
-                    let r = crate::runtime::run(async move { api.post::<Value>(&path, &json!({})).await }).await;
+                    let r = crate::runtime::run(async move { api.accept_game_invite_request(&rid).await }).await;
                     let ok = matches!(r, Ok(Ok(_)) | Ok(Err(zrzur_core::ApiError::Decode(_))));
                     if !ok {
                         cx.update(|cx| {

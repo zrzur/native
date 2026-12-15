@@ -127,7 +127,7 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
             let st = st.clone();
             let text: AnyElement = match (&emoji, &line) {
                 (None, None) => div().truncate().child(t("Add status text").into_owned()).into_any_element(),
-                _ => h_flex()
+                _ => crate::ui::kit::hrow()
                     .min_w_0()
                     .gap(px(4.))
                     .when_some(emoji.clone(), |d, e| d.child(emoji_mark(&e, files.as_deref())))
@@ -174,10 +174,9 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
     entries.push(Entry::Divider);
     // other accounts on this device
     entries.push(custom(move |_, _| {
-        let words = h_flex()
+        let words = crate::ui::kit::hrow()
             .flex_1()
             .min_w_0()
-            .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
             .child(div().flex_1().truncate().child(t("Switch accounts").into_owned()))
             // the caret turns over when open
             .child(div().flex_none().child(icons::icon(if accounts_open { "caret-up" } else { "caret-down" }, 14., look::fg_secondary())))
@@ -201,11 +200,10 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                 let is_active = active.as_deref() == Some(id.as_str());
                 let (st, uid) = (st.clone(), id.clone());
                 let picture = crate::ui::avatar::avatar(pic.clone(), 24., &p, None);
-                let words = h_flex()
+                let words = crate::ui::kit::hrow()
                     .flex_1()
                     .min_w_0()
                     .gap(px(12.))
-                    .when(rtl, |d| d.flex_row_reverse())
                     .child(div().flex_1().min_w_0().truncate().when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(rtl, |d| d.justify_end())).child(crate::ui::dir_text::auto_one(&name)))
                     .when(is_active, |d| d.child(icons::icon("check", 16., look::fg_primary())))
                     .into_any_element();
@@ -351,9 +349,8 @@ fn status_row(
     on: impl Fn(&mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
     let rtl = crate::ui::is_rtl();
-    h_flex()
+    crate::ui::kit::hrow()
         .id(SharedString::from(format!("menu-status-{value}")))
-        .when(rtl, |d| d.flex_row_reverse())
         .w_full()
         .items_center()
         .gap(px(12.))
@@ -414,9 +411,8 @@ fn row_with(
     on: impl Fn(&mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
     let rtl = crate::ui::is_rtl();
-    h_flex()
+    crate::ui::kit::hrow()
         .id(id)
-        .when(rtl, |d| d.flex_row_reverse())
         .w_full()
         .items_center()
         .gap(px(12.))

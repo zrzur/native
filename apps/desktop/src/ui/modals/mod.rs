@@ -64,13 +64,20 @@ pub use server::{add_server, create_invite, invite_preview, join_server, leave_s
 pub fn show<V: Render>(window: &mut Window, cx: &mut App, title: Option<String>, width: f32, view: Entity<V>) {
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
-    window.open_dialog(cx, move |dialog, window, _| {
+    window.open_dialog(cx, move |dialog, window, cx| {
         let dialog = dialog.entrance(motion_entrance);
         // (lane screens) never wider than the window less 16 px a side
-        let dialog = dialog.w(px(crate::ui::screens::dialog_width(width, window))).child(view.clone());
+        let dialog = dialog.w(px(crate::ui::screens::dialog_width(width, window)));
+        // (lane kit, review item 2) the web's Dialog shell: surface, border,
+        // radius and lift of `frame::open`; a titled dialog gets the shell's
+        // header, so the X sits at the reading end (left in Arabic) and never
+        // over the title.
+        let dialog = frame::shell(dialog, cx);
         match &title {
-            Some(t) => dialog.title(SharedString::from(t.clone())),
-            None => dialog,
+            Some(t) => dialog.p_0().close_button(false).child(
+                frame::Frame::new("modal-show").title(SharedString::from(t.clone())).child(view.clone()),
+            ),
+            None => dialog.child(view.clone()),
         }
     });
 }
@@ -165,7 +172,7 @@ pub fn error_message(e: &zrzur_core::ApiError) -> String {
 
 /// The row of buttons at the end of a dialog.
 pub fn footer() -> gpui::Div {
-    h_flex().w_full().pt_4().gap_2().justify_end()
+    crate::ui::kit::hrow().w_full().pt_4().gap_2().justify_end()
 }
 
 /// A field's label above it.

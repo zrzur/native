@@ -238,7 +238,7 @@ pub fn tile(
 
 /// The row of tiles above the message box.
 pub fn carousel(tiles: Vec<AnyElement>, p: &Palette) -> impl IntoElement {
-    h_flex()
+    h_flex() // ltr-ok: scroll row (GPUI cannot scroll a reversed row; see rtlfix report)
         .id("composer-files")
         .w_full()
         .gap_3()

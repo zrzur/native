@@ -143,12 +143,12 @@ pub fn view(state: &Entity<AppState>, message: &str, sticker: Option<&v0::Messag
     let group = SharedString::from(format!("sticker:{message}"));
     let (st, mid) = (state.clone(), message.to_owned());
     let accent = p.accent;
-    let save_button = h_flex()
+    let save_button = crate::ui::kit::hrow()
         .id(SharedString::from(format!("sticker-save:{message}")))
         .absolute()
         .bottom(px(6.))
         .when(!rtl, |d| d.right(px(6.)))
-        .when(rtl, |d| d.left(px(6.)).flex_row_reverse())
+        .when(rtl, |d| d.left(px(6.)))
         .h(px(30.))
         .gap(px(6.))
         .pl(px(10.))

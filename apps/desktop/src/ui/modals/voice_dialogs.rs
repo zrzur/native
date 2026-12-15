@@ -468,6 +468,20 @@ const RESULTS: usize = 6;
 /// Typing pause before the search runs
 const SEARCH_DELAY: Duration = Duration::from_millis(250);
 
+/// Does this user control the room of this call? (the call's "Room
+/// controls" button shows then)
+pub fn controls_room(state: &AppState, channel: &str) -> bool {
+    room_role(&state.store, channel, state.store.me.as_deref()).is_some()
+}
+
+/// The controls of the room you are in (the call's "Room controls" button).
+pub fn open_call_room_controls(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
+    let Some(channel) = crate::voice::current_channel(cx) else { return };
+    if controls_room(state.read(cx), &channel) {
+        open_room_controls(window, cx, state, &channel);
+    }
+}
+
 /// The controls of a temporary room as a dialog (`RoomControlsModal`), for
 /// its owner or a moderator; it closes when the room is handed over.
 pub fn open_room_controls(
@@ -589,7 +603,8 @@ impl RoomControls {
     }
 
     /// Development commands: `type <name>`, `save`, `find <text>`, `lock`,
-    /// `hide`, `more`, `less`.
+    /// `hide`, `more`, `less`; (lane core) `mute|unmute|remove|letin|takeback
+    /// <username>`.
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
             "type" => self
@@ -605,6 +620,29 @@ impl RoomControls {
             "hide" => self.toggle(false, window, cx),
             "more" => self.step(true, window, cx),
             "less" => self.step(false, window, cx),
+            "mute" | "unmute" | "remove" | "letin" | "takeback" => {
+                let user = {
+                    let s = self.state.read(cx);
+                    s.store.users.values().find(|u| u.username == arg.trim()).map(|u| u.id.clone())
+                };
+                let Some(user) = user else { return };
+                let ch = self.channel.clone();
+                match cmd {
+                    "letin" => self.let_in(user, window, cx),
+                    "remove" => self.run(format!("remove-{user}"), None, window, cx, move |api| async move {
+                        api.room_remove(&ch, &user).await
+                    }),
+                    "takeback" => self.run(format!("out-{user}"), None, window, cx, move |api| async move {
+                        api.room_guest(&ch, &user, false).await
+                    }),
+                    _ => {
+                        let mute = cmd == "mute";
+                        self.run(format!("mute-{user}"), None, window, cx, move |api| async move {
+                            api.room_mute(&ch, &user, mute).await
+                        })
+                    }
+                }
+            }
             _ => {}
         }
         cx.notify();
@@ -981,30 +1019,34 @@ fn switch_text(p: &crate::theme::Palette, title: String, line: String) -> impl I
         )
 }
 
-/// `Knob`: 36×20, a 16px dot that moves 16 when on.
-fn knob(p: &crate::theme::Palette, on: bool) -> impl IntoElement {
-    let start = if on { 18. } else { 2. };
-    div()
-        .flex_none()
-        .relative()
-        .w(px(36.))
-        .h(px(20.))
-        .rounded_full()
-        .bg(if on {
-            p.accent
-        } else {
-            mix(p.fg_primary, 0.18)
-        })
-        .child(
-            div()
-                .absolute()
-                .top(px(2.))
-                .when(is_rtl(), |d| d.right(px(start)))
-                .when(!is_rtl(), |d| d.left(px(start)))
-                .size(px(16.))
-                .rounded_full()
-                .bg(if on { gpui::white() } else { p.fg_secondary }),
-        )
+/// `Knob` (RoomControlsPanel.tsx:804): 36×20, a 16px dot that moves 16
+/// when on; `--z-accent-fill` / `--z-on-accent` when on. (lane kit, review
+/// item 8/19) the dot and the colours ease over `.15s ease` as on the web.
+fn knob(p: &crate::theme::Palette, id: &'static str, on: bool) -> impl IntoElement {
+    use crate::ui::kit::presence::{Curve, lerp, lerp_color, tweened};
+    let tk = crate::ui::frame::tok::current();
+    let (off_bg, on_bg, off_dot, on_dot) = (mix(p.fg_primary, 0.18), tk.accent_fill, p.fg_secondary, tk.on_accent);
+    tweened(gpui::SharedString::from(format!("{id}-knob")), if on { 1. } else { 0. }, 150, Curve::Ease, move |v| {
+        let start = lerp(2., 18., v);
+        div()
+            .flex_none()
+            .relative()
+            .w(px(36.))
+            .h(px(20.))
+            .rounded_full()
+            .bg(lerp_color(off_bg, on_bg, v))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(2.))
+                    .when(is_rtl(), |d| d.right(px(start)))
+                    .when(!is_rtl(), |d| d.left(px(start)))
+                    .size(px(16.))
+                    .rounded_full()
+                    .bg(lerp_color(off_dot, on_dot, v)),
+            )
+            .into_any_element()
+    })
 }
 
 impl Render for RoomControls {
@@ -1080,7 +1122,7 @@ impl Render for RoomControls {
                 .on_click(cx.listener(move |this, _, window, cx| this.toggle(lock, window, cx)))
                 .child(Icon::new(icon).size(px(20.)).text_color(p.fg_secondary))
                 .child(switch_text(&p, title, line))
-                .child(knob(&p, on))
+                .child(knob(&p, id, on))
         };
 
         let step = |id: &'static str, icon: L, off: bool, more: bool, cx: &mut Context<Self>| {
@@ -1871,12 +1913,6 @@ pub fn dev_open(
             if let Some(ch) = channel(cx) {
                 open_room_controls(window, cx, state, &ch);
             }
-            true
-        }
-        // (lane core) the voice panel's own room controls (`ui/voice/rooms.rs`),
-        // for the room you are in; `rooms-act …` drives them
-        "voice-rooms" => {
-            crate::ui::voice::rooms::open(state, window, cx);
             true
         }
         "screen-share-settings" => {

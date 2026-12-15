@@ -46,12 +46,12 @@ pub fn overlay(cx: &App) -> AnyElement {
     let kinds: Vec<&'static str> = cx.try_global::<Icons>().map(|i| i.0.clone()).unwrap_or_default();
     let n = kinds.len().max(1);
     // `PreviewStack`: the icons fanned out, 80 px across in all
-    let stack = h_flex().relative().h(px(64.)).w(px(64.)).children(kinds.iter().take(5).enumerate().map(|(i, k)| {
+    let stack = h_flex().relative().h(px(64.)).w(px(64.)).children(kinds.iter().take(5).enumerate().map(|(i, k)| { // ltr-ok: absolutely placed fan, symmetric
         let shift = i as f32 * (80. / n as f32) - (n as f32 - 1.) * (40. / n as f32);
         div().absolute().left(px(shift)).top_0().child(icons::filled(k, 64., gpui::white()))
     }));
     let stack = if kinds.is_empty() {
-        h_flex().child(icons::filled("file", 64., gpui::white()))
+        crate::ui::kit::hrow().child(icons::filled("file", 64., gpui::white()))
     } else {
         stack
     };

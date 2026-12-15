@@ -300,18 +300,14 @@ impl CategoryOverviewPage {
         if note != self.stored.1 {
             body["description"] = note.trim().into();
         }
-        let path = format!(
-            "/servers/{}/categories/{}",
-            zrzur_core::api::seg(&self.server),
-            zrzur_core::api::seg(&self.category)
-        );
+        let (server, category) = (self.server.clone(), self.category.clone());
         self.saving = true;
         self.error = None;
         cx.notify();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.patch::<serde_json::Value>(&path, &body).await },
+            move |api| async move { api.edit_category(&server, &category, &body).await },
             |this: &mut Self, r, cx| {
                 this.saving = false;
                 if let Err(e) = r {
@@ -571,21 +567,13 @@ impl CategoryPermissionsPage {
         self.busy = true;
         self.error = None;
         cx.notify();
-        let path = format!(
-            "/servers/{}/categories/{}/permissions/{}",
-            zrzur_core::api::seg(&self.server),
-            zrzur_core::api::seg(&self.category),
-            zrzur_core::api::seg(&target)
-        );
+        let (server, category, role) = (self.server.clone(), self.category.clone(), target.clone());
         api_call(
             &self.state,
             cx,
             move |api| async move {
-                api.put::<serde_json::Value>(
-                    &path,
-                    &json!({ "permissions": { "allow": value.0, "deny": value.1 } }),
-                )
-                .await
+                api.put_category_permissions(&server, &category, Some(&role), &json!({ "permissions": { "allow": value.0, "deny": value.1 } }))
+                    .await
             },
             |this: &mut Self, r, cx| {
                 this.busy = false;

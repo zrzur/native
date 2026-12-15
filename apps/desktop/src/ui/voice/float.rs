@@ -188,7 +188,7 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
         Some(image) => img(image).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain).into_any_element(),
         None => {
             let me = vs.me.clone().unwrap_or_default();
-            let mut row = h_flex().flex_wrap().justify_center().items_center().gap(px(8.));
+            let mut row = crate::ui::kit::hrow().flex_wrap().justify_center().items_center().gap(px(8.));
             let mut people: Vec<(String, bool)> = vec![(me.clone(), vs.muted() || vs.deafened() || !vs.can_speak)];
             people.extend(vs.people.iter().map(|p| (p.id.clone(), p.muted)));
             for (id, muted) in people {
@@ -251,7 +251,7 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
     let neutral = crate::ui::frame::mix(tok::fg_primary(), tok::bg_raised(), 0.10);
     let (st1, st2, st3) = (state.clone(), state.clone(), state.clone());
     let sharing = vs.sharing();
-    let actions = h_flex()
+    let actions = crate::ui::kit::hrow()
         .flex_none()
         .gap(px(8.))
         .justify_center()

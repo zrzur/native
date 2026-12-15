@@ -61,7 +61,7 @@ impl<'a> Ctx<'a> {
     }
     /// a row laid out in the page's direction
     fn row(&self) -> gpui::Div {
-        h_flex().when(self.rtl, |d| d.flex_row_reverse())
+        h_flex().when(self.rtl, |d| d.flex_row_reverse()) // ltr-ok: mirrors by self.rtl (the page's direction)
     }
 }
 
@@ -585,7 +585,7 @@ pub fn code_block(cx: &Ctx, code: &str, lang: Option<&str>, title: Option<&str>)
     let this = cx.this.clone();
     let text = code.clone();
     let k2 = key.clone();
-    let copy = h_flex()
+    let copy = h_flex() // ltr-ok: code block header, left to right
         .id(SharedString::from(format!("{key}-copy")))
         .items_center()
         .gap(px(4.))
@@ -602,7 +602,7 @@ pub fn code_block(cx: &Ctx, code: &str, lang: Option<&str>, title: Option<&str>)
         })
         .child(icon(if copied { "check" } else { "copy" }, 16., p.fg_secondary))
         .child(if copied { t("Copied") } else { t("Copy") }.into_owned());
-    let bar = h_flex()
+    let bar = h_flex() // ltr-ok: code block header, left to right
         .w_full()
         .items_center()
         .justify_between()
@@ -1116,7 +1116,7 @@ fn endpoint_card(cx: &Ctx, e: &Value) -> gpui::Div {
         )
         .child(
             // the route reads left to right in every language
-            h_flex()
+            h_flex() // ltr-ok: the route reads left to right
                 .w_full()
                 .items_center()
                 .gap(px(8.))

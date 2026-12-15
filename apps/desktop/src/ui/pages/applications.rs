@@ -42,7 +42,6 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
-use zrzur_core::api::seg;
 use zrzur_core::permissions::{Permission as ChannelPermission, has, server_permissions};
 use zrzur_i18n::{t, t_ctx};
 
@@ -225,17 +224,20 @@ fn can_manage_server(s: &AppState, server: &str) -> bool {
 }
 
 /// Runs a GET at App level and hands the answer back.
-fn spawn_get(
+fn spawn_get<Fut>(
     state: &Entity<AppState>,
-    path: String,
+    fetch: impl FnOnce(zrzur_core::Api) -> Fut,
     cx: &mut App,
     done: impl FnOnce(Result<Value, String>, &mut App) + 'static,
-) {
+) where
+    Fut: std::future::Future<Output = zrzur_core::api::Result<Value>> + Send + 'static,
+{
     let Some(api) = state.read(cx).api.clone() else {
         return;
     };
+    let fut = fetch(api);
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let result = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+        let result = crate::runtime::run(fut).await;
         let r = match result {
             Ok(Ok(v)) => Ok(v),
             Ok(Err(e)) => Err(e.to_string()),
@@ -263,7 +265,10 @@ pub fn server_forms(
         let st2 = st.clone();
         spawn_get(
             state,
-            format!("/servers/{}/member_applications/forms", seg(server)),
+            {
+                let id = server.to_owned();
+                move |api| async move { api.member_application_forms(&id).await }
+            },
             cx,
             move |r, cx| {
                 st2.update(cx, |s, cx| {
@@ -320,10 +325,10 @@ fn count_pending(state: &Entity<AppState>, server: &str, cx: &mut App) {
     let sv = server.to_owned();
     spawn_get(
         state,
-        format!(
-            "/servers/{}/member_applications?status=Pending&limit=1",
-            seg(server)
-        ),
+        {
+            let id = server.to_owned();
+            move |api| async move { api.pending_member_applications(&id).await }
+        },
         cx,
         move |r, cx| {
             st.update(cx, |s, cx| {
@@ -861,11 +866,11 @@ impl Page {
                         });
                     }
                     let had = known.is_some();
-                    let path = format!("/servers/{}/member_applications/{}", seg(server), seg(&id));
+                    let (sv, app) = (server.to_owned(), id.clone());
                     kit::load(
                         &self.state,
                         cx,
-                        move |api| async move { api.get::<Value>(&path).await },
+                        move |api| async move { api.member_application(&sv, &app).await },
                         move |this: &mut Self, r, cx| {
                             if this.focus.as_deref() != Some(id.as_str()) {
                                 return;
@@ -892,27 +897,17 @@ impl Page {
         };
         self.loading = true;
         self.error = None;
-        let mut query = vec![];
-        if let Some(st) = tab.status() {
-            query.push(format!("status={st}"));
-        }
-        if !form.is_empty() {
-            query.push(format!("form={}", seg(&form)));
-        }
-        if let Some(a) = &after {
-            query.push(format!("after={}", seg(a)));
-        }
-        let path = format!(
-            "/servers/{}/member_applications{}{}",
-            seg(&server),
-            if query.is_empty() { "" } else { "?" },
-            query.join("&")
-        );
+        let status = tab.status().map(|s| s.to_string());
+        let (sv, fm) = (server.clone(), form.clone());
+        let after2 = after.clone();
         cx.notify();
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move {
+                let form = (!fm.is_empty()).then_some(fm.as_str());
+                api.member_applications_page(&sv, status.as_deref(), form, after2.as_deref()).await
+            },
             move |this: &mut Self, r, cx| {
                 if this.asked.as_ref() != Some(&(server.clone(), tab, form.clone())) {
                     return;
@@ -1027,16 +1022,11 @@ impl Page {
         self.busy = true;
         self.detail_error = None;
         cx.notify();
-        let path = format!(
-            "/servers/{}/member_applications/{}/{}",
-            seg(&server),
-            seg(s(&view.application, "_id")),
-            path_end
-        );
+        let (sv, app) = (server.clone(), s(&view.application, "_id").to_owned());
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.post::<Value>(&path, &body).await },
+            move |api| async move { api.member_application_action(&sv, &app, path_end, &body).await },
             move |this: &mut Self, r, cx| {
                 this.busy = false;
                 match r {

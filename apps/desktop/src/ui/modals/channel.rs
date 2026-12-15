@@ -869,11 +869,7 @@ impl DeleteChannel {
             cx,
             move |api| async move {
                 match ticket_server {
-                    Some(server) => {
-                        use zrzur_core::api::seg;
-                        api.delete(&format!("/servers/{}/tickets/{}", seg(&server), seg(&id)))
-                            .await
-                    }
+                    Some(server) => api.delete_server_ticket(&server, &id).await,
                     None => api.delete_channel(&id, false).await,
                 }
             },

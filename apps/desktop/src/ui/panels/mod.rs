@@ -327,7 +327,7 @@ pub fn rtl() -> bool {
 
 /// A row that runs from the start edge (mirrored in Arabic).
 pub fn row() -> gpui::Div {
-    h_flex().when(rtl(), |d| d.flex_row_reverse())
+    crate::ui::kit::hrow()
 }
 
 /// Text that starts at the start edge.
@@ -460,7 +460,7 @@ pub fn button(
             gpui::white(),
         ),
     };
-    h_flex()
+    crate::ui::kit::hrow()
         .id(id.into())
         .flex_none()
         .h(px(h))
@@ -510,7 +510,7 @@ pub fn segmented<T: Clone + PartialEq + 'static>(
         .children(options.into_iter().enumerate().map(|(i, (v, label))| {
             let chosen = &v == value;
             let on_change = on_change.clone();
-            h_flex()
+            crate::ui::kit::hrow()
                 .id(SharedString::from(format!("{id}-{i}")))
                 .h(px(30.))
                 .px(px(12.))

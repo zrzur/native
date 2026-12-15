@@ -150,7 +150,7 @@ impl MyBadgesPage {
     }
 
     fn refetch(&mut self, cx: &mut Context<Self>) {
-        kit::load(&self.state, cx, |api| async move { api.setx_get("/badges/applications/@me").await }, |this: &mut Self, l| {
+        kit::load(&self.state, cx, |api| async move { api.my_badge_applications().await }, |this: &mut Self, l| {
             this.applications = l.value().and_then(Value::as_array).cloned().unwrap_or_default();
         });
         kit::load(&self.state, cx, |api| async move { api.badges_mine().await }, |this: &mut Self, l| {

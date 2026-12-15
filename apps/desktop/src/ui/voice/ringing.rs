@@ -60,7 +60,7 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
     let (c1, c2, c3) = (id.clone(), id.clone(), id.clone());
     let success = tok::presence_online();
     Some(
-        h_flex()
+        crate::ui::kit::hrow()
             .id(SharedString::from(format!("ring:{id}")))
             .w_full()
             .gap(px(8.))
@@ -82,7 +82,7 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
                     .child(div().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_secondary()).truncate().child(sub)),
             )
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .flex_none()
                     .gap(px(4.))
                     .child(answer(SharedString::from(format!("ring-decline:{id}")), "phone-disconnect", t("Decline").into_owned(), tok::danger_strong(), gpui::white(), move |cx| {

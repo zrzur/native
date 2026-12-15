@@ -36,9 +36,7 @@ use gpui_component::{
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
-use reqwest::Method;
 use serde_json::Value;
-use zrzur_core::api::{Extra, seg};
 use zrzur_i18n::{Locale, t, t_args};
 
 use self::form::{
@@ -292,10 +290,6 @@ impl CommandsTab {
         this
     }
 
-    fn path(&self) -> String {
-        format!("/applications/{}/commands", seg(&self.bot_id))
-    }
-
     fn keep(&mut self, list: Vec<Value>) {
         if let Ok(mut c) = CACHE.lock() {
             c.insert(self.bot_id.clone(), list.clone());
@@ -305,11 +299,11 @@ impl CommandsTab {
 
     /// `readCommands` / `load`
     fn load(&mut self, cx: &mut Context<Self>) {
-        let path = self.path();
+        let app = self.bot_id.clone();
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.app_global_commands(&app).await },
             |this: &mut Self, r, cx| {
                 if let Ok(v) = r {
                     this.keep(as_list(v));
@@ -327,19 +321,18 @@ impl CommandsTab {
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, Result<Saved, String>, &mut Context<Self>) + 'static,
     ) {
-        let path = self.path();
+        let app = self.bot_id.clone();
         kit::load(
             &self.state,
             cx,
             move |api| async move {
-                let fresh = as_list(api.get::<Value>(&path).await?);
+                let fresh = as_list(api.app_global_commands(&app).await?);
                 let now = signature_of(&fresh);
                 if now != baseline {
                     return Ok(Saved::Changed(now, fresh));
                 }
-                api.request::<Value>(Method::PUT, &path, Some(Value::Array(list)), &Extra::default())
-                    .await?;
-                Ok(Saved::Done(as_list(api.get::<Value>(&path).await?)))
+                api.set_app_global_commands(&app, Value::Array(list)).await?;
+                Ok(Saved::Done(as_list(api.app_global_commands(&app).await?)))
             },
             move |this: &mut Self, r, cx| {
                 if let Ok(Saved::Done(l) | Saved::Changed(_, l)) = &r {
@@ -392,14 +385,13 @@ impl CommandsTab {
         }
         self.confirming = None;
         self.error = None;
-        let path = format!("{}/{}", self.path(), seg(&id));
-        let list_path = self.path();
+        let app = self.bot_id.clone();
         kit::load(
             &self.state,
             cx,
             move |api| async move {
-                api.delete(&path).await?;
-                Ok(as_list(api.get::<Value>(&list_path).await?))
+                api.delete_app_global_command(&app, &id).await?;
+                Ok(as_list(api.app_global_commands(&app).await?))
             },
             |this: &mut Self, r, cx| {
                 match r {

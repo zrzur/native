@@ -90,7 +90,8 @@ pub fn picture(
             (a, 0.22 * aa)
         }
     };
-    let key = format!("icon|{name}|{size}|{c}|{alpha}|{style:?}|{shape}");
+    let flip = mirrored(name);
+    let key = format!("icon|{name}|{size}|{c}|{alpha}|{style:?}|{shape}|{flip}");
     cached(key, || {
         let drawing = DRAWINGS
             .iter()
@@ -112,10 +113,34 @@ pub fn picture(
         // at its own size: GPUI draws SVG pictures at 2x (smooth edges)
         let s = size; // GPUI draws an SVG picture at 2x its own size already
         format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}">{body}</g></svg>"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}"{}>{body}</g></svg>"#,
+            if flip { FLIP } else { "" }
         )
     })
 }
+
+/// (lane icons) `styles.css` `[dir="rtl"] .z-icon:is(...)`: icons that point
+/// a direction mirror in Arabic. Carets and left/right arrows are swapped
+/// by their callers (the other drawing), so only the drawings without a
+/// mirrored twin are turned here: reply, forward, undo, send, sign-in,
+/// sign-out and "open outside".
+pub fn mirrored(name: &str) -> bool {
+    crate::ui::is_rtl()
+        && matches!(
+            name,
+            "arrow-bend-up-left"
+                | "arrow-bend-up-right"
+                | "arrow-u-up-left"
+                | "arrow-u-up-right"
+                | "paper-plane-tilt"
+                | "sign-in"
+                | "sign-out"
+                | "arrow-square-out"
+        )
+}
+
+/// The SVG transform that mirrors a 24 px drawing.
+pub const FLIP: &str = r#" transform="matrix(-1 0 0 1 24 0)""#;
 
 /// `<Icon name size>` in the outline style, in `color` (the web's
 /// `--z-icon-color` or the text colour). `robot` draws the Zrzur mark.

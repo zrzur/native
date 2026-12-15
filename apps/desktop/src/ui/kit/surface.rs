@@ -47,16 +47,19 @@ pub fn row_rule(cx: &App) -> Div {
         .bg(tokens(cx).border_subtle)
 }
 
-/// `outline: 2px solid --z-focus` (drawn as a 2px ring around the box;
-/// GPUI has no outline-offset).
+/// `outline: 2px solid --z-focus; outline-offset: 2px` (review item 6):
+/// GPUI has no outline, so two rings: the focus colour 4px out, and a 2px
+/// ring of the page colour over it for the offset gap.
 pub fn focus_ring(color: Hsla) -> Vec<BoxShadow> {
-    vec![BoxShadow {
+    let gap = crate::ui::frame::tok::current().bg_chat;
+    let ring = |color: Hsla, spread: f32| BoxShadow {
         color,
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
-        spread_radius: px(2.),
+        spread_radius: px(spread),
         inset: false,
-    }]
+    };
+    vec![ring(color, 4.), ring(gap, 2.)]
 }
 
 /// A 1px ring (`0 0 0 1px`), e.g. a focused field's accent ring.

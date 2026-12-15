@@ -202,7 +202,7 @@ impl LoginView {
                 let icon = self.art.icon("wifi-slash", 48., p.fg_muted, 0., 0.);
                 notice(p, icon, box_bg, box_border, t("We couldn't open this invite").into_owned(),
                     t("Check your connection and try again. The link itself may be fine.").into_owned(), window)
-                .child(h_flex().w(px(320.)).mt(px(12.)).child(again))
+                .child(crate::ui::kit::hrow().w(px(320.)).mt(px(12.)).child(again))
             }
             Flow::Invite { state: Invite::Dead { paused }, .. } => {
                 let (title, body) = if *paused {
@@ -221,7 +221,7 @@ impl LoginView {
                     this.navigate(Route::Login, window, cx);
                 }, cx);
                 let icon = self.art.icon("link", 48., p.fg_muted, 0., 0.);
-                notice(p, icon, box_bg, box_border, title.into_owned(), body.into_owned(), window).child(h_flex().w(px(320.)).mt(px(12.)).child(open))
+                notice(p, icon, box_bg, box_border, title.into_owned(), body.into_owned(), window).child(crate::ui::kit::hrow().w(px(320.)).mt(px(12.)).child(open))
             }
             Flow::Invite { state: Invite::Server(data), .. } => self.invite_card(p, rtl, data, box_bg, box_border, cx),
             _ => div(),
@@ -235,7 +235,7 @@ impl LoginView {
             .child(top)
             .child(
                 div().id("invite-stage").flex_1().min_h_0().overflow_y_scroll().child(
-                    h_flex().min_h_full().w_full().items_center().justify_center().px(px(32.)).pb(px(48.)).child(body),
+                    crate::ui::kit::hrow().min_h_full().w_full().items_center().justify_center().px(px(32.)).pb(px(48.)).child(body),
                 ),
             )
     }

@@ -441,7 +441,7 @@ pub fn voice_message(
     let bounds: Rc<std::cell::Cell<Bounds<Pixels>>> = Rc::new(std::cell::Cell::new(Bounds::default()));
     let b2 = bounds.clone();
     let src_seek = src.to_owned();
-    let wave = h_flex()
+    let wave = crate::ui::kit::hrow()
         .id(SharedString::from(format!("voice-wave:{src}")))
         .relative()
         .flex_1()
@@ -450,7 +450,6 @@ pub fn voice_message(
         .gap(px(2.))
         .rounded(px(4.))
         .cursor_pointer()
-        .when(rtl, |d| d.flex_row_reverse())
         .children(bars.iter().enumerate().map(|(i, h)| {
             let on = (i as f64 + 0.5) / n as f64 <= progress;
             div()
@@ -530,11 +529,10 @@ pub fn voice_message(
             .min_w_0()
             .gap(px(2.))
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .min_w_0()
                     .gap(px(8.))
                     .items_baseline()
-                    .when(rtl, |d| d.flex_row_reverse())
                     .child(div().min_w_0().truncate().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).child(name.clone()))
                     .children(detail.clone().map(|d| div().flex_none().text_size(px(11.5)).text_color(p.fg_muted).child(d))),
             )
@@ -560,7 +558,7 @@ pub fn voice_message(
             .on_click(move |_, _, cx| cx.open_url(&url))
     });
 
-    h_flex()
+    crate::ui::kit::hrow()
         .id(id)
         // (lane screens) narrower windows: the player shrinks with the message
         .w_full()
@@ -568,7 +566,7 @@ pub fn voice_message(
         .h(px(48.))
         .gap(px(10.))
         .when(!rtl, |d| d.pl(px(8.)).pr(px(14.)))
-        .when(rtl, |d| d.pr(px(8.)).pl(px(14.)).flex_row_reverse())
+        .when(rtl, |d| d.pr(px(8.)).pl(px(14.)))
         .rounded_full()
         .border_1()
         .border_color(tokens::border_subtle())
@@ -657,11 +655,22 @@ pub fn video_player(src: &str, w: f32, h: f32, p: &Palette, cx: &App) -> AnyElem
                         .rounded(px(10.))
                         .bg(accent),
                 ),
+        )
+        // (lane rtlfix) the range's thumb (9 px, #c8cede); the range takes
+        // the page's direction, so in Arabic it starts at the right
+        .child(
+            div()
+                .absolute()
+                .top(px(4.5))
+                .size(px(9.))
+                .rounded_full()
+                .bg(tokens::hex(0xC8CEDE))
+                .when(!rtl, |d| d.left(gpui::relative(progress)).ml(px(-9. * progress)))
+                .when(rtl, |d| d.right(gpui::relative(progress)).mr(px(-9. * progress))),
         );
-    let toolbar = h_flex()
+    let toolbar = crate::ui::kit::hrow()
         .min_h(px(32.))
         .gap(px(6.))
-        .when(rtl, |d| d.flex_row_reverse())
         .child(
             button(
                 format!("video-play:{src}"),
@@ -672,17 +681,22 @@ pub fn video_player(src: &str, w: f32, h: f32, p: &Palette, cx: &App) -> AnyElem
             .on_click(move |_, _, cx| press_play(&s2, Kind::Video, cx)),
         )
         .child(
-            h_flex()
+            h_flex() // ltr-ok: laid out for both directions (order and justify_end)
                 .flex_1()
                 .min_w_0()
                 .text_size(px(11.))
                 .whitespace_nowrap()
                 .overflow_hidden()
-                // the time reads left to right in Arabic too ("0:03 / 0:12")
+                // (lane rtlfix) `{current}<span> / {duration}</span>` in a
+                // right-to-left paragraph: the numbers keep their order
+                // inside, the parts run right to left ("0:12 / 0:03" seen)
                 .when(rtl, |d| d.justify_end())
                 .when(failed, |d| d.child(t("Try again").into_owned()))
-                .when(!failed, |d| {
+                .when(!failed && !rtl, |d| {
                     d.child(media_time(current)).child(div().opacity(0.65).child(format!(" / {}", media_time(duration))))
+                })
+                .when(!failed && rtl, |d| {
+                    d.child(div().opacity(0.65).child(format!("{} / ", media_time(duration)))).child(media_time(current))
                 }),
         )
         .child({

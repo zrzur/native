@@ -255,7 +255,7 @@ impl RenderOnce for IconButton {
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .active(move |s| s.bg(active))
-                    .focus_visible(move |s| s.shadow(focus_ring(focus)))
+                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
             })
             .when(shaped && enabled, |d| {
                 // .z-control-feedback: 4% of the colour, eased in 120 ms

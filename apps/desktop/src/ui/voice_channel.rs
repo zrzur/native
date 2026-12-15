@@ -99,7 +99,7 @@ fn toggle_chat(cx: &mut App) {
 /// line): the speaker, the name, and the room chat button
 fn header(name: &str) -> AnyElement {
     let open = chat_open();
-    h_flex()
+    crate::ui::kit::hrow()
         .h(px(sizes::HEADER))
         .flex_none()
         .px(px(16.))
@@ -172,12 +172,12 @@ fn room_chat(state: &Entity<AppState>, room: &str, chat: AnyElement, p: &crate::
         .when(crate::ui::is_rtl(), |d| d.rounded_r(px(16.)))
         .overflow_hidden()
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
                 .h(px(sizes::HEADER))
                 .pl(px(16.))
                 .pr(px(8.))
-                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse().pl(px(8.)).pr(px(16.)))
+                .when(crate::ui::is_rtl(), |d| d.pl(px(8.)).pr(px(16.)))
                 .gap(px(10.))
                 .border_b_1()
                 .border_color(tok::border_subtle())
@@ -220,7 +220,7 @@ fn room_chat(state: &Entity<AppState>, room: &str, chat: AnyElement, p: &crate::
         )
         .when(fallback, |c| {
             c.child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .flex_none()
                     .items_start()
                     .gap(px(8.))
@@ -305,7 +305,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, chat: Option<AnyElement>,
         .child(header(&name))
         .children(strip)
         .child(div().relative().flex().flex_1().min_h_0().min_w_0().bg(tok::call_bg()).child(stage));
-    h_flex()
+    crate::ui::kit::hrow()
         .relative()
         .size_full()
         .min_w_0()
@@ -313,7 +313,6 @@ pub fn render(state: &Entity<AppState>, channel: &str, chat: Option<AnyElement>,
         .child(probe)
         .when(beside, |r| r.gap(px(8.)).bg(tok::bg_frame()))
         // (lane voicex) the room chat at the reading end, mirrored in Arabic
-        .when(crate::ui::is_rtl(), |r| r.flex_row_reverse())
         .child(column)
         .when_some(chat.filter(|_| beside), |r, chat| r.child(room_chat(state, channel, chat, &p, cx)))
         .into_any_element()
@@ -330,7 +329,7 @@ fn unavailable(state: &Entity<AppState>, channel: &str, name: &str, cx: &App) ->
         1 => t("1 person is here").into_owned(),
         n => tf("{0} people are here", &[arg(n.to_string())]),
     };
-    let mut people_row = h_flex().flex_wrap().justify_center().gap(px(16.)).mt(px(18.)).max_w(px(420.));
+    let mut people_row = crate::ui::kit::hrow().flex_wrap().justify_center().gap(px(16.)).mt(px(18.)).max_w(px(420.));
     for person in &list {
         let who = s.store.user(&person.id).map(|u| u.username.clone()).unwrap_or_else(|| s.store.display_name(&person.id, server.as_deref()));
         people_row = people_row.child(
@@ -387,7 +386,7 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
     let (st, ch) = (state.clone(), channel.to_owned());
     let join_button = |id: &'static str, big: bool, label: String| {
         let (st, ch) = (st.clone(), ch.clone());
-        h_flex()
+        crate::ui::kit::hrow()
             .id(id)
             .justify_center()
             .gap(px(8.))
@@ -395,7 +394,7 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
             .when(!big, |d| d.h(px(36.)).px(px(18.)).text_size(px(14.)).rounded_full())
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(tok::on_accent())
-            .bg(tok::accent())
+            .bg(tok::accent_fill())
             .cursor_pointer()
             .hover(|d| d.bg(tok::accent_hover()))
             .when(big, |d| d.child(icon("phone", 20., tok::on_accent())))
@@ -411,7 +410,7 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
     let st2 = state.clone();
     notice
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .w_full()
                 .justify_center()
                 .gap(px(8.))
@@ -465,7 +464,7 @@ impl gpui::Render for Preview {
             .children(super::voice_panel::render(&self.state, cx));
         let page = render(&self.state, &self.channel, None, window, cx);
         let rings = super::voice::ringing::render(&self.state, window, cx);
-        h_flex()
+        h_flex() // ltr-ok: dev preview window
             .relative()
             .size_full()
             .text_color(p.fg_primary)

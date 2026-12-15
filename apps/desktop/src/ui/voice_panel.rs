@@ -35,7 +35,7 @@ pub fn signal_bars(phase: Phase, signal: Option<Signal>, size: f32) -> impl Into
     };
     let inner = size - size / 4.;
     let bars = move |pulse: Option<f32>| {
-        h_flex()
+        crate::ui::kit::hrow()
             .flex_none()
             .size(px(size))
             .py(px(size / 8.))
@@ -101,7 +101,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     let soundboard_open = vs.soundboard_open;
     let s = state.read(cx);
     let rtl = super::is_rtl();
-    let controls_room = super::voice::rooms::controls_room(s, &channel);
+    let controls_room = super::modals::voice_dialogs::controls_room(s, &channel);
     // until the call is connected a click would be ignored, so say so
     let not_ready = vs.phase != Phase::Connected;
     let can = |perm| zrzur_core::permissions::can(&s.store, &channel, perm);
@@ -171,10 +171,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             .border_b_1()
             .border_color(tok::border_subtle())
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .gap(px(4.))
                     .min_w_0()
-                    .when(rtl, |d| d.flex_row_reverse())
                     .child(
                         v_flex()
                             .flex_1()
@@ -195,10 +194,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                                         }
                                     })
                                     .child(
-                                        h_flex()
+                                        crate::ui::kit::hrow()
                                             .min_w_0()
                                             .gap(px(6.))
-                                            .when(rtl, |d| d.flex_row_reverse())
                                             .text_size(px(13.))
                                             .line_height(px(16.))
                                             .font_weight(FontWeight::BOLD)
@@ -242,9 +240,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             )
             .when_some(vs.error.clone(), |d, e| d.child(div().text_size(px(11.)).text_color(tok::danger()).child(e)))
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .gap(px(6.))
-                    .when(rtl, |d| d.flex_row_reverse())
                     .child(
                         action(
                             "voice-camera",
@@ -310,7 +307,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                                 let st = state.clone();
                                 move |_, window, cx| {
                                     super::voice::connection::close(cx);
-                                    super::voice::rooms::open(&st, window, cx)
+                                    super::modals::voice_dialogs::open_call_room_controls(&st, window, cx)
                                 }
                             }),
                         )

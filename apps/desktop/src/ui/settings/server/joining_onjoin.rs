@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
 
 use super::super::layout::{self, bits, box_bg, field, have};
-use super::{server_path, text_channels};
+use super::text_channels;
 use crate::state::AppState;
 use crate::ui::settings::parts::{self, Variant, hrow, row, text};
 use crate::ui::{api_call, colors};
@@ -222,17 +222,13 @@ impl OnJoinSettings {
         this
     }
 
-    fn path(&self) -> String {
-        format!("{}/on_join", server_path(&self.server))
-    }
-
     fn fetch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let path = self.path();
+        let server = self.server.clone();
         let handle = window.window_handle();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.server_on_join(&server).await },
             move |this: &mut Self, r, cx| {
                 match r {
                     Ok(v) => {
@@ -348,11 +344,11 @@ impl OnJoinSettings {
         self.error = None;
         cx.notify();
         let body = self.now().body(self.confirmed);
-        let path = self.path();
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.put::<Value>(&path, &body).await },
+            move |api| async move { api.set_server_on_join(&server, &body).await },
             |this: &mut Self, r, cx| {
                 this.pending = false;
                 match r {

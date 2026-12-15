@@ -138,11 +138,7 @@ impl ChannelsPage {
             &self.state,
             cx,
             move |api| async move {
-                api.patch::<serde_json::Value>(
-                    &format!("/channels/{}", zrzur_core::api::seg(&channel)),
-                    &body,
-                )
-                .await
+                api.edit_channel_json(&channel, &body).await
             },
             |this: &mut Self, r, cx| {
                 this.saving = None;

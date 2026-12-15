@@ -212,7 +212,7 @@ pub fn set_select_handler(
 
 /// `QuickRow` / `QuickAction` (the phone sheet's row of large buttons).
 pub fn quick_row(actions: Vec<(&'static str, SharedString, bool)>) -> gpui::Div {
-    h_flex().gap(px(8.)).children(actions.into_iter().map(|(icon, label, danger)| {
+    crate::ui::kit::hrow().gap(px(8.)).children(actions.into_iter().map(|(icon, label, danger)| {
         let color = if danger { look::danger() } else { look::fg_primary() };
         v_flex()
             .flex_1()
@@ -327,7 +327,7 @@ pub fn volume_entry(
             .py(px(8.))
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .justify_between()
                     .text_size(px(12.))
                     .line_height(px(16.))

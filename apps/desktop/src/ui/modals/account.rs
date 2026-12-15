@@ -1926,7 +1926,7 @@ impl Render for MfaRecovery {
             .codes
             .chunks(2)
             .map(|pair| {
-                h_flex()
+                crate::ui::kit::hrow()
                     .w_full()
                     .children(
                         pair.iter()

@@ -432,7 +432,7 @@ fn text_button(id: &'static str, icon: Option<&'static str>, label: String, fill
     } else {
         (tone::bg_raised(), tone::nav_hover(), tone::fg_primary())
     };
-    h_flex()
+    crate::ui::kit::hrow()
         .id(id)
         .h(px(32.))
         .px(px(12.))
@@ -571,7 +571,7 @@ impl Render for ProfileView {
 
         // ---- edge: status bubble and actions
         let status = if locked { None } else { user.as_ref().and_then(|u| u.status.as_ref()).and_then(|st| st.text.clone()).filter(|t| !t.trim().is_empty()) };
-        let mut actions = h_flex().gap(px(8.)).flex_wrap().when(rtl, |d| d.flex_row_reverse());
+        let mut actions = crate::ui::kit::hrow().gap(px(8.)).flex_wrap();
         if is_self {
             let (st, sv) = (state.clone(), server.clone());
             actions = actions.child(text_button("edit-profile", Some("pencil-simple"), t("Edit profile").into_owned(), false, move |_, window, cx| {
@@ -632,7 +632,7 @@ impl Render for ProfileView {
         // the card's edge has Add friend alone (`ProfileAddFriend`); the rest
         // is in its corner and its foot
         if card {
-            actions = h_flex().gap(px(8.));
+            actions = crate::ui::kit::hrow().gap(px(8.));
             if relation == R::None && !bot && !is_self {
                 let (st, tag) = (state.clone(), user.as_ref().map(|u| format!("{}#{}", u.username, u.discriminator)).unwrap_or_default());
                 actions = actions.child(edge_button("add-friend", "user-plus", t("Add friend").into_owned(), move |_, _, cx| {
@@ -644,7 +644,7 @@ impl Render for ProfileView {
         // the buttons share the width
         let compact = (card && bot && !is_self && bot::is_public(&self.bot)).then(|| {
             let (st, u) = (state.clone(), uid.clone());
-            h_flex().w_full().gap(px(8.)).child(
+            crate::ui::kit::hrow().w_full().gap(px(8.)).child(
                 text_button("add-bot", Some("plus"), t("Add bot").into_owned(), false, move |_, window, cx| {
                     crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
                 })
@@ -652,14 +652,14 @@ impl Render for ProfileView {
                 .justify_center(),
             )
         });
-        let edge = h_flex()
+        let edge = crate::ui::kit::hrow()
             .w_full()
             .items_start()
             .gap(px(8.))
             .pt(px(8.))
             .min_h(px(ring / 2. + 8.))
             .when(!rtl, |d| d.pl(px(inset + ring + 8.)).pr(px(inset)))
-            .when(rtl, |d| d.pr(px(inset + ring + 8.)).pl(px(inset)).flex_row_reverse())
+            .when(rtl, |d| d.pr(px(inset + ring + 8.)).pl(px(inset)))
             .child(div().flex_1().min_w(px(0.)).when_some(status, |d, text| {
                 d.child(
                     div()
@@ -693,7 +693,7 @@ impl Render for ProfileView {
             user.as_ref().and_then(|u| tone::name_colour(u, theme.as_ref()))
         }
         .unwrap_or(if theme.is_some() { tone::fg_primary() } else { p.header_primary });
-        let mut name_group = h_flex().gap(px(6.)).min_w(px(0.)).when(rtl, |d| d.flex_row_reverse()).child(
+        let mut name_group = crate::ui::kit::hrow().gap(px(6.)).min_w(px(0.)).child(
             // their font, colours and effect (`profileNameStyle`); the colour
             // that reads on their theme stays the fill when they chose one
             {
@@ -718,16 +718,15 @@ impl Render for ProfileView {
                 name_group = name_group.child(sections::bot_label_for(u));
             }
         }
-        let name_row = h_flex()
+        let name_row = crate::ui::kit::hrow()
             .flex_wrap()
             .items_center()
             .gap(px(8.))
             .min_w(px(0.))
-            .when(rtl, |d| d.flex_row_reverse())
             .child(name_group)
             .when(!badge_list.is_empty(), |d| {
                 d.child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .flex_wrap()
                         .gap(px(4.))
                         .when(!rtl, |d| d.ml_auto())
@@ -740,16 +739,15 @@ impl Render for ProfileView {
         let copy_text = format!("{}{}", handle.0, handle.1);
         let copied_name = self.copied == Some("username");
         let entity = cx.entity().downgrade();
-        let meta = h_flex()
+        let meta = crate::ui::kit::hrow()
             .flex_wrap()
             .items_center()
             .gap(px(6.))
             .text_size(px(13.))
             .line_height(px(20.))
             .text_color(tone::fg_secondary())
-            .when(rtl, |d| d.flex_row_reverse())
             .child(
-                h_flex()
+                h_flex() // ltr-ok: one left-to-right string, name#tag
                     .id("profile-username")
                     .cursor_pointer()
                     .tooltip(move |window, cx| {
@@ -999,7 +997,7 @@ impl Render for ProfileView {
                 let empty = self.message.read(cx).value().trim().is_empty() || self.sending;
                 let focused = gpui::Focusable::focus_handle(self.message.read(cx), cx).is_focused(window);
                 d.child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .h(px(40.))
                         .gap(px(4.))
                         // the input keeps its own 12 px inline padding
@@ -1008,7 +1006,6 @@ impl Render for ProfileView {
                         .bg(tone::bg_raised())
                         .border_1()
                         .border_color(if focused { super::menus::look::focus() } else { tone::border_subtle() })
-                        .when(rtl, |d| d.flex_row_reverse())
                         .child(div().flex_1().min_w(px(0.)).text_size(px(13.)).child(Input::new(&self.message).appearance(false).disabled(self.sending)))
                         .child({
                             let entity = cx.entity().downgrade();
@@ -1031,7 +1028,7 @@ impl Render for ProfileView {
                 )
             })
             .when(!card, |d| d.child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .id("profile-user-id")
                     .flex_wrap()
                     .gap(px(4.))
@@ -1075,7 +1072,7 @@ impl Render for ProfileView {
         };
         // the card's corner: edit (someone else's server identity you may
         // change), "...", close (`ProfileCornerActions`)
-        let mut close = h_flex().absolute().top(px(12.)).gap(px(8.)).when(rtl, |d| d.left(px(12.)).flex_row_reverse()).when(!rtl, |d| d.right(px(12.)));
+        let mut close = crate::ui::kit::hrow().absolute().top(px(12.)).gap(px(8.)).when(rtl, |d| d.left(px(12.))).when(!rtl, |d| d.right(px(12.)));
         if card {
             if !is_self
                 && let Some(sv) = &server

@@ -14,9 +14,7 @@ use gpui::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, Window, div, px,
 };
-use reqwest::Method;
 use serde_json::Value;
-use zrzur_core::api::{Extra, seg};
 use zrzur_i18n::t;
 
 use super::super::home_kit::{hrow, tok};
@@ -126,12 +124,8 @@ pub fn ticket_menu_items(s: &AppState, channel: &str) -> Vec<Option<TicketAction
 /// Runs one action (the web's `run`): errors go to the app's error toast.
 pub fn run_ticket_action(state: &Entity<AppState>, channel: &str, action: TicketAction, window: &mut Window, cx: &mut App) {
     let Some(tk) = ticket_of(state.read(cx), channel) else { return };
-    let base = format!("/servers/{}/tickets/{}", seg(&tk.server), seg(channel));
     let request = match action {
-        TicketAction::Claim => Some((Method::PUT, format!("{base}/claim"))),
-        TicketAction::Unclaim => Some((Method::DELETE, format!("{base}/claim"))),
-        TicketAction::Reopen => Some((Method::POST, format!("{base}/reopen"))),
-        TicketAction::Remind => Some((Method::POST, format!("{base}/remind"))),
+        TicketAction::Claim | TicketAction::Unclaim | TicketAction::Reopen | TicketAction::Remind => Some(action),
         TicketAction::Close => {
             crate::ui::modals::community::open_close_ticket(window, cx, state, channel);
             None
@@ -145,11 +139,20 @@ pub fn run_ticket_action(state: &Entity<AppState>, channel: &str, action: Ticket
             None
         }
     };
-    let Some((method, path)) = request else { return };
+    let Some(action) = request else { return };
+    let (server, channel) = (tk.server.clone(), channel.to_owned());
     let Some(api) = state.read(cx).api.clone() else { return };
     let st = state.clone();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let r = crate::runtime::run(async move { api.request::<Value>(method, &path, None, &Extra::default()).await }).await;
+        let r = crate::runtime::run(async move {
+            match action {
+                TicketAction::Claim => api.claim_ticket(&server, &channel, true).await,
+                TicketAction::Unclaim => api.claim_ticket(&server, &channel, false).await,
+                TicketAction::Reopen => api.reopen_ticket(&server, &channel).await,
+                _ => api.remind_ticket(&server, &channel).await,
+            }
+        })
+        .await;
         let error = match r {
             Ok(Ok(_)) => None,
             Ok(Err(e)) => Some(e.to_string()),
@@ -192,11 +195,7 @@ pub fn save_transcript(state: &Entity<AppState>, channel: &str, cx: &mut App) {
             let mut lines: Vec<String> = vec![];
             let mut before: Option<String> = None;
             for _ in 0..10 {
-                let mut p = format!("/channels/{}/messages?limit=100&include_users=true", seg(&ch));
-                if let Some(b) = &before {
-                    p.push_str(&format!("&before={}", seg(b)));
-                }
-                let page: Value = api.get(&p).await?;
+                let page: Value = api.messages_page_json(&ch, 100, before.as_deref()).await?;
                 let (messages, users) = match &page {
                     Value::Array(a) => (a.clone(), vec![]),
                     v => (

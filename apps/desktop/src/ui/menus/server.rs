@@ -50,7 +50,7 @@ fn billing_check(state: &Entity<AppState>, cx: &mut App) {
     }
     let Some(api) = state.read(cx).api.clone() else { return };
     cx.spawn(async move |cx| {
-        if let Ok(Ok(v)) = crate::runtime::run(async move { api.get::<Value>("/billing/plans").await }).await {
+        if let Ok(Ok(v)) = crate::runtime::run(async move { api.billing_plans_as::<Value>().await }).await {
             BILLING.with(|b| b.set(Some(v.get("available").and_then(|a| a.as_bool()).unwrap_or(false))));
             super::refresh_async(cx);
         }
@@ -100,10 +100,10 @@ fn open_ticket(state: &Entity<AppState>, server: &str, window: &mut Window, cx: 
         return;
     }
     let Some(api) = s.api.clone() else { return };
-    let path = format!("/servers/{}/tickets", zrzur_core::api::seg(server));
     let (st, sid) = (state.downgrade(), server.to_owned());
+    let id = sid.clone();
     cx.spawn(async move |cx| {
-        let result = crate::runtime::run(async move { api.post::<v0::Channel>(&path, &serde_json::json!({})).await }).await;
+        let result = crate::runtime::run(async move { api.open_server_ticket_as::<v0::Channel>(&id, &serde_json::json!({})).await }).await;
         let _ = st.update(cx, |s, cx| match result {
             Ok(Ok(channel)) => {
                 let id = channel.id().to_owned();

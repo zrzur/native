@@ -115,11 +115,10 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 cx,
                 move |api| async move {
                     let id = api.upload(&base, "stickers", &filename, &bytes, mime).await?;
-                    let route = format!("/servers/{}/stickers/{}", zrzur_core::api::seg(&server), zrzur_core::api::seg(&id));
-                    let sticker = api.put::<serde_json::Value>(&route, &serde_json::json!({ "name": "msgx_bounce" })).await?;
+                    let owner = zrzur_core::routes_core::StickerOwner::of_server(&server);
+                    let sticker = api.create_sticker::<serde_json::Value>(&owner, &id, &serde_json::json!({ "name": "msgx_bounce" })).await?;
                     let sid = sticker.get("_id").and_then(|v| v.as_str()).unwrap_or(&id).to_owned();
-                    let path = format!("/channels/{}/messages", zrzur_core::api::seg(&channel));
-                    api.post::<serde_json::Value>(&path, &serde_json::json!({ "sticker": sid })).await
+                    api.send_sticker(&channel, &sid).await
                 },
                 |r, _| log::warn!("msgx-sticker-post: {}", match &r { Ok(_) => "ok".to_owned(), Err(e) => e.clone() }),
             );

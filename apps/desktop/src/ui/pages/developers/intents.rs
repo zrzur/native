@@ -10,7 +10,6 @@ use gpui::{Context, Entity, FontWeight, IntoElement, ParentElement, Render, Shar
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_i18n::t;
 
 use crate::state::AppState;
@@ -88,15 +87,11 @@ impl IntentsPanel {
         this
     }
 
-    fn path(&self) -> String {
-        format!("/bots/{}", seg(&self.bot_id))
-    }
-
     /// `load`: `GET /bots/{id}` → `bot.privileged_intents`
     fn load(&mut self, cx: &mut Context<Self>) {
         self.load_error = None;
-        let path = self.path();
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, cx| {
+        let bot = self.bot_id.clone();
+        kit::load(&self.state, cx, move |api| async move { api.fetch_bot(&bot).await }, |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => this.intents = Some(read_intents(&v)),
                 Err(e) => this.load_error = Some(e),
@@ -116,11 +111,11 @@ impl IntentsPanel {
         self.saved = None;
         cx.notify();
         let intended = if current & bit != 0 { current & !bit } else { current | bit };
-        let path = self.path();
+        let bot = self.bot_id.clone();
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.patch::<Value>(&path, &json!({ "privileged_intents": intended })).await },
+            move |api| async move { api.edit_bot(&bot, &json!({ "privileged_intents": intended })).await },
             move |this: &mut Self, r, cx| match r {
                 Ok(_) => this.read_back(Some(bit), cx),
                 Err(e) => {
@@ -135,8 +130,8 @@ impl IntentsPanel {
     /// `readBack`: the screen shows what is stored, not what was sent.
     fn read_back(&mut self, bit: Option<i64>, cx: &mut Context<Self>) {
         self.unread = None;
-        let path = self.path();
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        let bot = self.bot_id.clone();
+        kit::load(&self.state, cx, move |api| async move { api.fetch_bot(&bot).await }, move |this: &mut Self, r, cx| {
             this.saving = None;
             match r {
                 Ok(v) => {

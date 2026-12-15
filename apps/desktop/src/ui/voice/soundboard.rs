@@ -397,7 +397,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         _ => 0,
     };
     let muted = |text: String| div().px(px(4.)).text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_muted()).child(text);
-    let head = h_flex()
+    let head = crate::ui::kit::hrow()
         .gap(px(8.))
         .px(px(4.))
         .child(icon("music-note", 18., tok::icon_muted()))
@@ -447,13 +447,13 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
             let shown: Vec<Sound> = if all { sounds } else { sounds.into_iter().take(SOUNDBOARD_FIRST).collect() };
             let mut grid = v_flex().id("sb-grid").gap(px(8.)).when(all, |g| g.max_h(px(232.)).overflow_y_scroll());
             for row in shown.chunks(3) {
-                let mut r = h_flex().gap(px(8.));
+                let mut r = crate::ui::kit::hrow().gap(px(8.));
                 for sound in row {
                     let busy = playing.is_some();
                     let this = playing.as_deref() == Some(sound.id.as_str());
                     let (st, ch, id) = (state.clone(), channel.to_owned(), sound.id.clone());
                     r = r.child(
-                        h_flex()
+                        crate::ui::kit::hrow()
                             .id(SharedString::from(format!("sb:{}", sound.id)))
                             .flex_1()
                             .min_w_0()

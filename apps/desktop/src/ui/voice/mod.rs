@@ -19,7 +19,6 @@ pub mod preview;
 pub mod ringing;
 pub mod room;
 pub mod screen;
-pub mod rooms;
 pub mod soundboard;
 pub mod streamer;
 pub mod stage;
@@ -122,44 +121,52 @@ pub mod tok {
     /// `CALL_BG`: the chat surface sunk most of the way to the rail
     /// (`color-mix(bg-shell 30%, bg-rail)`)
     pub fn call_bg() -> Hsla {
-        c(0x0C0D15)
+        let t = crate::ui::frame::tok::current();
+        crate::theme::tokens::mix(t.bg_shell, t.bg_rail, 0.3)
     }
     /// `--z-bg-app` / `--z-bg-rail`
     pub fn bg_app() -> Hsla {
-        c(0x0A0B12)
+        let t = crate::ui::frame::tok::current();
+        t.bg_app
     }
     /// `--z-bg-input`
     pub fn bg_input() -> Hsla {
-        c(0x1D1F31)
+        let t = crate::ui::frame::tok::current();
+        t.bg_input
     }
     /// `--z-box-bg`
     pub fn box_bg() -> Hsla {
-        c(0x141522)
+        let t = crate::ui::frame::tok::current();
+        t.box_solid()
     }
     /// `--z-bg-popover`
     pub fn bg_popover() -> Hsla {
-        c(0x11121C)
+        let t = crate::ui::frame::tok::current();
+        t.bg_popover
     }
     /// `--z-danger-muted`: rgb(218 55 60 / 0.16)
     pub fn danger_muted() -> Hsla {
-        let mut h: Hsla = rgb(0xDA373C).into();
-        h.a = 0.16;
-        h
+        let t = crate::ui::frame::tok::current();
+        t.danger_muted
     }
     /// `--z-focus`
     pub fn focus() -> Hsla {
-        c(0xF03C78)
+        let t = crate::ui::frame::tok::current();
+        t.focus
     }
     /// `--z-on-accent`
     pub fn on_accent() -> Hsla {
-        c(0xFFFFFF)
+        let t = crate::ui::frame::tok::current();
+        t.on_accent
     }
     /// `--z-btn-primary-hover` (`--z-accent-hover`)
     pub fn accent_hover() -> Hsla {
-        c(0xC8155A)
+        let t = crate::ui::frame::tok::current();
+        t.accent_hover
     }
     /// `--z-link`
     pub fn link() -> Hsla {
-        c(0x64A9FF)
+        let t = crate::ui::frame::tok::current();
+        t.link
     }
 }

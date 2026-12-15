@@ -64,10 +64,10 @@ pub fn load<V: 'static>(
     get: fn(&mut V) -> &mut Designs,
 ) {
     let Some(api) = state.read(cx).api.clone() else { return };
-    let path = format!("/community/creators/{}/designs", zrzur_core::api::seg(&user.id));
     let a = api.clone();
+    let creator = user.id.clone();
     cx.spawn_in(window, async move |this, cx| {
-        let result = crate::runtime::run(async move { a.get::<Value>(&path).await }).await;
+        let result = crate::runtime::run(async move { a.creator_designs(&creator).await }).await;
         if let Ok(Ok(Value::Array(list))) = result {
             let _ = this.update(cx, |view, cx| {
                 get(view).creations = list;
@@ -78,9 +78,9 @@ pub fn load<V: 'static>(
     .detach();
     for id in user.style.as_ref().map(worn_ids).unwrap_or_default() {
         let a = api.clone();
-        let path = format!("/community/items/{}", zrzur_core::api::seg(&id));
+        let item = id.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let result = crate::runtime::run(async move { a.get::<Value>(&path).await }).await;
+            let result = crate::runtime::run(async move { a.community_item(&item).await }).await;
             let name = match result {
                 Ok(Ok(v)) => v.get("item").and_then(|i| i.get("name")).and_then(|n| n.as_str()).map(str::to_owned),
                 _ => None,

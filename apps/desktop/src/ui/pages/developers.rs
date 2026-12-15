@@ -608,7 +608,7 @@ impl Page {
         let value = id.to_owned();
         let done = self.copied.as_deref() == Some("id");
         // `IdButton`: always left to right
-        gpui_component::h_flex()
+        gpui_component::h_flex() // ltr-ok: IdButton, always left to right
             .id("developers-id")
             .items_center()
             .gap(px(6.))

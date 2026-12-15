@@ -139,7 +139,7 @@ fn participants(list: &[TileData], vs: &VoiceState, p: &Palette) -> AnyElement {
             let share = (100. / n).round() / 100.;
             let w = (aw * share - gap).max(250.).min(ah * 16. / 9.).min(aw).max(1.);
             let h = w * 9. / 16.;
-            let mut grid = h_flex().flex_wrap().justify_center().content_center().min_h_full().gap(px(gap));
+            let mut grid = crate::ui::kit::hrow().flex_wrap().justify_center().content_center().min_h_full().gap(px(gap));
             for d in list {
                 grid = grid.child(tile::render(d, w, h, p));
             }
@@ -162,7 +162,7 @@ fn participants(list: &[TileData], vs: &VoiceState, p: &Palette) -> AnyElement {
                 }
             };
             let focus_box = div().h_0().flex_1().flex().flex_col().justify_center().items_center().min_w_0().max_w_full().child(tile::render(big, w, h, p));
-            let mut strip = h_flex().id("vc-strip").flex_none().h(px(strip_h)).gap(px(gap)).justify_center().overflow_x_scroll();
+            let mut strip = h_flex().id("vc-strip").flex_none().h(px(strip_h)).gap(px(gap)).justify_center().overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
             if vs.show_bar {
                 for d in list.iter().filter(|d| d.key != big.key) {
                     strip = strip.child(tile::render(d, strip_h * 16. / 9., strip_h, p));
@@ -182,7 +182,7 @@ fn weak_network(vs: &VoiceState) -> Option<AnyElement> {
     };
     let text = if bad { t("Very weak connection. Video is paused, sound stays on.") } else { t("Weak connection. Video is lowered to keep the call.") };
     Some(
-        h_flex()
+        crate::ui::kit::hrow()
             .flex_none()
             .gap(px(8.))
             .min_h(px(36.))
@@ -219,15 +219,15 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
         Phase::Reconnecting => (t("Connection lost. Reconnecting…"), tok::fg_muted()),
         Phase::Idle => (t("Disconnected"), tok::fg_muted()),
     };
-    let mut row = h_flex().flex_none().items_center().justify_center().min_w_0().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(color);
+    let mut row = crate::ui::kit::hrow().flex_none().items_center().justify_center().min_w_0().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(color);
     if let Some(e) = &vs.error {
-        row = row.child(div().min_w_0().mr(px(8.)).text_size(px(13.)).line_height(px(18.)).text_color(tok::status_warning()).child(e.clone()));
+        row = row.child(div().min_w_0().when(!crate::ui::is_rtl(), |d| d.mr(px(8.))).when(crate::ui::is_rtl(), |d| d.ml(px(8.))).text_size(px(13.)).line_height(px(18.)).text_color(tok::status_warning()).child(e.clone()));
     }
     if !notices_only {
         row = row
             .child(crate::ui::voice_panel::signal_bars(vs.phase, vs.signal, 18.))
             // "Connected" fades after a few seconds on the web: kept short here
-            .when(vs.phase != Phase::Connected, |r| r.child(div().pl(px(8.)).child(text.into_owned())));
+            .when(vs.phase != Phase::Connected, |r| r.child(div().when(!crate::ui::is_rtl(), |d| d.pl(px(8.))).when(crate::ui::is_rtl(), |d| d.pr(px(8.))).child(text.into_owned())));
     }
     if let Some(n) = vs.notice {
         row = row.child(
@@ -318,7 +318,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
     };
     let sharing = vs.sharing();
     let st3 = state.clone();
-    h_flex()
+    crate::ui::kit::hrow()
         .gap(px(8.))
         .flex_none()
         .child(control(
@@ -367,7 +367,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
             ))
         })
         // your own temporary room (or one you moderate): its controls
-        .when(vs.channel.as_deref().is_some_and(|c| super::rooms::controls_room(state.read(cx), c)), |r| {
+        .when(vs.channel.as_deref().is_some_and(|c| crate::ui::modals::voice_dialogs::controls_room(state.read(cx), c)), |r| {
             let locked = vs.channel.as_deref().is_some_and(|c| {
                 matches!(state.read(cx).store.channels.get(c), Some(v0::Channel::TextChannel { voice: Some(v), .. }) if v.locked)
             });
@@ -387,7 +387,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
                     .cursor_pointer()
                     .child(icon(if locked { "lock-simple" } else { "lock-simple-open" }, 22., fg))
                     .tooltip(crate::ui::kit::tooltip::tooltip(t("Room controls").into_owned()))
-                    .on_click(move |_, window, cx| super::rooms::open(&st5, window, cx)),
+                    .on_click(move |_, window, cx| crate::ui::modals::voice_dialogs::open_call_room_controls(&st5, window, cx)),
             )
         })
         .child(control("vc-leave", "phone-disconnect", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
@@ -435,7 +435,7 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
         (fullscreen || crate::ui::screens::phone()).then(|| actions(state, vs, server_call, cx))
     };
     let phone = crate::ui::screens::phone();
-    let end = h_flex()
+    let end = crate::ui::kit::hrow()
         .flex_1()
         .self_center()
         .gap(px(8.))
@@ -459,17 +459,17 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
         })
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
                 // the row keeps its height while faded out (the stream does not jump)
                 .min_h(px(64.))
                 .overflow_hidden()
                 .when(phone, |r| r.justify_center())
                 .when(!phone, |r| {
-                    r.child(h_flex().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).justify_start().child(status(vs, !fullscreen, state)))
+                    r.child(crate::ui::kit::hrow().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).justify_start().child(status(vs, !fullscreen, state)))
                 })
                 .children(middle)
-                .when(!phone, |r| r.child(div().flex_1().flex().justify_end().children(end))),
+                .when(!phone, |r| r.child(crate::ui::kit::hrow().flex_1().justify_end().children(end))),
         )
         .into_any_element()
 }

@@ -298,12 +298,11 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
                 .into_any_element()
             };
             let bar = p.accent.opacity(0.7);
-            let wave = h_flex()
+            let wave = crate::ui::kit::hrow()
                 .flex_1()
                 .min_w_0()
                 .h(px(26.))
                 .gap(px(2.))
-                .when(rtl, |d| d.flex_row_reverse())
                 .children(r.levels.iter().map(|l| {
                     div().flex_1().min_w(px(2.)).max_w(px(4.)).h(gpui::relative(l.max(0.04))).rounded(px(2.)).bg(bar)
                 }));
@@ -342,14 +341,14 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
         .tooltip(crate::ui::kit::tooltip::tooltip(t("Send voice message").into_owned()))
         .when(ready, |d| d.on_click(move |_, window, cx| send(&st, Some(window), cx)));
 
-    let bar = h_flex()
+    let bar = crate::ui::kit::hrow()
         .id(SharedString::from(format!("recorder:{channel}")))
         .min_h(px(56.))
         .mb(px(8.))
         .gap(px(12.))
         .py(px(7.))
         .when(!rtl, |d| d.pl(px(7.)).pr(px(12.)))
-        .when(rtl, |d| d.pr(px(7.)).pl(px(12.)).flex_row_reverse())
+        .when(rtl, |d| d.pr(px(7.)).pl(px(12.)))
         .rounded(px(12.))
         .border_1()
         .border_color(tokens::border_subtle())

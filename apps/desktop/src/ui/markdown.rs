@@ -299,7 +299,7 @@ fn with_custom_emoji(cx: &Ctx, id: &str, items: &[Inline], dir: Direction, big: 
         Direction::Ltr => false,
         Direction::Auto => fallback_rtl(),
     };
-    let mut row = h_flex().flex_wrap().items_center().when(rtl, |d| d.flex_row_reverse());
+    let mut row = h_flex().flex_wrap().items_center().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: the paragraph's own direction
     let mut run: Vec<Inline> = Vec::new();
     let mut n = 0;
     let flush = |row: gpui::Div, run: &mut Vec<Inline>, n: &mut usize| {
@@ -382,7 +382,8 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
                     (true, None) => format!("{}.", start.unwrap_or(1) as usize + i),
                     (false, None) => "•".to_string(),
                 };
-                h_flex()
+                h_flex() // ltr-ok: mirrors by the block's direction (dir="auto" message)
+                    .when(fallback_rtl(), |d| d.flex_row_reverse())
                     .items_start()
                     .gap_2()
                     .child(div().min_w(px(16.)).text_color(p.fg_muted).child(marker))
@@ -412,7 +413,7 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             .into_any_element(),
         Block::Table { header, rows, .. } => {
             let row = |cells: &[zrzur_markdown::TableCell], head: bool, key: String| {
-                h_flex().children(cells.iter().enumerate().map(|(i, c)| {
+                h_flex().when(fallback_rtl(), |d| d.flex_row_reverse()).children(cells.iter().enumerate().map(|(i, c)| { // ltr-ok: the block's direction
                     div()
                         .flex_1()
                         .px_2()

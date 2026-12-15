@@ -563,6 +563,8 @@ impl Render for HomeView {
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(cid.clone()), cx)))
                         .child(match channel {
                             v0::Channel::DirectMessage { .. } => avatar(conversation_picture(s, channel), 32., &p, None),
+                            // (lane rtlfix) `GroupPicture`: initials on primary
+                            v0::Channel::Group { .. } => super::avatar::group_picture(conversation_picture(s, channel), &title, 32.),
                             _ => square_avatar(conversation_picture(s, channel), &title, 32.),
                         })
                         .child(

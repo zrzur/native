@@ -169,7 +169,7 @@ impl RenderOnce for TextField {
                     .children(self.label_aside)
                     .when_some(self.counter, |d, max| {
                         d.child(
-                            div()
+                            super::tabular(div())
                                 .text_size(px(12.))
                                 .text_color(if len * 10 >= max * 9 {
                                     tk.status_warning

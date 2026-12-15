@@ -458,7 +458,7 @@ impl Render for CreatePoll {
                     .with_priority(2)
                 });
             let (w1, w2, w3) = (weak.clone(), weak.clone(), weak.clone());
-            let tools = h_flex()
+            let tools = crate::ui::kit::hrow()
                 .flex_none()
                 .gap(px(4.))
                 .child(tool_button(
@@ -489,12 +489,11 @@ impl Render for CreatePoll {
                     },
                 ));
             group = group.child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .w_full()
                     .min_w_0()
                     .items_center()
                     // right to left: the emoji at the right, the tools at the left
-                    .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
                     .gap(px(8.))
                     .child(div().relative().flex_none().child(emoji_button).children(picker))
                     .child(
@@ -550,7 +549,7 @@ impl Render for CreatePoll {
 
         // more than one answer
         let w = weak.clone();
-        let toggle = h_flex()
+        let toggle = crate::ui::kit::hrow()
             .w_full()
             .items_center()
             .justify_between()
@@ -582,7 +581,7 @@ impl Render for CreatePoll {
         let mut preview_rows = Vec::new();
         for (text, e) in answers.iter().filter(|(text, _)| !text.trim().is_empty()) {
             preview_rows.push(
-                h_flex()
+                crate::ui::kit::hrow()
                     .items_center()
                     .gap(px(8.))
                     .min_h(px(44.))
@@ -919,14 +918,14 @@ impl Render for PollVoters {
         let weak = cx.entity().downgrade();
 
         // the answers, as chips
-        let mut chips = h_flex().flex_wrap().gap(px(8.));
+        let mut chips = crate::ui::kit::hrow().flex_wrap().gap(px(8.));
         for a in poll.iter().flat_map(|p| p.answers.iter()) {
             let id = a.id;
             let selected = id == self.answer;
             let w = weak.clone();
             let hover = p.hover;
             chips = chips.child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .id(("poll-answer", id as usize))
                     .items_center()
                     .gap(px(4.))
@@ -974,7 +973,7 @@ impl Render for PollVoters {
                 let name = s.store.display_name(&u.id, server.as_deref());
                 let url = crate::ui::avatar::user_avatar(s, &u.id, server.as_deref());
                 list = list.child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .items_center()
                         .gap(px(12.))
                         .min_h(px(44.))

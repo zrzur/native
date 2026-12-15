@@ -105,13 +105,12 @@ pub fn fold(state: &Entity<AppState>, channel: &str, id: &str, list: &ListState,
 /// 8 px above.
 pub fn blocked_message(count: u64, p: &Palette) -> AnyElement {
     let rtl = is_rtl();
-    h_flex()
+    crate::ui::kit::hrow()
         .mt(px(8.))
         .py(px(4.))
         .px(px(64.))
         .gap(px(6.))
         .rounded(px(10.))
-        .when(rtl, |d| d.flex_row_reverse())
         .text_size(px(12.8))
         .text_color(p.fg_muted)
         .hover(|d| d.bg(tokens::message_hover()))
@@ -125,7 +124,7 @@ pub fn blocked_message(count: u64, p: &Palette) -> AnyElement {
 pub fn ignored_message(run: &str, count: u64, shown: bool, list: &ListState, p: &Palette) -> AnyElement {
     let rtl = is_rtl();
     let (run, list) = (run.to_owned(), list.clone());
-    h_flex()
+    crate::ui::kit::hrow()
         .id(SharedString::from(format!("ignored-run:{run}")))
         .w_full()
         .mt(px(8.))
@@ -134,7 +133,6 @@ pub fn ignored_message(run: &str, count: u64, shown: bool, list: &ListState, p: 
         .gap(px(6.))
         .rounded(px(10.))
         .cursor_pointer()
-        .when(rtl, |d| d.flex_row_reverse())
         .text_size(px(12.8))
         .text_color(p.fg_muted)
         .hover(|d| d.bg(tokens::message_hover()))

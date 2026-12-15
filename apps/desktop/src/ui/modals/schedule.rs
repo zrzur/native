@@ -208,8 +208,8 @@ impl BulkDelete {
     }
 
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let path = format!("/channels/{}/messages?limit=100&include_users=true", zrzur_core::api::seg(&self.channel));
-        super::call(&self.state, window, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, _, cx| {
+        let channel = self.channel.clone();
+        super::call(&self.state, window, cx, move |api| async move { api.recent_messages_json(&channel, 100).await }, |this: &mut Self, r, _, cx| {
             match r {
                 Ok(v) => this.recent = Some(read_recent(&this.state, &v, cx)),
                 Err(e) => {

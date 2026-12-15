@@ -85,22 +85,20 @@ pub fn preview(
                 text = text.chars().take(128).collect::<String>() + "...";
             }
             let files = m.attachments.as_ref().filter(|a| !a.is_empty()).map(|a| {
-                h_flex()
+                crate::ui::kit::hrow()
                     .flex_none()
                     .gap(px(4.))
                     .italic()
                     .child(icons::filled("file", 16., p.fg_secondary))
                     .child(if a.len() > 1 { t("Sent multiple attachments").into_owned() } else { t("Sent an attachment").into_owned() })
             });
-            h_flex()
+            crate::ui::kit::hrow()
                 .min_w_0()
                 .gap(px(8.))
-                .when(rtl, |d| d.flex_row_reverse())
                 .child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .flex_none()
                         .gap(px(4.))
-                        .when(rtl, |d| d.flex_row_reverse())
                         .child(avatar(pic, 14., p, None))
                         .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(if on && !mine {
                             format!("@{name}")
@@ -115,7 +113,7 @@ pub fn preview(
     };
     let outline = p.fg_muted;
     let msg = message.to_owned();
-    h_flex()
+    crate::ui::kit::hrow()
         .w_full()
         .min_h(px(36.))
         .mb(px(8.))
@@ -129,24 +127,21 @@ pub fn preview(
         .text_size(px(13.))
         .line_height(px(20.))
         .text_color(p.fg_secondary)
-        .when(rtl, |d| d.flex_row_reverse())
         .child(div().flex_none().child(t("Replying to").into_owned()))
         .child(div().flex_1().min_w_0().max_h(px(20.)).overflow_hidden().child(reply))
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
                 .gap(px(15.))
-                .when(rtl, |d| d.flex_row_reverse())
                 .when(!mine, |d| {
                     let color = if on { p.fg_secondary } else { outline };
                     d.child(
-                        h_flex()
+                        crate::ui::kit::hrow()
                             .id(SharedString::from(format!("reply-mention:{msg}")))
                             .gap(px(4.))
                             .cursor_pointer()
                             .text_color(color)
                             .hover(|d| d.opacity(0.85))
-                            .when(rtl, |d| d.flex_row_reverse())
                             .child(icons::icon("at", 16., color))
                             .child(if on { t("On").into_owned() } else { t("Off").into_owned() })
                             .on_click({

@@ -29,6 +29,8 @@ pub use crate::ui::settings::parts::hrow;
 
 /// The web's `--z-*` values these pages use, as the browser resolves them.
 pub mod tok {
+    // (lane kit, review item 5) every colour below follows the theme in
+    // effect (`crate::ui::frame::tok::current()`), not the dark values.
     use gpui::{Hsla, Rgba};
 
     pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> Hsla {
@@ -45,159 +47,183 @@ pub mod tok {
     }
     /// `--z-bg-page` / `--z-bg-chat`
     pub fn bg_page() -> Hsla {
-        hex(0x11121C)
+        let t = crate::ui::frame::tok::current();
+        t.bg_chat
     }
     /// `--z-box-bg` (= `--z-card-bg`, `--z-card-solid`)
     pub fn box_bg() -> Hsla {
-        hex(0x141522)
+        let t = crate::ui::frame::tok::current();
+        t.box_solid()
     }
     /// `--z-card-bg-hover`
     pub fn card_bg_hover() -> Hsla {
-        hex(0x181A28)
+        let t = crate::ui::frame::tok::current();
+        t.card_bg_hover.flat()
     }
     /// `--z-card-border` / `--z-box-border`: rgb(160 170 255 / 0.08)
     pub fn card_border() -> Hsla {
-        rgba(160, 170, 255, 0.08)
+        let t = crate::ui::frame::tok::current();
+        t.card_border
     }
     /// `--z-bg-raised`
     pub fn bg_raised() -> Hsla {
-        hex(0x191B2A)
+        let t = crate::ui::frame::tok::current();
+        t.bg_raised
     }
     /// `--z-bg-modal` / `--z-dialog-bg`
     pub fn bg_modal() -> Hsla {
-        hex(0x11121C)
+        let t = crate::ui::frame::tok::current();
+        t.bg_modal
     }
     /// `--z-popover-border`
     pub fn popover_border() -> Hsla {
-        hex(0x212335)
+        let t = crate::ui::frame::tok::current();
+        t.popover_border
     }
     /// `--z-nav-hover`
     pub fn nav_hover() -> Hsla {
-        hex(0x181A27)
+        let t = crate::ui::frame::tok::current();
+        t.nav_hover
     }
     /// `--z-nav-selected`
     pub fn nav_selected() -> Hsla {
-        hex(0x1D1F31)
+        let t = crate::ui::frame::tok::current();
+        t.nav_selected
     }
     /// `--z-border-subtle`: rgb(255 255 255 / 0.06)
     pub fn border_subtle() -> Hsla {
-        rgba(255, 255, 255, 0.06)
+        let t = crate::ui::frame::tok::current();
+        t.border_subtle
     }
     /// `--z-border-soft`
     pub fn border_soft() -> Hsla {
-        hex(0x22253A)
+        let t = crate::ui::frame::tok::current();
+        t.border_soft
     }
     /// `--z-border-strong` (slate 2)
     pub fn border_strong() -> Hsla {
-        hex(0x2E3249)
+        let t = crate::ui::frame::tok::current();
+        t.border_strong
     }
     /// `--z-slate-1` (= `--z-tab-active-bg`, `--z-btn-surface-bg`)
     pub fn slate1() -> Hsla {
-        hex(0x20233A)
+        let t = crate::ui::frame::tok::current();
+        t.slate1
     }
     /// `--z-slate-2`
     pub fn slate2() -> Hsla {
-        hex(0x2E3249)
+        let t = crate::ui::frame::tok::current();
+        t.slate2
     }
     /// `--z-bg-input` / `--z-field-bg`
     pub fn bg_input() -> Hsla {
-        hex(0x1D1F31)
+        let t = crate::ui::frame::tok::current();
+        t.bg_input
     }
     /// `--z-field-border`
     pub fn field_border() -> Hsla {
-        rgba(160, 170, 255, 0.10)
+        let t = crate::ui::frame::tok::current();
+        t.field_border
     }
     /// `--z-btn-surface-border`
     pub fn btn_surface_border() -> Hsla {
-        rgba(160, 170, 255, 0.12)
+        let t = crate::ui::frame::tok::current();
+        t.btn_surface_border
     }
     pub fn fg_primary() -> Hsla {
-        hex(0xF0F1F8)
+        let t = crate::ui::frame::tok::current();
+        t.fg_primary
     }
     pub fn fg_secondary() -> Hsla {
-        hex(0xA1A5B8)
+        let t = crate::ui::frame::tok::current();
+        t.fg_secondary
     }
     pub fn fg_muted() -> Hsla {
-        hex(0x979BB1)
+        let t = crate::ui::frame::tok::current();
+        t.fg_muted
     }
     /// `--z-header-primary`
     pub fn header_primary() -> Hsla {
-        hex(0xF7F8FC)
+        let t = crate::ui::frame::tok::current();
+        t.header_primary
     }
     /// `--z-icon-muted`
     pub fn icon_muted() -> Hsla {
-        hex(0x989CB2)
+        let t = crate::ui::frame::tok::current();
+        t.icon_muted
     }
     /// `--z-icon-neutral`
     pub fn icon_neutral() -> Hsla {
-        hex(0xA1A5B8)
+        let t = crate::ui::frame::tok::current();
+        t.icon_neutral
     }
     /// `--z-icon-hover`
     pub fn icon_hover() -> Hsla {
-        hex(0xE5E6EF)
+        let t = crate::ui::frame::tok::current();
+        t.icon_hover
     }
     /// `--z-accent` / `--z-accent-fill`
     pub fn accent() -> Hsla {
-        hex(0xE0195F)
+        let t = crate::ui::frame::tok::current();
+        t.accent
     }
     pub fn accent_hover() -> Hsla {
-        hex(0xC8155A)
+        let t = crate::ui::frame::tok::current();
+        t.accent_hover
     }
     /// `--z-accent-text`
     pub fn accent_text() -> Hsla {
-        hex(0xFF7AA8)
+        let t = crate::ui::frame::tok::current();
+        t.accent_text
     }
     /// `--z-focus`
     pub fn focus() -> Hsla {
-        hex(0xF03C78)
+        let t = crate::ui::frame::tok::current();
+        t.focus
     }
     /// `--z-unread` (header primary)
     pub fn unread() -> Hsla {
-        hex(0xF7F8FC)
+        let t = crate::ui::frame::tok::current();
+        t.unread
     }
     /// `--z-danger`
     pub fn danger() -> Hsla {
-        hex(0xF27488)
+        let t = crate::ui::frame::tok::current();
+        t.danger
     }
     /// `--z-status-success`
     pub fn success() -> Hsla {
-        hex(0x55DCC8)
+        let t = crate::ui::frame::tok::current();
+        t.status_success
     }
     /// `--z-status-warning`
     pub fn warning() -> Hsla {
-        hex(0xF3B96B)
+        let t = crate::ui::frame::tok::current();
+        t.status_warning
     }
     /// `color-mix(in srgb, var(--z-accent) 14%, transparent)`
     pub fn accent_14() -> Hsla {
-        rgba(224, 25, 95, 0.14)
+        let t = crate::ui::frame::tok::current();
+        t.accent.opacity(0.14)
     }
     /// `color-mix(in srgb, var(--z-fg-primary) 5%, transparent)`
     pub fn fg_5() -> Hsla {
-        rgba(240, 241, 248, 0.05)
+        let t = crate::ui::frame::tok::current();
+        t.fg_primary.opacity(0.05)
     }
 }
 
 /// `--z-card-lift` / `--z-box-shadow`: 0 10px 28px -18px rgb(0 0 0 / .7)
 /// (the inset sheen on top is left out: GPUI draws no inset shadows).
 pub fn card_lift() -> Vec<BoxShadow> {
-    vec![BoxShadow {
-        color: tok::rgba(0, 0, 0, 0.7),
-        offset: point(px(0.), px(10.)),
-        blur_radius: px(28.),
-        spread_radius: px(-18.),
-        inset: false,
-    }]
+    // (lane kit, review item 5) the theme in effect (none in light mode for cards)
+    crate::ui::frame::tok::current().card_lift()
 }
 
 /// `--z-popover-lift`
 pub fn popover_lift() -> Vec<BoxShadow> {
-    vec![BoxShadow {
-        color: tok::rgba(0, 0, 0, 0.5),
-        offset: point(px(0.), px(16.)),
-        blur_radius: px(40.),
-        spread_radius: px(-12.),
-        inset: false,
-    }]
+    // (lane kit, review item 5) the theme in effect (none in light mode for cards)
+    crate::ui::frame::tok::current().popover_lift()
 }
 
 // --------------------------------------------------------------- icons

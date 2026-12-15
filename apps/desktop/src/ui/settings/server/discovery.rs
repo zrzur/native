@@ -22,7 +22,6 @@ use zrzur_i18n::{t, t_args};
 use super::super::layout::{
     SaveBar, anchor, box_bg, error_text, is_owner, page_stack, read_only_note, start, success,
 };
-use super::server_path;
 use crate::state::AppState;
 use crate::ui::discover::{SERVER_CATEGORIES, category_label, language_label};
 use crate::ui::settings::parts::{self, hrow, text};
@@ -173,17 +172,13 @@ impl DiscoveryPage {
         this
     }
 
-    fn path(&self) -> String {
-        format!("{}/discover", server_path(&self.server))
-    }
-
     fn fetch(&mut self, cx: &mut Context<Self>) {
-        let path = self.path();
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
             move |api| async move {
-                match api.get::<Value>(&path).await {
+                match api.server_discover(&server, reqwest::Method::GET, None).await {
                     Ok(v) => Ok(Some(v)),
                     Err(e)
                         if e.kind().as_deref() == Some("NotFound")
@@ -324,14 +319,13 @@ impl DiscoveryPage {
         self.error = None;
         self.saved = false;
         cx.notify();
-        let path = self.path();
+        let server = self.server.clone();
         let withdraw = method == reqwest::Method::DELETE;
         api_call(
             &self.state,
             cx,
             move |api| async move {
-                api.request::<Value>(method, &path, body, &zrzur_core::api::Extra::default())
-                    .await
+                api.server_discover(&server, method, body).await
             },
             move |this: &mut Self, r, cx| {
                 this.busy = false;

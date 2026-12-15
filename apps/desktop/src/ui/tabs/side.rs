@@ -336,7 +336,7 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
         .overflow_hidden()
         .bg(tok::bg_sidebar())
         .on_mouse_down(MouseButton::Left, |_, _, cx| super::focus(true, cx))
-        .child(h_flex().size_full().when(rtl, |d| d.flex_row_reverse()).children(list).child(div().flex_1().min_w_0().h_full().child(view)))
+        .child(crate::ui::kit::hrow().size_full().children(list).child(div().flex_1().min_w_0().h_full().child(view)))
         // (lane screens) asked for a channel it already shows: it flashes
         .children(crate::ui::screens::unique::overlay(&crate::ui::screens::unique::Pane::Side, window, cx))
         .child(handle);
@@ -385,10 +385,9 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
         .on_mouse_down(MouseButton::Left, |_, _, cx| super::focus(false, cx))
         .child(main)
         .children(crate::ui::screens::unique::overlay(&crate::ui::screens::unique::Pane::Main, window, cx));
-    h_flex()
+    crate::ui::kit::hrow()
         .relative()
         .size_full()
-        .when(rtl, |d| d.flex_row_reverse())
         .child(
             canvas(|bounds, _, _| AREA.with(|a| a.set(Some(bounds))), |_, _, _, _| {})
                 .absolute()

@@ -116,7 +116,7 @@ fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), ac
                         .justify_center()
                         .child(Icon::new(L::Check).size(px(12.)).text_color(gpui::white()))
                 } else {
-                    h_flex().flex_none().gap(px(3.)).child(div().size(px(8.)).rounded_full().bg(c(accent)))
+                    crate::ui::kit::hrow().flex_none().gap(px(3.)).child(div().size(px(8.)).rounded_full().bg(c(accent)))
                 }),
         )
 }
@@ -137,7 +137,7 @@ impl Render for AppearancePage {
         let mode_now = crate::logic::stores().lock().theme.mode.clone();
 
         // Theme: the library above the Mode row, inside the panel
-        let mut grid = h_flex().w_full().flex_wrap().gap(px(10.));
+        let mut grid = crate::ui::kit::hrow().w_full().flex_wrap().gap(px(10.));
         for preset in PRESETS {
             let id = preset.0;
             grid = grid.child(tile(&p, preset, preset.0 == ts.preset).on_click(move |_, _, cx| {

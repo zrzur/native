@@ -64,13 +64,7 @@ impl BillingHistory {
         let state = self.state.clone();
         cx.spawn(async move |this, cx| {
             let r = crate::runtime::run(async move {
-                api.send_raw(
-                    reqwest::Method::POST,
-                    &format!("/billing/orders/{}/withdraw", zrzur_core::api::seg(&id)),
-                    None,
-                    &Default::default(),
-                )
-                .await
+                api.billing_withdraw_order(&id).await
             })
             .await;
             let _ = this.update(cx, |v, cx| {

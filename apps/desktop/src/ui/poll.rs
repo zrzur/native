@@ -431,13 +431,12 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
         let (st, ch, msg) = (state.clone(), channel.to_owned(), message.to_owned());
         let strong = border_strong();
         let hover_bg = p.hover;
-        let row = h_flex()
+        let row = crate::ui::kit::hrow()
             .id(SharedString::from(format!("poll-{message}-{id}")))
             .relative()
             .overflow_hidden()
             .items_center()
             // right to left: mark and answer on the right, the share on the left
-            .when(rtl, |d| d.flex_row_reverse())
             .gap(px(8.))
             .min_h(px(44.))
             .p(px(12.))
@@ -497,9 +496,8 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
         status.push_str(&t("You can't vote in this channel"));
     }
     let (st, ch, msg) = (state.clone(), channel.to_owned(), message.to_owned());
-    let footer = h_flex()
+    let footer = crate::ui::kit::hrow()
         .flex_wrap()
-        .when(rtl, |d| d.flex_row_reverse())
         .items_center()
         .justify_between()
         .gap(px(8.))

@@ -16,7 +16,6 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
-use zrzur_core::api::seg;
 use zrzur_i18n::{t, t_ctx};
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
@@ -56,7 +55,10 @@ fn perks(state: &Entity<AppState>, server: &str, cx: &mut gpui::App) -> Option<V
         let st2 = st.clone();
         super::spawn_get(
             state,
-            format!("/servers/{}/perks", seg(server)),
+            {
+                let id = server.to_owned();
+                move |api| async move { api.server_perks::<Value>(&id).await }
+            },
             cx,
             move |r, cx| {
                 st2.update(cx, |s, cx| {

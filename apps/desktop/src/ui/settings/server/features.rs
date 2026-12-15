@@ -14,7 +14,7 @@ use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args, t_ctx};
 
-use super::joining::{channel_label, edit_server, error_row, saved, server_path, text_channels};
+use super::joining::{channel_label, edit_server, error_row, saved, text_channels};
 use super::layout::{self, Need, SaveBar, anchor, bits, have, missing, navigate, page_stack};
 use crate::state::AppState;
 use crate::ui::settings::parts::{self, Variant, hrow, row};
@@ -401,12 +401,12 @@ impl FeaturesPage {
     fn ask_tournaments_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.switch_pending = true;
         cx.notify();
-        let path = format!("{}/tournaments", server_path(&self.server));
+        let server = self.server.clone();
         let handle = window.window_handle();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.server_tournaments(&server).await },
             move |this: &mut Self, r, cx| {
                 this.switch_pending = false;
                 let going = r.ok().map(|v| {

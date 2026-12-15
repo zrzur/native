@@ -21,8 +21,8 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, linear_color_stop,
-    linear_gradient, point, prelude::FluentBuilder, px, relative,
+    ParentElement, Pixels, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
+    prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
     Icon,
@@ -41,36 +41,39 @@ use crate::ui::is_rtl;
 pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> Hsla {
     gpui::Rgba { r: r as f32 / 255., g: g as f32 / 255., b: b as f32 / 255., a }.into()
 }
-fn hex(c: u32) -> Hsla {
-    gpui::rgb(c).into()
+// (lane kit, review items 5/30) the tokens below come from the theme in
+// effect (`ui::frame::tok::current()`), no longer the dark values written
+// in: light mode, presets and accents reach every settings page.
+fn tk() -> std::sync::Arc<crate::theme::Tokens> {
+    crate::ui::frame::tok::current()
 }
 /// `--z-border-subtle`: rgb(255 255 255 / 0.06)
 pub fn border_subtle() -> Hsla {
-    rgba(255, 255, 255, 0.06)
+    tk().border_subtle
 }
 /// `--z-card-border`: rgb(160 170 255 / 0.08)
 pub fn card_border() -> Hsla {
-    rgba(160, 170, 255, 0.08)
+    tk().card_border
 }
 /// `--z-btn-surface-border`: rgb(160 170 255 / 0.12)
 pub fn btn_border() -> Hsla {
-    rgba(160, 170, 255, 0.12)
+    tk().btn_surface_border
 }
 /// `--z-field-border`: rgb(160 170 255 / 0.10)
 pub fn field_border() -> Hsla {
-    rgba(160, 170, 255, 0.10)
+    tk().field_border
 }
 /// `--z-field-border-hover`: rgb(160 170 255 / 0.16)
 pub fn field_border_hover() -> Hsla {
-    rgba(160, 170, 255, 0.16)
+    tk().field_border_hover
 }
 /// `--z-icon-neutral` (#A1A5B8)
-pub fn icon_neutral(p: &Palette) -> Hsla {
-    p.fg_secondary
+pub fn icon_neutral(_p: &Palette) -> Hsla {
+    tk().icon_neutral
 }
 /// `--z-icon-muted`: color-mix(#979BB1 88%, #A1A5B8)
 pub fn icon_muted() -> Hsla {
-    hex(0x989CB2)
+    tk().icon_muted
 }
 /// `--z-danger`
 pub fn danger(p: &Palette) -> Hsla {
@@ -78,12 +81,12 @@ pub fn danger(p: &Palette) -> Hsla {
 }
 /// `--z-tab-active-bg`
 pub fn tab_active_bg() -> Hsla {
-    hex(0x20233A)
+    tk().tab_active_bg
 }
 /// `--z-card-lift`: 0 10px 28px -18px rgb(0 0 0 / 0.7) (the inset sheen
-/// on top is left out: GPUI draws no inset shadows)
+/// on top is left out: GPUI draws no inset shadows); none in light mode
 pub fn card_lift() -> Vec<BoxShadow> {
-    vec![BoxShadow { color: rgba(0, 0, 0, 0.7), offset: point(px(0.), px(10.)), blur_radius: px(28.), spread_radius: px(-18.), inset: false }]
+    tk().card_lift()
 }
 
 /// A text run with the web's size, line height, weight and colour.
@@ -112,7 +115,7 @@ pub fn text_one(s: impl AsRef<str>, size: f32, line: f32, weight: FontWeight, co
 
 /// A row that mirrors in right-to-left.
 pub fn hrow() -> gpui::Div {
-    h_flex().when(is_rtl(), |d| d.flex_row_reverse())
+    crate::ui::kit::hrow()
 }
 
 /// Text aligned to the page's start side.
@@ -218,7 +221,7 @@ pub fn hairline() -> gpui::Div {
 /// `Panel`: the one box surface (`--z-box-*`): radius 16, 1px card border,
 /// `--z-card-bg`, `--z-card-lift`.
 pub fn panel(p: &Palette) -> gpui::Div {
-    v_flex().w_full().overflow_hidden().rounded(px(16.)).border_1().border_color(card_border()).bg(p.card).shadow(card_lift())
+    v_flex().w_full().overflow_hidden().rounded(px(crate::ui::kit::shape::card())).border_1().border_color(card_border()).bg(tk().card_bg).shadow(card_lift())
 }
 
 /// `SettingsNote` / a section description on its own.
@@ -382,7 +385,7 @@ impl gpui::RenderOnce for RowEl {
                     }),
             )
             .when(r.text_basis.is_some(), |d| d.child(div().flex_1()))
-            .when_some(r.secondary, |d, s| d.child(h_flex().flex_none().items_center().gap(px(4.)).child(s)))
+            .when_some(r.secondary, |d, s| d.child(crate::ui::kit::hrow().flex_none().items_center().gap(px(4.)).child(s)))
             .map(|d| match r.control {
                 Some(c) => d.child(hrow().flex_none().items_center().gap(px(8.)).child(c)),
                 None if r.navigational => {
@@ -476,6 +479,9 @@ pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedStri
         .when(!label.is_empty(), |d| d.child(label))
         .hover(move |d| d.bg(hover).border_color(hover_border).text_color(hover_fg))
         .active(move |d| d.bg(pressed))
+        // (review item 6) a tab stop that leaves the focus where it is on a press
+        .tab_index(0)
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
         .focus_visible(move |d| d.shadow(crate::ui::kit::surface::focus_ring(focus)))
 }
 
@@ -506,20 +512,32 @@ pub fn icon_button(
 /// `IconButton variant="toolbar"`: a round 32px button with a 20px (or
 /// given) icon in `--z-icon-muted`.
 pub fn toolbar_button(p: &Palette, id: impl Into<ElementId>, icon: L, size: f32) -> gpui::Stateful<gpui::Div> {
-    let hover = p.hover;
-    let hover_fg = p.fg_primary;
+    // (lane kit, review item 29) the hover eases in 120 ms
+    // (IconButton.tsx: `transition: background-color, color var(--z-motion-fast)`)
+    use crate::ui::kit::presence::{Curve, lerp_color, touch_layer, touch_sensor};
+    let (hover, hover_fg, rest_fg) = (p.hover, p.fg_primary, icon_muted());
+    let id: ElementId = id.into();
+    let key = SharedString::from(format!("parts-toolbar-{id:?}"));
     div()
         .id(id)
+        .relative()
         .flex_none()
         .size(px(32.))
         .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
         .cursor_pointer()
-        .text_color(icon_muted())
-        .hover(move |d| d.bg(hover).text_color(hover_fg))
-        .child(Icon::new(icon).size(px(size)))
+        .child(touch_layer(key.clone(), crate::ui::kit::motion::FAST_MS as u32, Curve::Standard, move |t| {
+            div()
+                .size_full()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(lerp_color(gpui::transparent_black(), hover, t))
+                .text_color(lerp_color(rest_fg, hover_fg, t))
+                .child(Icon::new(icon).size(px(size)))
+                .into_any_element()
+        }))
+        .child(touch_sensor(key))
 }
 
 // ------------------------------------------------------------- toggle
@@ -547,6 +565,9 @@ pub fn toggle(
         .items_center()
         .rounded(px(11.))
         .cursor_pointer()
+        .tab_index(0)
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        .focus_visible(|d| d.shadow(crate::ui::kit::surface::focus_ring(tk().focus)))
         .on_click(move |_, window, cx| on_change(!checked, window, cx))
         .child(crate::ui::kit::checkbox::eased_track(track_id, checked))
 }
@@ -582,7 +603,7 @@ fn segmented_el<T: Clone + PartialEq + 'static>(
         let muted_icon = icon_muted();
         let opt_id = SharedString::from(format!("{id}-{i}"));
         // (lane motion) the controls' touch: colours ease in 140 ms micro EASE
-        bar = bar.child(crate::ui::kit::presence::hovered(SharedString::from(format!("{opt_id}-touch")), 140, move |ht| {
+        bar = bar.child(crate::ui::kit::presence::hovered(SharedString::from(format!("{opt_id}-touch")), 120, move |ht| {
             let ht = if active { 0. } else { ht };
             let fg = crate::ui::kit::presence::lerp_color(fg, hover_fg, ht);
             hrow()
@@ -598,7 +619,7 @@ fn segmented_el<T: Clone + PartialEq + 'static>(
                 .text_color(fg)
                 .whitespace_nowrap()
                 .when(active, |d| d.bg(tab_active_bg()))
-                .when(!active, |d| d.bg(crate::ui::kit::presence::lerp_color(gpui::transparent_black(), rgba(240, 241, 248, 0.05), ht)))
+                .when(!active, |d| d.bg(crate::ui::kit::presence::lerp_color(gpui::transparent_black(), tk().fg_primary.opacity(0.05), ht)))
                 .on_click(move |_, window, cx| f(v.clone(), window, cx))
                 .when_some(icon, |d, icon| d.child(Icon::new(icon).size(px(16.)).text_color(if active { fg } else { muted_icon })))
                 .child(label)
@@ -637,10 +658,10 @@ fn select_el(
         .w(px(width))
         .h(px(37.))
         .p_0()
-        .rounded(px(10.))
+        .rounded(px(tk().shape_field()))
         .border_1()
         .border_color(field_border())
-        .bg(p.field)
+        .bg(tk().field_bg)
         .child(
             hrow()
                 .w_full()
@@ -706,7 +727,7 @@ fn slider_el(
                 .right_0()
                 .h(px(6.))
                 .rounded(px(3.))
-                .bg(p.field)
+                .bg(tk().slate2)
                 .child(
                     div()
                         .absolute()
@@ -716,7 +737,7 @@ fn slider_el(
                         .when(!rtl, |d| d.left_0())
                         .w(relative(fraction))
                         .rounded(px(3.))
-                        .bg(p.accent),
+                        .bg(tk().accent_fill),
                 ),
         )
         .child(
@@ -727,9 +748,9 @@ fn slider_el(
                 .ml(px(-9.))
                 .size(px(18.))
                 .rounded_full()
-                .bg(gpui::white())
+                .bg(tk().on_accent)
                 .border_2()
-                .border_color(p.accent),
+                .border_color(tk().accent_fill),
         )
         .on_mouse_down(MouseButton::Left, move |e, window, cx| f(at(b2.get(), e.position.x), window, cx))
         .on_mouse_move(move |e, window, cx| {
@@ -834,7 +855,7 @@ fn choices_el<T: Clone + PartialEq + 'static>(
                 .min_h(px(44.))
                 .py(px(14.))
                 .px(px(16.))
-                .rounded(px(16.))
+                .rounded(px(crate::ui::kit::shape::card()))
                 .border_1()
                 .border_color(if checked { p.accent } else { card_border() })
                 .bg(if checked { p.field } else { p.card })

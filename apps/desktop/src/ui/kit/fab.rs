@@ -67,7 +67,7 @@ impl RenderOnce for Fab {
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
             .active(|s| s.opacity(0.96))
-            .focus_visible(move |s| s.shadow(focus_ring(focus)))
+            .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
             .when_some(self.icon, |d, n| d.child(icon(n, 20., t.on_accent)))
             .when_some(self.label, |d, l| d.child(l))
             .when_some(self.on_click, |d, f| {

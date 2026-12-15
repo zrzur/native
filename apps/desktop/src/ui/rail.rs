@@ -537,7 +537,7 @@ fn entry(id: impl Into<gpui::ElementId>, bar: Bar, rtl: bool) -> gpui::Stateful<
 /// The mention count (or the unread dot) on the top-end corner of a 48 px
 /// picture (`Unreads.Graphic`: r 5 at 27,5 of 32 units, with the cut-out).
 /// (lane pagesx) `key` names the counter, so a new mention rolls it (`RollingCount` in `Unreads`).
-fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, rtl: bool, cx: &App) -> AnyElement {
+fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, _rtl: bool, cx: &App) -> AnyElement {
     if mentions == 0 && !dot {
         return picture;
     }
@@ -549,16 +549,19 @@ fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, rtl: b
     // 15 px badge, 3 px cut-out ring in the frame colour; it pops in
     // (Unreads.tsx zBadgePop, here a fade)
     let kind = if text.is_some() { "count" } else { "dot" };
+    // (lane rtlfix) Avatar holepunch="top-right" + Unreads.Graphic: an SVG
+    // overlay (circle cx 27 cy 5 r 5 of 32, cut r 7), so it stays at the
+    // top right in Arabic too, and the cut never reaches past the tile
+    // (it covered the Beta label above)
     div()
         .relative()
         .size(px(48.))
         .child(picture)
-        .child(crate::ui::kit::presence::badge_pop(
+        .child(div().absolute().inset_0().overflow_hidden().child(crate::ui::kit::presence::badge_pop(
             div()
                 .absolute()
                 .top(px(-3.))
-                .when(rtl, |d| d.left(px(-3.)))
-                .when(!rtl, |d| d.right(px(-3.)))
+                .right(px(-3.))
                 .min_w(px(21.))
                 .h(px(21.))
                 .rounded_full()
@@ -580,7 +583,7 @@ fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, rtl: b
                 })),
             "rail",
             kind,
-        ))
+        )))
         .into_any_element()
 }
 

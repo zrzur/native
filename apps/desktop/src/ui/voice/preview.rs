@@ -171,7 +171,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
         let sharing = row.screenshare && !row.live && previewable;
         let (st3, ch3, uid3) = (state.clone(), channel.to_owned(), row.id.clone());
         col = col.child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .id(SharedString::from(format!("vc-side:{}:{}", channel, row.id)))
                 .relative()
                 .min_w_0()
@@ -203,7 +203,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                         .line_height(px(22.4))
                         .child(name.clone()),
                 )
-                .child(h_flex().flex_none().gap(px(4.)).children(user_icons(&icons, p.channels_default)))
+                .child(crate::ui::kit::hrow().flex_none().gap(px(4.)).children(user_icons(&icons, p.channels_default)))
                 .on_hover(move |inside, _, cx| {
                     let changed = HOVER.with(|h| {
                         let mut h = h.borrow_mut();
@@ -239,9 +239,9 @@ fn fetch_still(state: &Entity<AppState>, channel: &str, user: &str, cx: &mut App
     }
     let Some(api) = state.read(cx).api.clone() else { return };
     STILLS.with(|m| m.borrow_mut().insert(key.clone(), (Instant::now(), Still::Loading)));
-    let path = format!("/channels/{channel}/stream_preview/{user}");
+    let (ch, who) = (channel.to_owned(), user.to_owned());
     cx.spawn(async move |cx| {
-        let got = crate::runtime::run(async move { api.get::<serde_json::Value>(&path).await }).await;
+        let got = crate::runtime::run(async move { api.stream_preview(&ch, &who).await }).await;
         let still = match got {
             Ok(Ok(v)) => {
                 let kind = v.get("content_type").and_then(|c| c.as_str()).unwrap_or("image/jpeg").to_owned();

@@ -12,7 +12,7 @@ use crate::ui::menus::icons;
 /// border), primary text 12/600, 4 px apart and in from the sides
 fn badge_tag(icon: &'static str, label: String) -> gpui::Div {
     let fg = crate::ui::frame::tok::fg_primary();
-    h_flex()
+    crate::ui::kit::hrow()
         .flex_shrink_0()
         .items_center()
         .gap(px(4.))
@@ -53,5 +53,5 @@ pub fn server_status_badges(flags: u32, size: f32, key: &str) -> Option<AnyEleme
     if ids.is_empty() {
         return None;
     }
-    Some(h_flex().flex_none().gap(px(4.)).children(ids.into_iter().filter_map(|id| badges::mark(id, size, key))).into_any_element())
+    Some(crate::ui::kit::hrow().flex_none().gap(px(4.)).children(ids.into_iter().filter_map(|id| badges::mark(id, size, key))).into_any_element())
 }

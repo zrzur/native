@@ -153,7 +153,7 @@ impl DiscoverTab {
         this.fetch(cx);
         // `profile`: `user.fetchProfile()`
         let id = this.bot_id.clone();
-        kit::load(&this.state, cx, move |api| async move { api.get::<Value>(&format!("/users/{}/profile", zrzur_core::api::seg(&id))).await }, |this: &mut Self, r, cx| {
+        kit::load(&this.state, cx, move |api| async move { api.profile_json(&id).await }, |this: &mut Self, r, cx| {
             this.profile = r.ok();
             cx.notify();
         });
@@ -162,17 +162,13 @@ impl DiscoverTab {
         this
     }
 
-    fn path(&self) -> String {
-        format!("/bots/{}/discover", zrzur_core::api::seg(&self.bot_id))
-    }
-
     fn fetch(&mut self, cx: &mut Context<Self>) {
-        let path = self.path();
+        let bot = self.bot_id.clone();
         kit::load(
             &self.state,
             cx,
             move |api| async move {
-                match api.get::<Value>(&path).await {
+                match api.bot_discover(&bot, reqwest::Method::GET, None).await {
                     Ok(v) => Ok(Some(v)),
                     Err(e)
                         if e.kind().as_deref() == Some("NotFound")
@@ -310,14 +306,13 @@ impl DiscoverTab {
         self.error = None;
         self.saved = false;
         cx.notify();
-        let path = self.path();
+        let bot = self.bot_id.clone();
         let withdraw = method == reqwest::Method::DELETE;
         kit::load(
             &self.state,
             cx,
             move |api| async move {
-                api.request::<Value>(method, &path, body, &zrzur_core::api::Extra::default())
-                    .await
+                api.bot_discover(&bot, method, body).await
             },
             move |this: &mut Self, r, cx| {
                 this.busy = false;

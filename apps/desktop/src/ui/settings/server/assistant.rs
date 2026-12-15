@@ -438,7 +438,7 @@ impl AssistantPage {
             "code_challenge_method": "S256",
             "approve": true,
         });
-        api_call(&self.state, cx, move |api| async move { api.setx_post("/oauth2/authorize", body).await }, move |this: &mut Self, r, cx| {
+        api_call(&self.state, cx, move |api| async move { api.oauth_authorize(&body).await }, move |this: &mut Self, r, cx| {
             let code = r.ok().and_then(|v| v["redirect"].as_str().and_then(|u| code_from(u, &st)));
             let Some(code) = code else {
                 this.busy = false;

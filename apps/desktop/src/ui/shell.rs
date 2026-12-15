@@ -410,10 +410,9 @@ impl Render for Shell {
                 }
             }))
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .size_full()
                     .bg(super::frame::tok::bg_frame())
-                    .when(rtl, |d| d.flex_row_reverse())
                     // (lane screens) phones: the menu or the page, not both
                     .when(!phone || menu, |d| d.child(main_bar))
                     .when(!phone || !menu, |d| d.child(main))

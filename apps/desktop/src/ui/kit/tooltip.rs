@@ -1,8 +1,8 @@
 //! `components/floating/Tooltip.tsx` `TooltipBase`: at most 260 wide,
 //! padding 6/10, radius `--z-radius` (10), 13/20 medium in
 //! `--z-fg-primary`, the floating sheet (sheen over `--z-popover-bg`),
-//! 1px `--z-popover-border`, `--z-popover-lift`. Shown 5px from its
-//! anchor by GPUI. Use: `.tooltip(kit::tooltip("text"))` on an element
+//! 1px `--z-popover-border`, `--z-popover-lift`. Shown 5px above its
+//! anchor, centred, below when there is no room. Use: `.tooltip(kit::tooltip("text"))` on an element
 //! with an id.
 
 use gpui::{
@@ -18,10 +18,15 @@ pub struct Tooltip {
     serial: usize,
 }
 
+/// `offset(5)`: the gap between the tooltip and its anchor.
+pub const TIP_GAP: f32 = 5.;
+/// Half the height of the band taken as the anchor around the pointer.
+const ANCHOR_HALF: f32 = 12.;
+
 static SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 impl Render for Tooltip {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
         // GPUI places the tooltip at the pointer; a small gap keeps it off
         // the anchor as `offset(5)` does on the web
@@ -41,12 +46,30 @@ impl Render for Tooltip {
                 .border_color(t.popover_border)
                 .shadow(t.popover_lift())
                 .child(self.text.clone());
-        div().pt(px(5.)).child(super::motion::enter(
-            card,
-            ("kit-tooltip", self.serial),
-            super::motion::MotionArea::Tooltips,
-            cx,
-        ))
+        // (lane kit, review item 18) the web floats the tooltip above its
+        // anchor (`placement: "top"`, `offset(5)`), centred, flipping below
+        // when there is no room. GPUI puts tooltips at the pointer and does
+        // not hand the anchor's box to the builder, so the anchor is the
+        // band the pointer rests in (a 24 px control row): the tooltip sits
+        // 5 px above it, centred on the pointer.
+        let m = window.mouse_position();
+        let band = gpui::Bounds::new(
+            gpui::point(m.x, m.y - px(ANCHOR_HALF)),
+            gpui::size(px(0.), px(ANCHOR_HALF * 2.)),
+        );
+        div().size_0().child(
+            gpui::anchored()
+                .attach(band, gpui::Anchor::TopCenter)
+                .anchor(gpui::Anchor::BottomCenter)
+                .offset(gpui::point(px(0.), px(-TIP_GAP)))
+                .snap_to_window_with_margin(px(8.))
+                .child(super::motion::enter(
+                    card,
+                    ("kit-tooltip", self.serial),
+                    super::motion::MotionArea::Tooltips,
+                    cx,
+                )),
+        )
     }
 }
 

@@ -97,7 +97,7 @@ impl RenderOnce for LineTabs {
                             .text_color(colour)
                             .whitespace_nowrap()
                             .when(!selected, |d| d.cursor_pointer())
-                            .focus_visible(move |s| s.shadow(focus_ring(focus)))
+                            .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
                             .child(label)
                             .when_some(count, |d, c| {
                                 d.child(

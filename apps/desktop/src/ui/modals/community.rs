@@ -1097,8 +1097,7 @@ pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App,
             let state = state.clone();
             let handle = window.window_handle();
             cx.spawn(async move |cx| {
-                let path = format!("/users/{}/profile", zrzur_core::api::seg(&user));
-                let r = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+                let r = crate::runtime::run(async move { api.profile_json(&user).await }).await;
                 let games = match r {
                     Ok(Ok(v)) => v.get("games").cloned(),
                     _ => None,

@@ -225,7 +225,8 @@ pub mod icons {
 
     fn picture(name: &str, size: f32, color: Hsla, filled: bool) -> Arc<Image> {
         let (color, alpha) = hex(color);
-        cached(format!("{name}|{size}|{color}|{alpha}|{filled}"), || {
+        let flip = crate::ui::kit::icon::mirrored(name);
+        cached(format!("{name}|{size}|{color}|{alpha}|{filled}|{flip}"), || {
             let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
             let body = inner(drawing).replace("currentColor", &color);
             let (stroke, shape) = if filled { (2.0, "fill-opacity=\"0.32\"") } else { (1.5, "") };
@@ -237,7 +238,8 @@ pub mod icons {
             // at its own size: GPUI draws SVG pictures at 2x (smooth edges)
             let s = size; // GPUI draws an SVG picture at 2x its own size already
             format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}">{body}</g></svg>"#
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}"{}>{body}</g></svg>"#,
+                if flip { crate::ui::kit::icon::FLIP } else { "" }
             )
         })
     }
@@ -1401,10 +1403,9 @@ impl ChatView {
                     .child(Textarea::new(ed).appearance(false).text_size(px(16.)).line_height(px(22.4))),
             )
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .flex_wrap()
                     .gap(px(4.))
-                    .when(super::is_rtl(), |d| d.flex_row_reverse())
                     .text_size(px(13.))
                     .line_height(px(18.))
                     .text_color(p.fg_secondary)
@@ -1680,7 +1681,7 @@ impl ChatView {
             return row;
         }
         if let Some(system) = &m.system {
-            return h_flex()
+            return crate::ui::kit::hrow()
                 .py(px(2.))
                 .gap(px(8.))
                 .text_size(px(14.))
@@ -1756,7 +1757,7 @@ impl ChatView {
                 .when(rtl, |d| d.mr(px(29.)).ml(px(4.)).border_r(px(2.)).rounded_tr(px(6.)))
                 .border_t(px(2.))
                 .border_color(strong);
-            let line = h_flex()
+            let line = crate::ui::kit::hrow()
                 .h(px(20.))
                 .overflow_hidden()
                 .min_w_0()
@@ -1764,7 +1765,6 @@ impl ChatView {
                 .text_size(px(13.))
                 .line_height(px(20.))
                 .text_color(p.fg_secondary)
-                .when(rtl, |d| d.flex_row_reverse())
                 .child(elbow)
                 // (lane routes) a click jumps to the message replied to (ui/jump.rs)
                 .id(SharedString::from(format!("reply-line:{}:{rid}", m.id)))
@@ -1786,27 +1786,24 @@ impl ChatView {
                         text = text.chars().take(128).collect::<String>() + "...";
                     }
                     let files = r.attachments.as_ref().filter(|a| !a.is_empty()).map(|a| {
-                        h_flex()
+                        crate::ui::kit::hrow()
                             .flex_none()
                             .gap(px(4.))
                             .italic()
-                            .when(rtl, |d| d.flex_row_reverse())
                             .child(icons::filled("file", 16., p.fg_secondary))
                             .child(if a.len() > 1 { t("Sent multiple attachments") } else { t("Sent an attachment") }.into_owned())
                     });
                     line.child(
-                        h_flex()
+                        crate::ui::kit::hrow()
                             .gap(px(4.))
                             .flex_none()
-                            .when(rtl, |d| d.flex_row_reverse())
                             .child(avatar(pic, 14., p, None))
                             .child(div().text_color(colour.unwrap_or(p.fg_secondary)).child(if mention { format!("@{who}") } else { who })),
                     )
                     .child(
-                        h_flex()
+                        crate::ui::kit::hrow()
                             .min_w_0()
                             .gap(px(8.))
-                            .when(rtl, |d| d.flex_row_reverse())
                             .children(files)
                             .when(!text.trim().is_empty(), |d| d.child(div().min_w_0().truncate().child(text))),
                     )
@@ -1905,12 +1902,13 @@ impl ChatView {
                 crate::ui::kit::presence::tweened(sel_id, if active { 1. } else { 0. }, 120, crate::ui::kit::presence::Curve::Ease, move |at| {
                 crate::ui::kit::presence::hovered((gpui::ElementId::from(chip_id.clone()), "hover"), 120, move |ht| {
                 use crate::ui::kit::presence::lerp_color;
-                h_flex()
+                crate::ui::kit::hrow()
                     .id(chip_id)
                     .h(px(28.))
                     .gap(px(6.))
-                    .pl(px(8.))
-                    .pr(px(10.))
+                    // paddingInline 8px 10px
+                    .when(!crate::ui::is_rtl(), |d| d.pl(px(8.)).pr(px(10.)))
+                    .when(crate::ui::is_rtl(), |d| d.pr(px(8.)).pl(px(10.)))
                     .rounded(px(8.))
                     .border_1()
                     .cursor_pointer()
@@ -1938,7 +1936,7 @@ impl ChatView {
             let weak = cx.weak_entity();
             let rid = id.to_owned();
             let add = (can_react && hovered).then(|| {
-                h_flex()
+                crate::ui::kit::hrow()
                     .id(SharedString::from(format!("react-add:{id}")))
                     .group(SharedString::from(format!("react-add:{id}")))
                     .relative()
@@ -1959,7 +1957,7 @@ impl ChatView {
                     .child(div().mr(px(6.)).child(icons::icon("smiley", 18., tokens::icon_muted())))
                     .child(div().absolute().top(px(3.)).right(px(5.)).child(icons::icon("plus", 9., tokens::icon_muted())))
             });
-            h_flex().w_full().flex_wrap().items_center().gap(px(4.)).mt(px(4.)).when(rtl, |d| d.flex_row_reverse()).children(chips).children(add)
+            crate::ui::kit::hrow().w_full().flex_wrap().items_center().gap(px(4.)).mt(px(4.)).children(chips).children(add)
         });
 
         let calendar = calendar_time(&m.id);
@@ -2008,12 +2006,11 @@ impl ChatView {
         let user_card2 = user_card.clone();
         let author_official = s.store.users.get(&m.author).is_some_and(|u| u.official);
         let name_row = head.then(|| {
-            h_flex()
+            crate::ui::kit::hrow()
                 .h(px(24.))
                 .min_h(px(20.))
                 .gap(px(4.))
                 .items_center()
-                .when(rtl, |d| d.flex_row_reverse())
                 .child(
                     div()
                         .min_w_0()
@@ -2052,7 +2049,7 @@ impl ChatView {
                     )
                 })
                 .child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .flex_none()
                         .gap(px(4.))
                         .text_size(px(12.))
@@ -2197,7 +2194,7 @@ impl ChatView {
             }))
             .children(bot_header)
             .when_some(reply_line, |d, r| d.child(r))
-            .child(h_flex().items_start().gap(px(8.)).when(rtl, |d| d.flex_row_reverse()).child(info).child(body_col))
+            .child(crate::ui::kit::hrow().items_start().gap(px(8.)).child(info).child(body_col))
             .children(toolbar)
             .children(select)
             .when(key_focused, |d| {
@@ -2234,7 +2231,7 @@ impl ChatView {
                 .border_1()
                 .border_color(tokens::box_border())
                 .child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .gap_2()
                         .text_size(px(14.))
                         .text_color(p.fg_secondary)
@@ -2245,7 +2242,7 @@ impl ChatView {
         });
         let file_names = upload.filter(|u| u.error.is_some()).map(|u| {
             v_flex().gap_1().children(u.files.iter().map(|f| {
-                h_flex()
+                crate::ui::kit::hrow()
                     .gap_2()
                     .text_size(px(14.))
                     .text_color(p.fg_muted)
@@ -2272,14 +2269,15 @@ impl ChatView {
             .flatten();
         let (st3, ch3, n3) = (self.state.clone(), self.channel.clone().unwrap_or_default(), nonce.to_owned());
         // the web draws a message being sent as a row of its own (sendStatus)
-        h_flex()
+        crate::ui::kit::hrow()
             .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
                 crate::ui::menus::open_draft_message_menu(&st3, &ch3, &n3, ev.position, window, cx)
             })
             .pt(px(16.))
             .gap(px(8.))
             .items_start()
-            .border_l(px(2.))
+            .when(!crate::ui::is_rtl(), |d| d.border_l(px(2.)))
+            .when(crate::ui::is_rtl(), |d| d.border_r(px(2.)))
             .border_color(gpui::transparent_black())
             .child(div().w(px(60.)).flex_none().flex().justify_center().pt(px(4.)).child(avatar(picture, 36., p, None)))
             .child(
@@ -2327,14 +2325,14 @@ impl ChatView {
 
         // CommonHeader.tsx: the sidebar toggle (caret, quiet until hovered)
         // holding the channel's glyph
-        let toggle = h_flex()
+        let toggle = crate::ui::kit::hrow()
             .id("header-sidebar-toggle")
             .group("header-sidebar-toggle")
             .flex_none()
             .gap(px(2.))
             .p(px(4.))
             .when(!rtl, |d| d.ml(px(-6.)))
-            .when(rtl, |d| d.mr(px(-6.)).flex_row_reverse())
+            .when(rtl, |d| d.mr(px(-6.)))
             .rounded(px(6.))
             .cursor_pointer()
             .tooltip(crate::ui::kit::tooltip::tooltip(t("Toggle main sidebar").into_owned()))
@@ -2367,12 +2365,11 @@ impl ChatView {
             .child(name);
         // `isOfficialChannel`: a DM with an official account wears `OfficialLabel`
         let official_dm = matches!(s.store.channels.get(&channel), Some(c @ v0::Channel::DirectMessage { .. }) if s.store.dm_partner(c).is_some_and(|u| u.official));
-        let title = h_flex()
+        let title = crate::ui::kit::hrow()
             .flex_shrink_1()
             .min_w_0()
             .gap(px(6.))
             .items_center()
-            .when(rtl, |d| d.flex_row_reverse())
             .child(title)
             .when(official_dm, |d| d.child(crate::ui::profile::official_label()));
 
@@ -2440,13 +2437,13 @@ impl ChatView {
         });
 
         // SearchBox.tsx `SearchField`
-        let search = h_flex()
+        let search = crate::ui::kit::hrow()
             .id("header-search")
             .flex_none()
             .h(px(32.))
             .w(px(200.))
             .when(!rtl, |d| d.ml(px(4.)).pl(px(12.)).pr(px(4.)))
-            .when(rtl, |d| d.mr(px(4.)).pr(px(12.)).pl(px(4.)).flex_row_reverse())
+            .when(rtl, |d| d.mr(px(4.)).pr(px(12.)).pl(px(4.)))
             .gap(px(8.))
             .rounded(px(10.))
             .border_1()
@@ -2457,7 +2454,7 @@ impl ChatView {
             .child(icons::icon("magnifying-glass", 16., p.fg_muted))
             .child(div().flex_1().min_w_0().text_size(px(13.)).text_color(p.fg_muted).truncate().child(t("Search").into_owned()));
 
-        h_flex()
+        crate::ui::kit::hrow()
             .h(px(sizes::HEADER))
             .flex_none()
             // (lane screens) Header.tsx `_phone`: 12 px in from the edges
@@ -2467,7 +2464,6 @@ impl ChatView {
             .border_color(tokens::border_subtle())
             .bg(p.bg_chat)
             .overflow_hidden()
-            .when(rtl, |d| d.flex_row_reverse())
             .child(toggle)
             .child(title)
             .when_some(description.filter(|_| !phone), |d, text| {
@@ -2582,7 +2578,7 @@ impl ChatView {
 
         let file_error = self.file_error.clone().map(|(title, body)| {
             let w = weak.clone();
-            h_flex()
+            crate::ui::kit::hrow()
                 .mb_1()
                 .px_3()
                 .py_2()
@@ -2799,9 +2795,8 @@ impl ChatView {
                 crate::ui::modals::schedule::open_scheduled_messages(window, cx, &st_s, &ch_s);
                 ensure_scheduled(&st_s, true, cx);
             });
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
-                .when(rtl, |d| d.flex_row_reverse())
                 .children(scheduled)
                 .children(silent)
                 .children(poll_button)
@@ -2862,7 +2857,7 @@ impl ChatView {
 
         // CompositionInfo.tsx `Bar` (above the box, in the list's last 26 px)
         let typing_bar = typing_text.map(|text| {
-            h_flex()
+            crate::ui::kit::hrow()
                 .absolute()
                 .bottom_full()
                 .left_0()
@@ -2876,7 +2871,7 @@ impl ChatView {
                 // CompositionInfo.tsx `Typing`: the flock rising and falling,
                 // the line rising in (zRiseIn 160ms)
                 .child(crate::ui::kit::presence::rise_in(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .min_w_0()
                         .gap(px(8.))
                         .items_center()
@@ -2926,7 +2921,7 @@ impl ChatView {
             .children(reply_strip)
             .when_some(banner, |d, (text, editing)| {
                 d.child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .px_3()
                         .py_1()
                         .rounded_t(px(12.))
@@ -2955,12 +2950,11 @@ impl ChatView {
             })
             .when(has_files, |d| d.child(composer_files::carousel(tiles, p)))
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .items_start()
                     .min_h(px(56.))
                     .p(px(7.))
                     .gap(px(2.))
-                    .when(rtl, |d| d.flex_row_reverse())
                     .rounded(px(12.))
                     .border_1()
                     .border_color(if focused { p.accent } else { tokens::dock_border() })
@@ -3047,7 +3041,7 @@ fn attachment_card(
         _ => "file",
     };
     let open_url = original.clone();
-    let info = h_flex()
+    let info = crate::ui::kit::hrow()
         .gap(px(8.))
         .min_w_0()
         .child(div().flex_none().size(px(36.)).flex().items_center().justify_center().child(icons::icon(kind, 20., tokens::icon_neutral())))
@@ -3131,7 +3125,7 @@ fn attachment_card(
                 (
                     pre.child(div().w_full().text_left().child(if open { full } else { head })),
                     Some(
-                        h_flex()
+                        crate::ui::kit::hrow()
                             .gap(px(8.))
                             .text_size(px(12.))
                             .line_height(px(16.))
@@ -3168,12 +3162,11 @@ fn attachment_card(
 /// `MessageDivider unread`: the accent line, then "New" with the flock
 /// dots at its end (`--z-accent-text`, 12/16 600).
 fn unread_divider(id: &str, p: &Palette) -> AnyElement {
-    h_flex()
+    crate::ui::kit::hrow()
         .mt(px(16.))
         .mx(px(16.))
         .mb(px(8.))
         .gap(px(8.))
-        .when(super::is_rtl(), |d| d.flex_row_reverse())
         // zLineGrow 360ms standard from "New" outward (lane motion); the
         // word fades in after 120 ms (zFadeIn 300ms ease-out)
         .child({
@@ -3187,14 +3180,13 @@ fn unread_divider(id: &str, p: &Palette) -> AnyElement {
             ))
         })
         .child(crate::ui::kit::presence::css_once(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
                 .gap(px(6.))
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.accent_text)
-                .when(super::is_rtl(), |d| d.flex_row_reverse())
                 .child(crate::ui::kit::presence::flock_dots(SharedString::from(format!("unread-flock:{id}")), true, p.accent_text))
                 .child(t("New").into_owned()),
             SharedString::from(format!("unread-word:{id}")),
@@ -3210,7 +3202,7 @@ fn unread_divider(id: &str, p: &Palette) -> AnyElement {
 }
 
 fn message_divider(label: &str, p: &Palette) -> AnyElement {
-    h_flex()
+    crate::ui::kit::hrow()
         .mt(px(16.))
         .mx(px(16.))
         .mb(px(8.))
@@ -3546,12 +3538,11 @@ impl Render for ChatView {
             .on_key_down(cx.listener(Self::on_key))
             .when(!bare, |d| d.child(header))
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .relative()
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .when(rtl, |d| d.flex_row_reverse())
                     .child(
                         v_flex()
                             .flex_1()
@@ -3743,7 +3734,7 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
                 a5.open_menu(None, at, window, cx)
             }),
     );
-    let bar = h_flex()
+    let bar = crate::ui::kit::hrow()
         .absolute()
         .top(px(-16.))
         .when(rtl, |d| d.left(px(16.)))
@@ -3761,7 +3752,6 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
             spread_radius: px(0.),
             inset: false,
         }])
-        .when(rtl, |d| d.flex_row_reverse())
         .when(a.can_react, |d| {
             d.child(tool("react", "smiley", t("Add reaction").into_owned(), false).on_click(move |_, window, cx| a1.react(window, cx)))
         })

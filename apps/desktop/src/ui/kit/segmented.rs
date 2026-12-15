@@ -102,7 +102,7 @@ impl RenderOnce for Segmented {
                                     .hover(move |s| s.text_color(hover_fg).bg(hover_bg))
                             })
                             .when(enabled, |d| {
-                                d.focus_visible(move |s| s.shadow(focus_ring(focus)))
+                                d.tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
                             })
                             .when_some(ic, |d, n| d.child(icon(n, 16., fg)))
                             .child(label)

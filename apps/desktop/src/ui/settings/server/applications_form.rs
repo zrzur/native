@@ -23,11 +23,10 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_i18n::{t, t_ctx};
 
 use super::applications::{questions_of, role_chips, strings};
-use super::joining::{channel_label, server_channels, server_path, text_channels};
+use super::joining::{channel_label, server_channels, text_channels};
 use super::layout::{
     self, Need, SaveBar, anchor, bits, field, have, is_owner, missing, my_ranking, navigate,
     page_stack, with_aside,
@@ -744,11 +743,11 @@ impl ApplicationFormPage {
 
     /// `serverPerks`: how many questions and roles the server's level allows.
     fn load_perks(&mut self, cx: &mut Context<Self>) {
-        let path = format!("{}/perks", server_path(&self.server));
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.server_perks::<Value>(&server).await },
             |this: &mut Self, r, cx| {
                 if let Ok(v) = r {
                     let n = |k: &str| v.get(k).and_then(Value::as_u64).map(|n| n as usize);
@@ -890,15 +889,7 @@ impl ApplicationFormPage {
         }
         let body = self.current(cx);
         let created = self.is_new();
-        let path = if created {
-            format!("{}/member_applications/forms", server_path(&self.server))
-        } else {
-            format!(
-                "{}/member_applications/forms/{}",
-                server_path(&self.server),
-                seg(&self.form_id)
-            )
-        };
+        let (server, form) = (self.server.clone(), self.form_id.clone());
         let send = if created {
             body.clone()
         } else {
@@ -913,9 +904,9 @@ impl ApplicationFormPage {
             cx,
             move |api| async move {
                 if created {
-                    api.post::<Value>(&path, &send).await
+                    api.create_member_form(&server, &send).await
                 } else {
-                    api.patch::<Value>(&path, &send).await
+                    api.edit_member_form(&server, &form, &send).await
                 }
             },
             move |this: &mut Self, r, cx| {
@@ -948,11 +939,7 @@ impl ApplicationFormPage {
         if !label.is_empty() {
             body["label"] = json!(label);
         }
-        let path = format!(
-            "{}/member_applications/forms/{}/panel",
-            server_path(&self.server),
-            seg(&self.form_id)
-        );
+        let (server, form) = (self.server.clone(), self.form_id.clone());
         self.posting = true;
         self.error = None;
         cx.notify();
@@ -960,7 +947,7 @@ impl ApplicationFormPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.post::<Value>(&path, &body).await },
+            move |api| async move { api.member_form_panel(&server, &form, &body).await },
             move |this: &mut Self, r, cx| {
                 this.posting = false;
                 match r {
@@ -1005,15 +992,11 @@ impl ApplicationFormPage {
         if self.is_new() {
             return;
         }
-        let path = format!(
-            "{}/member_applications/forms/{}",
-            server_path(&self.server),
-            seg(&self.form_id)
-        );
+        let (server, form) = (self.server.clone(), self.form_id.clone());
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.delete(&path).await },
+            move |api| async move { api.delete_member_form(&server, &form).await },
             |this: &mut Self, r, cx| match r {
                 Ok(()) => {
                     let (st, sv) = (this.state.clone(), this.server.clone());

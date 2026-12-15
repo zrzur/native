@@ -676,14 +676,14 @@ impl CreateThread {
         self.busy = true;
         self.error = None;
         cx.notify();
-        let path = format!("/channels/{}/threads", self.channel);
         let st = self.state.clone();
         let parent = self.channel.clone();
+        let into = parent.clone();
         let handle = window.window_handle();
         cx.spawn(
             async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
                 let result =
-                    panels::call(async move { api.post::<v0::Channel>(&path, &body).await }).await;
+                    panels::call(async move { api.create_thread_as::<v0::Channel>(&into, &body).await }).await;
                 let _ = this.update(cx, |this, cx| {
                     this.busy = false;
                     match result {
@@ -870,6 +870,6 @@ pub fn dev_preview(
 ) -> Entity<ForumView> {
     let _ = tf;
     let view = cx.new(|cx| ForumView::new(state, channel, window, cx));
-    let _ = h_flex();
+    let _ = h_flex(); // ltr-ok: keeps the import
     view
 }

@@ -22,7 +22,7 @@ use crate::ui::{arg, tf};
 
 /// A row that follows the reading direction (right to left in Arabic).
 pub fn row() -> gpui::Div {
-    h_flex().when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+    crate::ui::kit::hrow()
 }
 
 /// `PROFILE_SECTIONS`, the default order.

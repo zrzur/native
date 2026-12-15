@@ -23,7 +23,6 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Map, Value, json};
-use zrzur_core::api::seg;
 use zrzur_i18n::t;
 
 use super::super::super::home_kit::{self as kit, js};
@@ -168,8 +167,8 @@ impl GeneralTab {
 
     /// `useBotRecord` (the four links) and `createProfileResource` (bio, banner).
     fn load(&mut self, cx: &mut Context<Self>) {
-        let path = format!("/bots/{}", seg(&self.bot_id));
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, cx| {
+        let bot = self.bot_id.clone();
+        kit::load(&self.state, cx, move |api| async move { api.fetch_bot(&bot).await }, |this: &mut Self, r, cx| {
             if let Ok(v) = r {
                 let record = v.get("bot").cloned().unwrap_or(Value::Null);
                 this.saved_links = BOT_LINKS.iter().map(|(k, _)| js(&record, k).unwrap_or("").to_owned()).collect();
@@ -403,7 +402,7 @@ impl GeneralTab {
                             body["profile"]["background"] = id.into();
                         }
                     }
-                    let _: Value = api.patch(&format!("/users/{}", seg(&bot)), &body).await?;
+                    api.edit_user_json(&bot, &body).await?;
                 }
                 api.edit_bot(&bot, &bot_body).await
             },
@@ -870,7 +869,7 @@ impl Render for GeneralTab {
                             .items_center()
                             // the handle is one Latin word: never mirrored (`<bdi>`)
                             .child(
-                                gpui_component::h_flex()
+                                gpui_component::h_flex() // ltr-ok: bdi handle, one Latin word
                                     .child(text(self.username.clone(), 13., 18., FontWeight::NORMAL, p.fg_secondary))
                                     .when(!tag.is_empty(), |d| d.child(text(tag.clone(), 13., 18., FontWeight::NORMAL, p.fg_muted))),
                             )

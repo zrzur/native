@@ -292,11 +292,10 @@ impl Picker {
             .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
             .child(preview)
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .min_w_0()
                     .gap(px(8.))
                     .px(px(2.))
-                    .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(20.))
@@ -343,13 +342,13 @@ impl Render for Picker {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rtl = crate::ui::is_rtl();
         // tabs
-        let mut tabs = h_flex().gap(px(24.)).when(rtl, |d| d.flex_row_reverse()).border_b_1().border_color(tok::border_subtle());
+        let mut tabs = crate::ui::kit::hrow().gap(px(24.)).border_b_1().border_color(tok::border_subtle());
         for (kind, name, glyph) in [(Kind::Screen, t("Screens"), "monitor"), (Kind::Window, t("Windows"), "squares-four")] {
             let selected = self.tab == kind;
             let fg = if selected { tok::fg_primary() } else { tok::fg_muted() };
             let count = self.list(kind).len();
             tabs = tabs.child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .id(SharedString::from(format!("share-tab:{kind:?}")))
                     .relative()
                     .min_h(px(40.))
@@ -360,7 +359,6 @@ impl Render for Picker {
                     .text_color(fg)
                     .cursor_pointer()
                     .hover(|d| d.text_color(tok::fg_secondary()))
-                    .when(rtl, |d| d.flex_row_reverse())
                     .child(icon(glyph, 18., fg))
                     .child(name.into_owned())
                     .child(
@@ -421,7 +419,7 @@ impl Render for Picker {
             let ids: Vec<(Kind, u64)> = shown.iter().map(|s| (s.source.kind, s.source.id)).collect();
             let mut grid = v_flex().id("share-grid").h(px(356.)).gap(px(8.)).overflow_y_scroll();
             for row in ids.chunks(cols) {
-                let mut r = h_flex().gap(px(8.)).items_start().when(rtl, |d| d.flex_row_reverse());
+                let mut r = crate::ui::kit::hrow().gap(px(8.)).items_start();
                 for key in row {
                     if let Some(s) = self.sources.iter().flatten().find(|s| (s.source.kind, s.source.id) == *key) {
                         r = r.child(self.card(s, cx));
@@ -443,7 +441,7 @@ impl Render for Picker {
         // quality and "optimise for"
         let label = |s: &str| div().when(rtl, |d| d.text_right()).text_color(tok::fg_muted()).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).line_height(px(16.)).child(t(s).into_owned());
         let quality = if self.qualities.len() > 1 {
-            let mut row = h_flex().gap(px(6.)).when(rtl, |d| d.flex_row_reverse());
+            let mut row = crate::ui::kit::hrow().gap(px(6.));
             for (i, q) in self.qualities.iter().enumerate() {
                 let name = q.label();
                 let (size, rate) = name.split_once(" · ").map(|(a, b)| (a.to_owned(), Some(b.to_owned()))).unwrap_or((name.clone(), None));
@@ -459,9 +457,8 @@ impl Render for Picker {
             }
             row.into_any_element()
         } else {
-            h_flex()
+            crate::ui::kit::hrow()
                 .gap(px(8.))
-                .when(rtl, |d| d.flex_row_reverse())
                 .min_h(px(44.))
                 .text_color(tok::fg_secondary())
                 .text_size(px(13.))
@@ -469,10 +466,10 @@ impl Render for Picker {
                 .child(self.qualities.first().map(|q| q.label()).unwrap_or_default())
                 .into_any_element()
         };
-        let mut contents = h_flex().gap(px(6.)).when(rtl, |d| d.flex_row_reverse());
+        let mut contents = crate::ui::kit::hrow().gap(px(6.));
         for (value, name, glyph) in [(Content::Detail, t("Text and slides"), "text-aa"), (Content::Motion, t("Video and games"), "game-controller")] {
             let selected = self.content == value;
-            let child = h_flex()
+            let child = crate::ui::kit::hrow()
                 .gap(px(6.))
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
@@ -488,9 +485,8 @@ impl Render for Picker {
         let sound = zrzur_voice::loopback::supported().then(|| {
             let me = cx.entity().downgrade();
             let p = crate::ui::colors(cx);
-            h_flex()
+            crate::ui::kit::hrow()
                 .gap(px(12.))
-                .when(rtl, |d| d.flex_row_reverse())
                 .px(px(16.))
                 .py(px(12.))
                 .border_t_1()
@@ -512,12 +508,11 @@ impl Render for Picker {
                 }))
         });
         let panel = v_flex().rounded(px(16.)).bg(tok::box_bg()).border_1().border_color(tok::border_subtle()).child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .gap(px(16.))
                 .px(px(16.))
                 .py(px(14.))
                 .items_start()
-                .when(rtl, |d| d.flex_row_reverse())
                 .child(v_flex().flex_1().min_w_0().gap(px(8.)).child(label("Quality")).child(quality))
                 .child(v_flex().flex_1().min_w_0().gap(px(8.)).child(label("Optimise for")).child(contents)),
         )
@@ -540,10 +535,9 @@ impl Render for Picker {
             .child(body)
             .child(panel)
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .justify_end()
                     .gap(px(8.))
-                    .when(rtl, |d| d.flex_row_reverse())
                     .child(Button::new("share-cancel").ghost().label(t("Cancel").into_owned()).on_click(|_, window, cx| window.close_dialog(cx)))
                     .child(
                         Button::new("share-start")

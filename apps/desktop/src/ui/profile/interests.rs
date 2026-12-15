@@ -418,7 +418,7 @@ fn connection_panel(s: &AppState, c: &v0::ProfileConnection, ui: &Ui, set: &Set)
                             .flex_1()
                             .min_w(px(0.))
                             .child(
-                                gpui_component::h_flex()
+                                gpui_component::h_flex() // ltr-ok: one left-to-right string, name#number
                                     .text_size(px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(super::tone::fg_primary())

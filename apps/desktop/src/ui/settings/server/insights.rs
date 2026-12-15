@@ -14,7 +14,7 @@ use serde_json::Value;
 use zrzur_i18n::{t, t_args, t_ctx};
 
 use super::super::layout::{anchor, box_bg, page_stack, start};
-use super::{channel_label, server_path};
+use super::channel_label;
 use crate::state::AppState;
 use crate::ui::settings::parts::{self, Variant, hrow, text};
 use crate::ui::{api_call, colors};
@@ -221,14 +221,11 @@ impl InsightsPage {
         self.load = Load::Loading;
         cx.notify();
         let offset = chrono::Local::now().offset().local_minus_utc() / 60;
-        let path = format!(
-            "{}/insights?days={days}&utc_offset={offset}",
-            server_path(&self.server)
-        );
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.server_insights(&server, days as u32, offset).await },
             move |this: &mut Self, r, cx| {
                 match r {
                     Ok(v) => {

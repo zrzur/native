@@ -46,9 +46,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     let deafen_label = if deafened && !off_call { t("Undeafen") } else { t("Deafen") }.into_owned();
     let deafen_tip = if off_call { t("Not connected to voice").into_owned() } else { deafen_label };
 
-    let controls = h_flex()
+    let controls = crate::ui::kit::hrow()
         .flex_none()
-        .when(rtl, |d| d.flex_row_reverse())
         .gap(px(2.))
         .child(
             control("dock-mentions", "at", t("Mentions").into_owned(), false, false)
@@ -81,8 +80,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
             ),
         )
         .child(
-            h_flex()
-                .when(rtl, |d| d.flex_row_reverse())
+            crate::ui::kit::hrow()
                 .child({
                     let st = st.clone();
                     control(
@@ -97,8 +95,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .child(chevron("dock-mic-settings", t("Microphone settings").into_owned(), state)),
         )
         .child(
-            h_flex()
-                .when(rtl, |d| d.flex_row_reverse())
+            crate::ui::kit::hrow()
                 .child({
                     let st = st.clone();
                     control(
@@ -119,7 +116,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         });
 
     // identity: picture, name and status; it opens the profile menu
-    let identity = h_flex()
+    let identity = crate::ui::kit::hrow()
         .id("dock-identity")
         .flex_1()
         .min_w_0()
@@ -129,7 +126,6 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .when(!rtl, |d| d.ml(px(-6.)))
         .when(rtl, |d| d.mr(px(-6.)))
         .rounded(px(8.))
-        .when(rtl, |d| d.flex_row_reverse())
         .cursor_pointer()
         .hover(|d| d.bg(tok::fg_primary().opacity(0.06)))
         .tooltip(crate::ui::kit::tooltip::tooltip(t("Profile and status").into_owned()))
@@ -193,10 +189,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .children(super::voice_panel::render(state, cx))
         // AccountRow: 54 px, 8 px at the start and 6 at the end
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .h(px(54.))
                 .gap(px(8.))
-                .when(rtl, |d| d.flex_row_reverse())
                 .when(!rtl, |d| d.pl(px(8.)).pr(px(6.)))
                 .when(rtl, |d| d.pr(px(8.)).pl(px(6.)))
                 .child(identity)
@@ -214,7 +209,7 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
     let me = s.store.me();
     let picture = me.and_then(|u| user_avatar(s, &u.id, None));
     let presence = me.map(|u| presence_of(&p, Some(u)));
-    h_flex()
+    crate::ui::kit::hrow()
         .h(px(56.))
         .justify_center()
         .child(

@@ -345,15 +345,7 @@ impl ChannelPermissionsPage {
             cx,
             move |api| async move {
                 let body = json!({ "permissions": { "allow": value.0, "deny": value.1 } });
-                api.put::<serde_json::Value>(
-                    &format!(
-                        "/channels/{}/permissions/{}",
-                        zrzur_core::api::seg(&channel),
-                        zrzur_core::api::seg(&target)
-                    ),
-                    &body,
-                )
-                .await
+                api.put_channel_permissions_json(&channel, &target, &body).await
             },
             |this: &mut Self, r, cx| {
                 this.vis_busy = false;

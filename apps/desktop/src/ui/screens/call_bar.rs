@@ -89,7 +89,7 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
     let more = MORE.with(Cell::get);
     let (st, st2, st3, st4) = (state.clone(), state.clone(), state.clone(), state.clone());
     let _ = cx;
-    h_flex()
+    crate::ui::kit::hrow()
         .gap(px(8.))
         .flex_none()
         .child(control(

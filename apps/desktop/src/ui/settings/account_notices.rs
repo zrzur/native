@@ -21,7 +21,7 @@ use gpui::{
     Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
-use serde_json::{Value, json};
+use serde_json::Value;
 use zrzur_i18n::t;
 
 use super::parts::{self, Variant, hrow, section};
@@ -74,7 +74,7 @@ impl ChangeRequests {
     }
 
     fn refetch(&mut self, cx: &mut Context<Self>) {
-        kit::load(&self.state, cx, |api| async move { api.setx_get("/users/@me/change-requests").await }, |this: &mut Self, l| this.list = l);
+        kit::load(&self.state, cx, |api| async move { api.change_requests().await }, |this: &mut Self, l| this.list = l);
     }
 
     fn answer(&mut self, id: String, accept: bool, cx: &mut Context<Self>) {
@@ -86,7 +86,7 @@ impl ChangeRequests {
         crate::ui::api_call(
             &self.state,
             cx,
-            move |api| async move { api.setx_post(&format!("/users/@me/change-requests/{id}"), json!({ "accept": accept })).await },
+            move |api| async move { api.answer_change_request(&id, accept).await },
             |this: &mut Self, r, cx| {
                 this.busy = None;
                 if let Err(e) = r {
@@ -204,7 +204,7 @@ pub fn change_request_notice(state: &Entity<AppState>, cx: &mut App) {
             let Some(api) = api else { break };
             // (lane voicex) on the tokio runtime: awaited here directly it panicked
             // every app at sign-in ("no reactor running")
-            if let Ok(Ok(Value::Array(list))) = crate::runtime::run(async move { api.setx_get("/users/@me/change-requests").await }).await {
+            if let Ok(Ok(Value::Array(list))) = crate::runtime::run(async move { api.change_requests().await }).await {
                 let fresh: Vec<String> = list.iter().map(|r| kit::s(r, "_id").to_owned()).filter(|id| !id.is_empty() && !told.contains(id)).collect();
                 if !fresh.is_empty() {
                     told.extend(fresh);

@@ -94,7 +94,7 @@ fn row_of(list: &ChannelMessages, target: &str) -> usize {
 /// `floatingIndicator()` base: 13/20, weight 500, popover colours, 10 px
 /// corners, a 120 ms fade in.
 fn floating(id: impl Into<SharedString>, p: &Palette) -> gpui::Stateful<gpui::Div> {
-    h_flex()
+    crate::ui::kit::hrow()
         .id(id.into())
         .relative()
         .min_h(px(36.))
@@ -147,7 +147,6 @@ pub fn jump_to_bottom(
     let (st, ch, l) = (state.clone(), channel.to_owned(), list.clone());
     let still = crate::ui::kit::motion::reduced(cx);
     let bar = floating(SharedString::from(format!("jump-to-present:{channel}")), p)
-        .when(rtl, |d| d.flex_row_reverse())
         .mx(px(24.))
         .mb(px(-1.))
         .min_h(px(30.))
@@ -245,7 +244,7 @@ pub fn new_messages(
     let accent = tokens::accent_fill();
     let accent_hover = p.accent_hover;
     let (st, ch, l, target) = (state.clone(), channel.to_owned(), list.clone(), last.clone());
-    let jump = h_flex()
+    let jump = crate::ui::kit::hrow()
         .id("new-messages-jump")
         .relative()
         .flex_1()
@@ -253,16 +252,15 @@ pub fn new_messages(
         .self_stretch()
         .py(px(4.))
         .when(!rtl, |d| d.pl(px(14.)).pr(px(12.)))
-        .when(rtl, |d| d.pr(px(14.)).pl(px(12.)).flex_row_reverse())
+        .when(rtl, |d| d.pr(px(14.)).pl(px(12.)))
         .gap(px(12.))
         .whitespace_nowrap()
         .active(|d| d.opacity(0.85))
         .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().when(rtl, |d| d.text_right()).child(words))
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
                 .gap(px(4.))
-                .when(rtl, |d| d.flex_row_reverse())
                 .when(!rtl, |d| d.pl(px(12.)).border_l_1())
                 .when(rtl, |d| d.pr(px(12.)).border_r_1())
                 .border_color(on_accent.opacity(0.35))
@@ -280,7 +278,7 @@ pub fn new_messages(
             cx.refresh_windows();
         });
     let close_hover = on_accent.opacity(0.14);
-    let close = h_flex()
+    let close = crate::ui::kit::hrow()
         .id("new-messages-dismiss")
         .flex_none()
         .self_stretch()
@@ -294,7 +292,7 @@ pub fn new_messages(
             bars(cx).last_read = None;
             cx.refresh_windows();
         });
-    let strip = h_flex()
+    let strip = crate::ui::kit::hrow()
         .id("new-messages")
         .w_full()
         .min_h(px(30.))
@@ -308,7 +306,6 @@ pub fn new_messages(
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(on_accent)
         .font_family(cx.theme().font_family.clone())
-        .when(rtl, |d| d.flex_row_reverse())
         .child(jump)
         .child(close);
     // it comes down from under the header (zDropIn 220ms

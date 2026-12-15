@@ -85,16 +85,15 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     };
     let (st_go, st_mute, st_deaf) = (state.clone(), state.clone(), state.clone());
     let rtl = crate::ui::is_rtl();
-    let head = h_flex()
+    let head = crate::ui::kit::hrow()
         .flex_none()
-        .when(rtl, |d| d.flex_row_reverse())
         .gap(px(8.))
         .px(px(10.))
         .py(px(8.))
         .border_b_1()
         .border_color(tok::border_subtle())
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .id("call-part-room")
                 .flex_1()
                 .min_w_0()
@@ -104,7 +103,6 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .rounded(px(6.))
                 .cursor_pointer()
                 .hover(|d| d.bg(tok::nav_hover()))
-                .when(rtl, |d| d.flex_row_reverse())
                 .tooltip(crate::ui::kit::tooltip::tooltip(t("Go to the call").into_owned()))
                 .on_click(move |_, _, cx| {
                     let r = route.clone();
@@ -124,10 +122,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 ),
         )
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
                 .gap(px(6.))
-                .when(rtl, |d| d.flex_row_reverse())
                 .child(
                     control(
                         "call-part-mute",
@@ -200,7 +197,7 @@ fn people(state: &Entity<AppState>, channel: &str, server: Option<&str>, cx: &Ap
     let mut ids = vec![me.clone()];
     ids.extend(vs.people.iter().map(|p| p.id.clone()));
     let rtl = crate::ui::is_rtl();
-    let mut grid = h_flex().id("call-part-people").when(rtl, |d| d.flex_row_reverse()).flex_wrap().items_start().gap(px(4.)).p(px(6.));
+    let mut grid = crate::ui::kit::hrow().id("call-part-people").flex_wrap().items_start().gap(px(4.)).p(px(6.));
     for id in ids {
         let is_me = id == me;
         let speaking = vs.is_speaking(&id);
@@ -214,7 +211,7 @@ fn people(state: &Entity<AppState>, channel: &str, server: Option<&str>, cx: &Ap
         let url = crate::ui::avatar::user_avatar(s, &id, server);
         let green = tok::presence_online();
         grid = grid.child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_basis(px(190.))
                 .flex_grow(1.)
                 .min_w_0()
@@ -222,21 +219,31 @@ fn people(state: &Entity<AppState>, channel: &str, server: Option<&str>, cx: &Ap
                 .px(px(8.))
                 .py(px(6.))
                 .rounded(px(8.))
-                .when(rtl, |d| d.flex_row_reverse())
                 .when(speaking, |d| d.bg(green.opacity(0.12)))
-                .child(
-                    div()
-                        .flex_none()
-                        .rounded_full()
-                        .border_2()
-                        .p(px(2.))
-                        .m(px(-4.))
-                        .border_color(if speaking { green } else { gpui::transparent_black() })
-                        .child(crate::ui::avatar::avatar(url, 36., &p, None)),
+                .child({
+                let face = crate::ui::avatar::avatar(url, 36., &p, None);
+                // (lane motion) `outline-color 0.08s linear`
+                crate::ui::kit::presence::tweened(
+                    gpui::SharedString::from(format!("call-person-ring:{id}")),
+                    if speaking { 1. } else { 0. },
+                    80,
+                    crate::ui::kit::presence::Curve::Linear,
+                    move |k| {
+                        div()
+                            .flex_none()
+                            .rounded_full()
+                            .border_2()
+                            .p(px(2.))
+                            .m(px(-4.))
+                            .border_color(green.opacity(k))
+                            .child(face)
+                            .into_any_element()
+                    },
                 )
+                })
                 .child(div().flex_1().min_w_0().truncate().when(rtl, |d| d.text_right()).text_size(px(15.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(name))
                 .child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .flex_none()
                         .gap(px(4.))
                         .when(deafened, |d| {

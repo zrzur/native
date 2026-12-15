@@ -82,11 +82,10 @@ pub fn menu_button(
         (false, Attention::Selected) => Some(tok::icon_hover()),
         (false, _) => Some(tok::icon_muted()),
     };
-    h_flex()
+    crate::ui::kit::hrow()
         .id(id)
         .group(group)
         .relative()
-        .when(rtl, |d| d.flex_row_reverse())
         .flex_none()
         .h(px(sizes::ROW))
         .mx(px(8.))
@@ -147,9 +146,8 @@ fn alert(mentions: usize) -> AnyElement {
 /// The header over a list (`HomeSidebar` `Header` / `layout/Header`
 /// secondary): 56 px, 16 px in, a hairline under it.
 fn header() -> gpui::Div {
-    h_flex()
+    crate::ui::kit::hrow()
         .flex_none()
-        .when(super::is_rtl(), |d| d.flex_row_reverse())
         .h(px(sizes::HEADER))
         .px(px(16.))
         .border_b_1()
@@ -268,11 +266,10 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     // Category: Direct messages, with "Create a new group"
     let st = state.clone();
     list = list.child(
-        h_flex()
+        crate::ui::kit::hrow()
             .flex_none()
             .items_start()
             .justify_between()
-            .when(rtl, |d| d.flex_row_reverse())
             .px(px(16.))
             .pt(px(16.))
             .pb(px(8.))
@@ -372,7 +369,9 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
     let partner_id = if group { None } else { s.store.dm_partner(channel).map(|u| u.id.clone()) };
     // `isOfficialChannel`: a DM with an official account says so
     let official = !group && s.store.dm_partner(channel).is_some_and(|u| u.official);
-    menu_button(SharedString::from(format!("conv:{id}")), attention, avatar(url, 32., &p, presence), true)
+    // (lane rtlfix) a group: `GroupPicture` (icon, else initials on primary)
+    let picture = if group { super::avatar::group_picture(url, &name, 32.) } else { avatar(url, 32., &p, presence) };
+    menu_button(SharedString::from(format!("conv:{id}")), attention, picture, true)
         .h(px(44.))
         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(open.clone()), cx)))
         .child(
@@ -382,10 +381,9 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
                 .justify_center()
                 .when(super::is_rtl(), |d| d.items_end())
                 .child(
-                    gpui_component::h_flex()
+                    crate::ui::kit::hrow()
                         .min_w_0()
                         .gap(px(4.))
-                        .when(super::is_rtl(), |d| d.flex_row_reverse())
                         .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&name)))
                         .when(official, |d| d.child(crate::ui::profile::official_label())),
                 )
@@ -484,13 +482,13 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
             let (st, sid, cid) = (state.clone(), server_id.to_owned(), cat_id.clone());
             let group: SharedString = format!("cat:{cat_id}").into();
             { let piece = (
-                h_flex()
+                crate::ui::kit::hrow()
                     .group(group.clone())
                     .gap(px(4.))
                     .when(!rtl, |d| d.pr(px(8.)))
-                    .when(rtl, |d| d.pl(px(8.)).flex_row_reverse())
+                    .when(rtl, |d| d.pl(px(8.)))
                     .child(
-                        h_flex()
+                        crate::ui::kit::hrow()
                             .id(SharedString::from(format!("cat-title:{cat_id}")))
                             .on_mouse_down(gpui::MouseButton::Right, {
                                 let (st, sid, cid, list) = (state.clone(), server_id.to_owned(), cat_id.clone(), channels.clone());
@@ -506,7 +504,6 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .when(!rtl, |d| d.pl(px(16.)).pr(px(8.)))
                             .when(rtl, |d| d.pr(px(16.)).pl(px(8.)))
                             .gap(px(2.))
-                            .when(rtl, |d| d.flex_row_reverse())
                             .cursor_pointer()
                             .on_click({
                                 let cid = cat_id.clone();
@@ -546,15 +543,24 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .child(div().min_w_0().truncate().child(title.clone())),
                     )
                     .when(manage, |d| {
-                        d.child(
-                            tool_button(SharedString::from(format!("add-channel:{cat_id}")), "plus", t("Create channel").into_owned())
-                                .opacity(0.)
-                                .group_hover(group, |d| d.opacity(1.))
-                                .on_click(move |_, window, cx| {
-                                    cx.stop_propagation();
-                                    super::modals::create_channel(window, cx, &st, &sid, Some(cid.clone()));
-                                }),
-                        )
+                        // (lane motion) `opacity 120ms ease` while the pointer is on the row
+                        let touch = SharedString::from(format!("cat-row:{cat_id}"));
+                        let add_id = SharedString::from(format!("add-channel:{cat_id}"));
+                        d.relative()
+                            .child(crate::ui::kit::presence::touch_layer(touch.clone(), 120, crate::ui::kit::presence::Curve::Ease, move |o| {
+                                tool_button(add_id, "plus", t("Create channel").into_owned())
+                                    .opacity(o)
+                                    // `&:focus-within > button`: a keyboard focus shows it too (Tab; Enter or Space creates)
+                                    .tab_index(0)
+                                    .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                                    .focus_visible(|st| st.opacity(1.).shadow(crate::ui::kit::surface::focus_ring(tok::current().focus)))
+                                    .on_click(move |_, window, cx| {
+                                        cx.stop_propagation();
+                                        super::modals::create_channel(window, cx, &st, &sid, Some(cid.clone()));
+                                    })
+                                    .into_any_element()
+                            }))
+                            .child(crate::ui::kit::presence::touch_sensor(touch))
                     })
             ).into_any_element(); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } };
         }
@@ -616,7 +622,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         while cols.len() < columns {
             cols.push(v_flex().flex_1().min_w_0());
         }
-        list = list.child(h_flex().w_full().items_start().gap(px(12.)).when(rtl, |d| d.flex_row_reverse()).children(cols));
+        list = list.child(crate::ui::kit::hrow().w_full().items_start().gap(px(12.)).children(cols));
     }
 
     // ServerInfo: the name and the arrow; a click on the row opens the
@@ -627,7 +633,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         .size_full()
         .child(
             header().child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .id("server-header")
                     .group("server-header")
                     .on_mouse_down(gpui::MouseButton::Left, {
@@ -648,7 +654,6 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                     .gap(px(6.))
                     .rounded(px(6.))
                     .justify_start()
-                    .when(super::is_rtl(), |d| d.flex_row_reverse())
                     .cursor_pointer()
                     // `ServerStatusBadges` before the name, xs (16 px)
                     .children(crate::ui::profile::server_status_badges(server.flags as u32, 16., "server-sidebar"))
@@ -713,7 +718,7 @@ fn view_as_banner(s: &AppState, server_id: &str) -> Option<AnyElement> {
         .filter_map(|id| server.roles.get(id))
         .map(|r| (r.name.clone(), r.colour.as_deref().and_then(super::chat::css_colour)))
         .collect();
-    let mut names = h_flex().flex_wrap().when(rtl, |d| d.flex_row_reverse());
+    let mut names = crate::ui::kit::hrow().flex_wrap();
     if roles.is_empty() {
         names = names.child(div().font_weight(FontWeight::BOLD).child("@everyone"));
     }
@@ -728,7 +733,7 @@ fn view_as_banner(s: &AppState, server_id: &str) -> Option<AnyElement> {
         );
     }
     Some(
-        h_flex()
+        crate::ui::kit::hrow()
             .flex_none()
             .gap(px(8.))
             .mx(px(8.))
@@ -741,15 +746,13 @@ fn view_as_banner(s: &AppState, server_id: &str) -> Option<AnyElement> {
             .text_color(tok::fg_primary())
             .text_size(px(13.))
             .line_height(px(18.))
-            .when(rtl, |d| d.flex_row_reverse())
             .child(icon("eye", 18.))
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .flex_1()
                     .min_w_0()
                     .flex_wrap()
                     .gap(px(4.))
-                    .when(rtl, |d| d.flex_row_reverse())
                     .child(t("Viewing as").into_owned())
                     .child(names),
             )
@@ -838,7 +841,7 @@ fn occupancy(count: usize, maximum: Option<usize>, rtl: bool) -> Option<AnyEleme
     };
     let cell = |n: usize| div().px(px(5.)).child(format!("{n:02}"));
     Some(
-        h_flex()
+        crate::ui::kit::hrow()
             .id("voice-occupancy")
             .flex_none()
             .h(px(18.))
@@ -851,7 +854,6 @@ fn occupancy(count: usize, maximum: Option<usize>, rtl: bool) -> Option<AnyEleme
             .border_color(if full { tok::status_warning().opacity(0.45) } else { tok::border_subtle() })
             .text_color(if full { tok::status_warning() } else { tok::fg_secondary() })
             .bg(super::frame::mix(tok::fg_primary(), tok::bg_raised(), 0.08))
-            .when(rtl, |d| d.flex_row_reverse())
             .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
             .child(cell(count))
             .children(maximum.map(|m| {
@@ -957,14 +959,13 @@ fn channel_entry(
     let tools_el = tools.then(|| {
         let (ist, ich) = (state.clone(), id.to_owned());
         let (est, ech) = (state.clone(), id.to_owned());
-        h_flex()
+        crate::ui::kit::hrow()
             .absolute()
             .top_0()
             .h_full()
             .when(!rtl, |d| d.right(px(4.)))
             .when(rtl, |d| d.left(px(4.)))
             .gap(px(2.))
-            .when(rtl, |d| d.flex_row_reverse())
             .when(!active, |d| d.opacity(0.).group_hover(group.clone(), |d| d.opacity(1.)))
             .when(can_invite, |d| {
                 d.child(tool_button(SharedString::from(format!("ch-invite:{id}")), "user-plus", t("Create invite").into_owned()).on_click(

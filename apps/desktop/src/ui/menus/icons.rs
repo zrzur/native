@@ -504,7 +504,8 @@ pub fn exists(name: &str) -> bool {
 pub fn picture(name: &str, size: f32, color: Hsla, filled: bool) -> Arc<Image> {
     let name = legacy(name);
     let (color, alpha) = hex(color);
-    let key = format!("{name}|{size}|{color}|{alpha}|{filled}");
+    let flip = crate::ui::kit::icon::mirrored(name);
+    let key = format!("{name}|{size}|{color}|{alpha}|{filled}|{flip}");
     CACHE.with(|c| {
         c.borrow_mut()
             .entry(key)
@@ -520,7 +521,8 @@ pub fn picture(name: &str, size: f32, color: Hsla, filled: bool) -> Arc<Image> {
                 // at its own size: GPUI draws SVG pictures at 2x (smooth edges)
                 let s = size; // GPUI draws an SVG picture at 2x its own size already
                 let svg = format!(
-                    r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}">{body}</g></svg>"#
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}"{}>{body}</g></svg>"#,
+                    if flip { crate::ui::kit::icon::FLIP } else { "" }
                 );
                 Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
             })

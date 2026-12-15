@@ -485,13 +485,13 @@ fn entries(state: &Entity<AppState>, target: &MessageMenuTarget, cx: &mut App) -
                 .glyph(Glyph::Icon("x"))
                 .on_click(move |ev, w, cx| {
                     if ev.modifiers().shift {
-                        let path = format!("/channels/{}/messages/{}/embeds", zrzur_core::api::seg(&c), zrzur_core::api::seg(&m));
+                        let (ch, id) = (c.clone(), m.clone());
                         call::<Value>(
                             &st,
                             cx,
                             move |api| {
                                 Box::pin(async move {
-                                    api.request::<Value>(reqwest::Method::DELETE, &path, None, &zrzur_core::api::Extra::default()).await
+                                    api.remove_embeds(&ch, &id).await.map(|_| Value::Null)
                                 })
                             },
                             |_, _| {},
@@ -537,18 +537,13 @@ fn entries(state: &Entity<AppState>, target: &MessageMenuTarget, cx: &mut App) -
                 Item::new(SharedString::from(format!("reaction-{i}")), String::new())
                     .glyph(Glyph::Any(Rc::new(move |_, _, cx| crate::ui::poll::emoji(st2.read(cx), &shown, 20.).into_any_element())))
                     .on(move |_, cx| {
-                        let path = format!(
-                            "/channels/{}/messages/{}/reactions/{}?remove_all=true",
-                            zrzur_core::api::seg(&c),
-                            zrzur_core::api::seg(&m),
-                            zrzur_core::api::seg(&k)
-                        );
+                        let (c, m, k) = (c.clone(), m.clone(), k.clone());
                         call::<Value>(
                             &st,
                             cx,
                             move |api| {
                                 Box::pin(async move {
-                                    api.request::<Value>(reqwest::Method::DELETE, &path, None, &zrzur_core::api::Extra::default()).await
+                                    api.remove_reaction_all(&c, &m, &k).await
                                 })
                             },
                             |_, _| {},

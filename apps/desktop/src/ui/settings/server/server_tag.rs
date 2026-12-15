@@ -631,17 +631,13 @@ impl ServerTagPage {
         self.state.read(cx).api.clone()
     }
 
-    fn path(&self) -> String {
-        format!("/servers/{}", zrzur_core::api::seg(&self.server))
-    }
-
     /// The stored tag (only the full server object carries it).
     fn load(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.api(cx) else { return };
-        let path = self.path();
+        let server = self.server.clone();
         self.call(
             cx,
-            async move { api.get::<Value>(&path).await },
+            async move { api.server_json(&server).await },
             |this, r, cx| {
                 this.loaded = true;
                 let tag = r.ok().as_ref().and_then(tag_of_server);
@@ -653,10 +649,10 @@ impl ServerTagPage {
 
     fn load_perks(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.api(cx) else { return };
-        let path = format!("{}/perks", self.path());
+        let server = self.server.clone();
         self.call(
             cx,
-            async move { api.get::<Value>(&path).await },
+            async move { api.server_perks::<Value>(&server).await },
             |this, r, cx| {
                 if let Ok(v) = r {
                     this.perks = read_perks(&v);
@@ -738,10 +734,10 @@ impl ServerTagPage {
     /// `turnOn`: `PUT /servers/:id/perks/server_tag`
     fn turn_on(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.start(cx) else { return };
-        let path = format!("{}/perks/{PERK_SERVER_TAG}", self.path());
+        let server = self.server.clone();
         self.call(
             cx,
-            async move { api.send_empty(reqwest::Method::PUT, &path, None).await },
+            async move { api.server_perk_on(&server, PERK_SERVER_TAG).await.map(|_| ()) },
             |this, r, cx| {
                 if this.finish(&r, cx) {
                     this.load_perks(cx);
@@ -753,8 +749,8 @@ impl ServerTagPage {
     /// `turnOff`: `DELETE /servers/:id/perks/server_tag`; the stored tag is kept.
     fn turn_off(&mut self, cx: &mut Context<Self>) {
         let Some(api) = self.start(cx) else { return };
-        let path = format!("{}/perks/{PERK_SERVER_TAG}", self.path());
-        self.call(cx, async move { api.delete(&path).await }, |this, r, cx| {
+        let server = self.server.clone();
+        self.call(cx, async move { api.server_perk_off(&server, PERK_SERVER_TAG).await.map(|_| ()) }, |this, r, cx| {
             if this.finish(&r, cx) {
                 this.confirm_off = false;
                 this.load_perks(cx);

@@ -254,7 +254,7 @@ fn save_topic(state: &Entity<AppState>, channel: &str, text: String, cx: &mut Ap
 /// A small button (`Button size="xs"/"sm"`)
 fn button(id: SharedString, label: String, filled: bool, glyph: Option<&'static str>, busy: bool, on: impl Fn(&mut App) + 'static) -> AnyElement {
     let fg = if filled { tok::on_accent() } else { tok::fg_primary() };
-    h_flex()
+    crate::ui::kit::hrow()
         .id(id)
         .flex_none()
         .h(px(32.))
@@ -349,19 +349,20 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
             None => div().text_color(tok::fg_muted()).child(t("No topic yet").into_owned()).into_any_element(),
         },
     };
-    let count = |text: String| h_flex().gap(px(6.)).child(div().text_color(tok::fg_muted()).child("·")).child(div().font_weight(FontWeight::MEDIUM).child(text));
-    let kicker = h_flex()
+    let count = |text: String| crate::ui::kit::hrow().gap(px(6.)).child(div().text_color(tok::fg_muted()).child("·")).child(div().font_weight(FontWeight::MEDIUM).child(text));
+    let kicker = crate::ui::kit::hrow()
         .gap(px(6.))
         .text_size(px(12.))
         .text_color(tok::fg_secondary())
         .when(!speakers.is_empty(), |k| {
             k.child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .gap(px(5.))
                     .text_size(px(11.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(tok::danger())
-                    .child(div().size(px(7.)).rounded_full().bg(tok::danger()))
+                    // (lane motion) `OnAir::before`: skeletonPulse 1.6 s, the dot breathes
+                    .child(crate::ui::kit::skeleton::pulse(div().size(px(7.)).rounded_full().bg(tok::danger()), "stage-on-air"))
                     .child(t("On air").to_uppercase()),
             )
         })
@@ -378,17 +379,17 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
         .child(kicker);
 
     // the listeners as faces, each over the last
-    let mut faces = h_flex().pl(px(4.));
+    let mut faces = crate::ui::kit::hrow().when(!crate::ui::is_rtl(), |d| d.pl(px(4.))).when(crate::ui::is_rtl(), |d| d.pr(px(4.)));
     for id in audience.iter().take(AUDIENCE_FACES) {
-        faces = faces.child(div().ml(px(-6.)).rounded_full().border_2().border_color(tok::box_bg()).child(avatar(user_avatar(s, id, server.as_deref()), 24., p, None)));
+        faces = faces.child(div().when(!crate::ui::is_rtl(), |d| d.ml(px(-6.))).when(crate::ui::is_rtl(), |d| d.mr(px(-6.))).rounded_full().border_2().border_color(tok::box_bg()).child(avatar(user_avatar(s, id, server.as_deref()), 24., p, None)));
     }
     if audience.len() > AUDIENCE_FACES {
-        faces = faces.child(div().ml(px(6.)).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_secondary()).child(format!("+{}", audience.len() - AUDIENCE_FACES)));
+        faces = faces.child(div().when(!crate::ui::is_rtl(), |d| d.ml(px(6.))).when(crate::ui::is_rtl(), |d| d.mr(px(6.))).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_secondary()).child(format!("+{}", audience.len() - AUDIENCE_FACES)));
     }
 
     let actions: AnyElement = if confirm_end {
         let (st, ch) = (state.clone(), channel.clone());
-        h_flex()
+        crate::ui::kit::hrow()
             .flex_wrap()
             .gap(px(8.))
             .text_size(px(13.))
@@ -399,7 +400,7 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
                 refresh(cx);
             }))
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .id("stage-end-confirm")
                     .h(px(32.))
                     .px(px(12.))
@@ -414,7 +415,7 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
             )
             .into_any_element()
     } else {
-        let mut row = h_flex().flex_wrap().justify_end().gap(px(8.));
+        let mut row = crate::ui::kit::hrow().flex_wrap().justify_end().gap(px(8.));
         if may_close {
             row = row.child(button("stage-end".into(), t("Close the stage").into_owned(), false, None, false, |cx| {
                 UI.with(|u| u.borrow_mut().confirm_end = true);
@@ -449,28 +450,29 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
         }
         row.into_any_element()
     };
-    let foot = h_flex()
+    let foot = crate::ui::kit::hrow()
         .flex_wrap()
         .items_center()
         .gap(px(16.))
-        .ml_auto()
+        .when(!crate::ui::is_rtl(), |d| d.ml_auto())
+        .when(crate::ui::is_rtl(), |d| d.mr_auto())
         .when(!audience.is_empty(), |f| f.child(faces))
         .child(actions);
 
     let row_of = |id: &str| {
-        h_flex()
+        crate::ui::kit::hrow()
             .gap(px(8.))
             .child(avatar(user_avatar(s, id, server.as_deref()), 24., p, None))
             .child(div().flex_1().min_w_0().truncate().text_size(px(14.)).font_weight(FontWeight::MEDIUM).child(name_of(id)))
     };
     let speakers_line = (!speakers.is_empty()).then(|| {
-        let mut line = h_flex().w_full().flex_wrap().gap(px(8.));
+        let mut line = crate::ui::kit::hrow().w_full().flex_wrap().gap(px(8.));
         for id in &speakers {
-            let mut chip = h_flex()
+            let mut chip = crate::ui::kit::hrow()
                 .min_h(px(32.))
                 .py(px(4.))
-                .pl(px(4.))
-                .pr(px(12.))
+                .when(!crate::ui::is_rtl(), |d| d.pl(px(4.)).pr(px(12.)))
+                .when(crate::ui::is_rtl(), |d| d.pr(px(4.)).pl(px(12.)))
                 .rounded(px(8.))
                 .bg(crate::ui::frame::mix(tok::fg_primary(), tok::call_bg(), 0.06))
                 .child(row_of(id));
@@ -491,11 +493,11 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
         let mut warn_border = tok::status_warning();
         warn_border.a = 0.24;
         for id in &hands {
-            let mut item = h_flex()
+            let mut item = crate::ui::kit::hrow()
                 .min_h(px(40.))
                 .py(px(4.))
-                .pl(px(10.))
-                .pr(px(6.))
+                .when(!crate::ui::is_rtl(), |d| d.pl(px(10.)).pr(px(6.)))
+                .when(crate::ui::is_rtl(), |d| d.pr(px(10.)).pl(px(6.)))
                 .gap(px(8.))
                 .rounded(px(10.))
                 .bg(warn_bg)
@@ -519,7 +521,7 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
         list
     });
     Some(
-        h_flex()
+        crate::ui::kit::hrow()
             .id("stage-panel")
             .flex_none()
             .w_full()

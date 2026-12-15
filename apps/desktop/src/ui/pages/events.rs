@@ -24,9 +24,8 @@ use gpui::{
 };
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
-use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_core::api::{Extra, seg};
+use zrzur_core::routes_core::EventAction;
 use zrzur_core::permissions::{Permission as ChannelPermission, has, server_permissions};
 use zrzur_i18n::{t, t_ctx};
 
@@ -1024,7 +1023,8 @@ impl EventsPage {
 
     /// An organiser or answer action on the open event; the answer (an
     /// event, or `{ event, rsvp, … }`) goes into the store.
-    fn act(&mut self, method: Method, path: String, body: Option<Value>, then: Option<AfterAct>, cx: &mut Context<Self>) {
+    fn act(&mut self, server: &str, event: &str, action: EventAction, then: Option<AfterAct>, cx: &mut Context<Self>) {
+        let (server, event) = (server.to_owned(), event.to_owned());
         if self.busy {
             return;
         }
@@ -1034,7 +1034,7 @@ impl EventsPage {
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.request::<Value>(method, &path, body, &Extra::default()).await },
+            move |api| async move { api.event_action(&server, &event, &action).await },
             move |this: &mut Self, r, cx| {
                 this.busy = false;
                 this.sending = None;
@@ -1076,8 +1076,8 @@ impl EventsPage {
         }
         let mine = self.store.read(cx).answer_of(event).map(|r| r.answer.clone());
         self.sending = Some(next.to_owned());
-        let base = format!("/servers/{}/events/{}/rsvp", seg(server), seg(event));
         let (server, event) = (server.to_owned(), event.to_owned());
+        let (sv, ev) = (server.clone(), event.clone());
         if mine.as_deref() == Some(next) {
             // pressing your answer again takes it back
             let after: AfterAct = Box::new(move |this: &mut Self, _, cx| {
@@ -1086,9 +1086,9 @@ impl EventsPage {
                 });
                 this.load_one(server, event, cx);
             });
-            self.act(Method::DELETE, base, None, Some(after), cx);
+            self.act(&sv, &ev, EventAction::Unanswer, Some(after), cx);
         } else {
-            self.act(Method::PUT, base, Some(json!({ "answer": next })), None, cx);
+            self.act(&sv, &ev, EventAction::Answer(next.to_owned()), None, cx);
         }
     }
 
@@ -1098,9 +1098,8 @@ impl EventsPage {
         let Some(v) = self.store.read(cx).get(event).cloned() else { return };
         let organiser = self.store.read(cx).is_organiser(event).unwrap_or_else(|| can_manage_events(self.state.read(cx), server));
         if v.get("link").is_none_or(Value::is_null) && organiser && status(&v) != "Draft" {
-            let path = format!("/servers/{}/events/{}/link", seg(server), seg(event));
             let then: AfterAct = Box::new(|this, _, cx| this.copy_link(cx));
-            self.act(Method::PUT, path, Some(json!({})), Some(then), cx);
+            self.act(server, event, EventAction::SetLink(json!({})), Some(then), cx);
             return;
         }
         self.focus_copy(event, cx);
@@ -1374,7 +1373,6 @@ impl EventsPage {
         let organiser = self.store.read(cx).organiser.get(&id).copied().unwrap_or(false)
             || can_manage_events(st.read(cx), server);
         let this = cx.entity().downgrade();
-        let base = format!("/servers/{}/events/{}", seg(server), seg(&id));
 
         // the top: state, the title, and the way in while it runs
         let state_word = if phase == Phase::Live {
@@ -1523,14 +1521,13 @@ impl EventsPage {
             if upcoming && mine.as_ref().is_some_and(|m| m.answer != "NotGoing") {
                 let muted = mine.as_ref().is_some_and(|m| m.muted);
                 let this3 = this.clone();
-                let path = format!("{base}/notices");
+                let (sv, ev) = (server.to_owned(), id.clone());
                 you.push(
                     row("event-mute", t("Reminders for this event").into_owned())
                         .icon(if muted { L::BellOff } else { L::Bell })
                         .description(t("The organisers choose when they come.").into_owned())
                         .control(parts::toggle(&p, "event-mute-toggle", !muted, move |on, _, cx| {
-                            let path = path.clone();
-                            let _ = this3.update(cx, |v, cx| v.act(Method::PUT, path, Some(json!({ "muted": !on })), None, cx));
+                            let _ = this3.update(cx, |v, cx| v.act(&sv, &ev, EventAction::Notices { muted: !on }, None, cx));
                         })),
                 );
             }
@@ -1538,12 +1535,12 @@ impl EventsPage {
         }
         if organiser {
             let mut tools: Vec<Row> = vec![];
-            let action = |row_id: &'static str, icon: L, title: String, desc: Option<String>, method: Method, path: String| {
+            let action = |row_id: &'static str, icon: L, title: String, desc: Option<String>, todo: EventAction| {
                 let this = this.clone();
-                let m = method.clone();
+                let (sv, ev) = (server.to_owned(), id.clone());
                 let mut r = row(row_id, title).icon(icon).on_click(move |_, cx| {
-                    let (m, path) = (m.clone(), path.clone());
-                    let _ = this.update(cx, |v, cx| v.act(m, path, Some(json!({})), None, cx));
+                    let todo = todo.clone();
+                    let _ = this.update(cx, |v, cx| v.act(&sv, &ev, todo, None, cx));
                 });
                 if let Some(d) = desc {
                     r = r.description(d);
@@ -1556,8 +1553,7 @@ impl EventsPage {
                     L::Send,
                     t_ctx("scheduled events", "Publish").into_owned(),
                     Some(t("Members who may see it get it in their list.").into_owned()),
-                    Method::POST,
-                    format!("{base}/publish"),
+                    EventAction::Publish,
                 ));
             }
             if upcoming || draft {
@@ -1577,31 +1573,29 @@ impl EventsPage {
                     L::Play,
                     t("Start now").into_owned(),
                     Some(t("Starts it before its time; people are told.").into_owned()),
-                    Method::POST,
-                    format!("{base}/start"),
+                    EventAction::Start,
                 ));
             }
             if status(v) == "Active" {
-                tools.push(action("event-end", L::Square, t_ctx("scheduled events", "End now").into_owned(), None, Method::POST, format!("{base}/end")));
+                tools.push(action("event-end", L::Square, t_ctx("scheduled events", "End now").into_owned(), None, EventAction::End));
             }
             {
                 let this = this.clone();
-                let path = format!("{base}/copy");
-                let sv = server.to_owned();
+                let (sv, ev) = (server.to_owned(), id.clone());
                 let st2 = st.clone();
                 tools.push(
                     row("event-copy", t("Copy as a draft").into_owned())
                         .icon(L::Copy)
                         .description(t("A new draft with the same details, to change.").into_owned())
                         .on_click(move |_, cx| {
-                            let sv = sv.clone();
+                            let sv2 = sv.clone();
                             let st2 = st2.clone();
                             let after: AfterAct = Box::new(move |_, v, cx| {
                                 if let Some(new) = js(v, "_id") {
-                                    open_event(&st2, &sv, Some(new), cx);
+                                    open_event(&st2, &sv2, Some(new), cx);
                                 }
                             });
-                            let _ = this.update(cx, |v, cx| v.act(Method::POST, path.clone(), Some(json!({})), Some(after), cx));
+                            let _ = this.update(cx, |v, cx| v.act(&sv, &ev, EventAction::Copy, Some(after), cx));
                         }),
                 );
             }
@@ -1646,7 +1640,7 @@ impl EventsPage {
             }
             let mut sec = section(t("Cancel or delete").into_owned()).rows(danger);
             if let Some(c) = self.confirm {
-                sec = sec.child(self.render_confirm(c, server, &id, repeating, upcoming, &base, cx));
+                sec = sec.child(self.render_confirm(c, server, &id, repeating, upcoming, cx));
             }
             main = main.child(sec.render(&p));
         }
@@ -1712,7 +1706,7 @@ impl EventsPage {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn render_confirm(&self, c: Confirm, server: &str, id: &str, repeating: bool, upcoming: bool, base: &str, cx: &mut Context<Self>) -> AnyElement {
+    fn render_confirm(&self, c: Confirm, server: &str, id: &str, repeating: bool, upcoming: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let question = match c {
@@ -1731,26 +1725,26 @@ impl EventsPage {
             Confirm::Cancel => t("Cancel event"),
             Confirm::DeleteSeries => t("Delete the whole series"),
         };
-        let (sv, ev, base) = (server.to_owned(), id.to_owned(), base.to_owned());
+        let (sv, ev) = (server.to_owned(), id.to_owned());
         let this2 = this.clone();
         let go = parts::button(&p, "event-confirm", label.into_owned(), Variant::Danger).on_click(move |_, _, cx| {
-            let (sv, ev, base) = (sv.clone(), ev.clone(), base.clone());
+            let (sv, ev) = (sv.clone(), ev.clone());
             let _ = this.update(cx, |v, cx| {
                 v.confirm = None;
                 match c {
-                    Confirm::Cancel => v.act(Method::POST, format!("{base}/cancel"), Some(json!({})), None, cx),
-                    Confirm::Series => v.act(Method::POST, format!("{base}/cancel?series=true"), Some(json!({})), None, cx),
+                    Confirm::Cancel => v.act(&sv, &ev, EventAction::Cancel { series: false }, None, cx),
+                    Confirm::Series => v.act(&sv, &ev, EventAction::Cancel { series: true }, None, cx),
                     Confirm::Delete | Confirm::DeleteSeries => {
                         let series = c == Confirm::DeleteSeries;
-                        let path = if series { format!("{base}?series=true") } else { base.clone() };
+                        let (sv2, ev2) = (sv.clone(), ev.clone());
                         let after: AfterAct = Box::new(move |this: &mut Self, _, cx| {
                             this.store.update(cx, |s, cx| {
-                                s.events.remove(&ev);
+                                s.events.remove(&ev2);
                                 cx.notify();
                             });
-                            this.on_deleted(&sv, &ev, series, cx);
+                            this.on_deleted(&sv2, &ev2, series, cx);
                         });
-                        v.act(Method::DELETE, path, None, Some(after), cx);
+                        v.act(&sv, &ev, EventAction::Delete { series }, Some(after), cx);
                     }
                 }
             });

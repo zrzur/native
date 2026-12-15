@@ -753,7 +753,7 @@ impl Render for SearchResults {
             if !chips.is_empty() {
                 body = body.child(row().flex_wrap().gap(px(8.)).px(px(12.)).children(
                     chips.into_iter().map(|c| {
-                        h_flex()
+                        crate::ui::kit::hrow()
                             .min_h(px(24.))
                             .px(px(12.))
                             .py(px(4.))
@@ -821,7 +821,7 @@ impl Render for SearchResults {
                 );
             }
             if self.looking_up {
-                body = body.child(h_flex().justify_center().py(px(8.)).child(Spinner::new()));
+                body = body.child(crate::ui::kit::hrow().justify_center().py(px(8.)).child(Spinner::new()));
             }
             if request.as_ref().is_some_and(|r| r.empty) && problems.is_empty() {
                 body = body.child(search_help(in_server));
@@ -832,7 +832,7 @@ impl Render for SearchResults {
             match &self.load {
                 Load::Idle => {}
                 Load::Loading => {
-                    body = body.child(h_flex().justify_center().py(px(16.)).child(Spinner::new()))
+                    body = body.child(crate::ui::kit::hrow().justify_center().py(px(16.)).child(Spinner::new()))
                 }
                 Load::Failed(e) => {
                     let limited = e.status == Some(429);
@@ -1300,14 +1300,14 @@ impl Render for SearchBox {
         let p = colors(cx);
         let weak = cx.weak_entity();
         let st = self.state.clone();
-        let field = h_flex()
+        let field = crate::ui::kit::hrow()
             .id("search-field")
             .group("search-field")
             .h(px(32.))
             .w(px(if wide { 300. } else { 200. }))
             .when(!super::rtl(), |d| d.ml(px(4.)).pl(px(12.)).pr(px(4.)))
             // Arabic: magnifier at the start (right), as the web's mirrored field
-            .when(super::rtl(), |d| d.mr(px(4.)).pr(px(12.)).pl(px(4.)).flex_row_reverse())
+            .when(super::rtl(), |d| d.mr(px(4.)).pr(px(12.)).pl(px(4.)))
             .gap(px(8.))
             .items_center()
             .rounded(px(10.))

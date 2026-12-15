@@ -22,7 +22,6 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_core::api::seg;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_ctx};
 
@@ -450,17 +449,13 @@ impl ApplyForm {
         self.busy = true;
         self.error = None;
         cx.notify();
-        let path = format!(
-            "/servers/{}/member_applications/forms/{}/apply",
-            seg(&self.server),
-            seg(&self.form_id)
-        );
+        let (server, form) = (self.server.clone(), self.form_id.clone());
         let body = json!({ "answers": answers });
         crate::ui::modals::call(
             &self.state,
             window,
             cx,
-            move |api| async move { api.post::<Value>(&path, &body).await },
+            move |api| async move { api.apply_member_form(&server, &form, &body).await },
             |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {

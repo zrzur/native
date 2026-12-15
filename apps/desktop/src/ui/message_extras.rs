@@ -1122,11 +1122,8 @@ fn join_invite(state: &Entity<AppState>, id: &str, voice: Option<String>, cx: &m
     set_join(id, JoinState::Busy, cx);
     let (st, id) = (state.clone(), id.to_owned());
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let path = format!("/game-invites/{id}/join");
-        let result = panels::call(async move {
-            api.post::<serde_json::Value>(&path, &serde_json::json!({}))
-                .await
-        })
+        let invite = id.clone();
+        let result = panels::call(async move { api.join_game_invite(&invite).await })
         .await;
         let _ = cx.update(|cx| {
             let next = match result {

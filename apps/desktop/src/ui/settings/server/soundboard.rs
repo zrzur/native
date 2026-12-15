@@ -411,11 +411,11 @@ impl SoundboardPage {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        let path = format!("/servers/{}/soundboard", zrzur_core::api::seg(&self.server));
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Board>(&path).await },
+            move |api| async move { api.soundboard_as::<Board>(&server).await },
             |this: &mut Self, r, cx| {
                 this.loading = false;
                 match r {
@@ -552,12 +552,7 @@ impl SoundboardPage {
                 if !emoji.is_empty() {
                     body["emoji"] = emoji.into();
                 }
-                let route = format!(
-                    "/servers/{}/soundboard/{}",
-                    zrzur_core::api::seg(&server),
-                    zrzur_core::api::seg(&id)
-                );
-                api.put::<Sound>(&route, &body).await
+                api.add_server_sound::<Sound>(&server, &id, &body).await
             },
             |this: &mut Self, r, cx| {
                 this.busy = false;
@@ -628,15 +623,11 @@ impl SoundboardPage {
     fn remove(&mut self, id: String, cx: &mut Context<Self>) {
         self.confirming = None;
         self.error = None;
-        let route = format!(
-            "/servers/{}/soundboard/{}",
-            zrzur_core::api::seg(&self.server),
-            zrzur_core::api::seg(&id)
-        );
+        let (server, sound) = (self.server.clone(), id.clone());
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.delete(&route).await },
+            move |api| async move { api.delete_server_sound(&server, &sound).await },
             move |this: &mut Self, r, cx| {
                 match r {
                     Ok(()) => this.sounds.retain(|s| s.id != id),

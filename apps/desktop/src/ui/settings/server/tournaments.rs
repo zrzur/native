@@ -13,7 +13,7 @@ use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
 
-use super::joining::{channel_label, edit_server, saved, server_path, text_channels};
+use super::joining::{channel_label, edit_server, saved, text_channels};
 use super::layout::{self, Need, anchor, bits, have, missing, navigate, page_stack};
 use crate::state::AppState;
 use crate::ui::modals::events::MemberPicker;
@@ -188,11 +188,11 @@ impl TournamentsPage {
 
     /// `serverPerks`: the referees limit (an older server has no route).
     fn load_perks(&mut self, cx: &mut Context<Self>) {
-        let path = format!("{}/perks", server_path(&self.server));
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.server_perks::<Value>(&server).await },
             |this: &mut Self, r, cx| {
                 if let Ok(v) = r {
                     this.referees_max = v
@@ -270,12 +270,12 @@ impl TournamentsPage {
         }
         self.pending = true;
         cx.notify();
-        let path = format!("{}/tournaments", server_path(&self.server));
+        let server = self.server.clone();
         let handle = window.window_handle();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.server_tournaments(&server).await },
             move |this: &mut Self, r, cx| {
                 this.pending = false;
                 // the list could not be read: still ask, the server cancels what runs

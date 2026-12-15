@@ -309,9 +309,9 @@ pub fn render(
 /// `askToJoin`: POST `/game-invites/requests/{user}`.
 pub fn ask_to_join(state: &gpui::Entity<AppState>, user: &str, cx: &mut App, done: impl FnOnce(bool, &mut gpui::AsyncApp) + 'static) {
     let Some(api) = state.read(cx).api.clone() else { return };
-    let path = format!("/game-invites/requests/{}", zrzur_core::api::seg(user));
+    let who = user.to_owned();
     cx.spawn(async move |cx| {
-        let result = crate::runtime::run(async move { api.post::<serde_json::Value>(&path, &serde_json::json!({})).await }).await;
+        let result = crate::runtime::run(async move { api.ask_game_invite(&who).await }).await;
         done(matches!(result, Ok(Ok(_))), cx);
     })
     .detach();

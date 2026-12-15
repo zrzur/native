@@ -135,7 +135,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
 
     // the name plate
     let weak = !screen && matches!(d.quality, Some(Signal::Poor) | Some(Signal::Lost));
-    let mut row = h_flex().gap(px(8.)).items_center();
+    let mut row = crate::ui::kit::hrow().gap(px(8.)).items_center();
     if weak {
         let lost = d.quality == Some(Signal::Lost);
         let label = if lost { t("Connection lost") } else { t("Weak connection") }.into_owned();
@@ -173,7 +173,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
     } else {
         row = row.children(user_icons(d, gpui::white()));
     }
-    let plate = h_flex()
+    let plate = crate::ui::kit::hrow()
         .min_w_0()
         .max_w_full()
         .gap(px(8.))

@@ -90,6 +90,8 @@ pub mod tok {
     /// `--z-icon-active` (accent text)
     pub fn icon_active() -> Hsla { read(|t| t.icon_active) }
     pub fn accent() -> Hsla { read(|t| t.accent) }
+    /// `--z-accent-fill`: the filled buttons' colour
+    pub fn accent_fill() -> Hsla { read(|t| t.accent_fill) }
     pub fn mention_badge() -> Hsla { read(|t| t.mention_badge) }
     /// `--z-unread` (header primary)
     pub fn unread() -> Hsla { read(|t| t.unread) }
@@ -231,6 +233,8 @@ use gpui::StyledImage as _;
 /// `usePlaceLabel`): a picture or an icon, and a name.
 enum Place {
     Picture { url: Option<String>, name: String },
+    /// (lane rtlfix) a group: `GroupPicture` (initials on primary)
+    Group { url: Option<String>, name: String },
     Icon { icon: &'static str, name: String },
 }
 
@@ -250,7 +254,7 @@ fn place(s: &AppState) -> Place {
             }
             Some(v0::Channel::Group { name, icon, .. }) => {
                 let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
-                Place::Picture { url, name: name.clone() }
+                Place::Group { url, name: name.clone() }
             }
             _ => Place::Icon { icon: "house", name: t("Home").into_owned() },
         },
@@ -295,6 +299,7 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
         (None, Some(s)) => {
             let (pic, name): (AnyElement, String) = match place(s) {
                 Place::Picture { url, name } => (square_avatar(url, &name, 18.), name),
+                Place::Group { url, name } => (super::avatar::group_picture(url, &name, 18.), name),
                 Place::Icon { icon: i, name } => {
                     (div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(), name)
                 }
@@ -377,10 +382,9 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
                 )),
         )
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .h_full()
                 .flex_none()
-                .when(super::is_rtl(), |d| d.flex_row_reverse())
                 .children(crate::platform::update::title_bar_button(cx))
                 .child(control("win-min", WindowControlArea::Min, "minus", 16., false))
                 .child(control(

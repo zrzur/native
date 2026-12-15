@@ -250,20 +250,14 @@ impl MembersPage {
 
     /// `fetchMemberPage`: a page of 1000, `after` the last one.
     fn fetch_page(&mut self, after: Option<String>, cx: &mut Context<Self>) {
-        let server = zrzur_core::api::seg(&self.server);
-        let path = match &after {
-            Some(a) => format!(
-                "/servers/{server}/members?limit=1000&after={}",
-                zrzur_core::api::seg(a)
-            ),
-            None => format!("/servers/{server}/members?limit=1000"),
-        };
+        let server = self.server.clone();
+        let after2 = after.clone();
         let first = after.is_none();
         self.fetching_next = !first;
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<v0::AllMemberResponse>(&path).await },
+            move |api| async move { api.members_page::<v0::AllMemberResponse>(&server, 1000, after2.as_deref()).await },
             move |this: &mut Self, r, cx| {
                 this.fetching_next = false;
                 match r {

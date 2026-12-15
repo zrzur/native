@@ -135,21 +135,20 @@ impl Palette {
 /// the web's own font packages; OFL, see `assets/fonts/OFL.txt`.
 pub const UI_FONT: &str = "Zrzur Plex";
 
-pub const FONT_FILES: [&[u8]; 4] = [
+pub const FONT_FILES: [&[u8]; 5] = [
     include_bytes!("../assets/fonts/ZrzurPlex-Regular.ttf"),
     include_bytes!("../assets/fonts/ZrzurPlex-Medium.ttf"),
     include_bytes!("../assets/fonts/ZrzurPlex-SemiBold.ttf"),
     include_bytes!("../assets/fonts/ZrzurPlex-Bold.ttf"),
+    // (lane kit, review item 12) the web's monospace font
+    include_bytes!("../assets/fonts/ZrzurPlexMono-Regular.ttf"),
 ];
 
-/// (lane xplat) DejaVu Sans Mono ships with almost every Linux desktop
-pub const MONO_FONT: &str = if cfg!(target_os = "windows") {
-    "Cascadia Mono"
-} else if cfg!(target_os = "macos") {
-    "Menlo"
-} else {
-    "DejaVu Sans Mono"
-};
+/// Code font: the web's `DEFAULT_MONO_FONT` "IBM Plex Mono" 400
+/// (`components/ui/themes/fonts.ts`, `--fonts-monospace`), bundled on every
+/// system as "Zrzur Plex Mono" (latin, latin-ext, cyrillic, vietnamese from
+/// `@fontsource/ibm-plex-mono`; OFL, see `assets/fonts/OFL-PlexMono.txt`).
+pub const MONO_FONT: &str = "Zrzur Plex Mono";
 
 /// Layout sizes from the web app (ServerList, ServerSidebar, MemberSidebar).
 pub mod sizes {

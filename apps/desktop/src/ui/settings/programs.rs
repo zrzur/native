@@ -19,6 +19,7 @@ use gpui_component::{
     v_flex,
 };
 use serde_json::{Value, json};
+use zrzur_core::routes_core::BadgeStep;
 use zrzur_i18n::t;
 
 use super::parts::{self, Variant, card_border, hrow, row, section};
@@ -334,30 +335,13 @@ fn hint(p: &Palette, s: String) -> AnyElement {
 }
 
 /// A web `Checkbox` (box and wrapping label).
-fn checkbox(p: &Palette, id: &'static str, on: bool, disabled: bool, label: String, f: impl Fn(&mut App) + 'static) -> AnyElement {
-    let accent = p.accent;
-    hrow()
-        .id(id)
-        .w_full()
-        .items_start()
-        .gap(px(10.))
-        .when(disabled, |d| d.opacity(0.5))
-        .when(!disabled, |d| d.cursor_pointer().on_click(move |_, _, cx| f(cx)))
-        .child(
-            div()
-                .flex_none()
-                .mt(px(1.))
-                .size(px(18.))
-                .rounded(px(4.))
-                .border_2()
-                .border_color(if on { accent } else { parts::field_border() })
-                .when(on, |d| d.bg(accent))
-                .flex()
-                .items_center()
-                .justify_center()
-                .when(on, |d| d.child(div().text_size(px(12.)).text_color(gpui::white()).child("✓"))),
-        )
-        .child(start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary)).child(label))
+/// (lane icons) ProgramDialog.tsx uses `@revolt/ui` `Checkbox`: the switch
+/// track of kit/checkbox.rs, not a box with a "✓" character.
+fn checkbox(_p: &Palette, id: &'static str, on: bool, disabled: bool, label: String, f: impl Fn(&mut App) + 'static) -> AnyElement {
+    crate::ui::kit::checkbox::Checkbox::new(id, on)
+        .label(label)
+        .disabled(disabled)
+        .on_change(move |_, _, cx| f(cx))
         .into_any_element()
 }
 
@@ -515,7 +499,7 @@ impl ProgramDialog {
         };
         if program != "content_creator" && !fixed_target {
             let kind = if program == "verified_bot" { "bot" } else { "server" };
-            crate::ui::api_call(&this.state, cx, |api| async move { api.setx_get("/badges/programs/targets").await }, move |this: &mut Self, r, cx| {
+            crate::ui::api_call(&this.state, cx, |api| async move { api.badge_program_targets().await }, move |this: &mut Self, r, cx| {
                 this.targets = match r {
                     Ok(v) => {
                         let list: Vec<Value> = v.as_array().into_iter().flatten().filter(|e| e["kind"] == kind).cloned().collect();
@@ -553,11 +537,8 @@ impl ProgramDialog {
             self.checks = None;
             return;
         }
-        let mut path = format!("/badges/programs/{}/eligibility?target={}", self.program, self.target);
-        if self.exception {
-            path.push_str("&exception=true");
-        }
-        kit::load(&self.state, cx, move |api| async move { api.setx_get(&path).await }, |this: &mut Self, l| {
+        let (program, target, exception) = (self.program, self.target.clone(), self.exception);
+        kit::load(&self.state, cx, move |api| async move { api.badge_eligibility(&program, &target, exception).await }, |this: &mut Self, l| {
             this.checks = l.value().cloned();
         });
     }
@@ -643,22 +624,22 @@ impl ProgramDialog {
                 // `verifyOwnership` does not save the form first
                 if let Then::Verify = then {
                     let id = id.unwrap_or_default();
-                    return api.setx_post(&format!("/badges/applications/{id}/ownership/verify"), Value::Null).await.map(|a| (a, None));
+                    return api.badge_application_step(&id, BadgeStep::VerifyOwnership).await.map(|a| (a, None));
                 }
                 let draft = match &id {
-                    Some(id) => api.setx_patch(&format!("/badges/applications/{id}"), fields).await?,
-                    None => api.setx_post("/badges/applications", create).await?,
+                    Some(id) => api.edit_badge_application(id, &fields).await?,
+                    None => api.create_badge_application(&create).await?,
                 };
                 let id = kit::s(&draft, "_id").to_owned();
                 match then {
                     Then::Save | Then::Verify => Ok((draft, None)),
                     Then::Code { profile } => {
                         let (method, domain) = if profile { ("profile", String::new()) } else { (method, domain) };
-                        let issued = api.setx_post(&format!("/badges/applications/{id}/ownership"), json!({ "method": method, "domain": domain })).await?;
+                        let issued = api.badge_ownership_code(&id, method, &domain).await?;
                         let value = issued["value"].as_str().map(str::to_owned);
                         Ok((issued["application"].clone(), value))
                     }
-                    Then::Send => api.setx_post(&format!("/badges/applications/{id}/submit"), Value::Null).await.map(|a| (a, None)),
+                    Then::Send => api.badge_application_step(&id, BadgeStep::Submit).await.map(|a| (a, None)),
                 }
             },
             move |this: &mut Self, r, cx| {
@@ -1056,7 +1037,7 @@ pub fn applications_section<V: 'static>(
                 let Some(api) = st.read(cx).api.clone() else { return };
                 let (ch, id2) = (ch.clone(), id2.clone());
                 cx.spawn(async move |cx| {
-                    let _ = crate::runtime::run(async move { api.setx_post(&format!("/badges/applications/{id2}/withdraw"), Value::Null).await }).await;
+                    let _ = crate::runtime::run(async move { api.badge_application_step(&id2, BadgeStep::Withdraw).await }).await;
                     cx.update(|cx| ch(cx));
                 })
                 .detach();
@@ -1109,7 +1090,7 @@ impl AppealDialog {
             &self.state,
             window,
             cx,
-            move |api| async move { api.setx_post(&format!("/badges/applications/{id}/appeal"), json!({ "text": text })).await },
+            move |api| async move { api.appeal_badge_application(&id, &text).await },
             |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {

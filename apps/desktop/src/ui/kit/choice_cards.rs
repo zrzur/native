@@ -145,7 +145,7 @@ impl RenderOnce for ChoiceCards {
                 .when(!enabled, |d| {
                     d.opacity(t.disabled_opacity).cursor_not_allowed()
                 })
-                .focus_visible(move |s| s.shadow(focus_ring(focus)))
+                .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
                 .children(c.art)
                 .child(
                     v_flex()

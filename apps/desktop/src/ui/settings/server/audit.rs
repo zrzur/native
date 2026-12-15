@@ -11,7 +11,6 @@ use gpui::{
 use gpui_component::{Icon, menu::PopupMenuItem, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
-use zrzur_core::api::seg;
 use zrzur_i18n::t;
 use zrzur_markdown::TimestampStyle;
 
@@ -56,22 +55,6 @@ fn groups() -> Vec<(&'static str, String)> {
         ("apps", t("Apps and bots").into_owned()),
     ]
 }
-
-/// `auditQueryString`: one `type=` key per value.
-fn query(limit: usize, before: Option<&str>, user: Option<&str>, types: &[&str]) -> String {
-    let mut q = format!("limit={limit}");
-    if let Some(b) = before {
-        q.push_str(&format!("&before={}", seg(b)));
-    }
-    if let Some(u) = user {
-        q.push_str(&format!("&user={}", seg(u)));
-    }
-    for ty in types {
-        q.push_str(&format!("&type={}", seg(ty)));
-    }
-    q
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Create,
@@ -169,13 +152,11 @@ impl AuditLogPage {
         self.loading = true;
         self.error = false;
         cx.notify();
-        let path = format!(
-            "/servers/{}/audit_logs?{}",
-            seg(&self.server),
-            query(PAGE, before.as_deref(), (!self.actor.is_empty()).then_some(self.actor.as_str()), group_types(self.group))
-        );
+        let server = self.server.clone();
+        let (before2, actor) = (before.clone(), (!self.actor.is_empty()).then(|| self.actor.clone()));
+        let types = group_types(self.group);
         let older = before.is_some();
-        api_call(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        api_call(&self.state, cx, move |api| async move { api.audit_logs(&server, PAGE, before2.as_deref(), actor.as_deref(), types).await }, move |this: &mut Self, r, cx| {
             if this.generation != generation {
                 return;
             }

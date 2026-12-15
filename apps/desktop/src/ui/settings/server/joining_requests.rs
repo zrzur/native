@@ -11,7 +11,6 @@ use serde_json::Value;
 use zrzur_i18n::{t, t_args};
 
 use super::super::layout::page_stack;
-use super::server_path;
 use crate::state::AppState;
 use crate::ui::settings::parts::{self, Variant, hrow, row};
 use crate::ui::{api_call, colors};
@@ -73,11 +72,11 @@ impl JoinRequests {
 
     /// `server.fetchJoinRequests()`
     fn fetch(&mut self, cx: &mut Context<Self>) {
-        let path = format!("{}/join_requests", server_path(&self.server));
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Value>(&path).await },
+            move |api| async move { api.join_requests(&server).await },
             |this: &mut Self, r, cx| {
                 this.load = match r {
                     Ok(v) => {
@@ -138,23 +137,12 @@ impl JoinRequests {
         }
         self.busy = Some(user.clone());
         cx.notify();
-        let path = format!(
-            "{}/join_requests/{}/{}",
-            server_path(&self.server),
-            zrzur_core::api::seg(&user),
-            if approve { "approve" } else { "reject" }
-        );
+        let (server, who) = (self.server.clone(), user.clone());
         api_call(
             &self.state,
             cx,
             move |api| async move {
-                api.request::<Value>(
-                    reqwest::Method::POST,
-                    &path,
-                    None,
-                    &zrzur_core::api::Extra::default(),
-                )
-                .await
+                api.answer_join_request(&server, &who, approve).await
             },
             |this: &mut Self, r, cx| {
                 this.busy = None;

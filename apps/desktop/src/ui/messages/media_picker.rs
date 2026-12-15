@@ -641,7 +641,7 @@ fn skeletons(square: bool, p: &crate::theme::Palette) -> AnyElement {
     use gpui::AnimationExt as _;
     v_flex()
         .gap(px(6.))
-        .children((0..4).map(|r| h_flex().gap(px(6.)).child(cell(r * 2)).child(cell(r * 2 + 1))))
+        .children((0..4).map(|r| crate::ui::kit::hrow().gap(px(6.)).child(cell(r * 2)).child(cell(r * 2 + 1))))
         .into_any_element()
 }
 
@@ -690,14 +690,14 @@ impl Render for MediaPicker {
         });
         let focused = self.search.read(cx).focus_handle(cx).is_focused(window);
         let search = available.then(|| {
-            h_flex()
+            crate::ui::kit::hrow()
                 .flex_none()
                 .mt(px(12.))
                 .mx(px(12.))
                 .min_h(px(40.))
                 .py(px(4.))
                 .when(!rtl, |d| d.pl(px(12.)).pr(px(8.)))
-                .when(rtl, |d| d.pr(px(12.)).pl(px(8.)).flex_row_reverse())
+                .when(rtl, |d| d.pr(px(12.)).pl(px(8.)))
                 .gap(px(8.))
                 .rounded(px(7.))
                 .border_1()
@@ -855,7 +855,7 @@ impl MediaPicker {
                     while let Some(a) = it.next() {
                         let b = it.next();
                         rows.push(
-                            h_flex()
+                            crate::ui::kit::hrow()
                                 .gap(px(6.))
                                 .child(div().flex_1().min_w_0().child(a))
                                 .child(div().flex_1().min_w_0().children(b))
@@ -957,7 +957,7 @@ impl MediaPicker {
                     });
                     v_flex()
                         .child(
-                            h_flex()
+                            crate::ui::kit::hrow()
                                 .items_start()
                                 .gap(px(8.))
                                 .child(v_flex().flex_1().min_w_0().children(a))
@@ -1106,7 +1106,7 @@ impl MediaPicker {
         let mut rows = Vec::new();
         let mut it = cells.into_iter().peekable();
         while it.peek().is_some() {
-            let mut row = h_flex().gap(px(6.)).when(is_rtl(), |d| d.flex_row_reverse());
+            let mut row = crate::ui::kit::hrow().gap(px(6.));
             for _ in 0..3 {
                 row = match it.next() {
                     Some(c) => row.child(c),

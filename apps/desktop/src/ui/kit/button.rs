@@ -180,7 +180,12 @@ pub struct Look {
 }
 
 pub fn look(variant: ButtonVariant, cx: &App) -> Look {
-    let t = tokens(cx);
+    look_of(variant, &tokens(cx))
+}
+
+/// [`look`] from given tokens (callers without a `cx` pass
+/// `crate::ui::frame::tok::current()`).
+pub fn look_of(variant: ButtonVariant, t: &crate::theme::Tokens) -> Look {
     let clear = gpui::transparent_black();
     let s = Paint::solid;
     match variant {
@@ -387,7 +392,7 @@ impl RenderOnce for Button {
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .active(move |s| s.bg(pressed))
-                    .focus_visible(move |s| s.shadow(focus_ring(focus)))
+                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
             })
             .when_some(on_click.filter(|_| enabled), |d, f| {
                 d.on_click(move |e, w, cx| f(e, w, cx))

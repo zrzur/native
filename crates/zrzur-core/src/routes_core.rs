@@ -261,42 +261,6 @@ impl Api {
     }
 }
 
-/// One change to a temporary voice room (Zrzur's rooms,
-/// `/channels/:id/room`) or to its channel
-#[derive(Clone, Debug, PartialEq)]
-pub enum RoomAction {
-    /// `PATCH /channels/:id` (name, `voice.max_users`)
-    EditChannel(Value),
-    /// `PATCH …/room` (`locked`, `hidden`, `owner`)
-    Settings(Value),
-    /// `PUT` / `DELETE …/room/muted/:user`
-    Mute { user: String, muted: bool },
-    /// `PUT …/room/removed/:user`
-    Remove(String),
-    /// `PUT …/room/guests/:user`: may join while locked or hidden
-    LetIn(String),
-    /// `DELETE …/room/guests/:user`
-    TakeBack(String),
-}
-
-impl RoomAction {
-    pub fn parts(&self, channel: &str) -> (reqwest::Method, String, Option<Value>) {
-        use reqwest::Method as M;
-        let ch = format!("/channels/{}", seg(channel));
-        let room = format!("{ch}/room");
-        match self {
-            RoomAction::EditChannel(b) => (M::PATCH, ch, Some(b.clone())),
-            RoomAction::Settings(b) => (M::PATCH, room, Some(b.clone())),
-            RoomAction::Mute { user, muted } => {
-                (if *muted { M::PUT } else { M::DELETE }, format!("{room}/muted/{}", seg(user)), None)
-            }
-            RoomAction::Remove(u) => (M::PUT, format!("{room}/removed/{}", seg(u)), None),
-            RoomAction::LetIn(u) => (M::PUT, format!("{room}/guests/{}", seg(u)), None),
-            RoomAction::TakeBack(u) => (M::DELETE, format!("{room}/guests/{}", seg(u)), None),
-        }
-    }
-}
-
 impl Api {
     /// `POST /channels/:id/rooms`: your own temporary room from a room
     /// maker (one per server; asking again returns it), read into the
@@ -306,11 +270,6 @@ impl Api {
         self.request(reqwest::Method::POST, &path, None, &crate::api::Extra::default()).await
     }
 
-    /// One room change (no answer body)
-    pub async fn room_action(&self, channel: &str, action: &RoomAction) -> Result<()> {
-        let (method, path, body) = action.parts(channel);
-        self.send_empty(method, &path, body).await
-    }
 }
 
 impl Api {
@@ -563,6 +522,502 @@ impl Api {
         self.post(&format!("/safety/reports/{}/info", seg(id)), &json!({ "text": text })).await
     }
 
+    /// `POST /servers/:id/rules/accept`: agree to the server's rules
+    pub async fn accept_server_rules<T: serde::de::DeserializeOwned>(&self, server: &str) -> Result<T> {
+        self.post(&format!("/servers/{}/rules/accept", seg(server)), &json!({})).await
+    }
+
+    /// [`Api::open_server_ticket`] read into the caller's type
+    pub async fn open_server_ticket_as<T: serde::de::DeserializeOwned>(&self, server: &str, body: &Value) -> Result<T> {
+        self.post(&format!("/servers/{}/tickets", seg(server)), body).await
+    }
+
+    /// `PUT /users/:id/ignore` (or `DELETE` to stop): the answer is the new
+    /// ignored list
+    pub async fn set_ignored(&self, user: &str, ignore: bool) -> Result<Value> {
+        let path = format!("/users/{}/ignore", seg(user));
+        if ignore {
+            self.put(&path, &json!({})).await
+        } else {
+            self.request(reqwest::Method::DELETE, &path, None, &crate::api::Extra::default()).await
+        }
+    }
+
+    /// `GET /users/@me/ignored`
+    pub async fn ignored_users(&self) -> Result<Value> {
+        self.get("/users/@me/ignored").await
+    }
+
+    /// `DELETE /servers/:id/tickets/:channel`: delete a ticket's channel
+    pub async fn delete_server_ticket(&self, server: &str, channel: &str) -> Result<()> {
+        self.delete(&format!("/servers/{}/tickets/{}", seg(server), seg(channel))).await
+    }
+
+    /// `GET /users/:id/profile` as sent
+    pub async fn profile_json(&self, user: &str) -> Result<Value> {
+        self.get(&format!("/users/{}/profile", seg(user))).await
+    }
+
+    /// `GET /channels/:id/messages?limit=…&include_users=true` as sent
+    pub async fn recent_messages_json(&self, channel: &str, limit: u32) -> Result<Value> {
+        self.get(&format!("/channels/{}/messages?limit={limit}&include_users=true", seg(channel))).await
+    }
+
+    /// `GET /servers/:id/member_applications?status=Pending&limit=1`: how
+    /// many wait (`pending`)
+    pub async fn pending_member_applications(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/member_applications?status=Pending&limit=1", seg(server))).await
+    }
+
+    /// `GET /servers/:id/member_applications/:application`
+    pub async fn member_application(&self, server: &str, application: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/member_applications/{}", seg(server), seg(application))).await
+    }
+
+    /// `GET /servers/:id/member_applications` with the set filters
+    pub async fn member_applications_page(
+        &self,
+        server: &str,
+        status: Option<&str>,
+        form: Option<&str>,
+        after: Option<&str>,
+    ) -> Result<Value> {
+        let set: Vec<(&str, &str)> = [("status", status), ("form", form), ("after", after)]
+            .into_iter()
+            .filter_map(|(k, v)| v.filter(|v| !v.is_empty()).map(|v| (k, v)))
+            .collect();
+        let q = crate::api::query(&set);
+        self.get(&format!("/servers/{}/member_applications{q}", seg(server))).await
+    }
+
+    /// `POST /servers/:id/member_applications/:application/:action`
+    /// (`accept`, `refuse`, …)
+    pub async fn member_application_action(&self, server: &str, application: &str, action: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("/servers/{}/member_applications/{}/{}", seg(server), seg(application), seg(action)), body).await
+    }
+
+    /// `GET /users/@me/events?from&to&limit`: your events in a range
+    pub async fn my_events_between(&self, from: &str, to: &str, limit: u32) -> Result<Value> {
+        self.get(&format!("/users/@me/events?from={}&to={}&limit={limit}", seg(from), seg(to))).await
+    }
+
+    /// `GET /applications/:id/commands`: an app's global commands
+    pub async fn app_global_commands(&self, app: &str) -> Result<Value> {
+        self.get(&format!("/applications/{}/commands", seg(app))).await
+    }
+
+    /// `PUT /applications/:id/commands` with the whole list
+    pub async fn set_app_global_commands(&self, app: &str, list: Value) -> Result<Value> {
+        let path = format!("/applications/{}/commands", seg(app));
+        self.request(reqwest::Method::PUT, &path, Some(list), &crate::api::Extra::default()).await
+    }
+
+    /// `DELETE /applications/:id/commands/:command`
+    pub async fn delete_app_global_command(&self, app: &str, command: &str) -> Result<()> {
+        self.delete(&format!("/applications/{}/commands/{}", seg(app), seg(command))).await
+    }
+
+    /// `/bots/:id/discover`: read (`GET`), list or change (`PUT`/`PATCH`) or
+    /// withdraw (`DELETE`) a bot's Discover listing
+    pub async fn bot_discover(&self, bot: &str, method: reqwest::Method, body: Option<Value>) -> Result<Value> {
+        let path = format!("/bots/{}/discover", seg(bot));
+        self.request(method, &path, body, &crate::api::Extra::default()).await
+    }
+
+    /// `PATCH /users/:id` (your own bot's user) as sent
+    pub async fn edit_user_json(&self, user: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/users/{}", seg(user)), body).await
+    }
+
+    /// `/bots/:id/verification`: read (`GET`), ask (`POST`), change
+    /// (`PATCH`) or withdraw (`DELETE`) a bot's verification request
+    pub async fn bot_verification(&self, bot: &str, method: reqwest::Method, body: Option<Value>) -> Result<Value> {
+        let path = format!("/bots/{}/verification", seg(bot));
+        self.request(method, &path, body, &crate::api::Extra::default()).await
+    }
+
+    /// `PUT` (claim) or `DELETE` (let go) `/servers/:id/tickets/:channel/claim`
+    pub async fn claim_ticket(&self, server: &str, channel: &str, claim: bool) -> Result<Value> {
+        let path = format!("/servers/{}/tickets/{}/claim", seg(server), seg(channel));
+        let method = if claim { reqwest::Method::PUT } else { reqwest::Method::DELETE };
+        self.request(method, &path, None, &crate::api::Extra::default()).await
+    }
+
+    /// `POST /servers/:id/tickets/:channel/reopen`
+    pub async fn reopen_ticket(&self, server: &str, channel: &str) -> Result<Value> {
+        let path = format!("/servers/{}/tickets/{}/reopen", seg(server), seg(channel));
+        self.request(reqwest::Method::POST, &path, None, &crate::api::Extra::default()).await
+    }
+
+    /// `POST /servers/:id/tickets/:channel/remind`
+    pub async fn remind_ticket(&self, server: &str, channel: &str) -> Result<Value> {
+        let path = format!("/servers/{}/tickets/{}/remind", seg(server), seg(channel));
+        self.request(reqwest::Method::POST, &path, None, &crate::api::Extra::default()).await
+    }
+
+    /// `GET /channels/:id/messages?limit=…&include_users=true[&before=…]` as sent
+    pub async fn messages_page_json(&self, channel: &str, limit: u32, before: Option<&str>) -> Result<Value> {
+        let mut path = format!("/channels/{}/messages?limit={limit}&include_users=true", seg(channel));
+        if let Some(b) = before {
+            path.push_str(&format!("&before={}", seg(b)));
+        }
+        self.get(&path).await
+    }
+
+    /// `GET /users/@me/connections`: your linked accounts
+    pub async fn connections(&self) -> Result<Value> {
+        self.get("/users/@me/connections").await
+    }
+
+    /// `POST /users/@me/connections/:service/start` (`{ origin }`): the
+    /// service's sign-in page (`url`)
+    pub async fn start_connection(&self, service: &str, origin: &str) -> Result<Value> {
+        self.post(&format!("/users/@me/connections/{}/start", seg(service)), &json!({ "origin": origin })).await
+    }
+
+    /// `POST /users/@me/connections/bluesky/start|finish` (`{ handle }`)
+    pub async fn bluesky_connection(&self, finish: bool, handle: &str) -> Result<Value> {
+        let step = if finish { "finish" } else { "start" };
+        self.post(&format!("/users/@me/connections/bluesky/{step}"), &json!({ "handle": handle })).await
+    }
+
+    /// `PATCH /users/@me/connections/:service` (shown, consent, lists…)
+    pub async fn edit_connection(&self, service: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/users/@me/connections/{}", seg(service)), body).await
+    }
+
+    /// `POST /users/@me/connections/:service/refresh`
+    pub async fn refresh_connection(&self, service: &str) -> Result<Value> {
+        let path = format!("/users/@me/connections/{}/refresh", seg(service));
+        self.request(reqwest::Method::POST, &path, None, &crate::api::Extra::default()).await
+    }
+
+    /// `DELETE /users/@me/connections/:service`
+    pub async fn remove_connection(&self, service: &str) -> Result<()> {
+        self.delete(&format!("/users/@me/connections/{}", seg(service))).await
+    }
+
+    /// `GET /users/@me/change-requests`: changes others asked for on your
+    /// account
+    pub async fn change_requests(&self) -> Result<Value> {
+        self.get("/users/@me/change-requests").await
+    }
+
+    /// `POST /users/@me/change-requests/:id` (`{ accept }`)
+    pub async fn answer_change_request(&self, id: &str, accept: bool) -> Result<Value> {
+        self.post(&format!("/users/@me/change-requests/{}", seg(id)), &json!({ "accept": accept })).await
+    }
+
+    /// `PATCH /auth/account/age` as sent (month of birth, maybe a password)
+    pub async fn set_account_age(&self, body: &Value) -> Result<Value> {
+        self.patch("/auth/account/age", body).await
+    }
+
+    /// `GET /badges/applications/@me`: your badge applications
+    pub async fn my_badge_applications(&self) -> Result<Value> {
+        self.get("/badges/applications/@me").await
+    }
+
+    /// `GET /badges/programs/targets`: what you may apply for
+    pub async fn badge_program_targets(&self) -> Result<Value> {
+        self.get("/badges/programs/targets").await
+    }
+
+    /// `GET /badges/programs/:program/eligibility?target=…[&exception=true]`
+    pub async fn badge_eligibility(&self, program: &str, target: &str, exception: bool) -> Result<Value> {
+        let more = if exception { "&exception=true" } else { "" };
+        self.get(&format!("/badges/programs/{}/eligibility?target={}{more}", seg(program), seg(target))).await
+    }
+
+    /// `POST /badges/applications`: a new draft
+    pub async fn create_badge_application(&self, body: &Value) -> Result<Value> {
+        self.post("/badges/applications", body).await
+    }
+
+    /// `PATCH /badges/applications/:id`
+    pub async fn edit_badge_application(&self, id: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/badges/applications/{}", seg(id)), body).await
+    }
+
+    /// `POST /badges/applications/:id/:step` with no fields (`submit`,
+    /// `withdraw`, `ownership/verify`)
+    pub async fn badge_application_step(&self, id: &str, step: BadgeStep) -> Result<Value> {
+        let step = match step {
+            BadgeStep::Submit => "submit",
+            BadgeStep::Withdraw => "withdraw",
+            BadgeStep::VerifyOwnership => "ownership/verify",
+        };
+        self.post(&format!("/badges/applications/{}/{step}", seg(id)), &Value::Null).await
+    }
+
+    /// `POST /badges/applications/:id/ownership` (`{ method, domain }`): the
+    /// proof code
+    pub async fn badge_ownership_code(&self, id: &str, method: &str, domain: &str) -> Result<Value> {
+        self.post(&format!("/badges/applications/{}/ownership", seg(id)), &json!({ "method": method, "domain": domain })).await
+    }
+
+    /// `POST /badges/applications/:id/appeal` (`{ text }`)
+    pub async fn appeal_badge_application(&self, id: &str, text: &str) -> Result<Value> {
+        self.post(&format!("/badges/applications/{}/appeal", seg(id)), &json!({ "text": text })).await
+    }
+
+    /// `GET /safety/standing`: your account standing
+    pub async fn safety_standing(&self) -> Result<Value> {
+        self.get("/safety/standing").await
+    }
+
+    /// `GET /safety/reports`: the reports you sent
+    pub async fn my_reports(&self) -> Result<Value> {
+        self.get("/safety/reports").await
+    }
+
+    /// `POST /oauth2/authorize` as sent (an app asks for your account)
+    pub async fn oauth_authorize(&self, body: &Value) -> Result<Value> {
+        self.post("/oauth2/authorize", body).await
+    }
+
+    /// `GET /channels/:id/threads[?archived=true][&limit=]`, read into the
+    /// caller's type
+    pub async fn threads_as<T: serde::de::DeserializeOwned>(&self, channel: &str, archived: bool, limit: Option<u32>) -> Result<T> {
+        let mut q = vec![];
+        if archived {
+            q.push("archived=true".to_owned());
+        }
+        if let Some(l) = limit {
+            q.push(format!("limit={l}"));
+        }
+        let q = if q.is_empty() { String::new() } else { format!("?{}", q.join("&")) };
+        self.get(&format!("/channels/{}/threads{q}", seg(channel))).await
+    }
+
+    /// `POST /channels/:id/threads` as sent, read into the caller's type
+    pub async fn create_thread_as<T: serde::de::DeserializeOwned>(&self, channel: &str, body: &Value) -> Result<T> {
+        self.post(&format!("/channels/{}/threads", seg(channel)), body).await
+    }
+
+    /// `PATCH /servers/:id` as sent, read into the caller's type
+    pub async fn edit_server_as<T: serde::de::DeserializeOwned>(&self, server: &str, body: &Value) -> Result<T> {
+        self.patch(&format!("/servers/{}", seg(server)), body).await
+    }
+
+    /// `GET /channels/:id/stream_preview/:user`: the last still of a screen
+    /// share (`image` base64, `content_type`)
+    pub async fn stream_preview(&self, channel: &str, user: &str) -> Result<Value> {
+        self.get(&format!("/channels/{}/stream_preview/{}", seg(channel), seg(user))).await
+    }
+
+    /// `PUT /channels/:id/stream_preview` (`{ image }`): your share's still
+    pub async fn put_stream_preview(&self, channel: &str, image: &str) -> Result<Value> {
+        self.put(&format!("/channels/{}/stream_preview", seg(channel)), &json!({ "image": image })).await
+    }
+
+    /// `GET /discover/tournaments/:id`: a public tournament page
+    pub async fn public_tournament(&self, id: &str) -> Result<Value> {
+        self.get(&format!("/discover/tournaments/{}", seg(id))).await
+    }
+
+    /// `GET /discover/tournaments/:id/calendar.ics`: the calendar file
+    pub async fn public_tournament_calendar(&self, id: &str) -> Result<Vec<u8>> {
+        let path = format!("/discover/tournaments/{}/calendar.ics", seg(id));
+        self.send_raw(reqwest::Method::GET, &path, None, &crate::api::Extra::default()).await
+    }
+
+    /// `GET /community/:kind?limit&sort=popular[&query][&favourites][&offset]`:
+    /// one page of community designs
+    pub async fn community_list(&self, kind: &str, query: &str, favourites: bool, offset: usize, limit: usize) -> Result<Value> {
+        let mut q = vec![format!("limit={limit}"), "sort=popular".to_owned()];
+        let query = query.trim();
+        if !query.is_empty() {
+            q.push(format!("query={}", seg(query)));
+        }
+        if favourites {
+            q.push("favourites=true".into());
+        }
+        if offset > 0 {
+            q.push(format!("offset={offset}"));
+        }
+        self.get(&format!("/community/{}?{}", seg(kind), q.join("&"))).await
+    }
+
+    /// `GET /community/creators/:user/designs`: what someone made
+    pub async fn creator_designs(&self, user: &str) -> Result<Value> {
+        self.get(&format!("/community/creators/{}/designs", seg(user))).await
+    }
+
+    /// `GET /community/items/:id`
+    pub async fn community_item(&self, id: &str) -> Result<Value> {
+        self.get(&format!("/community/items/{}", seg(id))).await
+    }
+
+    /// `PUT` (on) or `DELETE` (off) `/community/items/:id/favourite`
+    pub async fn favourite_community_item(&self, id: &str, on: bool) -> Result<()> {
+        let path = format!("/community/items/{}/favourite", seg(id));
+        if on {
+            self.request::<Value>(reqwest::Method::PUT, &path, None, &crate::api::Extra::default()).await.map(|_| ())
+        } else {
+            self.delete(&path).await
+        }
+    }
+
+    /// `POST /community/items/:id/erase` (`{ reason, version }`)
+    pub async fn erase_community_item(&self, id: &str, body: Value) -> Result<()> {
+        let path = format!("/community/items/{}/erase", seg(id));
+        self.request::<Value>(reqwest::Method::POST, &path, Some(body), &crate::api::Extra::default()).await.map(|_| ())
+    }
+
+    /// `POST /community/:kind`: publish a design
+    pub async fn publish_community_item(&self, kind: &str, body: Value) -> Result<Value> {
+        let path = format!("/community/{}", seg(kind));
+        self.request(reqwest::Method::POST, &path, Some(body), &crate::api::Extra::default()).await
+    }
+
+    /// `POST /community/items/:id/archive`
+    pub async fn archive_community_item(&self, id: &str) -> Result<Value> {
+        let path = format!("/community/items/{}/archive", seg(id));
+        self.request(reqwest::Method::POST, &path, None, &crate::api::Extra::default()).await
+    }
+
+    /// `DELETE /community/items/:id`
+    pub async fn delete_community_item(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/community/items/{}", seg(id))).await
+    }
+
+    /// `PATCH /users/@me` as sent
+    pub async fn edit_me_json(&self, body: Value) -> Result<Value> {
+        self.request(reqwest::Method::PATCH, "/users/@me", Some(body), &crate::api::Extra::default()).await
+    }
+
+    /// `POST /game-invites/requests/:user`: ask to join someone's game
+    pub async fn ask_game_invite(&self, user: &str) -> Result<Value> {
+        self.post(&format!("/game-invites/requests/{}", seg(user)), &json!({})).await
+    }
+
+    /// `POST /game-invites/requests/:id/accept`
+    pub async fn accept_game_invite_request(&self, id: &str) -> Result<Value> {
+        self.post(&format!("/game-invites/requests/{}/accept", seg(id)), &json!({})).await
+    }
+
+    /// `POST /game-invites/:id/join`
+    pub async fn join_game_invite(&self, id: &str) -> Result<Value> {
+        self.post(&format!("/game-invites/{}/join", seg(id)), &json!({})).await
+    }
+
+    /// `POST /servers/:id/member_applications/forms/:form/apply` (`{ answers }`)
+    pub async fn apply_member_form(&self, server: &str, form: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("/servers/{}/member_applications/forms/{}/apply", seg(server), seg(form)), body).await
+    }
+
+    /// `DELETE …/reactions/:emoji?remove_all=true`: everyone's reaction
+    pub async fn remove_reaction_all(&self, channel: &str, message: &str, emoji: &str) -> Result<Value> {
+        let path = format!("/channels/{}/messages/{}/reactions/{}?remove_all=true", seg(channel), seg(message), seg(emoji));
+        self.request(reqwest::Method::DELETE, &path, None, &crate::api::Extra::default()).await
+    }
+
+    /// `PATCH /servers/:id/categories/:category` (title, description)
+    pub async fn edit_category(&self, server: &str, category: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/servers/{}/categories/{}", seg(server), seg(category)), body).await
+    }
+
+    /// `PUT /channels/:id/permissions/:role` as sent
+    pub async fn put_channel_permissions_json(&self, channel: &str, role: &str, body: &Value) -> Result<Value> {
+        self.put(&format!("/channels/{}/permissions/{}", seg(channel), seg(role)), body).await
+    }
+
+    /// `GET /servers/:id/audit_logs?limit[&before][&user][&type…]`
+    pub async fn audit_logs(&self, server: &str, limit: usize, before: Option<&str>, user: Option<&str>, types: &[&str]) -> Result<Value> {
+        let mut q = format!("limit={limit}");
+        if let Some(b) = before {
+            q.push_str(&format!("&before={}", seg(b)));
+        }
+        if let Some(u) = user {
+            q.push_str(&format!("&user={}", seg(u)));
+        }
+        for ty in types {
+            q.push_str(&format!("&type={}", seg(ty)));
+        }
+        self.get(&format!("/servers/{}/audit_logs?{q}", seg(server))).await
+    }
+
+    /// `GET /servers/:id/insights?days&utc_offset` (minutes)
+    pub async fn server_insights(&self, server: &str, days: u32, utc_offset: i32) -> Result<Value> {
+        self.get(&format!("/servers/{}/insights?days={days}&utc_offset={utc_offset}", seg(server))).await
+    }
+
+    /// `GET /servers/:id/tournaments`
+    pub async fn server_tournaments(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/tournaments", seg(server))).await
+    }
+
+    /// `/servers/:id/discover`: read (`GET`), list or change (`PUT`/`PATCH`)
+    /// or withdraw (`DELETE`) the server's Discover listing
+    pub async fn server_discover(&self, server: &str, method: reqwest::Method, body: Option<Value>) -> Result<Value> {
+        let path = format!("/servers/{}/discover", seg(server));
+        self.request(method, &path, body, &crate::api::Extra::default()).await
+    }
+
+    /// `GET /servers/:id/on_join`
+    pub async fn server_on_join(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/on_join", seg(server))).await
+    }
+
+    /// `PUT /servers/:id/on_join`
+    pub async fn set_server_on_join(&self, server: &str, body: &Value) -> Result<Value> {
+        self.put(&format!("/servers/{}/on_join", seg(server)), body).await
+    }
+
+    /// `GET /servers/:id/join_requests`
+    pub async fn join_requests(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/join_requests", seg(server))).await
+    }
+
+    /// `POST /servers/:id/join_requests/:user/approve|reject`
+    pub async fn answer_join_request(&self, server: &str, user: &str, approve: bool) -> Result<Value> {
+        let step = if approve { "approve" } else { "reject" };
+        let path = format!("/servers/{}/join_requests/{}/{step}", seg(server), seg(user));
+        self.request(reqwest::Method::POST, &path, None, &crate::api::Extra::default()).await
+    }
+
+    /// `POST /servers/:id/member_applications/forms`: a new form
+    pub async fn create_member_form(&self, server: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("/servers/{}/member_applications/forms", seg(server)), body).await
+    }
+
+    /// `PATCH /servers/:id/member_applications/forms/:form`
+    pub async fn edit_member_form(&self, server: &str, form: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/servers/{}/member_applications/forms/{}", seg(server), seg(form)), body).await
+    }
+
+    /// `DELETE /servers/:id/member_applications/forms/:form`
+    pub async fn delete_member_form(&self, server: &str, form: &str) -> Result<()> {
+        self.delete(&format!("/servers/{}/member_applications/forms/{}", seg(server), seg(form))).await
+    }
+
+    /// `POST /servers/:id/member_applications/forms/:form/panel`: post the
+    /// form's panel in a channel
+    pub async fn member_form_panel(&self, server: &str, form: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("/servers/{}/member_applications/forms/{}/panel", seg(server), seg(form)), body).await
+    }
+
+    /// `PUT /servers/:id/soundboard/:file` (`{ name, duration_ms, emoji? }`)
+    pub async fn add_server_sound<T: serde::de::DeserializeOwned>(&self, server: &str, file: &str, body: &Value) -> Result<T> {
+        self.put(&format!("/servers/{}/soundboard/{}", seg(server), seg(file)), body).await
+    }
+
+    /// `DELETE /servers/:id/soundboard/:sound`
+    pub async fn delete_server_sound(&self, server: &str, sound: &str) -> Result<()> {
+        self.delete(&format!("/servers/{}/soundboard/{}", seg(server), seg(sound))).await
+    }
+
+    /// `GET /community/permissions`
+    pub async fn community_permissions(&self) -> Result<Value> {
+        self.get("/community/permissions").await
+    }
+
+    /// `GET /users/@me` as sent
+    pub async fn me_json(&self) -> Result<Value> {
+        self.get("/users/@me").await
+    }
+
     /// `PUT /servers/:id/safety/pause` (pause invites or direct messages)
     pub async fn pause_server(&self, server: &str, body: &Value) -> Result<Value> {
         self.put(&format!("/servers/{}/safety/pause", seg(server)), body).await
@@ -669,6 +1124,24 @@ pub enum EventAction {
     Seat { user: String, over_capacity: bool },
     /// `DELETE …/attendees/:user`
     Unseat(String),
+    /// `PUT …/rsvp` (`{ answer }`)
+    Answer(String),
+    /// `DELETE …/rsvp` (take your answer back)
+    Unanswer,
+    /// `PUT …/notices` (`{ muted }`: your reminders for it)
+    Notices { muted: bool },
+    /// `POST …/publish` (a draft goes out)
+    Publish,
+    /// `POST …/start`
+    Start,
+    /// `POST …/end`
+    End,
+    /// `POST …/copy` (a new draft with the same details)
+    Copy,
+    /// `POST …/cancel[?series=true]`
+    Cancel { series: bool },
+    /// `DELETE …[?series=true]`
+    Delete { series: bool },
 }
 
 impl EventAction {
@@ -686,8 +1159,27 @@ impl EventAction {
                 Some(if *over_capacity { json!({ "over_capacity": true }) } else { json!({}) }),
             ),
             EventAction::Unseat(u) => (M::DELETE, format!("{base}/attendees/{}", seg(u)), None),
+            EventAction::Answer(a) => (M::PUT, format!("{base}/rsvp"), Some(json!({ "answer": a }))),
+            EventAction::Unanswer => (M::DELETE, format!("{base}/rsvp"), None),
+            EventAction::Notices { muted } => (M::PUT, format!("{base}/notices"), Some(json!({ "muted": muted }))),
+            EventAction::Publish => (M::POST, format!("{base}/publish"), Some(json!({}))),
+            EventAction::Start => (M::POST, format!("{base}/start"), Some(json!({}))),
+            EventAction::End => (M::POST, format!("{base}/end"), Some(json!({}))),
+            EventAction::Copy => (M::POST, format!("{base}/copy"), Some(json!({}))),
+            EventAction::Cancel { series } => {
+                (M::POST, format!("{base}/cancel{}", if *series { "?series=true" } else { "" }), Some(json!({})))
+            }
+            EventAction::Delete { series } => (M::DELETE, format!("{base}{}", if *series { "?series=true" } else { "" }), None),
         }
     }
+}
+
+/// A badge application step with no fields
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BadgeStep {
+    Submit,
+    Withdraw,
+    VerifyOwnership,
 }
 
 impl Api {
@@ -748,7 +1240,5 @@ mod tests {
         assert_eq!(StickerOwner::of_server("x").path(), "/servers/x/stickers");
         let (m, p, _) = StageAction::LowerHand("@me".into()).parts("c");
         assert_eq!((m, p.as_str()), (reqwest::Method::DELETE, "/channels/c/stage/hands/@me"));
-        let (m, p, _) = RoomAction::Mute { user: "u".into(), muted: false }.parts("c");
-        assert_eq!((m, p.as_str()), (reqwest::Method::DELETE, "/channels/c/room/muted/u"));
     }
 }

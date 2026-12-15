@@ -358,7 +358,7 @@ pub fn section(
                     )
                 })
             });
-            el = el.child(gpui_component::h_flex().flex_none().child(button));
+            el = el.child(crate::ui::kit::hrow().flex_none().child(button));
         }
         sec = sec.child(el);
     }

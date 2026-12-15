@@ -387,22 +387,6 @@ pub fn frames_open(state: &crate::state::AppState) -> bool {
     state.config.as_ref().is_some_and(|c| c.feature("community_frames"))
 }
 
-/// The query of one community list (`communityParams`, `useCommunity`).
-pub fn list_path(kind: &str, query: &str, favourites: bool, offset: usize, limit: usize) -> String {
-    let mut q = vec![format!("limit={limit}"), "sort=popular".to_owned()];
-    let query = query.trim();
-    if !query.is_empty() {
-        q.push(format!("query={}", zrzur_core::api::seg(query)));
-    }
-    if favourites {
-        q.push("favourites=true".into());
-    }
-    if offset > 0 {
-        q.push(format!("offset={offset}"));
-    }
-    format!("/community/{kind}?{}", q.join("&"))
-}
-
 /// `PAGE`: community designs asked for at once, per kind.
 pub const PAGE: usize = 48;
 /// `PAGE_TILES`: tiles one "Show more" adds.

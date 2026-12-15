@@ -22,7 +22,7 @@ use std::rc::Rc;
 use gpui::{
     AnimationExt as _, AnyElement, App, BoxShadow, ElementId, Entity, Focusable as _, FontWeight, Hsla, InteractiveElement,
     IntoElement, ParentElement, Render, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    point, prelude::FluentBuilder, px,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon, WindowExt as _,
@@ -38,60 +38,77 @@ use crate::ui::settings::parts::{self, Variant};
 
 // ------------------------------------------------------------ tokens
 
-fn hex(c: u32) -> Hsla {
-    gpui::rgb(c).into()
+// (lane kit, review item 5) every token reads the theme in effect
+// (`ui::frame::tok::current()`); the comments give the Night values.
+fn tk() -> std::sync::Arc<crate::theme::Tokens> {
+    crate::ui::frame::tok::current()
 }
 
 /// `--z-dialog-surface` in Night (brand shell): `bgFloating` #11121C.
 pub fn surface() -> Hsla {
-    hex(0x11121C)
+    tk().dialog_surface.flat()
 }
 /// `--z-popover-border` in Night: `floatBorder` #212335.
 pub fn border() -> Hsla {
-    hex(0x212335)
+    tk().popover_border
 }
 /// `--z-dialog-card` in Night: `floatCard` #191B2A.
 pub fn card() -> Hsla {
-    hex(0x191B2A)
+    tk().dialog_card
 }
 /// `--z-box-bg` #141522.
 pub fn box_bg() -> Hsla {
-    hex(0x141522)
+    tk().box_solid()
 }
 /// `--z-box-border`: 1px rgb(160 170 255 / 0.08).
 pub fn box_border() -> Hsla {
-    parts::rgba(160, 170, 255, 0.08)
+    tk().box_border()
 }
 /// `--z-float-hover` #1F2234.
 pub fn float_hover() -> Hsla {
-    hex(0x1F2234)
+    tk().float_hover
 }
 /// `--z-float-button` #20233A.
 pub fn float_button() -> Hsla {
-    hex(0x20233A)
+    tk().float_button
 }
 /// `--z-float-button-hover` #292D45.
 pub fn float_button_hover() -> Hsla {
-    hex(0x292D45)
+    tk().float_button_hover
 }
 /// `--z-float-warning` #F07A9A.
 pub fn float_warning() -> Hsla {
-    hex(0xF07A9A)
+    tk().float_warning
 }
-/// `--z-box-radius`: 16.
+/// `--z-box-radius`: 16 at the default corner setting (see [`box_radius`]).
 pub const BOX_RADIUS: f32 = 16.;
-/// `--z-shape-dialog`: 16.
+/// `--z-shape-dialog`: 16 at the default corner setting (see [`dialog_radius`]).
 pub const DIALOG_RADIUS: f32 = 16.;
+
+/// `--z-box-radius` of the corner setting in effect (radius + 6).
+pub fn box_radius() -> f32 {
+    tk().box_radius()
+}
+/// `--z-shape-dialog` of the corner setting in effect (radius + 6).
+pub fn dialog_radius() -> f32 {
+    tk().shape_dialog()
+}
 
 /// `--z-popover-lift`: 0 12px 32px rgb(0 0 0 / 0.45).
 pub fn lift() -> Vec<BoxShadow> {
-    vec![BoxShadow {
-        color: gpui::black().opacity(0.45),
-        offset: point(px(0.), px(12.)),
-        blur_radius: px(32.),
-        spread_radius: px(0.),
-        inset: false,
-    }]
+    tk().popover_lift()
+}
+
+/// The web Dialog's surface on a gpui-component dialog: `--z-dialog-surface`,
+/// 1px `--z-popover-border`, `--z-shape-dialog` corners and the popover lift.
+/// Every dialog opened here and through `modals::show` wears it.
+pub fn shell(dialog: gpui_component::dialog::Dialog, _cx: &App) -> gpui_component::dialog::Dialog {
+    dialog
+        .bg(surface())
+        .border_1()
+        .border_color(border())
+        .rounded(px(dialog_radius()))
+        .shadow(lift())
 }
 
 // ------------------------------------------------------------- open
@@ -137,7 +154,7 @@ pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent
             .bg(surface())
             .border_1()
             .border_color(border())
-            .rounded(px(DIALOG_RADIUS))
+            .rounded(px(dialog_radius()))
             .shadow(lift())
             .child(view.clone())
     });
@@ -167,7 +184,7 @@ pub fn open_dismissable<V: Render>(
             .bg(surface())
             .border_1()
             .border_color(border())
-            .rounded(px(DIALOG_RADIUS))
+            .rounded(px(dialog_radius()))
             .shadow(lift())
             .on_cancel(move |_, window, cx| {
                 on_dismiss(window, cx);
@@ -382,16 +399,19 @@ fn button_variant(v: ActionVariant) -> Variant {
 }
 
 /// The spinning circle of a loading button.
+/// (lane icons) Dialog.tsx `Spinner`: a 14px ring in the text colour, its
+/// inline-end quarter open, a turn every 0.7s (assets_icons.rs draws it).
 pub fn spinner(color: Hsla, id: impl Into<ElementId>) -> impl IntoElement {
-    let icon = Icon::new(L::LoaderCircle).size(px(16.)).text_color(color);
+    let path = if crate::ui::is_rtl() { "frame/spinner-rtl.svg" } else { "frame/spinner.svg" };
+    let ring = gpui::svg().path(path).size(px(14.)).flex_none().text_color(color);
     // (lane motion) still with reduced motion, as the web's global CSS rule
     if crate::ui::kit::presence::css_still() {
-        return icon.into_any_element();
+        return ring.into_any_element();
     }
-    icon.with_animation(
+    ring.with_animation(
         id,
-        gpui::Animation::new(std::time::Duration::from_millis(800)).repeat(),
-        |icon, d| icon.transform(gpui::Transformation::rotate(gpui::percentage(d))),
+        gpui::Animation::new(std::time::Duration::from_millis(700)).repeat(),
+        |ring, d| ring.with_transformation(gpui::Transformation::rotate(gpui::percentage(d))),
     )
     .into_any_element()
 }
@@ -416,7 +436,7 @@ fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: b
             };
             let mut b = parts::button(p, ("dialog-action", i), "", button_variant(v)).h(px(36.)).px(px(16.));
             if v == ActionVariant::Success {
-                b = b.bg(p.success).text_color(hex(0x0A0B12));
+                b = b.bg(p.success).text_color(tk().on_success);
             }
             if pair {
                 b = b.flex_1().min_w_0().h(px(40.));
@@ -552,7 +572,7 @@ impl RenderOnce for Frame {
                         .mt(px(16.))
                         .px(px(12.))
                         .py(px(8.))
-                        .rounded(px(BOX_RADIUS))
+                        .rounded(px(box_radius()))
                         .bg(box_bg())
                         .border_1()
                         .border_color(box_border())
@@ -591,7 +611,7 @@ pub fn subject(p: &Palette, icon: impl IntoElement, name: impl Into<SharedString
         .items_center()
         .gap(px(12.))
         .p(px(12.))
-        .rounded(px(BOX_RADIUS))
+        .rounded(px(box_radius()))
         .bg(box_bg())
         .border_1()
         .border_color(box_border())
@@ -658,10 +678,11 @@ pub fn text_field(
                 .px(px(14.))
                 .gap(px(10.))
                 .items_center()
-                .rounded(px(10.))
-                .bg(p.field)
+                .rounded(px(tk().shape_field()))
+                .bg(tk().field_bg)
                 .border_1()
                 .border_color(if focused { p.accent } else { parts::field_border() })
+                .when(focused, |d| d.shadow(tk().field_focus_shadow()))
                 .when(!focused, |d| d.hover(move |d| d.border_color(hover_border)))
                 .text_size(px(15.))
                 .text_color(p.fg_primary)

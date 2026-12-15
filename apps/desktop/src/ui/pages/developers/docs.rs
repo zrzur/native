@@ -272,7 +272,7 @@ impl DocsPortal {
 
     fn sidebar(&mut self, rtl: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
-        let row = || h_flex().when(rtl, |d| d.flex_row_reverse());
+        let row = || crate::ui::kit::hrow();
         let current = self.page.as_ref().map(|l| l.id.clone());
         let this = cx.entity().downgrade();
 
@@ -471,7 +471,7 @@ impl DocsPortal {
     fn content(&mut self, rtl: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
-        let row = || h_flex().when(rtl, |d| d.flex_row_reverse());
+        let row = || crate::ui::kit::hrow();
         let wrap = |el: AnyElement, mt: f32| div().w_full().max_w(px(800.)).mt(px(mt)).child(el).into_any_element();
         let mut children: Vec<AnyElement> = vec![];
         let mut anchors = vec![];
@@ -609,7 +609,7 @@ impl DocsPortal {
         let at = all.iter().position(|x| *x == id);
         let previous = at.and_then(|i| i.checked_sub(1)).map(|i| all[i]);
         let next = at.and_then(|i| all.get(i + 1)).copied();
-        let row = || h_flex().when(rtl, |d| d.flex_row_reverse());
+        let row = || crate::ui::kit::hrow();
         let this = cx.entity().downgrade();
         let card = |key: &str, page: &str, small: String, arrow: &'static str, end: bool| {
             let this = this.clone();
@@ -814,8 +814,7 @@ impl Render for DocsPortal {
         }
         let p = crate::ui::colors(cx);
         // `DevelopersDocs` header in the app: the code mark and the title
-        let header = h_flex()
-            .when(rtl, |d| d.flex_row_reverse())
+        let header = crate::ui::kit::hrow()
             .flex_none()
             .h(px(56.))
             .px(px(20.))
@@ -848,6 +847,6 @@ impl Render for DocsPortal {
             .bg(tok::bg_page())
             .text_color(p.fg_primary)
             .child(header)
-            .child(h_flex().when(rtl, |d| d.flex_row_reverse()).flex_1().min_h_0().min_w_0().items_start().child(sidebar).child(content).children(toc))
+            .child(crate::ui::kit::hrow().flex_1().min_h_0().min_w_0().items_start().child(sidebar).child(content).children(toc))
     }
 }

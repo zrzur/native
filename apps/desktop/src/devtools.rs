@@ -77,6 +77,9 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         "voice-unshare" => crate::voice::stop_share(cx),
                         // (lane callvideo) camera on/off (`ZRZUR_TEST_CAMERA=1`: a test picture)
                         "voice-camera" => crate::voice::toggle_camera(cx),
+                        // (lane callvideo) as if the pointer moved over the call: the
+                        // shared screen's buttons show (ui/screens/call_bar.rs)
+                        "voice-touch" => crate::ui::screens::call_bar::touch(cx),
                         "voice-full" => crate::voice::toggle_fullscreen(cx),
                         "voice-others" => crate::voice::toggle_show_bar(cx),
                         "voice-focus" => {
@@ -225,7 +228,7 @@ impl gpui::Render for VoicePreview {
             .bg(p.bg_sidebar)
             .child(gpui::div().flex_1().p_2().children(crate::ui::voice_channel::sidebar_participants(&self.state, &self.channel, cx)))
             .children(crate::ui::voice_panel::render(&self.state, cx));
-        gpui_component::h_flex()
+        gpui_component::h_flex() // ltr-ok: dev preview window
             .size_full()
             .text_color(p.fg_primary)
             .child(side)

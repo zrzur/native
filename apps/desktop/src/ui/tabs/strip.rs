@@ -209,7 +209,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
     let dragging = DRAG.with(|d| d.borrow().as_ref().filter(|d| d.moved).map(|d| d.id.clone()));
 
     // back and forward, as wide as the rail
-    let nav = h_flex()
+    let nav = crate::ui::kit::hrow()
         .flex_none()
         .w(px(crate::theme::sizes::RAIL - 10.))
         .justify_center()
@@ -225,7 +225,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                 .on_click(|_, _, cx| super::go(1, cx)),
         );
 
-    let mut strip = h_flex().id("tabs-strip").relative().flex_1().min_w_0().h_full().gap(px(6.)).overflow_hidden().when(rtl, |d| d.flex_row_reverse());
+    let mut strip = crate::ui::kit::hrow().id("tabs-strip").relative().flex_1().min_w_0().h_full().gap(px(6.)).overflow_hidden();
     // (lane motion) the front tile gliding to a tab picked with the pointer, under the tabs
     let ghost = PLACES.with(|p| super::glide::ghost(&p.borrow()));
     strip = strip.child(super::glide::strip_probe()).children(ghost);
@@ -314,13 +314,13 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                     .size_full(),
             )
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .gap(px(8.))
                     .when(!rtl, |d| d.pl(px(12.)).pr(px(6.)))
-                    .when(rtl, |d| d.pr(px(12.)).pl(px(6.)).flex_row_reverse())
+                    .when(rtl, |d| d.pr(px(12.)).pl(px(6.)))
                     .text_size(px(13.))
                     .font_weight(gpui::FontWeight::MEDIUM)
                     .when(side, |d| d.child(icon("split-view", 13., tok::fg_muted())))
@@ -467,7 +467,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
 
     let st_bar = state.clone();
     Some(
-        h_flex()
+        crate::ui::kit::hrow()
             .id("tabs-bar")
             .relative()
             .flex_1()
@@ -475,7 +475,6 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             .h_full()
             .gap(px(6.))
             .px(px(4.))
-            .when(rtl, |d| d.flex_row_reverse())
             .child(canvas(|b, _, _| BAR.with(|c| c.set(Some(b))), |_, _, _, _| {}).absolute().size_full())
             .child(nav)
             .child(strip)

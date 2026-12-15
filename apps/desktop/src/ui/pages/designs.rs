@@ -43,9 +43,7 @@ use gpui_component::{
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
-use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_core::api::{Extra, seg};
 use zrzur_i18n::t;
 
 use self::data::{Filter, Ref, View, s};
@@ -344,7 +342,7 @@ impl Page {
         }
         if matches!(self.perms, Load::Idle) {
             self.perms = Load::Loading;
-            kit::load(&self.state, cx, |api| async move { api.get::<Value>("/community/permissions").await }, |this: &mut Self, r, cx| {
+            kit::load(&self.state, cx, |api| async move { api.community_permissions().await }, |this: &mut Self, r, cx| {
                 this.perms = match r {
                     Ok(v) => Load::Done(v),
                     Err(_) => Load::Failed,
@@ -354,7 +352,7 @@ impl Page {
         }
         if !self.style_asked {
             self.style_asked = true;
-            kit::load(&self.state, cx, |api| async move { api.get::<Value>("/users/@me").await }, |this: &mut Self, r, cx| {
+            kit::load(&self.state, cx, |api| async move { api.me_json().await }, |this: &mut Self, r, cx| {
                 if let Ok(me) = r {
                     this.style = Some(me.get("style").cloned().filter(Value::is_object).unwrap_or_else(|| json!({})));
                     cx.notify();
@@ -409,8 +407,7 @@ impl Page {
             move |api| async move {
                 let mut pages = vec![];
                 for kind in kinds {
-                    let path = data::list_path(kind, &query, favourites, offset, data::PAGE);
-                    match api.get::<Value>(&path).await {
+                    match api.community_list(kind, &query, favourites, offset, data::PAGE).await {
                         Ok(page) => pages.push(page),
                         Err(_) if kind == "effects" || kind == "frames" => pages.push(json!({ "items": [], "creators": [] })),
                         Err(e) => return Err(e),
@@ -494,8 +491,8 @@ impl Page {
         let Ref::Community(id) = r.clone() else { return };
         self.design = Some((slug.clone(), Load::Loading));
         let frames = data::frames_open(self.state.read(cx));
-        let path = format!("/community/items/{}", seg(&id));
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, res, cx| {
+        let item_id = id.clone();
+        kit::load(&self.state, cx, move |api| async move { api.community_item(&item_id).await }, move |this: &mut Self, res, cx| {
             if this.design.as_ref().map(|d| &d.0) != Some(&slug) {
                 return;
             }
@@ -545,7 +542,7 @@ impl Page {
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.request::<Value>(Method::PATCH, "/users/@me", Some(body), &Extra::default()).await },
+            move |api| async move { api.edit_me_json(body).await },
             move |this: &mut Self, r, cx| {
                 this.busy = false;
                 match r {
@@ -1741,12 +1738,11 @@ impl Render for Page {
                     .when(look_shown && !beside, |d| d.pb(px(96.))),
             );
         super::page().child(
-            gpui_component::h_flex()
+            crate::ui::kit::hrow()
                 .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
                 .child(scroll)
                 .children(dock)
                 .children(flight),
@@ -1785,8 +1781,8 @@ impl DesignDialog {
         if let Some(p) = page.upgrade() {
             cx.observe(&p, |_, _, cx| cx.notify()).detach();
         }
-        let path = format!("/community/items/{}", seg(s(&item, "_id")));
-        kit::load(&state, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, cx| {
+        let id = s(&item, "_id").to_owned();
+        kit::load(&state, cx, move |api| async move { api.community_item(&id).await }, |this: &mut Self, r, cx| {
             if let Ok(d) = r {
                 if let Some(i) = d.get("item") {
                     this.item = i.clone();
@@ -1804,17 +1800,11 @@ impl DesignDialog {
         self.favourite = Some(on);
         self.busy = true;
         cx.notify();
-        let path = format!("/community/items/{}/favourite", seg(s(&self.item, "_id")));
+        let id = s(&self.item, "_id").to_owned();
         kit::load(
             &self.state,
             cx,
-            move |api| async move {
-                if on {
-                    api.request::<Value>(Method::PUT, &path, None, &Extra::default()).await.map(|_| ())
-                } else {
-                    api.delete(&path).await
-                }
-            },
+            move |api| async move { api.favourite_community_item(&id, on).await },
             move |this: &mut Self, r, cx| {
                 this.busy = false;
                 match r {
@@ -1991,13 +1981,13 @@ impl EraseDialog {
         self.busy = true;
         self.error = None;
         cx.notify();
-        let path = format!("/community/items/{}/erase", seg(&self.id));
+        let id = self.id.clone();
         let body = json!({ "reason": reason, "version": self.version });
         let handle = window.window_handle();
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.request::<Value>(Method::POST, &path, Some(body), &Extra::default()).await.map(|_| ()) },
+            move |api| async move { api.erase_community_item(&id, body).await },
             move |this: &mut Self, r, cx| {
                 this.busy = false;
                 match r {

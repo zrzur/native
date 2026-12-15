@@ -43,10 +43,10 @@ impl VerifiedServer {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
-        let path = format!("/badges/programs/verified_server/eligibility?target={}", self.server);
-        kit::load(&self.state, cx, move |api| async move { api.setx_get(&path).await }, |this: &mut Self, l| this.eligibility = l);
+        let target = self.server.clone();
+        kit::load(&self.state, cx, move |api| async move { api.badge_eligibility("verified_server", &target, false).await }, |this: &mut Self, l| this.eligibility = l);
         let server = self.server.clone();
-        kit::load(&self.state, cx, |api| async move { api.setx_get("/badges/applications/@me").await }, move |this: &mut Self, l| {
+        kit::load(&self.state, cx, |api| async move { api.my_badge_applications().await }, move |this: &mut Self, l| {
             this.applications = Some(
                 l.value()
                     .and_then(Value::as_array)

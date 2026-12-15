@@ -207,7 +207,7 @@ pub fn region_name(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     let (_, region) = region(state.read(cx), vs.call_url().as_deref());
     let region = region?;
     Some(
-        h_flex()
+        crate::ui::kit::hrow()
             .min_w_0()
             .overflow_hidden()
             .text_size(px(11.))
@@ -243,9 +243,8 @@ fn join(parts: Vec<Option<String>>) -> String {
 /// A `dt` / `dd` pair of the grid: the label at the start, the value at the end
 fn row(label: String, value: AnyElement) -> AnyElement {
     let rtl = is_rtl();
-    h_flex()
+    crate::ui::kit::hrow()
         .w_full()
-        .when(rtl, |d| d.flex_row_reverse())
         .items_start()
         .gap(px(12.))
         // the value keeps to one line (a long video line wrapped its codec
@@ -294,7 +293,7 @@ fn bars(level: Option<Level>) -> AnyElement {
         Some(Level::Bad) => (1, tok::danger()),
         None => (0, dim),
     };
-    let mut b = h_flex().items_end().gap(px(2.)).h(px(12.));
+    let mut b = crate::ui::kit::hrow().items_end().gap(px(2.)).h(px(12.));
     b = if is_rtl() { b.mr(px(8.)) } else { b.ml(px(8.)) };
     b.children([5., 8., 12.].into_iter().enumerate().map(|(i, h)| {
         div().w(px(3.)).h(px(h)).rounded(px(1.)).bg(if i < lit { color } else { dim })
@@ -444,7 +443,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     let videos: Vec<&Stream> = d.streams.iter().filter(|s| s.kind == Kind::Video).collect();
 
     let loss = d.loss_percent.map(|l| format!("{l:.1} %")).unwrap_or_else(|| "—".to_owned());
-    let ping = h_flex().gap(px(8.)).items_center().child(sparkline(history)).child(div().child(ms(d.rtt_ms))).into_any_element();
+    let ping = crate::ui::kit::hrow().gap(px(8.)).items_center().child(sparkline(history)).child(div().child(ms(d.rtt_ms))).into_any_element();
 
     let mut body = v_flex()
         .id("connection-details")
@@ -474,14 +473,12 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         .text_size(px(13.))
         // the head: the title with the bars, and close
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .gap(px(8.))
-                .when(is_rtl(), |d| d.flex_row_reverse())
                 .child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .flex_1()
                         .items_center()
-                        .when(is_rtl(), |d| d.flex_row_reverse())
                         .text_size(px(14.))
                         .font_weight(FontWeight::BOLD)
                         .child(t("Connection details").into_owned())

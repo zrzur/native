@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{App, Entity, Pixels, Point, SharedString, Window};
-use serde_json::{Value, json};
+use serde_json::json;
 use zrzur_core::models as v0;
 use zrzur_core::permissions::Permission as P;
 use zrzur_i18n::t;
@@ -147,10 +147,10 @@ fn perform(state: &Entity<AppState>, server: &str, user: &str, action: Action, l
         Action::Move(to) => json!({ "voice_channel": to }),
         Action::Disconnect => json!({ "remove": ["VoiceChannel"] }),
     };
-    let path = format!("/servers/{}/members/{}", zrzur_core::api::seg(server), zrzur_core::api::seg(user));
+    let (sv, who) = (server.to_owned(), user.to_owned());
     let live = live.clone();
     cx.spawn(async move |cx| {
-        let result = crate::runtime::run(async move { api.patch::<Value>(&path, &body).await }).await;
+        let result = crate::runtime::run(async move { api.edit_member_value(&sv, &who, &body).await }).await;
         {
             let mut l = live.borrow_mut();
             match result {

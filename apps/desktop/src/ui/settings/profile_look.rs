@@ -129,7 +129,7 @@ fn grid(cols: usize, cells: Vec<AnyElement>) -> gpui::Div {
     while cells.peek().is_some() {
         let chunk: Vec<AnyElement> = cells.by_ref().take(cols).collect();
         let n = chunk.len();
-        let mut line = h_flex().gap(px(8.)).when(rtl, |d| d.flex_row_reverse());
+        let mut line = crate::ui::kit::hrow().gap(px(8.));
         for c in chunk {
             line = line.child(div().flex_1().min_w_0().child(c));
         }
@@ -236,8 +236,8 @@ impl ProfileLook {
             if let Some(r) = self.str_of(field).and_then(|r| r.strip_prefix("c:")).filter(|r| safe_id(r)).map(str::to_owned)
                 && !self.names.contains_key(&r)
             {
-                let path = format!("/community/items/{r}");
-                api_call(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, res, cx| {
+                let id = r.clone();
+                api_call(&self.state, cx, move |api| async move { api.community_item(&id).await }, move |this: &mut Self, res, cx| {
                     if let Some(name) = res.ok().and_then(|v| v.pointer("/item/name").and_then(Value::as_str).map(str::to_owned)) {
                         this.names.insert(r, name);
                         cx.notify();
@@ -250,8 +250,7 @@ impl ProfileLook {
 
     fn fetch(&mut self, kind: &'static str, cx: &mut Context<Self>) {
         self.shelves.insert(kind, Shelf::Loading);
-        let path = data::list_path(kind, "", false, 0, SHOWN);
-        api_call(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        api_call(&self.state, cx, move |api| async move { api.community_list(kind, "", false, 0, SHOWN).await }, move |this: &mut Self, r, cx| {
             let shelf = match r {
                 Ok(page) => {
                     let items: Vec<Value> = page
@@ -366,7 +365,16 @@ impl ProfileLook {
                     )
                     .child(icon(if open { "caret-up" } else { "caret-down" }, 16., parts::icon_muted())),
             )
-            .when_some(body, |d, b| d.child(div().px(px(16.)).pb(px(16.)).child(b)))
+            // (lane motion) the drawer's content: `zFadeIn 220ms ease` each time it opens
+            .when_some(body, |d, b| {
+                d.child(crate::ui::kit::presence::css_once(
+                    div().px(px(16.)).pb(px(16.)).child(b),
+                    SharedString::from(format!("look-drawer:{id}")),
+                    220,
+                    crate::ui::kit::presence::Curve::Ease,
+                    |d, t| d.opacity(t.clamp(0., 1.)),
+                ))
+            })
             .into_any_element()
     }
 
@@ -476,7 +484,7 @@ impl ProfileLook {
         let maker = |s: String| div().max_w_full().truncate().mt(px(-2.)).text_size(px(12.)).text_color(p.fg_muted).child(s);
         let picture = |child: AnyElement| div().w_full().h(px(pic_h)).overflow_hidden().flex().items_center().justify_center().child(child);
 
-        let mut grid = h_flex().flex_wrap().gap(px(8.)).p(px(2.)).when(rtl, |d| d.flex_row_reverse());
+        let mut grid = crate::ui::kit::hrow().flex_wrap().gap(px(8.)).p(px(2.));
         // take it off
         grid = grid.child(
             tile("shelf-none".into(), worn.is_none(), false)
@@ -677,7 +685,7 @@ impl ProfileLook {
 
         let mut colour_part = v_flex().gap(px(10.)).child(label(t("Choose colour").into_owned())).child(modes);
         if mode != "none" {
-            let mut stops = h_flex().gap(px(8.)).flex_wrap().items_center().when(rtl, |d| d.flex_row_reverse());
+            let mut stops = crate::ui::kit::hrow().gap(px(8.)).flex_wrap().items_center();
             for (i, c) in colour.iter().enumerate() {
                 let well_label = match i {
                     0 => t("Pick a colour").into_owned(),
@@ -735,7 +743,7 @@ impl ProfileLook {
                 "gradient" => data::NAME_GRADIENTS.iter().map(|g| g.to_vec()).collect(),
                 _ => SPECTRA.iter().map(|s| s.to_vec()).collect(),
             };
-            let mut grid = h_flex().flex_wrap().gap(px(6.)).when(rtl, |d| d.flex_row_reverse());
+            let mut grid = crate::ui::kit::hrow().flex_wrap().gap(px(6.));
             for (i, preset) in presets.into_iter().enumerate() {
                 let list: Vec<String> = preset.iter().map(|c| data::hex(*c)).collect();
                 let on = list == colour;
@@ -900,7 +908,7 @@ impl ProfileLook {
                 .when(has, |d| d.on_click(cx.listener(|this, _, _, cx| this.set(json!({ "theme": null }), cx))))
                 .child(t("None").into_owned()),
         );
-        let mut presets = h_flex().flex_wrap().gap(px(8.)).when(rtl, |d| d.flex_row_reverse());
+        let mut presets = crate::ui::kit::hrow().flex_wrap().gap(px(8.));
         for (id, [a, b]) in data::THEME_PRESETS.iter() {
             let list = vec![data::hex(*a), data::hex(*b)];
             let on = theme.iter().map(|c| c.to_lowercase()).collect::<Vec<_>>() == list;

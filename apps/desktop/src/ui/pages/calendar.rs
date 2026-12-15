@@ -12,7 +12,6 @@ use gpui::{
 };
 use gpui_component::v_flex;
 use serde_json::Value;
-use zrzur_core::api::seg;
 use zrzur_i18n::{t, t_ctx};
 
 use super::super::home_kit::{self as kit, hrow, tok};
@@ -295,15 +294,19 @@ impl EventCalendar {
         let Some((from, to)) = self.asked else { return };
         let iso = |d: NaiveDate| {
             let t = Local.from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap_or_default()).earliest().unwrap_or_else(Local::now);
-            seg(&t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+            t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
         };
-        let path = match &self.source {
-            Source::Server(s) => format!("/servers/{}/events?from={}&to={}", seg(s), iso(from), iso(to)),
-            Source::Mine => format!("/users/@me/events?from={}&to={}&limit=200", iso(from), iso(to)),
+        let (from_s, to_s) = (iso(from), iso(to));
+        let server = match &self.source {
+            Source::Server(s) => Some(s.clone()),
+            Source::Mine => None,
         };
         self.loading = true;
         self.error = None;
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, move |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, move |api| async move { match server {
+            Some(s) => api.server_events_between(&s, &from_s, &to_s).await,
+            None => api.my_events_between(&from_s, &to_s, 200).await,
+        } }, move |this: &mut Self, r, cx| {
             this.loading = false;
             if this.asked != Some((from, to)) {
                 return;

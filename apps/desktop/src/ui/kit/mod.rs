@@ -63,6 +63,7 @@ mod drawings;
 pub mod emojis;
 pub mod empty_state;
 pub mod fab;
+pub mod focus;
 pub mod gallery;
 pub mod icon;
 pub mod icon_button;
@@ -86,6 +87,7 @@ pub mod text;
 pub mod text_field;
 pub mod toggle;
 pub mod tooltip;
+pub mod type_scale;
 
 pub use avatar::{Avatar, AvatarShape, Holepunch};
 pub use badge::{Badge, BadgeSize, Presence, Unreads, UserStatus, user_status};
@@ -188,6 +190,32 @@ pub fn run(
         .font_weight(weight)
         .text_color(color)
         .child(s.into())
+}
+
+/// The corner sizes of the corner setting in effect (`--z-shape-*`,
+/// zrzurTheme.ts; review item 15), for code without a `cx`: card and dialog
+/// radius + 6, menu radius + 2, row radius - 2, field and button the radius,
+/// chip 8. At the default radius 10: 16, 16, 12, 8, 10, 10, 8.
+pub mod shape {
+    fn t() -> std::sync::Arc<crate::theme::Tokens> {
+        crate::ui::frame::tok::current()
+    }
+    pub fn card() -> f32 { t().shape_card() }
+    pub fn dialog() -> f32 { t().shape_dialog() }
+    pub fn menu() -> f32 { t().shape_menu() }
+    pub fn row() -> f32 { t().shape_row() }
+    pub fn field() -> f32 { t().shape_field() }
+    pub fn button() -> f32 { t().shape_button() }
+    pub fn inner() -> f32 { t().shape_inner() }
+    pub fn chip() -> f32 { t().shape_chip() }
+}
+
+/// `font-variant-numeric: tabular-nums` (review item 10; the web sets it in
+/// 61 places). Zrzur Plex's Latin digits are already one width (600 units)
+/// and its fonts carry no `tnum` feature, so this asks for it the way CSS
+/// does and changes nothing visible with the bundled fonts.
+pub fn tabular<E: Styled>(e: E) -> E {
+    e.font_features(gpui::FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
 }
 
 /// CSS font-weight numbers the web uses (550, 650 …) to GPUI weights.

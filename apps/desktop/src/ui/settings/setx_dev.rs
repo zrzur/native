@@ -122,7 +122,7 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             if let (Some(server), Some(api)) = (owned, api) {
                 let name = rest.trim().to_owned();
                 cx.spawn(async move |_| {
-                    let _ = crate::runtime::run(async move { api.setx_patch(&format!("/servers/{server}"), serde_json::json!({ "name": name })).await }).await;
+                    let _ = crate::runtime::run(async move { api.edit_server_json(&server, &serde_json::json!({ "name": name })).await }).await;
                 })
                 .detach();
             }

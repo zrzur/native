@@ -65,7 +65,7 @@ impl ProfileTournaments {
             crate::ui::api_call(
                 &state,
                 cx,
-                move |api| async move { api.get::<Value>(&format!("/users/{}/tournaments", zrzur_core::api::seg(&user))).await },
+                move |api| async move { api.home_user_tournaments(&user).await },
                 |this: &mut Self, r, cx| {
                     if let Ok(v) = r {
                         let list = |k: &str| v.get(k).and_then(Value::as_array).map(|a| a.iter().map(read).collect()).unwrap_or_default();

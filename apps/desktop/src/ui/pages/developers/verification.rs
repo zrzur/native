@@ -26,7 +26,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName as L;
 use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_core::{ApiError, api::{Extra, seg}};
+use zrzur_core::ApiError;
 use zrzur_i18n::t;
 
 use super::intents::intent_names;
@@ -450,14 +450,10 @@ impl VerificationTab {
         this
     }
 
-    fn base(&self) -> String {
-        format!("/bots/{}", seg(&self.bot_id))
-    }
-
     /// `useBotRecord`
     fn load_record(&mut self, cx: &mut Context<Self>) {
-        let path = self.base();
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, cx| {
+        let bot = self.bot_id.clone();
+        kit::load(&self.state, cx, move |api| async move { api.fetch_bot(&bot).await }, |this: &mut Self, r, cx| {
             match r {
                 Ok(v) => {
                     let rec = record_of(&v);
@@ -476,8 +472,8 @@ impl VerificationTab {
 
     /// `createProfileResource(bot.user)`: the description is the profile text
     fn load_description(&mut self, cx: &mut Context<Self>) {
-        let path = format!("/users/{}/profile", seg(&self.bot_id));
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, cx| {
+        let bot = self.bot_id.clone();
+        kit::load(&self.state, cx, move |api| async move { api.profile_json(&bot).await }, |this: &mut Self, r, cx| {
             if let Ok(v) = r {
                 this.description = js(&v, "content").unwrap_or("").to_owned();
                 cx.notify();
@@ -486,11 +482,11 @@ impl VerificationTab {
     }
 
     fn load_verification(&mut self, cx: &mut Context<Self>) {
-        let path = format!("{}/verification", self.base());
+        let bot = self.bot_id.clone();
         if matches!(self.verification, Load::Failed) {
             self.verification = Load::Loading;
         }
-        kit::load(&self.state, cx, move |api| async move { api.get::<Value>(&path).await }, |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, move |api| async move { api.bot_verification(&bot, Method::GET, None).await }, |this: &mut Self, r, cx| {
             this.verification = match r {
                 Ok(v) => Load::Done(v),
                 Err(_) => Load::Failed,
@@ -601,7 +597,7 @@ impl VerificationTab {
         self.busy = Some(Busy::Send);
         cx.notify();
         let mut body = json!({ "statement": self.statement_text(cx).trim(), "intents": self.asked_intents() });
-        let path = format!("{}/verification", self.base());
+        let bot = self.bot_id.clone();
         let method = if open {
             // a request sent back goes into the queue again
             body["resubmit"] = json!(stage == Stage::Changes);
@@ -609,7 +605,7 @@ impl VerificationTab {
         } else {
             Method::POST
         };
-        call(&self.state, cx, move |api| async move { api.request::<Value>(method, &path, Some(body), &Extra::default()).await }, move |this: &mut Self, r, cx| {
+        call(&self.state, cx, move |api| async move { api.bot_verification(&bot, method, Some(body)).await }, move |this: &mut Self, r, cx| {
             this.busy = None;
             match r {
                 Ok(next) => {
@@ -647,8 +643,8 @@ impl VerificationTab {
         self.error = None;
         self.notice = None;
         cx.notify();
-        let path = format!("{}/verification", self.base());
-        call(&self.state, cx, move |api| async move { api.request::<Value>(Method::DELETE, &path, None, &Extra::default()).await }, |this: &mut Self, r, cx| {
+        let bot = self.bot_id.clone();
+        call(&self.state, cx, move |api| async move { api.bot_verification(&bot, Method::DELETE, None).await }, |this: &mut Self, r, cx| {
             this.busy = None;
             match r {
                 Ok(next) => {

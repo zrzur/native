@@ -284,3 +284,14 @@ mod proxy_tests {
         assert_eq!(p("//evil.example/a.png", proxy, own), None);
     }
 }
+
+/// (lane rtlfix) `GroupPicture.tsx` for a group without a team: the
+/// group's icon, else its initials on md primary / on-primary
+/// (`primaryContrast`), in a rounded square.
+pub fn group_picture(url: Option<String>, name: &str, size: f32) -> AnyElement {
+    use super::kit::avatar::{Avatar, AvatarShape};
+    Avatar::new(url, name.to_owned(), size)
+        .shape(AvatarShape::RoundedSquare)
+        .primary_contrast()
+        .into_any_element()
+}

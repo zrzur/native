@@ -77,7 +77,7 @@ pub fn refresh_age(state: &Entity<AppState>, cx: &mut App) {
     let st = state.clone();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         let result =
-            panels::call(async move { api.get::<serde_json::Value>("/auth/account/").await }).await;
+            panels::call(async move { api.account().await }).await;
         let _ = cx.update(|cx| {
             let a = age(cx);
             a.loading = false;
@@ -311,10 +311,12 @@ pub fn accept_rules(state: &Entity<AppState>, server: &str, cx: &mut App) {
     let sv = server.to_owned();
     st.update(cx, |_, cx| cx.notify());
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let path = format!("/servers/{sv}/rules/accept");
         let result =
             panels::call(
-                async move { api.post::<v0::Member>(&path, &serde_json::json!({})).await },
+                {
+                    let id = sv.clone();
+                    async move { api.accept_server_rules::<v0::Member>(&id).await }
+                },
             )
             .await;
         let _ = cx.update(|cx| {

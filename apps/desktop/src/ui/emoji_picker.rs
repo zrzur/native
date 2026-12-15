@@ -189,7 +189,7 @@ impl EmojiPicker {
         range
             .filter_map(|ix| rows.get(ix).map(|r| (ix, r)))
             .map(|(ix, row)| match row {
-                PickerRow::Heading(title) => h_flex()
+                PickerRow::Heading(title) => crate::ui::kit::hrow()
                     .h(px(ROW))
                     .px_1()
                     .pt_2()
@@ -200,7 +200,7 @@ impl EmojiPicker {
                     .text_color(p.fg_muted)
                     .child(div().truncate().child(title.clone()))
                     .into_any_element(),
-                PickerRow::Cells(cells) => h_flex()
+                PickerRow::Cells(cells) => crate::ui::kit::hrow()
                     .h(px(ROW))
                     .items_center()
                     .children(cells.iter().enumerate().map(|(ci, pick)| {
@@ -317,13 +317,13 @@ impl Render for EmojiPicker {
             .capture_action(cx.listener(|_, _: &Escape, _, cx| cx.emit(PickerEvent::Dismiss)))
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Dismiss)))
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .flex_none()
                     .m_3()
                     .mb_1()
                     .h(px(34.))
-                    .pl_3()
-                    .pr_1()
+                    .when(!crate::ui::is_rtl(), |d| d.pl_3().pr_1())
+                    .when(crate::ui::is_rtl(), |d| d.pr_3().pl_1())
                     .gap_2()
                     .rounded(px(7.))
                     .border_1()

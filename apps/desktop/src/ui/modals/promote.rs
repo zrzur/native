@@ -1449,7 +1449,7 @@ impl Render for PromoteServer {
 
 /// A row that never mirrors (the feather fan is drawn left to right).
 fn h_row_ltr() -> gpui::Div {
-    gpui_component::h_flex()
+    gpui_component::h_flex() // ltr-ok: the feather fan is drawn left to right
 }
 
 impl PromoteServer {

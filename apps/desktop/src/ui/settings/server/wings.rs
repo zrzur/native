@@ -10,8 +10,7 @@ use gpui::{
 };
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
-use serde_json::{Value, json};
-use zrzur_core::api::seg;
+use serde_json::Value;
 use zrzur_i18n::t;
 use zrzur_logic::client::server_tags::{
     PERK_SERVER_TAG, ServerPerkState, move_perk, not_enough_wings, perk_required, read_perk_state,
@@ -44,6 +43,16 @@ fn perk_label(id: &str) -> String {
 fn megabytes(bytes: u64) -> String {
     // isolated left to right, so "25 MB" stays whole in Arabic
     format!("\u{2066}{} MB\u{2069}", crate::ui::modals::plus::digits((bytes as f64 / 1_000_000.).round() as u64))
+}
+
+/// One change to the server's perks (`run`)
+enum PerkChange {
+    /// `PUT /servers/:id/perks/:perk`
+    On(String),
+    /// `DELETE /servers/:id/perks/:perk`
+    Off(String),
+    /// `PUT /servers/:id/perks` `{ order }`
+    Order(Vec<String>),
 }
 
 pub struct WingsPage {
@@ -91,16 +100,24 @@ impl WingsPage {
     }
 
     /// `run(action)`: one call at a time, then the perks again.
-    fn run(&mut self, method: reqwest::Method, path: String, body: Option<Value>, cx: &mut Context<Self>) {
+    fn run(&mut self, change: PerkChange, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
         let Some(api) = self.state.read(cx).api.clone() else { return };
+        let server = self.server.clone();
         self.busy = true;
         self.error = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let r = crate::runtime::run(async move { api.send_raw(method, &path, body, &Default::default()).await }).await;
+            let r = crate::runtime::run(async move {
+                match change {
+                    PerkChange::On(perk) => api.server_perk_on(&server, &perk).await,
+                    PerkChange::Off(perk) => api.server_perk_off(&server, &perk).await,
+                    PerkChange::Order(order) => api.server_perks_order(&server, &order).await,
+                }
+            })
+            .await;
             let r = match r {
                 Ok(Ok(_)) => Ok(()),
                 Ok(Err(e)) => Err(error_parts(&e)),
@@ -121,16 +138,13 @@ impl WingsPage {
     /// `toggle(id)`: `PUT` / `DELETE /servers/:id/perks/:perk`.
     fn toggle(&mut self, id: String, cx: &mut Context<Self>) {
         let chosen = self.perks(cx).chosen.contains(&id);
-        let path = format!("/servers/{}/perks/{}", seg(&self.server), seg(&id));
-        let method = if chosen { reqwest::Method::DELETE } else { reqwest::Method::PUT };
-        self.run(method, path, None, cx);
+        self.run(if chosen { PerkChange::Off(id) } else { PerkChange::On(id) }, cx);
     }
 
     /// `move(id, by)`: `PUT /servers/:id/perks` `{ order }`.
     fn move_perk(&mut self, id: String, by: i32, cx: &mut Context<Self>) {
         let order = move_perk(&self.perks(cx).chosen, &id, by);
-        let path = format!("/servers/{}/perks", seg(&self.server));
-        self.run(reqwest::Method::PUT, path, Some(json!({ "order": order })), cx);
+        self.run(PerkChange::Order(order), cx);
     }
 
     /// `problemText()`

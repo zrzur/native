@@ -5,9 +5,7 @@
 use std::cell::Cell;
 
 use gpui::{Context, Pixels, Point};
-use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_core::api::Extra;
 use zrzur_i18n::t;
 
 use super::super::super::home_kit as kit;
@@ -101,7 +99,7 @@ impl Page {
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.request::<Value>(Method::PATCH, "/users/@me", Some(body), &Extra::default()).await },
+            move |api| async move { api.edit_me_json(body).await },
             move |this: &mut Self, r, cx| {
                 this.try_on.saving = false;
                 match r {

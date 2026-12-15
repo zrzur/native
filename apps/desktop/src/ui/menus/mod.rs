@@ -622,9 +622,8 @@ impl MenuHost {
         let action = item.action.as_ref().map(|g| glyph(g, 16., icon_color, window, cx));
         let label = item.label.clone();
         let sub = item.sub.clone();
-        h_flex()
+        crate::ui::kit::hrow()
             .id(id)
-            .when(rtl, |d| d.flex_row_reverse())
             .gap(px(10.))
             .items_center()
             .min_h(px(36.))

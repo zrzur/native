@@ -80,12 +80,11 @@ pub fn watch(state: &Entity<AppState>, channel: &str, cx: &mut App) {
             let (w, h) = (size.width.0 as u32, size.height.0 as u32);
             let api = cx.update(|cx| state.read(cx).api.clone());
             let Some(api) = api else { continue };
-            let path = format!("/channels/{channel}/stream_preview");
+            let channel = channel.clone();
             // a missed still is not worth telling anyone about
             let _ = crate::runtime::run(async move {
                 let Some(image) = encode(&bgra, w, h) else { return };
-                let body = serde_json::json!({ "image": image });
-                let _ = api.put::<serde_json::Value>(&path, &body).await;
+                let _ = api.put_stream_preview(&channel, &image).await;
             })
             .await;
         }

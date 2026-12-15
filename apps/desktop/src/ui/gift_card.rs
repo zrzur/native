@@ -97,8 +97,8 @@ fn fetch(state: &Entity<AppState>, code: &str, cx: &mut App) {
         .entry(code.clone())
         .or_insert(Card::Loading);
     cx.spawn(async move |cx: &mut AsyncApp| {
-        let path = format!("/billing/gifts/{}", zrzur_core::api::seg(&code));
-        let r = crate::runtime::run(async move { api.get::<v0::GiftCode>(&path).await }).await;
+        let c = code.clone();
+        let r = crate::runtime::run(async move { api.billing_gift::<v0::GiftCode>(&c).await }).await;
         let _ = cx.update(|cx| {
             let card = match r {
                 Ok(Ok(g)) => Card::Gift(g),
@@ -126,8 +126,8 @@ fn redeem(state: &Entity<AppState>, code: &str, cx: &mut App) {
     }
     cx.refresh_windows();
     cx.spawn(async move |cx: &mut AsyncApp| {
-        let path = format!("/billing/gifts/{}/redeem", zrzur_core::api::seg(&code));
-        let r = crate::runtime::run(async move { api.post::<v0::GiftCode>(&path, &serde_json::json!({})).await }).await;
+        let c = code.clone();
+        let r = crate::runtime::run(async move { api.billing_redeem_gift::<v0::GiftCode>(&c).await }).await;
         let _ = cx.update(|cx| {
             cx.default_global::<Cards>().redeeming.remove(&code);
             match r {

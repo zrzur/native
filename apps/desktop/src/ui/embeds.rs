@@ -439,7 +439,7 @@ pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyEle
                 // (its start when the card reads the other way)
                 Some((corner, at_start)) => {
                     let group = SharedString::from(format!("embed-frame:{}:{ix}", cx.key));
-                    let mut row = h_flex().id(group.clone()).group(group).items_start().max_w_full();
+                    let mut row = h_flex().id(group.clone()).group(group).items_start().max_w_full(); // ltr-ok: mirrors by the embed's own direction below
                     row = if at_start { row.child(corner).child(el) } else { row.child(el).child(corner) };
                     div()
                         .flex()
@@ -603,7 +603,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     .join(" ");
     let dir = card_rtl(&words);
     let rtl = dir.unwrap_or_else(super::is_rtl);
-    let row = move || h_flex().when(rtl, |d| d.flex_row_reverse());
+    let row = move || h_flex().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: the card's own direction (dir=auto)
     let align = move |d: gpui::Div| if rtl { d.text_right() } else { d.text_left() };
 
     let mut content = v_flex().flex_1().min_w_0().gap(px(8.)).when(rtl, |d| d.items_end());

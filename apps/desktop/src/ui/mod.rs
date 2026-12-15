@@ -72,6 +72,9 @@ pub mod messages;
 pub mod panels;
 // lane kit: the shared design kit (one source of truth for every screen)
 pub mod kit;
+// (lane rtlfix) test: rows mirror in Arabic (kit::hrow, or `// ltr-ok`)
+#[cfg(test)]
+mod rtl_rows;
 
 use gpui::prelude::*;
 use gpui::{
@@ -95,6 +98,7 @@ pub fn colors(cx: &App) -> Palette {
 pub fn init(cx: &mut App) {
     cx.set_global(Colors(Palette::dark()));
     settings::init(cx);
+    kit::focus::init(cx); // (lane kit) Tab / Shift+Tab
 }
 
 /// The language of the system, if Zrzur speaks it; else English.
@@ -115,7 +119,10 @@ fn sys_locale() -> Option<String> {
 /// it reloads the colours and would undo the edits.
 pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
     let p = colors(cx);
-    Theme::change(ThemeMode::Dark, None, cx);
+    // (lane kit, review items 5/15/16/17) the mode, the popover, the scrim
+    // and the corners of the theme in effect
+    let tk = kit::tokens(cx);
+    Theme::change(if tk.dark { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
     Theme::update(cx, |t| {
         t.background = p.bg_chat;
         t.foreground = p.fg_primary;
@@ -133,8 +140,11 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
         t.button_primary_hover = p.accent_hover;
         t.button_primary_active = p.accent_pressed;
         t.button_primary_foreground = gpui::white();
-        t.popover = p.boxed;
+        // `--z-popover-bg` (#11121C in Midnight Pulse), not the box colour
+        t.popover = tk.popover_bg.flat();
         t.popover_foreground = p.fg_primary;
+        // `--z-scrim` behind dialogs: rgb(3 4 8 / .72) dark, ink 45% light
+        t.overlay = tk.scrim;
         t.title_bar = p.bg_app;
         t.title_bar_border = p.bg_app;
         t.sidebar = p.bg_sidebar;
@@ -143,9 +153,11 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
         t.selection = p.accent.opacity(0.35);
         t.danger = p.danger;
         t.font_family = UI_FONT.into();
+        t.mono_font_family = crate::theme::MONO_FONT.into();
         t.font_size = px(text_size);
-        t.radius = px(8.);
-        t.radius_lg = px(12.);
+        // `--z-shape-field` / `--z-shape-dialog`: follow the corner setting
+        t.radius = px(tk.shape_field());
+        t.radius_lg = px(tk.shape_dialog());
     });
     let dir = if rtl { gpui_base::LayoutDirection::Rtl } else { gpui_base::LayoutDirection::Ltr };
     dir.set_global(cx);
@@ -294,7 +306,7 @@ impl Render for ZrzurApp {
             let s = self.state.read(cx);
             frame::title_bar(if signed_in { Some(s) } else { None }, reconnecting, bar_bg, window, cx)
         };
-        v_flex()
+        kit::focus::root(v_flex())
             .size_full()
             .bg(p.bg_app)
             .text_color(p.fg_primary)
@@ -304,7 +316,7 @@ impl Render for ZrzurApp {
             .when_some(error, |d, e| {
                 let state = self.state.clone();
                 d.child(
-                    h_flex()
+                    crate::ui::kit::hrow()
                         .id("app-error")
                         .w_full()
                         .px_3()

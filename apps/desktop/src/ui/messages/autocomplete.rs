@@ -330,14 +330,13 @@ fn entry(i: usize, m: &Match, selected: bool, p: &Palette, state: &Entity<AppSta
         ],
     };
     let hover = p.fg_primary.opacity(0.08);
-    h_flex()
+    crate::ui::kit::hrow()
         .id(SharedString::from(format!("ac:{i}")))
         .w_full()
         .gap(px(6.))
         .py(px(4.))
         .px(px(8.))
         .cursor_pointer()
-        .when(rtl, |d| d.flex_row_reverse())
         .when(selected, |d| d.bg(hover))
         .on_hover(move |h, _, cx| {
             if *h {

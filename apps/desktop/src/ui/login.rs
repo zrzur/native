@@ -298,7 +298,7 @@ fn open(url: &'static str) -> impl Fn(&ClickEvent, &mut Window, &mut gpui::App) 
 
 /// A row that runs from the inline start (mirrored in Arabic).
 fn row(rtl: bool) -> Div {
-    h_flex().when(rtl, |d| d.flex_row_reverse())
+    crate::ui::kit::hrow()
 }
 
 /// gpui shapes every line left to right: in Arabic the neutrals at a
@@ -731,7 +731,7 @@ impl LoginView {
                     )
                     .when(can_switch, |c| {
                         c.child(
-                            h_flex().w_full().justify_center().mt(px(-8.)).child(
+                            crate::ui::kit::hrow().w_full().justify_center().mt(px(-8.)).child(
                                 div()
                                     .id("auth-switch-method")
                                     .flex()
@@ -1045,7 +1045,7 @@ impl Render for LoginView {
                     .min_h_0()
                     .overflow_y_scroll()
                     .child(
-                        h_flex()
+                        crate::ui::kit::hrow()
                             .min_h_full()
                             .w_full()
                             .items_center()

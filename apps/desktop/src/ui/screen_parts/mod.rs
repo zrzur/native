@@ -447,15 +447,14 @@ fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, cx: &A
     let folded = part.folded;
     let (st, p, id) = (state.clone(), part.clone(), part.id.clone());
     let fold_label = if folded { t("Unfold this part") } else { t("Fold this part") }.into_owned();
-    h_flex()
+    crate::ui::kit::hrow()
         .flex_none()
         .h(px(BAR))
         .gap(px(4.))
         .px(px(6.))
         .when(!folded, |d| d.border_b_1().border_color(tok::border_subtle()))
-        .when(rtl, |d| d.flex_row_reverse())
         .child(
-            h_flex()
+            crate::ui::kit::hrow()
                 .id(SharedString::from(format!("part-bar-{}", part.id)))
                 .min_w_0()
                 .max_w_full()
@@ -468,7 +467,6 @@ fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, cx: &A
                 .text_size(px(12.))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
-                .when(rtl, |d| d.flex_row_reverse())
                 .tooltip(crate::ui::kit::tooltip::tooltip(t_args("Change what this part shows: {0}", &[("0", Arg::Str(name.clone().into()))])))
                 .child(icon(glyph, 15., tok::fg_muted()))
                 .child(div().min_w_0().truncate().child(name))
@@ -784,7 +782,7 @@ impl Render for PlacePicker {
         let s = self.state.read(cx);
         let rtl = crate::ui::is_rtl();
         let row = |id: SharedString, glyph: &'static str, name: String| {
-            h_flex()
+            crate::ui::kit::hrow()
                 .id(id)
                 .w_full()
                 .h(px(32.))
@@ -795,19 +793,17 @@ impl Render for PlacePicker {
                 .text_color(tok::fg_secondary())
                 .text_size(px(14.))
                 .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
-                .when(rtl, |d| d.flex_row_reverse())
                 .child(icon(glyph, 18., tok::fg_muted()))
                 .child(div().min_w_0().truncate().child(name))
         };
         let head = |pic: AnyElement, name: String| {
-            h_flex()
+            crate::ui::kit::hrow()
                 .gap(px(8.))
                 .px(px(6.))
                 .py(px(4.))
                 .text_size(px(12.))
                 .font_weight(gpui::FontWeight::BOLD)
                 .text_color(tok::fg_muted())
-                .when(rtl, |d| d.flex_row_reverse())
                 .child(pic)
                 .child(div().min_w_0().truncate().child(name))
         };
@@ -890,14 +886,13 @@ impl Render for PlacePicker {
                 }
             }))
             .child(
-                h_flex()
+                crate::ui::kit::hrow()
                     .flex_none()
                     .gap(px(8.))
                     .px(px(12.))
                     .py(px(10.))
                     .border_b_1()
                     .border_color(tok::border_subtle())
-                    .when(rtl, |d| d.flex_row_reverse())
                     .child(icon("magnifying-glass", 16., tok::fg_muted()))
                     .child(div().flex_1().min_w_0().child(Input::new(&self.input)))
                     .child(
