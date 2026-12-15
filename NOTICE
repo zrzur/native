@@ -1,0 +1,27 @@
+Zrzur (زرزور) - native apps and Zrzur Core
+https://github.com/zrzur
+Copyright (C) 2026 Zrzur contributors
+
+Licence: GNU Affero General Public License v3.0 only (see LICENSE).
+
+This repository is new Rust code. Large parts of it are ports (translations
+into Rust) of the Zrzur web client, which is a modified version ("fork") of
+software from the Stoat project (formerly Revolt), https://github.com/stoatchat.
+It is NOT affiliated with, endorsed by, or sponsored by Stoat or Revolt
+Platforms Ltd.
+
+Upstream works this code is ported from or uses:
+  - zrzur/web, forked from stoatchat/for-web (AGPL-3.0)
+  - zrzur/backend crates revolt-models, revolt-permissions, revolt-result,
+    from stoatchat/stoatchat (used as dependencies, under their own licence)
+  Original authors: Paul (Pawel) Makles and the Stoat/Revolt contributors.
+
+Translations in apps/desktop/assets/i18n come from the Zrzur web client and
+include work by Stoat/Revolt translators.
+
+Third-party components shipped in this repository:
+  - Hugeicons icons (apps/desktop/assets/hugeicons): see the LICENSE.md there.
+  - IBM Plex fonts and name-style fonts (apps/desktop/assets/fonts):
+    SIL Open Font License 1.1, see OFL*.txt there.
+  - GPUI (Apache-2.0), LiveKit Rust SDK (Apache-2.0) and the other Rust
+    crates listed in Cargo.lock, each under its own licence.

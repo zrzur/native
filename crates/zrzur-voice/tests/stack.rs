@@ -5,7 +5,7 @@
 //! Skipped unless `ZRZUR_STACK` (the API) and `ZRZUR_CREDS` (a JSON file
 //! with `a.token`, `a.user`, `b.token`, `b.user`, `server`) are set:
 //!
-//! `ZRZUR_STACK=http://127.0.0.1:54702 ZRZUR_CREDS=E:/zrzur-work/native-test/creds.json cargo test -p zrzur-voice --test stack -- --nocapture`
+//! `ZRZUR_STACK=http://127.0.0.1:54702 ZRZUR_CREDS=<creds.json> cargo test -p zrzur-voice --test stack -- --nocapture`
 //!
 //! A voice channel named `voice-test` is made in the server when there is
 //! none. The tokens are read from the file and never printed.
