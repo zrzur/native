@@ -54,7 +54,7 @@ fn local(ms: i64) -> DateTime<Local> {
 // ------------------------------------------------------------ dayjs
 
 /// dayjs `LT` of the person's language (en "3:00 PM", the others 24 hours).
-fn lt(at: DateTime<Local>) -> String {
+pub fn lt(at: DateTime<Local>) -> String {
     if zrzur_i18n::locale().code() == "en" {
         at.format("%-I:%M %p").to_string()
     } else {
@@ -63,7 +63,7 @@ fn lt(at: DateTime<Local>) -> String {
 }
 
 /// A dayjs pattern with `[literal]`, `LT`, `dddd`, `ddd`, `LL` and `L`.
-fn dayjs(at: DateTime<Local>, pattern: &str) -> String {
+pub fn dayjs(at: DateTime<Local>, pattern: &str) -> String {
     let loc = super::events::chrono_locale();
     let mut out = String::new();
     let mut rest = pattern;

@@ -30,6 +30,7 @@ pub mod channel;
 pub mod draft_message;
 pub mod hooks;
 pub mod icons;
+pub mod account;
 pub mod message;
 pub mod prefs;
 pub mod server;
@@ -52,6 +53,7 @@ use gpui_component::{h_flex, v_flex};
 use crate::state::AppState;
 use crate::ui::frame::{mix, tok};
 
+pub use account::open_account_menu;
 pub use category::open_category_menu;
 pub use channel::open_channel_menu;
 pub use draft_message::open_draft_message_menu;
@@ -238,11 +240,14 @@ pub struct Menu {
     pub max_w: Option<f32>,
     /// `max-height` with its own scroll (the voice menu)
     pub max_h: Option<f32>,
+    /// The menu's corner placed at the point (`TopLeft`; the account menu
+    /// opens above its card, `top-start`)
+    pub anchor: gpui::Anchor,
 }
 
 impl Menu {
     pub fn new(entries: Vec<Entry>) -> Self {
-        Self { entries, min_w: 220., max_w: Some(280.), max_h: None }
+        Self { entries, min_w: 220., max_w: Some(280.), max_h: None, anchor: gpui::Anchor::TopLeft }
     }
 }
 
@@ -402,6 +407,7 @@ impl Render for MenuHost {
         }
         let rtl = crate::ui::is_rtl();
         let viewport = window.viewport_size();
+        let menu_anchor = menu.anchor;
         let width = menu.max_w.unwrap_or(menu.min_w);
         // the submenu opens on the reading side and flips when there is no room
         let sub_on_start_side = if rtl {
@@ -487,6 +493,7 @@ impl Render for MenuHost {
 
         deferred(
             anchored()
+                .anchor(menu_anchor)
                 .position(at)
                 .snap_to_window_with_margin(px(8.))
                 .child(div().occlude().child(body)),

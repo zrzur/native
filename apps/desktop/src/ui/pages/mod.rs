@@ -12,6 +12,7 @@ pub mod browse;
 pub mod calendar;
 pub mod designs;
 pub mod developers;
+pub mod event_links;
 pub mod event_side;
 pub mod events;
 pub mod leagues;
@@ -47,6 +48,8 @@ pub fn owns(route: &Route) -> bool {
             | Route::Developers { .. }
             | Route::Browse { .. }
             | Route::Video { .. }
+            | Route::EventLink { .. }
+            | Route::EventInvitation { .. }
     )
 }
 
@@ -64,6 +67,7 @@ pub struct Pages {
     developers: Entity<developers::Page>,
     browse: Entity<browse::Page>,
     video: Entity<video::Page>,
+    event_link: Entity<event_links::LinkPage>,
 }
 
 impl Pages {
@@ -95,6 +99,7 @@ impl Pages {
             developers: cx.new(|cx| developers::Page::new(state.clone(), window, cx)),
             browse: cx.new(|cx| browse::Page::new(state.clone(), window, cx)),
             video: cx.new(|cx| video::Page::new(state.clone(), window, cx)),
+            event_link: cx.new(|cx| event_links::LinkPage::new(state.clone(), window, cx)),
             state,
             events,
             my_events,
@@ -106,6 +111,33 @@ impl Pages {
     /// `events <server|.> [event]`, `events-force [off]`, `my-events`, `badges [badge]`,
     /// `events-tab <upcoming|mine|calendar|past|drafts>`, `my-events-tab <mine|all>`.
     fn dev(&mut self, name: &str, arg: &str, cx: &mut Context<Self>) {
+        // a server page asked for with `.` (or nothing) while no server is on
+        // screen: the first server you are in
+        let fixed;
+        let arg = if matches!(name, "tournaments" | "lobby" | "applications" | "apply") {
+            let mut parts: Vec<&str> = arg.split_whitespace().collect();
+            if parts.first().is_none_or(|p| *p == ".") {
+                let s = self.state.read(cx);
+                let server = s.current_server().map(str::to_owned).or_else(|| {
+                    let mut ids: Vec<&String> = s.store.servers.keys().collect();
+                    ids.sort();
+                    ids.first().map(|id| (*id).clone())
+                });
+                if let Some(server) = server {
+                    if parts.is_empty() {
+                        parts.push(".");
+                    }
+                    fixed = std::iter::once(server.as_str()).chain(parts.iter().skip(1).copied()).collect::<Vec<_>>().join(" ");
+                    fixed.as_str()
+                } else {
+                    arg
+                }
+            } else {
+                arg
+            }
+        } else {
+            arg
+        };
         let mut it = arg.split_whitespace();
         let first = it.next().map(str::to_owned);
         let second = it.next().map(str::to_owned);
@@ -133,6 +165,9 @@ impl Pages {
                 cx.notify();
             }
             "my-events" => state.update(cx, |s, cx| s.navigate(Route::MyEvents, cx)),
+            // `event-link <name-code>` / `event-invite <code>`
+            "event-link" => state.update(cx, |s, cx| s.navigate(Route::EventLink { path: first.unwrap_or_default() }, cx)),
+            "event-invite" => state.update(cx, |s, cx| s.navigate(Route::EventInvitation { code: first.unwrap_or_default() }, cx)),
             "badges" => {
                 state.update(cx, |s, cx| s.navigate(Route::Badges, cx));
                 if let Some(b) = first {
@@ -176,6 +211,7 @@ impl Render for Pages {
             Route::Developers { .. } => self.developers.clone().into_any_element(),
             Route::Browse { .. } => self.browse.clone().into_any_element(),
             Route::Video { .. } => self.video.clone().into_any_element(),
+            Route::EventLink { .. } | Route::EventInvitation { .. } => self.event_link.clone().into_any_element(),
             _ => div().into_any_element(),
         }
     }

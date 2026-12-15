@@ -519,7 +519,11 @@ pub fn start(d: gpui::Div) -> gpui::Div {
 /// `dir="auto"`, `<bdi>`): first strong letter decides.
 pub fn auto_dir(text: &str) -> gpui::Div {
     let rtl = zrzur_bidi::first_strong_direction(text).map(|d| d.is_rtl()).unwrap_or_else(is_rtl);
-    if rtl { div().child(rtl_line(text)).text_right() } else { div().child(text.to_owned()) }
+    if rtl {
+        div().child(rtl_line(text)).text_right()
+    } else {
+        div().child(text.to_owned())
+    }
 }
 
 /// A line read right to left: GPUI lays a line out with a left-to-right

@@ -1228,14 +1228,18 @@ impl Render for DiscoverView {
                                 .child(kit::plain(&title)),
                         ))
                         .child(kit::start(
-                            div().text_size(px(15.)).line_height(px(22.)).text_color(tok::fg_secondary()).child(kit::says(
-                                if bot {
-                                    t("See what each bot does and which permissions it asks for.")
-                                } else {
-                                    t("Communities reviewed by the Zrzur team.")
-                                }
-                                .into_owned()),
-                            ),
+                            div()
+                                .text_size(px(15.))
+                                .line_height(px(22.))
+                                .text_color(tok::fg_secondary())
+                                .child(kit::says(
+                                    if bot {
+                                        t("See what each bot does and which permissions it asks for.")
+                                    } else {
+                                        t("Communities reviewed by the Zrzur team.")
+                                    }
+                                    .into_owned(),
+                                )),
                         )),
                 );
             }
@@ -1568,8 +1572,8 @@ impl DiscoverView {
                             } else {
                                 t("List it from Server settings → Discover.")
                             }
-                            .into_owned()),
-                        ),
+                            .into_owned(),
+                        )),
                     )),
             )
             .child(link)

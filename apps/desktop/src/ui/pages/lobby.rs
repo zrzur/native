@@ -74,7 +74,8 @@ fn ulid_ms(id: &str) -> Option<i64> {
 }
 
 fn ts_ms(ts: &impl serde::Serialize) -> i64 {
-    crate::ui::settings::server::members::unix(ts)
+    // `unix` gives seconds
+    crate::ui::settings::server::members::unix(ts) * 1000
 }
 
 /// `relative(time)`: minutes, hours or days ago, in the reader's language.
@@ -1768,6 +1769,8 @@ impl Render for Page {
         let greeting = (ap.show_greeting != Some(false))
             .then(|| s.store.member(&server, &me).map(|m| ts_ms(&m.joined_at)))
             .flatten()
+            // an unreadable date: no greeting rather than 1970
+            .filter(|joined| *joined > 0)
             .map(|joined| {
                 let name = s
                     .store

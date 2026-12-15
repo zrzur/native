@@ -194,6 +194,17 @@ fn place(s: &AppState) -> Place {
         Route::Friends => Place::Icon { icon: "users", name: t("Friends").into_owned() },
         Route::MyEvents => Place::Icon { icon: "calendar", name: t("My events").into_owned() },
         Route::Badges => Place::Icon { icon: "medal", name: t("Zrzur badges").into_owned() },
+        Route::Discover => Place::Icon { icon: "compass", name: t("Discover").into_owned() },
+        Route::Teams => Place::Icon { icon: "users-three", name: t("Teams").into_owned() },
+        Route::Designs { path } if path.first().is_some_and(|p| p == "studio") => {
+            Place::Icon { icon: "upload-simple", name: t("Creator Studio").into_owned() }
+        }
+        Route::Designs { .. } => Place::Icon { icon: "palette", name: t("Designs").into_owned() },
+        Route::Developers { .. } => Place::Icon { icon: "code", name: t("Developer Portal").into_owned() },
+        Route::Leagues { .. } => Place::Icon { icon: "trophy", name: t("Leagues").into_owned() },
+        Route::Browse { .. } => Place::Icon { icon: "globe", name: t("Browse").into_owned() },
+        Route::Video { .. } => Place::Icon { icon: "video-camera", name: t("Video").into_owned() },
+        Route::EventLink { .. } | Route::EventInvitation { .. } => Place::Icon { icon: "calendar", name: t("Events").into_owned() },
         _ => Place::Icon { icon: "house", name: t("Home").into_owned() },
     }
 }

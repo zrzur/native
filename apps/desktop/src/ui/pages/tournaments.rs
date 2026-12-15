@@ -1,13 +1,14 @@
 //! (lane pages) `tournaments/TournamentsPage.tsx`: the tournaments of a
 //! server, `/server/:server/tournaments/:a?/:b?/:c?`. No `a`: the list;
 //! `a` a tournament (`b` a tab, or `matches` and `c` a match); `new` and
-//! `<t>/edit` the form (not ported yet: they show the list or the
-//! tournament). The parts live in `tournaments/`.
+//! `<t>/edit` the form (`tournaments/form.rs`). The parts live in
+//! `tournaments/`.
 
 mod bracket;
 pub mod data;
 pub mod detail;
 mod entry;
+pub mod form;
 pub mod labels;
 pub mod list;
 mod match_view;
@@ -28,6 +29,8 @@ pub struct Page {
     list: Option<(String, Entity<list::TournamentList>)>,
     /// the tournament shown last
     detail: Option<((String, String), Entity<detail::Detail>)>,
+    /// the form open last: (server, the tournament edited)
+    form: Option<((String, Option<String>), Entity<form::Form>)>,
 }
 
 impl Page {
@@ -36,6 +39,7 @@ impl Page {
             state,
             list: None,
             detail: None,
+            form: None,
         }
     }
 
@@ -71,6 +75,18 @@ impl Page {
             "tournament-tab" => {
                 if let (Some((_, d)), Some(tab)) = (&self.detail, words.first().and_then(|w| detail::Tab::parse(w))) {
                     d.update(cx, |d, cx| d.set_tab(tab, cx));
+                }
+                true
+            }
+            // `tournament-form <submit|name|game|format|veto|commentary|question> [value]`
+            "tournament-form" => {
+                if let Some((_, f)) = &self.form {
+                    let what = words.first().cloned().unwrap_or_default();
+                    let value = words.iter().skip(1).cloned().collect::<Vec<_>>().join(" ");
+                    let f = f.clone();
+                    if let Some(handle) = cx.active_window() {
+                        let _ = handle.update(cx, move |_, window, cx| f.update(cx, |f, cx| f.dev(&what, &value, window, cx)));
+                    }
                 }
                 true
             }
@@ -131,6 +147,27 @@ impl Render for Page {
                 )
                 .into_any_element();
         }
+        // the form: `new`, or `<t>/edit`
+        let editing = match (path.first().map(String::as_str), path.get(1).map(String::as_str)) {
+            (Some("new"), _) => Some(None),
+            (Some(id), Some("edit")) if !id.is_empty() => Some(Some(id.to_owned())),
+            _ => None,
+        };
+        if let Some(editing) = editing {
+            let key = (server.clone(), editing.clone());
+            let f = match &self.form {
+                Some((k, f)) if *k == key => f.clone(),
+                _ => {
+                    let state = self.state.clone();
+                    let (sv, ed) = key.clone();
+                    let f = cx.new(|cx| form::Form::new(state, sv, ed, cx));
+                    self.form = Some((key, f.clone()));
+                    f
+                }
+            };
+            return f.into_any_element();
+        }
+        self.form = None;
         let a = path.first().map(String::as_str).filter(|a| !a.is_empty() && *a != "new");
         let content: AnyElement = match a {
             None => {

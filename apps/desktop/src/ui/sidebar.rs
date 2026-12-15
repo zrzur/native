@@ -168,11 +168,6 @@ fn saved_notes(s: &AppState) -> Option<String> {
 fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     let p = super::colors(cx);
     let s = state.read(cx);
-    let origin = super::modals::app_origin();
-    let open_web = |path: &str| {
-        let url = format!("{origin}{path}");
-        move |_: &gpui::ClickEvent, _: &mut gpui::Window, cx: &mut App| cx.open_url(&url)
-    };
     let attention = |selected: bool| if selected { Attention::Selected } else { Attention::Normal };
     let rtl = super::is_rtl();
     let title = move |text: String| div().flex_1().min_w_0().truncate().when(rtl, |d| d.text_right()).child(text);
@@ -220,6 +215,18 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         )
         .child(spacer());
 
+    // My events, when the node has server events
+    if s.config.as_ref().is_some_and(|c| c.feature("server_events")) {
+        let st = state.clone();
+        list = list
+            .child(
+                menu_button("home-events", attention(matches!(s.route, Route::MyEvents)), icon("calendar", 20.), false)
+                    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::MyEvents, cx)))
+                    .child(title(t("My events").into_owned())),
+            )
+            .child(spacer());
+    }
+
     // Teams, when the server has them
     if s.config.as_ref().is_some_and(|c| c.feature("teams")) {
         list = list
@@ -236,8 +243,11 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
 
     list = list
         .child(
-            menu_button("home-designs", Attention::Normal, icon("palette", 20.), false)
-                .on_click(open_web("/designs"))
+            menu_button("home-designs", attention(matches!(s.route, Route::Designs { .. })), icon("palette", 20.), false)
+                .on_click({
+                    let st = state.clone();
+                    move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Designs { path: Vec::new() }, cx))
+                })
                 .child(title(t("Designs").into_owned())),
         )
         .child(spacer());
@@ -407,7 +417,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     let rtl = super::is_rtl();
     let Some(server) = s.store.servers.get(server_id) else { return v_flex().into_any_element() };
     let current = s.current_channel();
-    let perms = Perms::new(&s.store);
+    let perms = view_perms(s, server_id);
+    let viewing = perms_view(server_id).is_some();
     let manage = perms.can_in_server(server_id, Permission::ManageChannel);
     let (sst, ssid) = (state.clone(), server_id.to_owned());
     let mut list = v_flex()
@@ -422,12 +433,19 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         });
     // the server's events, first row
     list = list.children(super::pages::events::events_link(state, server_id, cx));
+    list = list.children(super::pages::lobby::lobby_link(state, server_id, cx));
+    list = list.children(super::pages::lobby::rules_link(state, server_id, cx));
 
     for (category, channels) in s.store.server_layout(server) {
         let channels: Vec<String> = channels
             .into_iter()
             .filter(|id| matches!(s.store.channels.get(id), Some(v0::Channel::TextChannel { parent: None, .. })))
+            // viewing as a role: only the channels that role can see
+            .filter(|id| !viewing || perms.can(id, Permission::ViewChannel))
             .collect();
+        if viewing && category.is_some() && channels.is_empty() {
+            continue;
+        }
         // CategorySection: 16 px above a titled one, 2 px above the server's own
         let mut section = v_flex().flex_none().gap(px(2.)).pt(px(if category.is_some() { 16. } else { 2. }));
         if category.is_none() && channels.is_empty() {
@@ -559,8 +577,93 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                     ),
             ),
         )
+        .children(view_as_banner(s, server_id))
         .child(list)
         .into_any_element()
+}
+
+/// "View server as role" for this server, if it is on (the settings' view).
+fn perms_view(server_id: &str) -> Option<zrzur_core::permissions::ViewAs> {
+    super::settings::server::layout::view_as().filter(|v| v.server_id == server_id)
+}
+
+/// The permission calculator as the list shows the server: as the viewed
+/// roles while "View server as role" is on, otherwise as yourself.
+fn view_perms<'a>(s: &'a AppState, server_id: &str) -> Perms<'a> {
+    Perms::new(&s.store).with_view(perms_view(server_id))
+}
+
+/// `ViewAsBanner`: which roles the server is shown as, and the way back.
+fn view_as_banner(s: &AppState, server_id: &str) -> Option<AnyElement> {
+    let view = perms_view(server_id)?;
+    let server = s.store.servers.get(server_id)?;
+    let rtl = super::is_rtl();
+    let roles: Vec<(String, Option<gpui::Hsla>)> = view
+        .role_ids
+        .iter()
+        .filter_map(|id| server.roles.get(id))
+        .map(|r| (r.name.clone(), r.colour.as_deref().and_then(super::chat::css_colour)))
+        .collect();
+    let mut names = h_flex().flex_wrap().when(rtl, |d| d.flex_row_reverse());
+    if roles.is_empty() {
+        names = names.child(div().font_weight(FontWeight::BOLD).child("@everyone"));
+    }
+    let count = roles.len();
+    for (i, (name, colour)) in roles.into_iter().enumerate() {
+        let sep = if i + 1 < count { ", " } else { "" };
+        names = names.child(
+            div()
+                .font_weight(FontWeight::BOLD)
+                .when_some(colour, |d, c| d.text_color(c))
+                .child(format!("{name}{sep}")),
+        );
+    }
+    Some(
+        h_flex()
+            .flex_none()
+            .gap(px(8.))
+            .mx(px(8.))
+            .mt(px(8.))
+            .mb(px(4.))
+            .py(px(8.))
+            .px(px(10.))
+            .rounded(px(10.))
+            .bg(tok::accent().opacity(0.16))
+            .text_color(tok::fg_primary())
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .when(rtl, |d| d.flex_row_reverse())
+            .child(icon("eye", 18.))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .flex_wrap()
+                    .gap(px(4.))
+                    .when(rtl, |d| d.flex_row_reverse())
+                    .child(t("Viewing as").into_owned())
+                    .child(names),
+            )
+            .child(
+                div()
+                    .id("view-as-exit")
+                    .flex_none()
+                    .rounded(px(8.))
+                    .py(px(4.))
+                    .px(px(10.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .cursor_pointer()
+                    .text_color(gpui::white())
+                    .bg(tok::accent())
+                    .hover(|d| d.opacity(0.92))
+                    .on_click(|_, window, _| {
+                        super::settings::server::layout::clear_view_as();
+                        window.refresh();
+                    })
+                    .child(t("Exit").into_owned()),
+            )
+            .into_any_element(),
+    )
 }
 
 /// `ToolButtonBase`: 26 x 26, radius 6, `--z-fg-muted`; on hover the nav
@@ -587,6 +690,8 @@ fn tool_button(id: SharedString, glyph: &str, label: String) -> gpui::Stateful<g
 pub fn visible_channels(s: &AppState, server_id: &str) -> Vec<String> {
     let Some(server) = s.store.servers.get(server_id) else { return Vec::new() };
     let current = s.current_channel();
+    let perms = view_perms(s, server_id);
+    let viewing = perms_view(server_id).is_some();
     let mut out = Vec::new();
     for (category, channels) in s.store.server_layout(server) {
         let open = match &category {
@@ -595,6 +700,9 @@ pub fn visible_channels(s: &AppState, server_id: &str) -> Vec<String> {
         };
         for id in channels {
             if !matches!(s.store.channels.get(&id), Some(v0::Channel::TextChannel { parent: None, .. })) {
+                continue;
+            }
+            if viewing && !perms.can(&id, Permission::ViewChannel) {
                 continue;
             }
             if open || s.store.is_unread(&id) || current.as_deref() == Some(id.as_str()) {
@@ -667,7 +775,7 @@ fn channel_entry(
     };
     let is_voice = voice.is_some();
     let rtl = super::is_rtl();
-    let perms = Perms::new(&s.store);
+    let perms = view_perms(s, server_id);
     let can_invite = perms.can(id, Permission::InviteOthers);
     let can_edit = perms.can(id, Permission::ManageChannel)
         || perms.can(id, Permission::ManagePermissions)
@@ -751,9 +859,10 @@ fn channel_entry(
             .when(can_edit, |d| {
                 d.child(
                     tool_button(SharedString::from(format!("ch-settings:{id}")), "gear-six", t("Open channel settings").into_owned()).on_click(
-                        move |_, window, cx| {
+                        move |_, _, cx| {
                             cx.stop_propagation();
-                            super::modals::edit_channel(window, cx, &est, &ech);
+                            let target = crate::state::SettingsTarget::Channel { channel: ech.clone(), page: "overview".into() };
+                            est.update(cx, |s, cx| s.open_settings(target, cx));
                         },
                     ),
                 )

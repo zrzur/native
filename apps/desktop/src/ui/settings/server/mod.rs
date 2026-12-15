@@ -16,6 +16,9 @@
 //! Sub-pages use the web's addresses: `roles/<id>`, `roles/default`, and
 //! (until the frame has a channel target) `channel/<id>/<page>`.
 
+pub mod applications;
+pub mod applications_form;
+pub mod app_page;
 pub mod apps;
 pub mod audit;
 pub mod channel;
@@ -25,6 +28,7 @@ pub mod features;
 pub mod invites;
 pub mod joining;
 pub mod layout;
+pub mod lobby;
 pub mod members;
 pub mod overview;
 pub mod permissions;
@@ -34,6 +38,9 @@ pub mod safety;
 pub mod server_tag;
 pub mod soundboard;
 pub mod stickers;
+pub mod tickets;
+pub mod tournaments;
+pub mod wings;
 
 use gpui::{AnyView, AppContext, Entity, Window};
 use gpui_kit_assets::IconName as L;
@@ -182,11 +189,19 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
         out.push(Group { title: t_ctx("server-settings", "Safety").into_owned(), entries: safety });
     }
 
-    if manage || have(s, server, bits::KICK_MEMBERS) || have(s, server, bits::MANAGE_WEBHOOKS) {
-        out.push(Group {
-            title: t_ctx("settings-group", "More").into_owned(),
-            entries: vec![e("apps", L::Bot, t("Apps").into(), "Bots and webhooks.")],
-        });
+    // `levelShown(level) && manage()`: `billingAvailable` is `store_open()`
+    // here (no `cx`); a level above 0 counts as `perksAvailable` with a level
+    let level = srv.and_then(|v| v.supercharge.as_ref()).map(|x| x.level).unwrap_or(0);
+    let wings = manage && (crate::ui::modals::plus::store_open() || level > 0);
+    if manage || have(s, server, bits::KICK_MEMBERS) || have(s, server, bits::MANAGE_WEBHOOKS) || wings {
+        let mut more = vec![];
+        if manage || have(s, server, bits::KICK_MEMBERS) || have(s, server, bits::MANAGE_WEBHOOKS) {
+            more.push(e("apps", L::Bot, t("Apps").into(), "Bots and webhooks."));
+        }
+        if wings {
+            more.push(e("wings", L::Feather, t_ctx("server-settings", "Wings").into(), "The server's level and its perks."));
+        }
+        out.push(Group { title: t_ctx("settings-group", "More").into_owned(), entries: more });
     }
     out
 }
@@ -263,6 +278,13 @@ pub fn title(s: &AppState, server: &str, page: &str) -> Option<String> {
     if let Some(role) = page.strip_prefix("roles/") {
         return Some(s.store.servers.get(server).and_then(|sv| sv.roles.get(role)).map(|r| r.name.clone()).unwrap_or_default());
     }
+    if page == "applications/new" {
+        return Some(t("New form").into_owned());
+    }
+    if page.starts_with("applications/") {
+        // the form's own title comes from the applications store: [`form_title`]
+        return Some(t("Form").into_owned());
+    }
     if page == "joining/requests" {
         return Some(t("Join requests").into_owned());
     }
@@ -277,6 +299,12 @@ pub fn title(s: &AppState, server: &str, page: &str) -> Option<String> {
     None
 }
 
+/// The title of `applications/<form>`: the form's own, once loaded.
+pub fn form_title(cx: &gpui::App, server: &str, page: &str) -> Option<String> {
+    let form = resolve(page).strip_prefix("applications/").filter(|f| *f != "new")?.to_owned();
+    crate::ui::pages::applications::form_title(cx, server, &form).filter(|t| !t.is_empty())
+}
+
 /// `ServerSettings.tsx` `render()`: the page's view.
 pub fn page(state: Entity<AppState>, server: String, page: String, window: &mut Window, cx: &mut gpui::App) -> AnyView {
     let page = resolve(&page);
@@ -286,6 +314,14 @@ pub fn page(state: Entity<AppState>, server: String, page: String, window: &mut 
     if let Some(role) = page.strip_prefix("roles/") {
         let role = role.to_owned();
         return cx.new(|cx| role_editor::ServerRoleEditor::new(state, server, role, window, cx)).into();
+    }
+    if let Some(bot) = page.strip_prefix("apps/bot/") {
+        let bot = bot.to_owned();
+        return cx.new(|cx| app_page::ServerAppPage::new(state, server, bot, window, cx)).into();
+    }
+    if let Some(form) = page.strip_prefix("applications/") {
+        let form = form.to_owned();
+        return cx.new(|cx| applications_form::ApplicationFormPage::new(state, server, form, window, cx)).into();
     }
     if let Some(rest) = page.strip_prefix("channel/") {
         let mut it = rest.splitn(2, '/');
@@ -307,7 +343,12 @@ pub fn page(state: Entity<AppState>, server: String, page: String, window: &mut 
         }
         "safety" => cx.new(|cx| safety::SafetyPage::new(state, server, window, cx)).into(),
         "log" => cx.new(|cx| audit::AuditLogPage::new(state, server, window, cx)).into(),
-        // `apps/bot/<id>` (ServerAppPage) is not ported yet: the list stands in
+        "tickets" => cx.new(|cx| tickets::TicketsPage::new(state, server, window, cx)).into(),
+        "tournaments" => cx.new(|cx| tournaments::TournamentsPage::new(state, server, window, cx)).into(),
+        "applications" => cx.new(|cx| applications::ApplicationsPage::new(state, server, window, cx)).into(),
+        "wings" => cx.new(|cx| wings::WingsPage::new(state, server, window, cx)).into(),
+        "lobby" => cx.new(|cx| lobby::LobbyPage::new(state, server, window, cx)).into(),
+        // other `apps/` sub-pages (the Assistant is not ported): the list stands in
         p if p == "apps" || p.starts_with("apps/") => cx.new(|cx| apps::AppsPage::new(state, server, window, cx)).into(),
         _ => cx.new(|cx| overview::OverviewPage::new(state, server, window, cx)).into(),
     }

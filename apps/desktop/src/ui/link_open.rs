@@ -26,6 +26,11 @@ pub fn set_state(state: &Entity<AppState>, cx: &mut App) {
     cx.set_global(LinkState(state.downgrade()));
 }
 
+/// The app state given to [`set_state`] (the image viewer's menu uses it).
+pub fn app_state(cx: &App) -> Option<Entity<AppState>> {
+    cx.try_global::<LinkState>().and_then(|s| s.0.upgrade())
+}
+
 /// A click on a link in a message (markdown, an embed, a file). `display`
 /// is the text the link showed (the address itself when it showed that).
 pub fn open_user_link(url: &str, display: &str, window: &mut Window, cx: &mut App) {

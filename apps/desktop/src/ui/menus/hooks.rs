@@ -99,7 +99,8 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
             modals::delete_channel(window, cx, state, &channel);
         }
         Dialog::ChannelSettings { channel } => {
-            modals::edit_channel(window, cx, state, &channel);
+            // the full channel settings (`ChannelSettings.tsx`), as on the web
+            state.update(cx, |s, cx| s.open_settings(SettingsTarget::Channel { channel, page: "overview".into() }, cx));
         }
         Dialog::ServerSettings { server } => {
             state.update(cx, |s, cx| s.open_settings(SettingsTarget::Server { server, page: "overview".into() }, cx));
@@ -130,6 +131,44 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
         }
         Dialog::Interests { server } => {
             modals::switcher::open_interests(window, cx, state, &server);
+        }
+        // lane dlgmsg: moderation and message dialogs
+        Dialog::ReportContent { kind, id, message, label } => {
+            let spec = modals::moderation::ReportTarget::from_store(state.read(cx), kind, &id, message, label);
+            modals::moderation::open_report_content(window, cx, state, spec);
+        }
+        Dialog::RemindMessage { channel, message } => {
+            modals::message::open_remind_message(window, cx, state, &channel, &message, None);
+        }
+        Dialog::ForwardMessage { channel, message } => {
+            modals::message::open_forward_message(window, cx, state, &channel, &message);
+        }
+        Dialog::DeleteMessage { channel, message } => {
+            modals::message::open_delete_message(window, cx, state, &channel, &message);
+        }
+        Dialog::RemoveLinkPreviews { channel, message } => {
+            modals::message::open_remove_link_previews(window, cx, state, &channel, &message);
+        }
+        Dialog::PinMessage { channel, message } => {
+            modals::message::open_pin_message(window, cx, state, &channel, &message);
+        }
+        Dialog::TimeoutMember { server, user } => {
+            modals::moderation::open_timeout_member(window, cx, state, &server, &user);
+        }
+        Dialog::RemoveTimeout { server, user } => {
+            modals::moderation::open_remove_timeout(window, cx, state, &server, &user);
+        }
+        Dialog::KickMember { server, user } => {
+            modals::moderation::open_kick_member(window, cx, state, &server, &user);
+        }
+        Dialog::BanMember { server, user } => {
+            modals::moderation::open_ban_member(window, cx, state, &server, &user);
+        }
+        Dialog::BanNonMember { server, user } => {
+            modals::moderation::open_ban_non_member(window, cx, state, &server, &user);
+        }
+        Dialog::RemoveMember { group, user } => {
+            modals::moderation::open_remove_member(window, cx, state, &group, &user);
         }
         other => missing(other),
     }

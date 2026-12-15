@@ -816,6 +816,8 @@ impl Page {
                 .child(
                     kit::start(div())
                         .max_w(px(560.))
+                        // the narrow column sits at the start of the line (right in Arabic)
+                        .when(crate::ui::is_rtl(), |d| d.self_end())
                         .text_size(px(16.))
                         .line_height(px(24.))
                         .text_color(tok::fg_secondary())

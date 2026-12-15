@@ -156,12 +156,8 @@ pub fn address(channel: &str, sub: &str) -> String {
 
 /// `navigate(sub)` inside a channel's (or category's) settings.
 pub fn go(state: &Entity<AppState>, channel: &str, sub: &str, cx: &mut gpui::App) {
-    let s = state.read(cx);
-    let server =
-        server_of(s, channel).or_else(|| find_category(s, channel).map(|(sv, _)| sv.to_owned()));
-    if let Some(server) = server {
-        layout::navigate(state, &server, &address(channel, sub), cx);
-    }
+    let target = crate::state::SettingsTarget::Channel { channel: channel.to_owned(), page: sub.to_owned() };
+    state.update(cx, |s, cx| s.open_settings(target, cx));
 }
 
 /// "Delete channel" (the list's last entry): the `delete_channel` modal.

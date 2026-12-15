@@ -43,6 +43,25 @@ thread_local! {
     static CORNER: RefCell<Option<Corner>> = const { RefCell::new(None) };
     /// A drag: the pointer's offset in the card, and where the card is now
     static DRAG: Cell<Option<((f32, f32), (f32, f32))>> = const { Cell::new(None) };
+    /// The main content area (origin and size, window pixels), measured by
+    /// [`area_probe`]: the card stays inside it, never over the sidebar
+    static AREA: Cell<Option<((f32, f32), (f32, f32))>> = const { Cell::new(None) };
+}
+
+/// Put inside the main content area (a `relative` box) next to the card:
+/// measures the area the card lives in, as the web keeps the card in the
+/// main content's top-end corner.
+pub fn area_probe() -> impl IntoElement {
+    gpui::canvas(
+        |bounds, _, _| {
+            let o = (bounds.origin.x / px(1.), bounds.origin.y / px(1.));
+            let sz = (bounds.size.width / px(1.), bounds.size.height / px(1.));
+            AREA.with(|a| a.set(Some((o, sz))));
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
 }
 
 fn corner_path() -> std::path::PathBuf {
@@ -142,7 +161,9 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
     let vs = v.read(cx);
     let s = state.read(cx);
     let vp = window.viewport_size();
-    let view = (vp.width / px(1.), vp.height / px(1.));
+    // positions are local to the main area (the card is drawn inside it);
+    // pointer positions come in window pixels, less the area's origin
+    let (origin, view) = AREA.with(|a| a.get()).unwrap_or(((0., 0.), (vp.width / px(1.), vp.height / px(1.))));
     let card = ((FLOAT_W).min(view.0 - 2. * EDGE_GAP).max(0.), (FLOAT_H).min(view.1 - 2. * EDGE_GAP).max(0.));
     let at = match DRAG.with(|d| d.get()) {
         Some((_, pos)) => pos,
@@ -285,7 +306,7 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
             .text_color(tok::fg_primary())
             .when(dragging, |d| d.cursor_grabbing())
             .on_mouse_down(gpui::MouseButton::Left, move |ev, window, _| {
-                let (x, y) = (ev.position.x / px(1.), ev.position.y / px(1.));
+                let (x, y) = (ev.position.x / px(1.) - origin.0, ev.position.y / px(1.) - origin.1);
                 DRAG.with(|d| d.set(Some(((x - at.0, y - at.1), at))));
                 window.refresh();
             })
@@ -303,7 +324,11 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
                                 return;
                             }
                             if let Some((off, _)) = DRAG.with(|d| d.get()) {
-                                let p = clamp_to_view((ev.position.x / px(1.) - off.0, ev.position.y / px(1.) - off.1), card, view);
+                                let p = clamp_to_view(
+                                    (ev.position.x / px(1.) - origin.0 - off.0, ev.position.y / px(1.) - origin.1 - off.1),
+                                    card,
+                                    view,
+                                );
                                 DRAG.with(|d| d.set(Some((off, p))));
                                 window.refresh();
                             }

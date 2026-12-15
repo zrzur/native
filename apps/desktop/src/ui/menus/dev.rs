@@ -32,6 +32,14 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
         let at_fixed = point(px(320.), px(120.));
         match cmd.as_str() {
             "menu-server" => open_server_menu(&state, &a(0), None, at, window, cx),
+            // `menu-account [open]`: the dock's account menu, `open` unfolds the accounts
+            "menu-account" => {
+                let at = super::account::card_corner(window);
+                super::open_account_menu(&state, at, window, cx);
+                if a(0) == "open" {
+                    super::account::unfold(cx);
+                }
+            }
             "menu-sidebar" => open_server_sidebar_menu(&state, &a(0), at_fixed, window, cx),
             "menu-folder" => open_server_folder_menu(&state, &a(0), at_fixed, window, cx),
             "menu-category" => {

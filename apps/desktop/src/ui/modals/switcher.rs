@@ -4,24 +4,22 @@
 //! | web                                   | here                         |
 //! |---------------------------------------|------------------------------|
 //! | `QuickSwitcher.tsx` (Ctrl+K)          | [`open_quick_switcher`]      |
-//! | `keybinds/quickSwitch.ts`             | [`rank_items`], [`selected_id`], [`parse_query`] |
-//! | `keybinds/recentPlaces.ts`            | [`note_place`], [`recent_places`] |
-//! | `common/lib/arabicFold.ts` `foldText` | [`fold_text`]                |
+//! | `keybinds/quickSwitch.ts`             | `zrzur_logic::keybinds::quick_switch` (+ [`Entry`]) |
+//! | `keybinds/recentPlaces.ts`            | `zrzur_logic::keybinds::recent_places` via [`note_place`], [`recent_places`] |
 //! | `Onboarding.tsx`                      | [`open_onboarding`]          |
 //! | `InterestsModal.tsx`                  | [`open_interests`]           |
 //! | `interestsAsk.ts`                     | [`should_ask_interests`], [`maybe_ask_interests`] |
 //! | `Settings.tsx` (the modal wrapper)    | [`open_settings`]            |
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Mutex;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, UniformListScrollHandle, Window, actions, div, prelude::FluentBuilder, px,
-    uniform_list,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    UniformListScrollHandle, Window, div, prelude::FluentBuilder, px, uniform_list,
 };
 use gpui_component::{
     Icon, WindowExt as _,
@@ -32,6 +30,11 @@ use gpui_component::{
 use gpui_kit_assets::IconName as L;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_ctx};
+use zrzur_logic::common::username_rule::{self, UsernameProblem};
+use zrzur_logic::keybinds::quick_switch::{
+    RANK_LIMIT, SwitchItem, SwitchKind, rank_items, selected_id, with_folds,
+};
+use zrzur_logic::keybinds::recent_places::RecentPlaces;
 
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use super::kit;
@@ -41,200 +44,29 @@ use crate::ui::frame::tok;
 use crate::ui::settings::parts::hrow;
 use crate::ui::{arg, colors, is_rtl, tf};
 
-// ================================================================ folding
-
-/// Latin letters with accents (U+00C0–U+00FF, U+0100–U+017F) to the letter
-/// NFKD leaves; `-` keeps the letter (no decomposition).
-const LATIN1: &str = "AAAAAA-CEEEEIIII-NOOOOO--UUUUY--aaaaaa-ceeeeiiii-nooooo--uuuuy-y";
-const LATIN_EXT_A: &str = concat!(
-    "AaAaAaCcCcCcCcDd",
-    "--EeEeEeEeEeGgGg",
-    "GgGgHh--IiIiIiIi",
-    "I---JjKk-LlLlLl-",
-    "---NnNnNn---OoOo",
-    "Oo--RrRrRrSsSsSs",
-    "SsTtTt--UuUuUuUu",
-    "UuUuWwYyYZzZzZzs",
-);
-
-/// Arabic presentation forms B (U+FE80–U+FEF4): each letter and how many
-/// forms it has, in code point order.
-const ARABIC_FORMS_B: [(char, u32); 36] = [
-    ('\u{0621}', 1),
-    ('\u{0622}', 2),
-    ('\u{0623}', 2),
-    ('\u{0624}', 2),
-    ('\u{0625}', 2),
-    ('\u{0626}', 4),
-    ('\u{0627}', 2),
-    ('\u{0628}', 4),
-    ('\u{0629}', 2),
-    ('\u{062A}', 4),
-    ('\u{062B}', 4),
-    ('\u{062C}', 4),
-    ('\u{062D}', 4),
-    ('\u{062E}', 4),
-    ('\u{062F}', 2),
-    ('\u{0630}', 2),
-    ('\u{0631}', 2),
-    ('\u{0632}', 2),
-    ('\u{0633}', 4),
-    ('\u{0634}', 4),
-    ('\u{0635}', 4),
-    ('\u{0636}', 4),
-    ('\u{0637}', 4),
-    ('\u{0638}', 4),
-    ('\u{0639}', 4),
-    ('\u{063A}', 4),
-    ('\u{0641}', 4),
-    ('\u{0642}', 4),
-    ('\u{0643}', 4),
-    ('\u{0644}', 4),
-    ('\u{0645}', 4),
-    ('\u{0646}', 4),
-    ('\u{0647}', 4),
-    ('\u{0648}', 2),
-    ('\u{0649}', 2),
-    ('\u{064A}', 4),
-];
-
-/// Hamza and madda on alef, waw and ya: the letter NFKD leaves.
-fn without_hamza(ch: char) -> char {
-    match ch {
-        '\u{0622}' | '\u{0623}' | '\u{0625}' => '\u{0627}',
-        '\u{0624}' => '\u{0648}',
-        '\u{0626}' => '\u{064A}',
-        other => other,
-    }
-}
-
-/// What NFKD makes of one character (the parts `foldText` needs): accented
-/// Latin letters, hamza and madda on alef, waw and ya, Arabic presentation
-/// forms and the lam-alef ligatures, full-width Latin.
-fn decompose(ch: char, out: &mut String) {
-    let cp = ch as u32;
-    let table = |s: &str, i: u32| s.chars().nth(i as usize).filter(|c| *c != '-');
-    let base = match cp {
-        0xC0..=0xFF => table(LATIN1, cp - 0xC0),
-        0x100..=0x17F => table(LATIN_EXT_A, cp - 0x100),
-        0x0622..=0x0626 => Some(without_hamza(ch)),
-        0xFF01..=0xFF5E => char::from_u32(cp - 0xFEE0),
-        0xFEF5..=0xFEFC => {
-            out.push('\u{0644}');
-            out.push('\u{0627}');
-            return;
-        }
-        0xFE80..=0xFEF4 => {
-            let mut at = 0xFE80;
-            let mut found = None;
-            for (letter, forms) in ARABIC_FORMS_B {
-                if cp < at + forms {
-                    found = Some(without_hamza(letter));
-                    break;
-                }
-                at += forms;
-            }
-            found
-        }
-        _ => None,
-    };
-    out.push(base.unwrap_or(ch));
-}
-
-/// The web's `foldText`: text folded for searching (case, Latin accents,
-/// tashkeel and tatweel, alef forms, ta marbuta and ha, alef maqsura and ya,
-/// Persian forms, Arabic-Indic digits, invisible marks). Only the copy used
-/// to compare is folded.
-pub fn fold_text(text: &str) -> String {
-    let mut decomposed = String::with_capacity(text.len());
-    for ch in text.chars() {
-        decompose(ch, &mut decomposed);
-    }
-    let mut out = String::with_capacity(decomposed.len());
-    for ch in decomposed.chars() {
-        let cp = ch as u32;
-        let mapped = match cp {
-            0x0300..=0x036F | 0x0610..=0x061A | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06ED => {
-                continue;
-            }
-            0x0640 | 0x061C | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFEFF => {
-                continue;
-            }
-            0x0671..=0x0673 | 0x0675 => '\u{0627}',
-            0x0649 | 0x06CC | 0x06D2 | 0x06D3 | 0x06CD | 0x06D0 => '\u{064A}',
-            0x0629 | 0x06C0..=0x06C3 | 0x06BE | 0x06D5 => '\u{0647}',
-            0x06A9 | 0x06AA | 0x063B | 0x063C => '\u{0643}',
-            0x0660..=0x0669 => char::from_digit(cp - 0x0660, 10).unwrap_or(ch),
-            0x06F0..=0x06F9 => char::from_digit(cp - 0x06F0, 10).unwrap_or(ch),
-            _ => ch,
-        };
-        out.extend(mapped.to_lowercase());
-    }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-const ARTICLE: &str = "\u{0627}\u{0644}";
-
-/// A folded word without a leading definite article (ال), if it has one.
-fn without_article(word: &str) -> &str {
-    if word.chars().count() > 3 && word.starts_with(ARTICLE) {
-        &word[ARTICLE.len()..]
-    } else {
-        word
-    }
-}
-
-/// Every folded word typed is in the folded text (with or without ال).
-fn has_words(haystack: &str, words: &[&str]) -> bool {
-    words
-        .iter()
-        .all(|w| haystack.contains(w) || haystack.contains(without_article(w)))
-}
-
 // ============================================================ quickSwitch
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SwitchKind {
-    Channel,
-    Conversation,
-    Server,
-    Friend,
-}
-
-/// What was typed: the kinds a first `#`, `@` or `*` narrows to, and the
-/// text to look for (`parseQuery`).
-pub fn parse_query(query: &str) -> (Option<&'static [SwitchKind]>, String) {
-    let trimmed = query.trim_start();
-    let kinds: Option<&'static [SwitchKind]> = match trimmed.chars().next() {
-        Some('#') => Some(&[SwitchKind::Channel]),
-        Some('@') => Some(&[SwitchKind::Conversation, SwitchKind::Friend]),
-        Some('*') => Some(&[SwitchKind::Server]),
-        _ => None,
-    };
-    match kinds {
-        Some(k) => (Some(k), trimmed[1..].trim().to_owned()),
-        None => (None, trimmed.trim().to_owned()),
-    }
-}
-
-/// A place the switcher can open (`SwitchItem` and its `Entry`).
+/// A place the switcher can open: the web's `Entry` (a `SwitchItem` of
+/// `zrzur_logic::keybinds::quick_switch` and what it opens).
 #[derive(Clone, Debug)]
-pub struct SwitchItem {
-    pub kind: SwitchKind,
-    /// Channel, server or user id
-    pub id: String,
-    pub name: String,
-    /// Second line: the server of a channel, "Direct message", …
-    pub place: Option<String>,
-    pub unread: bool,
-    pub mentions: usize,
-    /// Last activity, ms
-    pub updated_at: i64,
-    pub folded: String,
-    pub folded_place: String,
+pub struct Entry {
+    pub item: SwitchItem,
     pub avatar: Option<String>,
     pub voice: bool,
     target: Target,
+}
+
+impl std::ops::Deref for Entry {
+    type Target = SwitchItem;
+    fn deref(&self) -> &SwitchItem {
+        &self.item
+    }
+}
+
+impl std::ops::DerefMut for Entry {
+    fn deref_mut(&mut self) -> &mut SwitchItem {
+        &mut self.item
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -245,7 +77,7 @@ enum Target {
     Friend(String),
 }
 
-impl SwitchItem {
+impl Entry {
     fn new(
         kind: SwitchKind,
         id: &str,
@@ -253,22 +85,11 @@ impl SwitchItem {
         place: Option<String>,
         target: Target,
     ) -> Self {
+        let mut item = SwitchItem::new(kind, id, name);
+        item.place = place;
         // `withFolds`: the name and the place folded once per list
-        let folded = fold_text(&name);
-        let folded_place = match &place {
-            Some(p) => format!("{folded} {}", fold_text(p)),
-            None => folded.clone(),
-        };
         Self {
-            kind,
-            id: id.to_owned(),
-            name,
-            place,
-            unread: false,
-            mentions: 0,
-            updated_at: 0,
-            folded,
-            folded_place,
+            item: with_folds(item),
             avatar: None,
             voice: false,
             target,
@@ -276,120 +97,54 @@ impl SwitchItem {
     }
 }
 
-/// `rankItems`: indices of the results in order. With nothing typed: recent
-/// places first (most recent first), then places with mentions, then unread
-/// ones, then the latest activity. With text: names that start with it, then
-/// names that contain it, then places matched by their second line; ties go
-/// to the recent and the latest.
-pub fn rank_items(
-    items: &[SwitchItem],
-    query: &str,
-    recents: &[String],
-    limit: usize,
-) -> Vec<usize> {
-    let (kinds, text) = parse_query(query);
-    let needle = fold_text(&text);
-    let words: Vec<&str> = needle.split(' ').filter(|w| !w.is_empty()).collect();
-    let recent: HashMap<&str, usize> = recents
+/// `rankItems` over the entries, as indices into them.
+fn rank_entries(entries: &[Entry], query: &str, recents: &[String]) -> Vec<usize> {
+    let at: HashMap<&str, usize> = entries
         .iter()
         .enumerate()
-        .map(|(i, id)| (id.as_str(), i))
+        .map(|(i, e)| (e.id.as_str(), i))
         .collect();
-    let mut scored: Vec<(usize, u8)> = Vec::new();
-    for (ix, item) in items.iter().enumerate() {
-        if let Some(k) = kinds
-            && !k.contains(&item.kind)
-        {
-            continue;
-        }
-        let score = if !needle.is_empty() {
-            let name = &item.folded;
-            if name.starts_with(&needle) || name.starts_with(without_article(&needle)) {
-                0
-            } else if has_words(name, &words) {
-                1
-            } else if item.place.is_some() && has_words(&item.folded_place, &words) {
-                2
-            } else {
-                continue;
-            }
-        } else if recent.contains_key(item.id.as_str()) {
-            0
-        } else if item.mentions > 0 {
-            1
-        } else if item.unread {
-            2
-        } else {
-            3
-        };
-        scored.push((ix, score));
-    }
-    let at = |id: &str| recent.get(id).copied().unwrap_or(usize::MAX);
-    // a stable sort, as the web's
-    scored.sort_by(|(a, sa), (b, sb)| {
-        sa.cmp(sb)
-            .then_with(|| at(&items[*a].id).cmp(&at(&items[*b].id)))
-            .then_with(|| items[*b].updated_at.cmp(&items[*a].updated_at))
-    });
-    scored.into_iter().take(limit).map(|(ix, _)| ix).collect()
-}
-
-/// `selectedId`: the chosen result after the list changed or a key moved
-/// it: the same item (by id) while it is still listed, else the first (the
-/// last for ↑).
-pub fn selected_id<'a>(list: &[&'a str], current: Option<&str>, step: i32) -> Option<&'a str> {
-    if list.is_empty() {
-        return None;
-    }
-    match list.iter().position(|id| Some(*id) == current) {
-        None => Some(if step < 0 {
-            list[list.len() - 1]
-        } else {
-            list[0]
-        }),
-        Some(at) => {
-            let next = (at as i64 + step as i64).clamp(0, list.len() as i64 - 1) as usize;
-            Some(list[next])
-        }
-    }
+    rank_items(entries.iter().map(|e| &e.item), query, recents, RANK_LIMIT)
+        .into_iter()
+        .filter_map(|item| at.get(item.id.as_str()).copied())
+        .collect()
 }
 
 // =========================================================== recentPlaces
 
-const RECENT_MAX: usize = 12;
-
-fn is_ulid(id: &str) -> bool {
-    id.len() == 26
-        && id
-            .bytes()
-            .all(|c| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&c))
-}
-
-/// Recent places of every account on this device (the web keeps them in
-/// `localStorage` under `zrzur:recent-places:<user>`), read once.
-static RECENTS: Mutex<Option<HashMap<String, Vec<String>>>> = Mutex::new(None);
+/// Recent places of every account on this device: the web's `localStorage`
+/// entries (`zrzur:recent-places:<user>`), kept in a file, read once.
+static RECENTS: Mutex<Option<RecentPlaces>> = Mutex::new(None);
 
 fn recents_file() -> std::path::PathBuf {
     crate::session::data_dir().join("recent-places.json")
 }
 
-fn with_recents<T>(f: impl FnOnce(&mut HashMap<String, Vec<String>>) -> T) -> T {
+fn with_recents<T>(f: impl FnOnce(&mut RecentPlaces) -> T) -> T {
     let mut guard = RECENTS.lock().unwrap_or_else(|e| e.into_inner());
-    let map = guard.get_or_insert_with(|| {
-        std::fs::read_to_string(recents_file())
+    let places = guard.get_or_insert_with(|| {
+        let entries: BTreeMap<String, String> = std::fs::read_to_string(recents_file())
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        RecentPlaces::from_entries(entries)
     });
-    f(map)
+    f(places)
 }
 
-/// `placeFromPath`: the place a route stands for: a channel, or a server
-/// without one.
-pub fn place_of(route: &Route) -> Option<&str> {
+fn save_recents(places: &RecentPlaces) {
+    // recent places are a convenience: a failed write is ignored
+    if let Ok(json) = serde_json::to_string(places.entries()) {
+        let _ = std::fs::write(recents_file(), json);
+    }
+}
+
+/// The web address of a route (what `placeFromPath` reads).
+pub fn route_path(route: &Route) -> Option<String> {
     match route {
-        Route::Channel { channel, .. } | Route::Conversation(channel) => Some(channel),
-        Route::Server(server) => Some(server),
+        Route::Channel { server, channel } => Some(format!("/server/{server}/channel/{channel}")),
+        Route::Conversation(channel) => Some(format!("/channel/{channel}")),
+        Route::Server(server) => Some(format!("/server/{server}")),
         _ => None,
     }
 }
@@ -397,58 +152,31 @@ pub fn place_of(route: &Route) -> Option<&str> {
 /// `recentPlaces`: ids of places this account visited on this device, most
 /// recent first.
 pub fn recent_places(user: Option<&str>) -> Vec<String> {
-    let Some(user) = user else { return Vec::new() };
-    with_recents(|m| {
-        m.get(user)
-            .map(|l| l.iter().filter(|id| is_ulid(id)).cloned().collect())
-            .unwrap_or_default()
-    })
+    with_recents(|r| r.recent_places(user))
 }
 
 /// `notePlace`: remember a visit (call it on every navigation).
 pub fn note_place(user: Option<&str>, route: &Route) {
-    let (Some(user), Some(id)) = (user, place_of(route)) else {
+    let Some(path) = route_path(route) else {
         return;
     };
-    if !is_ulid(id) {
-        return;
-    }
-    let json = with_recents(|m| {
-        let list = m.entry(user.to_owned()).or_default();
-        if list.first().map(String::as_str) == Some(id) {
-            return None;
+    with_recents(|r| {
+        if r.note_place(&path, user) {
+            save_recents(r);
         }
-        list.retain(|other| other != id);
-        list.insert(0, id.to_owned());
-        list.truncate(RECENT_MAX);
-        serde_json::to_string(&*m).ok()
     });
-    if let Some(json) = json {
-        // recent places are a convenience: a failed write is ignored
-        let _ = std::fs::write(recents_file(), json);
-    }
 }
 
 /// `forgetRecentPlaces`: signing out, every account's recent places go.
 pub fn forget_recent_places() {
-    with_recents(|m| m.clear());
+    with_recents(|r| r.forget_recent_places());
     let _ = std::fs::remove_file(recents_file());
 }
 
 // ========================================================= QuickSwitcher
 
-/// How many results show at once
-const RESULT_LIMIT: usize = 30;
 /// A result row (48) and the list's gap (2)
 const ROW: f32 = 50.;
-
-actions!(quick_switcher, [OpenQuickSwitcher]);
-
-/// Binds Ctrl+K (⌘K on a Mac), the web's `open_quick_switcher` (`M:KeyK`).
-/// The window's root view handles [`OpenQuickSwitcher`].
-pub fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("secondary-k", OpenQuickSwitcher, None)]);
-}
 
 /// Ctrl+K: jump to a channel, a conversation, a server or a friend by
 /// name. Recent places first; ↑ ↓ choose, Enter opens, Esc closes. Like the
@@ -476,7 +204,7 @@ pub struct QuickSwitcher {
     query: Entity<InputState>,
     /// The list taken once when the window opened (names folded once): new
     /// messages arriving meanwhile don't rebuild it or move the choice.
-    entries: Rc<Vec<SwitchItem>>,
+    entries: Rc<Vec<Entry>>,
     recents: Vec<String>,
     results: Vec<usize>,
     chosen: Option<String>,
@@ -501,7 +229,7 @@ fn channel_listed(s: &AppState, channel: &v0::Channel) -> bool {
     }
 }
 
-fn build_entries(s: &AppState) -> Vec<SwitchItem> {
+fn build_entries(s: &AppState) -> Vec<Entry> {
     use crate::ui::avatar::{file_url, user_avatar};
     let mut list = Vec::new();
     let mut with_conversation: HashSet<String> = HashSet::new();
@@ -523,7 +251,7 @@ fn build_entries(s: &AppState) -> Vec<SwitchItem> {
                 ..
             } => {
                 let place = s.store.servers.get(server).map(|sv| sv.name.clone());
-                let mut item = SwitchItem::new(
+                let mut item = Entry::new(
                     SwitchKind::Channel,
                     id,
                     name.clone(),
@@ -541,7 +269,7 @@ fn build_entries(s: &AppState) -> Vec<SwitchItem> {
                 if let Some(u) = partner {
                     with_conversation.insert(u.id.clone());
                 }
-                let mut item = SwitchItem::new(
+                let mut item = Entry::new(
                     SwitchKind::Conversation,
                     id,
                     crate::ui::home::conversation_name(s, channel),
@@ -552,7 +280,7 @@ fn build_entries(s: &AppState) -> Vec<SwitchItem> {
                 item
             }
             v0::Channel::Group { name, icon, .. } => {
-                let mut item = SwitchItem::new(
+                let mut item = Entry::new(
                     SwitchKind::Conversation,
                     id,
                     name.clone(),
@@ -563,7 +291,7 @@ fn build_entries(s: &AppState) -> Vec<SwitchItem> {
                 item
             }
             v0::Channel::SavedMessages { .. } => {
-                let mut item = SwitchItem::new(
+                let mut item = Entry::new(
                     SwitchKind::Conversation,
                     id,
                     t("Saved notes").into_owned(),
@@ -575,7 +303,7 @@ fn build_entries(s: &AppState) -> Vec<SwitchItem> {
             }
         };
         item.unread = s.store.is_unread(id);
-        item.mentions = s.store.mention_count(id);
+        item.mentions = s.store.mention_count(id) as u32;
         item.updated_at = zrzur_core::store::last_message_id(channel)
             .map(crate::ui::time::ulid_ms)
             .unwrap_or(0);
@@ -584,7 +312,7 @@ fn build_entries(s: &AppState) -> Vec<SwitchItem> {
 
     for server in s.store.ordered_servers() {
         let (unread, mentions) = s.store.server_unread(&server.id);
-        let mut item = SwitchItem::new(
+        let mut item = Entry::new(
             SwitchKind::Server,
             &server.id,
             server.name.clone(),
@@ -592,7 +320,7 @@ fn build_entries(s: &AppState) -> Vec<SwitchItem> {
             Target::Server(server.id.clone()),
         );
         item.unread = unread;
-        item.mentions = mentions;
+        item.mentions = mentions as u32;
         item.avatar = server.icon.as_ref().and_then(|f| file_url(s, f));
         list.push(item);
     }
@@ -608,7 +336,7 @@ fn build_entries(s: &AppState) -> Vec<SwitchItem> {
             .display_name
             .clone()
             .unwrap_or_else(|| user.username.clone());
-        let mut item = SwitchItem::new(
+        let mut item = Entry::new(
             SwitchKind::Friend,
             &user.id,
             name,
@@ -642,7 +370,7 @@ impl QuickSwitcher {
                 _ => {}
             },
         )];
-        let results = rank_items(&entries, "", &recents, RESULT_LIMIT);
+        let results = rank_entries(&entries, "", &recents);
         Self {
             state,
             query,
@@ -677,7 +405,7 @@ impl QuickSwitcher {
 
     fn requery(&mut self, cx: &mut Context<Self>) {
         let q = self.query_text(cx);
-        self.results = rank_items(&self.entries, &q, &self.recents, RESULT_LIMIT);
+        self.results = rank_entries(&self.entries, &q, &self.recents);
         self.chosen = None;
         self.scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
         cx.notify();
@@ -705,7 +433,7 @@ impl QuickSwitcher {
         let next = {
             let ids = self.result_ids();
             selected_id(&ids, current.as_deref(), step)
-                .map(|id| (ids.iter().position(|x| *x == id), id.to_owned()))
+                .map(|id| (ids.iter().position(|x| *x == id.as_str()), id))
         };
         if let Some((pos, _)) = &next
             && let Some(pos) = pos
@@ -1072,23 +800,18 @@ impl Render for QuickSwitcher {
 /// in after success).
 pub type OnboardingDone = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// `usernameProblem`: the first thing wrong with a username (trimmed).
+/// `usernameProblem` (`zrzur_logic::common::username_rule`) in words.
 fn username_problem(value: &str) -> Option<String> {
-    if !value
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
-    {
-        return Some(
-            t("Use Latin letters (a-z), numbers, underscores (_) or dots (.).").into_owned(),
-        );
-    }
-    if value.contains("..") {
-        return Some(t("No two dots in a row.").into_owned());
-    }
-    if value.chars().count() < 2 {
-        return Some(t("Use at least 2 characters.").into_owned());
-    }
-    None
+    Some(
+        match username_rule::username_problem(value)? {
+            UsernameProblem::Characters => {
+                t("Use Latin letters (a-z), numbers, underscores (_) or dots (.).")
+            }
+            UsernameProblem::Dots => t("No two dots in a row."),
+            UsernameProblem::Short => t("Use at least 2 characters."),
+        }
+        .into_owned(),
+    )
 }
 
 const USERNAME_MAX: usize = 32;
@@ -1798,49 +1521,30 @@ pub fn dev_open(
 mod tests {
     use super::*;
 
-    fn item(kind: SwitchKind, id: &str, name: &str, place: Option<&str>) -> SwitchItem {
-        SwitchItem::new(
-            kind,
-            id,
-            name.into(),
-            place.map(Into::into),
-            Target::Server(id.into()),
-        )
+    #[test]
+    fn routes_are_places() {
+        let c = "01HZZZZZZZZZZZZZZZZZZZZZZZ".to_owned();
+        let path = route_path(&Route::Conversation(c.clone())).unwrap();
+        assert_eq!(
+            zrzur_logic::keybinds::recent_places::place_from_path(&path),
+            Some(c.as_str())
+        );
+        assert_eq!(route_path(&Route::Friends), None);
     }
 
     #[test]
-    fn folds_like_the_web() {
-        assert_eq!(fold_text("أسامة"), fold_text("اسامه"));
-        assert_eq!(fold_text("  Café  Noël "), "cafe noel");
-        assert_eq!(fold_text("مـحـمـد"), "محمد");
-        assert_eq!(fold_text("٣٤"), "34");
-        assert_eq!(fold_text("\u{FEFB}"), "لا");
-        assert_eq!(fold_text("\u{FE8E}"), "ا");
-        assert_eq!(fold_text("\u{FEF2}"), "ي");
-    }
-
-    #[test]
-    fn ranks_and_prefixes() {
-        let items = vec![
-            item(SwitchKind::Channel, "a", "general", Some("Zrzur")),
-            item(SwitchKind::Server, "b", "General store", None),
-            item(SwitchKind::Friend, "c", "Gen", None),
-            item(SwitchKind::Channel, "d", "random", Some("General place")),
-        ];
-        assert_eq!(rank_items(&items, "gen", &[], 30), vec![0, 1, 2, 3]);
-        assert_eq!(rank_items(&items, "#gen", &[], 30), vec![0, 3]);
-        assert_eq!(rank_items(&items, "*", &[], 30), vec![1]);
-        assert_eq!(rank_items(&items, "", &["d".into()], 30)[0], 3);
-    }
-
-    #[test]
-    fn selection_moves() {
-        let ids = ["a", "b", "c"];
-        assert_eq!(selected_id(&ids, None, 0), Some("a"));
-        assert_eq!(selected_id(&ids, None, -1), Some("c"));
-        assert_eq!(selected_id(&ids, Some("b"), 1), Some("c"));
-        assert_eq!(selected_id(&ids, Some("c"), 1), Some("c"));
-        assert_eq!(selected_id(&[], Some("c"), 1), None);
+    fn ranks_entries_by_index() {
+        let e = |id: &str, name: &str| {
+            Entry::new(
+                SwitchKind::Server,
+                id,
+                name.into(),
+                None,
+                Target::Server(id.into()),
+            )
+        };
+        let entries = vec![e("a", "random"), e("b", "general")];
+        assert_eq!(rank_entries(&entries, "gen", &[]), vec![1]);
     }
 
     #[test]

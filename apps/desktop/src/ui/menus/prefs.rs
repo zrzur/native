@@ -4,7 +4,8 @@
 //!
 //! - `notifications` (`NotificationOptions.ts`, `notificationLevels.ts`):
 //!   per server and channel level, mutes with an end, suppress options
-//! - `server-folders` (`ServerFolders.ts`, through `Ordering.ts`)
+//! - `server-folders`: kept by `crate::logic` (the rail's store); the
+//!   folder setters here write through it
 //! - `pins` (`Pins.ts`): pinned conversations and channels
 //! - ignored people (`client/ignored.ts`): `/users/@me/ignored`
 //! - `advanced:copy_id` (`Settings.ts`, a setting of this device)
@@ -44,24 +45,9 @@ pub struct Notifications {
     pub suppress_roles: BTreeMap<String, bool>,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct Folder {
-    pub id: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub colour: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub collapsed: Option<bool>,
-    #[serde(default)]
-    pub servers: Vec<String>,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-struct Folders {
-    #[serde(default)]
-    folders: Vec<Folder>,
-}
+/// A server folder: the app's one `server-folders` store
+/// (`crate::logic::stores()`), which the rail draws from.
+pub use zrzur_logic::state::server_folders::ServerFolder as Folder;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Pins {
@@ -75,7 +61,6 @@ pub const PINS_MAX: usize = 20;
 #[derive(Default)]
 pub struct Prefs {
     pub notifications: Notifications,
-    pub folders: Vec<Folder>,
     pub pins: Vec<String>,
     pub ignored: HashSet<String>,
     revision: BTreeMap<String, i64>,
@@ -124,7 +109,8 @@ pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-const KEYS: [&str; 3] = ["notifications", "server-folders", "pins"];
+/// The synced keys kept here (`server-folders` lives in `crate::logic`)
+const KEYS: [&str; 2] = ["notifications", "pins"];
 
 /// Takes the synced values the app already has (Ready, settings events) and,
 /// the first time, fetches the keys and the ignored list. Call before a menu
@@ -173,10 +159,6 @@ impl Prefs {
                 self.revision.insert(key.to_owned(), *ts);
                 match key {
                     "notifications" => self.notifications = clean_notifications(&v),
-                    "server-folders" => {
-                        self.folders = serde_json::from_value::<Folders>(v).map(|f| f.folders).unwrap_or_default();
-                        self.folders.retain(|f| !f.servers.is_empty());
-                    }
                     "pins" => {
                         let list = serde_json::from_value::<Pins>(v).map(|p| p.channels).unwrap_or_default();
                         let mut out: Vec<String> = Vec::new();
@@ -204,7 +186,6 @@ impl Prefs {
     fn value_of(&self, key: &str) -> Value {
         match key {
             "notifications" => serde_json::to_value(&self.notifications).unwrap_or(Value::Null),
-            "server-folders" => serde_json::to_value(Folders { folders: self.folders.clone() }).unwrap_or(Value::Null),
             "pins" => serde_json::to_value(Pins { channels: self.pins.clone() }).unwrap_or(Value::Null),
             _ => Value::Null,
         }
@@ -441,101 +422,51 @@ pub fn set_suppress(state: &Entity<AppState>, kind: Suppress, target: &str, valu
 }
 
 // ------------------------------------------------------------ folders
+//
+// Written through `crate::logic::stores()` (`state.set("server-folders")`):
+// the rail reads the same store, so it changes at once, and the logic's
+// sync uploads it.
 
-pub fn folders(cx: &App) -> Vec<Folder> {
-    get(cx).map(|p| p.folders.clone()).unwrap_or_default()
+fn update_folders<R>(cx: &mut App, f: impl FnOnce(&mut zrzur_logic::state::server_folders::ServerFolders) -> R) -> R {
+    let out = crate::logic::stores().lock().update("server-folders", |st| f(&mut st.server_folders));
+    cx.refresh_windows();
+    out
+}
+
+pub fn folders(_cx: &App) -> Vec<Folder> {
+    crate::logic::stores().lock().server_folders.list().to_vec()
 }
 
 /// `folderOf`
-pub fn folder_of(cx: &App, server: &str) -> Option<Folder> {
-    get(cx).and_then(|p| p.folders.iter().find(|f| f.servers.iter().any(|s| s == server)).cloned())
-}
-
-fn write_folders(p: &mut Prefs, folders: Vec<Folder>) {
-    p.folders = folders.into_iter().filter(|f| !f.servers.is_empty()).collect();
+pub fn folder_of(_cx: &App, server: &str) -> Option<Folder> {
+    crate::logic::stores().lock().server_folders.of(server).cloned()
 }
 
 /// `createFolder(name, servers)`: takes the servers out of other folders.
-pub fn create_folder(state: &Entity<AppState>, name: String, servers: Vec<String>, cx: &mut App) -> String {
-    let id = format!("folder-{}", ulid());
-    let fid = id.clone();
-    change(state, "server-folders", cx, move |p| {
-        let claimed: HashSet<&String> = servers.iter().collect();
-        let mut list: Vec<Folder> = p
-            .folders
-            .iter()
-            .map(|f| Folder { servers: f.servers.iter().filter(|s| !claimed.contains(s)).cloned().collect(), ..f.clone() })
-            .collect();
-        list.push(Folder { id: fid, name, colour: None, collapsed: Some(false), servers: servers.clone() });
-        write_folders(p, list);
-    });
-    id
+pub fn create_folder(_state: &Entity<AppState>, name: String, servers: Vec<String>, cx: &mut App) -> String {
+    let id = ulid();
+    update_folders(cx, |f| f.create(&name, &servers, &id))
 }
 
 /// `addToFolder`
-pub fn add_to_folder(state: &Entity<AppState>, folder: &str, server: &str, cx: &mut App) {
-    let (folder, server) = (folder.to_owned(), server.to_owned());
-    change(state, "server-folders", cx, move |p| {
-        let list = p
-            .folders
-            .iter()
-            .map(|f| {
-                if f.id == folder {
-                    let mut f = f.clone();
-                    f.collapsed = Some(false);
-                    if !f.servers.contains(&server) {
-                        f.servers.push(server.clone());
-                    }
-                    f
-                } else {
-                    Folder { servers: f.servers.iter().filter(|s| **s != server).cloned().collect(), ..f.clone() }
-                }
-            })
-            .collect();
-        write_folders(p, list);
-    });
+pub fn add_to_folder(_state: &Entity<AppState>, folder: &str, server: &str, cx: &mut App) {
+    update_folders(cx, |f| f.add_server(folder, server));
 }
 
 /// `removeFromFolder`
-pub fn remove_from_folder(state: &Entity<AppState>, server: &str, cx: &mut App) {
-    let server = server.to_owned();
-    change(state, "server-folders", cx, move |p| {
-        let list = p.folders.iter().map(|f| Folder { servers: f.servers.iter().filter(|s| **s != server).cloned().collect(), ..f.clone() }).collect();
-        write_folders(p, list);
-    });
+pub fn remove_from_folder(_state: &Entity<AppState>, server: &str, cx: &mut App) {
+    update_folders(cx, |f| f.remove_server(server));
 }
 
 /// `deleteFolder`: the servers stay where they are in the list.
-pub fn delete_folder(state: &Entity<AppState>, folder: &str, cx: &mut App) {
-    let folder = folder.to_owned();
-    change(state, "server-folders", cx, move |p| {
-        let list = p.folders.iter().filter(|f| f.id != folder).cloned().collect();
-        write_folders(p, list);
-    });
+pub fn delete_folder(_state: &Entity<AppState>, folder: &str, cx: &mut App) {
+    update_folders(cx, |f| f.remove(folder));
 }
 
 /// `editFolder` (name, colour)
-pub fn edit_folder(state: &Entity<AppState>, folder: &str, name: Option<String>, colour: Option<Option<String>>, cx: &mut App) {
-    let folder = folder.to_owned();
-    change(state, "server-folders", cx, move |p| {
-        let list = p
-            .folders
-            .iter()
-            .map(|f| {
-                let mut f = f.clone();
-                if f.id == folder {
-                    if let Some(n) = &name {
-                        f.name = n.clone();
-                    }
-                    if let Some(c) = &colour {
-                        f.colour = c.clone();
-                    }
-                }
-                f
-            })
-            .collect();
-        write_folders(p, list);
-    });
+pub fn edit_folder(_state: &Entity<AppState>, folder: &str, name: Option<String>, colour: Option<Option<String>>, cx: &mut App) {
+    let changes = zrzur_logic::state::server_folders::FolderChanges { name, colour };
+    update_folders(cx, |f| f.edit(folder, &changes));
 }
 
 // ------------------------------------------------------------ pins

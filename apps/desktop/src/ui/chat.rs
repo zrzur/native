@@ -171,6 +171,7 @@ pub mod icons {
         drawing!("users"),
         drawing!("magnifying-glass"),
         drawing!("plus"),
+        drawing!("poll"),
         drawing!("gif"),
         drawing!("sticker"),
         drawing!("smiley"),
@@ -1038,6 +1039,8 @@ impl ChatView {
         for (fid, url) in wanted {
             self.load_preview(fid, url, cx);
         }
+        // PollCard (poll.rs): needs `&mut App`, so before the store is read
+        let poll = crate::ui::poll::render(&self.state, &channel, id, cx);
         // a gift link: its card in place of the text (gift_card.rs)
         let gift = crate::ui::gift_card::code_in_message(&content)
             .map(|code| crate::ui::gift_card::render(&self.state, &code, window, cx));
@@ -1322,7 +1325,14 @@ impl ChatView {
         let thread = crate::ui::panels::threads::thread_chip(&self.state, &channel, &m.id, cx);
         let bot_header = crate::ui::interactions::message_header(&self.state, m, server.as_deref(), cx);
         let select = crate::ui::message_extras::select_overlay(&self.state, &channel, &m.id, cx);
-        let inner = v_flex().min_w_0().gap(px(4.)).children(body).children(files).children(components).children(invite);
+        let inner = v_flex()
+            .min_w_0()
+            .gap(px(4.))
+            .children(body)
+            .children(poll)
+            .children(files)
+            .children(components)
+            .children(invite);
         // ForwardedFrame: the note above, the copy in a frame
         let inner = match &m.forwarded {
             Some(origin) => {
@@ -1553,8 +1563,9 @@ impl ChatView {
             IconBtn::new("header-channel-settings", "gear-six", 32., 20.)
                 .tooltip(t("Channel settings").into_owned())
                 .build()
-                .on_click(move |_, window, cx| {
-                    super::modals::edit_channel(window, cx, &st, &ch);
+                .on_click(move |_, _, cx| {
+                    let target = crate::state::SettingsTarget::Channel { channel: ch.clone(), page: "overview".into() };
+                    st.update(cx, |s, cx| s.open_settings(target, cx));
                 })
         });
         let dm_like = matches!(s.store.channels.get(&channel), Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. }));
@@ -1636,6 +1647,8 @@ impl ChatView {
             })
             .child(div().flex_1())
             .children(call)
+            // TicketAction: a ticket channel's actions (pages lane)
+            .children(crate::ui::pages::tickets::ticket_actions(&state, &channel, cx))
             .children(settings)
             .child(threads)
             .child(pins)
@@ -1652,6 +1665,13 @@ impl ChatView {
         let channel = self.channel.clone().unwrap_or_default();
         let can_send = can(&s.store, &channel, Permission::SendMessage);
         let can_upload = can_send && can(&s.store, &channel, Permission::UploadFiles) && self.editing.is_none();
+        // Composition.tsx `canPoll`: polls on for this server, and the
+        // person may post rich content and start polls here
+        let can_poll = can_send
+            && s.config.as_ref().is_some_and(|c| c.feature("polls"))
+            && can(&s.store, &channel, Permission::SendEmbeds)
+            && can(&s.store, &channel, Permission::CreatePolls)
+            && self.editing.is_none();
         let server = s.current_server();
         let rtl = super::is_rtl();
         let focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
@@ -1741,11 +1761,47 @@ impl ChatView {
         // MessageBox.tsx: 40 px round buttons with 22 px icons
         let add_button = can_upload.then(|| {
             let w = weak.clone();
+            let (w2, st, ch) = (w.clone(), self.state.clone(), channel.clone());
             IconBtn::new("composer-add", "plus", 40., 22.)
                 .tooltip(t("Upload file").into_owned())
                 .build()
                 .on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.pick_files(window, cx)).ok();
+                })
+                // a right-click offers a file or a poll where polls can be posted
+                .when(can_poll, |d| {
+                    d.on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
+                        let (w3, st2, ch2) = (w2.clone(), st.clone(), ch.clone());
+                        let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, _| {
+                            let w4 = w3.clone();
+                            let (st3, ch3) = (st2.clone(), ch2.clone());
+                            crate::ui::menus::Menu::new(vec![
+                                crate::ui::menus::Item::new("composer-upload", t("Upload file").into_owned())
+                                    .icon("file")
+                                    .on(move |window, cx| {
+                                        w4.update(cx, |this, cx| this.pick_files(window, cx)).ok();
+                                    })
+                                    .into(),
+                                crate::ui::menus::Item::new("composer-create-poll", t("Create poll").into_owned())
+                                    .icon("poll")
+                                    .on(move |window, cx| {
+                                        crate::ui::modals::poll::open_create_poll(window, cx, &st3, &ch3);
+                                    })
+                                    .into(),
+                            ])
+                        });
+                        crate::ui::menus::open_at(ev.position, Some(&st), build, window, cx);
+                    })
+                })
+        });
+        // polls: their own button while the box is empty
+        let poll_button = (can_poll && !has_text && !has_files).then(|| {
+            let (st, ch) = (self.state.clone(), channel.clone());
+            IconBtn::new("composer-poll", "poll", 40., 22.)
+                .tooltip(t("Create poll").into_owned())
+                .build()
+                .on_click(move |_, window, cx| {
+                    crate::ui::modals::poll::open_create_poll(window, cx, &st, &ch);
                 })
         });
         let extras = can_send.then(|| {
@@ -1769,6 +1825,7 @@ impl ChatView {
                 .flex_none()
                 .when(rtl, |d| d.flex_row_reverse())
                 .children(silent)
+                .children(poll_button)
                 .child(IconBtn::new("composer-gif", "gif", 40., 22.).tooltip(t("Open GIF picker").into_owned()).build())
                 .child(IconBtn::new("composer-sticker", "sticker", 40., 22.).tooltip(t("Open sticker picker").into_owned()).build())
                 .child(emoji.build().on_click(move |_, window, cx| {
@@ -2521,6 +2578,16 @@ fn viewer_for(s: &AppState, f: &v0::File) -> Option<Viewer> {
         v0::Metadata::Image { width, height, .. } => (*width as f32, *height as f32),
         _ => (800., 600.),
     };
-    Some(Viewer { original: format!("{url}/original"), url, name: f.filename.clone(), size: human_size(f.size), width, height })
+    Some(Viewer {
+        original: format!("{url}/original"),
+        url,
+        name: f.filename.clone(),
+        size: human_size(f.size),
+        width,
+        height,
+        // the image viewer's right-click menu (lane dlgmsg)
+        menu: Some(crate::ui::menus::message::MenuFile::Attachment(f.clone())),
+        ..Default::default()
+    })
 }
 

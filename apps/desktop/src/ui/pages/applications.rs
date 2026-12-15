@@ -195,6 +195,13 @@ pub fn store(cx: &mut App) -> Entity<AppsStore> {
     e
 }
 
+/// A form's title from what the app keeps, for the settings window's
+/// heading (reads only, so it works with `&App`).
+pub fn form_title(cx: &App, server: &str, form: &str) -> Option<String> {
+    let st = cx.try_global::<Shared>()?;
+    st.0.read(cx).forms(server)?.form(form).map(|f| s(f, "title").to_owned())
+}
+
 /// `applicationsAvailable`: this node has applications (`[features] applications`).
 pub fn applications_available(s: &AppState) -> bool {
     s.config.as_ref().is_some_and(|c| c.feature("applications"))

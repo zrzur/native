@@ -199,6 +199,7 @@ impl SettingsView {
         match &self.target {
             SettingsTarget::User(p) => format!("user:{p}"),
             SettingsTarget::Server { server, page } => format!("server:{server}:{page}"),
+            SettingsTarget::Channel { channel, page } => format!("channel:{channel}:{page}"),
         }
     }
 
@@ -223,6 +224,7 @@ impl SettingsView {
                 other => cx.new(|cx| pages::StaticPage::new(state, other.to_owned(), cx)).into(),
             },
             SettingsTarget::Server { server, page } => server::page(state, server.clone(), page.clone(), window, cx),
+            SettingsTarget::Channel { channel, page } => server::channel::page(state, channel.clone(), page.clone(), window, cx),
         };
         self.pages.insert(id, view.clone());
         view
@@ -232,10 +234,22 @@ impl SettingsView {
         self.state.update(cx, |s, cx| s.close_settings(cx));
     }
 
-    fn groups(&self) -> Vec<Group> {
+    fn groups(&self, cx: &gpui::App) -> Vec<Group> {
         match &self.target {
             SettingsTarget::User(_) => user_groups(),
-            SettingsTarget::Server { .. } => server::groups(),
+            // the web's `list()`: pages you may not open are left out
+            SettingsTarget::Server { server, .. } => server::groups_for(self.state.read(cx), server),
+            SettingsTarget::Channel { channel, .. } => server::channel::groups_for(self.state.read(cx), channel),
+        }
+    }
+
+    /// `title()` of sub-pages the sidebar does not list (`roles/<id>`…).
+    fn sub_title(&self, cx: &gpui::App) -> Option<String> {
+        let s = self.state.read(cx);
+        match &self.target {
+            SettingsTarget::User(_) => None,
+            SettingsTarget::Server { server, page } => server::form_title(cx, server, page).or_else(|| server::title(s, server, page)),
+            SettingsTarget::Channel { channel, page } => server::channel::title(s, channel, page),
         }
     }
 
@@ -243,6 +257,7 @@ impl SettingsView {
         match &self.target {
             SettingsTarget::User(p) => p,
             SettingsTarget::Server { page, .. } => page,
+            SettingsTarget::Channel { page, .. } => page,
         }
     }
 
@@ -269,6 +284,7 @@ fn normalize(target: SettingsTarget) -> SettingsTarget {
             let page = if page == "emojis" { "emoji".to_owned() } else { page };
             SettingsTarget::Server { server, page }
         }
+        other => other,
     }
 }
 
@@ -281,7 +297,7 @@ impl Focusable for SettingsView {
 impl Render for SettingsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
-        let groups = self.groups();
+        let groups = self.groups(cx);
         // lane plus: the Billing group, shown like the web
         let groups = plus::with_billing(groups, matches!(self.target, SettingsTarget::User(_)), cx);
         let page = self.page(window, cx);
@@ -313,6 +329,10 @@ impl SettingsView {
         let prepend = match &self.target {
             SettingsTarget::User(_) => account_card(p, &self.state, cur == "account", cx).into_any_element(),
             SettingsTarget::Server { server, .. } => server_card(p, &self.state, server, cx).into_any_element(),
+            SettingsTarget::Channel { channel, .. } => {
+                let s = self.state.read(cx);
+                server::channel::card(s, p, channel).into_any_element()
+            }
         };
         // Column gap="s" around the card and an empty div: 6 below the card
         let mut list = v_flex().w_full().gap(px(15.)).child(v_flex().gap(px(6.)).child(prepend).child(div()));
@@ -358,8 +378,9 @@ impl SettingsView {
     fn content(&self, p: &Palette, groups: &[Group], page: AnyView, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let rtl = is_rtl();
         let owner = self.owner(groups);
-        let title = owner.map(|e| e.label.clone()).unwrap_or_default();
-        let description = owner.and_then(|e| e.description.clone());
+        let sub = self.sub_title(cx);
+        let description = if sub.is_some() { None } else { owner.and_then(|e| e.description.clone()) };
+        let title = sub.or_else(|| owner.map(|e| e.label.clone())).unwrap_or_default();
         let tabs = match (&self.target, owner) {
             (SettingsTarget::User(_), Some(e)) => user_tabs(e.id),
             _ => vec![],
@@ -385,6 +406,7 @@ impl SettingsView {
                 let next = match &target {
                     SettingsTarget::User(_) => SettingsTarget::User(id.to_owned()),
                     SettingsTarget::Server { server, .. } => SettingsTarget::Server { server: server.clone(), page: id.to_owned() },
+                    SettingsTarget::Channel { channel, .. } => SettingsTarget::Channel { channel: channel.clone(), page: id.to_owned() },
                 };
                 state.update(cx, |s, cx| s.open_settings(next, cx));
             });
@@ -481,7 +503,30 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
                     .bg(gpui::rgb(0xE0195F)),
             )
         })
-        .on_click(move |_, _, cx| {
+        .on_click(move |_, window, cx| {
+            // a channel's last entry opens the delete dialog (`ChannelSettings` list)
+            if let SettingsTarget::Channel { channel, .. } = &target
+                && id == "delete"
+            {
+                let s = state.read(cx);
+                if !s.store.channels.contains_key(channel)
+                    && let Some((server, _)) = server::channel::find_category(s, channel)
+                {
+                    let server = server.to_owned();
+                    let st = state.clone();
+                    server::channel::category::delete(
+                        window,
+                        cx,
+                        &state,
+                        &server,
+                        channel,
+                        Some(Box::new(move |_, cx| st.update(cx, |s, cx| s.close_settings(cx)))),
+                    );
+                } else {
+                    server::channel::delete(window, cx, &state, channel);
+                }
+                return;
+            }
             state.update(cx, |s, cx| match id {
                 "logout" => {
                     s.close_settings(cx);
@@ -493,6 +538,7 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
                     let next = match &target {
                         SettingsTarget::User(_) => SettingsTarget::User(id.to_owned()),
                         SettingsTarget::Server { server, .. } => SettingsTarget::Server { server: server.clone(), page: id.to_owned() },
+                        SettingsTarget::Channel { channel, .. } => SettingsTarget::Channel { channel: channel.clone(), page: id.to_owned() },
                     };
                     s.open_settings(next, cx);
                 }

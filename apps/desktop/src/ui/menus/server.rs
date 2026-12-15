@@ -123,6 +123,7 @@ fn entries(
     open_server_info: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     cx: &mut App,
 ) -> Vec<Entry> {
+    let app_entries = crate::ui::pages::applications::apply::menu_entries(state, server_id, cx);
     let s = state.read(cx);
     let Some(server) = s.store.servers.get(server_id).cloned() else { return vec![] };
     let id = server.id.clone();
@@ -296,7 +297,8 @@ fn entries(
         out.push(Entry::Divider);
     }
 
-    // ApplicationMenuItems (server applications): see the report; not ported yet
+    // ApplicationMenuItems (server applications)
+    out.extend(app_entries);
 
     if invite_others {
         let st = state.clone();

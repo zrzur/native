@@ -1226,3 +1226,70 @@ impl Api {
         self.delete(&format!("/servers/{}/linked_roles/{}/claim", seg(server), seg(role))).await
     }
 }
+
+// ------------------------------------------- lane dlgmsg: moderation, messages
+
+impl Api {
+    /// `DELETE /servers/:id/members/:user` with the reason for the audit log
+    /// (`X-Audit-Log-Reason`, the web's `server.kickUser(member, reason)`).
+    pub async fn kick_with_reason(&self, server: &str, user: &str, reason: Option<&str>) -> Result<()> {
+        let extra = Extra { audit_reason: reason.filter(|r| !r.trim().is_empty()).map(str::to_owned), ..Extra::default() };
+        self.send_raw(Method::DELETE, &format!("/servers/{}/members/{}", seg(server), seg(user)), None, &extra).await.map(|_| ())
+    }
+
+    /// `PATCH /servers/:id/members/:user` with a raw body (`{ timeout }`,
+    /// `{ remove: ["Timeout"] }`).
+    pub async fn edit_member_value(&self, server: &str, user: &str, body: &Value) -> Result<Value> {
+        self.patch(&format!("/servers/{}/members/{}", seg(server), seg(user)), body).await
+    }
+
+    /// `DELETE /channels/:id/recipients/:user` (the web's `group.removeMember`).
+    pub async fn remove_group_member(&self, group: &str, user: &str) -> Result<()> {
+        self.delete(&format!("/channels/{}/recipients/{}", seg(group), seg(user))).await
+    }
+
+    /// `DELETE /channels/:id/messages/:msg/embeds` (`message.removeEmbeds`).
+    pub async fn remove_embeds(&self, channel: &str, message: &str) -> Result<()> {
+        self.delete(&format!("/channels/{}/messages/{}/embeds", seg(channel), seg(message))).await
+    }
+
+    /// `POST /channels/:target/messages/forward` (`message.forward`), sent once
+    /// per `Idempotency-Key`.
+    pub async fn forward_message(&self, target: &str, channel: &str, message: &str, note: Option<&str>, key: &str) -> Result<Value> {
+        let mut body = json!({ "channel": channel, "message": message });
+        if let Some(n) = note.map(str::trim).filter(|n| !n.is_empty()) {
+            body["note"] = json!(n);
+        }
+        let extra = Extra { idempotency_key: Some(key.to_owned()), ..Extra::default() };
+        self.request(Method::POST, &format!("/channels/{}/messages/forward", seg(target)), Some(body), &extra).await
+    }
+
+    /// `POST /users/@me/reminders` (`createReminder`), `due_at` in ms.
+    pub async fn create_reminder(&self, message: &str, due_at: i64) -> Result<Value> {
+        self.post("/users/@me/reminders", &json!({ "message": message, "due_at": due_at })).await
+    }
+
+    /// `PATCH /users/@me/reminders/:id` (`moveReminder`).
+    pub async fn move_reminder(&self, id: &str, due_at: i64) -> Result<Value> {
+        self.patch(&format!("/users/@me/reminders/{}", seg(id)), &json!({ "due_at": due_at })).await
+    }
+
+    /// `GET /safety/reasons/:kind`: the reasons offered for a report.
+    pub async fn safety_reasons(&self, kind: &str) -> Result<Value> {
+        self.get(&format!("/safety/reasons/{}", seg(kind))).await
+    }
+
+    /// `POST /safety/reports` (`safetyApi.report`).
+    pub async fn safety_report(&self, body: &Value) -> Result<Value> {
+        self.post("/safety/reports", body).await
+    }
+}
+
+// lane dlgsrv: ui/modals/server.rs (CreateInvite)
+impl Api {
+    /// `POST /channels/:id/invites` with the SDK's `DataCreateInvite` body
+    /// (`max_uses`, `expires` ISO time or `never_expires`).
+    pub async fn create_invite_with(&self, channel: &str, body: &Value) -> Result<v0::Invite> {
+        self.post(&format!("/channels/{}/invites", seg(channel)), body).await
+    }
+}

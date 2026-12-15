@@ -133,7 +133,17 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .cursor_pointer()
         .hover(|d| d.bg(tok::fg_primary().opacity(0.06)))
         .tooltip(|window, cx| Tooltip::new(t("Profile and status").into_owned()).build(window, cx))
-        .child(avatar_in_dock(picture, presence, &p))
+        // (lane menus) the account menu (`UserMenu`) opens above it
+        .relative()
+        .child(crate::ui::menus::account::card_probe())
+        .on_click({
+            let st = state.clone();
+            move |_, window, cx| {
+                let at = crate::ui::menus::account::card_corner(window);
+                crate::ui::menus::open_account_menu(&st, at, window, cx);
+            }
+        })
+        .child(avatar_in_dock(picture, presence, &p, tok::bg_dock()))
         .child(
             v_flex()
                 .min_w_0()
@@ -195,11 +205,48 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+/// `data-compact`: the channel list is hidden (Discover, Designs, the
+/// Developer Portal), so no card is squeezed into the rail: just the
+/// picture, centred like the server icons above it, on no fill.
+pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
+    let p = super::colors(cx);
+    let s = state.read(cx);
+    let me = s.store.me();
+    let picture = me.and_then(|u| user_avatar(s, &u.id, None));
+    let presence = me.map(|u| presence_of(&p, Some(u)));
+    h_flex()
+        .h(px(56.))
+        .justify_center()
+        .child(
+            div()
+                .id("dock-identity")
+                .flex_none()
+                .p(px(4.))
+                .rounded(px(12.))
+                .cursor_pointer()
+                .hover(|d| d.bg(tok::fg_primary().opacity(0.06)))
+                .tooltip(|window, cx| Tooltip::new(t("Profile and status").into_owned()).build(window, cx))
+                // (lane menus) the account menu (`UserMenu`) opens above it
+                .relative()
+                .child(crate::ui::menus::account::card_probe())
+                .on_click({
+                    let st = state.clone();
+                    move |_, window, cx| {
+                        let at = crate::ui::menus::account::card_corner(window);
+                        crate::ui::menus::open_account_menu(&st, at, window, cx);
+                    }
+                })
+                // no card under it: the dot is cut out of the frame colour
+                .child(avatar_in_dock(picture, presence, &p, tok::bg_frame())),
+        )
+        .into_any_element()
+}
+
 /// The 44 px picture with its status dot cut out of the dock colour.
-fn avatar_in_dock(picture: Option<String>, presence: Option<gpui::Hsla>, p: &crate::theme::Palette) -> AnyElement {
+fn avatar_in_dock(picture: Option<String>, presence: Option<gpui::Hsla>, p: &crate::theme::Palette, cut: gpui::Hsla) -> AnyElement {
     let mut p = *p;
-    // the status dot's cut-out matches the dock, not the channel list
-    p.bg_sidebar = tok::bg_dock();
+    // the status dot's cut-out matches what is under it, not the channel list
+    p.bg_sidebar = cut;
     avatar(picture, 44., &p, presence)
 }
 

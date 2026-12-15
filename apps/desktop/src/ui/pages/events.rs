@@ -929,7 +929,9 @@ impl EventsPage {
         let drafts = can_manage_events(self.state.read(cx), server);
         let key = (server.to_owned(), drafts);
         if self.asked.as_ref() != Some(&key) {
-            if self.asked.as_ref().map(|a| &a.0) != Some(&key.0) {
+            // another server: back to Upcoming (the first one keeps a tab
+            // chosen before the page was drawn)
+            if self.asked.as_ref().is_some_and(|a| a.0 != key.0) {
                 self.tab = Tab::Upcoming;
                 self.past = Load::Idle;
             }

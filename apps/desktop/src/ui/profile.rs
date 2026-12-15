@@ -268,6 +268,8 @@ impl ProfileView {
             size: super::composer_files::human_size(file.size as u64),
             width,
             height,
+            menu: Some(crate::ui::menus::message::MenuFile::Attachment(file.clone())),
+            ..Default::default()
         });
         self.viewer_focus.focus(window, cx);
         cx.notify();

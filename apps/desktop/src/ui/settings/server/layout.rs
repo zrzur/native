@@ -437,9 +437,7 @@ impl SaveBar {
             .rounded(px(8.))
             .when(disabled, |d| d.opacity(0.5))
             .when(!disabled, |d| d.on_click(move |_, w, cx| on_save(w, cx)));
-        Some(
-            hrow()
-                .w_full()
+        let bar = hrow()
                 .items_center()
                 .gap(px(8.))
                 .py(px(10.))
@@ -454,9 +452,47 @@ impl SaveBar {
                     start(div().flex_1().min_w_0().text_size(px(14.)).text_color(if error { p.error } else { p.fg_secondary }).child(message)),
                 )
                 .child(reset)
-                .child(save)
-                .into_any_element(),
-        )
+                .child(save);
+        Some(sticky(id, bar))
+    }
+}
+
+thread_local! {
+    /// The width of each sticky bar's place in the page (from the last frame).
+    static BAR_WIDTH: std::cell::RefCell<std::collections::HashMap<String, gpui::Pixels>> = Default::default();
+}
+
+/// `position: sticky; bottom: 16px` (the web's `PageSave`): the bar keeps
+/// its place at the end of the page and, while that place is below the
+/// window, stays at the bottom edge. Its slot is measured each frame; the
+/// bar floats over the page (under dialogs, which draw at priority 10+).
+pub fn sticky(id: &str, bar: gpui::Div) -> AnyElement {
+    let key = id.to_owned();
+    let width = BAR_WIDTH.with(|m| m.borrow().get(&key).copied());
+    let measure = gpui::canvas(
+        move |bounds, window, _| {
+            let changed = BAR_WIDTH.with(|m| m.borrow_mut().insert(key.clone(), bounds.size.width) != Some(bounds.size.width));
+            if changed {
+                window.refresh();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full();
+    let holder = div().relative().w_full().min_h(px(58.)).child(measure);
+    match width {
+        Some(w) => holder
+            .child(
+                gpui::deferred(
+                    gpui::anchored()
+                        .snap_to_window_with_margin(gpui::Edges { bottom: px(16.), ..Default::default() })
+                        .child(bar.w(w)),
+                )
+                .with_priority(1),
+            )
+            .into_any_element(),
+        None => holder.child(bar.w_full()).into_any_element(),
     }
 }
 

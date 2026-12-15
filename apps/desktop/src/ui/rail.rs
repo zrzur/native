@@ -165,7 +165,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     for item in entries {
         match item {
             ResolvedEntry::Server { id } => {
-                if let Some(e) = server_entry(state, s, &id, current.as_deref(), rtl) {
+                if let Some(e) = server_entry(state, s, &id, current.as_deref(), rtl, true) {
                     list = list.child(e);
                 }
             }
@@ -177,9 +177,15 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
 
     // Create or join a server: a quiet action, a tile only on hover
     let st = state.clone();
+    let end_state = state.clone();
     list = list.child(
         div()
             .id("rail-add")
+            .drag_over::<RailDrag>(|d, _, _, _| d.border_t_2().border_color(tok::accent()))
+            .on_drop(move |d: &RailDrag, window, cx| {
+                move_entry(&end_state, &d.id, None, cx);
+                window.refresh();
+            })
             .flex_none()
             .size(px(48.))
             .rounded(px(14.))
@@ -224,7 +230,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
 
 /// `ServerEntry`: a server's picture with its state bar, mention badge,
 /// name tooltip and menu.
-fn server_entry(state: &Entity<AppState>, s: &AppState, id: &str, current: Option<&str>, rtl: bool) -> Option<AnyElement> {
+fn server_entry(state: &Entity<AppState>, s: &AppState, id: &str, current: Option<&str>, rtl: bool, top: bool) -> Option<AnyElement> {
     let server = s.store.servers.get(id)?;
     let selected = current == Some(id);
     let (unread, mentions) = s.store.server_unread(id);
@@ -233,8 +239,9 @@ fn server_entry(state: &Entity<AppState>, s: &AppState, id: &str, current: Optio
     let (st, open_id) = (state.clone(), id.to_owned());
     let name = server.name.clone();
     let (mst, mid) = (state.clone(), id.to_owned());
+    let drag = RailDrag { id: id.to_owned(), url: url.clone(), name: server.name.clone() };
     Some(
-        entry(SharedString::from(format!("rail-server:{id}")), bar, rtl)
+        reorderable(entry(SharedString::from(format!("rail-server:{id}")), bar, rtl), state, top.then_some(drag), id)
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
             .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&open_id, cx)))
@@ -310,7 +317,13 @@ fn folder_entry(
     let fid = folder.id.clone();
     let (mst, mid) = (state.clone(), folder.id.clone());
     let tip = name.clone();
-    let head = entry(SharedString::from(format!("rail-folder:{id}")), bar, rtl)
+    let first = servers.first().and_then(|sid| s.store.servers.get(sid));
+    let drag = RailDrag {
+        id: id.to_owned(),
+        url: first.and_then(|sv| sv.icon.as_ref()).and_then(|f| file_url(s, f)),
+        name: name.clone(),
+    };
+    let head = reorderable(entry(SharedString::from(format!("rail-folder:{id}")), bar, rtl), state, Some(drag), id)
         .cursor_pointer()
         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
         .on_click(move |_, window, _| {
@@ -331,9 +344,54 @@ fn folder_entry(
         .when(!collapsed, |d| d.py(px(6.)).rounded(px(12.)).bg(colour.opacity(0.14)))
         .child(head)
         .when(!collapsed, |d| {
-            d.children(servers.iter().filter_map(|sid| server_entry(state, s, sid, current, rtl)))
+            d.children(servers.iter().filter_map(|sid| server_entry(state, s, sid, current, rtl, false)))
         })
         .into_any_element()
+}
+
+/// A server or folder being dragged along the rail (`railDrag`): its id, and
+/// what the copy under the pointer shows.
+#[derive(Clone)]
+struct RailDrag {
+    id: String,
+    url: Option<String>,
+    name: String,
+}
+
+impl gpui::Render for RailDrag {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        // lifted: a little transparent, as the web's railGhost
+        div().opacity(0.95).child(square_avatar(self.url.clone(), &self.name, 48.))
+    }
+}
+
+/// A top-level entry of the rail: it can be picked up (`drag`), and a
+/// dragged one dropped on it moves to its place (the drop line shows above).
+fn reorderable(el: gpui::Stateful<gpui::Div>, state: &Entity<AppState>, drag: Option<RailDrag>, target: &str) -> gpui::Stateful<gpui::Div> {
+    let Some(drag) = drag else { return el };
+    let (st, target) = (state.clone(), target.to_owned());
+    el.on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
+        .drag_over::<RailDrag>(|d, _, _, _| d.border_t_2().border_color(tok::accent()))
+        .on_drop(move |d: &RailDrag, window, cx| {
+            move_entry(&st, &d.id, Some(&target), cx);
+            window.refresh();
+        })
+}
+
+/// `setServerOrder`: moves a top-level entry before `before` (or to the end).
+fn move_entry(state: &Entity<AppState>, moved: &str, before: Option<&str>, cx: &App) {
+    if Some(moved) == before {
+        return;
+    }
+    let known: Vec<String> = state.read(cx).store.ordered_servers().iter().map(|sv| sv.id.clone()).collect();
+    let mut stores = crate::logic::stores().lock();
+    let folders = stores.server_folders.list().to_vec();
+    let mut ids: Vec<String> = stores.ordering.ordered_entries(&known, &folders).iter().map(|e| e.id().to_owned()).collect();
+    let Some(from) = ids.iter().position(|i| i == moved) else { return };
+    let item = ids.remove(from);
+    let at = before.and_then(|b| ids.iter().position(|i| i == b)).unwrap_or(ids.len());
+    ids.insert(at, item);
+    stores.update("ordering", |st| st.ordering.set_server_order(&ids, &folders));
 }
 
 /// The state bar on the rail edge (`entryContainer`'s `:before`).

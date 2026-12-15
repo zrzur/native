@@ -204,6 +204,13 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let route = self.state.read(cx).route.clone();
         let route_now = route.clone();
+        // "View server as role" ends on leaving that server (the web's
+        // stopViewingAs on navigation)
+        if let Some(v) = crate::ui::settings::server::layout::view_as() {
+            if self.state.read(cx).current_server() != Some(v.server_id.as_str()) {
+                crate::ui::settings::server::layout::clear_view_as();
+            }
+        }
         let main = match route {
             Route::Friends => self.friends.clone().into_any_element(),
             Route::Home => self.home.clone().into_any_element(),
@@ -229,6 +236,7 @@ impl Render for Shell {
         let rtl = super::is_rtl();
         // MainBar (the web's Sidebar.tsx): the rail and the channel list,
         // with the account card floating over both, 8 px from their edges
+        let full_page = matches!(route_now, Route::Discover | Route::Designs { .. } | Route::Developers { .. });
         let main_bar = div()
             .relative()
             .flex()
@@ -236,16 +244,23 @@ impl Render for Shell {
             .h_full()
             .when(rtl, |d| d.flex_row_reverse())
             .child(rail::render(&self.state, cx))
-            .child(sidebar::render(&self.state, cx))
-            .child(
+            // full pages (Discover, Designs, the Developer Portal) bring their
+            // own menu: no channel list, and the card shrinks to the picture
+            .when(!full_page, |d| d.child(sidebar::render(&self.state, cx)))
+            .child(if full_page {
+                div().absolute().left_0().right_0().bottom(px(dock::GAP)).child(dock::render_compact(&self.state, cx))
+            } else {
                 div()
                     .absolute()
                     .left(px(dock::GAP))
                     .right(px(dock::GAP))
                     .bottom(px(dock::GAP))
-                    .child(dock::render(&self.state, cx)),
-            );
+                    .child(dock::render(&self.state, cx))
+            });
         // the quieter notice (web snackbar) over the bottom centre of the main area
+        // the call's card, unless its own page is on screen
+        let on_call_page = matches!(&route_now, Route::Channel { channel, .. } if crate::voice::current_channel(cx).as_deref() == Some(channel.as_str()));
+        let float = crate::ui::voice::float::render(&self.state, on_call_page, window, cx);
         let main = div()
             .relative()
             .flex_1()
@@ -254,11 +269,12 @@ impl Render for Shell {
             .child(main)
             .children(super::pages::support::notice_offer(cx).map(|n| {
                 div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(n)
-            }));
+            }))
+            // the call's card lives in the main area's top-end corner (as on
+            // the web), never over the sidebar
+            .child(crate::ui::voice::float::area_probe())
+            .children(float);
         let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
-        // the call's card, unless its own page is on screen
-        let on_call_page = matches!(&route_now, Route::Channel { channel, .. } if crate::voice::current_channel(cx).as_deref() == Some(channel.as_str()));
-        let float = crate::ui::voice::float::render(&self.state, on_call_page, window, cx);
         div()
             .relative()
             .size_full()
@@ -279,7 +295,6 @@ impl Render for Shell {
                     .children(members),
             )
             // drawn last: on top of everything
-            .children(float)
             .children(ringing)
     }
 }

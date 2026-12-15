@@ -888,47 +888,45 @@ impl HomeView {
             );
         }
 
-        let body: AnyElement =
-            if shown.is_empty() {
-                let mut empty = v_flex()
-                    .gap(px(2.))
-                    .py(px(8.))
-                    .items_center()
-                    .text_size(px(13.))
-                    .line_height(px(18.));
-                if loading {
-                    empty = empty.child(
+        let body: AnyElement = if shown.is_empty() {
+            let mut empty = v_flex()
+                .gap(px(2.))
+                .py(px(8.))
+                .items_center()
+                .text_size(px(13.))
+                .line_height(px(18.));
+            if loading {
+                empty = empty.child(
+                    div()
+                        .text_center()
+                        .text_color(tok::fg_muted())
+                        .child(t("Loading your calendar…").into_owned()),
+                );
+            } else {
+                empty = empty
+                    .child(
                         div()
                             .text_center()
-                            .text_color(tok::fg_muted())
-                            .child(t("Loading your calendar…").into_owned()),
-                    );
-                } else {
-                    empty =
-                        empty
-                            .child(
-                                div()
-                                    .text_center()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(tok::fg_primary())
-                                    .child(if self.span == Span::Week {
-                                        kit::says(t("Nothing planned this week.").into_owned())
-                                    } else {
-                                        kit::says(t("Nothing planned this month.").into_owned())
-                                    }),
-                            )
-                            .child(div().text_center().text_color(tok::fg_muted()).child(
-                                kit::says(t("Events you answer, tournaments you join and anything you add yourself show up here.").into_owned()),
-                            ));
-                }
-                empty.into_any_element()
-            } else {
-                let mut list = v_flex().gap(px(4.));
-                for item in shown {
-                    list = list.child(self.calendar_row(item, today_date, cx));
-                }
-                list.into_any_element()
-            };
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tok::fg_primary())
+                            .child(if self.span == Span::Week {
+                                kit::says(t("Nothing planned this week.").into_owned())
+                            } else {
+                                kit::says(t("Nothing planned this month.").into_owned())
+                            }),
+                    )
+                    .child(div().text_center().text_color(tok::fg_muted()).child(kit::says(
+                        t("Events you answer, tournaments you join and anything you add yourself show up here.").into_owned(),
+                    )));
+            }
+            empty.into_any_element()
+        } else {
+            let mut list = v_flex().gap(px(4.));
+            for item in shown {
+                list = list.child(self.calendar_row(item, today_date, cx));
+            }
+            list.into_any_element()
+        };
 
         let mut card = v_flex()
             .gap(px(12.))

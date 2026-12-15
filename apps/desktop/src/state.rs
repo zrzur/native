@@ -53,6 +53,10 @@ pub enum Route {
     Browse { page: Option<String> },
     /// (lane pages) `/video/:site?/:id?` (ui/pages/video.rs)
     Video { site: Option<String>, id: Option<String> },
+    /// (lane pages) `/e/:path`: an event's share link (ui/pages/event_links.rs)
+    EventLink { path: String },
+    /// (lane pages) `/e/join/:code`: an invitation to an event (ui/pages/event_links.rs)
+    EventInvitation { code: String },
 }
 
 /// Which settings are open, and on which page.
@@ -60,6 +64,8 @@ pub enum Route {
 pub enum SettingsTarget {
     User(String),
     Server { server: String, page: String },
+    /// A channel's (or a category's) settings (`ChannelSettings.tsx`).
+    Channel { channel: String, page: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -437,6 +443,7 @@ impl AppState {
                 self.store.servers.contains_key(server)
             }
             Route::Leagues { .. } | Route::Designs { .. } | Route::Developers { .. } | Route::Browse { .. } | Route::Video { .. } => true,
+            Route::EventLink { .. } | Route::EventInvitation { .. } => true,
         };
         if !valid {
             self.route = Route::Friends;
@@ -815,6 +822,13 @@ impl AppState {
                 if let Some(server) = it.next() {
                     let page = it.next().unwrap_or("overview").to_owned();
                     self.open_settings(SettingsTarget::Server { server: server.to_owned(), page }, cx);
+                }
+            }
+            "channel-settings" => {
+                let mut it = command.arg.split_whitespace();
+                if let Some(channel) = it.next() {
+                    let page = it.next().unwrap_or("overview").to_owned();
+                    self.open_settings(SettingsTarget::Channel { channel: channel.to_owned(), page }, cx);
                 }
             }
             "close" => self.close_settings(cx),
