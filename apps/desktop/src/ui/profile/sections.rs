@@ -91,27 +91,9 @@ pub fn skeleton() -> gpui::Div {
 /// `BotLabel`: the filled "Bot" tag (a check when verified; "Official bot"
 /// for a bot Zrzur runs).
 pub fn bot_label_for(user: &v0::User) -> gpui::AnyElement {
+    // (lane badges) one BotLabel for every view: profile/marks.rs
     let verified = user.bot.as_ref().is_some_and(|b| b.verified);
-    let (label, icon) = if user.official_bot {
-        (t("Official bot"), Some("shield-check"))
-    } else if verified {
-        (t("Bot"), Some("check"))
-    } else {
-        (t("Bot"), None)
-    };
-    row()
-        .flex_shrink_0()
-        .gap(px(3.))
-        .h(px(18.))
-        .px(px(6.))
-        .rounded(px(5.))
-        .bg(tok::accent())
-        .text_size(px(11.))
-        .font_weight(FontWeight::BOLD)
-        .text_color(gpui::white())
-        .when_some(icon, |d, i| d.child(icons::icon(i, 11., gpui::white())))
-        .child(label.into_owned())
-        .into_any_element()
+    super::marks::bot_label(user.official_bot, verified, &user.id)
 }
 
 // -------------------------------------------------------------------- links

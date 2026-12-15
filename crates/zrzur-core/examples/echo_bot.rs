@@ -3,13 +3,16 @@
 //! ```text
 //! ZRZUR_BOT=1 ZRZUR_TOKEN=<bot token> cargo run -p zrzur-core --example echo_bot
 //! ```
-//! Invite the bot to a server first (developer portal → your bot → invite).
+//! Invite the bot to a server first (developer portal → your bot → invite),
+//! and switch its "message content" intent on.
 
 use zrzur_core::prelude::*;
 
 fn main() -> zrzur_core::Result<()> {
     block_on(async {
-        let client = Client::from_env()?;
+        // a bot reads message text only with the MESSAGE_CONTENT intent
+        // (switched on by the bot's owner in the developer portal)
+        let client = ClientBuilder::from_env()?.intents(Intents::DEFAULT | Intents::MESSAGE_CONTENT).build()?;
         let mut events = client.connect().await?;
         let me = client.my_id().unwrap_or_default();
         println!("listening in {} servers; Ctrl+C to stop", client.servers().len());

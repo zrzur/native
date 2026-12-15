@@ -203,9 +203,63 @@ pub fn see_all(
         .into_any_element()
 }
 
-/// The wall (`Rows`): `columns` equal cells, gap 8.
-pub fn rows(columns: u16) -> gpui::Div {
-    div().grid().grid_cols(columns).gap(px(8.)).w_full()
+/// The wall (`Rows`): `columns` equal cells a row, gap 8, every cell of a
+/// row as tall as the tallest; rows in the page's direction (a CSS grid
+/// fills right to left in Arabic, GPUI's does not, so the rows are drawn
+/// as mirrored flex rows). The last row keeps its empty cells.
+pub fn rows(columns: u16) -> Wall {
+    Wall {
+        columns: columns.max(1) as usize,
+        items: Vec::new(),
+    }
+}
+
+#[derive(IntoElement)]
+pub struct Wall {
+    columns: usize,
+    items: Vec<AnyElement>,
+}
+
+impl Wall {
+    pub fn child(mut self, item: impl IntoElement) -> Self {
+        self.items.push(item.into_any_element());
+        self
+    }
+    pub fn children(mut self, items: impl IntoIterator<Item = impl IntoElement>) -> Self {
+        self.items
+            .extend(items.into_iter().map(IntoElement::into_any_element));
+        self
+    }
+}
+
+impl gpui::RenderOnce for Wall {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let rtl = super::is_rtl();
+        let mut wall = v_flex().w_full().gap(px(8.));
+        let mut items = self.items.into_iter().peekable();
+        while items.peek().is_some() {
+            let mut row = div()
+                .flex()
+                .flex_row()
+                .when(rtl, |d| d.flex_row_reverse())
+                .w_full()
+                .gap(px(8.));
+            for _ in 0..self.columns {
+                let cell = div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .flex_basis(px(0.))
+                    .min_w_0();
+                row = row.child(match items.next() {
+                    Some(item) => cell.child(item),
+                    None => cell,
+                });
+            }
+            wall = wall.child(row);
+        }
+        wall
+    }
 }
 
 /// `--card-h`: 360, nothing on a phone (one card a row).
@@ -343,28 +397,8 @@ pub fn mark_pill(item: &Listing) -> Option<AnyElement> {
 
 /// `BotLabel` (verified: a check inside; official: "Official bot").
 pub fn bot_label(verified: bool, official: bool) -> AnyElement {
-    let (label, ic) = if official {
-        (t("Official bot"), Some("shield-check"))
-    } else if verified {
-        (t("Bot"), Some("check"))
-    } else {
-        (t("Bot"), None)
-    };
-    let tk = crate::ui::frame::tok::current();
-    hrow()
-        .flex_shrink_0()
-        .gap(px(3.))
-        .h(px(18.))
-        .px(px(6.))
-        .items_center()
-        .rounded(px(5.))
-        .bg(tk.accent)
-        .text_size(px(11.))
-        .font_weight(FontWeight::BOLD)
-        .text_color(gpui::white())
-        .when_some(ic, |d, i| d.child(icon(i, 11., gpui::white())))
-        .child(label.into_owned())
-        .into_any_element()
+    // (lane badges) the shared BotLabel (profile/marks.rs)
+    crate::ui::profile::bot_label(official, verified, "discover")
 }
 
 /// What a card needs from the page.
@@ -531,7 +565,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .font_weight(FontWeight::SEMIBOLD)
         .child(kit::auto_dir(&item.name).min_w_0().truncate())
         .when_some(listing_badge(item), |d, id| {
-            d.children(crate::ui::profile::badges::mark(
+            d.children(crate::ui::profile::badges::mark_hover(
                 id,
                 16.,
                 &format!("discover-{}", item.id),
@@ -559,6 +593,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     v_flex()
         .id(SharedString::from(format!("discover-card-{}", item.id)))
         .group(group)
+        .flex_1()
         .relative()
         .min_w_0()
         .min_h(px(card_h(window)))
@@ -591,9 +626,11 @@ pub fn promote_slot(
         .id("discover-promote-slot")
         .min_w_0()
         .min_h(px(card_h(window)))
+        .flex_1()
         .p(px(24.))
         .gap(px(8.))
-        .items_start()
+        .when(!super::is_rtl(), |d| d.items_start())
+        .when(super::is_rtl(), |d| d.items_end())
         .rounded(px(tk.shape_card()))
         .border_1()
         .border_dashed()
@@ -605,7 +642,7 @@ pub fn promote_slot(
                 .child(if bot { t("Your bot here") } else { t("Your server here") }.into_owned()),
         )
         .child(
-            kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(tk.fg_secondary)).child(kit::says(
+            kit::start(div().w_full().text_size(px(13.)).line_height(px(20.)).text_color(tk.fg_secondary)).child(crate::ui::dir_text::says(
                 if bot {
                     t("Promoted bots show up first for everyone who looks for bots on Discover. Get added to more servers.")
                 } else {

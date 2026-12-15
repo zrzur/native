@@ -34,6 +34,10 @@ pub struct OrgState {
     log: Option<Vec<Value>>,
     log_more: bool,
     log_error: Option<Fail>,
+    /// (lane tourney) the referees' picker, and its feedback ("Referees saved." or the error)
+    refs: Option<Entity<crate::ui::modals::events::MemberPicker>>,
+    refs_saved: bool,
+    refs_error: Option<Fail>,
 }
 
 impl Detail {
@@ -49,8 +53,95 @@ impl Detail {
             w if w.starts_with("schedule:") => self.dev_schedule(&w["schedule:".len()..], cx),
             // (lane tourney) `ready` or `report:<a>-<b>` on the open match
             w if w == "ready" || w.starts_with("report:") => self.dev_match(w, cx),
+            // (lane tourney) `referees:<id>,<id>`: pick them in the Manage tab's picker
+            w if w.starts_with("referees:") => {
+                let ids: Vec<String> = w["referees:".len()..].split(',').filter(|i| !i.is_empty()).map(str::to_owned).collect();
+                if let Some(p) = &self.org.refs {
+                    let v = ids.clone();
+                    p.update(cx, |p, cx| {
+                        p.value = v;
+                        cx.notify();
+                    });
+                }
+                // and "Save referees"
+                data::call(&self.state, cx, Tc::Referees(base, json!(ids)), |v: &mut Self, r, cx| {
+                    match r {
+                        Ok(_) => {
+                            v.org.refs_saved = true;
+                            v.load_tournament(cx);
+                        }
+                        Err(e) => v.org.refs_error = Some(e),
+                    }
+                    cx.notify();
+                });
+            }
             _ => {}
         }
+    }
+
+    /// (lane tourney) Organiser.tsx `Referees`: the member picker (up to the
+    /// server level's number), saved with `PUT /referees` when it changed.
+    fn render_referees(&mut self, tv: &Value, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let saved_refs = data::strs(tv, "referees");
+        let pk = super::super::perks::server_perks(&self.state, &self.server, cx);
+        let max = pk.limit_of("tournament_referees").0.map_or(20, |m| m as usize);
+        if self.org.refs.is_none() {
+            let (st, sv, value) = (self.state.clone(), self.server.clone(), saved_refs.clone());
+            let picker = cx.new(|cx| crate::ui::modals::events::MemberPicker::new(window, cx, &st, &sv, t("Referees").into_owned(), value, max, vec![]));
+            cx.observe(&picker, |this: &mut Self, _, cx| {
+                this.org.refs_saved = false;
+                cx.notify();
+            })
+            .detach();
+            self.org.refs = Some(picker);
+        }
+        let picker = self.org.refs.clone().expect("made above");
+        let chosen = picker.read(cx).value.clone();
+        let changed = {
+            let (mut a, mut b) = (chosen.clone(), saved_refs);
+            a.sort();
+            b.sort();
+            a != b
+        };
+        let p = crate::ui::colors(cx);
+        let this = cx.entity().downgrade();
+        let call = Tc::Referees(self.tr(), json!(chosen));
+        let pending = self.org.pending;
+        parts::boxed()
+            .child(parts::box_head(t("Referees").into_owned()))
+            .child(parts::note(
+                t("Referees settle disputes, set results and can disqualify, always with a reason. Organisers can always do the same.").into_owned(),
+            ))
+            .child(picker)
+            .when(changed, |d| {
+                d.child(
+                    hrow().child(sp::button(&p, "referees-save", t("Save referees").into_owned(), Variant::Filled).on_click(move |_, _, cx| {
+                        if pending {
+                            return;
+                        }
+                        let call = call.clone();
+                        let _ = this.update(cx, |v, cx| {
+                            v.org.pending = true;
+                            v.org.refs_error = None;
+                            cx.notify();
+                            data::call(&v.state, cx, call, |v: &mut Self, r, cx| {
+                                v.org.pending = false;
+                                match r {
+                                    Ok(_) => {
+                                        v.org.refs_saved = true;
+                                        v.load_tournament(cx);
+                                    }
+                                    Err(e) => v.org.refs_error = Some(e),
+                                }
+                                cx.notify();
+                            });
+                        });
+                    })),
+                )
+            })
+            .when(self.org.refs_saved && !changed, |d| d.child(parts::note(t("Referees saved.").into_owned())))
+            .when_some(self.org.refs_error.clone(), |d, e| d.child(parts::error_line(&self.state, &e, Some(self.server.clone()))))
+            .into_any_element()
     }
 
     fn run_org(&mut self, call: Tc, cx: &mut Context<Self>) {
@@ -81,7 +172,7 @@ impl Detail {
     }
 
     /// `OrganiserTools`
-    pub(super) fn render_organiser(&mut self, tv: &Value, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_organiser(&mut self, tv: &Value, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let status = data::status(tv).to_owned();
@@ -283,6 +374,9 @@ impl Detail {
             }
             col = col.child(b);
         }
+
+        // (lane tourney) `Referees`: who settles disputes beside the organisers
+        col = col.child(self.render_referees(tv, window, cx));
 
         // the danger zone
         if steps.contains(&"cancel") {

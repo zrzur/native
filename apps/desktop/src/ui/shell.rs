@@ -414,7 +414,8 @@ impl Render for Shell {
                     .size_full()
                     .bg(super::frame::tok::bg_frame())
                     // (lane screens) phones: the menu or the page, not both
-                    .when(!phone || menu, |d| d.child(main_bar))
+                    // (lane badges) `/badges` sits outside the app (app.tsx): no rail
+                    .when((!phone || menu) && !matches!(route_now, Route::Badges), |d| d.child(main_bar))
                     .when(!phone || !menu, |d| d.child(main))
                     .when(!phone, |d| d.children(members)),
             )

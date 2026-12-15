@@ -32,7 +32,7 @@ mod tone;
 
 pub use card::{close as close_card, is_open as card_is_open, overlay as card_overlay};
 #[allow(unused_imports)]
-pub use marks::{official_label, server_status_badges};
+pub use marks::{bot_label, official_label, server_status_badges, server_tag};
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -721,7 +721,9 @@ impl Render for ProfileView {
         let name_row = crate::ui::kit::hrow()
             .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            // `NameRow`: gap 4px 8px
+            .gap_x(px(8.))
+            .gap_y(px(4.))
             .min_w(px(0.))
             .child(name_group)
             .when(!badge_list.is_empty(), |d| {

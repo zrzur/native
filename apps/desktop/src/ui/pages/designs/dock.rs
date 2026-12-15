@@ -206,7 +206,7 @@ impl Page {
     }
 
     /// `Mirror`: the profile, in a chat, in the member list.
-    fn mirror(&self, style: &Value, cx: &App) -> AnyElement {
+    pub(super) fn mirror(&self, style: &Value, cx: &App) -> AnyElement {
         let caption = |text: String| kit::start(div()).mt(px(8.)).px(px(2.)).text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(text);
         // `ChatScene`: your own message
         let chat = hrow()

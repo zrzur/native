@@ -28,6 +28,8 @@ pub mod data;
 pub mod dock;
 pub mod flock_stage;
 pub mod guide;
+// (lane studio) Creator Studio, a port of the web's studio/
+pub mod studio;
 pub mod try_on;
 // (lane designs) Wall.tsx tiles and pack.ts
 pub mod wall;
@@ -244,6 +246,8 @@ impl Page {
     /// `designs-reload` asks the server again.
     pub fn dev(&mut self, name: &str, arg: &str, cx: &mut Context<Self>) -> bool {
         match name {
+            // (lane studio) `studio-…`: the Creator Studio's own commands
+            n if n.starts_with("studio") => studio::dev(n, arg, cx),
             "designs" => {
                 let path: Vec<String> = arg.split(['/', ' ']).filter(|p| !p.is_empty()).map(str::to_owned).collect();
                 self.state.update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
@@ -1070,13 +1074,14 @@ impl Page {
         // under 600)
         let sky = quiet.then(|| {
             let lit = self.wall.creators.len() + 1;
-            let back = geo.pages_start();
+            // the pages' column from the box's left edge (in Arabic the
+            // column beside them stands on the left)
+            let back = geo.pages_start() + if rtl && geo.side { geo.look + 32. } else { 0. };
             div()
                 .flex_none()
                 .w(px(geo.cw))
                 .mt(px(if geo.cw < 600. { -68. } else { -104. }))
-                .when(!rtl, |d| d.ml(px(-back)))
-                .when(rtl, |d| d.mr(px(-back)))
+                .ml(px(-back))
                 .child(flock_stage::flock_stage(
                     lit,
                     t("Pick a bird. Wear its colours.").into_owned(),
@@ -1205,7 +1210,10 @@ impl Page {
         let p = crate::ui::colors(cx);
         let me = cx.entity().downgrade();
         let found = match &self.design {
-            None | Some((_, Load::Idle)) | Some((_, Load::Loading)) => return holders(),
+            // `Loading`: one quiet box, `skeletonPulse 1.4s`
+            None | Some((_, Load::Idle)) | Some((_, Load::Loading)) => {
+                return crate::ui::kit::skeleton::pulse_with(div().w_full().max_w(px(1200.)).mx_auto().h(px(360.)).rounded(px(14.)).bg(tok::bg_raised()), "designs-page-loading", 1400, 0.55);
+            }
             Some((_, Load::Failed)) | Some((_, Load::Done(None))) => {
                 let me = me.clone();
                 return notice(
@@ -1256,111 +1264,103 @@ impl Page {
             .child(kit::icon("caret-right", 14., tok::fg_muted()))
             .child(kit::auto_dir(&found.name));
 
-        // the preview: the design on your own profile
-        let preview: AnyElement = match (&found.r, &item) {
-            (Ref::Community(_), Some(i)) => {
-                let url = self.file_url(i, cx);
-                match s(i, "kind") {
-                    "Decoration" => div()
-                        .relative()
-                        .size(px(240.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(crate::ui::avatar::avatar(avatar_url.clone(), 200., &p, None))
-                        .children(url.map(|u| img(u).absolute().inset_0().size_full().object_fit(ObjectFit::Contain)))
-                        .into_any_element(),
-                    "Nameplate" => div()
-                        .relative()
-                        .w(px(420.))
-                        .h(px(72.))
-                        .rounded(px(8.))
-                        .overflow_hidden()
-                        .children(url.map(|u| img(u).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
-                        .child(
-                            hrow()
-                                .absolute()
-                                .inset_0()
-                                .px(px(12.))
-                                .gap(px(10.))
-                                .items_center()
-                                .child(crate::ui::avatar::avatar(avatar_url.clone(), 40., &p, None))
-                                .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(gpui::white()).child(my_name.clone())),
-                        )
-                        .into_any_element(),
-                    "Frame" => div().w(px(320.)).h(px(408.)).children(url.map(|u| img(u).size_full().object_fit(ObjectFit::Contain))).into_any_element(),
-                    _ => div().w(px(240.)).h(px(426.)).rounded(px(12.)).overflow_hidden().children(url.map(|u| img(u).size_full().object_fit(ObjectFit::Cover))).into_any_element(),
-                }
-            }
-            (Ref::Look(id), _) => match data::look(id) {
-                Some(l) => div()
-                    .w(px(280.))
-                    .h(px(350.))
-                    .rounded(px(14.))
-                    .overflow_hidden()
-                    .child(style_card(l.1, l.3.first().copied().unwrap_or(0xffffff), font_weight(l.2), avatar_url.clone(), my_name.clone(), &p))
-                    .into_any_element(),
-                None => div().into_any_element(),
-            },
-            (Ref::Colours(id), _) => {
-                let c = data::THEME_PRESETS.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or([0, 0]);
-                div().w(px(280.)).h(px(350.)).rounded(px(14.)).overflow_hidden().child(style_card(c, 0xffffff, FontWeight::BOLD, avatar_url.clone(), my_name.clone(), &p)).into_any_element()
-            }
-            _ => div().into_any_element(),
+        // `Stage`: the design on your own profile, in a chat, in the member
+        // list (`Mirror`), as everywhere in Designs
+        let mut shown = style.as_object().cloned().unwrap_or_default();
+        let adds = match &item {
+            Some(i) => data::wear_of(i),
+            None => found.style.clone(),
         };
+        if let Some(o) = adds.as_object() {
+            shown.extend(o.clone());
+        }
+        let shown = Value::Object(shown);
         let stage = v_flex()
             .flex_1()
             .min_w_0()
-            .items_center()
-            .gap(px(12.))
-            .p(px(32.))
-            .rounded(px(20.))
-            .bg(art_ground())
-            .border_1()
-            .border_color(tok::card_border())
-            .child(preview)
-            .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(t("Shown on your own profile.").into_owned()));
+            .w_full()
+            .gap(px(8.))
+            .child(self.mirror(&shown, cx))
+            .child(kit::start(div()).text_size(px(12.)).text_color(tok::fg_muted()).child(t("Shown on your own profile.").into_owned()));
 
-        // the side: what it is, Free, using it, who made it, the link
+        // `Aside`: what it is, Free, using it, who made it, the link
         let heading = v_flex()
-            .gap(px(6.))
-            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::accent()).child(found.kind.clone()))
-            .child(kit::auto_dir(&found.name).text_size(px(28.)).line_height(px(34.)).font_weight(FontWeight(750.)).text_color(tok::header_primary()))
-            .children(found.description.clone().filter(|d| !d.is_empty()).map(|d| kit::auto_dir(&d).text_size(px(15.)).line_height(px(22.)).text_color(tok::fg_secondary())));
-        let price = div().text_size(px(20.)).font_weight(FontWeight::BOLD).text_color(tok::success()).child(t("Free").into_owned());
+            .gap(px(8.))
+            .child(kit::start(div()).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(found.kind.clone()))
+            .child(kit::auto_dir(&found.name).text_size(px(28.)).line_height(px(36.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()))
+            .children(found.description.clone().filter(|d| !d.is_empty()).map(|d| kit::auto_dir(&d).text_size(px(15.)).line_height(px(24.)).text_color(tok::fg_secondary())));
+        let price = hrow().child(
+            div()
+                .h(px(28.))
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .rounded(px(6.))
+                .bg(tok::bg_raised())
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .child(t("Free").into_owned()),
+        );
         let unpublished_note = unpublished.then(|| {
             hrow()
                 .gap(px(10.))
                 .items_start()
-                .p(px(14.))
+                .py(px(12.))
+                .px(px(14.))
                 .rounded(px(10.))
                 .bg(tok::box_bg())
                 .border_1()
                 .border_color(tok::card_border())
-                .child(kit::icon("eye-slash", 18., tok::fg_secondary()))
+                .text_size(px(14.))
+                .line_height(px(20.))
+                .text_color(tok::fg_secondary())
+                .child(crate::ui::menus::icons::icon("eye-slash", 18., tok::fg_secondary()))
                 .child(
                     v_flex()
+                        .min_w_0()
+                        .flex_1()
                         .gap(px(4.))
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(t("Not published yet").into_owned()))
-                        .child(div().text_size(px(14.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("Only you can see this page. Publish it in the Creator Studio, and anyone can use it.")))),
+                        .child(kit::start(div()).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(t("Not published yet").into_owned()))
+                        .child(kit::start(div()).child(crate::ui::dir_text::says(t("Only you can see this page. Publish it in the Creator Studio, and anyone can use it.")))),
                 )
         });
+        let online: gpui::Hsla = crate::ui::frame::tok::current().presence_online;
         let actions = (!unpublished).then(|| {
             let use_btn: AnyElement = if worn {
+                // `Done`
                 hrow()
-                    .gap(px(8.))
+                    .h(px(48.))
+                    .rounded(px(10.))
+                    .justify_center()
                     .items_center()
-                    .text_size(px(15.))
+                    .gap(px(8.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(tok::success())
-                    .child(kit::icon("check", 18., tok::success()))
+                    .text_color(online)
+                    .bg(online.opacity(0.14))
+                    .child(crate::ui::menus::icons::icon("check", 18., online))
                     .child(t("On your profile now").into_owned())
                     .into_any_element()
             } else {
                 let me = me.clone();
                 let r = found.clone();
-                parts::button(&p, "design-use", t("Use this design").into_owned(), Variant::Filled)
-                    .when(self.busy, |d| d.opacity(0.6))
+                let busy = self.busy;
+                // `Primary`
+                div()
+                    .id("design-use")
+                    .h(px(48.))
+                    .px(px(16.))
+                    .rounded(px(10.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(tok::accent())
+                    .text_color(gpui::white())
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .when(busy, |d| d.opacity(0.7))
+                    .when(!busy, |d| d.cursor_pointer().hover(|d| d.bg(tok::accent_hover())))
+                    .child(t("Use this design").into_owned())
                     .on_click(move |_, _, cx| {
                         let r = r.clone();
                         let _ = me.update(cx, |v, cx| match (&r.r, &r.community) {
@@ -1379,23 +1379,82 @@ impl Page {
                     })
                     .into_any_element()
             };
-            v_flex().gap(px(8.)).child(use_btn).children(self.error.clone().map(|e| div().text_size(px(13.)).text_color(tok::danger()).child(e)))
+            // `Secondary`: into the fitting room with it on
+            let try_me = me.clone();
+            let try_style = shown.clone();
+            let try_name = found.name.clone();
+            let try_tab = found.filter;
+            let try_btn = div()
+                .id("design-try")
+                .h(px(44.))
+                .px(px(16.))
+                .rounded(px(10.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .border_1()
+                .border_color(tok::border_strong())
+                .text_color(tok::fg_primary())
+                .text_size(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .cursor_pointer()
+                .hover(|d| d.bg(tok::nav_hover()))
+                .child(t("Try it in the fitting room").into_owned())
+                .on_click(move |_, _, cx| {
+                    let _ = try_me.update(cx, |v, cx| {
+                        v.try_on.draft = Some(try_style.clone());
+                        v.try_on.saved = None;
+                        v.try_on.error = None;
+                        v.try_on.last_name = Some(try_name.clone());
+                        v.go(try_tab.path(), cx);
+                    });
+                });
+            v_flex()
+                .p(px(20.))
+                .rounded(px(14.))
+                .border_1()
+                .border_color(tok::border_subtle())
+                .bg(tok::bg_raised())
+                .gap(px(12.))
+                .child(use_btn)
+                .child(try_btn)
+                .children(self.error.clone().map(|e| kit::start(div()).text_size(px(13.)).text_color(tok::danger()).child(e)))
         });
         let made_by = match found.community.as_ref().and_then(|d| d.get("creator")).filter(|c| c.is_object()) {
             Some(c) => Some(data::creator_name(Some(c))),
             None if found.community.is_none() => Some(t("The Zrzur team").into_owned()),
             None => None,
         };
+        // `Details`: a `dl` of two columns
         let details = made_by.map(|name| {
-            v_flex()
-                .gap(px(4.))
-                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(t("Made by").into_owned()))
-                .child(kit::auto_dir(&name).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()))
+            hrow()
+                .gap(px(16.))
+                .items_center()
+                .text_size(px(14.))
+                .child(div().flex_none().text_color(tok::fg_muted()).child(t("Made by").into_owned()))
+                .child(kit::auto_dir(&name).min_w_0().text_color(tok::fg_primary()))
         });
+        // `Ghost`: quiet buttons, each on its own line at the start
+        let ghost = |id: &'static str, icon: &'static str, label: String, danger: bool| {
+            let colour = if danger { tok::danger() } else { tok::fg_secondary() };
+            hrow()
+                .id(id)
+                .h(px(36.))
+                .px(px(12.))
+                .gap(px(8.))
+                .items_center()
+                .rounded(px(10.))
+                .cursor_pointer()
+                .text_size(px(14.))
+                .text_color(colour)
+                .hover(|d| d.bg(tok::nav_hover()))
+                .child(crate::ui::menus::icons::icon(icon, 18., colour))
+                .child(label)
+        };
         let copy = (!unpublished).then(|| {
             let me = me.clone();
             let url = self.page_url(&slug, cx);
-            parts::icon_button(&p, "design-copy", if self.copied { L::Check } else { L::Link }, if self.copied { t("Copied") } else { t("Copy link") }.into_owned(), Variant::Text).on_click(move |_, _, cx| {
+            ghost("design-copy", if self.copied { "check" } else { "link" }, if self.copied { t("Copied") } else { t("Copy link") }.into_owned(), false).on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
                 let _ = me.update(cx, |v, cx| {
                     v.copied = true;
@@ -1415,7 +1474,7 @@ impl Page {
             let st = self.state.clone();
             let id = item.as_ref().map(|i| s(i, "_id").to_owned()).unwrap_or_default();
             let label = found.name.clone();
-            parts::icon_button(&p, "design-report", L::TriangleAlert, t("Report").into_owned(), Variant::Text).on_click(move |_, window, cx| {
+            ghost("design-report", "flag", t("Report").into_owned(), false).on_click(move |_, window, cx| {
                 crate::ui::menus::hooks::open(
                     crate::ui::menus::hooks::Dialog::ReportContent { kind: "CommunityItem", id: id.clone(), message: None, label: Some(label.clone()) },
                     window,
@@ -1429,7 +1488,7 @@ impl Page {
             let it = item.clone().unwrap_or_default();
             let version = found.community.as_ref().and_then(|d| d.get("version")).and_then(Value::as_i64);
             let me = me.clone();
-            parts::icon_button(&p, "staff-erase", L::Trash, t("Delete for everyone").into_owned(), Variant::Danger).on_click(move |_, window, cx| {
+            ghost("staff-erase", "trash", t("Delete for everyone").into_owned(), true).on_click(move |_, window, cx| {
                 let me = me.clone();
                 open_erase(window, cx, &st, s(&it, "_id").to_owned(), s(&it, "name").to_owned(), version, move |cx| {
                     let _ = me.update(cx, |v, cx| {
@@ -1439,51 +1498,75 @@ impl Page {
                 });
             })
         });
+        let one_column = crate::ui::screens::width() <= 900.;
         let aside = v_flex()
-            .w(px(360.))
-            .flex_none()
+            .when(!one_column, |d| d.w(px(380.)).flex_none())
+            .when(one_column, |d| d.w_full())
             .gap(px(20.))
             .child(heading)
             .child(price)
             .children(unpublished_note)
             .children(actions)
             .children(details)
-            .child(hrow().gap(px(8.)).flex_wrap().children(copy).children(report).children(erase));
+            .children(copy.map(|c| hrow().child(c)))
+            .children(report.map(|c| hrow().child(c)))
+            .children(erase.map(|c| hrow().child(c)));
 
-        // more like this: the looks and colours that ship with Zrzur
-        let similar: Vec<(String, String, [u32; 2])> = match &found.r {
-            Ref::Look(id) => data::LOOKS.iter().filter(|l| l.0 != id).take(5).map(|l| (format!("look-{}", l.0), data::look_text(l.0).0, l.1)).collect(),
-            Ref::Colours(id) => data::THEME_PRESETS.iter().filter(|p| p.0 != id).take(5).map(|p| (format!("colours-{}", p.0), data::theme_label(p.0), p.1)).collect(),
+        // `More`: more like this, the looks and colours that ship with Zrzur
+        let similar: Vec<(String, String, [u32; 2], u32, FontWeight)> = match &found.r {
+            Ref::Look(id) => data::LOOKS
+                .iter()
+                .filter(|l| l.0 != id)
+                .take(5)
+                .map(|l| (format!("look-{}", l.0), data::look_text(l.0).0, l.1, l.3.first().copied().unwrap_or(0xffffff), font_weight(l.2)))
+                .collect(),
+            Ref::Colours(id) => data::THEME_PRESETS
+                .iter()
+                .filter(|p| p.0 != id)
+                .take(5)
+                .map(|p| (format!("colours-{}", p.0), data::theme_label(p.0), p.1, 0xffffff, FontWeight::BOLD))
+                .collect(),
             _ => vec![],
         };
+        let width = self.wall_width();
         let more = (!similar.is_empty()).then(|| {
-            let mut row = hrow().gap(px(12.)).flex_wrap();
-            for (slug, name, c) in similar {
+            let phone = crate::ui::screens::phone();
+            let gap = if phone { 8. } else { 16. };
+            let n = if phone { 2. } else { ((width + gap) / (180. + gap)).floor().max(1.) };
+            let card_w = (width - (n - 1.) * gap) / n;
+            let mut row = hrow().w_full().gap(px(gap)).flex_wrap();
+            for (slug, name, c, ink, weight) in similar {
                 let me = me.clone();
                 row = row.child(
                     v_flex()
                         .id(SharedString::from(format!("similar-{slug}")))
-                        .w(px(140.))
-                        .gap(px(6.))
+                        .w(px(card_w))
+                        .p(px(12.))
+                        .gap(px(10.))
+                        .rounded(px(14.))
+                        .border_1()
+                        .border_color(tok::border_subtle())
+                        .bg(tok::bg_raised())
                         .cursor_pointer()
+                        .hover(|d| d.border_color(tok::border_strong()))
                         .on_click(move |_, _, cx| {
                             let _ = me.update(cx, |v, cx| v.go(&slug, cx));
                         })
-                        .child(div().w(px(140.)).h(px(100.)).rounded(px(12.)).bg(gradient(c[0], c[1], 180.)))
-                        .child(kit::auto_dir(&name).text_size(px(13.)).text_color(tok::fg_secondary())),
+                        .child(div().w_full().h(px(150.)).rounded(px(12.)).overflow_hidden().child(style_card(c, ink, weight, avatar_url.clone(), my_name.clone(), &p)))
+                        .child(kit::auto_dir(&name).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary())),
                 );
             }
-            v_flex().gap(px(12.)).child(kit::start(div()).text_size(px(20.)).font_weight(FontWeight(650.)).text_color(tok::fg_primary()).child(t("More like this").into_owned())).child(row)
+            v_flex()
+                .gap(px(16.))
+                .child(kit::start(div()).text_size(px(22.)).line_height(px(30.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(t("More like this").into_owned()))
+                .child(row)
         });
-        v_flex()
-            .w_full()
-            .max_w(px(1200.))
-            .mx_auto()
-            .gap(px(24.))
-            .child(crumbs)
-            .child(hrow().w_full().gap(px(32.)).items_start().child(stage).child(aside))
-            .children(more)
-            .into_any_element()
+        let columns = if one_column {
+            v_flex().w_full().gap(px(24.)).child(stage).child(aside)
+        } else {
+            hrow().w_full().gap(px(40.)).items_start().child(stage).child(aside)
+        };
+        v_flex().w_full().max_w(px(1200.)).mx_auto().gap(px(24.)).child(crumbs).child(columns).children(more).into_any_element()
     }
 }
 
@@ -1507,15 +1590,6 @@ fn style_card(theme: [u32; 2], name_colour: u32, weight: FontWeight, avatar: Opt
                 .child(div().text_size(px(18.)).font_weight(weight).text_color(rgb(name_colour)).child(name)),
         )
         .into_any_element()
-}
-
-/// `WallHolders`
-fn holders() -> AnyElement {
-    let mut grid = div().w_full().flex().flex_wrap().gap(px(16.));
-    for (w, h) in [(324., 324.), (200., 200.), (200., 200.), (324., 96.), (200., 200.), (200., 200.), (324., 96.), (200., 200.)] {
-        grid = grid.child(div().w(px(w)).h(px(h)).rounded(px(14.)).bg(tok::box_bg()));
-    }
-    grid.into_any_element()
 }
 
 /// `LoadError`
@@ -1649,18 +1723,8 @@ impl Render for Page {
                     cx,
                 )
             }
-            // Creator Studio lives in the web's profile settings and is not
-            // native yet: the chapter says so in the web's own words
-            View::Studio(_) => match &self.perms {
-                Load::Failed => notice(
-                    "warning-circle",
-                    t("Creator Studio couldn't be opened").into_owned(),
-                    Some(t("We couldn't check your creator rank. Try again in a moment.").into_owned()),
-                    None,
-                ),
-                Load::Done(_) => notice("upload-simple", t("Creator Studio").into_owned(), Some(t("Upload your designs").into_owned()), None),
-                _ => notice("", t("Loading…").into_owned(), None, None),
-            },
+            // (lane studio) Creator Studio: `studio/` (its own gate, as the web's)
+            View::Studio(path) => studio::view(&self.state, &path, window, cx),
         };
         let state = self.state.clone();
         // `Pages`: the page's parts one under another, and the official
@@ -1898,59 +1962,105 @@ impl Render for DesignDialog {
                 .child(kit::plain(&crate::ui::tf("by <0>{0}</0>", &[crate::ui::arg(name)])))
                 .when(c.get("verified").and_then(Value::as_bool) == Some(true), |d| d.child(gpui_component::Icon::new(L::BadgeCheck).size(px(14.)).text_color(tok::accent())))
         });
+        // `Buttons`: Apply (or Remove) and Save, two of one size filling the row
+        let button = |id: &'static str, primary: bool| {
+            hrow()
+                .id(id)
+                .flex_1()
+                .min_w_0()
+                .h(px(44.))
+                .px(px(16.))
+                .gap(px(8.))
+                .items_center()
+                .justify_center()
+                .rounded(px(10.))
+                .border_1()
+                .text_size(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .whitespace_nowrap()
+                .map(|d| {
+                    if primary {
+                        d.border_color(gpui::transparent_black()).bg(tok::accent()).text_color(gpui::white()).hover(|d| d.bg(tok::accent_hover()))
+                    } else {
+                        d.border_color(tok::border_subtle()).bg(tok::bg_raised()).text_color(tok::fg_primary()).hover(|d| d.bg(tok::nav_selected()))
+                    }
+                })
+                .when(busy, |d| d.opacity(0.5))
+                .when(!busy, |d| d.cursor_pointer())
+        };
         let apply = {
             let page = self.page.clone();
             let id = id.clone();
             if wearing {
-                parts::icon_button(&p, "design-remove", L::CircleX, t("Remove").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                    let _ = page.update(cx, |v, cx| v.wear_field(field, None, cx));
-                })
+                button("design-remove", false)
+                    .child(crate::ui::menus::icons::icon("x", 16., tok::fg_primary()))
+                    .child(t("Remove").into_owned())
+                    .on_click(move |_, _, cx| {
+                        let _ = page.update(cx, |v, cx| v.wear_field(field, None, cx));
+                    })
             } else {
-                parts::icon_button(&p, "design-apply", L::Sparkles, t("Apply").into_owned(), Variant::Filled).on_click(move |_, _, cx| {
-                    let _ = page.update(cx, |v, cx| v.wear_field(field, Some(format!("c:{id}")), cx));
-                })
+                button("design-apply", true)
+                    .child(crate::ui::menus::icons::icon("sparkle", 16., gpui::white()))
+                    .child(t("Apply").into_owned())
+                    .on_click(move |_, _, cx| {
+                        let _ = page.update(cx, |v, cx| v.wear_field(field, Some(format!("c:{id}")), cx));
+                    })
             }
-            .when(busy, |d| d.opacity(0.6))
         };
         let save = {
             let me = me.clone();
-            hrow()
-                .id("design-save")
-                .h(px(36.))
-                .px(px(14.))
-                .gap(px(6.))
-                .items_center()
-                .rounded(px(8.))
-                .cursor_pointer()
-                .bg(tok::bg_raised())
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
+            button("design-save", false)
                 .tooltip(move |window, cx| {
                     crate::ui::kit::tooltip::tooltip(if favourite { t("Remove from favourites") } else { t("Add to favourites") }.into_owned())(window, cx)
                 })
                 .on_click(move |_, _, cx| {
                     let _ = me.update(cx, |v, cx| v.favourite(cx));
                 })
-                .child(kit::icon("heart", 16., if favourite { tok::danger() } else { tok::fg_secondary() }))
+                .child(if favourite { crate::ui::menus::icons::filled("heart", 16., tok::accent()) } else { crate::ui::menus::icons::icon("heart", 16., tok::fg_primary()) })
                 .child(if favourite { t("Saved") } else { t("Save") }.into_owned())
         };
+        let online: gpui::Hsla = crate::ui::frame::tok::current().presence_online;
+        // `Hint`
         let hint = wearing.then(|| {
             hrow()
-                .gap(px(6.))
+                .mt(px(-6.))
+                .gap(px(8.))
                 .items_center()
                 .text_size(px(13.))
-                .text_color(tok::fg_secondary())
-                .child(kit::icon("check", 14., tok::success()))
+                .line_height(px(18.))
+                .text_color(tok::fg_muted())
+                .child(crate::ui::menus::icons::icon("check", 14., online))
                 .child(crate::ui::dir_text::says(t("You're wearing this. Everyone sees it on your profile.")))
         });
-        let mut footer = hrow().gap(px(8.)).pt(px(12.)).border_t_1().border_color(tok::border_subtle());
+        // `Footer`: quiet links under a hairline
+        let quiet = |id: &'static str, icon: &'static str, label: String, danger: bool| {
+            let colour = if danger { tok::danger() } else { tok::fg_muted() };
+            let group = SharedString::from(id);
+            hrow()
+                .id(id)
+                .group(group.clone())
+                .h(px(32.))
+                .mx(px(-8.))
+                .px(px(8.))
+                .gap(px(6.))
+                .items_center()
+                .rounded(px(8.))
+                .cursor_pointer()
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(colour)
+                .map(|d| if danger { d.hover(|d| d.bg(tok::danger().opacity(0.12))) } else { d.hover(|d| d.text_color(tok::fg_primary()).bg(tok::bg_raised())) })
+                .child(if danger { crate::ui::menus::icons::icon(icon, 14., colour).into_any_element() } else { hover_icon(id, icon, 16., colour, tok::fg_primary()) })
+                .child(label)
+        };
+        let mut footer = hrow().flex_wrap().items_center().justify_between().gap_x(px(16.)).gap_y(px(4.)).pt(px(12.)).border_t_1().border_color(tok::border_subtle());
         let mut has_footer = false;
         if !mine {
             has_footer = true;
             let st = self.state.clone();
             let id = id.clone();
             let label = s(&self.item, "name").to_owned();
-            footer = footer.child(parts::icon_button(&p, "design-report", L::TriangleAlert, t("Report").into_owned(), Variant::Text).on_click(move |_, window, cx| {
+            footer = footer.child(quiet("design-report", "flag", t("Report").into_owned(), false).on_click(move |_, window, cx| {
                 crate::ui::menus::hooks::open(
                     crate::ui::menus::hooks::Dialog::ReportContent { kind: "CommunityItem", id: id.clone(), message: None, label: Some(label.clone()) },
                     window,
@@ -1966,7 +2076,7 @@ impl Render for DesignDialog {
             let name = s(&self.item, "name").to_owned();
             let version = self.version;
             let page = self.page.clone();
-            footer = footer.child(parts::icon_button(&p, "staff-erase", L::Trash, t("Delete for everyone").into_owned(), Variant::Danger).on_click(move |_, window, cx| {
+            footer = footer.child(quiet("staff-erase", "trash", t("Delete for everyone").into_owned(), true).on_click(move |_, window, cx| {
                 let page = page.clone();
                 frame::close(window, cx);
                 open_erase(window, cx, &st, id.clone(), name.clone(), version, move |cx| {
@@ -1980,9 +2090,9 @@ impl Render for DesignDialog {
             .action(Action::close())
             .child(
                 v_flex()
-                    .gap(px(14.))
+                    .gap(px(16.))
                     .children(creator)
-                    .child(hrow().gap(px(8.)).child(apply).child(save))
+                    .child(hrow().w_full().gap(px(8.)).child(apply).child(save))
                     .children(hint)
                     .when(has_footer, |d| d.child(footer)),
             )

@@ -67,8 +67,8 @@ pub fn chip(icon: Option<&str>, dot: Hsla, fg: Hsla, label: impl Into<SharedStri
         .items_center()
         .gap(px(6.))
         .min_h(px(24.))
-        .pl(px(8.))
-        .pr(px(9.))
+        .when(!crate::ui::is_rtl(), |d| d.pl(px(8.)).pr(px(9.)))
+        .when(crate::ui::is_rtl(), |d| d.pr(px(8.)).pl(px(9.)))
         .rounded(px(8.))
         .bg(tok::fg_primary().opacity(0.07))
         .text_size(px(12.))
@@ -76,8 +76,17 @@ pub fn chip(icon: Option<&str>, dot: Hsla, fg: Hsla, label: impl Into<SharedStri
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(fg)
         .whitespace_nowrap()
-        .when_some(icon, |d, i| d.child(kit::icon(i, 14., dot)))
+        .when_some(icon, |d, i| d.child(any_icon(i, 14., dot)))
         .child(label.into())
+}
+
+/// (lane tourney) A web icon by name: home_kit's set, or the menus' Hugeicons
+/// for the few the tournament pages use beyond it.
+pub fn any_icon(name: &str, size: f32, color: Hsla) -> gpui::Img {
+    match name {
+        "flag" | "hand-waving" | "prohibit" | "star" | "gavel" | "dots-six-vertical" => crate::ui::menus::icons::icon(name, size, color),
+        _ => kit::icon(name, size, color),
+    }
 }
 
 pub fn tone_chip(tone: Tone, label: impl Into<SharedString>) -> gpui::Div {
@@ -105,9 +114,9 @@ pub fn status_chip(status: &str, label: String, live: Option<bool>) -> AnyElemen
     let icon = match status {
         "Draft" => Some("pencil-simple"),
         "Registration" => Some("user-plus"),
-        "CheckIn" => Some("users"),
-        "Running" => Some("game-controller"),
-        "Finished" => Some("check"),
+        // no tick shapes in states (owner, 2026-12-08): a raised hand, the finish flag
+        "CheckIn" => Some("hand-waving"),
+        "Finished" => Some("flag"),
         "Cancelled" => Some("x"),
         _ => None,
     };

@@ -35,7 +35,16 @@ pub enum GatewayEvent {
 #[derive(Clone, Debug, Default)]
 pub struct ReadyFields {
     pub fields: Option<Vec<String>>,
+    /// A bot's gateway intents ([`Intents`] bits, `?intents=`); `None`: the
+    /// server's default (every intent that needs no approval). People's
+    /// sessions ignore it.
+    pub intents: Option<u64>,
 }
+
+/// A bot's gateway intents: what it receives. The privileged ones
+/// (`MESSAGE_CONTENT`, `SERVER_MEMBERS`, `PRESENCE`) must be switched on for
+/// the bot by its owner first, or the server closes the socket (4014).
+pub use crate::models::GatewayIntents as Intents;
 
 impl ReadyFields {
     /// Everything the desktop app shows at start, like the web client.
@@ -50,25 +59,36 @@ impl ReadyFields {
             "channel_unreads",
             "policy_changes",
         ];
-        Self { fields: Some(fields.iter().map(|s| s.to_string()).collect()) }
+        Self { fields: Some(fields.iter().map(|s| s.to_string()).collect()), intents: None }
     }
 
     /// The server's defaults (no `ready=` query): what a bot gets.
     pub fn server_default() -> Self {
-        Self { fields: None }
+        Self { fields: None, intents: None }
     }
 
     /// Only these parts (`users`, `servers`, `channels`, `members`, `emojis`,
     /// `voice_states`, `channel_unreads`, `policy_changes`, …).
     pub fn only<S: Into<String>>(fields: impl IntoIterator<Item = S>) -> Self {
-        Self { fields: Some(fields.into_iter().map(Into::into).collect()) }
+        Self { fields: Some(fields.into_iter().map(Into::into).collect()), intents: None }
+    }
+
+    /// The same parts, for a bot asking for these intents
+    /// (`Intents::DEFAULT | Intents::MESSAGE_CONTENT`).
+    pub fn with_intents(mut self, intents: u64) -> Self {
+        self.intents = Some(intents);
+        self
     }
 
     fn query(&self) -> String {
-        match &self.fields {
+        let mut q = match &self.fields {
             None => String::new(),
             Some(f) => f.iter().map(|x| format!("&ready={x}")).collect(),
+        };
+        if let Some(i) = self.intents {
+            q.push_str(&format!("&intents={i}"));
         }
+        q
     }
 }
 
@@ -358,5 +378,12 @@ mod tests {
         assert!(deliver(&tx, bulk));
         assert!(matches!(*match rx.try_recv().unwrap() { GatewayEvent::Event(e) => e, _ => panic!() }, EventV1::Authenticated));
         assert!(rx.try_recv().is_ok());
+    }
+
+    #[test]
+    fn ready_query_carries_intents() {
+        assert_eq!(ReadyFields::server_default().query(), "");
+        assert_eq!(ReadyFields::only(["users"]).with_intents(1027).query(), "&ready=users&intents=1027");
+        assert_eq!(Intents::MESSAGE_CONTENT, 1 << 10);
     }
 }

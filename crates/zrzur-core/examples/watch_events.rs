@@ -4,6 +4,7 @@
 //! ```text
 //! ZRZUR_TOKEN=<token> cargo run -p zrzur-core --example watch_events
 //! ```
+//! A bot that should see message text: `ZRZUR_INTENTS=1087` (default intents + MESSAGE_CONTENT).
 
 use zrzur_core::prelude::*;
 

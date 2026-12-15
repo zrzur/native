@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::{AnyElement, Image, ImageFormat, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, img, px};
+use gpui::{AnyElement, Image, ImageFormat, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder, px};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -162,31 +162,256 @@ pub fn text(id: &str) -> (String, String) {
     (t(n).into_owned(), t(d).into_owned())
 }
 
+/// `BadgeMark` `mode`: `art` only the picture; `hover` a tooltip on hover;
+/// `press` its own control (24 px target, brighter on hover, darker pressed).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BadgeMode {
+    Art,
+    Hover,
+    Press,
+}
+
+/// `BadgeMark` `state`: `locked` not earned yet; `quiet` hidden from the
+/// profile, or in the past.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BadgeState {
+    Locked,
+    Quiet,
+}
+
+/// The CSS filter drawn into the art.
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    Plain,
+    /// `[data-state='locked']`: grayscale(0.85) brightness(0.9)
+    Locked,
+    /// `[data-state='quiet']`: grayscale(0.7)
+    Quiet,
+    /// pressable `_hover`: brightness(1.15)
+    Hover,
+    /// pressable `_active`: brightness(0.9)
+    Active,
+}
+
+impl Look {
+    fn key(self) -> &'static str {
+        match self {
+            Look::Plain => "",
+            Look::Locked => "|locked",
+            Look::Quiet => "|quiet",
+            Look::Hover => "|hover",
+            Look::Active => "|active",
+        }
+    }
+
+    /// (grayscale amount, brightness)
+    fn filter(self) -> Option<(f32, f32)> {
+        match self {
+            Look::Plain => None,
+            Look::Locked => Some((0.85, 0.9)),
+            Look::Quiet => Some((0.7, 1.)),
+            Look::Hover => Some((0., 1.15)),
+            Look::Active => Some((0., 0.9)),
+        }
+    }
+}
+
+/// `grayscale(g) brightness(b)` as one `feColorMatrix` (Filter Effects 1,
+/// in sRGB like CSS filters).
+fn filter_matrix(g: f32, b: f32) -> String {
+    let a = 1. - g;
+    let rows = [
+        [0.2126 + 0.7874 * a, 0.7152 - 0.7152 * a, 0.0722 - 0.0722 * a],
+        [0.2126 - 0.2126 * a, 0.7152 + 0.2848 * a, 0.0722 - 0.0722 * a],
+        [0.2126 - 0.2126 * a, 0.7152 - 0.7152 * a, 0.0722 + 0.9278 * a],
+    ];
+    let mut out = String::new();
+    for r in rows {
+        out.push_str(&format!("{} {} {} 0 0 ", r[0] * b, r[1] * b, r[2] * b));
+    }
+    out.push_str("0 0 0 1 0");
+    out
+}
+
 thread_local! {
     static PICTURES: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());
 }
 
-/// The badge's picture (`BadgeGlyph`), cached.
-pub fn picture(id: &str) -> Option<Arc<Image>> {
+/// The art for a badge in one look; above 24 px drawn from a 96 px
+/// document (GPUI rasterises SVG at 2x its own size: 4x at 48 px).
+fn picture_look(id: &str, look: Look, big: bool) -> Option<Arc<Image>> {
     let svg = ART.iter().find(|(n, _)| *n == id)?.1;
+    let key = format!("{id}{}{}", look.key(), if big { "|2x" } else { "" });
     Some(PICTURES.with(|p| {
-        p.borrow_mut().entry(id.to_owned()).or_insert_with(|| Arc::new(Image::from_bytes(ImageFormat::Svg, svg.as_bytes().to_vec()))).clone()
+        p.borrow_mut()
+            .entry(key)
+            .or_insert_with(|| {
+                let open_end = svg.find('>').map(|i| i + 1).unwrap_or(0);
+                let body = svg[open_end..].trim_end().trim_end_matches("</svg>");
+                let side = if big { 96 } else { 48 };
+                let mut doc = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}" viewBox="0 0 48 48">"#);
+                match look.filter() {
+                    Some((g, b)) => doc.push_str(&format!(
+                        r#"<defs><filter id="zlook" filterUnits="userSpaceOnUse" x="0" y="0" width="48" height="48" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="{}"/></filter></defs><g filter="url(#zlook)">{body}</g>"#,
+                        filter_matrix(g, b)
+                    )),
+                    None => doc.push_str(body),
+                }
+                doc.push_str("</svg>");
+                Arc::new(Image::from_bytes(ImageFormat::Svg, doc.into_bytes()))
+            })
+            .clone()
     }))
 }
 
-/// `BadgeMark` in "press" mode: the picture, with its name and line as a
-/// tooltip. Unknown ids draw nothing.
-pub fn mark(id: &str, size: f32, key: &str) -> Option<AnyElement> {
-    let pic = picture(id)?;
+/// The badge's picture (`BadgeGlyph`), cached.
+pub fn picture(id: &str) -> Option<Arc<Image>> {
+    picture_look(id, Look::Plain, false)
+}
+
+/// `BadgeGlyph` at a size, in a state (`locked`/`quiet` drawn into the art).
+pub fn glyph(id: &str, size: f32, state: Option<BadgeState>) -> Option<gpui::Img> {
+    let look = match state {
+        Some(BadgeState::Locked) => Look::Locked,
+        Some(BadgeState::Quiet) => Look::Quiet,
+        None => Look::Plain,
+    };
+    Some(img(picture_look(id, look, size > 24.)?).size(px(size)).flex_none())
+}
+
+/// `BadgeTip`: the name (13/600) over the description (12/16, secondary),
+/// 2 px apart, at most 240 wide, in the tooltip's sheet.
+struct BadgeTip {
+    name: SharedString,
+    line: SharedString,
+    serial: usize,
+}
+
+static TIP_SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+impl gpui::Render for BadgeTip {
+    fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        use crate::ui::home_kit::start;
+        let t = crate::ui::kit::tokens(cx);
+        let body = gpui_component::v_flex()
+            .max_w(px(240.))
+            .gap(px(2.))
+            .child(start(div()).text_size(px(13.)).font_weight(gpui::FontWeight::SEMIBOLD).child(crate::ui::dir_text::says(&self.name)))
+            .when(!self.line.is_empty(), |d| {
+                d.child(
+                    start(div())
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .font_weight(gpui::FontWeight::NORMAL)
+                        .text_color(t.fg_secondary)
+                        .child(crate::ui::dir_text::says(&self.line)),
+                )
+            });
+        // the kit tooltip's sheet (`TooltipBase`) and placement: top, 5 px off
+        let card = div()
+            .max_w(px(260.))
+            .py(px(6.))
+            .px(px(10.))
+            .rounded(px(t.radius))
+            .text_size(px(13.))
+            .line_height(px(20.))
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .text_color(t.fg_primary)
+            .bg(t.popover_bg)
+            .border_1()
+            .border_color(t.popover_border)
+            .shadow(t.popover_lift())
+            .child(body);
+        let m = window.mouse_position();
+        let band = gpui::Bounds::new(gpui::point(m.x, m.y - px(12.)), gpui::size(px(0.), px(24.)));
+        div().size_0().child(
+            gpui::anchored()
+                .attach(band, gpui::Anchor::TopCenter)
+                .anchor(gpui::Anchor::BottomCenter)
+                .offset(gpui::point(px(0.), px(-crate::ui::kit::tooltip::TIP_GAP)))
+                .snap_to_window_with_margin(px(8.))
+                .child(crate::ui::kit::motion::enter(card, ("badge-tip", self.serial), crate::ui::kit::motion::MotionArea::Tooltips, cx)),
+        )
+    }
+}
+
+/// The tooltip builder for a badge (`BadgeTextTip`).
+pub fn tip(id: &str) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
     let (name, line) = text(id);
-    let tip: SharedString = if line.is_empty() { name.into() } else { format!("{name}\n{line}").into() };
-    Some(
-        div()
-            .id(SharedString::from(format!("badge-{key}-{id}")))
+    let (name, line): (SharedString, SharedString) = (name.into(), line.into());
+    move |_, cx| {
+        let serial = TIP_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        gpui::AppContext::new(cx, |_| BadgeTip { name: name.clone(), line: line.clone(), serial }).into()
+    }
+}
+
+/// `BadgeMark`: the one way to show a badge. Unknown ids draw nothing.
+pub fn badge_mark(id: &str, size: f32, mode: BadgeMode, state: Option<BadgeState>, key: &str) -> Option<AnyElement> {
+    let art = glyph(id, size, state)?;
+    // `[data-state]`: 0.6 opacity over the filtered art
+    let faded = state.is_some();
+    let el_id = SharedString::from(format!("badge-{key}-{id}"));
+    Some(match mode {
+        BadgeMode::Art => div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
             .size(px(size))
-            .flex_shrink_0()
-            .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
-            .child(img(pic).size(px(size)))
+            .when(faded, |d| d.opacity(0.6))
+            .child(art)
             .into_any_element(),
-    )
+        BadgeMode::Hover => div()
+            .id(el_id)
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(size))
+            .when(faded, |d| d.opacity(0.6))
+            .tooltip(tip(id))
+            .child(art)
+            .into_any_element(),
+        BadgeMode::Press => {
+            // pressable: at least a 24 px target, brighter on hover
+            // (brightness 1.15), darker while pressed (0.9)
+            let group = SharedString::from(format!("badge-press-{key}-{id}"));
+            let big = size > 24.;
+            let layer = |look: Look| {
+                picture_look(id, look, big)
+                    .map(|p| div().absolute().inset_0().flex().items_center().justify_center().opacity(0.).child(img(p).size(px(size))))
+            };
+            let (hover, active) = if state.is_none() { (layer(Look::Hover), layer(Look::Active)) } else { (None, None) };
+            let g_hover = group.clone();
+            let g_active = group.clone();
+            let active_id = SharedString::from(format!("badge-active-{key}-{id}"));
+            div()
+                .id(el_id)
+                .group(group)
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(size.max(24.)))
+                .rounded_full()
+                .cursor_pointer()
+                .when(faded, |d| d.opacity(0.6))
+                .tooltip(tip(id))
+                .child(art)
+                .children(hover.map(|l| l.group_hover(g_hover, |s| s.opacity(1.))))
+                .children(active.map(|l| l.id(active_id).group_active(g_active,|s| s.opacity(1.))))
+                .into_any_element()
+        }
+    })
+}
+
+/// `BadgeMark mode="press"` (the profile's badge row).
+pub fn mark(id: &str, size: f32, key: &str) -> Option<AnyElement> {
+    badge_mark(id, size, BadgeMode::Press, None, key)
+}
+
+/// `BadgeMark mode="hover"` (member rows, the server header, cards).
+pub fn mark_hover(id: &str, size: f32, key: &str) -> Option<AnyElement> {
+    badge_mark(id, size, BadgeMode::Hover, None, key)
 }

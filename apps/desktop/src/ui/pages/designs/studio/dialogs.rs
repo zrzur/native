@@ -3,13 +3,13 @@
 //! (`StudioDesign`). Each reads the studio as it is and closes itself when
 //! the studio says its work is done (`close_asks`).
 
-use gpui::{AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px};
 use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::{Arg, t};
 
 use super::parts::{self, num, s};
-use super::{Studio, home, sid};
+use super::{Studio, home};
 use crate::ui::home_kit::{self as kit, hrow, tok};
 use crate::ui::kit::{Button, ButtonSize, ButtonVariant};
 use crate::ui::modals::frame::{self, Action, ActionVariant, Frame, Size};
@@ -133,13 +133,10 @@ impl StudioAsk {
                         })
                         .into_any_element()
                 } else {
-                    Button::new(sid("studio-specs-template", kind))
-                        .variant(ButtonVariant::Tonal)
-                        .size(ButtonSize::Sm)
-                        .icon("download-simple")
-                        .label(t("Template").into_owned())
-                        .on_click(move |_, window, cx| super::editor::save_template(kind, window, cx))
-                        .into_any_element()
+                    // the template pictures are drawn on a canvas on the web
+                    // (`studioTemplates.ts`): not native yet, so no button
+                    // that does nothing (inv/studio.md)
+                    div().into_any_element()
                 };
                 let guide = (kind == "frames").then(|| {
                     let w = weak.clone();
@@ -155,7 +152,6 @@ impl StudioAsk {
                             }
                         })
                 });
-                let preview = (kind != "frames").then(|| super::editor::template_preview(kind));
                 v_flex()
                     .w_full()
                     .gap(px(12.))
@@ -172,7 +168,6 @@ impl StudioAsk {
                             .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(parts::kind_word(kind)))
                             .child(button),
                     )
-                    .children(preview)
                     .child(spec_facts(kind, limits.as_ref()))
                     .children(guide)
                     .into_any_element()

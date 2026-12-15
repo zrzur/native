@@ -211,17 +211,11 @@ fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
                                             .text_color(colour)
                                             .child(name),
                                     )
-                                    .when(is_owner, |d| {
-                                        d.child(
-                                            div()
-                                                .id(gpui::SharedString::from(format!("owner:{uid}")))
-                                                .flex_none()
-                                                .tooltip(|window, cx| {
-                                                    crate::ui::kit::tooltip::tooltip(t("Server owner").into_owned())(window, cx)
-                                                })
-                                                .child(icons::owner_badge(16.)),
-                                        )
-                                    }),
+                                    // (lane badges) MemberSidebar.tsx: `BotLabel`, then
+                                    // `BadgeMark id="server_owner" size="xs" mode="hover"`
+                                    .children(user.and_then(|u| super::profile::server_tag(&state, &p, u, "members")))
+                                    .when_some(user.filter(|u| u.bot.is_some()), |d, u| d.child(super::profile::sections::bot_label_for(u)))
+                                    .when(is_owner, |d| d.children(super::profile::badges::mark_hover("server_owner", 16., &uid))),
                             )
                             .children(status.map(|st| div().text_size(px(12.)).line_height(px(16.)).truncate().text_color(p.fg_muted).child(st))),
                     )

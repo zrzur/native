@@ -861,7 +861,7 @@ impl DiscoverView {
                     .child(crate::ui::dir_text::says_line(if bot { t("Made a bot?") } else { t("Own a server?") })),
             )
             .child(
-                kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(on_art)).child(kit::says(
+                kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(on_art)).child(crate::ui::dir_text::says(
                     if bot {
                         t("List it from the bot's settings.")
                     } else {
@@ -1156,7 +1156,7 @@ impl Render for DiscoverView {
                             let fg = if selected { primary } else { crate::ui::kit::presence::lerp_color(muted, primary, ht) };
                             hrow()
                                 .relative()
-                                .h_full()
+                                .h(px(tab_h))
                                 .px(px(pad))
                                 .gap(px(8.))
                                 .items_center()

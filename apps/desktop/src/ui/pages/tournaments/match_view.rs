@@ -459,7 +459,15 @@ impl Detail {
         }
 
         // the referee
-        if referee && s(m, "a").is_some() && s(m, "b").is_some() && (playing || status == "Done") && data::can_set_result(m, self.match_list()) {
+        // not in a match you play in (the server refuses it: own_match); only while the tournament runs
+        let in_this_match = entry.as_ref().is_some_and(|e| s(m, "a") == Some(data::id(e)) || s(m, "b") == Some(data::id(e)));
+        if referee
+            && !in_this_match
+            && s(m, "a").is_some()
+            && s(m, "b").is_some()
+            && data::status(tv) == "Running"
+            && data::can_set_result(m, self.match_list())
+        {
             if self.mv.reason.is_none() {
                 self.mv.reason = Some(cx.new(|cx| InputState::new(window, cx)));
             }

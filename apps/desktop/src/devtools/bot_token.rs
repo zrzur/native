@@ -6,6 +6,9 @@
 //!   writes the bot's token to `bot.token` (its id to `bot.id`) next to the
 //!   dev commands file (`native-test/lanes/<lane>/`). The token is never
 //!   printed or logged. Without `server` it logs the account's servers.
+//!   When the server refuses a new bot (creation limit), the account's
+//!   first bot is used. The bot's MESSAGE_CONTENT intent is switched on
+//!   (the echo bot reads message text).
 //! - `dev-delete <channel> <message>...`: deletes messages as the signed-in
 //!   account (clean-up after a test).
 
@@ -63,20 +66,52 @@ pub fn run(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             .flatten()
             .find(|b| user_id.is_some() && b["_id"].as_str() == user_id.as_deref())
             .cloned();
+        let first = own["bots"].as_array().and_then(|b| b.first()).cloned();
         let bot = match existing {
             Some(b) => b,
             None => match api.create_bot(&name).await {
                 Ok(b) => b,
-                Err(e) => return log::warn!("dev-bot-token: could not create {name}: {e}"),
+                // creation refused (limit): the account's first bot (devportal test bots)
+                Err(e) => match first {
+                    Some(b) => {
+                        log::warn!("dev-bot-token: could not create {name} ({e}); using the account's first bot");
+                        b
+                    }
+                    None => return log::warn!("dev-bot-token: could not create {name}: {e}"),
+                },
             },
         };
-        let (Some(id), Some(token)) = (bot["_id"].as_str(), bot["token"].as_str()) else {
-            return log::warn!("dev-bot-token: the answer has no bot id or token");
+        let Some(id) = bot["_id"].as_str() else {
+            return log::warn!("dev-bot-token: the answer has no bot id");
         };
+        // the examples read message text: switch MESSAGE_CONTENT on (owner only)
+        match api.edit_bot(id, &json!({ "privileged_intents": 1 << 10 })).await {
+            Ok(_) => log::warn!("dev-bot-token: MESSAGE_CONTENT switched on for {id}"),
+            Err(e) => log::warn!("dev-bot-token: switching MESSAGE_CONTENT on: {e}"),
+        }
+        // the list hides tokens: ask for the bot itself
+        let mut token = bot["token"].as_str().unwrap_or_default().to_owned();
+        if token.is_empty()
+            && let Ok(full) = api.fetch_bot(id).await
+        {
+            token = full["bot"]["token"].as_str().or(full["token"].as_str()).unwrap_or_default().to_owned();
+        }
+        // never overwrite a kept token with nothing
+        if token.is_empty() {
+            log::warn!("dev-bot-token: the server shows no token for bot {id} (only at creation); files left as they are");
+            if let Some(server) = server {
+                match api.invite_bot(id, None, &json!({ "server": server })).await {
+                    Ok(()) => log::warn!("dev-bot-token: added to server {server}"),
+                    Err(e) => log::warn!("dev-bot-token: adding to {server}: {e} (already in?)"),
+                }
+            }
+            return;
+        }
+        let token = token.as_str();
         if let Err(e) = std::fs::write(dir.join("bot.token"), token).and_then(|_| std::fs::write(dir.join("bot.id"), id)) {
             return log::warn!("dev-bot-token: could not write the files: {e}");
         }
-        log::warn!("dev-bot-token: bot {id} ({name}) ready; token written to {}", dir.join("bot.token").display());
+        log::warn!("dev-bot-token: bot {id} ready (asked for {name}); token written to {}", dir.join("bot.token").display());
         if let Some(server) = server {
             match api.invite_bot(id, None, &json!({ "server": server })).await {
                 Ok(()) => log::warn!("dev-bot-token: added to server {server}"),

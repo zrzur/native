@@ -31,6 +31,8 @@ pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
         crate::ui::voice::soundboard::on_gateway(e, files, cx);
         // bots' answers, forms and progress (ui/interactions, lane panels)
         crate::ui::interactions::on_gateway(e, state.clone(), cx);
+        // (lane feathers) billing on Ready and when your own badges change
+        crate::ui::modals::plus::on_gateway(e, &state, cx);
     })
     .detach();
 }

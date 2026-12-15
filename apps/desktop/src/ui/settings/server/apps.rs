@@ -43,27 +43,9 @@ pub(super) fn medium_date(unix: i64) -> String {
 }
 
 /// `BotLabel`: "Bot" (a check inside when verified) or "Official bot".
-pub(super) fn bot_label(p: &Palette, official: bool, verified: bool) -> impl IntoElement {
-    let (label, icon) = if official {
-        (t("Official bot"), Some(L::ShieldCheck))
-    } else if verified {
-        (t("Bot"), Some(L::Check))
-    } else {
-        (t("Bot"), None)
-    };
-    hrow()
-        .flex_none()
-        .h(px(16.))
-        .px(px(4.))
-        .gap(px(2.))
-        .items_center()
-        .rounded(px(4.))
-        .bg(p.accent)
-        .text_size(px(10.))
-        .font_weight(FontWeight::BOLD)
-        .text_color(gpui::white())
-        .when_some(icon, |d, i| d.child(Icon::new(i).size(px(11.))))
-        .child(label.into_owned())
+pub(super) fn bot_label(_p: &Palette, official: bool, verified: bool) -> impl IntoElement {
+    // (lane badges) the shared BotLabel (profile/marks.rs)
+    crate::ui::profile::bot_label(official, verified, "server-apps")
 }
 
 pub(super) fn api_err(e: impl ToString) -> zrzur_core::ApiError {

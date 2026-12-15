@@ -98,10 +98,14 @@ fn tier_label(tier: u8) -> Option<String> {
 /// `BadgeMark` with a state: `locked` (not earned) and `quiet` (hidden or
 /// past) are drawn faded.
 pub(super) fn mark(id: &str, size: f32, faded: bool) -> AnyElement {
-    match catalog::picture(id) {
-        Some(pic) => div().flex_none().size(px(size)).when(faded, |d| d.opacity(0.6)).child(img(pic).size(px(size))).into_any_element(),
-        None => div().flex_none().size(px(size)).into_any_element(),
-    }
+    mark_state(id, size, faded.then_some(catalog::BadgeState::Quiet))
+}
+
+/// (lane badges) `BadgeMark` (art only) with its `state`: `locked` and
+/// `quiet` drawn as the web's filters (grayscale, brightness, 0.6 opacity).
+pub(super) fn mark_state(id: &str, size: f32, state: Option<catalog::BadgeState>) -> AnyElement {
+    catalog::badge_mark(id, size, catalog::BadgeMode::Art, state, "settings")
+        .unwrap_or_else(|| div().flex_none().size(px(size)).into_any_element())
 }
 
 /// `Pill` of `parts.tsx`: 20 high, 11/700; tier and tone colours.
@@ -482,7 +486,7 @@ impl Render for MyBadgesPage {
                     .border_1()
                     .border_color(card_border())
                     .bg(p.card)
-                    .child(mark(id, 40., true))
+                    .child(mark_state(id, 40., Some(catalog::BadgeState::Locked)))
                     .child(body)
                     .into_any_element(),
             );

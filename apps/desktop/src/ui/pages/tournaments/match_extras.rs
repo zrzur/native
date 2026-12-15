@@ -101,6 +101,33 @@ impl Detail {
         changed
     }
 
+    /// (lane tourney) `live.ts`: a changed entry goes into the list at once;
+    /// a changed tournament loads its page view again (the counts come with it).
+    pub(super) fn apply_live(&mut self, cx: &mut Context<Self>) {
+        let Some(seen) = self.live_seen else {
+            self.live_seen = Some(super::super::commentary_strip::live_news_since(u64::MAX).0);
+            return;
+        };
+        let (seq, news) = super::super::commentary_strip::live_news_since(seen);
+        self.live_seen = Some(seq);
+        let mut reload = false;
+        for (kind, _, v) in news.into_iter().filter(|(_, t, _)| *t == self.tid) {
+            match kind {
+                "participant" => {
+                    if let Some(list) = self.participants.as_mut() {
+                        data::upsert(list, v);
+                    }
+                    // the places and the hero's counts come with the page view
+                    reload = true;
+                }
+                _ => reload = true,
+            }
+        }
+        if reload && !self.pending {
+            self.load_tournament(cx);
+        }
+    }
+
     fn extras_for(&mut self, m: &Value) {
         let id = data::id(m).to_owned();
         if self.extras.match_id.as_deref() != Some(&id) {

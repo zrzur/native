@@ -98,7 +98,7 @@ pub use zrzur_types::models;
 pub mod prelude {
     pub use crate::api::{Api, ApiError};
     pub use crate::client::{Client, ClientBuilder, Error, Event, Events, Token};
-    pub use crate::gateway::{GatewayEvent, ReadyFields};
+    pub use crate::gateway::{GatewayEvent, Intents, ReadyFields};
     pub use crate::models as v0;
     pub use crate::platform::Platform;
     pub use crate::runtime::block_on;

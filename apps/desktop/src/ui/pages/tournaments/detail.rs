@@ -94,6 +94,8 @@ pub struct Detail {
     pub(super) mv: super::match_view::MatchState,
     /// (lane tourney) the bracket's own width (`stacks`)
     pub(super) bracket_w: std::rc::Rc<std::cell::Cell<f32>>,
+    /// (lane tourney) the gateway's entry/tournament news taken so far
+    pub(super) live_seen: Option<u64>,
     pub(super) org: super::organiser::OrgState,
     pub(super) mvp: Option<Value>,
     pub(super) form: super::entry::EntryForm,
@@ -153,6 +155,7 @@ impl Detail {
             perks: Value::Null,
             mv: Default::default(),
             bracket_w: Default::default(),
+            live_seen: None,
             org: Default::default(),
             mvp: None,
             form: Default::default(),
@@ -183,6 +186,8 @@ impl Detail {
                     v.now = data::now_ms();
                     // (lane pagesx) match changes from the gateway, at once
                     v.apply_news();
+                    // (lane tourney) entries and the tournament itself, at once too
+                    v.apply_live(cx);
                     let going = v.tournament.as_ref().is_some_and(|t| !matches!(data::status(t), "Finished" | "Cancelled"));
                     if ticks % 20 == 0 && going && !v.pending {
                         v.load_tournament(cx);
@@ -1082,6 +1087,36 @@ impl Detail {
         let mvp = s(tv, "mvp").map(str::to_owned).map(|u| self.user_name(&u, cx));
         let prize = s(tv, "prize").filter(|x| !x.is_empty()).map(str::to_owned);
         let gold = parts::gold();
+        let rtl = crate::ui::is_rtl();
+        // `Final`: the champion's last match as a small scoreboard, drawn like a bracket match
+        let board_row = |who: String, score: i64, won: bool, first: bool| {
+            hrow()
+                .h(px(34.))
+                .items_center()
+                .text_size(px(13.))
+                .text_color(if won { tok::fg_primary() } else { tok::fg_secondary() })
+                .when(won, |d| d.font_weight(FontWeight::SEMIBOLD))
+                .when(!first, |d| d.border_t_1().border_color(tok::border_subtle()))
+                .child(div().flex_1().min_w_0().px(px(12.)).overflow_hidden().text_ellipsis().whitespace_nowrap().child(crate::ui::dir_text::auto_one(who)))
+                .child(
+                    div()
+                        .h_full()
+                        .min_w(px(36.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .border_color(tok::border_subtle())
+                        .when(rtl, |d| d.border_r_1())
+                        .when(!rtl, |d| d.border_l_1())
+                        .font_weight(FontWeight::BOLD)
+                        .bg(if won { tok::accent().opacity(0.12) } else { tok::fg_primary().opacity(0.04) })
+                        .text_color(if won { tok::accent_text() } else { tok::fg_secondary() })
+                        .child(score.to_string()),
+                )
+        };
+        // The box of every page, nothing added (owner, 2026-12-08: the gold-lit
+        // tile did not belong to the app); the trophy stands alone, without the
+        // web's gold tile behind it (no icon tiles, Maher 2026-12-15).
         Some(
             hrow()
                 .w_full()
@@ -1089,35 +1124,28 @@ impl Detail {
                 .gap(px(16.))
                 .p(px(20.))
                 .rounded(px(16.))
-                .bg(gold.opacity(0.08))
+                .bg(tok::box_bg())
                 .border_1()
-                .border_color(gold.opacity(0.35))
-                .child(
-                    div()
-                        .flex_none()
-                        .size(px(56.))
-                        // no tile behind the trophy (Maher, 2026-12-15)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(kit::icon("trophy", 28., gold)),
-                )
+                .border_color(tok::card_border())
+                .child(div().flex_none().size(px(56.)).flex().items_center().justify_center().child(kit::icon("trophy", 28., gold)))
                 .child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .gap(px(2.))
+                        .gap(px(4.))
                         .child(
                             div()
                                 .text_size(px(12.))
+                                .line_height(px(16.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(gold)
+                                .text_color(tok::fg_muted())
                                 .child(t("Champion").into_owned()),
                         )
                         .child(
                             hrow()
                                 .items_center()
                                 .gap(px(8.))
+                                .min_w_0()
                                 // (lane pagesx) `EntryPicture`, never initials
                                 .child(super::super::tournament_bits::entry_picture(
                                     self.state.read(cx),
@@ -1126,55 +1154,71 @@ impl Detail {
                                     28.,
                                     &crate::ui::colors(cx),
                                 ))
-                                .child(kit::auto_dir(&name).text_size(px(20.)).font_weight(FontWeight::BOLD)),
+                                .child(kit::auto_dir(&name).min_w_0().text_size(px(20.)).line_height(px(28.)).font_weight(FontWeight::BOLD)),
                         )
-                        .child(
-                            hrow()
-                                .gap(px(12.))
-                                .text_size(px(13.))
-                                .text_color(tok::fg_secondary())
-                                .when_some(prize, |d, pz| {
-                                    d.child(hrow().items_center().gap(px(4.)).child(kit::icon("medal", 14., gold)).child(pz))
-                                })
-                                .when_some(mvp, |d, who| {
-                                    d.child(
-                                        hrow()
-                                            .items_center()
-                                            .gap(px(4.))
-                                            .child(kit::icon("sparkle", 14., gold))
-                                            .child(format!("{} {who}", t("MVP"))),
-                                    )
-                                }),
-                        ),
+                        .when(prize.is_some() || mvp.is_some(), |d| {
+                            d.child(
+                                hrow()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_x(px(12.))
+                                    .gap_y(px(6.))
+                                    .mt(px(4.))
+                                    .text_size(px(13.))
+                                    .text_color(tok::fg_secondary())
+                                    .when_some(prize, |d, pz| {
+                                        // `Prize`: a small tag with a gold medal
+                                        d.child(
+                                            hrow()
+                                                .items_center()
+                                                .gap(px(6.))
+                                                .h(px(24.))
+                                                .when(rtl, |d| d.pr(px(8.)).pl(px(10.)))
+                                                .when(!rtl, |d| d.pl(px(8.)).pr(px(10.)))
+                                                .rounded(px(8.))
+                                                .bg(tok::fg_primary().opacity(0.07))
+                                                .text_color(tok::fg_primary())
+                                                .text_size(px(12.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .child(kit::icon("medal", 14., gold))
+                                                .child(crate::ui::dir_text::auto_one(pz)),
+                                        )
+                                    })
+                                    .when_some(mvp, |d, who| {
+                                        d.child(
+                                            hrow()
+                                                .items_center()
+                                                .gap(px(6.))
+                                                .child(crate::ui::menus::icons::icon("star", 14., tok::icon_neutral()))
+                                                .child(t("MVP").into_owned())
+                                                .child(crate::ui::dir_text::auto_one(who)),
+                                        )
+                                    }),
+                            )
+                        }),
                 )
                 .when_some(final_line, |d, (won, lost, opponent)| {
                     d.child(
                         v_flex()
                             .flex_none()
-                            .min_w(px(180.))
-                            .gap(px(4.))
-                            .p(px(12.))
-                            .rounded(px(12.))
-                            .bg(tok::rgba(0, 0, 0, 0.2))
+                            .w(px(240.))
+                            .gap(px(6.))
                             .child(
                                 div()
-                                    .text_size(px(11.))
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(tok::fg_muted())
                                     .child(t_ctx("tournament round", "Final").into_owned()),
                             )
                             .child(
-                                hrow()
-                                    .gap(px(8.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(div().flex_1().child(name.clone()))
-                                    .child(won.to_string()),
-                            )
-                            .child(
-                                hrow()
-                                    .gap(px(8.))
-                                    .text_color(tok::fg_secondary())
-                                    .child(div().flex_1().child(opponent))
-                                    .child(lost.to_string()),
+                                v_flex()
+                                    .rounded(px(8.))
+                                    .border_1()
+                                    .border_color(tok::border_subtle())
+                                    .overflow_hidden()
+                                    .child(board_row(name.clone(), won, true, true))
+                                    .child(board_row(opponent, lost, false, false)),
                             ),
                     )
                 })
@@ -1316,7 +1360,7 @@ impl Detail {
             }
             Tab::Manage => {
                 if self.organiser(cx) {
-                    self.render_organiser(tv, cx)
+                    self.render_organiser(tv, window, cx)
                 } else {
                     div().into_any_element()
                 }

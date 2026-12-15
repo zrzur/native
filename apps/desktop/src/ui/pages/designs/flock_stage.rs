@@ -189,7 +189,7 @@ pub fn flock_stage(lit: usize, title: String, text: String, cw: f32, cx: &App) -
                         .font_weight(FontWeight::BOLD)
                         .text_color(tok::fg_primary())
                         .when(rtl, |d| d.text_right())
-                        .child(title),
+                        .child(words("flock-title", title, rtl)),
                 )
                 .child(
                     div()
@@ -199,10 +199,22 @@ pub fn flock_stage(lit: usize, title: String, text: String, cw: f32, cx: &App) -
                         .line_height(px(24.))
                         .text_color(tok::fg_secondary())
                         .when(rtl, |d| d.text_right())
-                        .child(text),
+                        .child(words("flock-text", text, rtl)),
                 ),
         )
         .into_any_element()
+}
+
+/// A sentence of the sky in the page's direction: GPUI laid a wrapped
+/// Arabic sentence out left to right (its words in reverse).
+fn words(id: &'static str, text: String, rtl: bool) -> AnyElement {
+    if rtl {
+        crate::ui::bidi_text::BidiText::new(id, text)
+            .base(zrzur_bidi::BaseDirection::Fixed(zrzur_bidi::Direction::Rtl))
+            .into_any_element()
+    } else {
+        text.into_any_element()
+    }
 }
 
 #[cfg(test)]

@@ -305,7 +305,7 @@ impl Render for BillingHistory {
             );
 
             if invoice.is_some() || receipt.is_some() || until.is_some() {
-                let mut actions = hrow().flex_wrap().gap(px(8.));
+                let mut actions = hrow().w_full().flex_wrap().gap(px(8.));
                 if let Some(u) = invoice {
                     actions = actions.child(link_button(
                         &p,
@@ -330,7 +330,9 @@ impl Render for BillingHistory {
                     let label = if confirming { t("Yes, withdraw") } else { t("Withdraw from contract") };
                     actions = actions.child(
                         hrow()
-                            .gap(px(8.))
+                            .gap(px(6.))
+                            // `margin-inline-start: auto`: at the far end of the row
+                            .map(|d| if crate::ui::kit::rtl() { d.mr_auto() } else { d.ml_auto() })
                             .child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(tf("Until {0}", &[arg(until)]))))
                             .child(
                                 parts::button(

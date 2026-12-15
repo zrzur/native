@@ -43,6 +43,15 @@ impl SubscriptionsPage {
             gifts: vec![],
         };
         page.load_gifts(window, cx);
+        // (lane feathers) `dlg toggle-plus`: press Cancel / Keep Feather
+        let me = cx.entity().downgrade();
+        crate::ui::modals::set_dev_target(cx, move |cmd, _arg, _window, cx| {
+            let Some(view) = me.upgrade() else { return };
+            if cmd == "toggle-plus" {
+                let cancel = billing::overview(cx).and_then(|o| o.plus).is_some_and(|p| p.cancel_at_period_end);
+                view.update(cx, |v, cx| v.edit_plus(serde_json::json!({ "cancel_at_period_end": !cancel }), cx));
+            }
+        });
         page
     }
 

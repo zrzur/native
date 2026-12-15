@@ -2054,8 +2054,20 @@ impl ChatView {
                             name_color,
                         )),
                 )
+                // (lane badges) `ServerTag userId spaced`: never on a masquerade or a webhook
+                .children(
+                    (m.masquerade.is_none() && m.webhook.is_none())
+                        .then(|| s.store.user(&m.author))
+                        .flatten()
+                        .and_then(|u| crate::ui::profile::server_tag(&state, p, u, id)),
+                )
                 // `OfficialLabel` beside an official account's name
                 .when(author_official, |d| d.child(crate::ui::profile::official_label()))
+                // (lane badges) `BotLabel`, the same word tag as profiles and the member list
+                .when_some(
+                    (!author_official).then(|| s.store.user(&m.author)).flatten().filter(|u| u.bot.is_some()),
+                    |d, u| d.child(crate::ui::profile::sections::bot_label_for(u)),
+                )
                 .when(new_user, |d| {
                     d.child(
                         div()

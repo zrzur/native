@@ -30,7 +30,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, Image, ImageFormat, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    Styled, Subscription, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState, TextareaState},
@@ -49,6 +49,8 @@ pub enum Load<T> {
     Idle,
     Loading,
     Done(T),
+    /// the error's words (kept for logs; the screens use their own)
+    #[allow(dead_code)]
     Failed(String),
 }
 
@@ -107,6 +109,31 @@ pub fn path_of(place: &Place) -> Vec<String> {
 
 thread_local! {
     static STUDIO: RefCell<Option<(String, Entity<Studio>)>> = const { RefCell::new(None) };
+    /// debug builds: `studio-preview` was asked before the studio was made
+    static PREVIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Debug commands `studio-…` (from `Page::dev` in designs.rs): run on the
+/// studio's next drawing, where they have a window.
+pub fn dev(name: &str, arg: &str, cx: &mut App) -> bool {
+    if !cfg!(debug_assertions) || !name.starts_with("studio") {
+        return false;
+    }
+    if name == "studio-preview" {
+        PREVIEW.with(|p| p.set(arg.trim() != "off"));
+    }
+    if let Some(e) = STUDIO.with(|s| s.borrow().as_ref().map(|(_, e)| e.clone())) {
+        e.update(cx, |v, cx| {
+            if name == "studio-preview" {
+                v.preview = arg.trim() != "off";
+                v.mine = Load::Idle;
+            } else {
+                v.pending.push((name.to_owned(), arg.to_owned()));
+            }
+            cx.notify();
+        });
+    }
+    true
 }
 
 /// The studio page for `/designs/studio/<path>` (one per signed-in
@@ -174,6 +201,8 @@ pub struct Studio {
     /// debug builds only: `studio-preview` opens the studio for an account
     /// that is not a creator, to check its screens on the local stack
     preview: bool,
+    /// debug commands waiting for a window (`dev`)
+    pending: Vec<(String, String)>,
     _subs: Vec<Subscription>,
 }
 
@@ -224,7 +253,8 @@ impl Studio {
             name_error: None,
             private: HashMap::new(),
             editor: None,
-            preview: false,
+            preview: cfg!(debug_assertions) && PREVIEW.with(std::cell::Cell::get),
+            pending: vec![],
             _subs: subs,
         }
     }
@@ -494,12 +524,18 @@ impl Studio {
                 let q = arg.trim().to_owned();
                 self.query.update(cx, |s, cx| s.set_value(q, window, cx));
             }
-            "studio-specs" => dialogs::open(window, cx, cx.entity().downgrade(), dialogs::Ask::Specs),
+            "studio-specs" => {
+                let me = cx.entity().downgrade();
+                dialogs::open(window, cx, me, dialogs::Ask::Specs)
+            }
             "studio-pick-all" => {
                 let ids: Vec<String> = home::deletable_shown(self).into_iter().map(|i| s(i, "_id").to_owned()).collect();
                 self.picked.extend(ids);
             }
-            "studio-delete-picked" => dialogs::open(window, cx, cx.entity().downgrade(), dialogs::Ask::DeleteMany),
+            "studio-delete-picked" => {
+                let me = cx.entity().downgrade();
+                dialogs::open(window, cx, me, dialogs::Ask::DeleteMany)
+            }
             "studio-reload" => {
                 self.perms = Load::Idle;
                 self.mine = Load::Idle;
@@ -512,8 +548,10 @@ impl Studio {
                 }
             }
             _ => {
-                if let Some((_, ed)) = &self.editor {
-                    ed.update(cx, |e, cx| e.dev(name, arg, window, cx));
+                // after this update: the editor reads the studio
+                if let Some((_, ed)) = self.editor.clone() {
+                    let (name, arg) = (name.to_owned(), arg.to_owned());
+                    window.defer(cx, move |window, cx| ed.update(cx, |e, cx| e.dev(&name, &arg, window, cx)));
                 }
             }
         }
@@ -678,6 +716,9 @@ fn notice(icon: &'static str, title: String, text: Option<String>, action: Optio
 impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure(cx);
+        for (name, arg) in std::mem::take(&mut self.pending) {
+            self.dev(&name, &arg, window, cx);
+        }
         let me = cx.entity().downgrade();
         // the gate (`Designs.tsx`): failed, loading, no rank, the studio
         match &self.perms {

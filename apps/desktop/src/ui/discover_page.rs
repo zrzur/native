@@ -237,7 +237,10 @@ fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool
                         .line_height(px(36.))
                         .font_weight(FontWeight::BOLD),
                 )
-                .when(item.verified, |d| d.child(icon("seal-check", 20., tok::accent_text())))
+                // (lane badges) ServerPage.tsx: `listingBadge` as `BadgeMark size="sm" mode="hover"`
+                .when_some(super::discover_parts::listing_badge(item), |d, id| {
+                    d.children(crate::ui::profile::badges::mark_hover(id, 20., &format!("discover-page-{}", item.id)))
+                })
                 .when(item.bot, |d| {
                     d.child(
                         div()

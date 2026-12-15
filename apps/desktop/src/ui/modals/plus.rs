@@ -330,31 +330,11 @@ pub fn digits(n: u64) -> String {
     zrzur_i18n::current().format_number(n as i64)
 }
 
-/// `formatPrice`: minor units as a price in the interface language (as
-/// `Intl.NumberFormat(locale, { style: "currency" })` writes it).
+/// `formatPrice`: minor units as a price in the interface language, as
+/// `Intl.NumberFormat(locale, { style: "currency" })` writes it (USD is
+/// `US$` in Arabic, Spanish and Chinese, `$US` in French).
 pub fn format_price(minor: u32, currency: &str) -> String {
-    let i18n = zrzur_i18n::current();
-    let whole = i18n.format_number((minor / 100) as i64);
-    // the decimal mark and the language's digits for the cents
-    let half = i18n.format_number(0.5);
-    let zero = i18n.format_number(0i64);
-    let five = i18n.format_number(5i64);
-    let mark: String = half.chars().filter(|c| !zero.contains(*c) && !five.contains(*c)).collect();
-    let cents = minor % 100;
-    let frac = format!("{}{}", i18n.format_number((cents / 10) as i64), i18n.format_number((cents % 10) as i64));
-    let amount = format!("{whole}{mark}{frac}");
-    let code = if currency.is_empty() { "USD" } else { currency };
-    let symbol = match code.to_ascii_uppercase().as_str() {
-        "EUR" => "€".to_owned(),
-        "USD" => "$".to_owned(),
-        "GBP" => "£".to_owned(),
-        other => other.to_owned(),
-    };
-    match zrzur_i18n::locale().code() {
-        "en" | "zh-Hans" => format!("{symbol}{amount}"),
-        "ar" => format!("\u{200F}{amount}\u{00A0}{symbol}"),
-        _ => format!("{amount}\u{00A0}{symbol}"),
-    }
+    zrzur_logic::client::billing::format_price(minor as f64, currency, Some(zrzur_i18n::locale().code()))
 }
 
 /// `formatMegabytes`
@@ -2195,6 +2175,36 @@ impl Render for MoveSupercharge {
             .action(Action::new(t("Give").into_owned()).loading(self.pending).disabled(self.target.is_none()).on_click(move |window, cx| {
                 let _ = me.update(cx, |v, cx| v.give(window, cx));
             }))
+    }
+}
+
+// ============================================================ live
+
+/// Your badges when billing was last loaded (the Feather badge comes and
+/// goes with Plus).
+static LAST_BADGES: std::sync::Mutex<Option<(String, u64)>> = std::sync::Mutex::new(None);
+
+/// `client/index.tsx`: load billing once connected (each Ready), and again
+/// when your own badges change (Plus started, ended or was gifted to you).
+pub fn on_gateway(e: &zrzur_core::types::EventV1, state: &Entity<AppState>, cx: &mut App) {
+    use zrzur_core::types::EventV1;
+    let is_ready = matches!(e, EventV1::Ready { .. });
+    let mine = match e {
+        EventV1::UserUpdate { id, .. } => state.read(cx).store.me.as_deref() == Some(id.as_str()),
+        _ => false,
+    };
+    if !is_ready && !mine {
+        return;
+    }
+    let st = state.read(cx);
+    let Some(me) = st.store.me.clone() else { return };
+    let badges = st.store.users.get(&me).map_or(0, |u| u.badges as u64);
+    let mut last = LAST_BADGES.lock().unwrap_or_else(|p| p.into_inner());
+    let changed = last.as_ref() != Some(&(me.clone(), badges));
+    *last = Some((me, badges));
+    drop(last);
+    if is_ready || changed {
+        refresh(state, cx);
     }
 }
 

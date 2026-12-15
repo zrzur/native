@@ -2,7 +2,7 @@
 //! where it stands, what a reviewer said, all that happened to it, what was
 //! promised with it, and what can be done next.
 
-use gpui::{AnyElement, App, Context, FontWeight, IntoElement, ParentElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, Window, div, prelude::FluentBuilder, px};
 use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::t;
@@ -125,7 +125,7 @@ impl Studio {
             // a name safe on every system
             let clean: String = name.chars().map(|c| if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).collect();
             let clean = if clean.trim().trim_matches('.').is_empty() { "design.png".to_owned() } else { clean.trim().to_owned() };
-            let Ok(rx) = cx.update(|cx| cx.prompt_for_new_path(&dir, Some(&clean))) else { return };
+            let rx = cx.update(|cx| cx.prompt_for_new_path(&dir, Some(&clean)));
             if let Ok(Ok(Some(path))) = rx.await
                 && std::fs::write(&path, &bytes).is_err()
             {
@@ -233,7 +233,7 @@ pub fn render(studio: &mut Studio, item: Value, window: &mut Window, cx: &mut Co
                 .label(t("Delete").into_owned())
                 .disabled(busy)
                 .on_click(move |_, window, cx| {
-                    let _ = m.update(cx, |v, cx| {
+                    let _ = m.update(cx, |v, _cx| {
                         v.delete_failure = None;
                         v.error = None;
                     });

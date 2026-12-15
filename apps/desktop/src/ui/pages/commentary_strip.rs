@@ -50,7 +50,33 @@ pub fn match_news_since(seen: u64) -> (u64, Vec<Value>) {
     (guard.0, guard.1.iter().filter(|(n, _)| *n > seen).map(|(_, v)| v.clone()).collect())
 }
 
+/// (lane tourney) Entry and tournament changes from the gateway, numbered
+/// like [`MATCH_NEWS`]: `("participant" | "tournament", tournament id, value)`.
+static LIVE_NEWS: Mutex<(u64, Vec<(u64, &'static str, String, Value)>)> = Mutex::new((0, Vec::new()));
+
+/// The entry and tournament changes after `seen`, and the number to remember.
+pub fn live_news_since(seen: u64) -> (u64, Vec<(&'static str, String, Value)>) {
+    let guard = LIVE_NEWS.lock().unwrap();
+    (guard.0, guard.1.iter().filter(|(n, ..)| *n > seen).map(|(_, k, t, v)| (*k, t.clone(), v.clone())).collect())
+}
+
 pub fn on_gateway(event: &EventV1) {
+    let live = match event {
+        EventV1::TournamentParticipantUpdate { participant, .. } => serde_json::to_value(participant)
+            .ok()
+            .and_then(|v| v.get("tournament").and_then(Value::as_str).map(str::to_owned).map(|t| ("participant", t, v))),
+        EventV1::TournamentUpdate(t) => serde_json::to_value(t).ok().map(|v| ("tournament", t.id.clone(), v)),
+        _ => None,
+    };
+    if let Some((kind, t, v)) = live {
+        let mut guard = LIVE_NEWS.lock().unwrap();
+        guard.0 += 1;
+        let n = guard.0;
+        guard.1.push((n, kind, t, v));
+        if guard.1.len() > 128 {
+            guard.1.remove(0);
+        }
+    }
     if let EventV1::TournamentMatchUpdate { r#match, .. } = event
         && let Ok(v) = serde_json::to_value(r#match)
     {

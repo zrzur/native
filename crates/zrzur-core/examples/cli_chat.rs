@@ -4,6 +4,7 @@
 //! ```text
 //! ZRZUR_TOKEN=<token> cargo run -p zrzur-core --example cli_chat -- <channel id>
 //! ```
+//! A bot that should see message text: `ZRZUR_INTENTS=1087` (default intents + MESSAGE_CONTENT).
 //! Without a channel id it lists the channels you can pick from.
 
 use zrzur_core::prelude::*;

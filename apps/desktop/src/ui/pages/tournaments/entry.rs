@@ -597,18 +597,33 @@ impl Detail {
                 };
                 let open_m = self.opener();
                 let st = self.state.read(cx);
+                // `Current`: accent edge and an 8 % accent wash (14 % on hover); a
+                // disputed match is a plain box, a waiting one a quiet one
+                let box_solid = tok::box_bg();
+                let (edge, wash, over) = match s(&m, "status") {
+                    Some("Disputed") => (tok::card_border(), box_solid, box_solid),
+                    Some("Pending") => (tok::border_strong(), box_solid, box_solid),
+                    _ => (
+                        tok::accent(),
+                        crate::ui::frame::mix(tok::accent(), box_solid, 0.08),
+                        crate::ui::frame::mix(tok::accent(), box_solid, 0.14),
+                    ),
+                };
                 boxed = boxed.child(
                     hrow()
                         .id("entry-current")
                         .items_center()
                         .gap(px(12.))
                         .p(px(12.))
-                        .rounded(px(12.))
-                        .bg(tok::accent().opacity(0.1))
-                        .hover(|d| d.bg(tok::accent().opacity(0.16)))
+                        .rounded(px(10.))
+                        .border_1()
+                        .border_color(edge)
+                        .bg(wash)
+                        .hover(move |d| d.bg(over))
+                        .text_size(px(14.))
                         .cursor_pointer()
                         .on_click(move |_, _, cx| open_m(&mid, cx))
-                        .child(parts::game_art(st, tv, 36., 8.))
+                        .child(parts::game_art(st, tv, 40., 8.))
                         .child(
                             v_flex()
                                 .flex_1()
@@ -617,13 +632,13 @@ impl Detail {
                                 .when_some(opponent, |d, o| {
                                     d.child(
                                         div()
-                                            .text_size(px(12.))
+                                            .text_size(px(13.))
                                             .text_color(tok::fg_secondary())
                                             .child(kit::plain(&t_args("Against <0>{0}</0>", &[("0", o.into())]))),
                                     )
                                 }),
                         )
-                        .child(kit::icon("caret-right", 18., tok::fg_muted())),
+                        .child(kit::icon("caret-right", 18., tok::fg_secondary())),
                 );
             }
             // a member who is not the captain may leave

@@ -897,10 +897,15 @@ impl MembersPage {
                                     .text_color(p.fg_primary)
                                     .child(crate::ui::dir_text::auto_one(&name)),
                             )
-                            .when(is_bot, |d| d.child(bot_label(p)))
-                            .when(owner, |d| {
-                                d.child(Icon::new(L::Crown).size(px(14.)).text_color(warning))
-                            }),
+                            // (lane badges) ListMembers.tsx: `BotLabel` and `BadgeMark id="server_owner" size="xs" mode="hover"`
+                            .when(is_bot, |d| {
+                                d.child(crate::ui::profile::bot_label(
+                                    user.is_some_and(|u| u.official_bot),
+                                    user.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
+                                    &uid,
+                                ))
+                            })
+                            .when(owner, |d| d.children(crate::ui::profile::badges::mark_hover("server_owner", 16., &uid))),
                     )
                     .child(
                         hrow()

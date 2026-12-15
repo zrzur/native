@@ -1134,7 +1134,12 @@ fn section(icon: &str, title: String) -> gpui::Div {
         hrow()
             .items_center()
             .gap(px(8.))
-            .child(kit::icon(icon, 18., tok::fg_secondary()))
+            // (lane tourney) icons outside home_kit's set come from the menus' Hugeicons
+            .child(if icon == "prohibit" {
+                crate::ui::menus::icons::icon(icon, 18., tok::fg_secondary())
+            } else {
+                kit::icon(icon, 18., tok::fg_secondary())
+            })
             .child(div().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight(650.)).text_color(tok::header_primary()).child(title)),
     )
 }
@@ -1957,7 +1962,7 @@ impl Form {
 
         // ---- map veto
         let w = this.clone();
-        let mut veto = section("x", t("Map veto").into_owned()).child(switch_row(
+        let mut veto = section("prohibit", t("Map veto").into_owned()).child(switch_row(
             p,
             "field-veto",
             t("Veto before each match").into_owned(),

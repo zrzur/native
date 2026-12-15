@@ -7,12 +7,13 @@
 //! Not here yet (written for Maher in `native-test/inv/studio.md`): the
 //! flash check (`flashCheck.ts`, a worker), the frame cover check of every
 //! picture (`frameCheck.ts`), drag and drop onto the stage, the template
-//! pictures (`studioTemplates.ts`) and `StudioPack.tsx`.
+//! pictures (`studioTemplates.ts`, the Specs dialog shows none) and
+//! `StudioPack.tsx`.
 
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement, PathPromptOptions,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement, PathPromptOptions,
     Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, WeakEntity, Window, div, img, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
@@ -669,7 +670,7 @@ impl Editor {
             None => Place::Home,
         };
         if let Some(st) = self.studio.upgrade() {
-            st.read(cx).go(target, cx);
+            st.update(cx, |st, cx| st.go(target, cx));
         }
     }
 
@@ -926,7 +927,8 @@ impl Editor {
             self.problem = Some(t("Answer the questions about your rights first.").into_owned());
             return;
         }
-        let rule = fields.iter().map(|f| s(f, "rule")).find(|r| !r.is_empty()).unwrap_or("");
+        // `fields[].rule`, or a `FailedValidation` whose error names the rule
+        let rule = fields.iter().map(|f| s(f, "rule")).find(|r| !r.is_empty()).unwrap_or_else(|| s(&body, "error"));
         match refusal_words(rule, kind, self.limits(cx).as_ref()) {
             Some(words) => {
                 self.step = "file";
@@ -1078,7 +1080,7 @@ impl Render for Leaving {
                         None => Place::Home,
                     };
                     if let Some(st) = e.studio.upgrade() {
-                        st.read(cx).go(target, cx);
+                        st.update(cx, |st, cx| st.go(target, cx));
                     }
                 }
             }))
@@ -1129,16 +1131,6 @@ pub fn render_pack(studio: &mut Studio, _window: &mut Window, cx: &mut Context<S
         ))
         .child(parts::page_head(t("Upload pack"), None, vec![]))
         .into_any_element()
-}
-
-/// `TemplatePreview`: the checkered box a template is shown in.
-pub fn template_preview(_kind: &str) -> AnyElement {
-    div().w_full().min_h(px(96.)).p(px(12.)).rounded(px(10.)).bg(tok::box_bg()).into_any_element()
-}
-
-/// `downloadTemplate` (not drawn natively yet; see the module's note).
-pub fn save_template(kind: &str, _window: &mut Window, _cx: &mut App) {
-    log::warn!("studio: template for {kind} is not drawn natively yet");
 }
 
 /// `Field`: a label, the control, a hint under it.
@@ -1194,12 +1186,11 @@ impl Editor {
             .border_1()
             .border_color(crate::ui::modals::frame::box_border())
             .bg(tok::box_bg())
-            .children(STEPS.iter().enumerate().map(|(i, id)| {
-                let now = self.step == *id;
-                let done = !now && self.step_done(id, cx) && *id != "send";
-                let disabled = !self.step_open(id, cx) || (*id == "type" && self.saved.is_some());
+            .children(STEPS.into_iter().enumerate().map(|(i, id)| {
+                let now = self.step == id;
+                let done = !now && self.step_done(id, cx) && id != "send";
+                let disabled = !self.step_open(id, cx) || (id == "type" && self.saved.is_some());
                 let m = me.clone();
-                let id: &'static str = id;
                 let (fg, weight) = if now { (tok::fg_primary(), FontWeight::SEMIBOLD) } else if done { (tok::fg_secondary(), FontWeight::NORMAL) } else { (tok::fg_muted(), FontWeight::NORMAL) };
                 let badge = div()
                     .flex_none()
@@ -1608,7 +1599,7 @@ fn question(title: String, text: Option<String>) -> gpui::Div {
         .border_1()
         .border_color(crate::ui::modals::frame::box_border())
         .bg(tok::box_bg())
-        .child(kit::start(div()).text_size(px(15.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(title))
+        .when(!title.is_empty(), |d| d.child(kit::start(div()).text_size(px(15.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(title)))
         .children(text.map(|t| div().text_size(px(14.)).line_height(px(22.)).text_color(tok::fg_secondary()).child(parts::says(t))))
 }
 
@@ -1633,7 +1624,7 @@ impl Render for Editor {
                     t("Designs").into_owned(),
                     Box::new(move |_: &mut Window, cx: &mut App| {
                         if let Some(s) = st1.upgrade() {
-                            s.read(cx).leave(cx);
+                            s.update(cx, |s, cx| s.leave(cx));
                         }
                     }),
                 ),
@@ -1665,7 +1656,7 @@ impl Render for Editor {
                 if let Some(e) = me.upgrade()
                     && let Some(s) = e.read(cx).studio.upgrade()
                 {
-                    s.read(cx).frame_guide(cx);
+                    s.update(cx, |s, cx| s.frame_guide(cx));
                 }
             })
         };
@@ -1722,7 +1713,7 @@ impl Render for Editor {
                                         if let Some(e) = gm.upgrade()
                                             && let Some(s) = e.read(cx).studio.upgrade()
                                         {
-                                            s.read(cx).frame_guide(cx);
+                                            s.update(cx, |s, cx| s.frame_guide(cx));
                                         }
                                     })
                                     .child(crate::ui::kit::icon("books", 16., tok::accent_text()))

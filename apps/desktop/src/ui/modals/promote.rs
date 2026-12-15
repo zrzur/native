@@ -170,38 +170,10 @@ fn is_provider_url(url: &str) -> bool {
     HOSTS.contains(&host)
 }
 
-/// `formatPrice`: minor units as `Intl.NumberFormat(locale, currency)`
-/// writes them (two decimals; the symbol before the number in English and
-/// Chinese, after it elsewhere).
+/// `formatPrice`: minor units as `Intl.NumberFormat(locale, { style:
+/// "currency" })` writes them (shared with the Feather pages).
 fn format_price(minor: i64, currency: &str) -> String {
-    let i18n = zrzur_i18n::current();
-    let whole = i18n.format_number(minor.abs() / 100);
-    let frac = minor.abs() % 100;
-    // the language's decimal sign and digits, from "1.5" and 0..9
-    let half = i18n.format_number(zrzur_i18n::Arg::Float(1.5));
-    let chars: Vec<char> = half.chars().collect();
-    let sep: String = if chars.len() >= 3 {
-        chars[1..chars.len() - 1].iter().collect()
-    } else {
-        ".".into()
-    };
-    let digit = |d: i64| i18n.format_number(d);
-    let number = format!(
-        "{}{whole}{sep}{}{}",
-        if minor < 0 { "-" } else { "" },
-        digit(frac / 10),
-        digit(frac % 10)
-    );
-    let symbol = match currency {
-        "EUR" | "" => "€".to_owned(),
-        "USD" => "$".to_owned(),
-        "GBP" => "£".to_owned(),
-        other => other.to_owned(),
-    };
-    match zrzur_i18n::locale().code() {
-        "en" | "zh-Hans" => format!("{symbol}{number}"),
-        _ => format!("{number}\u{a0}{symbol}"),
-    }
+    zrzur_logic::client::billing::format_price(minor as f64, currency, Some(zrzur_i18n::locale().code()))
 }
 
 fn unix_of(iso: &str) -> Option<i64> {

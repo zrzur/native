@@ -53,5 +53,77 @@ pub fn server_status_badges(flags: u32, size: f32, key: &str) -> Option<AnyEleme
     if ids.is_empty() {
         return None;
     }
-    Some(crate::ui::kit::hrow().flex_none().gap(px(4.)).children(ids.into_iter().filter_map(|id| badges::mark(id, size, key))).into_any_element())
+    Some(crate::ui::kit::hrow().flex_none().gap(px(4.)).children(ids.into_iter().filter_map(|id| badges::mark_hover(id, size, key))).into_any_element())
+}
+
+/// `BotLabel`: the filled `BadgeTag` (16 high, 5 in, 3 apart, radius 4, the
+/// Zrzur colour `--z-btn-primary-bg` with `--z-on-accent`, 11/700, capitals
+/// in Latin scripts). Verified: a check inside and the `bot_verified` tip;
+/// official: "Official bot" with the shield.
+pub fn bot_label(official: bool, verified: bool, key: &str) -> AnyElement {
+    let tk = crate::ui::frame::tok::current();
+    let (fill, fg) = (tk.accent_fill, tk.on_accent);
+    let (label, icon) = if official {
+        (t("Official bot"), Some("shield-check"))
+    } else if verified {
+        (t("Bot"), Some("check"))
+    } else {
+        (t("Bot"), None)
+    };
+    let tag = crate::ui::kit::hrow()
+        .flex_shrink_0()
+        .items_center()
+        .gap(px(3.))
+        .h(px(16.))
+        .px(px(5.))
+        .rounded(px(4.))
+        .bg(fill)
+        .text_color(fg)
+        .text_size(px(11.))
+        .line_height(px(11.))
+        .font_weight(FontWeight::BOLD)
+        .children(icon.map(|i| icons::icon(i, 11., fg)))
+        .child(div().child(label.to_uppercase()));
+    if verified && !official {
+        use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
+        div()
+            .id(gpui::SharedString::from(format!("bot-verified-{key}")))
+            .flex()
+            .flex_shrink_0()
+            .tooltip(badges::tip("bot_verified"))
+            .child(tag)
+            .into_any_element()
+    } else {
+        tag.into_any_element()
+    }
+}
+
+/// `ServerTag userId`: the server tag a person wears, after their name (the
+/// pill of `settings/server/server_tag.rs`); pressing it opens the server's
+/// card (`ServerTagCard`), below its start. Nothing while they wear none.
+pub fn server_tag(
+    state: &gpui::Entity<crate::state::AppState>,
+    p: &crate::theme::Palette,
+    user: &zrzur_core::models::User,
+    key: &str,
+) -> Option<AnyElement> {
+    use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
+    let worn = user.server_tag.as_ref().filter(|w| !w.tag.is_empty())?;
+    let look = crate::ui::settings::server::server_tag::Look { tag: worn.tag.clone(), badge: worn.badge.clone(), colour: worn.colour.clone() };
+    let (st, sid) = (state.clone(), worn.server.clone());
+    let hover = p.fg_primary.opacity(0.13);
+    Some(
+        div()
+            .id(gpui::SharedString::from(format!("server-tag-{key}-{}", user.id)))
+            .flex_none()
+            .rounded(px(6.))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .on_click(move |ev, window, cx| {
+                cx.stop_propagation();
+                super::server_card::open(&st, &sid, ev.position(), window, cx);
+            })
+            .child(crate::ui::settings::server::server_tag::pill(p, &look))
+            .into_any_element(),
+    )
 }

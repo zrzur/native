@@ -118,7 +118,14 @@ impl Detail {
                             .w(px(3.))
                             .bg(tok::accent())
                             .when(rtl, |d| d.right_0())
-                            .when(!rtl, |d| d.left_0()),
+                            .when(!rtl, |d| d.left_0())
+                            // inside the card's rounded corner, as the web's inset shadow
+                            .map(|d| match (first, rtl) {
+                                (true, false) => d.rounded_tl(px(r - 1.)),
+                                (true, true) => d.rounded_tr(px(r - 1.)),
+                                (false, false) => d.rounded_bl(px(r - 1.)),
+                                (false, true) => d.rounded_br(px(r - 1.)),
+                            }),
                     )
                 })
                 .when_some(x.seed, |d, seed| {
@@ -236,11 +243,14 @@ impl Detail {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tok::fg_muted())
                 .child(head_of(c, kind))
+                // `small::before { content: "· " }`: the dot stays on the reading start of the note
                 .when_some(longer(c, tv, kind), |d, n| {
                     d.child(
-                        div()
+                        hrow()
+                            .gap(px(4.))
                             .font_weight(FontWeight::MEDIUM)
-                            .child(format!("\u{b7} {}", crate::ui::tf("Best of {0}", &[n.into()]))),
+                            .child("\u{b7}")
+                            .child(crate::ui::tf("Best of {0}", &[n.into()])),
                     )
                 })
         };
@@ -470,8 +480,15 @@ impl Detail {
             .into_any_element()
     }
 
-    /// `RoadToFinal`: both halves meeting at the final.
-    pub(super) fn render_road(&mut self, _tv: &Value, cx: &mut Context<Self>) -> AnyElement {
+    /// `RoadToFinal`: the knockout drawn from both sides towards the middle,
+    /// where the final stands under the medallion (the game's art in an
+    /// accent ring, or once it is played the champion's picture in a gold
+    /// one) with "Who lifts it?" or the champion's name. Each half's rounds
+    /// are columns of pairs joined towards the middle; in Arabic the whole
+    /// road mirrors, as the web's. GPUI has no CSS zoom: past its least width
+    /// the board scrolls. The web's trophy badge on the medallion (a cup in
+    /// a gold disc) is left out: no icon tiles (Maher, 2026-12-15).
+    pub(super) fn render_road(&mut self, tv: &Value, cx: &mut Context<Self>) -> AnyElement {
         let Some(road) = data::road_of(self.match_list()) else {
             return parts::empty_state(
                 "trophy",
@@ -481,83 +498,282 @@ impl Detail {
             )
             .into_any_element();
         };
+        const CARD_MIN: f32 = 156.;
+        const MIDDLE_MIN: f32 = 190.;
+        const GAP: f32 = 18.;
+        const MEDAL: f32 = 92.;
+        let rtl = crate::ui::is_rtl();
         let open = self.opener();
-        hrow()
-            .id("road")
-            .w_full()
-            .overflow_x_scroll()
-            .gap(px(24.))
-            .items_center()
-            .child(self.tree(&road.left, None, cx))
-            .child(
-                v_flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(super::super::super::home_kit::icon("trophy", 28., parts::gold()))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(parts::gold())
-                            .child(t_ctx("tournament round", "Final").into_owned()),
-                    )
-                    .child(self.match_card(&road.final_match, open, Some(CARD), cx)),
-            )
-            .child(self.tree_mirrored(&road.right, cx))
-            .into_any_element()
-    }
-
-    /// The right half of the road: the same tree drawn from the other side.
-    fn tree_mirrored(&self, rounds: &[Vec<Value>], cx: &gpui::App) -> AnyElement {
-        let lang_rtl = crate::ui::is_rtl();
-        // draw it with the opposite direction by flipping the x of each card
-        let tree = data::layout_tree(rounds);
-        let open = self.opener();
-        let flip = |x: f32, w: f32| if lang_rtl { x } else { tree.width - x - w };
-        let line = tok::border_strong();
-        let mut canvas = div().relative().w(px(tree.width)).h(px(tree.height));
-        for e in &tree.edges {
-            let mid = (e.x1 + e.x2) / 2.;
-            canvas = canvas
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(flip(e.x1, mid - e.x1)))
-                        .top(px(e.y1))
-                        .w(px(mid - e.x1))
-                        .h(px(1.))
-                        .bg(line),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(flip(mid, 1.)))
-                        .top(px(e.y1.min(e.y2)))
-                        .w(px(1.))
-                        .h(px((e.y2 - e.y1).abs() + 1.))
-                        .bg(line),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(flip(mid, e.x2 - mid)))
-                        .top(px(e.y2))
-                        .w(px(e.x2 - mid))
-                        .h(px(1.))
-                        .bg(line),
+        let rounds = road.left.len();
+        let columns = rounds + 1;
+        let mine = self.entry(cx).map(|e| data::id(&e).to_owned());
+        let team_size = n(tv, "team_size").max(1);
+        let palette = crate::ui::colors(cx);
+        let entries: Vec<Value> = self.parts_list().to_vec();
+        let st = self.state.read(cx);
+        let picture = |id: Option<&str>, size: f32| -> AnyElement {
+            let entry = id.and_then(|i| entries.iter().find(|e| data::id(e) == i));
+            crate::ui::pages::tournament_bits::entry_picture(st, entry, team_size, size, &palette)
+        };
+        let line_c = crate::ui::frame::mix(tok::accent(), tok::border_strong(), 0.55);
+        let duel = |m: &Value, fin: bool| -> AnyElement {
+            let bye = m.get("result").and_then(|r| s(r, "decided")) == Some("Bye");
+            let result = m.get("result").filter(|r| r.is_object() && !bye);
+            let status = s(m, "status").unwrap_or_default();
+            let id = data::id(m).to_owned();
+            let open = open.clone();
+            let mut card = v_flex()
+                .id(SharedString::from(format!("road-{id}")))
+                .relative()
+                .w_full()
+                .min_w_0()
+                .rounded(px(10.))
+                .overflow_hidden()
+                .bg(tok::box_bg())
+                .border_1()
+                .border_color(if fin {
+                    parts::gold().opacity(0.6)
+                } else if status == "Running" {
+                    tok::danger().opacity(0.7)
+                } else {
+                    tok::card_border()
+                })
+                .shadow_md()
+                .cursor_pointer()
+                .hover(|d| d.border_color(tok::accent().opacity(0.6)))
+                .on_click(move |_, _, cx| open(&id, cx));
+            for (k, slot) in ["a", "b"].into_iter().enumerate() {
+                let sid = s(m, slot);
+                let name = match sid {
+                    Some(_) => self.name(sid),
+                    None if status == "Done" => t_ctx("tournament match", "Bye").into_owned(),
+                    None => t("To be decided").into_owned(),
+                };
+                let score = result.and_then(|r| r.get(if slot == "a" { "score_a" } else { "score_b" })).and_then(Value::as_i64);
+                let winner = result.and_then(|r| s(r, "winner"));
+                let won = if bye { sid.is_some() } else { result.is_some() && sid.is_some() && winner == sid };
+                let lost = result.is_some() && sid.is_some() && winner != sid && !bye;
+                let me = sid.is_some() && sid == mine.as_deref();
+                let pic = match sid {
+                    Some(i) => picture(Some(i), if fin { 26. } else { 22. }),
+                    None => {
+                        let z = if fin { 26. } else { 22. };
+                        div().size(px(z)).flex_none().rounded_full().border_1().border_dashed().border_color(tok::border_strong()).into_any_element()
+                    }
+                };
+                card = card.child(
+                    hrow()
+                        .relative()
+                        .items_stretch()
+                        .min_h(px(if fin { 40. } else { 32. }))
+                        .text_size(px(if fin { 14. } else { 13. }))
+                        .font_weight(if won { FontWeight::EXTRA_BOLD } else { FontWeight::SEMIBOLD })
+                        .text_color(if lost || sid.is_none() { tok::fg_muted() } else { tok::fg_primary() })
+                        .when(k == 1, |d| d.border_t_1().border_color(tok::border_subtle()))
+                        .when(won, |d| {
+                            d.bg(tok::accent().opacity(0.18)).child(
+                                div().absolute().top_0().bottom_0().w(px(3.)).bg(tok::accent()).when(rtl, |d| d.right_0()).when(!rtl, |d| d.left_0()),
+                            )
+                        })
+                        .child(hrow().flex_1().min_w_0().items_center().gap(px(8.)).when(rtl, |d| d.pr(px(6.))).when(!rtl, |d| d.pl(px(6.))).child(pic).child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .when(me, |d| d.underline().text_decoration_2().text_decoration_color(parts::gold()))
+                                .child(crate::ui::dir_text::auto_one(name)),
+                        ))
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(px(28.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .bg(if won { tok::accent() } else { tok::fg_primary().opacity(0.06) })
+                                .when(won, |d| d.text_color(gpui::white()))
+                                .child(score.map(|v| v.to_string()).unwrap_or_else(|| "\u{2013}".into())),
+                        ),
                 );
-        }
-        for node in &tree.nodes {
-            canvas = canvas.child(
+            }
+            if status == "Running" {
+                card = card.child(
+                    div()
+                        .absolute()
+                        .top(px(4.))
+                        .when(rtl, |d| d.left(px(36.)))
+                        .when(!rtl, |d| d.right(px(36.)))
+                        .child(parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true)),
+                );
+            }
+            card.into_any_element()
+        };
+        let head = |c: usize| {
+            div()
+                .mb(px(10.))
+                .text_center()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .text_color(tok::fg_muted())
+                .child(labels::round(data::round_name(c, columns)).to_uppercase())
+        };
+        // which physical edge of a half's column faces the middle
+        let half = |rounds_of: &[Vec<Value>], left: bool| -> Vec<AnyElement> {
+            let toward_right = left != rtl;
+            let mut cols: Vec<AnyElement> = rounds_of
+                .iter()
+                .enumerate()
+                .map(|(c, round)| {
+                    let pairs: Vec<Vec<Value>> = if round.len() > 1 { round.chunks(2).map(|p| p.to_vec()).collect() } else { vec![round.clone()] };
+                    let mut list = v_flex().flex_1();
+                    for pair in pairs {
+                        let single = pair.len() == 1;
+                        let mut pr = v_flex().relative().flex_1();
+                        for m in &pair {
+                            let mut slot = hrow().relative().flex_1().items_center().py(px(6.)).child(duel(m, false));
+                            if !single {
+                                // from the card to the upright
+                                slot = slot.child(
+                                    div()
+                                        .absolute()
+                                        .top(gpui::relative(0.5))
+                                        .h(px(2.))
+                                        .w(px(GAP / 2.))
+                                        .bg(line_c)
+                                        .when(toward_right, |d| d.right(px(-GAP / 2.)))
+                                        .when(!toward_right, |d| d.left(px(-GAP / 2.))),
+                                );
+                            }
+                            pr = pr.child(slot);
+                        }
+                        if !single {
+                            // the upright joining the two
+                            pr = pr.child(
+                                div()
+                                    .absolute()
+                                    .top(gpui::relative(0.25))
+                                    .bottom(gpui::relative(0.25))
+                                    .w(px(2.))
+                                    .rounded(px(2.))
+                                    .bg(line_c)
+                                    .when(toward_right, |d| d.right(px(-GAP / 2. - 1.)))
+                                    .when(!toward_right, |d| d.left(px(-GAP / 2. - 1.))),
+                            );
+                        }
+                        // on towards the next round (a lone match runs straight to the middle)
+                        let w = if single { GAP } else { GAP / 2. };
+                        pr = pr.child(
+                            div()
+                                .absolute()
+                                .top(gpui::relative(0.5))
+                                .h(px(2.))
+                                .w(px(w))
+                                .bg(line_c)
+                                .when(toward_right, |d| d.right(px(-GAP)))
+                                .when(!toward_right, |d| d.left(px(-GAP))),
+                        );
+                        list = list.child(pr);
+                    }
+                    v_flex().flex_1().flex_basis(px(0.)).min_w(px(CARD_MIN)).child(head(c)).child(list).into_any_element()
+                })
+                .collect();
+            // the right side reads from the outside in too: its first round last
+            if !left {
+                cols.reverse();
+            }
+            cols
+        };
+        let champion = if s(&road.final_match, "status") == Some("Done") {
+            road.final_match.get("result").and_then(|r| s(r, "winner")).map(str::to_owned)
+        } else {
+            s(tv, "champion").map(str::to_owned)
+        };
+        let ring = if champion.is_some() { parts::gold() } else { tok::accent() };
+        let art = match champion.as_deref() {
+            Some(id) => picture(Some(id), MEDAL - 12.),
+            None => parts::game_art(st, tv, MEDAL - 12., (MEDAL - 12.) / 2.),
+        };
+        let medallion = div()
+            .flex_none()
+            .size(px(MEDAL + 12.))
+            .rounded_full()
+            .bg(ring.opacity(0.14))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
                 div()
-                    .absolute()
-                    .left(px(flip(node.x, CARD)))
-                    .top(px(node.y))
-                    .child(self.match_card(&node.m, open.clone(), Some(CARD), cx)),
+                    .size(px(MEDAL))
+                    .rounded_full()
+                    .bg(ring)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().size(px(MEDAL - 6.)).rounded_full().bg(tok::box_bg()).flex().items_center().justify_center().child(art)),
             );
-        }
-        canvas.into_any_element()
+        let crowned = match champion.as_deref() {
+            Some(id) => v_flex()
+                .items_center()
+                .gap(px(2.))
+                .max_w_full()
+                .child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::EXTRA_BOLD).text_color(parts::gold()).child(t("Champion").to_uppercase()))
+                .child(
+                    div()
+                        .max_w_full()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .text_size(px(22.))
+                        .line_height(px(28.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .child(crate::ui::dir_text::auto_one(self.name(Some(id)))),
+                ),
+            None => v_flex()
+                .items_center()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(parts::gold())
+                        .child(labels::round(data::RoundName::Final).to_uppercase()),
+                )
+                .child(div().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::EXTRA_BOLD).text_color(tok::fg_secondary()).child(t("Who lifts it?").into_owned())),
+        };
+        let middle = v_flex()
+            .flex_1()
+            .flex_basis(px(0.))
+            .min_w(px(MIDDLE_MIN))
+            .items_center()
+            .justify_center()
+            .gap(px(10.))
+            .py(px(8.))
+            .child(medallion)
+            .child(crowned)
+            .child(div().w_full().max_w(px(260.)).child(duel(&road.final_match, true)));
+        let board = hrow()
+            .items_stretch()
+            .gap_x(px(GAP))
+            .min_w(px(rounds as f32 * 2. * (CARD_MIN + GAP) + MIDDLE_MIN))
+            .children(half(&road.left, true))
+            .child(middle)
+            .children(half(&road.right, false));
+        div()
+            .w_full()
+            .flex_none()
+            .rounded(px(16.))
+            .border_1()
+            .border_color(tok::border_subtle())
+            .bg(tok::box_bg())
+            .overflow_hidden()
+            .child(div().id("road").w_full().overflow_x_scroll().pt(px(20.)).px(px(12.)).pb(px(24.)).child(board))
+            .into_any_element()
     }
 
     /// `LiveNow`: the matches being played, in the hero.
@@ -567,7 +783,7 @@ impl Detail {
             return None;
         }
         let open = self.opener();
-        let mut row = hrow().flex_wrap().gap(px(10.));
+        let mut row = hrow().flex_wrap().gap(px(10.)).pt(px(10.));
         for m in live.into_iter().take(6) {
             row = row.child(self.match_card(m, open.clone(), Some(CARD), cx));
         }

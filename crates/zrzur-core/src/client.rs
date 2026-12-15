@@ -199,6 +199,7 @@ pub struct ClientBuilder {
     no_state: bool,
     user_agent: Option<String>,
     ready: Option<ReadyFields>,
+    intents: Option<u64>,
 }
 
 impl std::fmt::Debug for ClientBuilder {
@@ -211,6 +212,7 @@ impl std::fmt::Debug for ClientBuilder {
             .field("no_state", &self.no_state)
             .field("user_agent", &self.user_agent)
             .field("ready", &self.ready)
+            .field("intents", &self.intents)
             .finish()
     }
 }
@@ -275,6 +277,26 @@ impl ClientBuilder {
         self
     }
 
+    /// A bot's gateway intents ([`crate::gateway::Intents`] bits), e.g.
+    /// `Intents::DEFAULT | Intents::MESSAGE_CONTENT` to read message text.
+    /// Privileged ones must be switched on for the bot by its owner first.
+    pub fn intents(mut self, intents: u64) -> Self {
+        self.intents = Some(intents);
+        self
+    }
+
+    /// A builder filled from the environment: `ZRZUR_API` (default
+    /// [`LOCAL_API`]), the token of [`Token::from_env`], and `ZRZUR_INTENTS`
+    /// (a number) when set. Add more and [`Self::build`].
+    pub fn from_env() -> Result<Self> {
+        let api = std::env::var("ZRZUR_API").unwrap_or_else(|_| LOCAL_API.to_owned());
+        let mut b = ClientBuilder::default().api(api).token(Token::from_env()?);
+        if let Some(i) = std::env::var("ZRZUR_INTENTS").ok().and_then(|v| v.trim().parse().ok()) {
+            b = b.intents(i);
+        }
+        Ok(b)
+    }
+
     /// Makes the client. Nothing goes over the network yet; call
     /// [`Client::connect`] for the socket, or use [`Client::api`] at once.
     pub fn build(self) -> Result<Client> {
@@ -286,7 +308,11 @@ impl ClientBuilder {
         // second call is a no-op, also when the app installed it already)
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let (core, events) = if self.no_state { AppCore::new(platform) } else { AppCore::new_with_store(platform) };
-        if let Some(ready) = self.ready {
+        if self.ready.is_some() || self.intents.is_some() {
+            let mut ready = self.ready.unwrap_or_else(ReadyFields::app);
+            if let Some(i) = self.intents {
+                ready = ready.with_intents(i);
+            }
             core.set_ready_fields(ready);
         }
         let is_bot = self.token.as_ref().is_some_and(Token::is_bot);
@@ -337,8 +363,7 @@ impl Client {
     /// A client from the environment: `ZRZUR_API` (default [`LOCAL_API`])
     /// and the token of [`Token::from_env`]. The token is never printed.
     pub fn from_env() -> Result<Self> {
-        let api = std::env::var("ZRZUR_API").unwrap_or_else(|_| LOCAL_API.to_owned());
-        Client::builder().api(api).token(Token::from_env()?).build()
+        ClientBuilder::from_env()?.build()
     }
 
     /// The session underneath (outbox, uploads, accounts, socket control).
@@ -457,13 +482,23 @@ impl Client {
     // ------------------------------------------------------------- messages
 
     /// The newest `limit` messages of a channel (at most 100), oldest first.
+    /// Their authors are added to the state.
     pub async fn messages(&self, channel: &str, limit: u32) -> Result<Vec<v0::Message>> {
         let opts: v0::OptionsQueryMessages =
-            serde_json::from_value(serde_json::json!({ "limit": limit.clamp(1, 100) }))
+            serde_json::from_value(serde_json::json!({ "limit": limit.clamp(1, 100), "include_users": true }))
                 .map_err(|e| Error::Task(e.to_string()))?;
         let mut list = match self.api()?.messages(channel, &opts).await? {
             v0::BulkMessageResponse::JustMessages(m) => m,
-            v0::BulkMessageResponse::MessagesAndUsers { messages, .. } => messages,
+            v0::BulkMessageResponse::MessagesAndUsers { messages, users, .. } => {
+                // the authors join the state, so display_name knows them
+                if let Some(store) = self.core.store() {
+                    let mut store = store.lock();
+                    for user in users {
+                        store.upsert_user(user);
+                    }
+                }
+                messages
+            }
         };
         list.reverse();
         Ok(list)
