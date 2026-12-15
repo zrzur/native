@@ -216,7 +216,12 @@ pub fn download(
         .build()?;
     rt.block_on(async {
         let client = reqwest::Client::builder().build()?;
-        let resp = client.get(url).send().await?.error_for_status()?;
+        let resp = client
+            .get(crate::stream::target(url))
+            .send()
+            .await?
+            .error_for_status()?;
+        crate::stream::remember(url, &resp);
         let total = resp.content_length().unwrap_or(0);
         if total > MAX_BYTES {
             bail!("file too large");

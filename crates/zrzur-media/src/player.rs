@@ -447,6 +447,27 @@ impl Play {
                 }
                 self.shared.set_buffered(d.buffered());
             }
+            // other speakers chosen in Voice & Video: the sound moves there
+            // now; what is queued plays on, the clock goes on counting
+            let switch = {
+                let mut c = self.shared.ctl.lock();
+                std::mem::take(&mut c.device_changed).then(|| c.device.clone())
+            };
+            if let Some(name) = switch
+                && self.out.is_some()
+            {
+                drop(self.out.take());
+                match Output::open(&name, self.shared.queue.clone()) {
+                    Ok(mut o) if (o.rate, o.channels) == self.speakers => {
+                        o.set_playing(self.playing);
+                        self.out = Some(o);
+                        log::info!("media: sound moved to {name:?}");
+                    }
+                    // another rate or layout: opened again at this place
+                    // (the resampler is made for the speakers at open)
+                    _ => return Exit::Suspend(self.clock()),
+                }
+            }
             if self.shared.queue.broken.load(Ordering::Relaxed) && self.out.is_some() {
                 // speakers unplugged: the system's default from now on
                 drop(self.out.take());

@@ -96,6 +96,11 @@ impl Player {
     }
 
     fn toggle_play(&mut self, cx: &mut Context<Self>) {
+        // (lane xplat) no decoder on this system: the system's own player
+        if !zrzur_media::supported() && self.engine.state() == State::Failed {
+            cx.open_url(&self.src);
+            return;
+        }
         self.engine.toggle();
         super::wake(cx);
         self.wake_controls(cx);
@@ -433,7 +438,16 @@ impl Render for Player {
             .whitespace_nowrap()
             .text_size(px(11.))
             .flex()
-            .when(failed, |d| d.child(t("Try again").into_owned()))
+            .when(failed, |d| {
+                d.child(
+                    if zrzur_media::supported() {
+                        t("Try again")
+                    } else {
+                        t("Open file")
+                    }
+                    .into_owned(),
+                )
+            })
             .when(!failed, |d| {
                 d.child(media_time(current)).child(
                     div()

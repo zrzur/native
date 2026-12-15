@@ -1614,10 +1614,10 @@ impl Render for Page {
                     .items_center()
                     .gap(px(6.))
                     .child(kit::icon("users", 16., tok::fg_secondary()))
-                    .child(crate::ui::tf(
+                    .child(crate::ui::dir_text::says(crate::ui::tf(
                         "{0, plural, one {# member} other {# members}}",
                         &[(member_count as i64).into()],
-                    )),
+                    ))),
             );
         }
         if in_voice > 0 {

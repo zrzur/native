@@ -2392,7 +2392,7 @@ impl Render for ServerEventEditor {
                     .text_color(p.fg_secondary)
                     .child(Icon::new(L::TriangleAlert).size(px(16.)).text_color(p.warning))
                     .child(
-                        div().flex_1().min_w_0().child(tf("At this time there is another event: {0}.", &[arg(names)])),
+                        div().flex_1().min_w_0().child(crate::ui::dir_text::says(tf("At this time there is another event: {0}.", &[arg(names)]))),
                     ),
             );
         }

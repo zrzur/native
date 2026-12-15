@@ -647,6 +647,15 @@ pub fn render(state: &Entity<AppState>, page: AnyElement, window: &mut Window, c
             .when(!part.folded, |d| d.flex_grow(part.size as f32).flex_basis(px(0.)).min_h(px(BAR)))
             .child(bar(state, part, index, count, cx))
             .children(body.map(|b| div().flex_1().min_h_0().flex().child(b)));
+        // (lane screens) asked for a channel this part already shows: it flashes
+        let pane = if part.kind == "here" {
+            crate::ui::screens::unique::Pane::Main
+        } else if side_id.as_deref() == Some(id.as_str()) {
+            crate::ui::screens::unique::Pane::Side
+        } else {
+            crate::ui::screens::unique::Pane::Part(id.clone())
+        };
+        let boxed = boxed.relative().children(crate::ui::screens::unique::overlay(&pane, window, cx));
         column = column.child(boxed);
         if index + 1 < count {
             let fold_id = id.clone();
@@ -736,6 +745,12 @@ impl PlacePicker {
 
     fn pick(&self, path: String, cx: &mut App) {
         PICKING.with(|p| p.borrow_mut().take());
+        // (lane screens) one channel, one pane: the pane showing it flashes
+        let main = self.state.read(cx).route.clone();
+        if let Some(there) = crate::ui::screens::unique::open_elsewhere(&main, &path, &crate::ui::screens::unique::Pane::Part(self.part.clone())) {
+            crate::ui::screens::unique::flash(there, cx);
+            return;
+        }
         save(set_kind(&store::get().parts, &self.part, "place", Some(path)), cx);
     }
 }
@@ -779,6 +794,9 @@ impl Render for PlacePicker {
                 .child(div().min_w_0().truncate().child(name))
         };
         let me = cx.entity().downgrade();
+        // (lane screens) places already shown in another pane are greyed out
+        let here = crate::ui::screens::unique::Pane::Part(self.part.clone());
+        let elsewhere = |path: &str| crate::ui::screens::unique::open_elsewhere(&s.route, path, &here).is_some();
         let mut list = v_flex().id("place-picker-list").flex_1().min_h_0().overflow_y_scroll().px(px(10.)).pt(px(8.)).pb(px(12.)).gap(px(10.));
         let friends = t("Friends").into_owned();
         if matches(&friends) {
@@ -809,7 +827,8 @@ impl Render for PlacePicker {
                 let glyph = if crate::ui::voice_channel::is_voice(s, &cid) { "speaker-high" } else { "hash" };
                 let path = format!("/server/{}/channel/{cid}", server.id);
                 let me = me.clone();
-                group = group.child(row(SharedString::from(format!("pick-{cid}")), glyph, name).on_click(move |_, _, cx| {
+                let taken = elsewhere(&path);
+                group = group.child(row(SharedString::from(format!("pick-{cid}")), glyph, name).when(taken, |d| d.opacity(0.45)).on_click(move |_, _, cx| {
                     let path = path.clone();
                     let _ = me.update(cx, |p, cx| p.pick(path, cx));
                 }));
@@ -833,7 +852,8 @@ impl Render for PlacePicker {
             let mut group = v_flex().child(head(icon("chat-circle", 18., tok::fg_muted()).into_any_element(), t("Conversations").into_owned()));
             for (cid, name) in conversations {
                 let me = me.clone();
-                group = group.child(row(SharedString::from(format!("pick-{cid}")), "chat-circle", name).on_click(move |_, _, cx| {
+                let taken = elsewhere(&format!("/channel/{cid}"));
+                group = group.child(row(SharedString::from(format!("pick-{cid}")), "chat-circle", name).when(taken, |d| d.opacity(0.45)).on_click(move |_, _, cx| {
                     let path = format!("/channel/{cid}");
                     let _ = me.update(cx, |p, cx| p.pick(path, cx));
                 }));

@@ -104,7 +104,7 @@ fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), ac
                 .justify_between()
                 .gap(px(4.))
                 .px(px(2.))
-                .child(text(t(name), 13., 18., FontWeight::MEDIUM, if active { p.fg_primary } else { p.fg_secondary }).truncate())
+                .child(text(crate::ui::dir_text::says_line(t(name)), 13., 18., FontWeight::MEDIUM, if active { p.fg_primary } else { p.fg_secondary }).truncate())
                 .child(if active {
                     div()
                         .size(px(16.))
@@ -246,7 +246,9 @@ impl Render for AppearancePage {
                 row("ap-blur", t("Transparency and blur"))
                     .icon(L::Sparkles)
                     .description(t("Frosted menus and overlays. Turn off on older computers."))
-                    .control(toggle(&p, "ap-blur-t", self.blur, move |v, _, cx| {
+                    // (lane toggles) `state.theme.blur`, saved in the theme store
+                    .control(toggle(&p, "ap-blur-t", crate::logic::stores().lock().theme.blur, move |v, _, cx| {
+                        crate::logic::stores().lock().update("theme", |s| s.theme.blur = v);
                         page3.update(cx, |this, cx| {
                             this.blur = v;
                             cx.notify();

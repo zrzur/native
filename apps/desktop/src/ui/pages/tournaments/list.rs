@@ -303,10 +303,10 @@ impl Render for TournamentList {
         if organiser && at_limit {
             body = body.child(
                 parts::problem()
-                    .child(crate::ui::tf(
+                    .child(crate::ui::dir_text::says(crate::ui::tf(
                         "This server is running as many tournaments as its level allows ({0}). Finish or cancel one to start another.",
                         &[max_active.unwrap_or(0).into()],
-                    ))
+                    )))
                     .when(level < data::TOP_LEVEL, |d| {
                         d.child(parts::level_lock(&self.state, Some(server.clone()), data::TOP_LEVEL))
                     }),

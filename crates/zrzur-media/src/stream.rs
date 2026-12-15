@@ -123,6 +123,41 @@ fn client() -> Result<reqwest::Client> {
     Ok(CLIENT.get_or_init(|| c).clone())
 }
 
+/// Where a URL ended up after redirects (the file server answers
+/// `/attachments/<id>/original` with a 308 to `/attachments/<id>/<name>`):
+/// followed once, then every request (the download, its range fetches, a
+/// poster opened again, a waveform) goes straight there. Same origin only.
+static TARGETS: Mutex<Option<std::collections::HashMap<String, String>>> = Mutex::new(None);
+
+/// The URL to ask for `url` (its redirect target once known)
+pub(crate) fn target(url: &str) -> String {
+    TARGETS
+        .lock()
+        .as_ref()
+        .and_then(|m| m.get(url).cloned())
+        .unwrap_or_else(|| url.to_owned())
+}
+
+/// Note where `url` was redirected to (the response's final URL)
+pub(crate) fn remember(url: &str, resp: &reqwest::Response) {
+    let fin = resp.url();
+    if fin.as_str() == url {
+        return;
+    }
+    let same_origin = reqwest::Url::parse(url).is_ok_and(|u| u.origin() == fin.origin());
+    if same_origin {
+        let mut g = TARGETS.lock();
+        let m = g.get_or_insert_with(std::collections::HashMap::new);
+        if m.len() > 4096 {
+            m.clear();
+        }
+        if m.get(url).map(String::as_str) != Some(fin.as_str()) {
+            log::debug!("media: a redirect noted, asked directly from now on");
+            m.insert(url.to_owned(), fin.to_string());
+        }
+    }
+}
+
 /// Make the HTTP client now (off the UI thread), so the first poster does
 /// not wait for it
 pub fn warm_up() {
@@ -256,11 +291,12 @@ fn sequential(i: &Arc<Inner>, ready: &std::sync::mpsc::Sender<Result<(), String>
             return Ok(());
         }
         let r: Result<()> = rt.block_on(async {
-            let mut req = client.get(&i.url);
+            let mut req = client.get(target(&i.url));
             if from > 0 {
                 req = req.header(reqwest::header::RANGE, format!("bytes={from}-"));
             }
             let resp = req.send().await?.error_for_status()?;
+            remember(&i.url, &resp);
             if from > 0 && resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
                 bail!("the file server does not resume");
             }
@@ -475,7 +511,7 @@ impl Inner {
         let client = client()?;
         rt.block_on(async {
             let resp = client
-                .get(&self.url)
+                .get(target(&self.url))
                 .header(reqwest::header::RANGE, format!("bytes={a}-{}", b - 1))
                 .send()
                 .await?

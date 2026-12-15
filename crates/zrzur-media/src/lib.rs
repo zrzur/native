@@ -95,6 +95,8 @@ pub(crate) struct Ctl {
     pub visible: bool,
     pub visible_changed: bool,
     pub device: String,
+    /// the speakers changed while open: playing sound moves there now
+    pub device_changed: bool,
     pub quit: bool,
     /// load only for the first picture and the duration, then let go
     pub poster: bool,
@@ -352,6 +354,7 @@ impl Engine {
                 visible: true,
                 visible_changed: false,
                 device: output_device.to_owned(),
+                device_changed: false,
                 quit: false,
                 poster: false,
                 evict: false,
@@ -601,9 +604,16 @@ impl Engine {
         }
     }
 
-    /// Speakers for the next load
+    /// The speakers (Voice & Video's name; empty: the system's default).
+    /// A playing file moves there at once, at the same place.
     pub fn set_output_device(&self, name: &str) {
-        self.s().ctl.lock().device = name.to_owned();
+        let mut c = self.s().ctl.lock();
+        if c.device != name {
+            c.device = name.to_owned();
+            c.device_changed = true;
+            drop(c);
+            self.s().cv.notify_all();
+        }
     }
 
     /// Changes with every new frame and state change

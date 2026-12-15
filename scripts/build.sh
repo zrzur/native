@@ -4,8 +4,10 @@
 #
 #   scripts/build.sh                 release build + packages
 #   scripts/build.sh --check         cargo check only (fast, no packages)
-#   scripts/build.sh --check-mac     (on Linux) check the macOS code without a Mac:
-#                                    aarch64-apple-darwin, shaders compiled at run time
+#   scripts/build.sh --check-mac     check for aarch64-apple-darwin with shaders compiled at
+#                                    run time (a Mac with only the Command Line Tools, no
+#                                    Xcode). From Linux it stops at gpui's Apple build script
+#                                    and the C crates (no macOS SDK): BUILDING.md
 #   scripts/build.sh --version 26.6.0
 #
 # Linux:  <out>/zrzur-<version>-linux-x86_64.tar.gz, <out>/zrzur_<version>_amd64.deb,
@@ -24,7 +26,7 @@ while [ $# -gt 0 ]; do
     --check) mode=check ;;
     --check-mac) mode=check-mac ;;
     --version) version="$2"; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift

@@ -479,7 +479,7 @@ impl Render for ScreenLayoutPage {
             setups = setups.child(
                 part_row(&p)
                     .child(Icon::new(L::LayoutGrid).size(px(16.)).text_color(p.fg_secondary))
-                    .child(text(s.name.clone(), 14., 20., FontWeight::BOLD, p.fg_primary).truncate())
+                    .child(text(crate::ui::dir_text::says_line(s.name.clone()), 14., 20., FontWeight::BOLD, p.fg_primary).truncate())
                     .child(div().flex_1())
                     .child(add_btn(&p, "sl-use", t("Use").into_owned(), false, move |_, cx| {
                         change(|l| apply_setup(l, &use_id));

@@ -211,12 +211,24 @@ pub fn collect(after: Duration, cx: &mut App) -> usize {
     gone.len()
 }
 
+/// The speakers chosen in Voice & Video: for new engines, and every engine
+/// made already (a playing one moves its sound there at once)
 fn sync_output(cx: &App) {
     if let Some(v) = crate::voice::get(cx) {
         let name = v.read(cx).settings().output.clone();
         let mut o = OUTPUT.lock();
         if *o != name {
-            *o = name;
+            *o = name.clone();
+            drop(o);
+            let engines: Vec<Engine> = ENGINES
+                .lock()
+                .as_ref()
+                .map(|m| m.values().cloned().collect())
+                .unwrap_or_default();
+            for e in engines {
+                e.set_output_device(&name);
+            }
+            log::debug!("media: speakers now {name:?}");
         }
     }
 }
@@ -379,6 +391,7 @@ fn ensure_pump(cx: &mut App) {
     surfaces(cx).pumping = true;
     cx.spawn(async move |cx| {
         let mut last_tick = Instant::now();
+        let mut last_sync = Instant::now();
         let mut quiet = 0u32;
         loop {
             cx.background_executor()
@@ -390,6 +403,11 @@ fn ensure_pump(cx: &mut App) {
                     .as_ref()
                     .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                     .unwrap_or_default();
+                // speakers changed in Voice & Video while playing
+                if last_sync.elapsed() >= Duration::from_millis(250) {
+                    last_sync = Instant::now();
+                    sync_output(cx);
+                }
                 let s = surfaces(cx);
                 let mut redraw = false;
                 let mut busy = false;

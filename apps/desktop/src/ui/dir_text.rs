@@ -24,6 +24,7 @@ use super::bidi_text::BidiText;
 use super::is_rtl;
 
 const RLM: char = '\u{200F}';
+const LRM: char = '\u{200E}';
 
 /// A stable id from the text, so the laid-out lines are kept between frames.
 fn id_of(s: &str) -> ElementId {
@@ -57,20 +58,62 @@ pub fn line(s: impl AsRef<str>) -> SharedString {
     if rtl { format!("{RLM}{s}{RLM}").into() } else { SharedString::from(s.to_owned()) }
 }
 
-/// One line people wrote (a topic, a status), still a string: RLMs only
-/// when its first strong letter is right to left, like `dir="auto"`.
+/// One line people wrote (a name, a topic, a status), still a string, so
+/// `truncate()` works: the direction of its first strong letter, like
+/// `dir="auto"`. Mixed Arabic and Latin is put in visual order.
 pub fn auto_line(s: impl AsRef<str>) -> SharedString {
     let s = s.as_ref();
-    if first_strong_direction(s).is_some_and(|d| d.is_rtl()) && !s.starts_with(RLM) {
+    if s.starts_with(RLM) || s.starts_with(LRM) {
+        return SharedString::from(s.to_owned());
+    }
+    if mixed(s) {
+        let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+        return visual(s, BaseDirection::Auto { fallback });
+    }
+    if first_strong_direction(s).is_some_and(|d| d.is_rtl()) {
         format!("{RLM}{s}{RLM}").into()
     } else {
         SharedString::from(s.to_owned())
     }
 }
 
+/// A one-line interface sentence, still a string (it truncates): in
+/// Arabic, a sentence mixing Latin words is put in visual order.
+pub fn says_line(s: impl AsRef<str>) -> SharedString {
+    let s = s.as_ref();
+    if is_rtl() && mixed(s) && !s.starts_with(RLM) && !s.starts_with(LRM) {
+        return visual(s, BaseDirection::Fixed(Direction::Rtl));
+    }
+    line(s)
+}
+
+/// The first line of `s` as a string in visual order, left to right: each
+/// run between marks of its own direction, so GPUI's left-to-right
+/// shaping keeps the order and the edge punctuation of every run. A
+/// truncated right-to-left line loses its logical end on the left.
+fn visual(s: &str, base: BaseDirection) -> SharedString {
+    let options = zrzur_bidi::LayoutOptions { base, max_width: f32::INFINITY, atoms: &[] };
+    let layout = zrzur_bidi::layout_paragraph(s, &options, |t, r| t[r].chars().count() as f32);
+    let Some(first) = layout.lines.first() else { return SharedString::default() };
+    let mut out = String::with_capacity(s.len() + 16);
+    // a leading mark: the text is settled (see `says`)
+    out.push(if first.direction.is_rtl() { RLM } else { LRM });
+    for run in first.runs.iter().filter(|r| !r.is_trailing_whitespace) {
+        let mark = if run.is_rtl { RLM } else { LRM };
+        out.push(mark);
+        out.push_str(&s[run.range.clone()]);
+        out.push(mark);
+    }
+    out.into()
+}
+
 /// A sentence of the interface, in the interface's direction.
 pub fn says(s: impl AsRef<str>) -> AnyElement {
     let s = s.as_ref();
+    // already settled by `line` / `auto_line` / `says_line`
+    if s.starts_with(RLM) || s.starts_with(LRM) {
+        return SharedString::from(s.to_owned()).into_any_element();
+    }
     if is_rtl() && mixed(s) {
         return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Rtl)).into_any_element();
     }
@@ -99,5 +142,12 @@ mod tests {
         assert!(mixed("الدردشة في Zrzur Voice"));
         assert!(!mixed("مرحبا 2026."));
         assert!(!mixed("Hello."));
+    }
+
+    #[test]
+    fn visual_order_of_a_mixed_line() {
+        let v = visual("زرزور Native", BaseDirection::Auto { fallback: Direction::Ltr });
+        let plain: String = v.chars().filter(|c| *c != RLM && *c != LRM).collect();
+        assert!(plain.starts_with("Native"), "{plain:?}");
     }
 }

@@ -24,6 +24,7 @@
 
 pub mod call_bar;
 pub mod monitors;
+pub mod unique;
 pub mod windows;
 
 use std::cell::{Cell, RefCell};
@@ -107,6 +108,9 @@ pub fn follow_place(server: &str, page: &str) {
         if p.1 != page {
             if p.0 == server {
                 MENU.with(|m| m.set(false));
+            } else if !p.0.is_empty() {
+                // a server picked on the rail: its channel list, to pick from
+                MENU.with(|m| m.set(true));
             }
             MEMBERS.with(|m| m.set(false));
         }
@@ -155,6 +159,13 @@ pub fn settings_page(open: bool, cx: &mut App) {
     crate::redraw::main(cx);
 }
 
+/// A dialog's width: `want`, at most the window less 16 px on each side
+/// (Dialog.tsx `maxWidth: calc(100vw - 32px)`; phones: the whole width).
+pub fn dialog_width(want: f32, window: &Window) -> f32 {
+    let vw = f32::from(window.viewport_size().width);
+    if vw <= 600. { want.min(vw) } else { want.min(vw - 32.) }.max(200.)
+}
+
 /// Below the desktop layout: is the member list open over the conversation?
 pub fn members_overlay() -> bool {
     MEMBERS.with(Cell::get)
@@ -181,7 +192,12 @@ pub fn dev(cmd: &str, rest: &str, cx: &mut App) {
     let Some(main) = crate::redraw::main_handle(cx) else { return };
     match cmd {
         "win-size" if a > 0. && b > 0. => {
-            let _ = main.update(cx, |_, window, _| window.resize(size(px(a), px(b))));
+            let _ = main.update(cx, |_, window, _| {
+                // larger than this machine's screen: allowed in development
+                #[cfg(all(windows, debug_assertions))]
+                monitors::allow_any_size(crate::overlay::win::hwnd_of(window));
+                window.resize(size(px(a), px(b)))
+            });
         }
         "win-pos" => {
             let hwnd = main.update(cx, |_, window, _| crate::overlay::win::hwnd_of(window)).unwrap_or(0);

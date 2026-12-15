@@ -70,6 +70,26 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
             .text_width(300.)
             .control(suppression_select(&p, settings.suppression)),
     );
+    // (lane toggles) `VoiceProcessingOptions`: echo cancellation and
+    // automatic volume, both on by default, read by the audio path at once
+    // (zrzur-voice `set_processing`). "Music mode" waits for stereo sending.
+    let flip_echo = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.echo_cancellation = !s.echo_cancellation);
+    let flip_gain = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.auto_gain = !s.auto_gain);
+    let processing = processing
+        .row(
+            row("vs-echo", t("Echo cancellation"))
+                .icon(L::Volume2)
+                .description(t("For speakers instead of headphones."))
+                .on_click(move |_, cx| flip_echo(cx))
+                .control(parts::toggle(&p, "vs-echo-t", settings.echo_cancellation, move |_, _, cx| flip_echo(cx))),
+        )
+        .row(
+            row("vs-agc", t("Automatic volume"))
+                .icon(L::SlidersHorizontal)
+                .description(t("Evens out your volume."))
+                .on_click(move |_, cx| flip_gain(cx))
+                .control(parts::toggle(&p, "vs-agc-t", settings.auto_gain, move |_, _, cx| flip_gain(cx))),
+        );
     // `MicTestOptions`
     let db = if level > 0.0 { 20.0 * level.log10() } else { -60.0 };
     let fill = if testing || in_call { ((db + 60.0) / 60.0).clamp(0.0, 1.0) } else { 0.0 };

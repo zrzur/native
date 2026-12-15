@@ -352,11 +352,11 @@ impl AuditLogPage {
                             .text_size(px(14.))
                             .line_height(px(20.))
                             .text_color(p.fg_secondary)
-                            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(namer.user(Some(&actor))))
+                            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(crate::ui::dir_text::auto_line(namer.user(Some(&actor)))))
                             .when(actor_bot, |d| d.child(bot_label(p, official, verified)))
                             .child(info.text),
                     ))
-                    .when_some(reason, |d, r| d.child(start(text(format!("“{r}”"), 12., 16., FontWeight::NORMAL, p.fg_muted).italic()))),
+                    .when_some(reason, |d, r| d.child(start(text(crate::ui::dir_text::auto_line(format!("“{r}”")), 12., 16., FontWeight::NORMAL, p.fg_muted).italic()))),
             )
             .child(
                 div()

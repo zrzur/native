@@ -347,12 +347,21 @@ impl Session {
         let mut idle_since = Instant::now();
         let mut last_pos = Instant::now();
         loop {
-            let (quit, play, seek, display_changed, visible, evict) = {
+            let (quit, play, seek, display_changed, visible, evict, speakers) = {
                 let mut c = self.shared.ctl.lock();
                 let d = std::mem::take(&mut c.display_changed);
                 c.visible_changed = false;
-                (c.quit, c.play, c.seek.take(), d, c.visible, c.evict)
+                let s = std::mem::take(&mut c.device_changed).then(|| c.device.clone());
+                (c.quit, c.play, c.seek.take(), d, c.visible, c.evict, s)
             };
+            // other speakers chosen: AVPlayer moves its sound there live
+            // (nil: the system's default)
+            if let Some(name) = speakers
+                && !self.poster
+            {
+                let uid = crate::output::device_id(&name).map(|u| NSString::from_str(&u));
+                unsafe { self.player.setAudioOutputDeviceUniqueID(uid.as_deref()) };
+            }
             if quit {
                 unsafe { self.player.pause() };
                 return Exit::Quit;

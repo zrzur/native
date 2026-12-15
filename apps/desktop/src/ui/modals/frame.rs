@@ -126,10 +126,11 @@ pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent
     let width = size.width();
     // Dialog.tsx: MotionPresence area "modals" (off unless Animations are on)
     let entrance = crate::ui::kit::presence::dialog_entrance(cx);
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, window, _| {
         dialog
             .entrance(entrance)
-            .w(px(width))
+            // (lane screens) never wider than the window less 16 px a side
+            .w(px(crate::ui::screens::dialog_width(width, window)))
             .p_0()
             .close_button(false)
             .overlay_closable(!persistent)
@@ -155,11 +156,11 @@ pub fn open_dismissable<V: Render>(
     let width = size.width();
     let entrance = crate::ui::kit::presence::dialog_entrance(cx);
     let on_dismiss = std::rc::Rc::new(on_dismiss);
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, window, _| {
         let on_dismiss = on_dismiss.clone();
         dialog
             .entrance(entrance)
-            .w(px(width))
+            .w(px(crate::ui::screens::dialog_width(width, window)))
             .p_0()
             .close_button(false)
             .overlay_closable(!persistent)

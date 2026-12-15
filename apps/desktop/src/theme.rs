@@ -142,7 +142,14 @@ pub const FONT_FILES: [&[u8]; 4] = [
     include_bytes!("../assets/fonts/ZrzurPlex-Bold.ttf"),
 ];
 
-pub const MONO_FONT: &str = if cfg!(target_os = "windows") { "Cascadia Mono" } else { "Menlo" };
+/// (lane xplat) DejaVu Sans Mono ships with almost every Linux desktop
+pub const MONO_FONT: &str = if cfg!(target_os = "windows") {
+    "Cascadia Mono"
+} else if cfg!(target_os = "macos") {
+    "Menlo"
+} else {
+    "DejaVu Sans Mono"
+};
 
 /// Layout sizes from the web app (ServerList, ServerSidebar, MemberSidebar).
 pub mod sizes {

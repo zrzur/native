@@ -123,7 +123,7 @@ pub fn commands(bot: &Bot) -> Option<gpui::Div> {
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .text_color(super::tone::fg_muted())
-                .child(tf("and {0} more — type / in a channel to see them all", &[arg(more.to_string())])),
+                .child(crate::ui::dir_text::says(tf("and {0} more — type / in a channel to see them all", &[arg(more.to_string())]))),
         )
     }))
 }

@@ -124,7 +124,7 @@ impl Render for ChangeRequests {
                     .text_color(p.fg_primary)
                     .child(start(div()).child(kit::s(r, "reason").to_owned()))
                     .child(v_flex().gap(px(2.)).children(lines(r).into_iter().map(|l| start(div()).child(format!("• {l}")))))
-                    .child(start(div().text_size(px(12.)).text_color(p.fg_muted)).child(tx("Answer by {0}. Without an answer, nothing changes.", &[&by])))
+                    .child(start(div().text_size(px(12.)).text_color(p.fg_muted)).child(crate::ui::dir_text::says(tx("Answer by {0}. Without an answer, nothing changes.", &[&by]))))
                     .child(
                         hrow()
                             .flex_wrap()

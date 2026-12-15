@@ -1216,6 +1216,9 @@ pub fn dev(cmd: &str, cx: &mut App) {
             cx.set_global(crate::ui::chat::MembersShown(!shown));
         }
         "kit-motion-send" => bump_send(),
+        // Appearance > Animations editor: pick a part, replay the preview
+        c if c.starts_with("kit-motion-area-") => crate::ui::settings::animation_areas::dev_select(&c["kit-motion-area-".len()..]),
+        "kit-motion-play" => crate::ui::settings::animation_areas::dev_play(),
         "kit-motion-flash" | "kit-motion-arrive" => {
             let Some(state) = crate::ui::link_open::app_state(cx) else { return };
             let s = state.read(cx);

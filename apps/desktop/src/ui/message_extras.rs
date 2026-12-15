@@ -245,10 +245,10 @@ pub fn selection_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> Optio
                         panels::start_text(div())
                             .text_size(px(16.))
                             .text_color(z::fg_primary())
-                            .child(tf(
+                            .child(crate::ui::dir_text::says(tf(
                                 "{0, plural, one {# selected} other {# selected}}",
                                 &[zrzur_i18n::Arg::from(count as i64)],
-                            )),
+                            ))),
                     )
                     .child(
                         panels::start_text(div())

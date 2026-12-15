@@ -24,7 +24,7 @@ use gpui_component::menu::PopupMenuItem;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
-use super::parts::{self, Row, Section, Variant, hrow, row, select, slider, slider_value, toggle};
+use super::parts::{self, Row, Section, Variant, hrow, row, select, slider, toggle};
 use crate::theme::Palette;
 use crate::ui::is_rtl;
 use crate::ui::kit::motion::{
@@ -371,7 +371,17 @@ fn phase_rows(p: &Palette, area: MotionArea, phase: &'static str, v: motion::Pha
                         edit(cx, |m| m.set_phase(k, phase, |x| x.duration = d as f64))
                     }
                 }))
-                .child(slider_value(p, zrzur_i18n::t_args("{v} ms", &[("v", zrzur_i18n::Arg::Int(ms as i64))])))
+                // `labelFormatter`: "{v} ms" on one line
+                .child(
+                    div()
+                        .w(px(56.))
+                        .whitespace_nowrap()
+                        .text_size(px(12.))
+                        .line_height(px(18.))
+                        .text_color(p.fg_secondary)
+                        .when(!is_rtl(), |d| d.text_right())
+                        .child(zrzur_i18n::t_args("{v} ms", &[("v", zrzur_i18n::Arg::Int(ms as i64))])),
+                )
                 .into_any_element(),
         )),
     );
@@ -655,4 +665,16 @@ fn stage(p: &Palette, area: MotionArea, m: &motion::MotionSettings) -> AnyElemen
         .p(px(12.))
         .child(body)
         .into_any_element()
+}
+
+/// Dev command `kit-motion-area-<key>` (e.g. `kit-motion-area-modals`).
+pub fn dev_select(k: &str) {
+    if let Some(a) = MOTION_AREAS.iter().find(|a| key(**a).eq_ignore_ascii_case(k)) {
+        SELECTED.with(|c| c.set(*a));
+    }
+}
+
+/// Dev command `kit-motion-play`: "Play preview".
+pub fn dev_play() {
+    ROUND.with(|r| r.set(r.get() + 1));
 }

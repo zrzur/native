@@ -1528,10 +1528,10 @@ impl Render for GiftPlus {
                         .text_color(p.fg_secondary)
                         .child(icon("gift", 28., premium()))
                         .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(t("Gift sent").into_owned()))
-                        .child(div().text_center().child(tf(
+                        .child(div().text_center().child(crate::ui::dir_text::says(tf(
                             "{0} now has Zrzur Feather. They'll see your note in their subscriptions.",
                             &[arg(name)],
-                        ))),
+                        )))),
                 )
                 .action(Action::new(t("Done").into_owned()));
         }

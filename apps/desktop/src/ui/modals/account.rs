@@ -2671,10 +2671,10 @@ impl Render for SwitchAccounts {
                         .mx(px(2.))
                         .text_size(px(13.))
                         .text_color(p.fg_muted)
-                        .child(zrzur_i18n::t_args(
+                        .child(crate::ui::dir_text::says(zrzur_i18n::t_args(
                             "You can be signed in to up to {MAX_ACCOUNTS} accounts on one device.",
                             &[("MAX_ACCOUNTS", zrzur_i18n::Arg::Int(MAX_ACCOUNTS as i64))],
-                        )),
+                        ))),
                 )
             })
     }

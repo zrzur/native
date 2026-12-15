@@ -405,10 +405,10 @@ impl Render for SuperchargeServer {
                 div()
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.fg_primary)
-                    .child(t_args("{feathers, plural, one {# Feather} other {# Feathers}}", &[("feathers", n(count as i64))])),
+                    .child(crate::ui::dir_text::says(t_args("{feathers, plural, one {# Feather} other {# Feathers}}", &[("feathers", n(count as i64))]))),
             )
             .when(perks_used > 0, |d| {
-                d.child(tf("{0, plural, one {# on server perks} other {# on server perks}}", &[n(perks_used as i64)]))
+                d.child(crate::ui::dir_text::says(tf("{0, plural, one {# on server perks} other {# on server perks}}", &[n(perks_used as i64)])))
             })
             .child(match &next {
                 Some(nx) => div().child(tf(
@@ -587,10 +587,10 @@ impl Render for SuperchargeServer {
                                             .text_size(px(12.))
                                             .text_color(gold)
                                             .child(plain_feather(12., gold))
-                                            .child(t_args(
+                                            .child(crate::ui::dir_text::says(t_args(
                                                 "{feathers, plural, one {# Feather} other {# Feathers}}",
                                                 &[("feathers", n(entry.supercharges as i64))],
-                                            )),
+                                            ))),
                                     ),
                             )
                             .when(!unlocked, |d| {
@@ -739,7 +739,7 @@ impl Render for SuperchargeServer {
                                 div()
                                     .text_size(px(11.))
                                     .text_color(p.fg_muted)
-                                    .child(tf("{0, plural, one {# Wing} other {# Wings}}", &[n(entry.supercharges as i64)])),
+                                    .child(crate::ui::dir_text::says(tf("{0, plural, one {# Wing} other {# Wings}}", &[n(entry.supercharges as i64)]))),
                             ),
                     ),
             );
@@ -972,10 +972,10 @@ impl Render for SuperchargeServer {
                         v_flex()
                             .text_size(px(12.))
                             .text_color(p.fg_muted)
-                            .child(tf(
+                            .child(crate::ui::dir_text::says(tf(
                                 "{0} a month, renews automatically until you cancel. Cancel any time in Settings, Subscriptions.",
                                 &[arg(price.clone())],
-                            ))
+                            )))
                             .child(billing::vat_note(&p)),
                     );
                 }
@@ -1371,7 +1371,7 @@ impl Render for SuperchargeTeam {
                                 hrow()
                                     .text_size(px(12.))
                                     .text_color(p.fg_muted)
-                                    .child(tf("{0, plural, one {From # Wing} other {From # Wings}}", &[n(entry.wings)]))
+                                    .child(crate::ui::dir_text::says(tf("{0, plural, one {From # Wing} other {From # Wings}}", &[n(entry.wings)])))
                             }),
                     )
                     .child(div().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary).child(perk_shorts(&entry.limits))),

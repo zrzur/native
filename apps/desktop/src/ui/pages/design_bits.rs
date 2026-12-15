@@ -70,7 +70,7 @@ pub fn rolling_count(id: &str, value: u64, size: f32, line: f32, color: Hsla, cx
             let ease = motion::cubic_bezier(motion::EASE_MICRO.0, motion::EASE_MICRO.1, motion::EASE_MICRO.2, motion::EASE_MICRO.3);
             cell = cell.child(face(*old).with_animation(
                 SharedString::from(format!("roll-{id}-{generation}-{i}-out")),
-                Animation::new(Duration::from_millis(ROLL_MS)).with_easing(ease),
+                Animation::new(Duration::from_millis(motion::slow(ROLL_MS))).with_easing(ease),
                 move |el, d| el.top(px(-dir * line * d)).opacity(1. - d),
             ));
         }
@@ -79,7 +79,7 @@ pub fn rolling_count(id: &str, value: u64, size: f32, line: f32, color: Hsla, cx
                 let ease = motion::cubic_bezier(motion::EASE_MICRO.0, motion::EASE_MICRO.1, motion::EASE_MICRO.2, motion::EASE_MICRO.3);
                 cell = cell.child(face(*digit).with_animation(
                     SharedString::from(format!("roll-{id}-{generation}-{i}-in")),
-                    Animation::new(Duration::from_millis(ROLL_MS)).with_easing(ease),
+                    Animation::new(Duration::from_millis(motion::slow(ROLL_MS))).with_easing(ease),
                     move |el, d| el.top(px(dir * line * (1. - d))).opacity(d),
                 ));
             } else {

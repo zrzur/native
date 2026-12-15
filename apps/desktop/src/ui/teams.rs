@@ -507,10 +507,10 @@ impl Render for TeamsView {
             }
         };
         if at_limit {
-            mine = mine.child(kit::start(div().text_size(px(13.)).text_color(tok::fg_muted()).child(super::tf(
+            mine = mine.child(kit::start(div().text_size(px(13.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(super::tf(
                 "{0, plural, one {A person can be in up to # team.} other {A person can be in up to # teams.}}",
                 &[kit::n(TEAMS_PER_USER)],
-            ))));
+            )))));
         }
         body = body.child(mine);
 
@@ -624,7 +624,7 @@ impl TeamsView {
                                             .child(role_label(role)),
                                     )
                                     .when(members > 0, |d| {
-                                        d.child(super::tf("{0, plural, one {# member} other {# members}}", &[kit::n(members)]))
+                                        d.child(crate::ui::dir_text::says(super::tf("{0, plural, one {# member} other {# members}}", &[kit::n(members)])))
                                     })
                                     .when_some(home, |d, h| d.child(kit::auto_dir(&h).truncate())),
                             ),
@@ -952,7 +952,7 @@ impl TeamsDiscover {
                                     .text_size(px(13.))
                                     .text_color(tok::fg_secondary())
                                     .child(icon("users", 16., tok::fg_secondary()))
-                                    .child(super::tf("{0, plural, one {# member} other {# members}}", &[kit::n(members)])),
+                                    .child(crate::ui::dir_text::says(super::tf("{0, plural, one {# member} other {# members}}", &[kit::n(members)]))),
                             )
                             .child(parts::button(
                                 &p,

@@ -143,6 +143,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             _ => continue,
         };
         let mentions = s.store.mention_count(&id);
+        let key = id.clone();
         let st = state.clone();
         let tip = name.clone();
         list = list.child(
@@ -150,7 +151,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 .cursor_pointer()
                 .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(id.clone()), cx)))
-                .child(with_badge(square_avatar(url, &name, 48.), mentions, true, rtl)),
+                .child(with_badge(square_avatar(url, &name, 48.), &key, mentions, true, rtl, cx)),
         );
     }
 
@@ -167,12 +168,12 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     for item in entries {
         match item {
             ResolvedEntry::Server { id } => {
-                if let Some(e) = server_entry(state, s, &id, current.as_deref(), rtl, true) {
+                if let Some(e) = server_entry(state, s, &id, current.as_deref(), rtl, true, cx) {
                     list = list.child(e);
                 }
             }
             ResolvedEntry::Folder { id, folder, servers } => {
-                list = list.child(folder_entry(state, s, &id, &folder, &servers, current.as_deref(), rtl));
+                list = list.child(folder_entry(state, s, &id, &folder, &servers, current.as_deref(), rtl, cx));
             }
         }
     }
@@ -246,7 +247,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
 
 /// `ServerEntry`: a server's picture with its state bar, mention badge,
 /// name tooltip and menu.
-fn server_entry(state: &Entity<AppState>, s: &AppState, id: &str, current: Option<&str>, rtl: bool, top: bool) -> Option<AnyElement> {
+fn server_entry(state: &Entity<AppState>, s: &AppState, id: &str, current: Option<&str>, rtl: bool, top: bool, cx: &App) -> Option<AnyElement> {
     let server = s.store.servers.get(id)?;
     let selected = current == Some(id);
     let (unread, mentions) = s.store.server_unread(id);
@@ -265,7 +266,7 @@ fn server_entry(state: &Entity<AppState>, s: &AppState, id: &str, current: Optio
                 cx.stop_propagation();
                 crate::ui::menus::open_server_menu(&mst, &mid, None, ev.position, window, cx)
             })
-            .child(with_badge(square_avatar(url, &server.name, 48.), mentions, false, rtl))
+            .child(with_badge(square_avatar(url, &server.name, 48.), id, mentions, false, rtl, cx))
             .into_any_element(),
     )
 }
@@ -282,6 +283,7 @@ fn folder_entry(
     servers: &[String],
     current: Option<&str>,
     rtl: bool,
+    cx: &App,
 ) -> AnyElement {
     let collapsed = folder.is_collapsed();
     let colour = folder
@@ -350,7 +352,7 @@ fn folder_entry(
             cx.stop_propagation();
             crate::ui::menus::open_server_folder_menu(&mst, &mid, ev.position, window, cx)
         })
-        .child(with_badge(picture, if collapsed { mentions } else { 0 }, false, rtl));
+        .child(with_badge(picture, id, if collapsed { mentions } else { 0 }, false, rtl, cx));
 
     // FolderGroup: the folder and, while open, its servers, 8 px apart
     v_flex()
@@ -360,7 +362,7 @@ fn folder_entry(
         .when(!collapsed, |d| d.py(px(6.)).rounded(px(12.)).bg(colour.opacity(0.14)))
         .child(head)
         .when(!collapsed, |d| {
-            d.children(servers.iter().filter_map(|sid| server_entry(state, s, sid, current, rtl, false)))
+            d.children(servers.iter().filter_map(|sid| server_entry(state, s, sid, current, rtl, false, cx)))
         })
         .into_any_element()
 }
@@ -454,7 +456,8 @@ fn entry(id: impl Into<gpui::ElementId>, bar: Bar, rtl: bool) -> gpui::Stateful<
 
 /// The mention count (or the unread dot) on the top-end corner of a 48 px
 /// picture (`Unreads.Graphic`: r 5 at 27,5 of 32 units, with the cut-out).
-fn with_badge(picture: AnyElement, mentions: usize, dot: bool, rtl: bool) -> AnyElement {
+/// (lane pagesx) `key` names the counter, so a new mention rolls it (`RollingCount` in `Unreads`).
+fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, rtl: bool, cx: &App) -> AnyElement {
     if mentions == 0 && !dot {
         return picture;
     }
@@ -488,7 +491,13 @@ fn with_badge(picture: AnyElement, mentions: usize, dot: bool, rtl: bool) -> Any
                 .text_color(gpui::white())
                 .text_size(px(10.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .children(text),
+                .children(text.map(|text| -> AnyElement {
+                    if mentions < 100 {
+                        crate::ui::pages::design_bits::rolling_count(&format!("rail:{key}"), mentions as u64, 10., 15., gpui::white(), cx)
+                    } else {
+                        text.into_any_element()
+                    }
+                })),
             "rail",
             kind,
         ))

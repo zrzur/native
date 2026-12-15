@@ -1102,10 +1102,10 @@ impl TeamForm {
                     .child(group_label(t("Games").into_owned()))
                     .when(!self.games.is_empty(), |d| d.child(chips))
                     .children(game_row)
-                    .child(kit::start(div().text_size(px(12.)).text_color(tok::fg_muted()).child(super::tf(
+                    .child(kit::start(div().text_size(px(12.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(super::tf(
                         "{0, plural, one {Up to # game.} other {Up to # games.}}",
                         &[kit::n(limits::GAMES as i64)],
-                    )))),
+                    ))))),
             )
             .child(
                 v_flex()

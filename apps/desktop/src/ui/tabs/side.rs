@@ -292,6 +292,8 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
         .bg(tok::bg_sidebar())
         .on_mouse_down(MouseButton::Left, |_, _, cx| super::focus(true, cx))
         .child(h_flex().size_full().when(rtl, |d| d.flex_row_reverse()).children(list).child(div().flex_1().min_w_0().h_full().child(view)))
+        // (lane screens) asked for a channel it already shows: it flashes
+        .children(crate::ui::screens::unique::overlay(&crate::ui::screens::unique::Pane::Side, window, cx))
         .child(handle);
     // `zSplitIn 0.22s` (0.2, 0.8, 0.2, 1): the view opens out of the page's
     // edge, from no width and faded (lane motion)
@@ -331,11 +333,13 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
         .with_priority(3)
     });
     let main = div()
+        .relative()
         .flex_1()
         .min_w_0()
         .h_full()
         .on_mouse_down(MouseButton::Left, |_, _, cx| super::focus(false, cx))
-        .child(main);
+        .child(main)
+        .children(crate::ui::screens::unique::overlay(&crate::ui::screens::unique::Pane::Main, window, cx));
     h_flex()
         .relative()
         .size_full()

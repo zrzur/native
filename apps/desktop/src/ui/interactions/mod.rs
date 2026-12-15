@@ -1257,10 +1257,10 @@ pub fn bot_stopped(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<
                     .flex_1()
                     .text_size(px(14.))
                     .text_color(z::fg_secondary())
-                    .child(tf(
+                    .child(crate::ui::dir_text::says(tf(
                         "You stopped {0}. It can't send you messages.",
                         &[arg(name)],
-                    )),
+                    ))),
             )
             .child(panels::button(
                 "bot-restart",

@@ -14,6 +14,8 @@
 //! `AppState::navigate`, `on_key` in the shell's key handler,
 //! `strip::render` in the title bar.
 
+// lane motion: the tab strip's glide and zTabIn
+pub mod glide;
 pub mod side;
 pub mod strip;
 
@@ -390,6 +392,11 @@ fn put(state: &Entity<AppState>, wanted: TabsState, follow: bool, cx: &mut App) 
     }
     crate::ui::menus::refresh(cx);
     cx.refresh_windows();
+}
+
+/// (lane screens) The tabs themselves move the page now (a tab switched)
+pub fn driving() -> bool {
+    with(|c| c.own)
 }
 
 /// Split view with the side focused: a place picked in the sidebar opens

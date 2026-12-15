@@ -93,7 +93,8 @@ pub fn dayjs(at: DateTime<Local>, pattern: &str) -> String {
             rest = &rest[c.len_utf8()..];
         }
     }
-    out
+    // (lane setx) an Arabic date keeps its order
+    crate::ui::dir_text::line(out).to_string()
 }
 
 /// dayjs `calendar()`: today, tomorrow, yesterday, this or last week, else
@@ -357,10 +358,10 @@ impl Render for BulkDelete {
         };
         body = body.child(div().child(line));
         if too_old > 0 {
-            body = body.child(div().text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary).child(tf(
+            body = body.child(div().text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary).child(crate::ui::dir_text::says(tf(
                 "{0, plural, one {# message is older than 7 days and stays; delete it on its own.} other {# messages are older than 7 days and stay; delete them one by one.}}",
                 &[(too_old as i64).into()],
-            )));
+            ))));
         }
         if let Some(e) = &self.error {
             body = body.child(div().text_color(p.error).child(e.clone()));

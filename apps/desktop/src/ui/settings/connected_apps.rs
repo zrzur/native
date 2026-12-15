@@ -105,7 +105,7 @@ impl Render for ConnectedAppsPage {
             let confirming = self.confirming.as_deref() == Some(id.as_str());
             let mut details = v_flex().gap(px(4.));
             if confirming {
-                details = details.child(div().child(tx("<0>{0}</0> loses access to your account at once.", &[&name])));
+                details = details.child(div().child(crate::ui::dir_text::says(tx("<0>{0}</0> loses access to your account at once.", &[&name]))));
             } else {
                 details = details.child(div().child(abilities.join(" · ")));
                 if let Some(since) = since {

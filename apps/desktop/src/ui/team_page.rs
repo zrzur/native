@@ -277,7 +277,7 @@ pub(crate) fn level_lock(state: &Entity<AppState>, team: Option<&Value>, wings: 
         .line_height(px(20.))
         .text_color(tok::fg_secondary())
         .child(icon("lock-simple", 14., tok::fg_secondary()))
-        .child(super::tf("{0, plural, one {Needs # Wing} other {Needs # Wings}}", &[kit::n(wings)]));
+        .child(crate::ui::dir_text::says(super::tf("{0, plural, one {Needs # Wing} other {Needs # Wings}}", &[kit::n(wings)])));
     if let Some(team) = team {
         let id = kit::js(team, "_id").unwrap_or_default().to_owned();
         let st = state.clone();

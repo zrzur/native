@@ -398,10 +398,10 @@ impl Render for PlusPage {
                     .child(pink_button("plus-buy-2", grad, tf("Get Feather for {0}/month", &[arg(price.clone())]), move |w, cx| {
                         billing::open_plus_checkout(w, cx, &s4);
                     }))
-                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(tf(
+                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(tf(
                         "{0} a month, renews automatically until you cancel. Cancel any time in Settings, Subscriptions.",
                         &[arg(price.clone())],
-                    )))
+                    ))))
                     .child(
                         hrow()
                             .items_start()

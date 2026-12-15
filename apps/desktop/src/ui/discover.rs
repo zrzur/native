@@ -1396,10 +1396,10 @@ impl Render for DiscoverView {
                                         .font_weight(FontWeight::BOLD),
                                 )
                                 .when(!self.results.is_empty(), |d| {
-                                    d.child(kit::start(div().text_size(px(13.)).text_color(tok::fg_muted()).child(super::tf(
+                                    d.child(kit::start(div().text_size(px(13.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(super::tf(
                                         "{0, plural, one {# result} other {# results}}",
                                         &[kit::n(self.results.len() as i64)],
-                                    ))))
+                                    )))))
                                 }),
                         )
                         .child(sort),

@@ -9,7 +9,7 @@ publishes anything.
 | Windows | `powershell -ExecutionPolicy Bypass -File scripts\build.ps1` | `scripts\build.ps1 -Check` |
 | Linux | `scripts/build.sh` | `scripts/build.sh --check` |
 | macOS (on a Mac) | `scripts/build.sh` | `scripts/build.sh --check` |
-| macOS code, from Linux | — | `scripts/build.sh --check-mac` |
+| macOS without Xcode (Command Line Tools only) | — | `scripts/build.sh --check-mac` |
 
 `-Version 26.6.0` / `--version 26.6.0` sets the product version (else the
 crate version). The Rust version comes from `rust-toolchain.toml`; `rustup`
@@ -29,7 +29,8 @@ sudo apt install build-essential clang cmake pkg-config \
   libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
   libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev \
   libasound2-dev libpulse-dev libssl-dev libdbus-1-dev libzstd-dev \
-  libgl-dev libegl-dev libgbm-dev libdrm-dev libglib2.0-dev
+  libgl-dev libegl-dev libgbm-dev libdrm-dev libglib2.0-dev \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 ```
 
 Running needs a Vulkan driver (`mesa-vulkan-drivers` on most computers).
@@ -38,6 +39,13 @@ An AppImage is made only when `appimagetool` is on `PATH`.
 **macOS 11+ (Apple silicon or Intel).** Xcode (full Xcode, not only the
 Command Line Tools: GPUI compiles its Metal shaders with `xcrun metal`),
 rustup, CMake (`brew install cmake`).
+
+**No Mac at all?** The app crate cannot be checked for macOS from Linux or Windows:
+gpui's Apple build script decides by the *host* system and generates nothing elsewhere,
+and the C parts (aws-lc, ring, SQLite, WebRTC, mac-notification-sys) need the macOS
+SDK. The crates below the app can be checked from Linux with `zig cc` as the C compiler
+(workspace notes: `native-test/lanes/xplat/mac-check2.sh`): zrzur-core, -types, -i18n,
+-logic, -cache, -markdown, -bidi and -media (AVFoundation) pass.
 
 ## Where the outputs land
 

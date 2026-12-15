@@ -397,14 +397,21 @@ impl Session {
         let mut idle_since = Instant::now();
         loop {
             // what the UI asked
-            let (quit, play, seek, display_changed, visible, evict) = {
+            let (quit, play, seek, display_changed, visible, evict, speakers) = {
                 let mut c = self.shared.ctl.lock();
                 let d = std::mem::take(&mut c.display_changed);
                 c.visible_changed = false;
-                (c.quit, c.play, c.seek.take(), d, c.visible, c.evict)
+                let s = std::mem::take(&mut c.device_changed);
+                (c.quit, c.play, c.seek.take(), d, c.visible, c.evict, s)
             };
             if quit {
                 return Exit::Quit;
+            }
+            // other speakers chosen: the audio sink is made at open, so
+            // open again here (a play opens at once, at the same place)
+            if speakers && !self.poster {
+                let at = seek.unwrap_or_else(|| self.shared.position());
+                return Exit::Suspend(at);
             }
             self.visible = visible;
             if let Some(to) = seek

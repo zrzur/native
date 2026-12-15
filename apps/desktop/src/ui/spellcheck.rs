@@ -29,6 +29,12 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 /// Turns checking on or off (the "Spell check" setting).
 pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
+    // (lane toggles) off: the system checker and its cache are let go (made
+    // again on the next check once it is back on). Called on the UI thread,
+    // where the engine lives.
+    if !on {
+        engine::unload();
+    }
 }
 
 pub fn enabled() -> bool {
@@ -74,6 +80,9 @@ impl SpellChecker for SystemSpelling {
     }
 
     fn guesses(&self, word: &str, _: &App) -> Vec<SharedString> {
+        if !enabled() {
+            return Vec::new();
+        }
         engine::with(|e| e.guesses(word)).unwrap_or_default()
     }
 
@@ -153,6 +162,15 @@ mod engine {
 
     thread_local! {
         static ENGINE: RefCell<Option<Option<Engine>>> = const { RefCell::new(None) };
+    }
+
+    /// (lane toggles) Drops the engine of this thread, if one was made.
+    pub fn unload() {
+        let _ = ENGINE.try_with(|cell| {
+            if let Ok(mut slot) = cell.try_borrow_mut() {
+                *slot = None;
+            }
+        });
     }
 
     /// Runs `f` with the engine (made on first use, on the UI thread; `None`

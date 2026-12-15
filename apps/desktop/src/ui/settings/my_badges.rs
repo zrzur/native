@@ -454,7 +454,7 @@ impl Render for MyBadgesPage {
         let mut tiles: Vec<AnyElement> = vec![];
         for (id, tier, _) in earnable {
             let (name, _) = catalog::text(id);
-            let mut title = hrow().items_center().gap(px(6.)).min_w_0().child(text(name, 14., 20., FontWeight::BOLD, p.fg_primary).truncate());
+            let mut title = hrow().items_center().gap(px(6.)).min_w_0().child(text(crate::ui::dir_text::says_line(name), 14., 20., FontWeight::BOLD, p.fg_primary).truncate());
             if let Some(l) = tier_label(*tier) {
                 title = title.child(pill(&p, l, Some(*tier), None));
             }

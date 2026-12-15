@@ -64,9 +64,10 @@ pub use server::{add_server, create_invite, invite_preview, join_server, leave_s
 pub fn show<V: Render>(window: &mut Window, cx: &mut App, title: Option<String>, width: f32, view: Entity<V>) {
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, window, _| {
         let dialog = dialog.entrance(motion_entrance);
-        let dialog = dialog.w(px(width)).child(view.clone());
+        // (lane screens) never wider than the window less 16 px a side
+        let dialog = dialog.w(px(crate::ui::screens::dialog_width(width, window))).child(view.clone());
         match &title {
             Some(t) => dialog.title(SharedString::from(t.clone())),
             None => dialog,

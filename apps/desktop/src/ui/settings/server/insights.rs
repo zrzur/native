@@ -106,12 +106,10 @@ fn chrono_locale() -> chrono::Locale {
 /// `formatDay(day, locale, withYear)`: `YYYY-MM-DD` as "3 Dec".
 fn format_day(day: &str, with_year: bool) -> String {
     match chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") {
-        Ok(d) => d
-            .format_localized(
-                if with_year { "%-d %b %Y" } else { "%-d %b" },
-                chrono_locale(),
-            )
-            .to_string(),
+        Ok(d) => crate::ui::dir_text::line(
+            d.format_localized(if with_year { "%-d %b %Y" } else { "%-d %b" }, chrono_locale()).to_string(),
+        )
+        .to_string(),
         Err(_) => day.to_owned(),
     }
 }

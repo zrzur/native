@@ -1400,10 +1400,10 @@ impl Render for PromoteServer {
                                 cx.notify();
                             }
                         }))
-                        .child(t_args(
+                        .child(crate::ui::dir_text::says(t_args(
                             "{days, plural, one {# day} other {# days}}",
                             &[("days", days.into())],
-                        )),
+                        ))),
                 );
             }
             footer = footer.child(lengths);

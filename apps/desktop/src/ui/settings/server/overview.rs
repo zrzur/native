@@ -564,9 +564,9 @@ impl OverviewPage {
                                 )),
                         ),
                     )
-                    .child(start(text(name, 16., 22., FontWeight::BOLD, p.fg_primary)))
+                    .child(start(text(crate::ui::dir_text::auto_line(&name), 16., 22., FontWeight::BOLD, p.fg_primary)))
                     .when(!description.trim().is_empty(), |d| {
-                        d.child(start(text(description, 13., 18., FontWeight::NORMAL, p.fg_muted).line_clamp(3)))
+                        d.child(start(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).line_clamp(3).child(crate::ui::dir_text::auto(&description))))
                     }),
             )
     }

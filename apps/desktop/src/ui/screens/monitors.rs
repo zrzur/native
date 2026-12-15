@@ -147,6 +147,41 @@ pub fn rescue(hwnd: isize) -> bool {
     }
 }
 
+/// Development (the size matrix): lets a window be made larger than this
+/// machine's screens (5120 × 1440, 1080 × 1920 on a 1080p screen). Windows
+/// caps a window at the screen's size through `WM_GETMINMAXINFO`; GPUI sets
+/// only the minimum there, so a subclass raises the maximum after it.
+#[cfg(all(windows, debug_assertions))]
+pub fn allow_any_size(hwnd: isize) {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct MinMax {
+        reserved: [i32; 2],
+        max_size: [i32; 2],
+        max_position: [i32; 2],
+        min_track: [i32; 2],
+        max_track: [i32; 2],
+    }
+    #[link(name = "comctl32")]
+    unsafe extern "system" {
+        fn SetWindowSubclass(h: *mut c_void, proc_: unsafe extern "system" fn(*mut c_void, u32, usize, isize, usize, usize) -> isize, id: usize, data: usize) -> i32;
+        fn DefSubclassProc(h: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize;
+    }
+    unsafe extern "system" fn proc_(h: *mut c_void, msg: u32, wp: usize, lp: isize, _id: usize, _data: usize) -> isize {
+        const WM_GETMINMAXINFO: u32 = 0x0024;
+        let r = unsafe { DefSubclassProc(h, msg, wp, lp) };
+        if msg == WM_GETMINMAXINFO && lp != 0 {
+            let mm = unsafe { &mut *(lp as *mut MinMax) };
+            mm.max_track = [16384, 16384];
+            mm.max_size = [16384, 16384];
+        }
+        r
+    }
+    if hwnd != 0 {
+        unsafe { SetWindowSubclass(hwnd as *mut c_void, proc_, 0x5a52, 0) };
+    }
+}
+
 /// Looks at the window every two seconds while it is open.
 pub fn keep_on_screen(window: AnyWindowHandle, cx: &mut App) {
     cx.spawn(async move |cx: &mut AsyncApp| {

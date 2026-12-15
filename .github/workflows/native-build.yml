@@ -37,16 +37,13 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
             libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev \
             libasound2-dev libpulse-dev libssl-dev libdbus-1-dev libzstd-dev \
-            libgl-dev libegl-dev libgbm-dev libdrm-dev libglib2.0-dev
+            libgl-dev libegl-dev libgbm-dev libdrm-dev libglib2.0-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
       - name: Rust (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Build and package
         run: OUT=dist bash scripts/build.sh
-      - name: Check the macOS code without a Mac
-        run: |
-          rustup target add aarch64-apple-darwin
-          bash scripts/build.sh --check-mac || echo "::warning::macOS cross-check did not finish (C deps need the macOS SDK)"
       - uses: actions/upload-artifact@v4
         with:
           name: zrzur-linux

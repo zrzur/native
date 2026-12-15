@@ -226,6 +226,9 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
         );
 
     let mut strip = h_flex().id("tabs-strip").relative().flex_1().min_w_0().h_full().gap(px(6.)).overflow_hidden().when(rtl, |d| d.flex_row_reverse());
+    // (lane motion) the front tile gliding to a tab picked with the pointer, under the tabs
+    let ghost = PLACES.with(|p| super::glide::ghost(&p.borrow()));
+    strip = strip.child(super::glide::strip_probe()).children(ghost);
     PLACES.with(|p| p.borrow_mut().clear());
     for tab in &all.tabs {
         let id = tab.id.clone();
@@ -297,7 +300,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             .rounded(px(9.))
             .text_color(fg)
             .when(rtl, |d| d.flex_row_reverse())
-            .when(front || side, |d| d.bg(tok::bg_sidebar()).border_1().border_color(tok::border_subtle()))
+            .when((front || side) && !super::glide::arriving(&id), |d| d.bg(tok::bg_sidebar()).border_1().border_color(tok::border_subtle()))
             .when(!(front || side), |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
             .when(dragging.as_deref() == Some(id.as_str()), |d| d.bg(tok::bg_raised()).shadow_lg())
             .tooltip(crate::ui::kit::tooltip::tooltip(title))
@@ -357,6 +360,9 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                 DRAG.with(|d| {
                     *d.borrow_mut() = Some(Drag { id: i_down.clone(), x: f32::from(ev.position.x), y: f32::from(ev.position.y), moved: false })
                 });
+                if let Some(from) = super::tabs().map(|t| t.active.clone()) {
+                    PLACES.with(|p| super::glide::start(&from, &i_down, &p.borrow()));
+                }
                 super::activate(&i_down, cx);
             })
             .on_mouse_down(MouseButton::Middle, move |_, _, cx| {
@@ -367,7 +373,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                 cx.stop_propagation();
                 open_at(ev.position, Some(&st_menu), menu_for(&st_menu, &tab_menu), window, cx)
             });
-        strip = strip.child(item);
+        strip = strip.child(super::glide::tab_in(item, &id));
     }
     let full = count >= MAX_TABS;
     strip = strip.child(

@@ -46,6 +46,21 @@ fn main() {
         return;
     }
     let device = std::env::var("PROBE_DEVICE").unwrap_or_default();
+    if let Ok(to) = std::env::var("PROBE_SWITCH") {
+        // play, move the sound to other speakers mid-way, keep playing
+        let e = Engine::new(args[0].clone(), Kind::Audio, &device);
+        e.set_volume(0.05);
+        e.play();
+        for step in 0..12 {
+            std::thread::sleep(Duration::from_millis(250));
+            if step == 5 {
+                e.set_output_device(&to);
+                println!("   speakers -> {to:?}");
+            }
+            println!("   {:?} pos {:.2}", e.state(), e.position());
+        }
+        return;
+    }
     let keep = std::env::var_os("PROBE_KEEP").is_some();
     let mut kept = Vec::new();
     let mut secs = 3.0;

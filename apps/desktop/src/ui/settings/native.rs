@@ -120,7 +120,7 @@ impl Render for NativePage {
                     page2.update(cx, |this, cx| this.toggle_autostart(cx))
                 })),
         );
-        if self.autostart {
+        if self.autostart && crate::desktop::tray::SUPPORTED {
             startup = startup.row(self.switch(
                 &p,
                 "native-start-tray",
@@ -132,8 +132,11 @@ impl Render for NativePage {
                 cx,
             ));
         }
-        let window = section(t("Window"))
-            .row(self.switch(
+        // (lane xplat) the tray row where a tray exists (Windows, Linux), the
+        // frame row on Windows only
+        let mut window = section(t("Window"));
+        if crate::desktop::tray::SUPPORTED {
+            window = window.row(self.switch(
                 &p,
                 "native-tray",
                 L::Inbox,
@@ -142,8 +145,10 @@ impl Render for NativePage {
                 self.config.minimise_to_tray,
                 |c| c.minimise_to_tray = !c.minimise_to_tray,
                 cx,
-            ))
-            .row(self.switch(
+            ));
+        }
+        if cfg!(windows) {
+            window = window.row(self.switch(
                 &p,
                 "native-frame",
                 L::AppWindow,
@@ -153,6 +158,7 @@ impl Render for NativePage {
                 |c| c.custom_frame = !c.custom_frame,
                 cx,
             ));
+        }
         // (lane toggles) native-only switches: shown once their words are in
         // all seven languages (`native-test/inv/toggles.md` lists them)
         let c = self.config.clone();
@@ -237,7 +243,7 @@ impl Render for NativePage {
             page = page.child(restart.render(&p));
         }
         page.child(startup.render(&p))
-            .when_windows(|d| d.child(window.render(&p)))
+            .child(window.render(&p))
             .children(status.map(|s| s.render(&p)))
             .children(overlay)
             .child(typing.render(&p))
@@ -276,11 +282,3 @@ pub fn apply(c: &DesktopConfig, cx: &mut gpui::App) {
     crate::platform::update::set_enabled(c.update_check, cx);
 }
 
-/// The tray and the frame rows only where the native code exists (Windows)
-trait WhenWindows: Sized {
-    fn when_windows(self, f: impl FnOnce(Self) -> Self) -> Self {
-        if cfg!(windows) { f(self) } else { self }
-    }
-}
-
-impl WhenWindows for gpui::Div {}

@@ -519,6 +519,12 @@ impl AppState {
     }
 
     pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
+        // (lane screens) a channel already on screen in another pane: that
+        // pane takes the focus and flashes (ui/screens/unique.rs)
+        if !crate::ui::tabs::driving() && crate::ui::screens::unique::claim(&self.route, &route, cx) {
+            cx.notify();
+            return;
+        }
         // (lane voicex) split view with the side focused: the side tab goes there
         if crate::ui::tabs::divert(&route) {
             cx.notify();

@@ -5,6 +5,6 @@ Maintainer: Zrzur contributors <https://github.com/zrzur>
 Section: net
 Priority: optional
 Homepage: https://zrzur.com
-Depends: libc6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libvulkan1, libfontconfig1, libfreetype6, libasound2t64 | libasound2, libx11-xcb1, libxcb1
+Depends: libc6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libvulkan1, libfontconfig1, libfreetype6, libasound2t64 | libasound2, libx11-xcb1, libxcb1, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-good
 Description: Zrzur, group chat for friends and communities
  Servers with text and voice channels, roles, screen sharing and bots.

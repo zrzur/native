@@ -116,7 +116,7 @@ pub fn blocked_message(count: u64, p: &Palette) -> AnyElement {
         .text_color(p.fg_muted)
         .hover(|d| d.bg(tokens::message_hover()))
         .child(icons::icon("x", 16., p.fg_muted))
-        .child(tf("{0, plural, one {# blocked message} other {# blocked messages}}", &[count.into()]))
+        .child(crate::ui::dir_text::says(tf("{0, plural, one {# blocked message} other {# blocked messages}}", &[count.into()])))
         .into_any_element()
 }
 
@@ -139,7 +139,7 @@ pub fn ignored_message(run: &str, count: u64, shown: bool, list: &ListState, p: 
         .text_color(p.fg_muted)
         .hover(|d| d.bg(tokens::message_hover()))
         .child(icons::icon("eye-slash", 16., p.fg_muted))
-        .child(tf("{0, plural, one {# ignored message} other {# ignored messages}}", &[count.into()]))
+        .child(crate::ui::dir_text::says(tf("{0, plural, one {# ignored message} other {# ignored messages}}", &[count.into()])))
         .child(
             div()
                 .font_weight(gpui::FontWeight::SEMIBOLD)

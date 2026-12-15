@@ -1062,10 +1062,10 @@ impl DiscoveryPage {
                             .text_size(px(13.))
                             .text_color(p.fg_secondary)
                             .child(Icon::new(L::Users).size(px(16.)))
-                            .child(t_args(
+                            .child(crate::ui::dir_text::says(t_args(
                                 "{0, plural, one {# member} other {# members}}",
                                 &[("0", count.into())],
-                            )),
+                            ))),
                     ),
             )
     }
