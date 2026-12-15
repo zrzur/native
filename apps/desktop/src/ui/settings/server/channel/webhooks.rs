@@ -339,11 +339,7 @@ impl WebhooksPanel {
             &self.state,
             cx,
             move |api| async move {
-                api.post::<serde_json::Value>(
-                    &format!("/webhooks/{}/test", zrzur_core::api::seg(&id)),
-                    &json!({ "content": content }),
-                )
-                .await
+                api.test_webhook(&id, &content).await
             },
             move |this: &mut Self, r, cx| {
                 this.testing = None;
@@ -404,7 +400,7 @@ impl WebhooksPanel {
                 let Some(api) = state.read(cx).api.clone() else { return };
                 let handle = window.window_handle();
                 cx.spawn(async move |cx| {
-                    let fut = async move { api.post::<v0::Webhook>(&format!("/webhooks/{}/token", zrzur_core::api::seg(&id)), &json!({})).await };
+                    let fut = async move { api.renew_webhook_token(&id).await };
                     let r = match crate::runtime::run(fut).await {
                         Ok(Ok(h)) => Ok(h),
                         Ok(Err(e)) => Err(crate::errors::error_text(&e)),
@@ -625,11 +621,7 @@ impl EditWebhook {
                         .await?
                         .into();
                 }
-                api.patch::<serde_json::Value>(
-                    &format!("/webhooks/{}", zrzur_core::api::seg(&id)),
-                    &body,
-                )
-                .await
+                api.edit_webhook_raw(&id, &body).await
             },
             move |this: &mut Self, r, cx| {
                 this.busy = false;

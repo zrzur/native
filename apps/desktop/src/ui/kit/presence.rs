@@ -26,7 +26,7 @@ use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, ElementId, Hsla, InteractiveElement,
+    Animation, AnimationExt as _, AnyElement, App, ElementId, Hsla, InteractiveElement, SharedString,
     IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
@@ -230,6 +230,56 @@ pub fn hover(
         })
         .into_any_element();
     (t, sensor)
+}
+
+thread_local! {
+    /// hover flags shared by [`touch_sensor`] and [`touch_layer`]
+    static TOUCHED: std::cell::RefCell<std::collections::HashMap<SharedString, bool>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// For an element built without a `Window` that callers keep chaining
+/// (a `Stateful<Div>`): put `touch_sensor(id)` as its LAST child (it must
+/// be `relative()`); it reports the pointer for `id`.
+pub fn touch_sensor(id: impl Into<SharedString>) -> AnyElement {
+    let id: SharedString = id.into();
+    div()
+        .id(ElementId::Name(format!("{id}:touch-sensor").into()))
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .on_hover(move |h, window, _| {
+            let changed = TOUCHED.with(|t| t.borrow_mut().insert(id.clone(), *h) != Some(*h));
+            if changed {
+                window.refresh();
+            }
+        })
+        .into_any_element()
+}
+
+/// A part of that element drawn with the eased hover `t` of `id` (0 → 1
+/// over `ms`, back when the pointer leaves); see [`touch_sensor`].
+pub fn touch_layer(id: impl Into<SharedString>, ms: u32, curve: Curve, build: impl FnOnce(f32) -> AnyElement + 'static) -> TouchLayer {
+    TouchLayer { id: id.into(), ms, curve, build: Box::new(build) }
+}
+
+/// See [`touch_layer`].
+#[derive(gpui::IntoElement)]
+pub struct TouchLayer {
+    id: SharedString,
+    ms: u32,
+    curve: Curve,
+    build: Box<dyn FnOnce(f32) -> AnyElement>,
+}
+
+impl gpui::RenderOnce for TouchLayer {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let on = TOUCHED.with(|t| t.borrow().get(&self.id).copied().unwrap_or(false))
+            || FORCED_HOVER.with(|f| f.borrow().as_ref().is_some_and(|f| self.id.contains(f.as_str())));
+        let t = tween(ElementId::Name(format!("{}:touch-t", self.id).into()), if on { 1. } else { 0. }, self.ms, self.curve, window, cx);
+        (self.build)(t)
+    }
 }
 
 thread_local! {

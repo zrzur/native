@@ -76,6 +76,28 @@ fn give_button(id: impl Into<gpui::ElementId>, small: bool, disabled: bool) -> g
         .bg(gpui::linear_gradient(135., gpui::linear_color_stop(a, 0.), gpui::linear_color_stop(b, 1.)))
         .when(disabled, |d| d.opacity(0.5))
         .when(!disabled, |d| d.cursor_pointer().hover(|d| d.opacity(0.92)))
+        // (lane motion) `zShine 4.2s ease-in-out infinite`: a light passes
+        // over the gold now and then (under the label; not when disabled)
+        .when(!disabled && !small, |d| d.relative().overflow_hidden().child(shine()))
+}
+
+/// The band of `zShine`: 45 % wide, transparent → white 55 % →
+/// transparent (two 2-stop halves), still at 0-55 %, then across; the
+/// web's skew is left out (no transform on a div).
+fn shine() -> AnyElement {
+    use crate::ui::kit::presence::{Curve, keyframes_eased, looping};
+    let white = gpui::white().opacity(0.55);
+    let clear = gpui::white().opacity(0.);
+    let band = div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .w(relative(0.45))
+        .flex()
+        .child(div().h_full().w(relative(0.5)).bg(gpui::linear_gradient(90., gpui::linear_color_stop(clear, 0.), gpui::linear_color_stop(white, 1.))))
+        .child(div().h_full().w(relative(0.5)).bg(gpui::linear_gradient(90., gpui::linear_color_stop(white, 0.), gpui::linear_color_stop(clear, 1.))));
+    const STOPS: [(f32, f32); 3] = [(0., -0.585), (0.55, -0.585), (1., 1.035)];
+    looping(band, "wings-shine", 4200, Curve::Linear, 0., |d, t| d.left(relative(keyframes_eased(&STOPS, t, Curve::EaseInOut))))
 }
 
 fn section_head(p: &crate::theme::Palette, title: String, text: Option<String>) -> gpui::Div {
@@ -129,7 +151,7 @@ impl SuperchargeServer {
             })
             .await;
             let perks = crate::runtime::run(async move {
-                api2.get::<Value>(&format!("/servers/{}/perks", zrzur_core::api::seg(&id2))).await
+                api2.server_perks::<Value>(&id2).await
             })
             .await;
             let _ = this.update(cx, |v, cx| {
@@ -211,12 +233,7 @@ impl SuperchargeServer {
             window,
             cx,
             move |api| async move {
-                api.send_raw(
-                    reqwest::Method::PUT,
-                    &format!("/servers/{}/perks/{}", zrzur_core::api::seg(&id), tags::PERK_SERVER_TAG),
-                    None,
-                    &Default::default(),
-                )
+                api.server_perk_on(&id, tags::PERK_SERVER_TAG)
                 .await
                 .map(|_| ())
                 .map_err(api_err)
@@ -980,7 +997,10 @@ impl Render for SuperchargeServer {
                     );
                 }
             }
-            body = body.child(sheet);
+            // (lane motion) `zPopIn .28s` (0.2, 0.8, 0.2, 1): rises 6 px and fades in (scale .96 waits for K29)
+            body = body.child(crate::ui::kit::presence::css_once(sheet, "wings-sheet-pop", 280, crate::ui::kit::presence::Curve::Micro, |d, t| {
+                d.opacity(t.clamp(0., 1.)).relative().top(px(6. * (1. - t)))
+            }));
         }
 
         // the sticky bar of the web becomes the dialog's footer action
@@ -1017,11 +1037,11 @@ impl SuperchargeTeam {
         let need_team = self.team.is_null();
         cx.spawn(async move |this, cx| {
             let team = if need_team {
-                crate::runtime::run(async move { api2.get::<Value>(&format!("/teams/{}", zrzur_core::api::seg(&id2))).await }).await.ok().and_then(|r| r.ok())
+                crate::runtime::run(async move { api2.team_get(&id2).await }).await.ok().and_then(|r| r.ok())
             } else {
                 None
             };
-            let perks = crate::runtime::run(async move { api.get::<Value>(&format!("/teams/{}/perks", zrzur_core::api::seg(&id))).await }).await;
+            let perks = crate::runtime::run(async move { api.team_perks(&id).await }).await;
             let _ = this.update(cx, |v, cx| {
                 if let Some(t) = team {
                     v.team = t;
@@ -1058,9 +1078,9 @@ impl SuperchargeTeam {
 
     fn take_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(wing) = Self::mine(cx).into_iter().find(|s| s.team_id.as_deref() == Some(&self.team_id)) else { return };
-        let path = format!("/billing/supercharges/{}", zrzur_core::api::seg(&wing.id));
+        let id = wing.id.clone();
         self.call(window, cx, move |api| async move {
-            api.patch::<v0::BillingOverview>(&path, &serde_json::json!({ "unplace": true })).await.map_err(api_err)
+            api.billing_edit_supercharge::<v0::BillingOverview>(&id, &serde_json::json!({ "unplace": true })).await.map_err(api_err)
         });
     }
 

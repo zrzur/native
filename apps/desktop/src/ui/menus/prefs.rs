@@ -4,18 +4,23 @@
 //!
 //! - `notifications` (`NotificationOptions.ts`, `notificationLevels.ts`):
 //!   per server and channel level, mutes with an end, suppress options
-//! - `server-folders`: kept by `crate::logic` (the rail's store); the
-//!   folder setters here write through it
+//! - `server-folders`: the rail's store
 //! - `pins` (`Pins.ts`): pinned conversations and channels
+//!
+//! (lane core) These three live in the shared stores
+//! (`crate::logic::stores()`, `zrzur_core::stores`), which load, save and
+//! sync them for every app; the functions here only read and change them.
 //! - ignored people (`client/ignored.ts`): `/users/@me/ignored`
 //! - `advanced:copy_id` (`Settings.ts`, a setting of this device)
 //!
 //! Read with [`get`]; change with the setters, which save at once.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 use gpui::{App, AppContext, Entity};
 use serde::{Deserialize, Serialize};
+use zrzur_logic::state::notification_levels::NotificationState;
+use zrzur_logic::state::notification_options::{MuteState, NotificationOptions, SuppressKind};
 use serde_json::Value;
 
 use crate::state::AppState;
@@ -29,41 +34,16 @@ pub struct Mute {
     pub until: Option<i64>,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct Notifications {
-    #[serde(default)]
-    pub server: BTreeMap<String, Level>,
-    #[serde(default)]
-    pub channel: BTreeMap<String, Level>,
-    #[serde(default)]
-    pub server_mutes: BTreeMap<String, Mute>,
-    #[serde(default)]
-    pub channel_mutes: BTreeMap<String, Mute>,
-    #[serde(default)]
-    pub suppress_everyone: BTreeMap<String, bool>,
-    #[serde(default)]
-    pub suppress_roles: BTreeMap<String, bool>,
-}
-
 /// A server folder: the app's one `server-folders` store
 /// (`crate::logic::stores()`), which the rail draws from.
 pub use zrzur_logic::state::server_folders::ServerFolder as Folder;
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-struct Pins {
-    #[serde(default)]
-    channels: Vec<String>,
-}
-
 /// `PINS_MAX`
-pub const PINS_MAX: usize = 20;
+pub const PINS_MAX: usize = zrzur_logic::state::pins::PINS_MAX;
 
 #[derive(Default)]
 pub struct Prefs {
-    pub notifications: Notifications,
-    pub pins: Vec<String>,
     pub ignored: HashSet<String>,
-    revision: BTreeMap<String, i64>,
     fetched: bool,
 }
 
@@ -109,20 +89,10 @@ pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-/// The synced keys kept here (`server-folders` lives in `crate::logic`)
-const KEYS: [&str; 2] = ["notifications", "pins"];
-
-/// Takes the synced values the app already has (Ready, settings events) and,
-/// the first time, fetches the keys and the ignored list. Call before a menu
-/// opens; cheap when nothing changed.
+/// The first time, fetches the ignored list. Call before a menu opens;
+/// cheap after that.
 pub fn ensure(state: &Entity<AppState>, cx: &mut App) {
     let prefs = entity(cx);
-    let settings = state.read(cx).store.settings.clone();
-    prefs.update(cx, |p, cx| {
-        if p.merge_all(&settings) {
-            cx.notify();
-        }
-    });
     if prefs.read(cx).fetched {
         return;
     }
@@ -130,14 +100,8 @@ pub fn ensure(state: &Entity<AppState>, cx: &mut App) {
     prefs.update(cx, |p, _| p.fetched = true);
     let weak = prefs.downgrade();
     cx.spawn(async move |cx| {
-        let a = api.clone();
-        let settings = crate::runtime::run(async move { a.fetch_settings(&KEYS).await }).await;
-        let a = api.clone();
-        let ignored = crate::runtime::run(async move { a.get::<Value>("/users/@me/ignored").await }).await;
+        let ignored = crate::runtime::run(async move { api.get::<Value>("/users/@me/ignored").await }).await;
         let _ = weak.update(cx, |p, cx| {
-            if let Ok(Ok(s)) = settings {
-                p.merge_all(&s);
-            }
             if let Ok(Ok(v)) = ignored {
                 p.take_ignored(&v);
             }
@@ -149,132 +113,23 @@ pub fn ensure(state: &Entity<AppState>, cx: &mut App) {
 }
 
 impl Prefs {
-    fn merge_all(&mut self, settings: &zrzur_core::models::UserSettings) -> bool {
-        let mut changed = false;
-        for key in KEYS {
-            if let Some((ts, data)) = settings.get(key)
-                && self.revision.get(key).is_none_or(|old| ts > old)
-                && let Ok(v) = serde_json::from_str::<Value>(data)
-            {
-                self.revision.insert(key.to_owned(), *ts);
-                match key {
-                    "notifications" => self.notifications = clean_notifications(&v),
-                    "pins" => {
-                        let list = serde_json::from_value::<Pins>(v).map(|p| p.channels).unwrap_or_default();
-                        let mut out: Vec<String> = Vec::new();
-                        for id in list {
-                            if !id.is_empty() && !out.contains(&id) && out.len() < PINS_MAX {
-                                out.push(id);
-                            }
-                        }
-                        self.pins = out;
-                    }
-                    _ => {}
-                }
-                changed = true;
-            }
-        }
-        changed
-    }
-
     fn take_ignored(&mut self, v: &Value) {
         if let Some(users) = v.get("users").and_then(|u| u.as_array()) {
             self.ignored = users.iter().filter_map(|u| u.as_str().map(str::to_owned)).collect();
         }
     }
-
-    fn value_of(&self, key: &str) -> Value {
-        match key {
-            "notifications" => serde_json::to_value(&self.notifications).unwrap_or(Value::Null),
-            "pins" => serde_json::to_value(Pins { channels: self.pins.clone() }).unwrap_or(Value::Null),
-            _ => Value::Null,
-        }
-    }
 }
 
-/// `NotificationOptions.clean`
-fn clean_notifications(v: &Value) -> Notifications {
-    let mut out = Notifications::default();
-    let now = now_ms();
-    let levels = ["all", "mention", "none"];
-    let mut level_map = |field: &str, mutes: &mut BTreeMap<String, Mute>| -> BTreeMap<String, Level> {
-        let mut map = BTreeMap::new();
-        if let Some(obj) = v.get(field).and_then(|o| o.as_object()) {
-            for (id, entry) in obj {
-                match entry.as_str() {
-                    Some("muted") => {
-                        mutes.insert(id.clone(), Mute::default());
-                    }
-                    Some(l) if levels.contains(&l) => {
-                        map.insert(id.clone(), l.to_owned());
-                    }
-                    _ => {}
-                }
-            }
-        }
-        map
-    };
-    let mut server_mutes = BTreeMap::new();
-    let mut channel_mutes = BTreeMap::new();
-    out.server = level_map("server", &mut server_mutes);
-    out.channel = level_map("channel", &mut channel_mutes);
-    let mutes = |field: &str, into: &mut BTreeMap<String, Mute>| {
-        if let Some(obj) = v.get(field).and_then(|o| o.as_object()) {
-            for (id, entry) in obj {
-                if !entry.is_object() {
-                    continue;
-                }
-                match entry.get("until") {
-                    None | Some(Value::Null) => {
-                        into.insert(id.clone(), Mute::default());
-                    }
-                    Some(u) => {
-                        if let Some(until) = u.as_f64().map(|f| f as i64)
-                            && until > now
-                        {
-                            into.insert(id.clone(), Mute { until: Some(until) });
-                        }
-                    }
-                }
-            }
-        }
-    };
-    mutes("server_mutes", &mut server_mutes);
-    mutes("channel_mutes", &mut channel_mutes);
-    out.server_mutes = server_mutes;
-    out.channel_mutes = channel_mutes;
-    let flags = |field: &str| -> BTreeMap<String, bool> {
-        v.get(field)
-            .and_then(|o| o.as_object())
-            .map(|o| o.iter().filter_map(|(k, b)| b.as_bool().map(|b| (k.clone(), b))).collect())
-            .unwrap_or_default()
-    };
-    out.suppress_everyone = flags("suppress_everyone");
-    out.suppress_roles = flags("suppress_roles");
-    out
+/// Reads the shared `notifications` store.
+fn notif<R>(f: impl FnOnce(&NotificationOptions) -> R) -> R {
+    f(&crate::logic::stores().lock().notifications)
 }
 
-/// Changes the store and sends the key (`Sync.save`).
-fn change(state: &Entity<AppState>, key: &'static str, cx: &mut App, f: impl FnOnce(&mut Prefs)) {
-    let prefs = entity(cx);
-    let ts = now_ms();
-    let value = prefs.update(cx, |p, cx| {
-        f(p);
-        p.revision.insert(key.to_owned(), ts);
-        cx.notify();
-        p.value_of(key)
-    });
+/// Changes the shared `notifications` store; it is saved and synced
+/// (`Sync.save`) by the shared stores.
+fn change_notif(cx: &mut App, f: impl FnOnce(&mut NotificationOptions)) {
+    crate::logic::stores().lock().update("notifications", |st| f(&mut st.notifications));
     crate::ui::menus::refresh(cx);
-    let Some(api) = state.read(cx).api.clone() else { return };
-    let mut map = serde_json::Map::new();
-    map.insert(key.to_owned(), Value::String(value.to_string()));
-    let st = state.downgrade();
-    cx.spawn(async move |cx| {
-        if let Ok(Err(e)) = crate::runtime::run(async move { api.set_settings(&map, Some(ts)).await }).await {
-            let _ = st.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx));
-        }
-    })
-    .detach();
 }
 
 // ------------------------------------------------------------ notifications
@@ -284,21 +139,17 @@ pub fn mute_active(m: Option<&Mute>) -> bool {
     m.is_some_and(|m| m.until.is_none_or(|u| u > now_ms()))
 }
 
-fn notif(cx: &App) -> Notifications {
-    get(cx).map(|p| p.notifications.clone()).unwrap_or_default()
+pub fn server_level(_cx: &App, server: &str) -> Option<Level> {
+    notif(|n| n.get_server(server)).map(|l| l.as_str().to_owned())
 }
-
-pub fn server_level(cx: &App, server: &str) -> Option<Level> {
-    get(cx).and_then(|p| p.notifications.server.get(server).cloned())
+pub fn channel_level(_cx: &App, channel: &str) -> Option<Level> {
+    notif(|n| n.get_channel(channel)).map(|l| l.as_str().to_owned())
 }
-pub fn channel_level(cx: &App, channel: &str) -> Option<Level> {
-    get(cx).and_then(|p| p.notifications.channel.get(channel).cloned())
+pub fn server_mute(_cx: &App, server: &str) -> Option<Mute> {
+    notif(|n| n.get_server_mute(server).map(|m| Mute { until: m.until })).filter(|m| mute_active(Some(m)))
 }
-pub fn server_mute(cx: &App, server: &str) -> Option<Mute> {
-    get(cx).and_then(|p| p.notifications.server_mutes.get(server).cloned()).filter(|m| mute_active(Some(m)))
-}
-pub fn channel_mute(cx: &App, channel: &str) -> Option<Mute> {
-    get(cx).and_then(|p| p.notifications.channel_mutes.get(channel).cloned()).filter(|m| mute_active(Some(m)))
+pub fn channel_mute(_cx: &App, channel: &str) -> Option<Mute> {
+    notif(|n| n.get_channel_mute(channel).map(|m| Mute { until: m.until })).filter(|m| mute_active(Some(m)))
 }
 
 /// `isMuted(server)`
@@ -330,55 +181,23 @@ pub fn compute_for_server(cx: &App, server: &zrzur_core::models::Server) -> Leve
     }
 }
 
-pub fn set_server_level(state: &Entity<AppState>, server: &str, level: Option<&str>, cx: &mut App) {
-    let id = server.to_owned();
-    let level = level.map(str::to_owned);
-    change(state, "notifications", cx, move |p| match level {
-        Some(l) => {
-            p.notifications.server.insert(id, l);
-        }
-        None => {
-            p.notifications.server.remove(&id);
-        }
-    });
+pub fn set_server_level(_state: &Entity<AppState>, server: &str, level: Option<&str>, cx: &mut App) {
+    let level = level.and_then(NotificationState::parse);
+    change_notif(cx, |n| n.set_server(server, level));
 }
 
-pub fn set_channel_level(state: &Entity<AppState>, channel: &str, level: Option<&str>, cx: &mut App) {
-    let id = channel.to_owned();
-    let level = level.map(str::to_owned);
-    change(state, "notifications", cx, move |p| match level {
-        Some(l) => {
-            p.notifications.channel.insert(id, l);
-        }
-        None => {
-            p.notifications.channel.remove(&id);
-        }
-    });
+pub fn set_channel_level(_state: &Entity<AppState>, channel: &str, level: Option<&str>, cx: &mut App) {
+    let level = level.and_then(NotificationState::parse);
+    change_notif(cx, |n| n.set_channel(channel, level));
 }
 
 /// `setServerMute(server, { until })`; `None` unmutes.
-pub fn set_server_mute(state: &Entity<AppState>, server: &str, mute: Option<Mute>, cx: &mut App) {
-    let id = server.to_owned();
-    change(state, "notifications", cx, move |p| match mute {
-        Some(m) => {
-            p.notifications.server_mutes.insert(id, m);
-        }
-        None => {
-            p.notifications.server_mutes.remove(&id);
-        }
-    });
+pub fn set_server_mute(_state: &Entity<AppState>, server: &str, mute: Option<Mute>, cx: &mut App) {
+    change_notif(cx, |n| n.set_server_mute(server, mute.map(|m| MuteState { until: m.until })));
 }
 
-pub fn set_channel_mute(state: &Entity<AppState>, channel: &str, mute: Option<Mute>, cx: &mut App) {
-    let id = channel.to_owned();
-    change(state, "notifications", cx, move |p| match mute {
-        Some(m) => {
-            p.notifications.channel_mutes.insert(id, m);
-        }
-        None => {
-            p.notifications.channel_mutes.remove(&id);
-        }
-    });
+pub fn set_channel_mute(_state: &Entity<AppState>, channel: &str, mute: Option<Mute>, cx: &mut App) {
+    change_notif(cx, |n| n.set_channel_mute(channel, mute.map(|m| MuteState { until: m.until })));
 }
 
 /// `"everyone" | "roles"`
@@ -388,14 +207,18 @@ pub enum Suppress {
     Roles,
 }
 
+impl Suppress {
+    fn kind(self) -> SuppressKind {
+        match self {
+            Suppress::Everyone => SuppressKind::Everyone,
+            Suppress::Roles => SuppressKind::Roles,
+        }
+    }
+}
+
 /// `getSuppress` (own choice for a server or channel)
-pub fn get_suppress(cx: &App, kind: Suppress, target: &str) -> Option<bool> {
-    let n = notif(cx);
-    let map = match kind {
-        Suppress::Everyone => &n.suppress_everyone,
-        Suppress::Roles => &n.suppress_roles,
-    };
-    map.get(target).copied()
+pub fn get_suppress(_cx: &App, kind: Suppress, target: &str) -> Option<bool> {
+    notif(|n| n.get_suppress(kind.kind(), target))
 }
 
 /// `isSuppressed` for a channel (inherits its server)
@@ -403,22 +226,8 @@ pub fn is_suppressed(cx: &App, kind: Suppress, channel: &str, server: Option<&st
     get_suppress(cx, kind, channel).or_else(|| server.and_then(|s| get_suppress(cx, kind, s))).unwrap_or(false)
 }
 
-pub fn set_suppress(state: &Entity<AppState>, kind: Suppress, target: &str, value: Option<bool>, cx: &mut App) {
-    let id = target.to_owned();
-    change(state, "notifications", cx, move |p| {
-        let map = match kind {
-            Suppress::Everyone => &mut p.notifications.suppress_everyone,
-            Suppress::Roles => &mut p.notifications.suppress_roles,
-        };
-        match value {
-            Some(v) => {
-                map.insert(id, v);
-            }
-            None => {
-                map.remove(&id);
-            }
-        }
-    });
+pub fn set_suppress(_state: &Entity<AppState>, kind: Suppress, target: &str, value: Option<bool>, cx: &mut App) {
+    change_notif(cx, |n| n.set_suppress(kind.kind(), target, value));
 }
 
 // ------------------------------------------------------------ folders
@@ -471,31 +280,22 @@ pub fn edit_folder(_state: &Entity<AppState>, folder: &str, name: Option<String>
 
 // ------------------------------------------------------------ pins
 
-pub fn is_pinned(cx: &App, channel: &str) -> bool {
-    get(cx).is_some_and(|p| p.pins.iter().any(|c| c == channel))
+pub fn is_pinned(_cx: &App, channel: &str) -> bool {
+    crate::logic::stores().lock().pins.is_pinned(channel)
 }
 
-/// `Pins.toggle`: false when the pin did not fit ([`PINS_MAX`]).
+/// `Pins.toggle`: false when the pin did not fit ([`PINS_MAX`]); pins of
+/// channels that are gone make room.
 pub fn toggle_pin(state: &Entity<AppState>, channel: &str, cx: &mut App) -> bool {
-    let current = get(cx).map(|p| p.pins.clone()).unwrap_or_default();
-    let channel = channel.to_owned();
-    if current.contains(&channel) {
-        change(state, "pins", cx, move |p| p.pins.retain(|c| *c != channel));
-        return true;
-    }
-    let known: Vec<String> = {
+    let pinned: Vec<String> = crate::logic::stores().lock().pins.list().to_vec();
+    let known: HashSet<String> = {
         let s = state.read(cx);
-        current.into_iter().filter(|c| s.store.channels.contains_key(c)).collect()
+        pinned.into_iter().filter(|c| s.store.channels.contains_key(c)).collect()
     };
-    if known.len() >= PINS_MAX {
-        return false;
-    }
-    change(state, "pins", cx, move |p| {
-        let mut list = known;
-        list.push(channel);
-        p.pins = list;
-    });
-    true
+    let is_known = |id: &str| known.contains(id);
+    let done = crate::logic::stores().lock().update("pins", |st| st.pins.toggle(channel, Some(&is_known)));
+    crate::ui::menus::refresh(cx);
+    done
 }
 
 // ------------------------------------------------------------ ignored

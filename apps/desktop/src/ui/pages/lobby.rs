@@ -29,7 +29,6 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
-use zrzur_core::api::seg;
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission as P, can, has, server_permissions};
 use zrzur_i18n::t;
@@ -589,12 +588,11 @@ impl Page {
             && self.news.as_ref().map(|n| n.0.as_str()) != Some(last.as_str())
         {
             self.news = Some((last.clone(), None));
-            let path = format!("/channels/{}/messages?limit=1", seg(&channel));
             let sv = server.to_owned();
             kit::load(
                 &self.state,
                 cx,
-                move |api| async move { api.get::<Value>(&path).await },
+                move |api| async move { api.latest_message_json(&channel).await },
                 move |this: &mut Self, r, cx| {
                     if this.server.as_deref() != Some(sv.as_str()) {
                         return;
@@ -614,12 +612,12 @@ impl Page {
         }
         if sections.contains(&v0::LobbySection::Newcomers) && self.newest.is_none() {
             self.newest = Some(vec![]);
-            let path = format!("/servers/{}/members?limit=100&newest=true", seg(server));
             let sv = server.to_owned();
+            let id = server.to_owned();
             kit::load(
                 &self.state,
                 cx,
-                move |api| async move { api.get::<Value>(&path).await },
+                move |api| async move { api.newest_members_json(&id, 100).await },
                 move |this: &mut Self, r, cx| {
                     if this.server.as_deref() == Some(sv.as_str()) {
                         this.newest = Some(r.map(|v| Self::people_of(&v)).unwrap_or_default());
@@ -630,12 +628,12 @@ impl Page {
         }
         if team && self.members.is_none() {
             self.members = Some(vec![]);
-            let path = format!("/servers/{}/members", seg(server));
             let sv = server.to_owned();
+            let id = server.to_owned();
             kit::load(
                 &self.state,
                 cx,
-                move |api| async move { api.get::<Value>(&path).await },
+                move |api| async move { api.members_json(&id).await },
                 move |this: &mut Self, r, cx| {
                     if this.server.as_deref() == Some(sv.as_str()) {
                         this.members = Some(r.map(|v| Self::people_of(&v)).unwrap_or_default());

@@ -324,14 +324,14 @@ impl IconBtn {
             .size(px(self.icon_size))
             .flex_none()
             .child(div().absolute().inset_0().child(icons::icon(self.icon, self.icon_size, self.color)))
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .opacity(0.)
-                    .group_hover(group, |s| s.opacity(1.))
-                    .child(icons::icon(self.icon, self.icon_size, self.hover_color)),
-            )
+            // (lane motion) the hover colour eases in (`--transitions-fast`)
+            .child({
+                let _ = group;
+                let (icon, size, color) = (self.icon, self.icon_size, self.hover_color);
+                crate::ui::kit::presence::touch_layer(self.id.clone(), 120, crate::ui::kit::presence::Curve::Standard, move |t| {
+                    div().absolute().inset_0().opacity(t).child(icons::icon(icon, size, color)).into_any_element()
+                })
+            })
     }
     fn build(self) -> gpui::Stateful<gpui::Div> {
         self.build_glyph(|g| g.into_any_element())
@@ -351,9 +351,17 @@ impl IconBtn {
             .justify_center()
             .rounded(px(self.radius))
             .cursor_pointer()
-            .when_some(self.hover_bg, |d, bg| d.hover(move |s| s.bg(bg)))
+            .relative()
+            // (lane motion) the hover background eases in too, under the glyph
+            .when_some(self.hover_bg, |d, bg| {
+                let radius = self.radius;
+                d.child(crate::ui::kit::presence::touch_layer(self.id.clone(), 120, crate::ui::kit::presence::Curve::Standard, move |t| {
+                    div().absolute().inset_0().rounded(px(radius)).bg(bg.opacity(t)).into_any_element()
+                }))
+            })
             .when_some(tip, |d, text| d.tooltip(crate::ui::kit::tooltip::tooltip(text.clone())))
             .child(glyph)
+            .child(crate::ui::kit::presence::touch_sensor(self.id.clone()))
     }
 }
 
@@ -2471,7 +2479,9 @@ impl ChatView {
             // TicketAction: a ticket channel's actions (pages lane)
             .children(crate::ui::pages::tickets::ticket_actions(&state, &channel, cx))
             // (lane screens) phones: settings, threads and pins wait (ChannelHeader.tsx `!phone()`)
-            .children(settings.filter(|_| !phone))
+            // a narrow pane (a split side, a part): the gear goes too, so the
+            // name keeps room (the channel list's gear opens the same)
+            .children(settings.filter(|_| !phone && !(self.view_w.get() > 0. && self.view_w.get() < 420.)))
             .when(!phone, |d| d.child(threads).child(pins))
             .children(members)
             .map(|d| match (search_icon, &self.search) {

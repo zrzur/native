@@ -45,14 +45,14 @@ pub fn toggle_list(cx: &mut App) {
     cx.refresh_windows();
 }
 
-fn share(width: f32) -> f32 {
+fn share_of(width: f32, list_open: bool) -> f32 {
     if let Some(own) = SHARE.with(Cell::get) {
         return own;
     }
     if width <= 0. {
         return 0.5;
     }
-    let list = if LIST_OPEN.with(Cell::get) { LIST_WIDTH } else { 0. };
+    let list = if list_open { LIST_WIDTH } else { 0. };
     ((width + list) / (2. * width)).min(0.7)
 }
 
@@ -84,6 +84,13 @@ impl PlaceView {
 
     /// A new place for this view (the same view follows the address)
     pub fn set_path(&mut self, path: &str, cx: &mut Context<Self>) {
+        // (lane screens) a server's address already shown as its channel or
+        // lobby (see render) stays as it is
+        if let Route::Server(server) = path_route(path)
+            && matches!(path_route(&self.path), Route::Channel { server: s, .. } | Route::Lobby { server: s } if s == server)
+        {
+            return;
+        }
         if self.path != path {
             self.path = path.to_owned();
             // (lane screens, low RAM) the views of the place left go: only
@@ -154,6 +161,20 @@ fn elsewhere(state: &Entity<AppState>, path: &str, cx: &App) -> AnyElement {
 impl Render for PlaceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
+        // (lane screens) a server's address is a step, not a page (the web's
+        // `ServerHome` navigates on): a pane shows the server's lobby or its
+        // first text channel, as the main page would
+        if let Route::Server(server) = path_route(&self.path) {
+            let s = state.read(cx);
+            let next = if crate::ui::pages::lobby::lobby_row_shown(s, &server) {
+                Some(Route::Lobby { server: server.clone() })
+            } else {
+                s.first_text_channel(&server).map(|channel| Route::Channel { server: server.clone(), channel })
+            };
+            if let Some(next) = next {
+                self.path = super::route_path(&next);
+            }
+        }
         let body = match path_route(&self.path) {
             Route::Channel { channel, .. } if crate::ui::voice_channel::is_voice(state.read(cx), &channel) => {
                 let linked = crate::ui::voice_channel::room_chat_of(state.read(cx), &channel).0;
@@ -241,9 +262,12 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
     });
     let rtl = crate::ui::is_rtl();
     let width = AREA.with(Cell::get).map(|b| f32::from(b.size.width)).unwrap_or(0.);
-    let list_open = LIST_OPEN.with(Cell::get);
+    // (lane screens) the side's own channel list only where both views keep
+    // their least width beside it; the page never goes under MIN_SIDE (it
+    // was squeezed to under 100 px in a 1000 px window)
+    let list_open = LIST_OPEN.with(Cell::get) && (width <= 0. || width >= 2. * MIN_SIDE + LIST_WIDTH);
     let least = MIN_SIDE + if list_open { LIST_WIDTH } else { 0. };
-    let side_w = if width > 0. { (share(width) * width).max(least).min((width - MIN_SIDE).max(least)) } else { least };
+    let side_w = if width > 0. { (share_of(width, list_open) * width).max(least).min(width - MIN_SIDE).max(160.) } else { least };
     let route = path_route(&path);
     let full_page = matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. });
     let server_id = match &route {

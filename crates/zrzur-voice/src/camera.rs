@@ -99,6 +99,11 @@ pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, Stri
         let (source, stop) = (source.clone(), stop.clone());
         let device = device.to_owned();
         std::thread::Builder::new().name("camera".into()).spawn(move || {
+            // (lane callvideo) a test picture instead of a device, for
+            // testing calls on a computer without a camera
+            if std::env::var_os("ZRZUR_TEST_CAMERA").is_some() {
+                return test_pattern(&source, &stop, preview, ready_tx);
+            }
             #[cfg(windows)]
             mf::run(&device, &source, &stop, preview, ready_tx);
             #[cfg(not(windows))]
@@ -185,6 +190,36 @@ pub fn test(device: &str, videos: Arc<Videos>, key: String) -> anyhow::Result<Ca
         Err(_) => {
             stop.store(true, Ordering::Relaxed);
             anyhow::bail!("The camera didn't start in time.")
+        }
+    }
+}
+
+/// (lane callvideo) A moving 720p test picture at 30 fps, through the same
+/// path as a camera's frames (`ZRZUR_TEST_CAMERA`)
+fn test_pattern(source: &NativeVideoSource, stop: &AtomicBool, preview: Option<(Arc<Videos>, String)>, ready: std::sync::mpsc::Sender<Result<(), String>>) {
+    let (w, h) = (CAMERA_WIDTH, CAMERA_HEIGHT);
+    let mut sink = Sink { source, preview, started: Instant::now(), count: 0 };
+    let _ = ready.send(Ok(()));
+    let every = Duration::from_secs_f64(1.0 / CAMERA_FPS as f64);
+    let mut nv12 = vec![0u8; (w * h * 3 / 2) as usize];
+    let mut n = 0u32;
+    while !stop.load(Ordering::Relaxed) {
+        let started = Instant::now();
+        // diagonal stripes moving right, fine lines to show the layer's sharpness
+        for y in 0..h {
+            let row = &mut nv12[(y * w) as usize..((y + 1) * w) as usize];
+            for (x, px) in row.iter_mut().enumerate() {
+                let v = (x as u32 + y + n * 4) % 64;
+                *px = if v < 2 { 235 } else { 40 + (v * 2) as u8 };
+            }
+        }
+        for (i, c) in nv12[(w * h) as usize..].iter_mut().enumerate() {
+            *c = if i % 2 == 0 { 100 } else { 160 };
+        }
+        sink.send(&nv12, w, h, w);
+        n = n.wrapping_add(1);
+        if let Some(rest) = every.checked_sub(started.elapsed()) {
+            std::thread::sleep(rest);
         }
     }
 }

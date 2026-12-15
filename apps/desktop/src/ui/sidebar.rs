@@ -386,7 +386,7 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
                         .min_w_0()
                         .gap(px(4.))
                         .when(super::is_rtl(), |d| d.flex_row_reverse())
-                        .child(div().truncate().child(name))
+                        .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&name)))
                         .when(official, |d| d.child(crate::ui::profile::official_label())),
                 )
                 .when(!line.is_empty(), |d| {
@@ -662,7 +662,9 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .line_height(px(22.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(tok::fg_primary())
-                            .child(name),
+                            // (lane setx) dir="auto", "…" on the end side (dir_text::auto_one)
+                            .when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(super::is_rtl(), |d| d.justify_end()))
+                            .child(crate::ui::dir_text::auto_one(&name)),
                     )
                     .child(
                         div()
@@ -923,7 +925,16 @@ fn channel_entry(
     .when(tools && !active, |d| {
         d.group_hover(group.clone(), |d| if rtl { d.pl(px(64.)) } else { d.pr(px(64.)) })
     })
-    .child(div().flex_1().min_w_0().truncate().when(rtl, |d| d.text_right()).child(name.clone()))
+    .child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .when(rtl, |d| d.text_right())
+            // (lane setx) dir="auto", "…" on the end side
+            .when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(rtl, |d| d.justify_end()))
+            .child(crate::ui::dir_text::auto_one(&name)),
+    )
     // VoiceOccupancy: the people in it, and the limit; the tools take its place
     .children(voice.as_ref().and_then(|info| {
         let count = s.store.voice.get(id).map(|l| l.len()).unwrap_or(0);

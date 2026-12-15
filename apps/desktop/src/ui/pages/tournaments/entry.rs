@@ -720,7 +720,7 @@ impl Detail {
                 move |mut menu, _, _| {
                     for (v, name) in options.clone() {
                         let this = this.clone();
-                        menu = menu.item(gpui_component::menu::PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                        menu = menu.item(gpui_component::menu::PopupMenuItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
                             let v = v.clone();
                             let _ = this.update(cx, |d, cx| {
                                 if out {

@@ -50,6 +50,11 @@ pub struct FriendsView {
     /// Friend requests the server put in the Spam folder (`spamRequests.ts`)
     spam: HashSet<String>,
     spam_loaded: bool,
+    /// (lane screens) the page's own width, as last drawn (the web header
+    /// reads its own width with a ResizeObserver)
+    width: std::rc::Rc<std::cell::Cell<f32>>,
+    /// narrow: the search opened in the header in place of the filters
+    search_open: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -98,6 +103,8 @@ impl FriendsView {
             page: Page::Online,
             query,
             show_spam: false,
+            width: Default::default(),
+            search_open: false,
             spam: HashSet::new(),
             spam_loaded: false,
             _subs: subs,
@@ -183,7 +190,18 @@ impl Render for FriendsView {
         let online: Vec<&User> = friends.iter().copied().filter(|u| u.online).collect();
 
         // ---- header
-        let width = f32::from(window.viewport_size().width);
+        // (lane screens) Friends.tsx: the header reads its own width; beside
+        // the lists (or in a split side or a part) the page is narrow on a
+        // wide screen too. Below 720 the search is an icon that opens in
+        // place of the filters; the phone and tablet layouts (and a pane
+        // under 520, where the four filters alone fill the header) put the
+        // filters and the search on their own rows; the words of "Add
+        // friend" from 900.
+        let measured = self.width.get();
+        let width = if measured > 0. { measured } else { f32::from(window.viewport_size().width) - 332. };
+        let rows = !crate::ui::screens::desktop() || width < 520.;
+        let narrow = width < 720.;
+        let show_field = !narrow || self.search_open || !q.is_empty();
         let view = cx.entity();
         let tabs = [
             (Page::Online, t("Online")),
@@ -241,20 +259,80 @@ impl Render for FriendsView {
             .on_click(move |_, window, cx| open_add_friend(window, cx, &st))
             .child(icon("user-plus", 16., gpui::white()))
             // the words come with room (the main area is 900 wide or more)
-            .when(width - 332. >= 900., |d| d.child(t("Add friend").into_owned()));
-        let search = kit::search_box("friends-search").flex_shrink_1().w(px(200.)).min_w(px(120.)).child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(Input::new(&self.query).appearance(false).small().cleanable(true)),
-        );
-        let header = kit::page_header("users")
-            .child(kit::header_title(t("Friends").into_owned(), 16.))
-            .child(div().flex_none().w(px(1.)).h(px(20.)).mx(px(4.)).bg(tok::slate2()))
-            .child(tab_row)
-            .child(div().flex_1())
-            .child(search)
-            .child(add_button);
+            .when(width >= 900., |d| d.child(t("Add friend").into_owned()));
+        let search_box = || {
+            kit::search_box("friends-search").child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Input::new(&self.query).appearance(false).small().cleanable(true)),
+            )
+        };
+        let v = view.clone();
+        let search_icon = div()
+            .id("friends-search-icon")
+            .flex_none()
+            .size(px(32.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(8.))
+            .cursor_pointer()
+            .hover(|d| d.bg(tok::nav_hover()))
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Search").into_owned()))
+            .on_click(move |_, window, cx| {
+                v.update(cx, |this, cx| {
+                    this.search_open = true;
+                    this.query.update(cx, |i, cx| i.focus(window, cx));
+                    cx.notify();
+                })
+            })
+            .child(icon("magnifying-glass", 18., tok::fg_secondary()));
+        let divider = || div().flex_none().w(px(1.)).h(px(20.)).mx(px(4.)).bg(tok::slate2());
+        let mut header = kit::page_header("users").child(kit::header_title(t("Friends").into_owned(), 16.));
+        let mut filters = None;
+        if rows {
+            header = header.child(div().flex_1());
+            filters = Some(
+                v_flex()
+                    .w_full()
+                    .gap(px(8.))
+                    .pt(px(8.))
+                    .px(px(16.))
+                    .pb(px(12.))
+                    .border_b_1()
+                    .border_color(tok::border_subtle())
+                    .child(div().id("friends-tabs-row").w_full().overflow_x_scroll().child(tab_row))
+                    .child(search_box().w_full().h(px(44.))),
+            );
+        } else if narrow && show_field {
+            header = header.child(divider()).child(search_box().flex_1().min_w_0());
+        } else {
+            header = header.child(divider()).child(tab_row).child(div().flex_1());
+            header = if show_field {
+                header.child(search_box().flex_shrink_1().w(px(200.)).min_w(px(120.)))
+            } else {
+                header.child(search_icon)
+            };
+        }
+        let header = header.child(add_button);
+        // an empty search closes again when it loses the keyboard (`onBlur`)
+        if q.is_empty() && self.search_open && (!narrow || !gpui::Focusable::focus_handle(self.query.read(cx), cx).is_focused(window)) {
+            self.search_open = false;
+        }
+        let probe_w = self.width.clone();
+        let probe = gpui::canvas(
+            move |b, window, _| {
+                let w = f32::from(b.size.width);
+                if (probe_w.get() - w).abs() > 0.5 {
+                    probe_w.set(w);
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
 
         // ---- results
         let add_action = |label: String, st: Entity<AppState>| -> AnyElement {
@@ -367,10 +445,13 @@ impl Render for FriendsView {
         }
 
         v_flex()
+            .relative()
             .size_full()
             .bg(tok::bg_page())
             .text_color(tok::fg_primary())
+            .child(probe)
             .child(header)
+            .children(filters)
             .child(
                 div()
                     .id("friends-scroll")

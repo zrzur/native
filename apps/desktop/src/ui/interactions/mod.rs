@@ -285,7 +285,7 @@ fn start(
     }
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         let result =
-            panels::call(async move { api.post::<Value>("/interactions/", &body).await }).await;
+            panels::call(async move { api.send_interaction(&body).await }).await;
         let _ = cx.update(|cx| {
             let now = chrono::Utc::now().timestamp_millis();
             match result {
@@ -569,12 +569,11 @@ pub fn load_commands(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     store_mut(cx)
         .commands
         .insert(key.clone(), CommandsLoad::Loading);
-    let path = match key.strip_prefix("bot:") {
-        Some(bot) => format!("/bots/{bot}/commands"),
-        None => format!("/servers/{key}/commands?channel={channel}"),
-    };
+    // (lane core) a bot's commands, else the server's for this channel
+    let dm = key.strip_prefix("bot:").map(str::to_owned);
+    let (sv, ch) = (key.clone(), channel.to_string());
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let result = panels::call(async move { api.get::<v0::ServerCommands>(&path).await }).await;
+        let result = panels::call(async move { api.commands_for_as::<v0::ServerCommands>(dm.as_deref(), &sv, Some(&ch)).await }).await;
         let _ = cx.update(|cx| {
             store_mut(cx).commands.insert(
                 key,

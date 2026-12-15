@@ -75,6 +75,8 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                             cx,
                         ),
                         "voice-unshare" => crate::voice::stop_share(cx),
+                        // (lane callvideo) camera on/off (`ZRZUR_TEST_CAMERA=1`: a test picture)
+                        "voice-camera" => crate::voice::toggle_camera(cx),
                         "voice-full" => crate::voice::toggle_fullscreen(cx),
                         "voice-others" => crate::voice::toggle_show_bar(cx),
                         "voice-focus" => {

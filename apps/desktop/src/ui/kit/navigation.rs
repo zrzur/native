@@ -81,6 +81,8 @@ pub fn section_nav(cx: &App) -> gpui::Div {
         .bg(t.bg_nav)
         .map(|d| if rtl { d.border_l_1() } else { d.border_r_1() })
         .border_color(t.border_subtle)
+        // (lane screens) `@media (max-width: 899px) { display: none }`
+        .when(crate::ui::screens::width() <= 899., |d| d.hidden())
 }
 
 /// A section label.

@@ -42,6 +42,12 @@ fn mixed(s: &str) -> bool {
     has_rtl(s) && zrzur_bidi::has_letter_of(s, Direction::Ltr)
 }
 
+/// Arabic (or another right-to-left script) in `s`: a box holding [`says_one`]
+/// or [`auto_one`] then lays it out as a flex row.
+pub fn has_arabic(s: &str) -> bool {
+    has_rtl(s)
+}
+
 fn has_rtl(s: &str) -> bool {
     zrzur_bidi::has_letter_of(s, Direction::Rtl)
 }

@@ -25,6 +25,7 @@ pub mod streamer;
 pub mod stage;
 pub mod still;
 pub mod tile;
+pub mod views;
 
 use std::cell::RefCell;
 use std::collections::HashMap;

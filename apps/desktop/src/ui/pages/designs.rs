@@ -765,6 +765,10 @@ impl Page {
             .items_center()
             .child(kit::icon("sparkle", 20., tok::accent()))
             .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(t("Designs").into_owned()));
+        // (lane screens) Stage.tsx `@media (max-width: 899px)`: the chapters
+        // as icons on the name's row, the search an icon opening its own row
+        let narrow = crate::ui::screens::width() <= 899.;
+        let search_open = narrow && DESIGNS_SEARCH_OPEN.with(std::cell::Cell::get);
         let mut tabs = hrow().flex_1().min_w_0().gap(px(4.)).items_center().overflow_hidden();
         for (id, icon, label, hint, on) in chapters {
             let me = me.clone();
@@ -773,7 +777,8 @@ impl Page {
                     .id(SharedString::from(format!("designs-chapter-{id}")))
                     .flex_none()
                     .h(px(44.))
-                    .px(px(12.))
+                    .when(narrow, |d| d.min_w(px(44.)).justify_center())
+                    .px(px(if narrow { 8. } else { 12. }))
                     .gap(px(8.))
                     .items_center()
                     .cursor_pointer()
@@ -788,21 +793,50 @@ impl Page {
                         let _ = me.update(cx, |v, cx| v.go(if id == "home" { "" } else { id }, cx));
                     })
                     .child(kit::icon(icon, 20., if on { tok::accent() } else { tok::icon_muted() }))
-                    .child(label),
+                    .when(!narrow, |d| d.child(label)),
             );
         }
         let search = kit::search_box("designs-search").w(px(260.)).child(div().flex_1().min_w_0().child(Input::new(&self.query).appearance(false).cleanable(true)));
-        let bar = hrow()
-            .w_full()
-            .gap(px(12.))
-            .items_center()
-            .pb(px(4.))
-            .border_b_1()
-            .border_color(tok::border_subtle())
-            .child(leave)
-            .child(brand)
-            .child(tabs)
-            .child(search);
+        let bar = if narrow {
+            let toggle = div()
+                .id("designs-search-toggle")
+                .flex_none()
+                .size(px(44.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.))
+                .cursor_pointer()
+                .hover(|d| d.bg(tok::nav_hover()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Search").into_owned()))
+                .on_click(|_, _, cx| {
+                    DESIGNS_SEARCH_OPEN.with(|o| o.set(!o.get()));
+                    cx.refresh_windows();
+                })
+                .child(kit::icon("magnifying-glass", 20., tok::fg_primary()));
+            gpui_component::v_flex()
+                .w_full()
+                .gap(px(4.))
+                .pb(px(4.))
+                .border_b_1()
+                .border_color(tok::border_subtle())
+                .child(hrow().w_full().min_h(px(44.)).gap(px(4.)).items_center().child(leave).child(brand).child(tabs).child(toggle))
+                .when(search_open, |d| d.child(search.w_full()))
+        } else {
+            gpui_component::v_flex().w_full().child(
+                hrow()
+                    .w_full()
+                    .gap(px(12.))
+                    .items_center()
+                    .pb(px(4.))
+                    .border_b_1()
+                    .border_color(tok::border_subtle())
+                    .child(leave)
+                    .child(brand)
+                    .child(tabs)
+                    .child(search),
+            )
+        };
 
         // tools, each with its name, for those who have them (their dialogs
         // are not native yet: shown, quiet)
@@ -1718,6 +1752,11 @@ impl Render for Page {
                 .children(flight),
         )
     }
+}
+
+thread_local! {
+    /// (lane screens) narrow windows: the designs search row is open
+    static DESIGNS_SEARCH_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 // ------------------------------------------------------------ dialogs

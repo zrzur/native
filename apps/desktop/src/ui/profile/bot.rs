@@ -53,10 +53,10 @@ pub fn load<V: 'static>(
 ) {
     let Some(api) = state.read(cx).api.clone() else { return };
     let id = bot.to_owned();
-    let path = format!("/bots/{}/invite", zrzur_core::api::seg(bot));
     let a = api.clone();
+    let b2 = id.clone();
     cx.spawn_in(window, async move |this, cx| {
-        let result = crate::runtime::run(async move { a.get::<Value>(&path).await }).await;
+        let result = crate::runtime::run(async move { a.discover_public_bot(&b2).await }).await;
         let _ = this.update(cx, |view, cx| {
             let b = get(view);
             b.loading = false;
@@ -68,13 +68,14 @@ pub fn load<V: 'static>(
         });
     })
     .detach();
-    let path = match server {
-        Some(sv) => format!("/servers/{}/commands", zrzur_core::api::seg(sv)),
-        None => format!("/bots/{}/commands", zrzur_core::api::seg(bot)),
+    // (lane core) the server's commands, else the bot's own
+    let (dm, sv) = match server {
+        Some(sv) => (None, sv.to_owned()),
+        None => (Some(bot.to_owned()), String::new()),
     };
     let from_server = server.is_some();
     cx.spawn_in(window, async move |this, cx| {
-        let result = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+        let result = crate::runtime::run(async move { api.commands_for(dm.as_deref(), &sv, None).await }).await;
         let Ok(Ok(v)) = result else { return };
         let list = if from_server { v.get("commands").cloned().unwrap_or_default() } else { v };
         let mut commands: Vec<(String, String)> = list

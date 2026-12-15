@@ -359,36 +359,21 @@ impl PermEditor {
                     Target::ServerRole { server, role } => api.set_role_permissions(&server, &role, ov).await.map(|_| ()),
                     Target::ChannelDefault { channel } => {
                         let body = json!({ "permissions": { "allow": allow, "deny": deny } });
-                        api.put::<serde_json::Value>(&format!("/channels/{}/permissions/default", zrzur_core::api::seg(&channel)), &body).await.map(|_| ())
+                        api.put_channel_default_permissions(&channel, &body).await
                     }
                     Target::ChannelRole { channel, role } => api.set_channel_role_permissions(&channel, &role, ov).await.map(|_| ()),
                     Target::ChannelMember { channel, user } => api.set_channel_member_permissions(&channel, &user, ov).await.map(|_| ()),
                     Target::Group { channel } => {
                         let body = json!({ "permissions": allow });
-                        api.put::<serde_json::Value>(&format!("/channels/{}/permissions/default", zrzur_core::api::seg(&channel)), &body).await.map(|_| ())
+                        api.put_channel_default_permissions(&channel, &body).await
                     }
                     Target::CategoryDefault { server, category } => {
                         let body = json!({ "permissions": { "allow": allow, "deny": deny } });
-                        api.put::<serde_json::Value>(
-                            &format!("/servers/{}/categories/{}/permissions/default", zrzur_core::api::seg(&server), zrzur_core::api::seg(&category)),
-                            &body,
-                        )
-                        .await
-                        .map(|_| ())
+                        api.put_category_permissions(&server, &category, None, &body).await
                     }
                     Target::CategoryRole { server, category, role } => {
                         let body = json!({ "permissions": { "allow": allow, "deny": deny } });
-                        api.put::<serde_json::Value>(
-                            &format!(
-                                "/servers/{}/categories/{}/permissions/{}",
-                                zrzur_core::api::seg(&server),
-                                zrzur_core::api::seg(&category),
-                                zrzur_core::api::seg(&role)
-                            ),
-                            &body,
-                        )
-                        .await
-                        .map(|_| ())
+                        api.put_category_permissions(&server, &category, Some(&role), &body).await
                     }
                 }
             })

@@ -27,7 +27,7 @@ pub fn maybe_open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
     let st = state.clone();
     let handle = window.window_handle();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let r = crate::runtime::run(async move { api.get::<Value>("/users/@me/privacy").await }).await;
+        let r = crate::runtime::run(async move { api.privacy_get().await }).await;
         let Ok(Ok(v)) = r else { return };
         let privacy: Option<IntroPrivacy> = serde_json::from_value(v).ok();
         if should_ask_about_activity(privacy.as_ref()) {
@@ -47,7 +47,7 @@ pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Enti
         let Some(api) = st.read(cx).api.clone() else { return };
         cx.spawn(async move |_: &mut gpui::AsyncApp| {
             let body = json!({ "activity_intro_seen": true });
-            let _ = crate::runtime::run(async move { api.patch::<Value>("/users/@me/privacy", &body).await }).await;
+            let _ = crate::runtime::run(async move { api.privacy_edit(body).await }).await;
         })
         .detach();
     });
@@ -74,7 +74,7 @@ impl ActivityIntro {
             &self.state,
             window,
             cx,
-            move |api| async move { api.patch::<Value>("/users/@me/privacy", &body).await },
+            move |api| async move { api.privacy_edit(body).await },
             move |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {

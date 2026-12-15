@@ -310,14 +310,11 @@ impl InvitesPage {
     }
 
     fn load_eligibility(&mut self, cx: &mut Context<Self>) {
-        let path = format!(
-            "/servers/{}/vanity/eligibility",
-            zrzur_core::api::seg(&self.server)
-        );
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.get::<Eligibility>(&path).await },
+            move |api| async move { api.vanity_eligibility_as::<Eligibility>(&server).await },
             |this: &mut Self, r, cx| {
                 match r {
                     Ok(e) => {
@@ -368,7 +365,7 @@ impl InvitesPage {
         self.pending = true;
         self.error = None;
         cx.notify();
-        let path = format!("/servers/{}/vanity", zrzur_core::api::seg(&self.server));
+        let server = self.server.clone();
         let mut body = serde_json::json!({ "code": self.name(cx) });
         if !self.channel.is_empty() {
             body["channel"] = serde_json::Value::String(self.channel.clone());
@@ -376,7 +373,7 @@ impl InvitesPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.put::<v0::ServerVanityInvite>(&path, &body).await },
+            move |api| async move { api.set_vanity(&server, &body).await },
             |this: &mut Self, r, cx| {
                 this.pending = false;
                 match r {
@@ -406,11 +403,11 @@ impl InvitesPage {
         self.pending = true;
         self.error = None;
         cx.notify();
-        let path = format!("/servers/{}/vanity", zrzur_core::api::seg(&self.server));
+        let server = self.server.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.delete(&path).await },
+            move |api| async move { api.remove_vanity(&server).await },
             |this: &mut Self, r, cx| {
                 this.pending = false;
                 match r {
@@ -501,11 +498,11 @@ impl InvitesPage {
             .filter(|id| s.store.user(id).is_none() && !self.creators.contains_key(id))
             .collect();
         for id in wanted {
-            let path = format!("/users/{}", zrzur_core::api::seg(&id));
+            let user = id.clone();
             api_call(
                 &self.state,
                 cx,
-                move |api| async move { api.get::<v0::User>(&path).await },
+                move |api| async move { api.user(&user).await },
                 |this: &mut Self, r, cx| {
                     if let Ok(u) = r {
                         this.creators.insert(u.id.clone(), u);

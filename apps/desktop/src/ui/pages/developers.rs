@@ -39,9 +39,9 @@ use gpui_component::{
     input::{InputEvent, Textarea, TextareaState},
 };
 use gpui_kit_assets::IconName as L;
-use reqwest::Method;
+
 use serde_json::{Value, json};
-use zrzur_core::api::{Extra, seg};
+use zrzur_core::api::seg;
 use zrzur_i18n::t;
 
 use super::super::home_kit::{self as kit, hrow, js, tok};

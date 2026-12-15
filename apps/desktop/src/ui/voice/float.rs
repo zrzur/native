@@ -180,6 +180,10 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
 
     // the focused video, or the faces
     let video = vs.focus.as_ref().and_then(|k| vs.images.get(k).cloned());
+    // (lane callvideo) the focused video is on screen in the card
+    if let Some(k) = vs.focus.as_ref() {
+        super::views::shown(k, card.0, card.1);
+    }
     let inner: AnyElement = match video {
         Some(image) => img(image).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain).into_any_element(),
         None => {

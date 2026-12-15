@@ -19,8 +19,7 @@ use gpui::{
 };
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
-use serde_json::{Value, json};
-use zrzur_core::api::seg;
+use serde_json::Value;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -178,7 +177,7 @@ impl NoticeCenter {
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.put::<Value>("/support/locale", &json!({ "locale": locale })).await },
+            move |api| async move { api.set_support_locale(&locale).await },
             |_: &mut Self, _, _| {},
         );
     }
@@ -191,7 +190,7 @@ impl NoticeCenter {
         kit::load(
             &self.state,
             cx,
-            |api| async move { api.get::<Value>("/support/notices").await },
+            |api| async move { api.support_notices().await },
             move |this: &mut Self, r, cx| {
                 let Ok(list) = r else { return };
                 let fresh: Vec<Notice> = list
@@ -231,11 +230,11 @@ impl NoticeCenter {
 
     fn dismiss(&mut self, notice: &Notice, cx: &mut Context<Self>) {
         self.open = None;
-        let path = format!("/support/notices/{}/dismiss", seg(&notice.id));
+        let id = notice.id.clone();
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.post::<Value>(&path, &json!({})).await },
+            move |api| async move { api.dismiss_support_notice(&id).await },
             // shown again next time when this fails; nothing is lost
             |_: &mut Self, _, _| {},
         );

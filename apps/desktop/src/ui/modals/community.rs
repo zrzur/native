@@ -1023,7 +1023,7 @@ impl Render for SteamGames {
                 let mut menu = menu.item(all);
                 for (id, name) in options.iter().cloned() {
                     let me = me.clone();
-                    menu = menu.item(gpui_component::menu::PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                    menu = menu.item(gpui_component::menu::PopupMenuItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
                         let _ = me.update(cx, |this, cx| {
                             this.game = Some(id);
                             cx.notify();

@@ -539,7 +539,9 @@ impl QuickSwitcher {
                         .line_height(px(20.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(tok::fg_primary())
-                        .child(entry.name.clone()),
+                        // (lane setx) dir="auto", "…" on the end side
+                        .when(crate::ui::dir_text::has_arabic(&entry.name), |d| d.flex().when(rtl, |d| d.justify_end()))
+                        .child(crate::ui::dir_text::auto_one(&entry.name)),
                 ))
                 .when_some(entry.place.clone().filter(|s| !s.is_empty()), |d, place| {
                     d.child(start_text(
@@ -549,7 +551,8 @@ impl QuickSwitcher {
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .text_color(tok::fg_muted())
-                            .child(place),
+                            .when(crate::ui::dir_text::has_arabic(&place), |d| d.flex().when(rtl, |d| d.justify_end()))
+                            .child(crate::ui::dir_text::auto_one(&place)),
                     ))
                 });
             let state_mark: Option<AnyElement> = if entry.mentions > 0 {
@@ -1333,7 +1336,7 @@ impl Render for Interests {
                             .gap(px(2.))
                             .py(px(8.))
                             .child(start_text(
-                                div().w_full().truncate().child(option.label.clone()),
+                                div().w_full().truncate().child(crate::ui::dir_text::auto_line(&option.label)),
                             ))
                             // which role this gives, when the answer says otherwise
                             .when(role.name != option.label, |d| {

@@ -1873,6 +1873,12 @@ pub fn dev_open(
             }
             true
         }
+        // (lane core) the voice panel's own room controls (`ui/voice/rooms.rs`),
+        // for the room you are in; `rooms-act …` drives them
+        "voice-rooms" => {
+            crate::ui::voice::rooms::open(state, window, cx);
+            true
+        }
         "screen-share-settings" => {
             let qualities = vec![
                 ("720p30".to_owned(), "720p · 30 FPS".to_owned()),

@@ -118,6 +118,10 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
     let screen = d.is_screen();
     let video = d.image.is_some();
     let key = d.key.clone();
+    // (lane callvideo) on screen at this size: the layer it is received at
+    if !d.me {
+        super::views::shown(&d.key, w, h);
+    }
     let id = SharedString::from(format!("vc-tile:{}:{:?}", d.key.0, d.key.1));
     let group = SharedString::from(format!("vc-group:{}:{:?}", d.key.0, d.key.1));
 

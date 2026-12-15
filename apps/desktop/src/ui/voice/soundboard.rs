@@ -96,8 +96,8 @@ fn load_board(server: String, api: zrzur_core::Api, cx: &mut App) {
     }
     UI.with(|u| u.borrow_mut().boards.insert(server.clone(), Board::Loading));
     cx.spawn(async move |cx| {
-        let path = format!("/servers/{server}/soundboard");
-        let r = crate::runtime::run(async move { api.get::<List>(&path).await }).await;
+        let id = server.clone();
+        let r = crate::runtime::run(async move { api.soundboard_as::<List>(&id).await }).await;
         let board = match r {
             Ok(Ok(list)) => Board::Ready(list.sounds),
             Ok(Err(e)) => Board::Failed(e.to_string()),
@@ -367,9 +367,9 @@ fn play(state: &Entity<AppState>, channel: &str, sound: &str, cx: &mut App) {
         u.playing = Some(sound.to_owned());
     });
     refresh(cx);
-    let path = format!("/channels/{channel}/soundboard/{sound}");
+    let (ch, id) = (channel.to_string(), sound.to_string());
     cx.spawn(async move |cx| {
-        let r = crate::runtime::run(async move { api.send_empty(reqwest::Method::POST, &path, None).await }).await;
+        let r = crate::runtime::run(async move { api.play_sound(&ch, &id).await }).await;
         UI.with(|u| {
             let mut u = u.borrow_mut();
             u.playing = None;

@@ -1108,6 +1108,8 @@ impl OverlayView {
             .iter()
             .filter_map(|p| v.images.get(&(p.id.clone(), src)).map(|img| (p, img.clone())))
             .take(if screens { 2 } else { 4 })
+            // (lane callvideo) on screen in the overlay at this size
+            .inspect(|(p, _)| crate::ui::voice::views::shown(&(p.id.clone(), src), w, h))
             .map(|(p, image)| {
                 div()
                     .relative()

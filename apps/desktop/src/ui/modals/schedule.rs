@@ -336,7 +336,7 @@ impl Render for BulkDelete {
                 let mut menu = menu.item(any);
                 for (id, name) in authors.iter().cloned() {
                     let weak = weak.clone();
-                    menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                    menu = menu.item(PopupMenuItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
                         let _ = weak.update(cx, |v, cx| {
                             v.author = Some(id.clone());
                             cx.notify();

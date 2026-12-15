@@ -306,10 +306,10 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
 fn remove_role(state: &Entity<AppState>, server: &str, user: &str, roles: &[String], role: &str, cx: &mut App) {
     let Some(api) = state.read(cx).api.clone() else { return };
     let keep: Vec<String> = roles.iter().filter(|r| *r != role).cloned().collect();
-    let path = format!("/servers/{}/members/{}", zrzur_core::api::seg(server), zrzur_core::api::seg(user));
+    let (sv, who) = (server.to_owned(), user.to_owned());
     let st = state.downgrade();
     cx.spawn(async move |cx| {
-        let result = crate::runtime::run(async move { api.patch::<Value>(&path, &json!({ "roles": keep })).await }).await;
+        let result = crate::runtime::run(async move { api.edit_member_value(&sv, &who, &json!({ "roles": keep })).await }).await;
         if let Ok(Err(e)) = result {
             let _ = st.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx));
         }
@@ -558,9 +558,9 @@ impl Note {
         let local = state.update(cx, |s, _| read_local(s, &me, &key));
         let me2 = me.clone();
         let Some(api) = state.read(cx).api.clone() else { return };
-        let path = format!("/users/{}/note", zrzur_core::api::seg(them));
+        let who = them.to_owned();
         cx.spawn_in(window, async move |this, cx| {
-            let result = crate::runtime::run(async move { api.get::<Value>(&path).await }).await;
+            let result = crate::runtime::run(async move { api.user_note(&who).await }).await;
             let _ = this.update_in(cx, |host, window, cx| {
                 let note = host.note();
                 match result {
@@ -625,10 +625,10 @@ impl Note {
         }
         let Some(api) = state.read(cx).api.clone() else { return };
         let text: String = self.value.chars().take(MAX_NOTE).collect();
-        let path = format!("/users/{}/note", zrzur_core::api::seg(them));
+        let who = them.to_owned();
         cx.spawn(async move |this, cx| {
             let sent = text.clone();
-            let result = crate::runtime::run(async move { api.put::<Value>(&path, &json!({ "note": sent })).await }).await;
+            let result = crate::runtime::run(async move { api.set_user_note(&who, &sent).await }).await;
             let _ = this.update(cx, |host, cx| {
                 let note = host.note();
                 match result {

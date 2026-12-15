@@ -206,7 +206,7 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                     .min_w_0()
                     .gap(px(12.))
                     .when(rtl, |d| d.flex_row_reverse())
-                    .child(div().flex_1().truncate().child(name.clone()))
+                    .child(div().flex_1().min_w_0().truncate().when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(rtl, |d| d.justify_end())).child(crate::ui::dir_text::auto_one(&name)))
                     .when(is_active, |d| d.child(icons::icon("check", 16., look::fg_primary())))
                     .into_any_element();
                 group = group.child(row_with(

@@ -378,6 +378,7 @@ impl Call {
                         RoomEvent::TrackSubscribed { track: RemoteTrack::Video(track), participant, publication } => {
                             let Some(src) = VideoSource::of(publication.source()) else { continue };
                             let id = participant.identity().as_str().to_string();
+                            log::info!("video subscribed: {id} {src:?}");
                             let key = format!("{id}#{src:?}");
                             let reader = video::spawn_reader(track, id, src, videos.clone());
                             if let Some(old) = readers.insert(key, reader) {
@@ -406,6 +407,7 @@ impl Call {
                         }
                         RoomEvent::TrackUnsubscribed { participant, publication, .. } => {
                             let who = participant.identity().as_str().to_string();
+                            log::info!("unsubscribed: {who} {:?}", publication.source());
                             let id = match publication.source() {
                                 TrackSource::Microphone => who,
                                 TrackSource::ScreenshareAudio => screen_audio_key(&who),
@@ -458,6 +460,9 @@ impl Call {
                         RoomEvent::Disconnected { reason } => {
                             let _ = events.send(CallEvent::Ended(format!("{reason:?}")));
                             break;
+                        }
+                        RoomEvent::TrackSubscriptionFailed { participant, track_sid, error } => {
+                            log::warn!("track {track_sid} of {}: {error:?}", participant.identity().as_str());
                         }
                         _ => {}
                     }
@@ -536,6 +541,7 @@ impl Call {
         if self.want_video.swap(on, Ordering::Relaxed) == on {
             return;
         }
+        log::info!("video: receiving {}", if on { "on" } else { "off" });
         let _rt = self.rt.enter();
         for p in self.room.remote_participants().into_values() {
             for publication in p.track_publications().into_values() {

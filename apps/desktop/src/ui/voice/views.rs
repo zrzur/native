@@ -53,6 +53,26 @@ pub fn on_screen(scale: f32) -> Option<HashMap<VideoKey, (u32, u32)>> {
     })
 }
 
+/// The scale factor of the app's first window (device px per logical px),
+/// read again every 2 s
+pub fn scale(cx: &mut gpui::App) -> f32 {
+    thread_local! {
+        static SCALE: std::cell::Cell<Option<(f32, Instant)>> = const { std::cell::Cell::new(None) };
+    }
+    if let Some((s, at)) = SCALE.with(|c| c.get())
+        && at.elapsed() < Duration::from_secs(2)
+    {
+        return s;
+    }
+    let s = cx
+        .windows()
+        .first()
+        .and_then(|w| w.update(cx, |_, window, _| window.scale_factor()).ok())
+        .unwrap_or(1.);
+    SCALE.with(|c| c.set(Some((s, Instant::now()))));
+    s
+}
+
 /// Forget every video (the call ended)
 pub fn clear() {
     DRAWN.with(|d| d.borrow_mut().clear());

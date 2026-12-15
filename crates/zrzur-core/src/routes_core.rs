@@ -425,6 +425,16 @@ impl Api {
     /// The slash commands offered: a bot's in a conversation (`dm`), else
     /// a server's, for one channel when given
     pub async fn commands_for(&self, dm: Option<&str>, server: &str, channel: Option<&str>) -> Result<Value> {
+        self.commands_for_as(dm, server, channel).await
+    }
+
+    /// [`Api::commands_for`] read into the caller's type
+    pub async fn commands_for_as<T: serde::de::DeserializeOwned>(
+        &self,
+        dm: Option<&str>,
+        server: &str,
+        channel: Option<&str>,
+    ) -> Result<T> {
         let path = match (dm, channel) {
             (Some(bot), _) => format!("/bots/{}/commands", seg(bot)),
             (None, Some(c)) => format!("/servers/{}/commands?channel={}", seg(server), seg(c)),
@@ -436,6 +446,87 @@ impl Api {
     /// `POST /interactions/`: run a slash command
     pub async fn send_interaction(&self, body: &Value) -> Result<Value> {
         self.post("/interactions/", body).await
+    }
+
+    /// `PUT /channels/:id/permissions/default` with the caller's body
+    /// (`{ permissions: { allow, deny } }`, or a number for a group)
+    pub async fn put_channel_default_permissions(&self, channel: &str, body: &Value) -> Result<()> {
+        self.put::<Value>(&format!("/channels/{}/permissions/default", seg(channel)), body).await.map(|_| ())
+    }
+
+    /// `PUT /servers/:id/categories/:category/permissions/default`, or one
+    /// role's (`…/permissions/:role`) when `role` is given
+    pub async fn put_category_permissions(&self, server: &str, category: &str, role: Option<&str>, body: &Value) -> Result<()> {
+        let who = role.map(seg).unwrap_or_else(|| "default".into());
+        let path = format!("/servers/{}/categories/{}/permissions/{who}", seg(server), seg(category));
+        self.put::<Value>(&path, body).await.map(|_| ())
+    }
+
+    /// `GET /servers/:id/vanity/eligibility` (read into the caller's type)
+    pub async fn vanity_eligibility_as<T: serde::de::DeserializeOwned>(&self, server: &str) -> Result<T> {
+        self.get(&format!("/servers/{}/vanity/eligibility", seg(server))).await
+    }
+
+    /// `PUT /servers/:id/vanity`
+    pub async fn set_vanity(&self, server: &str, body: &Value) -> Result<crate::models::ServerVanityInvite> {
+        self.put(&format!("/servers/{}/vanity", seg(server)), body).await
+    }
+
+    /// `DELETE /servers/:id/vanity`
+    pub async fn remove_vanity(&self, server: &str) -> Result<()> {
+        self.delete(&format!("/servers/{}/vanity", seg(server))).await
+    }
+
+    /// `GET /users/:id/note`: your private note on someone
+    pub async fn user_note(&self, user: &str) -> Result<Value> {
+        self.get(&format!("/users/{}/note", seg(user))).await
+    }
+
+    /// `PUT /users/:id/note`
+    pub async fn set_user_note(&self, user: &str, note: &str) -> Result<Value> {
+        self.put(&format!("/users/{}/note", seg(user)), &json!({ "note": note })).await
+    }
+
+    /// `PUT /support/locale`: the language support writes to you in
+    pub async fn set_support_locale(&self, locale: &str) -> Result<Value> {
+        self.put("/support/locale", &json!({ "locale": locale })).await
+    }
+
+    /// `GET /support/notices`
+    pub async fn support_notices(&self) -> Result<Value> {
+        self.get("/support/notices").await
+    }
+
+    /// `POST /support/notices/:id/dismiss`
+    pub async fn dismiss_support_notice(&self, id: &str) -> Result<Value> {
+        self.post(&format!("/support/notices/{}/dismiss", seg(id)), &json!({})).await
+    }
+
+    /// `GET /channels/:id/messages?limit=1`: the newest message (the
+    /// answer as sent: a list, or `{ messages, users }`)
+    pub async fn latest_message_json(&self, channel: &str) -> Result<Value> {
+        self.get(&format!("/channels/{}/messages?limit=1", seg(channel))).await
+    }
+
+    /// `GET /servers/:id/members?limit=…&newest=true`: who joined last
+    pub async fn newest_members_json(&self, server: &str, limit: u32) -> Result<Value> {
+        self.get(&format!("/servers/{}/members?limit={limit}&newest=true", seg(server))).await
+    }
+
+    /// `GET /servers/:id/members` as sent
+    pub async fn members_json(&self, server: &str) -> Result<Value> {
+        self.get(&format!("/servers/{}/members", seg(server))).await
+    }
+
+    /// `GET /servers/:id/soundboard` (read into the caller's type)
+    pub async fn soundboard_as<T: serde::de::DeserializeOwned>(&self, server: &str) -> Result<T> {
+        self.get(&format!("/servers/{}/soundboard", seg(server))).await
+    }
+
+    /// `POST /channels/:id/soundboard/:sound`: play a sound in the call
+    pub async fn play_sound(&self, channel: &str, sound: &str) -> Result<()> {
+        let path = format!("/channels/{}/soundboard/{}", seg(channel), seg(sound));
+        self.send_empty(reqwest::Method::POST, &path, None).await
     }
 
     /// `PUT /servers/:id/safety/pause` (pause invites or direct messages)

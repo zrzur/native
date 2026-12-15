@@ -227,6 +227,14 @@ impl VoiceState {
         let Some(call) = self.session.voice.call() else { return false };
         let shown = self.seen.is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
         call.set_video(shown);
+        // (lane callvideo) each video at the size it is drawn, none hidden
+        if shown {
+            let on = crate::ui::voice::views::on_screen(crate::ui::voice::views::scale(cx));
+            if let Some(call) = self.session.voice.call() {
+                call.set_views(on.as_ref());
+            }
+        }
+        let Some(call) = self.session.voice.call() else { return false };
         let videos = call.videos();
         let serial = videos.serial();
         if serial == self.video_serial {
@@ -388,6 +396,7 @@ impl VoiceState {
             });
         }
         self.drop_images(cx);
+        crate::ui::voice::views::clear();
         self.reset();
     }
 
