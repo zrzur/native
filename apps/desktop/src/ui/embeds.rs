@@ -434,7 +434,7 @@ pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyEle
             let (el, card_rtl) = embed(cx, ix, e)?;
             let corner = (cx.can_remove && !matches!(e, v0::Embed::Text(_))).then(|| remove_corner(cx, ix, card_rtl.is_some_and(|r| r != rtl)));
             Some(match corner {
-                None => div().flex().when(rtl, |d| d.justify_end()).child(el).into_any_element(),
+                None => div().flex().w_full().min_w_0().when(rtl, |d| d.justify_end()).child(el).into_any_element(),
                 // `Frame`: a row, the X pulled back over the card's end
                 // (its start when the card reads the other way)
                 Some((corner, at_start)) => {
@@ -443,8 +443,10 @@ pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyEle
                     row = if at_start { row.child(corner).child(el) } else { row.child(el).child(corner) };
                     div()
                         .flex()
+                        .w_full()
+                        .min_w_0()
                         .when(rtl, |d| d.justify_end())
-                        .child(row.when(rtl, |d| d.flex_row_reverse()))
+                        .child(row.min_w_0().when(rtl, |d| d.flex_row_reverse()))
                         .into_any_element()
                 }
             })
@@ -728,8 +730,11 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
                 .gap(px(8.))
                 .text_size(px(12.))
                 .text_color(p.fg_muted)
+                .w_full()
+                .min_w_0()
                 .when_some(pic, |d, src| d.child(img(SharedString::from(src)).flex_none().size(px(20.)).rounded_full().object_fit(ObjectFit::Cover)))
-                .child(words),
+                // a long footer wraps inside the card (it ran off its edge)
+                .child(div().flex_1().min_w_0().child(words)),
         );
     }
 
@@ -774,8 +779,12 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     let accent = colour.as_deref().and_then(super::chat::css_colour);
     let wide = !rows.is_empty();
     let radius = px(crate::ui::kit::shape::card());
+    // (Maher 2026-12-16: in the narrow side chat a card ran off the right
+    // edge) as wide as its content up to 420 / 520, never wider than the
+    // message column: it shrinks with it and its fields wrap
     let card = row()
-        .flex_none()
+        .flex_shrink(1.)
+        .min_w_0()
         .max_w(px(if wide { 520. } else { 420. }))
         .items_start()
         .gap(px(12.))
@@ -799,7 +808,9 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         card.rounded_r(radius).border_r_1().border_t_1().border_b_1()
     };
     let framed = div()
-        .flex_none()
+        .flex_shrink(1.)
+        .min_w_0()
+        .max_w(px(if wide { 524. } else { 424. }))
         .flex()
         .rounded(radius)
         .bg(c)

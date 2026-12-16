@@ -449,7 +449,10 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
             let s = img.size(0);
             (s.width.0 as f32 / s.height.0.max(1) as f32).max(0.1)
         });
-        let (w, h) = fit_in(aw, ah, r.unwrap_or(16. / 9.));
+        // (Maher 2026-12-16) room around it, as Discord: it ran edge to
+        // edge on black, pressed against the window's sides and corners
+        const GAP: f32 = 16.;
+        let (w, h) = fit_in((aw - 2. * GAP).max(1.), (ah - 2. * GAP).max(1.), r.unwrap_or(16. / 9.));
         return div()
             .id("vc-screen-full")
             .relative()
@@ -457,7 +460,6 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
             .min_w_0()
             .min_h_0()
             .overflow_hidden()
-            .bg(gpui::black())
             .flex()
             .items_center()
             .justify_center()

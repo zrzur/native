@@ -59,11 +59,36 @@ pub struct Picture {
 pub struct Videos {
     frames: Mutex<HashMap<(String, VideoSource), Picture>>,
     serial: AtomicU64,
+    /// How wide each video is drawn now, in device px ([`Videos::set_drawn`])
+    drawn: Mutex<HashMap<(String, VideoSource), u32>>,
+}
+
+/// The width a picture is made for a view `drawn` device px wide: a step
+/// of 128 at or above it, so the GPU only ever shrinks it a little. (Maher,
+/// 2026-12-16: a 1920 px share squeezed into a 500 px tile by the GPU, which
+/// has no smoothing for that, broke text into jagged blocks; libyuv's box
+/// filter shrinks it cleanly.)
+pub fn width_for(drawn: Option<u32>) -> u32 {
+    match drawn {
+        None => MAX_WIDTH,
+        Some(w) => (w.div_ceil(128) * 128).clamp(256, MAX_WIDTH),
+    }
 }
 
 impl Videos {
     pub fn new() -> Arc<Self> {
         Arc::new(Self::default())
+    }
+
+    /// The views on screen and their width in device px (the biggest of
+    /// each video). A video not listed is made at full size.
+    pub fn set_drawn(&self, drawn: HashMap<(String, VideoSource), u32>) {
+        *self.drawn.lock() = drawn;
+    }
+
+    /// The width to make `id`'s video at now ([`width_for`])
+    pub fn width_for(&self, id: &str, source: VideoSource) -> u32 {
+        width_for(self.drawn.lock().get(&(id.to_owned(), source)).copied())
     }
 
     pub fn get(&self, id: &str, source: VideoSource) -> Option<Picture> {
@@ -169,7 +194,7 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
             }
             last = Instant::now();
             let mut i420 = frame.buffer.to_i420();
-            let (w, h, bgra) = to_bgra(&mut i420, MAX_WIDTH);
+            let (w, h, bgra) = to_bgra(&mut i420, videos.width_for(&id, source));
             if w >= 2 && h >= 2 {
                 videos.put(&id, source, w, h, bgra);
             }
@@ -181,6 +206,15 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_are_made_a_little_wider_than_drawn() {
+        assert_eq!(width_for(None), MAX_WIDTH);
+        assert_eq!(width_for(Some(500)), 512);
+        assert_eq!(width_for(Some(100)), 256);
+        assert_eq!(width_for(Some(1280)), 1280);
+        assert_eq!(width_for(Some(5000)), MAX_WIDTH);
+    }
 
     #[test]
     fn big_pictures_keep_their_shape() {

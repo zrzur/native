@@ -240,6 +240,8 @@ impl VoiceState {
             let on = crate::ui::voice::views::on_screen(crate::ui::voice::views::scale(cx));
             if let Some(call) = self.session.voice.call() {
                 call.set_views(on.as_ref());
+                // each picture made at the width it is drawn (not shrunk by the GPU)
+                call.videos().set_drawn(on.iter().flatten().map(|(k, (w, _))| (k.clone(), *w)).collect());
             }
         }
         let Some(call) = self.session.voice.call() else { return false };
