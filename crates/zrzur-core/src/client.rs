@@ -47,9 +47,10 @@ use crate::session::{AppCore, CoreEvent, Failure};
 use crate::store::Store;
 use crate::types::EventV1;
 
-/// The local development stack. [`Client::from_env`] uses it when
-/// `ZRZUR_API` is not set, so a tool never talks to a real server by
-/// accident.
+/// The local development stack: set `ZRZUR_API` to it (or pass it to
+/// [`ClientBuilder::api`]) to test against it. Without `ZRZUR_API` a client
+/// talks to Zrzur's own server (Maher, 2026-12-16: everything on the
+/// official API).
 pub const LOCAL_API: &str = "http://127.0.0.1:54702";
 
 /// How long [`Client::connect`] waits for the socket's `Ready`.
@@ -218,7 +219,7 @@ impl std::fmt::Debug for ClientBuilder {
 }
 
 impl ClientBuilder {
-    /// The API address (`https://zrzur.com/api`, or [`LOCAL_API`]).
+    /// The API address (`https://api.zrzur.com` by default, or [`LOCAL_API`]).
     pub fn api(mut self, url: impl Into<String>) -> Self {
         self.api = Some(url.into());
         self
@@ -286,10 +287,10 @@ impl ClientBuilder {
     }
 
     /// A builder filled from the environment: `ZRZUR_API` (default
-    /// [`LOCAL_API`]), the token of [`Token::from_env`], and `ZRZUR_INTENTS`
+    /// [`crate::accounts::DEFAULT_API`], Zrzur's own server), the token of [`Token::from_env`], and `ZRZUR_INTENTS`
     /// (a number) when set. Add more and [`Self::build`].
     pub fn from_env() -> Result<Self> {
-        let api = std::env::var("ZRZUR_API").unwrap_or_else(|_| LOCAL_API.to_owned());
+        let api = std::env::var("ZRZUR_API").unwrap_or_else(|_| crate::accounts::DEFAULT_API.to_owned());
         let mut b = ClientBuilder::default().api(api).token(Token::from_env()?);
         if let Some(i) = std::env::var("ZRZUR_INTENTS").ok().and_then(|v| v.trim().parse().ok()) {
             b = b.intents(i);
@@ -300,7 +301,7 @@ impl ClientBuilder {
     /// Makes the client. Nothing goes over the network yet; call
     /// [`Client::connect`] for the socket, or use [`Client::api`] at once.
     pub fn build(self) -> Result<Client> {
-        let api_base = self.api.unwrap_or_else(|| LOCAL_API.to_owned());
+        let api_base = self.api.unwrap_or_else(|| crate::accounts::DEFAULT_API.to_owned());
         let platform = self.platform.unwrap_or_else(|| {
             Platform::plain(self.data_dir.unwrap_or_else(|| std::env::temp_dir().join("zrzur-core")))
         });
@@ -360,7 +361,7 @@ impl Client {
         ClientBuilder::default()
     }
 
-    /// A client from the environment: `ZRZUR_API` (default [`LOCAL_API`])
+    /// A client from the environment: `ZRZUR_API` (default Zrzur's own server)
     /// and the token of [`Token::from_env`]. The token is never printed.
     pub fn from_env() -> Result<Self> {
         ClientBuilder::from_env()?.build()
