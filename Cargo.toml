@@ -19,6 +19,7 @@ members = [
     # (K38 split) the app in crates: tokens, then the UI kit
     "crates/zrzur-design",
     "crates/zrzur-ui-kit",
+    "crates/zrzur-ui-settings",
     "apps/desktop",
     "apps/template",
 ]
@@ -74,6 +75,8 @@ opt-level = "s"
 [profile.release.package.zrzur-design]
 opt-level = "s"
 [profile.release.package.zrzur-ui-kit]
+opt-level = "s"
+[profile.release.package.zrzur-ui-settings]
 opt-level = "s"
 # the phone apps' core library (was its own workspace's profile)
 [profile.release.package.zrzur-ffi]

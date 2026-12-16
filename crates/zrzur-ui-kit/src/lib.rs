@@ -74,6 +74,18 @@ pub fn colors(cx: &App) -> zrzur_design::Palette {
     cx.global::<Colors>().0
 }
 
+/// A message with positional `{0}`, `{1}` … arguments.
+pub fn tf(key: &str, args: &[zrzur_i18n::Arg<'_>]) -> String {
+    const NAMES: [&str; 6] = ["0", "1", "2", "3", "4", "5"];
+    let named: Vec<(&str, zrzur_i18n::Arg<'_>)> = args.iter().cloned().enumerate().map(|(i, a)| (NAMES[i.min(5)], a)).collect();
+    zrzur_i18n::t_args(key, &named)
+}
+
+/// A text argument for [`tf`] / `t_args`.
+pub fn arg(value: impl Into<String>) -> zrzur_i18n::Arg<'static> {
+    zrzur_i18n::Arg::Str(std::borrow::Cow::Owned(value.into()))
+}
+
 /// Whether the interface language reads right to left.
 pub fn is_rtl() -> bool {
     zrzur_i18n::locale().is_rtl()

@@ -1,0 +1,16 @@
+[package]
+name = "zrzur-ui-settings"
+description = "Zrzur's settings screens for GPUI (K38 split): the setting rows, sections and shared settings parts so far"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zrzur-design = { path = "../zrzur-design" }
+zrzur-ui-kit = { path = "../zrzur-ui-kit" }
+zrzur-i18n = { path = "../zrzur-i18n" }
+zrzur-bidi = { path = "../zrzur-bidi" }
+gpui = "=0.3.0"
+gpui-component = "=1.0.0"
+gpui-kit-assets = "=1.0.0"

@@ -32,9 +32,9 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 
-use crate::theme::Palette;
-pub use crate::ui::kit::select::{SelectItem, SelectMenu};
-use crate::ui::is_rtl;
+use zrzur_design::Palette;
+pub use zrzur_ui_kit::select::{SelectItem, SelectMenu};
+use zrzur_ui_kit::is_rtl;
 
 // ------------------------------------------------------------- tokens
 
@@ -44,8 +44,8 @@ pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> Hsla {
 // (lane kit, review items 5/30) the tokens below come from the theme in
 // effect (`ui::frame::tok::current()`), no longer the dark values written
 // in: light mode, presets and accents reach every settings page.
-fn tk() -> std::sync::Arc<crate::theme::Tokens> {
-    crate::ui::frame::tok::current()
+fn tk() -> std::sync::Arc<zrzur_design::Tokens> {
+    zrzur_ui_kit::tok::current()
 }
 /// `--z-border-subtle`: rgb(255 255 255 / 0.06)
 pub fn border_subtle() -> Hsla {
@@ -103,7 +103,7 @@ pub fn text(s: impl Into<SharedString>, size: f32, line: f32, weight: FontWeight
         .filter(|x| !x.contains('\u{200F}'))
         .map(|x| SharedString::from(x.to_owned()))
         .unwrap_or(s);
-    div().text_size(px(size)).line_height(px(line)).font_weight(weight).text_color(color).child(crate::ui::dir_text::says(s))
+    div().text_size(px(size)).line_height(px(line)).font_weight(weight).text_color(color).child(zrzur_ui_kit::dir_text::says(s))
 }
 
 /// (lane setx) [`text`] for one line that may be cut: Arabic ends in "…"
@@ -116,17 +116,17 @@ pub fn text_one(s: impl AsRef<str>, size: f32, line: f32, weight: FontWeight, co
     div()
         .min_w_0()
         .overflow_hidden()
-        .when(arabic, |d| d.flex().when(crate::ui::is_rtl(), |d| d.justify_end()))
+        .when(arabic, |d| d.flex().when(zrzur_ui_kit::is_rtl(), |d| d.justify_end()))
         .text_size(px(size))
         .line_height(px(line))
         .font_weight(weight)
         .text_color(color)
-        .child(crate::ui::dir_text::says_one(s))
+        .child(zrzur_ui_kit::dir_text::says_one(s))
 }
 
 /// A row that mirrors in right-to-left.
 pub fn hrow() -> gpui::Div {
-    crate::ui::kit::hrow()
+    zrzur_ui_kit::hrow()
 }
 
 /// Text aligned to the page's start side.
@@ -170,7 +170,7 @@ pub fn untitled() -> Section {
 /// as lane devportal did) settle the edge punctuation. Text that starts in
 /// a left-to-right script (a name, an address) is left alone.
 pub fn rtl_sentence(s: SharedString) -> SharedString {
-    crate::ui::dir_text::line(s)
+    zrzur_ui_kit::dir_text::line(s)
 }
 
 impl Section {
@@ -252,7 +252,7 @@ pub fn hairline() -> gpui::Div {
 /// `Panel`: the one box surface (`--z-box-*`): radius 16, 1px card border,
 /// `--z-card-bg`, `--z-card-lift`.
 pub fn panel(p: &Palette) -> gpui::Div {
-    v_flex().w_full().overflow_hidden().rounded(px(crate::ui::kit::shape::card())).border_1().border_color(card_border()).bg(tk().card_bg).shadow(card_lift())
+    v_flex().w_full().overflow_hidden().rounded(px(zrzur_ui_kit::shape::card())).border_1().border_color(card_border()).bg(tk().card_bg).shadow(card_lift())
 }
 
 /// `SettingsNote` / a section description on its own.
@@ -311,7 +311,7 @@ impl Row {
     pub fn description(mut self, d: impl Into<SharedString>) -> Self {
         let d: SharedString = d.into();
         if !d.is_empty() {
-            self.description = Some(div().child(crate::ui::dir_text::says(d)).into_any_element());
+            self.description = Some(div().child(zrzur_ui_kit::dir_text::says(d)).into_any_element());
         }
         self
     }
@@ -368,12 +368,12 @@ struct RowEl(Row);
 impl gpui::RenderOnce for RowEl {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let r = self.0;
-        let p = crate::ui::colors(cx);
+        let p = zrzur_ui_kit::colors(cx);
         let clickable = r.on_click.is_some() && !r.disabled;
         // (lane motion) the controls' touch: the hover colour eases in 140 ms
         // (zrzur-controls.css, micro EASE)
         let touch = clickable.then(|| {
-            crate::ui::kit::presence::hover((r.id.clone(), "row-touch"), 140, crate::ui::kit::presence::Curve::Micro, window, cx)
+            zrzur_ui_kit::presence::hover((r.id.clone(), "row-touch"), 140, zrzur_ui_kit::presence::Curve::Micro, window, cx)
         });
         let hover = p.hover;
         let pressed = p.selected;
@@ -393,9 +393,9 @@ impl gpui::RenderOnce for RowEl {
             .when(r.disabled, |d| d.opacity(0.5))
             // the panel's corners on its first and last row, so the hover and
             // pressed fills stay inside the panel's rounded edge
-            .when(r.corners.0, |d| d.rounded_t(px(crate::ui::kit::shape::card() - 1.)))
-            .when(r.corners.1, |d| d.rounded_b(px(crate::ui::kit::shape::card() - 1.)))
-            .when_some(touch.as_ref().map(|(t, _)| *t), |d, t| d.bg(crate::ui::kit::presence::lerp_color(gpui::transparent_black(), hover, t)))
+            .when(r.corners.0, |d| d.rounded_t(px(zrzur_ui_kit::shape::card() - 1.)))
+            .when(r.corners.1, |d| d.rounded_b(px(zrzur_ui_kit::shape::card() - 1.)))
+            .when_some(touch.as_ref().map(|(t, _)| *t), |d, t| d.bg(zrzur_ui_kit::presence::lerp_color(gpui::transparent_black(), hover, t)))
             .when(clickable, |d| {
                 d.cursor_pointer().active(move |d| d.bg(pressed)).on_click(move |_, window, cx| {
                     if let Some(f) = &on_click {
@@ -423,7 +423,7 @@ impl gpui::RenderOnce for RowEl {
                     }),
             )
             .when(r.text_basis.is_some(), |d| d.child(div().flex_1()))
-            .when_some(r.secondary, |d, s| d.child(crate::ui::kit::hrow().flex_none().items_center().gap(px(4.)).child(s)))
+            .when_some(r.secondary, |d, s| d.child(zrzur_ui_kit::hrow().flex_none().items_center().gap(px(4.)).child(s)))
             .map(|d| match r.control {
                 Some(c) => d.child(hrow().flex_none().items_center().gap(px(8.)).child(c)),
                 None if r.navigational => {
@@ -483,30 +483,30 @@ pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedStri
     // the 400 settings buttons follow light mode, accents and the corner
     // setting. The shape stays a `Stateful<Div>` for the callers' chains.
     let _ = p;
-    let tk = crate::ui::frame::tok::current();
-    let lk = crate::ui::kit::button::look_of(
+    let tk = zrzur_ui_kit::tok::current();
+    let lk = zrzur_ui_kit::button::look_of(
         match variant {
-            Variant::Filled => crate::ui::kit::ButtonVariant::Filled,
-            Variant::Tonal => crate::ui::kit::ButtonVariant::Tonal,
-            Variant::Outlined => crate::ui::kit::ButtonVariant::Outlined,
-            Variant::Text => crate::ui::kit::ButtonVariant::Text,
-            Variant::Danger => crate::ui::kit::ButtonVariant::Error,
+            Variant::Filled => zrzur_ui_kit::ButtonVariant::Filled,
+            Variant::Tonal => zrzur_ui_kit::ButtonVariant::Tonal,
+            Variant::Outlined => zrzur_ui_kit::ButtonVariant::Outlined,
+            Variant::Text => zrzur_ui_kit::ButtonVariant::Text,
+            Variant::Danger => zrzur_ui_kit::ButtonVariant::Error,
         },
         &tk,
     );
     let (hover, pressed, hover_border, hover_fg, focus) = (lk.hover, lk.pressed, lk.hover_border, lk.hover_fg, tk.focus);
     // (lane buttons) the kit's top light and fill glow
     let kv = match variant {
-        Variant::Filled => crate::ui::kit::ButtonVariant::Filled,
-        Variant::Tonal => crate::ui::kit::ButtonVariant::Tonal,
-        Variant::Danger => crate::ui::kit::ButtonVariant::Error,
-        _ => crate::ui::kit::ButtonVariant::Text,
+        Variant::Filled => zrzur_ui_kit::ButtonVariant::Filled,
+        Variant::Tonal => zrzur_ui_kit::ButtonVariant::Tonal,
+        Variant::Danger => zrzur_ui_kit::ButtonVariant::Error,
+        _ => zrzur_ui_kit::ButtonVariant::Text,
     };
-    let lift = crate::ui::kit::button::lift(kv, None, &tk);
-    let lift_focus = crate::ui::kit::button::lift_focused(&lift, focus);
+    let lift = zrzur_ui_kit::button::lift(kv, None, &tk);
+    let lift_focus = zrzur_ui_kit::button::lift_focused(&lift, focus);
     let label: SharedString = label.into();
     // in the UI direction, so «…» and mixed words stay in order in Arabic
-    let label: SharedString = if label.is_empty() { label } else { crate::ui::dir_text::says_line(&label) };
+    let label: SharedString = if label.is_empty() { label } else { zrzur_ui_kit::dir_text::says_line(&label) };
     hrow()
         .id(id)
         .flex_none()
@@ -564,7 +564,7 @@ pub fn icon_button(
 pub fn toolbar_button(p: &Palette, id: impl Into<ElementId>, icon: L, size: f32) -> gpui::Stateful<gpui::Div> {
     // (lane kit, review item 29) the hover eases in 120 ms
     // (IconButton.tsx: `transition: background-color, color var(--z-motion-fast)`)
-    use crate::ui::kit::presence::{Curve, lerp_color, touch_layer, touch_sensor};
+    use zrzur_ui_kit::presence::{Curve, lerp_color, touch_layer, touch_sensor};
     let (hover, hover_fg, rest_fg) = (p.hover, p.fg_primary, icon_muted());
     let id: ElementId = id.into();
     let key = SharedString::from(format!("parts-toolbar-{id:?}"));
@@ -576,7 +576,7 @@ pub fn toolbar_button(p: &Palette, id: impl Into<ElementId>, icon: L, size: f32)
         // (lane buttons) no icon in a circle (Maher): a rounded-rect hover
         .rounded(px(8.))
         .cursor_pointer()
-        .child(touch_layer(key.clone(), crate::ui::kit::motion::FAST_MS as u32, Curve::Standard, move |t| {
+        .child(touch_layer(key.clone(), zrzur_ui_kit::motion::FAST_MS as u32, Curve::Standard, move |t| {
             div()
                 .size_full()
                 .rounded(px(8.))
@@ -606,7 +606,7 @@ pub fn toggle(
     // 180 ms ease between off and on (Toggle.tsx)
     let _ = p;
     let id: ElementId = id.into();
-    let track_id = crate::ui::kit::sub(&id, "track");
+    let track_id = zrzur_ui_kit::sub(&id, "track");
     div()
         .id(id)
         .flex_none()
@@ -618,9 +618,9 @@ pub fn toggle(
         .cursor_pointer()
         .tab_index(0)
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        .focus_visible(|d| d.shadow(crate::ui::kit::surface::focus_ring(tk().focus)))
+        .focus_visible(|d| d.shadow(zrzur_ui_kit::surface::focus_ring(tk().focus)))
         .on_click(move |_, window, cx| on_change(!checked, window, cx))
-        .child(crate::ui::kit::checkbox::eased_track(track_id, checked))
+        .child(zrzur_ui_kit::checkbox::eased_track(track_id, checked))
 }
 
 // ------------------------------------------------------------- segmented
@@ -654,9 +654,9 @@ fn segmented_el<T: Clone + PartialEq + 'static>(
         let muted_icon = icon_muted();
         let opt_id = SharedString::from(format!("{id}-{i}"));
         // (lane motion) the controls' touch: colours ease in 140 ms micro EASE
-        bar = bar.child(crate::ui::kit::presence::hovered(SharedString::from(format!("{opt_id}-touch")), 120, move |ht| {
+        bar = bar.child(zrzur_ui_kit::presence::hovered(SharedString::from(format!("{opt_id}-touch")), 120, move |ht| {
             let ht = if active { 0. } else { ht };
-            let fg = crate::ui::kit::presence::lerp_color(fg, hover_fg, ht);
+            let fg = zrzur_ui_kit::presence::lerp_color(fg, hover_fg, ht);
             hrow()
                 .id(opt_id)
                 .h(px(30.))
@@ -670,7 +670,7 @@ fn segmented_el<T: Clone + PartialEq + 'static>(
                 .text_color(fg)
                 .whitespace_nowrap()
                 .when(active, |d| d.bg(tab_active_bg()))
-                .when(!active, |d| d.bg(crate::ui::kit::presence::lerp_color(gpui::transparent_black(), tk().fg_primary.opacity(0.05), ht)))
+                .when(!active, |d| d.bg(zrzur_ui_kit::presence::lerp_color(gpui::transparent_black(), tk().fg_primary.opacity(0.05), ht)))
                 .on_click(move |_, window, cx| f(v.clone(), window, cx))
                 .when_some(icon, |d, icon| d.child(Icon::new(icon).size(px(16.)).text_color(if active { fg } else { muted_icon })))
                 .child(label)
@@ -693,7 +693,7 @@ pub fn select(
     menu: impl Fn(SelectMenu, &mut Window, &mut App) -> SelectMenu + 'static,
 ) -> AnyElement {
     let _ = p;
-    crate::ui::kit::select::Select::menu(id, value, menu).width(width).into_any_element()
+    zrzur_ui_kit::select::Select::menu(id, value, menu).width(width).into_any_element()
 }
 
 // ------------------------------------------------------------- slider
@@ -875,7 +875,7 @@ fn choices_el<T: Clone + PartialEq + 'static>(
                 .min_h(px(44.))
                 .py(px(14.))
                 .px(px(16.))
-                .rounded(px(crate::ui::kit::shape::card()))
+                .rounded(px(zrzur_ui_kit::shape::card()))
                 .border_1()
                 .border_color(if checked { p.accent } else { card_border() })
                 .bg(if checked { p.field } else { p.card })

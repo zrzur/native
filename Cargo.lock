@@ -13806,6 +13806,7 @@ dependencies = [
  "zrzur-markdown",
  "zrzur-media",
  "zrzur-ui-kit",
+ "zrzur-ui-settings",
  "zrzur-voice",
 ]
 
@@ -13950,6 +13951,19 @@ dependencies = [
  "zrzur-design",
  "zrzur-i18n",
  "zrzur-logic",
+]
+
+[[package]]
+name = "zrzur-ui-settings"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "gpui-component",
+ "gpui-kit-assets",
+ "zrzur-bidi",
+ "zrzur-design",
+ "zrzur-i18n",
+ "zrzur-ui-kit",
 ]
 
 [[package]]

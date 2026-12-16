@@ -26,7 +26,7 @@ pub mod blocked;
 pub mod plus;
 pub mod plus_history;
 pub mod plus_page;
-pub mod parts;
+pub use zrzur_ui_settings::parts; // (K38 split) in crates/zrzur-ui-settings
 pub mod language;
 pub mod native;
 pub mod notifications;
@@ -58,12 +58,12 @@ pub mod event_notices;
 pub mod voice_live;
 pub mod connections;
 pub mod programs;
-pub mod appearance_preview;
+pub use zrzur_ui_settings::appearance_preview; // (K38 split) in crates/zrzur-ui-settings
 pub mod birth_month;
-pub mod data_table;
+pub use zrzur_ui_settings::data_table; // (K38 split) in crates/zrzur-ui-settings
 pub mod setx_dev;
 pub mod voice_ptt;
-pub mod leave_guard;
+pub use zrzur_ui_settings::leave_guard; // (K38 split) in crates/zrzur-ui-settings
 // lane routes
 pub mod support;
 

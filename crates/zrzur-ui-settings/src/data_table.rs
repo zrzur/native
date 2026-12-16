@@ -10,7 +10,7 @@ use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 
 use super::parts::{card_border, hrow};
-use crate::ui::colors;
+use zrzur_ui_kit::colors;
 
 type Rows = Box<dyn Fn(usize, usize, &mut App) -> Vec<Vec<AnyElement>>>;
 
@@ -78,16 +78,16 @@ impl Render for DataTable {
         if let Some(count) = self.item_count.filter(|c| *c > 0) {
             let first = self.page * self.per_page + 1;
             let last = count.min(self.page * self.per_page + self.per_page);
-            let range = zrzur_i18n::t_args("{0}-{1} of {2}", &[("0", crate::ui::arg(&first.to_string())), ("1", crate::ui::arg(&last.to_string())), ("2", crate::ui::arg(&count.to_string()))]);
+            let range = zrzur_i18n::t_args("{0}-{1} of {2}", &[("0", zrzur_ui_kit::arg(&first.to_string())), ("1", zrzur_ui_kit::arg(&last.to_string())), ("2", zrzur_ui_kit::arg(&count.to_string()))]);
             let (at_start, at_end, end) = (self.page == 0, self.page == self.last_page(), self.last_page());
-            let rtl = crate::ui::is_rtl();
+            let rtl = zrzur_ui_kit::is_rtl();
             let me = cx.entity().downgrade();
             let button = move |key: &'static str, icon: L, off: bool, to: Box<dyn Fn(usize) -> usize>| {
                 let me = me.clone();
                 div()
                     .id(key)
                     .size(px(32.))
-                    .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
+                    .rounded(px(zrzur_ui_kit::shape::button())) // (lane buttons) no icon in a circle
                     .flex()
                     .items_center()
                     .justify_center()
