@@ -29,7 +29,7 @@ use zrzur_core::runtime;
 use zrzur_types::EventV1;
 
 use crate::keys::{KeyError, Keys, Read};
-use crate::wire::{self, ArchiveEntry, Wire, WelcomeOut, Wrap, from_b64, to_b64};
+use crate::wire::{self, ArchiveEntry, ClaimedPackage, Wire, WelcomeOut, Wrap, from_b64, to_b64};
 
 /// Where encryption stands on this device (the web's `E2eeStatus`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,6 +223,32 @@ pub fn safety_digits(code: &[u8]) -> Option<String> {
     }
     digits.truncate(12);
     Some(digits.join(" "))
+}
+
+/// The claimed KeyPackages that may join this chat's group, with their
+/// bytes: only those whose MLS identity (read from the KeyPackage itself,
+/// not from what the server says about it) is the claimed `user:device` of
+/// one of the chat's `people`. Anything else is skipped with a warning.
+fn accepted_packages<'a>(claimed: &'a [ClaimedPackage], people: &[String]) -> Vec<(&'a ClaimedPackage, Vec<u8>)> {
+    let mut out = Vec::new();
+    for kp in claimed {
+        let Some(data) = from_b64(&kp.data) else { continue };
+        let Some(identity) = crate::keys::key_package_identity(&data) else {
+            log::warn!("e2ee: skipped a claimed key package that could not be read");
+            continue;
+        };
+        let (account, device) = identity.split_once(':').unwrap_or((identity.as_str(), ""));
+        if !people.iter().any(|p| p == account) {
+            log::warn!("e2ee: skipped a claimed key package whose account is not in the chat");
+            continue;
+        }
+        if account != kp.user || device != kp.device {
+            log::warn!("e2ee: skipped a claimed key package for another device than listed");
+            continue;
+        }
+        out.push((kp, data));
+    }
+    out
 }
 
 fn now_ms() -> u64 {
@@ -941,12 +967,19 @@ impl E2ee {
                 self.inner.last_sync.lock().insert(id.to_owned(), Instant::now());
                 return Ok(());
             }
-            let packages: Vec<Vec<u8>> = claim.key_packages.iter().filter_map(|kp| from_b64(&kp.data)).collect();
+            let accepted = accepted_packages(&claim.key_packages, people);
+            if accepted.is_empty() && remove.is_empty() {
+                if epoch > 0 {
+                    self.inner.last_sync.lock().insert(id.to_owned(), Instant::now());
+                }
+                return Ok(());
+            }
+            let packages: Vec<Vec<u8>> = accepted.iter().map(|(_, data)| data.clone()).collect();
             let change = h.keys.change(id, &packages, &remove)?;
             let welcomes = match &change.welcome {
                 Some(w) => {
                     let data = to_b64(w);
-                    claim.key_packages.iter().map(|kp| WelcomeOut { device: kp.device.clone(), data: data.clone() }).collect()
+                    accepted.iter().map(|(kp, _)| WelcomeOut { device: kp.device.clone(), data: data.clone() }).collect()
                 }
                 None => vec![],
             };
@@ -1445,5 +1478,48 @@ impl E2ee {
             return Ok(());
         }
         Err(Failure::NotReady)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn claimed(identity: &str, user: &str, device: &str) -> ClaimedPackage {
+        let package = mls::Device::new(identity.as_bytes()).unwrap().key_package().unwrap();
+        ClaimedPackage { user: user.to_owned(), device: device.to_owned(), data: to_b64(&package) }
+    }
+
+    #[test]
+    fn key_package_identity_reads_the_credential() {
+        let kp = claimed("alice:D1", "alice", "D1");
+        let data = from_b64(&kp.data).unwrap();
+        assert_eq!(crate::keys::key_package_identity(&data).as_deref(), Some("alice:D1"));
+        assert_eq!(crate::keys::key_package_identity(b"not a key package"), None);
+        let mut changed = data.clone();
+        let last = changed.len() - 1;
+        changed[last] ^= 1;
+        assert_eq!(crate::keys::key_package_identity(&changed), None);
+    }
+
+    #[test]
+    fn only_key_packages_of_the_chats_people_are_accepted() {
+        let people = vec!["alice".to_owned(), "bob".to_owned()];
+        let claim = vec![
+            claimed("alice:D1", "alice", "D1"),
+            claimed("bob:D2", "bob", "D2"),
+            // an account outside the chat
+            claimed("mallory:D3", "mallory", "D3"),
+            // listed as bob's, but the KeyPackage is someone else's
+            claimed("mallory:D4", "bob", "D4"),
+            // bob's KeyPackage listed under another device
+            claimed("bob:D5", "bob", "D6"),
+            ClaimedPackage { user: "bob".into(), device: "D7".into(), data: to_b64(b"garbage") },
+        ];
+        let accepted = accepted_packages(&claim, &people);
+        let devices: Vec<&str> = accepted.iter().map(|(kp, _)| kp.device.as_str()).collect();
+        assert_eq!(devices, vec!["D1", "D2"]);
+        assert_eq!(accepted_packages(&claim, &["mallory".to_owned()]).len(), 1);
+        assert!(accepted_packages(&claim, &[]).is_empty());
     }
 }

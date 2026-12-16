@@ -277,3 +277,16 @@ impl Keys {
         Ok(Zeroizing::new(String::from_utf8_lossy(&plain).into_owned()))
     }
 }
+
+/// The MLS identity (`"<account>:<device>"`) in a KeyPackage, after its
+/// signature and fields are checked as an Add checks them. `None` when the
+/// bytes are not a valid KeyPackage or carry no basic credential.
+pub fn key_package_identity(bytes: &[u8]) -> Option<String> {
+    use openmls::prelude::tls_codec::Deserialize;
+    use openmls::prelude::{BasicCredential, KeyPackageIn, OpenMlsProvider, ProtocolVersion};
+    let provider = openmls_rust_crypto::OpenMlsRustCrypto::default();
+    let package = KeyPackageIn::tls_deserialize_exact(bytes).ok()?;
+    let package = package.validate(provider.crypto(), ProtocolVersion::Mls10).ok()?;
+    let basic = BasicCredential::try_from(package.leaf_node().credential().clone()).ok()?;
+    String::from_utf8(basic.identity().to_vec()).ok()
+}

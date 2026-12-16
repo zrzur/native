@@ -12,6 +12,10 @@ publish.workspace = true
 # byte for byte the same MLS. TEMPORARY path into the web checkout until
 # Maher decides where the core lives (BUILDING.md, e2ee-native.md Q1).
 mls = { package = "zrzur-mls", path = "../zrzur-mls" }
+# the same OpenMLS the core pins (already in Cargo.lock): read the identity
+# in a claimed KeyPackage before it is added to a group
+openmls = "=0.9.2"
+openmls_rust_crypto = "=0.6.0"
 zrzur-core = { path = "../zrzur-core" }
 zrzur-types = { path = "../zrzur-types" }
 serde = { workspace = true }

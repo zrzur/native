@@ -13806,6 +13806,8 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
  "log",
+ "openmls",
+ "openmls_rust_crypto",
  "parking_lot",
  "reqwest 0.13.5",
  "serde",

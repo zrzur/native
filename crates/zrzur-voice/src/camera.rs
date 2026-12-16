@@ -119,8 +119,8 @@ pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, Stri
         std::thread::Builder::new().name("camera".into()).spawn(move || {
             let started = Instant::now();
             // (lane callvideo) a test picture instead of a device, for
-            // testing calls on a computer without a camera
-            if std::env::var_os("ZRZUR_TEST_CAMERA").is_some() {
+            // testing calls on a computer without a camera (debug builds only)
+            if cfg!(debug_assertions) && std::env::var_os("ZRZUR_TEST_CAMERA").is_some() {
                 test_pattern(&source, &stop, preview, ready_tx);
             } else {
                 #[cfg(windows)]

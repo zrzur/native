@@ -55,6 +55,26 @@ fn parse_head(head: &[u8], p: &mut Packets) -> Result<()> {
 
 // ------------------------------------------------------------------ Ogg
 
+/// The longest single packet accepted (Opus packets are at most a few KB)
+const MAX_PACKET: usize = 1 << 20;
+/// The most packets kept (2.5 ms frames for [`MAX_SECONDS`])
+const MAX_PACKETS: usize = MAX_SECONDS * 400;
+
+/// `data[at..at + len]`, or an error when it runs past the end
+fn slice<'a>(data: &'a [u8], at: usize, len: usize, what: &str) -> Result<&'a [u8]> {
+    at.checked_add(len)
+        .and_then(|end| data.get(at..end))
+        .ok_or_else(|| anyhow!("{what}: cut short"))
+}
+
+fn push_packet(out: &mut Vec<Vec<u8>>, packet: Vec<u8>) -> Result<()> {
+    if out.len() >= MAX_PACKETS {
+        bail!("opus: too many packets");
+    }
+    out.push(packet);
+    Ok(())
+}
+
 /// The packets of the first Opus stream in an Ogg file.
 pub fn ogg_packets(data: &[u8]) -> Result<Packets> {
     let mut p = Packets::default();
@@ -63,29 +83,28 @@ pub fn ogg_packets(data: &[u8]) -> Result<Packets> {
     let mut seen_head = false;
     let mut seen_tags = false;
     let mut pos = 0usize;
-    while pos + 27 <= data.len() {
-        if &data[pos..pos + 4] != b"OggS" {
+    while let Ok(header) = slice(data, pos, 27, "ogg") {
+        if &header[..4] != b"OggS" {
             // lost sync: look for the next page
-            match data[pos + 1..].windows(4).position(|w| w == b"OggS") {
+            let rest = data.get(pos + 1..).unwrap_or_default();
+            match rest.windows(4).position(|w| w == b"OggS") {
                 Some(i) => {
-                    pos += 1 + i;
+                    pos = pos.checked_add(1 + i).ok_or_else(|| anyhow!("ogg: bad position"))?;
                     continue;
                 }
                 None => break,
             }
         }
-        let flags = data[pos + 5];
-        let granule = u64::from_le_bytes(data[pos + 6..pos + 14].try_into().unwrap_or([0; 8]));
-        let page_serial = u32::from_le_bytes(data[pos + 14..pos + 18].try_into().unwrap_or([0; 4]));
-        let segs = data[pos + 26] as usize;
-        let table = data
-            .get(pos + 27..pos + 27 + segs)
-            .ok_or_else(|| anyhow!("ogg: page cut short"))?;
+        let flags = header[5];
+        let granule = u64::from_le_bytes(header[6..14].try_into().unwrap_or([0; 8]));
+        let page_serial = u32::from_le_bytes(header[14..18].try_into().unwrap_or([0; 4]));
+        let segs = header[26] as usize;
+        let table_at = pos.checked_add(27).ok_or_else(|| anyhow!("ogg: bad position"))?;
+        let table = slice(data, table_at, segs, "ogg: page")?;
+        // at most 255 segments of 255 bytes each
         let body_len: usize = table.iter().map(|&b| b as usize).sum();
-        let body_at = pos + 27 + segs;
-        let body = data
-            .get(body_at..body_at + body_len)
-            .ok_or_else(|| anyhow!("ogg: page cut short"))?;
+        let body_at = table_at.checked_add(segs).ok_or_else(|| anyhow!("ogg: bad position"))?;
+        let body = slice(data, body_at, body_len, "ogg: page")?;
         pos = body_at + body_len;
 
         // the first stream whose first packet is OpusHead
@@ -106,7 +125,7 @@ pub fn ogg_packets(data: &[u8]) -> Result<Packets> {
         let mut at = 0usize;
         for &lace in table {
             let l = lace as usize;
-            partial.extend_from_slice(&body[at..at + l]);
+            partial.extend_from_slice(slice(body, at, l, "ogg: segment")?);
             at += l;
             if lace < 255 {
                 let packet = std::mem::take(&mut partial);
@@ -116,10 +135,10 @@ pub fn ogg_packets(data: &[u8]) -> Result<Packets> {
                 } else if !seen_tags {
                     seen_tags = true;
                 } else if !packet.is_empty() {
-                    p.packets.push(packet);
+                    push_packet(&mut p.packets, packet)?;
                 }
             }
-            if partial.len() > 1 << 20 {
+            if partial.len() > MAX_PACKET {
                 bail!("ogg: packet too large");
             }
         }
@@ -160,7 +179,7 @@ fn read_id(d: &[u8], at: usize) -> Option<(u32, usize)> {
     }
     let mut v = 0u32;
     for i in 0..len {
-        v = (v << 8) | *d.get(at + i)? as u32;
+        v = (v << 8) | *d.get(at.checked_add(i)?)? as u32;
     }
     Some((v, len))
 }
@@ -175,7 +194,7 @@ fn read_size(d: &[u8], at: usize) -> Option<(Option<u64>, usize)> {
     let mut v = (b as u64) & (0xFF >> len);
     let mut all_ones = v == (0xFF >> len) as u64;
     for i in 1..len {
-        let x = *d.get(at + i)?;
+        let x = *d.get(at.checked_add(i)?)?;
         all_ones &= x == 0xFF;
         v = (v << 8) | x as u64;
     }
@@ -219,28 +238,29 @@ pub fn webm_packets(data: &[u8]) -> Result<Packets> {
             entry_end = usize::MAX;
         }
         let Some((id, il)) = read_id(data, pos) else { break };
-        let Some((size, sl)) = read_size(data, pos + il) else { break };
-        let body = pos + il + sl;
+        let Some((size, sl)) = pos.checked_add(il).and_then(|at| read_size(data, at)) else { break };
+        let Some(body) = pos.checked_add(il + sl) else { break };
+        // a size that does not fit in memory runs past the end of the data
+        let size = size.map(|s| usize::try_from(s).unwrap_or(usize::MAX));
         match id {
             0x1A45_DFA3 => {
                 // EBML header: skip it
                 let Some(s) = size else { bail!("webm: bad header") };
-                pos = body.saturating_add(s as usize);
+                pos = body.saturating_add(s);
             }
             SEGMENT | TRACKS | CLUSTER | BLOCK_GROUP | AUDIO => pos = body,
             TRACK_ENTRY => {
                 if entry_end != usize::MAX {
                     finish_entry(&mut entry, &mut opus_track, &mut p)?;
                 }
-                entry_end = size.map(|s| body.saturating_add(s as usize)).unwrap_or(usize::MAX);
+                entry_end = size.map(|s| body.saturating_add(s)).unwrap_or(usize::MAX);
                 pos = body;
             }
             _ => {
                 let Some(s) = size else {
                     bail!("webm: unknown size of element {id:#x}");
                 };
-                let end = body.saturating_add(s as usize);
-                let Some(bytes) = data.get(body..end) else {
+                let Ok(bytes) = slice(data, body, s, "webm") else {
                     // a recording cut at the end: keep what came before
                     break;
                 };
@@ -255,12 +275,12 @@ pub fn webm_packets(data: &[u8]) -> Result<Packets> {
                             entry_end = usize::MAX;
                         }
                         if let Some(track) = opus_track {
-                            block(bytes, track, &mut p.packets);
+                            block(bytes, track, &mut p.packets)?;
                         }
                     }
                     _ => {}
                 }
-                pos = end;
+                pos = body + s;
             }
         }
     }
@@ -273,68 +293,108 @@ pub fn webm_packets(data: &[u8]) -> Result<Packets> {
     Ok(p)
 }
 
-/// One (Simple)Block's frames for `track` (no lacing, Xiph, fixed or EBML)
-fn block(b: &[u8], track: u64, out: &mut Vec<Vec<u8>>) {
-    let Some((Some(n), nl)) = read_size(b, 0) else { return };
-    if n != track || b.len() < nl + 3 {
-        return;
+/// One (Simple)Block's frames for `track` (no lacing, Xiph, fixed or EBML).
+/// A block of another track is skipped; a block whose lace sizes do not
+/// fit in it is an error.
+fn block(b: &[u8], track: u64, out: &mut Vec<Vec<u8>>) -> Result<()> {
+    let Some((Some(n), nl)) = read_size(b, 0) else { return Ok(()) };
+    if n != track {
+        return Ok(());
     }
-    let flags = b[nl + 2];
+    let cut = || anyhow!("webm: block cut short");
+    // track number, 16-bit timecode, flags
+    let flags = *b.get(nl + 2).ok_or_else(cut)?;
     let mut at = nl + 3;
     let lacing = (flags >> 1) & 3;
     if lacing == 0 {
-        out.push(b[at..].to_vec());
-        return;
+        let frame = b.get(at..).ok_or_else(cut)?;
+        if !frame.is_empty() {
+            push_packet(out, frame.to_vec())?;
+        }
+        return Ok(());
     }
-    let Some(&count) = b.get(at) else { return };
-    let count = count as usize + 1;
+    let count = *b.get(at).ok_or_else(cut)? as usize + 1;
     at += 1;
-    let mut sizes = Vec::with_capacity(count);
+    // every lace size is checked against what is left after the sizes read
+    // so far, so their sum never exceeds the block
+    let mut sizes: Vec<usize> = Vec::with_capacity(count);
+    let mut used = 0usize;
+    let take = |at: usize, used: &mut usize, s: usize| -> Result<usize> {
+        let left = b.len().checked_sub(at).and_then(|l| l.checked_sub(*used));
+        match left {
+            Some(left) if s <= left => {
+                *used += s;
+                Ok(s)
+            }
+            _ => bail!("webm: lace size larger than the block"),
+        }
+    };
     match lacing {
         1 => {
             // Xiph
             for _ in 0..count - 1 {
                 let mut s = 0usize;
                 loop {
-                    let Some(&x) = b.get(at) else { return };
+                    let x = *b.get(at).ok_or_else(cut)?;
                     at += 1;
-                    s += x as usize;
+                    s = s.checked_add(x as usize).ok_or_else(cut)?;
                     if x < 255 {
                         break;
                     }
                 }
                 sizes.push(s);
             }
+            // checked once all sizes are read (they precede the frames)
+            for &s in &sizes {
+                take(at, &mut used, s)?;
+            }
         }
         3 => {
             // EBML: first size, then signed differences
-            let Some((Some(first), l)) = read_size(b, at) else { return };
+            let Some((Some(first), l)) = read_size(b, at) else { bail!("webm: bad lace size") };
             at += l;
-            let mut s = first as i64;
-            sizes.push(s.max(0) as usize);
+            let mut s = i64::try_from(first).map_err(|_| anyhow!("webm: bad lace size"))?;
+            let mut raw_sizes = vec![s];
             for _ in 1..count - 1 {
-                let Some((Some(raw), l)) = read_size(b, at) else { return };
+                let Some((Some(raw), l)) = read_size(b, at) else { bail!("webm: bad lace size") };
                 at += l;
+                // signed: the unsigned value minus (2^(7l-1) - 1)
                 let bias = (1i64 << (7 * l - 1)) - 1;
-                s += raw as i64 - bias;
-                sizes.push(s.max(0) as usize);
+                let diff = i64::try_from(raw)
+                    .ok()
+                    .and_then(|r| r.checked_sub(bias))
+                    .ok_or_else(|| anyhow!("webm: bad lace size"))?;
+                s = s.checked_add(diff).ok_or_else(|| anyhow!("webm: bad lace size"))?;
+                raw_sizes.push(s);
+            }
+            for s in raw_sizes {
+                let s = usize::try_from(s).map_err(|_| anyhow!("webm: negative lace size"))?;
+                sizes.push(s);
+            }
+            for &s in &sizes {
+                take(at, &mut used, s)?;
             }
         }
         _ => {
             // fixed
-            let each = (b.len() - at) / count;
+            let each = b.len().checked_sub(at).ok_or_else(cut)? / count;
             sizes = vec![each; count - 1];
+            for &s in &sizes {
+                take(at, &mut used, s)?;
+            }
         }
     }
-    let used: usize = sizes.iter().sum();
-    if at + used > b.len() {
-        return;
-    }
-    sizes.push(b.len() - at - used);
+    // the last frame is what is left
+    let last = b.len().checked_sub(at).and_then(|l| l.checked_sub(used)).ok_or_else(cut)?;
+    sizes.push(last);
     for s in sizes {
-        out.push(b[at..at + s].to_vec());
+        let frame = slice(b, at, s, "webm: frame")?;
         at += s;
+        if !frame.is_empty() {
+            push_packet(out, frame.to_vec())?;
+        }
     }
+    Ok(())
 }
 
 /// The packets of an Ogg or WebM Opus file.
@@ -580,6 +640,170 @@ mod tests {
         assert_eq!(p.channels, 2);
         assert_eq!(p.pre_skip, 120);
         assert_eq!(p.packets, vec![vec![7, 7, 7], vec![8, 8]]);
+    }
+
+    /// A minimal WebM with one Opus track and one SimpleBlock body
+    fn webm_with_block(block: &[u8]) -> Vec<u8> {
+        let mut f = el(&[0x1A, 0x45, 0xDF, 0xA3], &el(&[0x42, 0x82], b"webm"));
+        f.extend_from_slice(&[0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+        let mut entry = el(&[0xD7], &[1]);
+        entry.extend(el(&[0x86], b"A_OPUS"));
+        entry.extend(el(&[0x63, 0xA2], &head(1, 0)));
+        f.extend(el(&[0x16, 0x54, 0xAE, 0x6B], &el(&[0xAE], &entry)));
+        f.extend_from_slice(&[0x1F, 0x43, 0xB6, 0x75, 0xFF]);
+        f.extend(el(&[0xA3], block));
+        f
+    }
+
+    fn webm_seed() -> Vec<u8> {
+        let mut f = el(&[0x1A, 0x45, 0xDF, 0xA3], &el(&[0x42, 0x82], b"webm"));
+        f.extend_from_slice(&[0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+        let mut entry = el(&[0xD7], &[1]);
+        entry.extend(el(&[0x86], b"A_OPUS"));
+        entry.extend(el(&[0x63, 0xA2], &head(2, 120)));
+        entry.extend(el(&[0xE1], &el(&[0x9F], &[2])));
+        f.extend(el(&[0x16, 0x54, 0xAE, 0x6B], &el(&[0xAE], &entry)));
+        f.extend_from_slice(&[0x1F, 0x43, 0xB6, 0x75, 0xFF]);
+        f.extend(el(&[0xA3], &[0x81, 0, 0, 0x80, 7, 7, 7]));
+        // Xiph, EBML and fixed lacing, three frames each
+        f.extend(el(&[0xA3], &[0x81, 0, 0, 0x82, 2, 1, 2, 1, 2, 2, 3, 3, 3]));
+        f.extend(el(&[0xA3], &[0x81, 0, 0, 0x86, 2, 0x81, 0xC0, 1, 2, 2, 3, 3, 3]));
+        f.extend(el(&[0xA3], &[0x81, 0, 0, 0x84, 2, 1, 1, 2, 2, 3, 3]));
+        f.extend(el(&[0xA0], &el(&[0xA1], &[0x81, 0, 20, 0, 8, 8])));
+        f
+    }
+
+    fn ogg_seed() -> Vec<u8> {
+        let mut f = Vec::new();
+        page(&mut f, &[&head(1, 312)], 0, 2, 0);
+        page(&mut f, &[b"OpusTags\x05\0\0\0Zrzur\0\0\0\0"], 0, 0, 1);
+        let big = vec![9u8; 300];
+        page(&mut f, &[&[1, 2, 3], &big, &[4]], 312 + 2880, 0, 2);
+        page(&mut f, &[&[5, 6]], 312 + 3000, 4, 3);
+        f
+    }
+
+    #[test]
+    fn webm_lacing_kinds_read_back() {
+        let p = packets(&webm_seed()).unwrap();
+        assert_eq!(
+            p.packets,
+            vec![
+                vec![7, 7, 7],
+                vec![1],
+                vec![2, 2],
+                vec![3, 3, 3],
+                vec![1],
+                vec![2, 2],
+                vec![3, 3, 3],
+                vec![1, 1],
+                vec![2, 2],
+                vec![3, 3],
+                vec![8, 8]
+            ]
+        );
+    }
+
+    #[test]
+    fn webm_overflowing_lace_sizes_are_errors() {
+        // EBML lacing: a first size near 2^56, then a difference that
+        // would wrap the running total
+        let mut b = vec![0x81, 0, 0, 0x86, 2];
+        b.extend_from_slice(&[0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE]);
+        b.extend_from_slice(&[0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE]);
+        b.extend_from_slice(&[1, 2, 3]);
+        assert!(packets(&webm_with_block(&b)).is_err());
+        // EBML lacing: sizes that sum past usize and wrap back to a small total
+        let mut b = vec![0x81, 0, 0, 0x86, 3];
+        b.extend_from_slice(&[0x01, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+        for _ in 0..2 {
+            b.extend_from_slice(&[0x01, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+        }
+        b.extend_from_slice(&[1, 2, 3]);
+        assert!(packets(&webm_with_block(&b)).is_err());
+        // EBML lacing: a size larger than what is left of the block
+        assert!(packets(&webm_with_block(&[0x81, 0, 0, 0x86, 1, 0x85, 1, 2])).is_err());
+        // EBML lacing: a negative size
+        assert!(packets(&webm_with_block(&[0x81, 0, 0, 0x86, 2, 0x81, 0x80, 1, 2, 3])).is_err());
+        // Xiph lacing: sizes past the end of the block
+        assert!(packets(&webm_with_block(&[0x81, 0, 0, 0x82, 1, 255, 255, 10, 1, 2])).is_err());
+        // a block with no room for its header
+        assert!(packets(&webm_with_block(&[0x81, 0])).is_err());
+    }
+
+    /// Small deterministic generator, so the loop needs no extra crate
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n.max(1) as u64) as usize
+        }
+    }
+
+    fn mutate(r: &mut Rng, seed: &[u8]) -> Vec<u8> {
+        let mut d = seed.to_vec();
+        for _ in 0..1 + r.below(8) {
+            match r.below(6) {
+                0 if !d.is_empty() => {
+                    let i = r.below(d.len());
+                    d[i] = r.next() as u8;
+                }
+                1 if !d.is_empty() => {
+                    let i = r.below(d.len());
+                    d[i] = [0x00, 0x01, 0x7F, 0x80, 0xFE, 0xFF][r.below(6)];
+                }
+                2 => {
+                    let i = r.below(d.len() + 1);
+                    let n = r.below(16);
+                    for k in 0..n {
+                        d.insert(i + k, r.next() as u8);
+                    }
+                }
+                3 if d.len() > 4 => {
+                    let n = 4 + r.below(d.len() - 4);
+                    d.truncate(n);
+                }
+                4 if !d.is_empty() => {
+                    let i = r.below(d.len());
+                    let n = r.below(d.len() - i + 1);
+                    d.drain(i..i + n);
+                }
+                _ => {
+                    // a run of 0xFF or 0x01 (largest sizes, longest varints)
+                    let i = r.below(d.len() + 1);
+                    let fill = if r.below(2) == 0 { 0xFF } else { 0x01 };
+                    for k in 0..r.below(9) {
+                        d.insert(i + k, fill);
+                    }
+                }
+            }
+        }
+        d
+    }
+
+    /// `packets()` returns (Ok or Err) for every mutated or random input
+    #[test]
+    fn packets_never_panics_on_mutated_input() {
+        let seeds = [ogg_seed(), webm_seed()];
+        let mut r = Rng(0x9E37_79B9_7F4A_7C15);
+        for i in 0..40_000 {
+            let seed = &seeds[i % seeds.len()];
+            let d = mutate(&mut r, seed);
+            let _ = packets(&d);
+        }
+        // random bodies behind each container's magic
+        for i in 0..10_000 {
+            let mut d: Vec<u8> =
+                if i % 2 == 0 { b"OggS".to_vec() } else { vec![0x1A, 0x45, 0xDF, 0xA3] };
+            let n = r.below(256);
+            d.extend((0..n).map(|_| r.next() as u8));
+            let _ = packets(&d);
+        }
     }
 
     /// A 10 s 440 Hz tone, encoded by libopus exactly as the recorder does
