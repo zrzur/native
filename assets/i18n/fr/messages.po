@@ -50266,3 +50266,7 @@ msgstr "Tu as créé autant de nouveaux serveurs que possible pour le moment. Tu
 #: native/apps/desktop/src/ui/discord_move
 msgid "Your roles in servers moved from Discord:"
 msgstr "Tes rôles dans les serveurs venus de Discord :"
+
+#: native/apps/desktop/src/parity/crash_notice.rs
+msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
+msgstr "Les fichiers de plantage peuvent contenir des éléments privés de cette session. Ne les envoie qu’en privé, à des personnes de confiance."

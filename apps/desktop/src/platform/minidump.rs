@@ -21,6 +21,9 @@ use std::time::Duration;
 const MONITOR_ARG: &str = "--crash-monitor";
 /// Dumps kept; older ones are removed when a new one is written
 const KEEP: usize = 5;
+/// (security L1) Dumps can hold private things of the crashed session
+/// (text on screen, a token): none is kept longer than this
+const KEEP_FOR: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 
 /// The folder the dumps go to (inside the data folder only)
 pub fn dir(data: &Path) -> PathBuf {
@@ -61,6 +64,9 @@ fn attach() -> Result<(), String> {
     let data = crate::session::data_dir();
     let dumps = dir(&data);
     std::fs::create_dir_all(&dumps).map_err(|e| e.to_string())?;
+    owner_only(&dumps, true);
+    // old dumps go at every start, not only when a new one is written
+    prune(&dumps);
     let socket = dumps.join(format!("monitor-{}.sock", std::process::id()));
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
@@ -119,6 +125,7 @@ impl minidumper::ServerHandler for Handler {
         let when = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
         let path = dumps.join(format!("zrzur-{when}.dmp"));
         let file = std::fs::File::create(&path)?;
+        owner_only(&path, false);
         Ok((file, path))
     }
 
@@ -176,7 +183,18 @@ fn note(data: &Path, dump: &Path) {
     }
 }
 
-/// Keeps the newest [`KEEP`] dumps
+/// (security L1) Linux/macOS: only the person can read the dumps
+fn owner_only(path: &Path, folder: bool) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(if folder { 0o700 } else { 0o600 }));
+    }
+    #[cfg(not(unix))]
+    let _ = (path, folder);
+}
+
+/// Keeps the newest [`KEEP`] dumps, none older than [`KEEP_FOR`]
 fn prune(dumps: &Path) {
     let Ok(entries) = std::fs::read_dir(dumps) else { return };
     let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
@@ -186,8 +204,12 @@ fn prune(dumps: &Path) {
         .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p)))
         .collect();
     files.sort_by(|a, b| b.0.cmp(&a.0));
-    for (_, p) in files.into_iter().skip(KEEP) {
-        let _ = std::fs::remove_file(p);
+    let now = std::time::SystemTime::now();
+    for (i, (at, p)) in files.into_iter().enumerate() {
+        let old = now.duration_since(at).is_ok_and(|age| age > KEEP_FOR);
+        if i >= KEEP || old {
+            let _ = std::fs::remove_file(p);
+        }
     }
 }
 

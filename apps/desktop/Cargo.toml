@@ -11,6 +11,8 @@ name = "zrzur"
 path = "src/main.rs"
 
 [dependencies]
+# (security L2) recovery words wiped from memory
+zeroize = "1"
 zrzur-core = { path = "../../crates/zrzur-core" }
 # (K38 split) theme tokens, palette, scales
 zrzur-design = { path = "../../crates/zrzur-design" }

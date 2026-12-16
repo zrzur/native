@@ -545,6 +545,28 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         }
         body = body.child(section(t("Video and screen share").into_owned())).child(rows(items));
     }
+    // (lane e2ee, security M1) `CallEncryptionLock footer`: the last line
+    // says the call is end-to-end encrypted, in green as Discord does
+    if vs.session.voice.call().is_some_and(|c| c.encrypted()) {
+        let green = crate::ui::kit::tokens(cx).status_success;
+        body = body.child(
+            crate::ui::kit::hrow()
+                .id("connection-e2ee")
+                .w_full()
+                .items_start()
+                .gap(px(4.))
+                .px(px(10.))
+                .py(px(6.))
+                .rounded(px(6.))
+                .bg(green.opacity(0.12))
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(green)
+                .child(div().h(px(18.)).flex().items_center().child(icon("lock-simple", 14., green)))
+                .child(crate::ui::dir_text::says(t("End-to-end encrypted"))),
+        );
+    }
     // just above the card, at its reading-start edge
     let at = point(if is_rtl() { card.origin.x + card.size.width } else { card.origin.x }, card.origin.y - px(8.));
     let anchor = if is_rtl() { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };

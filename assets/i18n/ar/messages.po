@@ -52108,3 +52108,7 @@ msgstr "أنشأت أكبر عدد ممكن من السيرفرات الجديد
 #: native/apps/desktop/src/ui/discord_move
 msgid "Your roles in servers moved from Discord:"
 msgstr "أدوارك في السيرفرات المنقولة من ديسكورد:"
+
+#: native/apps/desktop/src/parity/crash_notice.rs
+msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
+msgstr "قد تحتوي ملفات الانهيار على أشياء خاصة من تلك الجلسة. أرسلها بشكل خاص فقط، إلى من تثق بهم."

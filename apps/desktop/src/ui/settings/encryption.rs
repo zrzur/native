@@ -13,6 +13,7 @@ use zrzur_i18n::t;
 
 use super::parts::{self, Variant, hrow, row, row_button, section};
 use crate::state::AppState;
+use zeroize::Zeroizing;
 use crate::ui::{arg, colors, tf};
 
 /// `TurnOn`'s steps
@@ -27,14 +28,18 @@ pub struct EncryptionPage {
     state: Entity<AppState>,
     step: Step,
     starting_over: bool,
-    words: Vec<String>,
+    /// (security L2) wiped from memory when dropped or replaced
+    words: Zeroizing<Vec<String>>,
     positions: Vec<usize>,
     answers: Vec<Entity<InputState>>,
     wrong: bool,
     busy: bool,
     error: Option<String>,
     passkeys: Vec<String>,
-    shown_words: Option<String>,
+    shown_words: Option<Zeroizing<String>>,
+    /// The window this page kept out of screen capture (security L2), to
+    /// let it back in when the page goes
+    hidden_hwnd: isize,
     _subs: Vec<Subscription>,
 }
 
@@ -78,7 +83,7 @@ impl EncryptionPage {
             state,
             step: Step::Start,
             starting_over: false,
-            words: Vec::new(),
+            words: Zeroizing::new(Vec::new()),
             positions: Vec::new(),
             answers: Vec::new(),
             wrong: false,
@@ -86,6 +91,7 @@ impl EncryptionPage {
             error: None,
             passkeys: Vec::new(),
             shown_words: None,
+            hidden_hwnd: 0,
             _subs: Vec::new(),
         };
         if let Some(e2ee) = crate::e2ee::e2ee(cx) {
@@ -118,7 +124,7 @@ impl EncryptionPage {
         let Some(e2ee) = crate::e2ee::e2ee(cx) else { return };
         match e2ee.begin_setup() {
             Ok(words) => {
-                self.words = words.split(' ').map(str::to_owned).collect();
+                self.words = Zeroizing::new(words.split(' ').map(str::to_owned).collect());
                 self.positions = confirm_positions();
                 self.answers = (0..3).map(|_| cx.new(|cx| InputState::new(window, cx))).collect();
                 self._subs = self
@@ -145,7 +151,7 @@ impl EncryptionPage {
         if let Some(e2ee) = crate::e2ee::e2ee(cx) {
             e2ee.cancel_setup();
         }
-        self.words.clear();
+        self.words = Zeroizing::new(Vec::new());
         self.answers.clear();
         self._subs.clear();
         self.step = Step::Start;
@@ -186,7 +192,7 @@ impl EncryptionPage {
                 this.busy = false;
                 match result {
                     Ok(Ok(())) => {
-                        this.words.clear();
+                        this.words = Zeroizing::new(Vec::new());
                         this.answers.clear();
                         this._subs.clear();
                         this.step = Step::Start;
@@ -208,7 +214,7 @@ impl EncryptionPage {
         crate::ui::modals::account::open_mfa_flow(window, cx, &self.state, move |ticket, _window, cx| {
             let Some(ticket) = ticket else { return };
             let Some(e2ee) = crate::e2ee::e2ee(cx) else { return };
-            let fut = crate::runtime::run(async move { e2ee.renew_words(&ticket).await.map(|w| w.to_string()).map_err(|e| e.kind()) });
+            let fut = crate::runtime::run(async move { e2ee.renew_words(&ticket).await.map(|w| Zeroizing::new(w.to_string())).map_err(|e| e.kind()) });
             page.update(cx, |_, cx| {
                 cx.spawn(async move |this, cx| {
                     let result = fut.await;
@@ -307,7 +313,7 @@ impl EncryptionPage {
                 let (pg, pg2) = (page.clone(), page.clone());
                 Self::pad()
                     .child(Self::body_text(t("Write these 12 words down, in order, and keep them somewhere safe. Anyone with them can read your encrypted messages."), &p))
-                    .child(Self::word_grid(&self.words.join(" "), &p))
+                    .child(Self::word_grid(&Zeroizing::new(self.words.join(" ")), &p))
                     .child(
                         hrow()
                             .gap(px(8.))
@@ -385,6 +391,13 @@ impl EncryptionPage {
 
 impl Render for EncryptionPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // (security L2) while recovery words are on screen the window stays
+        // out of screen shares and recordings
+        let words_on_screen = self.step == Step::Words || self.shown_words.is_some();
+        if words_on_screen != (self.hidden_hwnd != 0) {
+            crate::overlay::win::exclude_from_capture(window, words_on_screen);
+            self.hidden_hwnd = if words_on_screen { crate::overlay::win::hwnd_of(window) } else { 0 };
+        }
         let p = colors(cx);
         let status = crate::e2ee::status(cx);
         let page = cx.entity();
@@ -519,7 +532,7 @@ impl EncryptionPage {
                     .then(|| std::fs::read_to_string(file).ok())
                     .flatten()
                     .map(|w| w.split_whitespace().map(str::to_owned).collect());
-                let words = from_file.unwrap_or_else(|| self.words.clone());
+                let words = from_file.unwrap_or_else(|| (*self.words).clone());
                 for (i, &pos) in self.positions.clone().iter().enumerate() {
                     let word = words.get(pos).cloned().unwrap_or_default();
                     if let Some(input) = self.answers.get(i).cloned() {
@@ -529,6 +542,16 @@ impl EncryptionPage {
                 cx.notify();
             }
             _ => {}
+        }
+    }
+}
+
+impl Drop for EncryptionPage {
+    /// The page went (settings closed) while words showed: the window
+    /// comes back into screen capture
+    fn drop(&mut self) {
+        if self.hidden_hwnd != 0 {
+            crate::overlay::win::capture_hwnd(self.hidden_hwnd, true);
         }
     }
 }

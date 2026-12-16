@@ -142,3 +142,17 @@ fn a_new_role_from_its_update_event() {
     assert_eq!(role.name, "مشرف");
     assert_eq!(role.rank, 3);
 }
+
+/// (security M1) the words of an encrypted message never come from the server
+#[test]
+fn encrypted_messages_ignore_server_text() {
+    let mut s = ready();
+    let mut m = message("01E", "D", "BOB", "plain words from the server");
+    m["e2ee"] = json!({"epoch": 1, "device": "DEV", "data": "AAAA"});
+    s.apply(ev(m));
+    assert_eq!(s.messages["D"].by_id["01E"].content, None);
+    // this device decrypted it
+    s.messages.get_mut("D").unwrap().by_id.get_mut("01E").unwrap().content = Some("decrypted".into());
+    s.apply(ev(json!({"type": "MessageUpdate", "id": "01E", "channel": "D", "data": {"content": "server edit"}, "clear": []})));
+    assert_eq!(s.messages["D"].by_id["01E"].content.as_deref(), Some("decrypted"));
+}

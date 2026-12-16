@@ -486,6 +486,30 @@ pub fn hwnd_of(window: &gpui::Window) -> isize {
     }
 }
 
+/// Keeps `window` out of screen shares and recordings (Windows 10 2004+)
+/// while `on`, e.g. while recovery words are on screen (security L2).
+/// Elsewhere it does nothing.
+pub fn exclude_from_capture(window: &gpui::Window, on: bool) {
+    let hwnd = hwnd_of(window);
+    if hwnd != 0 {
+        capture_hwnd(hwnd, !on);
+    }
+}
+
+/// Lets the window `hwnd` into screen capture (`allow`) or keeps it out
+pub fn capture_hwnd(hwnd: isize, allow: bool) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
+        // SAFETY: a top-level window handle of this process; a stale one is refused by the call
+        unsafe {
+            SetWindowDisplayAffinity(hwnd as _, if allow { WDA_NONE } else { WDA_EXCLUDEFROMCAPTURE });
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (hwnd, allow);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -51947,3 +51947,7 @@ msgstr "Du hast fürs Erste so viele neue Server erstellt, wie möglich ist. Den
 #: native/apps/desktop/src/ui/discord_move
 msgid "Your roles in servers moved from Discord:"
 msgstr "Deine Rollen in Servern, die von Discord umgezogen sind:"
+
+#: native/apps/desktop/src/parity/crash_notice.rs
+msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
+msgstr "Die Absturzdateien können Privates aus dieser Sitzung enthalten. Schicke sie nur privat an Menschen, denen du vertraust."

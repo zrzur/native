@@ -50266,3 +50266,7 @@ msgstr "Вы создали максимум новых серверов на с
 #: native/apps/desktop/src/ui/discord_move
 msgid "Your roles in servers moved from Discord:"
 msgstr "Ваши роли на серверах, перенесённых из Discord:"
+
+#: native/apps/desktop/src/parity/crash_notice.rs
+msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
+msgstr "Файлы сбоя могут содержать личные данные из того сеанса. Отправляй их только лично тем, кому доверяешь."

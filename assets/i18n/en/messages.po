@@ -51945,3 +51945,7 @@ msgstr "You have made as many new servers as you can for now. You can make the n
 #: native/apps/desktop/src/ui/discord_move
 msgid "Your roles in servers moved from Discord:"
 msgstr "Your roles in servers moved from Discord:"
+
+#: native/apps/desktop/src/parity/crash_notice.rs
+msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
+msgstr "The crash files can hold private things from that session. Send them only privately, to people you trust."

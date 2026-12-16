@@ -25,7 +25,12 @@ pub struct ChannelMessages {
 }
 
 impl ChannelMessages {
-    pub fn insert(&mut self, m: Message) {
+    pub fn insert(&mut self, mut m: Message) {
+        // (security M1) an encrypted message's words come only from this
+        // device's decryption, never from what the server puts beside it
+        if m.e2ee.is_some() {
+            m.content = None;
+        }
         self.by_id.insert(m.id.clone(), m);
     }
 
@@ -449,7 +454,13 @@ impl Store {
             }
             EventV1::MessageUpdate { id, channel, data, clear } => {
                 if let Some(m) = self.find_message(&channel, &id) {
+                    // (security M1) keep the decrypted words of an encrypted
+                    // message: plain `content` from the server is not taken
+                    let kept = m.e2ee.is_some().then(|| m.content.clone());
                     patch::apply(m, &data, &fields::all(&clear, fields::message));
+                    if m.e2ee.is_some() {
+                        m.content = kept.flatten();
+                    }
                     ch.messages.insert(channel);
                 }
             }

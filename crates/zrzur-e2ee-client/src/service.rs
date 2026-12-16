@@ -251,6 +251,47 @@ fn accepted_packages<'a>(claimed: &'a [ClaimedPackage], people: &[String]) -> Ve
     out
 }
 
+/// The accounts with a resume entry on this device (the credential store
+/// cannot list its entries), so a start can sweep them (security M2)
+const RESUME_INDEX: &str = "zrzur-e2ee-resume-index";
+
+fn resume_index(store: &dyn SecureStore) -> Vec<String> {
+    store.get(RESUME_INDEX).and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+
+fn resume_index_edit(store: &dyn SecureStore, account: &str, add: bool) {
+    let mut list = resume_index(store);
+    let had = list.iter().any(|a| a == account);
+    if add == had {
+        return;
+    }
+    if add {
+        list.push(account.to_owned());
+    } else {
+        list.retain(|a| a != account);
+    }
+    let _ = if list.is_empty() { store.delete(RESUME_INDEX) } else { store.set(RESUME_INDEX, &json!(list).to_string()) };
+}
+
+/// (security M2) At start: drop the staying-unlocked entries of accounts
+/// no longer on this device (removed, or signed out before the app could
+/// lock) and those past [`RESUME_FOR`]. `live`: the accounts on this device.
+pub fn sweep_resume(store: &dyn SecureStore, live: &[String]) {
+    let now = now_ms();
+    for account in resume_index(store) {
+        let key = format!("zrzur-e2ee-resume:{account}");
+        let fresh = store
+            .get(&key)
+            .and_then(|raw| serde_json::from_str::<Value>(&Zeroizing::new(raw)).ok())
+            .and_then(|v| v.get("t").and_then(Value::as_u64))
+            .is_some_and(|t| now.saturating_sub(t) <= RESUME_FOR.as_millis() as u64 && t <= now + 60_000);
+        if !fresh || !live.iter().any(|a| *a == account) {
+            let _ = store.delete(&key);
+            resume_index_edit(store, &account, false);
+        }
+    }
+}
+
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
@@ -685,6 +726,7 @@ impl E2ee {
     fn clear_resume(&self) {
         if let Some(s) = &self.inner.secure {
             let _ = s.delete(&self.resume_key());
+            resume_index_edit(s.as_ref(), &self.inner.account, false);
         }
     }
 
@@ -708,6 +750,8 @@ impl E2ee {
         let value = Zeroizing::new(json!({ "t": now_ms(), "s": to_b64(secret.as_ref()), "w": to_b64(&wrap) }).to_string());
         if store.set(&self.resume_key(), &value).is_err() {
             log::warn!("e2ee: could not keep the unlock for a restart");
+        } else {
+            resume_index_edit(store.as_ref(), &self.inner.account, true);
         }
     }
 
@@ -1488,6 +1532,38 @@ mod tests {
     fn claimed(identity: &str, user: &str, device: &str) -> ClaimedPackage {
         let package = mls::Device::new(identity.as_bytes()).unwrap().key_package().unwrap();
         ClaimedPackage { user: user.to_owned(), device: device.to_owned(), data: to_b64(&package) }
+    }
+
+    #[derive(Default)]
+    struct Mem(parking_lot::Mutex<std::collections::HashMap<String, String>>);
+    impl SecureStore for Mem {
+        fn set(&self, key: &str, secret: &str) -> Result<(), String> {
+            self.0.lock().insert(key.to_owned(), secret.to_owned());
+            Ok(())
+        }
+        fn get(&self, key: &str) -> Option<String> {
+            self.0.lock().get(key).cloned()
+        }
+        fn delete(&self, key: &str) -> Result<(), String> {
+            self.0.lock().remove(key);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn sweep_drops_gone_accounts_and_old_entries() {
+        let store = Mem::default();
+        let entry = |t: u64| json!({ "t": t, "s": "", "w": "" }).to_string();
+        let now = now_ms();
+        for (account, t) in [("kept", now), ("removed", now), ("old", now - RESUME_FOR.as_millis() as u64 - 1000)] {
+            store.set(&format!("zrzur-e2ee-resume:{account}"), &entry(t)).unwrap();
+            resume_index_edit(&store, account, true);
+        }
+        sweep_resume(&store, &["kept".to_owned(), "old".to_owned()]);
+        assert!(store.get("zrzur-e2ee-resume:kept").is_some());
+        assert!(store.get("zrzur-e2ee-resume:removed").is_none());
+        assert!(store.get("zrzur-e2ee-resume:old").is_none());
+        assert_eq!(resume_index(&store), vec!["kept".to_owned()]);
     }
 
     #[test]
