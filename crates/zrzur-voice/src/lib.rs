@@ -364,6 +364,11 @@ impl Joining {
         } else {
             None
         };
+        // the call server's address comes from the API: only TLS (or this
+        // computer), so the join token and the call keys never go in clear
+        if !call_url_allowed(&answer.url) {
+            anyhow::bail!("the call server's address is not secure (wss/https)");
+        }
         let connecting = Call::connect(
             self.channel,
             me,
@@ -425,5 +430,33 @@ mod tests {
         v.set_volume("a", 4.0);
         assert_eq!(v.volume("a"), 3.0);
         assert_eq!(v.volume("b"), 1.0);
+    }
+}
+
+/// A LiveKit address the client may use: `wss`/`https`, or `ws`/`http` on
+/// this computer only
+pub fn call_url_allowed(url: &str) -> bool {
+    let as_ws = if let Some(rest) = url.strip_prefix("https://") {
+        format!("wss://{rest}")
+    } else if let Some(rest) = url.strip_prefix("http://") {
+        format!("ws://{rest}")
+    } else {
+        url.to_owned()
+    };
+    zrzur_core::net_policy::ws_url_allowed(&as_ws)
+}
+
+#[cfg(test)]
+mod call_url_tests {
+    #[test]
+    fn only_tls_or_this_computer() {
+        use super::call_url_allowed as ok;
+        assert!(ok("wss://voice.zrzur.com"));
+        assert!(ok("https://voice.zrzur.com"));
+        assert!(ok("ws://127.0.0.1:7880"));
+        assert!(ok("http://localhost:7880"));
+        assert!(!ok("ws://voice.example.com"));
+        assert!(!ok("http://voice.example.com"));
+        assert!(!ok("ftp://x"));
     }
 }
