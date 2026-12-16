@@ -4,10 +4,8 @@
 //! (`GET/PATCH /servers/<id>/discord_roles`). A server that was not moved
 //! offers the move instead.
 //!
-//! The web shows the page to the owner when the move is open or the server
-//! has `movedFrom`; the native `Server` model (revolt-models) has no
-//! `moved_from` yet, so here the page shows to the owner when the move is
-//! open (see WIRING-TODO, lane dmove).
+//! Listed for the owner when the move is open or the server has
+//! `moved_from` (read on its own: `super::moved_from`).
 
 use gpui::{
     App, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
@@ -38,10 +36,11 @@ pub struct DiscordSettingsPage {
     error: Option<String>,
 }
 
-/// Is the page listed for this server (the owner, the move open)?
+/// Is the page listed for this server: the owner's, where the move is
+/// open or the server was moved (`server.movedFrom`)?
 pub fn listed(s: &AppState, server: &str) -> bool {
     let open = s.config.as_ref().is_some_and(|c| c.features.get("discord_move").and_then(|v| v.as_bool()) == Some(true));
-    open && crate::ui::settings::server::layout::is_owner(s, server)
+    (open || super::moved_from(server).is_some()) && crate::ui::settings::server::layout::is_owner(s, server)
 }
 
 impl DiscordSettingsPage {

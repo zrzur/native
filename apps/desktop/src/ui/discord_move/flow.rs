@@ -94,6 +94,8 @@ pub enum Failure {
     Limited,
     NotEmpty,
     TooManyServers,
+    /// (v1.2) `TooManyServerCreations`: the pace of new servers
+    CreationLimit,
     NotFound,
     Other,
 }
@@ -104,6 +106,8 @@ pub struct Fault {
     pub kind: Failure,
     pub text: String,
     pub active: Option<String>,
+    /// (v1.2) `TooManyServerCreations.resets_at`
+    pub resets_at: Option<i64>,
 }
 
 pub fn fault_of(e: &zrzur_core::ApiError) -> Fault {
@@ -132,11 +136,13 @@ pub fn fault_of(e: &zrzur_core::ApiError) -> Fault {
         "RateLimited" => Failure::Limited,
         "ImportTargetNotEmpty" => Failure::NotEmpty,
         "TooManyServers" | "CantCreateServers" => Failure::TooManyServers,
+        "TooManyServerCreations" => Failure::CreationLimit,
         "NotFound" => Failure::NotFound,
         _ => Failure::Other,
     };
     let active = found.as_ref().and_then(|v| v.get("id")).and_then(Value::as_str).map(str::to_owned);
-    Fault { kind, text: crate::ui::modals::error_message(e), active }
+    let resets_at = found.as_ref().and_then(|v| v.get("resets_at")).and_then(Value::as_i64).filter(|t| *t > 0);
+    Fault { kind, text: crate::ui::modals::error_message(e), active, resets_at }
 }
 
 /// `failureText`
@@ -155,9 +161,26 @@ fn failure_text(f: &Fault) -> String {
         Failure::Unavailable => t("Discord did not answer. Try again in a moment."),
         Failure::Limited => t("Too many tries. Wait a little and try again."),
         Failure::TooManyServers => t("You can't make another server right now. Leave or delete one first."),
+        Failure::CreationLimit => return creation_limit(f.resets_at),
         _ => return f.text.clone(),
     }
     .into_owned()
+}
+
+/// `CreationLimit`: when the next new server may be made, in the
+/// reader's language (`formatResetTime`: the day and the hour)
+fn creation_limit(at: Option<i64>) -> String {
+    match at.and_then(chrono::DateTime::from_timestamp_millis) {
+        Some(at) => {
+            let local = at.with_timezone(&chrono::Local);
+            let when = format!("{} {}", local.format("%Y-%m-%d"), local.format("%H:%M"));
+            tf(
+                "You have made as many new servers as you can for now. You can make the next one from {0}.",
+                &[arg(format!("\u{2068}{when}\u{2069}"))],
+            )
+        }
+        None => t("You have made as many new servers as you can for now. Try again later.").into_owned(),
+    }
 }
 
 // ------------------------------------------------------- discordMove.ts
@@ -457,7 +480,7 @@ fn run<T, Fut>(
         let result = match crate::runtime::run(fut).await {
             Ok(Ok(v)) => Ok(v),
             Ok(Err(e)) => Err(fault_of(&e)),
-            Err(e) => Err(Fault { kind: Failure::Other, text: e.to_string(), active: None }),
+            Err(e) => Err(Fault { kind: Failure::Other, text: e.to_string(), active: None, resets_at: None }),
         };
         let _ = this.update(cx, |view, cx| {
             done(view, result, cx);
@@ -676,9 +699,14 @@ impl MovePage {
             match r {
                 Ok(url) if safe_url(&url) => {
                     super::started(false, &url);
-                    cx.open_url(&url);
+                    super::open_discord(&url, cx);
                 }
-                Ok(_) => this.fail(Fault { kind: Failure::Other, text: t("That did not work.").into_owned(), active: None }),
+                Ok(_) => this.fail(Fault {
+                    kind: Failure::Other,
+                    text: t("That did not work.").into_owned(),
+                    active: None,
+                    resets_at: None,
+                }),
                 Err(f) => this.fail(f),
             }
         });
@@ -743,7 +771,7 @@ impl MovePage {
                     this.show_move(made.discord_move, cx);
                     if safe_url(&url) {
                         super::started(true, &url);
-                        cx.open_url(&url);
+                        super::open_discord(&url, cx);
                     }
                 }
                 // one open move at a time: carry on with the one already there
@@ -1500,7 +1528,7 @@ impl MovePage {
                 cx.listener(move |this, _, _, cx| {
                     if !this.busy && !this.demo && safe_url(&url) {
                         super::started(true, &url);
-                        cx.open_url(&url);
+                        super::open_discord(&url, cx);
                     }
                 }),
             ),
@@ -2048,7 +2076,7 @@ impl MovePage {
                 "dm-b-layout",
                 tok::success(),
                 tf(
-                    "{0} categories, {1} channels and {2} roles",
+                    "Categories: {0} · Channels: {1} · Roles: {2}",
                     &[n("categories").into(), n("channels").into(), n("roles").into()],
                 ),
             ));
@@ -2058,14 +2086,20 @@ impl MovePage {
                 "dm-b-files",
                 tok::success(),
                 tf(
-                    "{0} emoji, {1} stickers and {2} events",
+                    "Emoji: {0} · Stickers: {1} · Events: {2}",
                     &[(r.emoji as i64).into(), (r.stickers as i64).into(), (r.events as i64).into()],
                 ),
             ));
             if r.automod_rules > 0 {
                 sec = sec.child(line("dm-b-automod", tok::success(), tf("AutoMod rules: {0}", &[(r.automod_rules as i64).into()])));
             }
-            for (i, (_, reason, names)) in skipped_groups(m).into_iter().enumerate() {
+            for (i, (kind, reason, names)) in skipped_groups(m).into_iter().enumerate() {
+                // the icon and banner have no name of their own
+                let names = match kind.as_str() {
+                    "icon" => vec![t("Icon").into_owned()],
+                    "banner" => vec![t("Banner").into_owned()],
+                    _ => names,
+                };
                 let s = if reason == "too_large" {
                     tf("Too large to move: {0}", &[arg(listed(&names))])
                 } else {
@@ -2253,7 +2287,8 @@ impl MovePage {
     fn failed_step(&self, m: &DiscordMove, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
         let e = m.error.clone();
-        let text = match e.as_ref().map(|e| e.code.as_str()).unwrap_or("") {
+        let text: std::borrow::Cow<'static, str> = match e.as_ref().map(|e| e.code.as_str()).unwrap_or("") {
+            "server_creation_limit" => creation_limit(e.as_ref().and_then(|e| e.resets_at)).into(),
             "rate_limited" => t("Discord asked Zrzur to slow down."),
             "discord_unavailable" => t("Discord did not answer."),
             "bot_removed" | "discord_forbidden" => t("The bot can't read the server any more. Was it removed?"),

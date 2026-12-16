@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, Entity, Window};
 use zrzur_core::types::EventV1;
+use zrzur_core::types::discord_move::ServerMovedFrom;
 
 use crate::state::AppState;
 
@@ -46,11 +47,12 @@ pub fn started(bot: bool, url: &str) {
     list.push((bot, state_of(url), Instant::now()));
 }
 
-/// The return of a sign-in this app started (taken: once)
+/// The return of a sign-in this app started (taken: once). A return is
+/// refused when no `state` was recorded for that sign-in (security L4).
 fn take_started(bot: bool, link_state: &str) -> bool {
     let mut list = STARTED.lock().unwrap_or_else(|e| e.into_inner());
     list.retain(|(_, _, at)| at.elapsed() < PENDING_FOR);
-    let Some(i) = list.iter().position(|(b, st, _)| *b == bot && st.as_deref().is_none_or(|st| st == link_state)) else {
+    let Some(i) = list.iter().position(|(b, st, _)| *b == bot && !link_state.is_empty() && st.as_deref() == Some(link_state)) else {
         return false;
     };
     list.remove(i);
@@ -102,25 +104,114 @@ pub fn on_return(state: &Entity<AppState>, bot: bool, query: Vec<(String, String
 }
 
 /// `DiscordMoveUpdate` from the events socket: the page follows its move.
-pub fn on_gateway(e: &EventV1, cx: &mut App) {
-    let EventV1::DiscordMoveUpdate { discord_move } = e else { return };
-    let Some((view, _)) = flow::current() else { return };
-    let same = view.read(cx).mv.as_ref().is_some_and(|m| m.id == discord_move.id) && !view.read(cx).demo;
-    if !same {
+/// (v1.2) Ready and ServerCreate: where the owner's servers came from
+/// (`moved_from`), for Server settings › Discord.
+pub fn on_gateway(state: &Entity<AppState>, e: &EventV1, cx: &mut App) {
+    match e {
+        EventV1::Ready { servers: Some(list), .. } => {
+            let me = state.read(cx).store.me.clone();
+            let owned: Vec<String> = list.iter().filter(|s| Some(&s.owner) == me.as_ref()).map(|s| s.id.clone()).collect();
+            learn_moved(state, owned, cx);
+        }
+        EventV1::ServerCreate { id, server, .. } => {
+            if Some(&server.owner) == state.read(cx).store.me.as_ref() {
+                learn_moved(state, vec![id.clone()], cx);
+            }
+        }
+        EventV1::DiscordMoveUpdate { discord_move } => {
+            let Some((view, _)) = flow::current() else { return };
+            let same = view.read(cx).mv.as_ref().is_some_and(|m| m.id == discord_move.id) && !view.read(cx).demo;
+            if !same {
+                return;
+            }
+            let m = (**discord_move).clone();
+            view.update(cx, |v, cx| v.show_move(m, cx));
+        }
+        _ => {}
+    }
+}
+
+/// `server.movedFrom`, as far as it was read (the vendored `Server` model
+/// has no such field yet)
+static MOVED: Mutex<Option<std::collections::HashMap<String, Option<ServerMovedFrom>>>> = Mutex::new(None);
+
+pub fn moved_from(server: &str) -> Option<ServerMovedFrom> {
+    MOVED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(server).cloned().flatten())
+}
+
+/// Reads `moved_from` of these servers, then draws again
+pub fn learn_moved(state: &Entity<AppState>, servers: Vec<String>, cx: &mut App) {
+    let Some(api) = state.read(cx).api.clone() else { return };
+    if servers.is_empty() {
         return;
     }
-    let m = (**discord_move).clone();
-    view.update(cx, |v, cx| v.show_move(m, cx));
+    cx.spawn(async move |cx| {
+        for server in servers {
+            let api = api.clone();
+            let id = server.clone();
+            if let Ok(Ok(found)) = crate::runtime::run(async move { api.server_moved_from(&id).await }).await {
+                MOVED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(server, found);
+            }
+        }
+        let _ = cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+}
+
+/// The last Discord page asked for (for the debug stand-in)
+static LAST_URL: Mutex<Option<String>> = Mutex::new(None);
+
+/// Opens a Discord page (sign-in, add the bot, link) in the system browser.
+/// (debug) With `ZRZUR_DISCORD_STAND_IN` set (the local stack's Discord
+/// stand-in is not reachable from a browser) nothing opens: `dmove
+/// stand-in <code> [guild]` gives Discord's answer instead.
+pub fn open_discord(url: &str, cx: &mut App) {
+    *LAST_URL.lock().unwrap_or_else(|e| e.into_inner()) = Some(url.to_owned());
+    if cfg!(debug_assertions) && std::env::var_os("ZRZUR_DISCORD_STAND_IN").is_some() {
+        log::info!("discord move: stand-in, browser not opened");
+        return;
+    }
+    cx.open_url(url);
+}
+
+/// (debug) Discord's answer to the last page, as the system would hand the
+/// `zrzur://` link to the app: `code` (the stand-in's `code-<user>`),
+/// `guild` for the bot step, `deny` for "Cancel" at Discord.
+fn stand_in(arg: &str) {
+    let Some(url) = LAST_URL.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+    let Ok(u) = url::Url::parse(&url) else { return };
+    let get = |k: &str| u.query_pairs().find(|(key, _)| key == k).map(|(_, v)| v.into_owned()).unwrap_or_default();
+    let Ok(mut back) = url::Url::parse(&get("redirect_uri")) else { return };
+    let mut it = arg.split_whitespace();
+    let code = it.next().unwrap_or_default().to_owned();
+    let guild = it.next().map(str::to_owned);
+    {
+        let mut q = back.query_pairs_mut();
+        if code == "deny" {
+            q.append_pair("error", "access_denied");
+        } else {
+            q.append_pair("code", &code);
+        }
+        q.append_pair("state", &get("state"));
+        if let Some(g) = guild.filter(|_| get("scope").contains("bot")) {
+            q.append_pair("guild_id", &g);
+            q.append_pair("permissions", &get("permissions"));
+        }
+    }
+    crate::platform::links::from_system(vec![back.to_string()]);
 }
 
 /// `dmove [step|open <group>|agree|return <query>|bot-return <query>]`:
 /// opens the page; with a step, on canned data (nothing is sent).
 pub fn dev(state: &Entity<AppState>, args: &str, window: &mut Window, cx: &mut App) {
-    let page = flow::page(state, window, cx);
-    state.update(cx, |s, cx| s.navigate(crate::state::Route::DiscordMove, cx));
     let mut it = args.trim().splitn(2, ' ');
     let cmd = it.next().unwrap_or_default().to_owned();
     let arg = it.next().unwrap_or_default().trim().to_owned();
+    if cmd == "stand-in" {
+        return stand_in(&arg);
+    }
+    let page = flow::page(state, window, cx);
+    state.update(cx, |s, cx| s.navigate(crate::state::Route::DiscordMove, cx));
     if !cmd.is_empty() {
         page.update(cx, |v, cx| v.dev(&cmd, &arg, cx));
     }

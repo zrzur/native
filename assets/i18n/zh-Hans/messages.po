@@ -50238,3 +50238,31 @@ msgstr "{0}%"
 #: native/apps/desktop/src/ui/discord_move
 msgid "{0}'s sign-in page did not open. If you use the Zrzur desktop app, install the latest version from <0>zrzur.com/download</0>, then try again."
 msgstr "{0} 的登录页面未能打开。如果您使用 Zrzur 桌面应用，请从 <0>zrzur.com/download</0> 安装最新版本后重试。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories: {0} · Channels: {1} · Roles: {2}"
+msgstr "分类：{0} · 频道：{1} · 身份组：{2}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Emoji: {0} · Stickers: {1} · Events: {2}"
+msgstr "表情：{0} · 贴纸：{1} · 活动：{2}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "No role from there"
+msgstr "没有来自那里的身份组"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You are in no server moved from Discord yet. When you join one, you get your roles there at once."
+msgstr "你还没有加入任何从 Discord 迁移来的服务器。加入后会立即获得你在那里的身份组。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You have made as many new servers as you can for now. Try again later."
+msgstr "你目前已创建了允许的最多新服务器。请稍后再试。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You have made as many new servers as you can for now. You can make the next one from {0}."
+msgstr "你目前已创建了允许的最多新服务器。从 {0} 起可以创建下一个。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your roles in servers moved from Discord:"
+msgstr "你在从 Discord 迁移来的服务器中的身份组："

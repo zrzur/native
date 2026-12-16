@@ -50,9 +50,14 @@ pub struct DiscordMoveProgress {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct DiscordMoveError {
     /// `discord_unavailable`, `discord_forbidden`, `bot_removed`,
-    /// `rate_limited`, `server_limit`, `build_failed`, `expired`, `internal`
+    /// `rate_limited`, `server_limit`, `server_creation_limit`,
+    /// `build_failed`, `expired`, `internal`
     pub code: String,
     pub resumable: bool,
+    /// (v1.2) with `server_creation_limit`: when a new server may be made
+    /// again, in ms since 1970
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<i64>,
 }
 
 /// One thing in a preview group
@@ -310,6 +315,40 @@ pub struct DataDiscordRolesEdit {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub carry_over: Option<bool>,
     pub roles: HashMap<String, bool>,
+}
+
+/// (v1.2) `Server.moved_from`
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct ServerMovedFrom {
+    pub service: String,
+    #[serde(default)]
+    pub verified_owner: bool,
+}
+
+/// (v1.2) A role a member brings from Discord (`GET /users/@me/discord_roles`)
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct DiscordMemberRole {
+    pub id: String,
+    pub name: String,
+    /// the member has it now
+    #[serde(default)]
+    pub given: bool,
+}
+
+/// (v1.2) One moved server, for the signed-in member
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+pub struct DiscordMemberServer {
+    pub server: String,
+    pub server_name: String,
+    #[serde(default)]
+    pub guild_name: String,
+    #[serde(default)]
+    pub carry_over: bool,
+    /// already a member here (`false`: the roles come on joining)
+    #[serde(default)]
+    pub member: bool,
+    #[serde(default)]
+    pub roles: Vec<DiscordMemberRole>,
 }
 
 #[cfg(test)]

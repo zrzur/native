@@ -6,9 +6,8 @@
 //! sign-in. The sign-in opens in the system browser and comes back to
 //! `zrzur://app/connections/discord/return` (`pages::service_return`).
 //!
-//! The web lists "Your roles in servers moved from Discord" from
-//! `server.movedFrom`; the native `Server` model has no `moved_from` yet,
-//! so that list is left out here (WIRING-TODO, lane dmove).
+//! "Your roles in servers moved from Discord" comes from
+//! `GET /users/@me/discord_roles` (contract v1.2).
 
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement,
@@ -37,6 +36,22 @@ pub struct Card {
     busy: bool,
     stuck: bool,
     error: Option<String>,
+    /// (v1.2) the moved servers and the roles brought there
+    servers: Option<Vec<zrzur_core::types::discord_move::DiscordMemberServer>>,
+    asked: bool,
+}
+
+fn load_servers(model: &Entity<Card>, state: &Entity<AppState>, cx: &mut App) {
+    let Some(api) = state.read(cx).api.clone() else { return };
+    model.update(cx, |m, cx| {
+        m.asked = true;
+        cx.spawn(async move |this, cx| {
+            let r = crate::runtime::run(async move { api.my_discord_roles().await }).await;
+            let _ = this.update(cx, |m, _| m.servers = Some(r.ok().and_then(Result::ok).unwrap_or_default()));
+            let _ = cx.update(|cx| cx.refresh_windows());
+        })
+        .detach();
+    });
 }
 
 fn go(model: &Entity<Card>, state: &Entity<AppState>, cx: &mut App) {
@@ -51,11 +66,11 @@ fn go(model: &Entity<Card>, state: &Entity<AppState>, cx: &mut App) {
                 let _ = this.update(cx, |m, cx| {
                     m.busy = false;
                     match r {
-                        Ok(Ok(v)) => match v["url"].as_str().filter(|u| u.starts_with("https://")) {
+                        Ok(Ok(v)) => match v["url"].as_str().filter(|u| u.starts_with("https://") || crate::platform::update::is_loopback_http(u)) {
                             Some(url) => {
                                 // its return link is accepted once, for a while
                                 crate::ui::pages::service_return::started("discord", url);
-                                cx.open_url(url);
+                                super::open_discord(url, cx);
                             }
                             None => m.stuck = true,
                         },
@@ -80,7 +95,11 @@ fn disconnect(model: &Entity<Card>, state: &Entity<AppState>, cx: &mut App) {
             let _ = this.update(cx, |m, _| {
                 m.busy = false;
                 match r {
-                    Ok(Ok(())) => m.account = Some(Value::Null),
+                    Ok(Ok(())) => {
+                        m.account = Some(Value::Null);
+                        m.servers = None;
+                        m.asked = false;
+                    }
                     Ok(Err(e)) => m.error = Some(crate::ui::modals::error_message(&e)),
                     Err(e) => m.error = Some(e.to_string()),
                 }
@@ -168,10 +187,73 @@ pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &m
     let mut sec = parts::section(NAME).row(row);
 
     if linked {
+        if !model.read(cx).asked {
+            load_servers(&model, state, cx);
+        }
         let (m1, s1, m2, s2) = (model.clone(), state.clone(), model.clone(), state.clone());
-        let mut c = vec![note(t(
+        let mut c: Vec<AnyElement> = vec![];
+        match model.read(cx).servers.clone() {
+            Some(list) if !list.is_empty() => {
+                c.push(note(t("Your roles in servers moved from Discord:")));
+                let s = state.read(cx);
+                for sv in list {
+                    let colour = |id: &str| {
+                        s.store
+                            .servers
+                            .get(&sv.server)
+                            .and_then(|x| x.roles.get(id))
+                            .and_then(|r| r.colour.as_deref())
+                            .and_then(crate::ui::chat::css_colour)
+                            .unwrap_or(tok::fg_muted())
+                    };
+                    let roles: AnyElement = if sv.roles.is_empty() {
+                        div().text_size(px(13.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(t("No role from there"))).into_any_element()
+                    } else {
+                        hrow()
+                            .flex_wrap()
+                            .gap(px(6.))
+                            .children(sv.roles.iter().map(|r| {
+                                hrow()
+                                    .gap(px(6.))
+                                    .px(px(8.))
+                                    .h(px(24.))
+                                    .rounded(px(999.))
+                                    .border_1()
+                                    .border_color(crate::ui::modals::frame::box_border())
+                                    .bg(crate::ui::modals::frame::box_bg())
+                                    .text_size(px(12.))
+                                    .text_color(tok::fg_primary())
+                                    .child(div().size(px(8.)).rounded_full().bg(colour(&r.id)))
+                                    .child(crate::ui::dir_text::says_one(&r.name))
+                            }))
+                            .into_any_element()
+                    };
+                    c.push(
+                        v_flex()
+                            .w_full()
+                            .gap(px(6.))
+                            .child(
+                                hrow().child(
+                                    div()
+                                        .text_size(px(14.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(tok::fg_primary())
+                                        .child(crate::ui::dir_text::says_one(&sv.server_name)),
+                                ),
+                            )
+                            .child(roles)
+                            .into_any_element(),
+                    );
+                }
+            }
+            Some(_) => c.push(note(t(
+                "You are in no server moved from Discord yet. When you join one, you get your roles there at once.",
+            ))),
+            None => {}
+        }
+        c.push(note(t(
             "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting stops new roles; the ones you have stay.",
-        ))];
+        )));
         if let Some(e) = error.clone() {
             c.push(error_line(e));
         }

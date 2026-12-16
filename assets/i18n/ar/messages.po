@@ -52080,3 +52080,31 @@ msgstr "{0}٪"
 #: native/apps/desktop/src/ui/discord_move
 msgid "{0}'s sign-in page did not open. If you use the Zrzur desktop app, install the latest version from <0>zrzur.com/download</0>, then try again."
 msgstr "لم تُفتح صفحة تسجيل الدخول في {0}. إن كنت تستخدم تطبيق زرزور لسطح المكتب، فثبّت أحدث إصدار من <0>zrzur.com/download</0>، ثم حاول مرة أخرى."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories: {0} · Channels: {1} · Roles: {2}"
+msgstr "الفئات: {0} · القنوات: {1} · الأدوار: {2}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Emoji: {0} · Stickers: {1} · Events: {2}"
+msgstr "الإيموجي: {0} · الملصقات: {1} · الأحداث: {2}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "No role from there"
+msgstr "لا دور من هناك"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You are in no server moved from Discord yet. When you join one, you get your roles there at once."
+msgstr "لست في أي سيرفر منقول من ديسكورد بعد. عندما تنضم إلى أحدها تحصل على أدوارك فيه فورًا."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You have made as many new servers as you can for now. Try again later."
+msgstr "أنشأت أكبر عدد ممكن من السيرفرات الجديدة حاليًا. حاول لاحقًا."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You have made as many new servers as you can for now. You can make the next one from {0}."
+msgstr "أنشأت أكبر عدد ممكن من السيرفرات الجديدة حاليًا. يمكنك إنشاء التالي ابتداءً من {0}."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your roles in servers moved from Discord:"
+msgstr "أدوارك في السيرفرات المنقولة من ديسكورد:"

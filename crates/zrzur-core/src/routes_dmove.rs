@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::api::{Api, Result, seg};
 use crate::types::discord_move::{
     DataDiscordMoveBuild, DataDiscordRolesEdit, DiscordAnnounceChannel, DiscordMove, DiscordMoveCreated,
-    DiscordMoveLink, DiscordRolesSettings,
+    DiscordMemberServer, DiscordMoveLink, DiscordRolesSettings, ServerMovedFrom,
 };
 
 /// The desktop's return origin: Discord sends people back to
@@ -108,5 +108,18 @@ impl Api {
     /// `PATCH /servers/<id>/discord_roles`
     pub async fn edit_discord_roles(&self, server: &str, edit: &DataDiscordRolesEdit) -> Result<DiscordRolesSettings> {
         self.patch(&format!("/servers/{}/discord_roles", seg(server)), edit).await
+    }
+
+    /// (v1.2) `GET /users/@me/discord_roles`: the moved servers the member
+    /// is in on Discord, with the roles they bring (`[]` when not linked)
+    pub async fn my_discord_roles(&self) -> Result<Vec<DiscordMemberServer>> {
+        self.get("/users/@me/discord_roles").await
+    }
+
+    /// (v1.2) `Server.moved_from` (`GET /servers/<id>`): the vendored
+    /// `Server` model has no such field yet, so it is read on its own
+    pub async fn server_moved_from(&self, server: &str) -> Result<Option<ServerMovedFrom>> {
+        let v: serde_json::Value = self.get(&format!("/servers/{}", seg(server))).await?;
+        Ok(v.get("moved_from").cloned().and_then(|m| serde_json::from_value(m).ok()))
     }
 }

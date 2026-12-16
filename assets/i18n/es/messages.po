@@ -50238,3 +50238,31 @@ msgstr "{0} %"
 #: native/apps/desktop/src/ui/discord_move
 msgid "{0}'s sign-in page did not open. If you use the Zrzur desktop app, install the latest version from <0>zrzur.com/download</0>, then try again."
 msgstr "La página de inicio de sesión de {0} no se abrió. Si usas la aplicación de escritorio de Zrzur, instala la última versión desde <0>zrzur.com/download</0> y vuelve a intentarlo."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories: {0} · Channels: {1} · Roles: {2}"
+msgstr "Categorías: {0} · Canales: {1} · Roles: {2}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Emoji: {0} · Stickers: {1} · Events: {2}"
+msgstr "Emojis: {0} · Stickers: {1} · Eventos: {2}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "No role from there"
+msgstr "Ningún rol de allí"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You are in no server moved from Discord yet. When you join one, you get your roles there at once."
+msgstr "Aún no estás en ningún servidor que venga de Discord. Cuando te unas a uno, recibirás allí tus roles al instante."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You have made as many new servers as you can for now. Try again later."
+msgstr "Has creado tantos servidores nuevos como se puede por ahora. Inténtalo más tarde."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You have made as many new servers as you can for now. You can make the next one from {0}."
+msgstr "Has creado tantos servidores nuevos como se puede por ahora. Podrás crear el siguiente a partir del {0}."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your roles in servers moved from Discord:"
+msgstr "Tus roles en servidores que vienen de Discord:"
