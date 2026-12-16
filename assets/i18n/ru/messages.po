@@ -50270,3 +50270,27 @@ msgstr "Ваши роли на серверах, перенесённых из D
 #: native/apps/desktop/src/parity/crash_notice.rs
 msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
 msgstr "Файлы сбоя могут содержать личные данные из того сеанса. Отправляй их только лично тем, кому доверяешь."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles that can moderate (kick, ban, manage messages and the like) stay off unless you switch them on."
+msgstr "Роли, которые могут модерировать (выгонять, банить, управлять сообщениями и т. п.), остаются выключенными, пока вы их не включите."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles are given until {0}."
+msgstr "Роли выдаются до {0}."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Carry-over has ended: members no longer get roles."
+msgstr "Перенос завершён: участники больше не получают роли."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Keep open 30 days from today"
+msgstr "Оставить открытым 30 дней с сегодняшнего дня"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "This server no longer gives roles."
+msgstr "Этот сервер больше не выдаёт роли."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
+msgstr "Читается один раз, при привязке: привяжите снова после переезда сервера, чтобы получить роли и там. Отключение забирает роли, полученные таким образом."

@@ -216,3 +216,9 @@ pub fn dev(state: &Entity<AppState>, args: &str, window: &mut Window, cx: &mut A
         page.update(cx, |v, cx| v.dev(&cmd, &arg, cx));
     }
 }
+
+/// (v1.3) An API time (ISO 8601) as a long date in the person's language
+pub fn long_date(iso: &str) -> Option<String> {
+    let at = chrono::DateTime::parse_from_rfc3339(iso).ok()?;
+    Some(crate::ui::time::timestamp(at.timestamp(), zrzur_markdown::TimestampStyle::LongDate).trim().to_owned())
+}

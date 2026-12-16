@@ -50270,3 +50270,27 @@ msgstr "你在从 Discord 迁移来的服务器中的身份组："
 #: native/apps/desktop/src/parity/crash_notice.rs
 msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
 msgstr "崩溃文件可能包含该会话中的隐私内容。请只私下发送给你信任的人。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles that can moderate (kick, ban, manage messages and the like) stay off unless you switch them on."
+msgstr "可以管理的角色（踢出、封禁、管理消息等）默认关闭，除非你将其开启。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles are given until {0}."
+msgstr "角色发放至 {0}。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Carry-over has ended: members no longer get roles."
+msgstr "角色延续已结束：成员不再获得角色。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Keep open 30 days from today"
+msgstr "自今天起保持开放 30 天"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "This server no longer gives roles."
+msgstr "此服务器不再发放角色。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
+msgstr "仅在关联时读取一次：服务器迁移后再次关联，即可在那里获得你的角色。断开关联会收回通过此方式获得的角色。"

@@ -51951,3 +51951,27 @@ msgstr "Deine Rollen in Servern, die von Discord umgezogen sind:"
 #: native/apps/desktop/src/parity/crash_notice.rs
 msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
 msgstr "Die Absturzdateien können Privates aus dieser Sitzung enthalten. Schicke sie nur privat an Menschen, denen du vertraust."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles that can moderate (kick, ban, manage messages and the like) stay off unless you switch them on."
+msgstr "Rollen, die moderieren können (kicken, bannen, Nachrichten verwalten und Ähnliches), bleiben aus, bis du sie einschaltest."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles are given until {0}."
+msgstr "Rollen werden bis {0} vergeben."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Carry-over has ended: members no longer get roles."
+msgstr "Die Übernahme ist beendet: Mitglieder bekommen keine Rollen mehr."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Keep open 30 days from today"
+msgstr "Ab heute 30 Tage offen lassen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "This server no longer gives roles."
+msgstr "Dieser Server vergibt keine Rollen mehr."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
+msgstr "Wird einmal beim Verknüpfen gelesen: Verknüpfe erneut, nachdem ein Server umgezogen ist, um auch dort deine Rollen zu bekommen. Trennen nimmt die so erhaltenen Rollen wieder weg."

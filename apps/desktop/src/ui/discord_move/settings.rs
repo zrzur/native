@@ -152,10 +152,11 @@ impl Render for DiscordSettingsPage {
                 let (w1, w2) = (weak.clone(), weak.clone());
                 let now = v.carry_over;
                 let mut roles = parts::section(t("Member roles").into_owned())
-                    .description(
-                        t("When a member links Discord in Settings › Connections, they get the roles they held there. Roles with control of the server are never given this way. Roles already given stay.")
-                            .into_owned(),
-                    )
+                    .description(format!(
+                        "{} {}",
+                        t("When a member links Discord in Settings › Connections, they get the roles they held there. Roles with control of the server are never given this way. Roles already given stay."),
+                        t("Roles that can moderate (kick, ban, manage messages and the like) stay off unless you switch them on.")
+                    ))
                     .row(
                         parts::row("dm-settings-carry", t("Give members their roles back").into_owned())
                             .icon_el(icon("key", 20., tok::icon_neutral()))
@@ -171,6 +172,36 @@ impl Render for DiscordSettingsPage {
                                 });
                             })),
                     );
+                if v.carry_over && carry_open {
+                    // (v1.3) carry-over has an end: 30 days after the move unless changed here
+                    let (w1, w2) = (weak.clone(), weak.clone());
+                    let title = match (v.carry_open, v.carry_until.as_deref().and_then(super::long_date)) {
+                        (true, Some(day)) => tf("Roles are given until {0}.", &[crate::ui::arg(day)]),
+                        (true, None) => t("Give members their roles back").into_owned(),
+                        (false, _) => t("Carry-over has ended: members no longer get roles.").into_owned(),
+                    };
+                    let mut buttons = crate::ui::kit::hrow().gap(px(8.)).child(
+                        parts::row_button(&p, "dm-settings-keep", t("Keep open 30 days from today").into_owned(), Variant::Outlined)
+                            .when(busy, |b| b.opacity(0.5))
+                            .on_click(move |_, _, cx| {
+                                let _ = w1.update(cx, |m, cx| m.save(DataDiscordRolesEdit { carry_days: Some(30), ..Default::default() }, cx));
+                            }),
+                    );
+                    if v.carry_open {
+                        buttons = buttons.child(
+                            parts::row_button(&p, "dm-settings-end", t("End now").into_owned(), Variant::Outlined)
+                                .when(busy, |b| b.opacity(0.5))
+                                .on_click(move |_, _, cx| {
+                                    let _ = w2.update(cx, |m, cx| m.save(DataDiscordRolesEdit { carry_days: Some(0), ..Default::default() }, cx));
+                                }),
+                        );
+                    }
+                    roles = roles.row(
+                        parts::row("dm-settings-until", title)
+                            .icon_el(icon("calendar", 20., tok::icon_neutral()))
+                            .control(buttons),
+                    );
+                }
                 if carry_on {
                     let s = self.state.read(cx);
                     for r in &v.roles {
@@ -204,6 +235,8 @@ impl Render for DiscordSettingsPage {
                             ));
                         if r.held_back {
                             row = row.secondary(parts::status(&p, t("Never given").into_owned(), Some(tok::warning())));
+                        } else if r.moderation {
+                            row = row.secondary(parts::status(&p, t("Moderation").into_owned(), None));
                         }
                         roles = roles.row(row);
                     }

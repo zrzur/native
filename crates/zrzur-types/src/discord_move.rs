@@ -69,6 +69,9 @@ pub struct DiscordMoveItem {
     pub kind: Option<String>,
     #[serde(default)]
     pub held_back: bool,
+    /// (v1.3) roles: can moderate at the source; not carried over unless switched on
+    #[serde(default)]
+    pub moderation: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_at: Option<String>,
     /// emoji: animated (the contract's `animated`; the backend sends `kind`)
@@ -273,6 +276,9 @@ pub struct DataDiscordMoveBuild {
     pub skip: DiscordMoveSkip,
     pub carry_over: bool,
     pub no_carry: Vec<String>,
+    /// (v1.3) moderation role keys carried over all the same (off by default)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carry: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub into: Option<String>,
 }
@@ -296,6 +302,9 @@ pub struct DiscordCarryRole {
     pub carry: bool,
     #[serde(default)]
     pub held_back: bool,
+    /// (v1.3) can moderate at the source: off unless the owner switched it on
+    #[serde(default)]
+    pub moderation: bool,
 }
 
 /// `GET /servers/<id>/discord_roles`
@@ -305,6 +314,12 @@ pub struct DiscordRolesSettings {
     pub verified_owner: bool,
     pub guild_name: String,
     pub carry_over: bool,
+    /// (v1.3) when carry-over ends (ISO 8601)
+    #[serde(default)]
+    pub carry_until: Option<String>,
+    /// (v1.3) carry-over is on and its end has not come yet
+    #[serde(default)]
+    pub carry_open: bool,
     #[serde(default)]
     pub roles: Vec<DiscordCarryRole>,
 }
@@ -314,6 +329,9 @@ pub struct DiscordRolesSettings {
 pub struct DataDiscordRolesEdit {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub carry_over: Option<bool>,
+    /// (v1.3) carry-over ends this many days from now (0 ends it now, at most 90)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub carry_days: Option<u32>,
     pub roles: HashMap<String, bool>,
 }
 
@@ -344,6 +362,9 @@ pub struct DiscordMemberServer {
     pub guild_name: String,
     #[serde(default)]
     pub carry_over: bool,
+    /// (v1.3) when carry-over ends (ISO 8601)
+    #[serde(default)]
+    pub carry_until: Option<String>,
     /// already a member here (`false`: the roles come on joining)
     #[serde(default)]
     pub member: bool,

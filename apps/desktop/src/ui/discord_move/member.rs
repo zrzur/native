@@ -242,6 +242,14 @@ pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &m
                                 ),
                             )
                             .child(roles)
+                            .when_some(
+                                match (sv.carry_over, sv.carry_until.as_deref().and_then(super::long_date)) {
+                                    (true, Some(day)) => Some(tf("Roles are given until {0}.", &[arg(day)])),
+                                    (true, None) => None,
+                                    (false, _) => Some(t("This server no longer gives roles.").into_owned()),
+                                },
+                                |d, line| d.child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(line))),
+                            )
                             .into_any_element(),
                     );
                 }
@@ -252,7 +260,7 @@ pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &m
             None => {}
         }
         c.push(note(t(
-            "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting stops new roles; the ones you have stay.",
+            "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way.",
         )));
         if let Some(e) = error.clone() {
             c.push(error_line(e));

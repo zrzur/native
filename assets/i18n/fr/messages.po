@@ -50270,3 +50270,27 @@ msgstr "Tes rôles dans les serveurs venus de Discord :"
 #: native/apps/desktop/src/parity/crash_notice.rs
 msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
 msgstr "Les fichiers de plantage peuvent contenir des éléments privés de cette session. Ne les envoie qu’en privé, à des personnes de confiance."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles that can moderate (kick, ban, manage messages and the like) stay off unless you switch them on."
+msgstr "Les rôles qui peuvent modérer (expulser, bannir, gérer les messages, etc.) restent désactivés tant que vous ne les activez pas."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles are given until {0}."
+msgstr "Les rôles sont attribués jusqu’au {0}."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Carry-over has ended: members no longer get roles."
+msgstr "Le report est terminé : les membres ne reçoivent plus de rôles."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Keep open 30 days from today"
+msgstr "Laisser ouvert 30 jours à partir d’aujourd’hui"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "This server no longer gives roles."
+msgstr "Ce serveur n’attribue plus de rôles."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
+msgstr "Lu une seule fois, à la liaison : liez à nouveau après le déménagement d’un serveur pour y obtenir aussi vos rôles. Se déconnecter retire les rôles obtenus de cette façon."

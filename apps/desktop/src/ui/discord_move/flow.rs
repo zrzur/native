@@ -308,6 +308,17 @@ pub struct Choices {
     pub skip: BTreeSet<String>,
     pub carry_over: bool,
     pub no_carry: BTreeSet<String>,
+    /// (v1.3) moderation roles switched on (they start off)
+    pub carry: BTreeSet<String>,
+}
+
+/// Which set a switch writes to: `Skip` and `NoCarry` hold what is off,
+/// `Carry` holds what is on
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ItemSet {
+    Skip,
+    NoCarry,
+    Carry,
 }
 
 /// `defaultChoices`
@@ -322,6 +333,7 @@ fn default_choices(p: &DiscordMovePreview, manage_server: bool, carry_over: bool
         skip: BTreeSet::new(),
         carry_over,
         no_carry: BTreeSet::new(),
+        carry: BTreeSet::new(),
     }
 }
 
@@ -334,6 +346,7 @@ pub fn build_request(p: &DiscordMovePreview, c: &Choices, name: &str, into: Opti
         .map(|l| l.iter().filter_map(|r| r.get("key").and_then(Value::as_str).map(str::to_owned)).collect())
         .unwrap_or_default();
     let held: BTreeSet<&str> = p.groups.roles.items.iter().filter(|i| i.held_back).map(|i| i.id.as_str()).collect();
+    let moderation: BTreeSet<&str> = p.groups.roles.items.iter().filter(|i| i.moderation).map(|i| i.id.as_str()).collect();
     let skipped =
         |g: &DiscordMoveGroup| g.items.iter().map(|i| i.id.clone()).filter(|id| c.skip.contains(id)).collect::<Vec<_>>();
     DataDiscordMoveBuild {
@@ -354,6 +367,7 @@ pub fn build_request(p: &DiscordMovePreview, c: &Choices, name: &str, into: Opti
         },
         carry_over: c.carry_over,
         no_carry: c.no_carry.iter().filter(|k| roles.contains(*k) && !held.contains(k.as_str())).cloned().collect(),
+        carry: c.carry.iter().filter(|k| roles.contains(*k) && !held.contains(k.as_str()) && moderation.contains(k.as_str())).cloned().collect(),
         into,
     }
 }
@@ -1614,18 +1628,22 @@ impl MovePage {
         .into_any_element()
     }
 
-    /// A switch for one item: `skip` (`key` in the set is off) or `no_carry`
-    fn item_switch(&self, id: SharedString, key: String, carry: bool, on: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// A switch for one item, in `skip`, `no_carry` or `carry`
+    fn item_switch(&self, id: SharedString, key: String, which: ItemSet, on: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = colors(cx);
         let w = cx.entity().downgrade();
         parts::toggle(&p, id, on, move |value, _, cx| {
             let _ = w.update(cx, |v, cx| {
                 if let Some(c) = v.choices.as_mut() {
-                    let set = if carry { &mut c.no_carry } else { &mut c.skip };
-                    if value {
-                        set.remove(&key);
-                    } else {
+                    let set = match which {
+                        ItemSet::Skip => &mut c.skip,
+                        ItemSet::NoCarry => &mut c.no_carry,
+                        ItemSet::Carry => &mut c.carry,
+                    };
+                    if value == (which == ItemSet::Carry) {
                         set.insert(key.clone());
+                    } else {
+                        set.remove(&key);
                     }
                 }
                 cx.notify();
@@ -1724,7 +1742,7 @@ impl MovePage {
                     icon(channel_icon(it.kind.as_deref()), 18., tok::icon_neutral()).into_any_element()
                 };
                 let held = it.held_back.then(|| parts::status(&p, t("Control held back").into_owned(), Some(tok::warning())));
-                let toggle = self.item_switch(SharedString::from(format!("dm-item-t-{}", it.id)), it.id.clone(), false, on, cx);
+                let toggle = self.item_switch(SharedString::from(format!("dm-item-t-{}", it.id)), it.id.clone(), ItemSet::Skip, on, cx);
                 row_el(
                     SharedString::from(format!("dm-item-{group}-{}", it.id)),
                     Some(lead_el),
@@ -1881,8 +1899,11 @@ impl MovePage {
         let w = cx.entity().downgrade();
         let mut members = parts::section(t("Member roles").into_owned())
             .description(
-                t("When a member links Discord in Settings › Connections, they get the roles they hold there. Roles with control of the server are never given this way.")
-                    .into_owned(),
+                format!(
+                    "{} {}",
+                    t("When a member links Discord in Settings › Connections, they get the roles they hold there. Roles with control of the server are never given this way."),
+                    t("Roles that can moderate (kick, ban, manage messages and the like) stay off unless you switch them on.")
+                ),
             )
             .row(
                 parts::row("dm-carry", t("Give members their roles back").into_owned())
@@ -1900,19 +1921,19 @@ impl MovePage {
             );
         if c.carry_over {
             for r in g.roles.items.iter().filter(|r| !r.held_back && !c.skip.contains(&r.id)) {
-                let toggle = self.item_switch(
-                    SharedString::from(format!("dm-carry-t-{}", r.id)),
-                    r.id.clone(),
-                    true,
-                    !c.no_carry.contains(&r.id),
-                    cx,
-                );
+                let (which, on) = if r.moderation {
+                    (ItemSet::Carry, c.carry.contains(&r.id))
+                } else {
+                    (ItemSet::NoCarry, !c.no_carry.contains(&r.id))
+                };
+                let toggle = self.item_switch(SharedString::from(format!("dm-carry-t-{}", r.id)), r.id.clone(), which, on, cx);
+                let moderation = r.moderation.then(|| parts::status(&p, t("Moderation").into_owned(), None));
                 members = members.child(row_el(
                     SharedString::from(format!("dm-carry-{}", r.id)),
                     Some(div().size(px(12.)).rounded_full().bg(colours.get(&r.id).copied().unwrap_or(tok::fg_muted())).into_any_element()),
                     name_el(&r.name),
                     FontWeight::NORMAL,
-                    None,
+                    moderation,
                     Some(toggle),
                     true,
                     busy,
@@ -2397,6 +2418,24 @@ mod tests {
         assert_eq!(out["categories"].as_array().unwrap().len(), 1);
         assert_eq!(out["roles"].as_array().unwrap().len(), 1);
         assert!(out["system_channel"].is_null());
+    }
+
+    #[test]
+    fn moderation_roles_carry_only_when_switched_on() {
+        let p: DiscordMovePreview = serde_json::from_value(json!({
+            "name": "S", "structure": { "roles": [ { "key": "mod" }, { "key": "boss" }, { "key": "fan" } ] }, "report": {},
+            "groups": { "roles": { "count": 3, "items": [
+                { "id": "mod", "name": "Mods", "moderation": true },
+                { "id": "boss", "name": "Boss", "held_back": true, "moderation": true },
+                { "id": "fan", "name": "Fans" } ] } },
+            "warnings": ["moderation_roles_off"]
+        }))
+        .unwrap();
+        let mut c = default_choices(&p, false, true);
+        assert!(build_request(&p, &c, "S", None).carry.is_empty());
+        c.carry.extend(["mod", "boss", "fan"].map(String::from));
+        // a held-back role never carries; a role that is not a moderation one needs no switch
+        assert_eq!(build_request(&p, &c, "S", None).carry, vec!["mod".to_owned()]);
     }
 
     #[test]

@@ -52112,3 +52112,27 @@ msgstr "أدوارك في السيرفرات المنقولة من ديسكور�
 #: native/apps/desktop/src/parity/crash_notice.rs
 msgid "The crash files can hold private things from that session. Send them only privately, to people you trust."
 msgstr "قد تحتوي ملفات الانهيار على أشياء خاصة من تلك الجلسة. أرسلها بشكل خاص فقط، إلى من تثق بهم."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles that can moderate (kick, ban, manage messages and the like) stay off unless you switch them on."
+msgstr "الأدوار التي تستطيع الإشراف (الطرد والحظر وإدارة الرسائل وما شابه) تبقى معطّلة ما لم تفعّلها."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles are given until {0}."
+msgstr "تُمنح الأدوار حتى {0}."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Carry-over has ended: members no longer get roles."
+msgstr "انتهى نقل الأدوار: لم يعد الأعضاء يحصلون على أدوار."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Keep open 30 days from today"
+msgstr "أبقِه مفتوحًا 30 يومًا من اليوم"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "This server no longer gives roles."
+msgstr "هذا السيرفر لم يعد يمنح أدوارًا."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
+msgstr "تُقرأ مرة واحدة عند الربط: اربط مجددًا بعد انتقال سيرفر لتحصل على أدوارك فيه أيضًا. فك الربط يسحب الأدوار التي حصلت عليها بهذه الطريقة."
