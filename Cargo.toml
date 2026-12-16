@@ -16,6 +16,8 @@ members = [
     "crates/zrzur-e2ee-client",
     # one crate to build on (core + features), and the app template
     "crates/zrzur",
+    # (K38 split) the app in crates: tokens, then the UI kit
+    "crates/zrzur-design",
     "apps/desktop",
     "apps/template",
 ]

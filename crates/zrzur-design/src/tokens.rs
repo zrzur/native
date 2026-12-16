@@ -780,7 +780,7 @@ impl Tokens {
         }]
     }
     /// `--z-card-lift` (the inset top line is not drawn: GPUI has no inset
-    /// shadows; [`crate::ui::kit::surface::sheen`] draws it as a hairline)
+    /// shadows; `kit::surface::sheen` (zrzur-ui-kit) draws it as a hairline)
     pub fn card_lift(&self) -> Vec<BoxShadow> {
         if !self.dark {
             return vec![];

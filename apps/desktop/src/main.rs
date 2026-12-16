@@ -31,7 +31,8 @@ mod session;
 mod accounts;
 mod state;
 mod subscribers;
-mod theme;
+// the design tokens live in crates/zrzur-design (K38 split); `crate::theme::…` paths keep working
+use zrzur_design as theme;
 mod ui;
 mod voice;
 

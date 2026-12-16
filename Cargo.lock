@@ -13746,6 +13746,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "zrzur-design"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "serde_json",
+]
+
+[[package]]
 name = "zrzur-desktop"
 version = "0.1.0"
 dependencies = [
@@ -13791,6 +13799,7 @@ dependencies = [
  "zrzur-bidi",
  "zrzur-cache",
  "zrzur-core",
+ "zrzur-design",
  "zrzur-e2ee-client",
  "zrzur-i18n",
  "zrzur-logic",
