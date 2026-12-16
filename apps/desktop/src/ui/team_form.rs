@@ -84,6 +84,17 @@ fn set_of(symbol: &str) -> &'static str {
     }
 }
 
+/// `TEAM_CREST_CROSS_SYMBOLS`: crest symbols drawn with a cross in them
+/// (+ or a crossguard), left out of the picker for new choices (no cross
+/// shapes, design rules). A team that already has one keeps it.
+const CROSS_SYMBOLS: &[&str] = &["gamepad", "crossed-swords", "bow", "sword-shield", "north-star", "khanjar", "sword", "controller"];
+
+/// `pickableCrestSymbols`: the symbols of a list the picker offers, no
+/// cross shapes except `keep`, the symbol the team has saved
+fn pickable(list: &'static [&'static str], keep: Option<&str>) -> Vec<&'static str> {
+    list.iter().copied().filter(|s| Some(*s) == keep || !CROSS_SYMBOLS.contains(s)).collect()
+}
+
 fn symbols_of(set: &str) -> &'static [&'static str] {
     match set {
         "arena" => data::ARENA,
@@ -703,15 +714,16 @@ impl TeamForm {
         let mut symbols = div().flex().flex_wrap().gap(px(4.));
         let classic = self.crest_set == "classic";
         let glyph = css_hex(tok::fg_primary());
-        for symbol in symbols_of(self.crest_set) {
-            let chosen = self.crest.symbol == *symbol;
+        let keep = self.original.as_ref().and_then(|t| t.get("crest")).and_then(|c| c.get("symbol")).and_then(Value::as_str).map(str::to_owned);
+        for symbol in pickable(symbols_of(self.crest_set), keep.as_deref()) {
+            let chosen = self.crest.symbol == symbol;
             let v = view.clone();
             let pic: AnyElement = if classic {
                 crest::badge(crest::badge_of(symbol), 20., &glyph).into_any_element()
             } else {
                 crest::crest(
                     &Crest {
-                        symbol: (*symbol).to_owned(),
+                        symbol: symbol.to_owned(),
                         ..self.crest.clone()
                     },
                     40.,
@@ -727,7 +739,7 @@ impl TeamForm {
                 .child(pic)
                 .on_click(move |_, _, cx| {
                     v.update(cx, |this, cx| {
-                        this.crest.symbol = (*symbol).to_owned();
+                        this.crest.symbol = symbol.to_owned();
                         cx.notify();
                     })
                 }),
@@ -1290,5 +1302,24 @@ impl PipeHelper for fields::Field {
             Some(h) => self.helper(h),
             None => self,
         }
+    }
+}
+
+#[cfg(test)]
+mod crest_symbol_tests {
+    use super::*;
+
+    #[test]
+    fn no_cross_shapes_but_the_saved_one_stays() {
+        let arena = pickable(data::ARENA, None);
+        for cross in ["gamepad", "crossed-swords", "bow", "sword-shield"] {
+            assert!(!arena.contains(&cross));
+        }
+        assert!(arena.contains(&"headset"));
+        assert!(!pickable(data::TEAM_BADGES, None).contains(&"sword"));
+        assert!(!pickable(data::SKY, None).contains(&"north-star"));
+        assert!(!pickable(data::LEVANT, None).contains(&"khanjar"));
+        let kept = pickable(data::ARENA, Some("crossed-swords"));
+        assert!(kept.contains(&"crossed-swords") && !kept.contains(&"gamepad"));
     }
 }
