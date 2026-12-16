@@ -425,8 +425,19 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
     let track = LocalVideoTrack::create_video_track("screen", RtcVideoSource::Native(source));
     let options = TrackPublishOptions {
         source: TrackSource::Screenshare,
-        video_codec: VideoCodec::H264,
-        video_encoder: VideoEncoderBackend::Hardware,
+        // (Maher 2026-12-16: "screen share quality is awful, the colours
+        // are off") "Hardware" H.264 never was: webrtc-sys 0.3.55 builds no
+        // hardware encoder on Windows (NVENC is Linux only in its build.rs),
+        // so every share fell back to OpenH264 in software at up to 1080p60,
+        // which also mistook the frame timing ("framerate 0") and starved its
+        // rate control. libwebrtc's own encoders, as Chrome shares a screen:
+        // VP9 for text and slides (screen-content coding, sharp edges), VP8
+        // for games and video (lighter, keeps 60 fps). Every client decodes both.
+        video_codec: match content {
+            Content::Detail => VideoCodec::VP9,
+            Content::Motion => VideoCodec::VP8,
+        },
+        video_encoder: VideoEncoderBackend::Software,
         video_encoding: Some(VideoEncoding { max_bitrate: limit.bitrate(), max_framerate: limit.fps as f64 }),
         // one layer, the chosen one, as the web (screenShare.ts
         // `publishOptions`): with smaller copies the voice server moved

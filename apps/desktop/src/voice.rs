@@ -597,6 +597,8 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let Some(me) = s.store.me.clone() else { return };
     let node = s.config.as_ref().and_then(|c| c.voice_nodes().into_iter().next()).map(|n| n.name);
     let bitrate = zrzur_voice::Bitrate(voice_bitrate(state, channel, cx));
+    // what a screen share may send, asked now: "Share screen" starts at once
+    cx.background_spawn(share_limit(Some(api.clone()))).detach();
     let channel = channel.to_owned();
     let app = state.clone();
     v.update(cx, |vs, cx| {
@@ -870,10 +872,27 @@ pub fn set_soundboard_open(open: bool, cx: &mut App) {
 /// The largest share your account or the server allows
 /// (`GET /billing/entitlements`); the basic one when unknown.
 pub async fn share_limit(api: Option<zrzur_core::Api>) -> screen::Limit {
-    let Some(api) = api else { return screen::Limit::BASIC };
-    match crate::runtime::run(async move { api.billing_entitlements::<serde_json::Value>(None).await }).await {
-        Ok(Ok(v)) => screen::Limit::from_entitlements(&v),
-        _ => screen::Limit::BASIC,
+    // (Maher 2026-12-16: "Share screen" did nothing for a long while) the
+    // button waited on this answer with no time limit: the last answer is
+    // kept for the run, and a slow one gives up after 4 s
+    static KNOWN: std::sync::Mutex<Option<screen::Limit>> = std::sync::Mutex::new(None);
+    let known = KNOWN.lock().ok().and_then(|k| *k);
+    let Some(api) = api else { return known.unwrap_or(screen::Limit::BASIC) };
+    let ask = crate::runtime::run(async move {
+        tokio::time::timeout(std::time::Duration::from_secs(4), api.billing_entitlements::<serde_json::Value>(None)).await
+    });
+    match ask.await {
+        Ok(Ok(Ok(v))) => {
+            let limit = screen::Limit::from_entitlements(&v);
+            if let Ok(mut k) = KNOWN.lock() {
+                *k = Some(limit);
+            }
+            limit
+        }
+        other => {
+            log::warn!("screen share limit not known ({}): {}", if other.as_ref().is_ok_and(|o| o.is_err()) { "slow" } else { "failed" }, if known.is_some() { "the last one" } else { "720p 30" });
+            known.unwrap_or(screen::Limit::BASIC)
+        }
     }
 }
 
