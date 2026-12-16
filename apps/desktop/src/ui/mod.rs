@@ -1,9 +1,9 @@
 //! Screens. One module per area, mirroring the web client's folders.
 
 pub mod avatar;
-pub mod bidi_text;
+pub use zrzur_ui_kit::bidi_text; // (K38 split) in the kit crate
 // lane select: selecting and copying message text
-pub mod selection;
+pub use zrzur_ui_kit::selection; // (K38 split) in the kit crate
 // lane select: spell checking in text fields (Windows spell checker)
 pub mod spellcheck;
 #[cfg(debug_assertions)]
@@ -13,7 +13,7 @@ pub mod composer_files;
 pub mod dock;
 // (lane dnd) drag to reorder: channel list, tab strip
 pub mod dnd;
-pub mod emoji_data;
+pub use zrzur_ui_kit::emoji_data; // (K38 split) in the kit crate
 // lane chatfx: message embeds
 pub mod embeds;
 pub mod emoji_picker;
@@ -26,7 +26,7 @@ pub mod gift_card;
 pub mod home;
 pub mod home_kit;
 /// (lane setx) text direction for sentences, user text and dates
-pub mod dir_text;
+pub use zrzur_ui_kit::dir_text; // (K38 split) in the kit crate
 pub mod inbox;
 pub mod invite_card;
 pub mod requests;
@@ -89,6 +89,9 @@ mod rtl_rows;
 // (lane infra) test: screens hold no HTTP (named zrzur-core methods instead)
 #[cfg(test)]
 mod no_http;
+// (K38 split) no new `fn hex` / `fn mix` copies (zrzur-design has them)
+#[cfg(test)]
+mod no_copies;
 
 use gpui::prelude::*;
 use gpui::{
@@ -101,13 +104,8 @@ use zrzur_i18n::{Locale, t};
 use crate::state::{AppState, Connection, Phase};
 use crate::theme::{Palette, UI_FONT};
 
-/// The palette as a global, so every view reads the same colours.
-pub struct Colors(pub Palette);
-impl gpui::Global for Colors {}
-
-pub fn colors(cx: &App) -> Palette {
-    cx.global::<Colors>().0
-}
+/// The palette as a global, so every view reads the same colours (in the kit crate).
+pub use zrzur_ui_kit::{Colors, colors};
 
 pub fn init(cx: &mut App) {
     cx.set_global(Colors(Palette::dark()));
@@ -178,19 +176,9 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
 }
 
 /// A message with positional `{0}`, `{1}` … arguments.
-pub fn tf(key: &str, args: &[zrzur_i18n::Arg<'_>]) -> String {
-    const NAMES: [&str; 6] = ["0", "1", "2", "3", "4", "5"];
-    let named: Vec<(&str, zrzur_i18n::Arg<'_>)> = args.iter().cloned().enumerate().map(|(i, a)| (NAMES[i.min(5)], a)).collect();
-    zrzur_i18n::t_args(key, &named)
-}
+pub use zrzur_ui_kit::{arg, tf}; // (K38 split) in the kit crate
 
-pub fn arg(value: impl Into<String>) -> zrzur_i18n::Arg<'static> {
-    zrzur_i18n::Arg::Str(std::borrow::Cow::Owned(value.into()))
-}
-
-pub fn is_rtl() -> bool {
-    zrzur_i18n::locale().is_rtl()
-}
+pub use zrzur_ui_kit::is_rtl;
 
 /// The window's root view: title bar, then sign-in or the app.
 pub struct ZrzurApp {

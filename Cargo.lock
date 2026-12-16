@@ -13746,6 +13746,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "zrzur-design"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "serde_json",
+]
+
+[[package]]
 name = "zrzur-desktop"
 version = "0.1.0"
 dependencies = [
@@ -13791,11 +13799,14 @@ dependencies = [
  "zrzur-bidi",
  "zrzur-cache",
  "zrzur-core",
+ "zrzur-design",
  "zrzur-e2ee-client",
  "zrzur-i18n",
  "zrzur-logic",
  "zrzur-markdown",
  "zrzur-media",
+ "zrzur-ui-kit",
+ "zrzur-ui-settings",
  "zrzur-voice",
 ]
 
@@ -13925,6 +13936,36 @@ dependencies = [
  "revolt-result",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "zrzur-ui-kit"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "gpui-base",
+ "gpui-component",
+ "gpui-kit-assets",
+ "log",
+ "unicode-segmentation",
+ "windows-sys 0.61.2",
+ "zrzur-bidi",
+ "zrzur-design",
+ "zrzur-i18n",
+ "zrzur-logic",
+]
+
+[[package]]
+name = "zrzur-ui-settings"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "gpui-component",
+ "gpui-kit-assets",
+ "zrzur-bidi",
+ "zrzur-design",
+ "zrzur-i18n",
+ "zrzur-ui-kit",
 ]
 
 [[package]]

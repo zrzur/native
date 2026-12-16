@@ -16,6 +16,10 @@ members = [
     "crates/zrzur-e2ee-client",
     # one crate to build on (core + features), and the app template
     "crates/zrzur",
+    # (K38 split) the app in crates: tokens, then the UI kit
+    "crates/zrzur-design",
+    "crates/zrzur-ui-kit",
+    "crates/zrzur-ui-settings",
     "apps/desktop",
     "apps/template",
 ]
@@ -66,6 +70,13 @@ incremental = false
 # loaders (tract onnx/nnef/hir) too; its run-time path (tract-core,
 # tract-linalg, deep-filter-rt) stays at 3 for real-time audio.
 [profile.release.package.zrzur-desktop]
+opt-level = "s"
+# (K38 split) the app's UI moved into crates keeps the app's level
+[profile.release.package.zrzur-design]
+opt-level = "s"
+[profile.release.package.zrzur-ui-kit]
+opt-level = "s"
+[profile.release.package.zrzur-ui-settings]
 opt-level = "s"
 # the phone apps' core library (was its own workspace's profile)
 [profile.release.package.zrzur-ffi]

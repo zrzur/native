@@ -12,6 +12,12 @@ path = "src/main.rs"
 
 [dependencies]
 zrzur-core = { path = "../../crates/zrzur-core" }
+# (K38 split) theme tokens, palette, scales
+zrzur-design = { path = "../../crates/zrzur-design" }
+# (K38 split) the design kit (ui/kit), right-to-left text, the image cache
+zrzur-ui-kit = { path = "../../crates/zrzur-ui-kit" }
+# (K38 split) the settings area (its shared parts so far)
+zrzur-ui-settings = { path = "../../crates/zrzur-ui-settings" }
 zrzur-logic = { path = "../../crates/zrzur-logic" }
 parking_lot = { workspace = true }
 zrzur-i18n = { path = "../../crates/zrzur-i18n" }

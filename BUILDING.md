@@ -161,6 +161,36 @@ writes a test dump without crashing.
 HTTP verb, the GIF and Assistant service clients). The test
 `ui/no_http.rs` (and `tools/check-ui-http.sh`, the same check without cargo)
 fails on `reqwest`, `Method::…`, raw verbs or an HTTP client in a screen.
+The UI crates below are held to the same rule (`ui_crates_hold_no_http`):
+no HTTP in their code, and no `reqwest`/`hyper`/`zrzur-core` in their
+`Cargo.toml`.
+
+**One colour helper each.** `hex` (a `0xRRGGBB` colour) and `mix` /
+`mix_straight` (CSS `color-mix`) live in `crates/zrzur-design/src/tokens.rs`
+(`crate::theme::tokens::…` in the app). The test `ui/no_copies.rs` (and
+`tools/check-ui-copies.sh`) fails on a new `fn hex` / `fn mix` in the app or a
+UI crate; the few older ones that mean something else are listed there.
+
+## Crate map (decision K38: the app in crates)
+
+The app crate is being split so an edit rebuilds less and one broken area
+does not stop the rest (`native-test/release/split-plan.md`, workspace notes).
+Lower crates never call up; the app re-exports what moved, so
+`crate::theme::…`, `crate::ui::kit::…`, `crate::ui::dir_text::…`,
+`crate::ui::settings::parts::…` paths still work.
+
+| Crate | Holds | Builds on |
+|---|---|---|
+| `crates/zrzur-types`, `-i18n`, `-bidi`, `-markdown`, `-logic`, `-cache` | data types, languages, bidi layout, Markdown, pure logic, cache | — |
+| `crates/zrzur-core` | the API client, gateway, stores (the only HTTP) | the crates above |
+| `crates/zrzur-voice`, `-media`, `-mls`, `-e2ee-client` | calls, media engine, end-to-end encryption | core |
+| `crates/zrzur-design` | palette, `--z-*` tokens, theme library and saved themes, radius/space/motion scales, `hex`/`mix` (no views) | gpui |
+| `crates/zrzur-ui-kit` | the design kit (`components/ui` parts), motion and presence, the tokens in effect (`tok`), right-to-left text (`dir_text`, `bidi_text`, `selection`), emoji table, image cache; `host` = the few answers it needs from the app, set once in `main` | design, i18n, bidi, logic, gpui |
+| `crates/zrzur-ui-settings` | the settings area, piece by piece: so far the setting rows and sections (`parts`), the paged table, the unsaved-changes guard, the Appearance preview; the pages still sit in the app (they read `AppState`) | ui-kit, design, i18n, bidi, gpui |
+| `apps/desktop` (`zrzur-desktop`) | the app: state, screens, settings, modals, chat, voice, platform; `ui/kit` re-exports the kit and keeps `dialog` and the dev `gallery` | everything above |
+
+`cargo check -p zrzur-ui-kit` checks the kit alone (about 25 s after an edit,
+no app build).
 
 ## Platform code
 

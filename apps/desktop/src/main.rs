@@ -11,7 +11,7 @@ mod devtools;
 mod features_dev;
 mod assets;
 mod errors;
-mod image_cache;
+use zrzur_ui_kit::image_cache; // (K38 split) in the kit crate
 mod startup;
 mod redraw;
 mod game_mode;
@@ -31,7 +31,8 @@ mod session;
 mod accounts;
 mod state;
 mod subscribers;
-mod theme;
+// the design tokens live in crates/zrzur-design (K38 split); `crate::theme::…` paths keep working
+use zrzur_design as theme;
 mod ui;
 mod voice;
 
@@ -69,6 +70,8 @@ fn main() {
     if platform::minidump::serve_if_monitor() {
         return;
     }
+    // (K38 split) what the kit crate asks of the app, before anything draws
+    ui::kit::install_host();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,zrzur=info")).init();
     startup::begin();
     // the instance config as last answered opens the socket at once (startup)
