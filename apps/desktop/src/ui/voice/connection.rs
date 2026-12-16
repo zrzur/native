@@ -547,8 +547,12 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     }
     // (lane e2ee, security M1) `CallEncryptionLock footer`: the last line
     // says the call is end-to-end encrypted, in green as Discord does
-    if vs.session.voice.call().is_some_and(|c| c.encrypted()) {
-        let green = crate::ui::kit::tokens(cx).status_success;
+    // (security M1) or a warning in its colour while someone does not
+    // encrypt or cannot be decrypted
+    if let Some((text, ok)) = crate::ui::voice::room::call_encryption_text(vs.session.encryption, false) {
+        let tok = crate::ui::kit::tokens(cx);
+        let green = if ok { tok.status_success } else { tok.status_warning };
+        let lock = if ok { "lock-simple" } else { "lock-simple-open" };
         body = body.child(
             crate::ui::kit::hrow()
                 .id("connection-e2ee")
@@ -563,8 +567,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                 .line_height(px(18.))
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(green)
-                .child(div().h(px(18.)).flex().items_center().child(icon("lock-simple", 14., green)))
-                .child(crate::ui::dir_text::says(t("End-to-end encrypted"))),
+                .child(div().h(px(18.)).flex().items_center().child(icon(lock, 14., green)))
+                .child(crate::ui::dir_text::says(text)),
         );
     }
     // just above the card, at its reading-start edge

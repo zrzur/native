@@ -21,7 +21,8 @@ use livekit::webrtc::audio_stream::native::NativeAudioStream;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use livekit::webrtc::native::frame_cryptor::EncryptionState;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -80,6 +81,60 @@ pub enum CallEvent {
     Media { id: String, camera: bool, screen: bool, screen_audio: bool },
     /// Someone else's connection quality
     Quality { id: String, signal: Signal },
+    /// (security M1) How the call's end-to-end encryption stands
+    Encryption(CallEncryption),
+}
+
+/// An end-to-end encrypted call (0029), as the web's `callEncryption()`:
+/// `Off` for a plain call; `On` while everyone else's tracks arrive
+/// encrypted; `Partial` while someone sends without it; `Failing` while
+/// someone's frames keep failing to decrypt
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CallEncryption {
+    #[default]
+    Off,
+    On,
+    Partial,
+    Failing,
+}
+
+/// How long frames must keep failing to decrypt before the call says so
+pub const DECRYPT_FAILING: Duration = Duration::from_secs(3);
+
+/// `callEncryptionOf`: `others` are (publishes a track, is encrypted)
+pub fn encryption_of(encrypting: bool, others: &[(bool, bool)], failing: bool) -> CallEncryption {
+    if !encrypting {
+        CallEncryption::Off
+    } else if failing {
+        CallEncryption::Failing
+    } else if others.iter().any(|(tracks, encrypted)| *tracks && !*encrypted) {
+        CallEncryption::Partial
+    } else {
+        CallEncryption::On
+    }
+}
+
+/// Failed decryptions seen lately: failing once they last [`DECRYPT_FAILING`]
+#[derive(Default)]
+struct DecryptWatch {
+    since: Option<Instant>,
+    last: Option<Instant>,
+}
+
+impl DecryptWatch {
+    fn failed(&mut self, now: Instant) {
+        self.since.get_or_insert(now);
+        self.last = Some(now);
+    }
+
+    /// Failing now; a quiet spell of [`DECRYPT_FAILING`] clears it (a key
+    /// change makes a moment of failures: only lasting ones count)
+    fn failing(&mut self, now: Instant) -> bool {
+        if self.last.is_some_and(|l| now.duration_since(l) > DECRYPT_FAILING) {
+            *self = Self::default();
+        }
+        self.since.is_some_and(|s| now.duration_since(s) > DECRYPT_FAILING)
+    }
 }
 
 /// Who has a camera or a screen on now, and the screen's sound
@@ -353,7 +408,35 @@ impl Call {
             let (videos, want_video) = (videos.clone(), want_video.clone());
             tokio::spawn(async move {
                 let mut readers = Readers::default();
-                while let Some(event) = room_events.recv().await {
+                let encrypting = keys.is_some();
+                let mut decrypt = DecryptWatch::default();
+                let mut told = CallEncryption::Off;
+                loop {
+                    // (security M1) a tick a second keeps the decryption
+                    // warning current when no event comes
+                    let event = match tokio::time::timeout(Duration::from_secs(1), room_events.recv()).await {
+                        Ok(Some(event)) => Some(event),
+                        Ok(None) => break,
+                        Err(_) => None,
+                    };
+                    if encrypting {
+                        if let Some(RoomEvent::E2eeStateChanged { participant: Participant::Remote(_), state }) = &event
+                            && matches!(state, EncryptionState::DecryptionFailed | EncryptionState::MissingKey | EncryptionState::InternalError)
+                        {
+                            decrypt.failed(Instant::now());
+                        }
+                        let others: Vec<(bool, bool)> = room
+                            .remote_participants()
+                            .values()
+                            .map(|p| (!p.track_publications().is_empty(), p.is_encrypted()))
+                            .collect();
+                        let now = encryption_of(true, &others, decrypt.failing(Instant::now()));
+                        if now != told {
+                            told = now;
+                            let _ = events.send(CallEvent::Encryption(now));
+                        }
+                    }
+                    let Some(event) = event else { continue };
                     match event {
                         RoomEvent::Connected { participants_with_tracks } => {
                             for (_, pubs) in participants_with_tracks {
@@ -764,5 +847,30 @@ mod layer_tests {
         assert_eq!(layer_step(1184, 666), 2);
         // a tall tile is measured by its height
         assert_eq!(layer_step(300, 600), 2);
+    }
+}
+
+#[cfg(test)]
+mod encryption_tests {
+    use super::*;
+
+    #[test]
+    fn as_the_web_says_it() {
+        assert_eq!(encryption_of(false, &[(true, false)], true), CallEncryption::Off);
+        assert_eq!(encryption_of(true, &[(true, true), (false, false)], false), CallEncryption::On);
+        assert_eq!(encryption_of(true, &[(true, true), (true, false)], false), CallEncryption::Partial);
+        assert_eq!(encryption_of(true, &[(true, false)], true), CallEncryption::Failing);
+    }
+
+    #[test]
+    fn only_lasting_failures_count() {
+        let t0 = Instant::now();
+        let mut w = DecryptWatch::default();
+        w.failed(t0);
+        assert!(!w.failing(t0 + Duration::from_secs(1)));
+        w.failed(t0 + Duration::from_secs(3));
+        assert!(w.failing(t0 + Duration::from_millis(3500)));
+        // quiet for longer than the window: cleared
+        assert!(!w.failing(t0 + Duration::from_secs(7)));
     }
 }

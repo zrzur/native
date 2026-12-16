@@ -129,6 +129,8 @@ pub struct VoiceSession {
     pub device_trouble: u8,
     /// The last join that failed
     pub error: Option<String>,
+    /// (security M1) the call's end-to-end encryption
+    pub encryption: crate::CallEncryption,
     /// Calls ringing this account, the newest last
     pub rings: Vec<Ring>,
     pub outgoing: Option<Outgoing>,
@@ -152,6 +154,7 @@ impl VoiceSession {
             can_speak: true,
             can_hear: true,
             device_trouble: 0,
+            encryption: crate::CallEncryption::Off,
             error: None,
             rings: Vec::new(),
             outgoing: None,
@@ -185,6 +188,7 @@ impl VoiceSession {
         self.can_speak = true;
         self.can_hear = true;
         self.device_trouble = 0;
+        self.encryption = crate::CallEncryption::Off;
     }
 
     /// Take the call out to leave it (`Call::leave` on the runtime); a join
@@ -296,6 +300,7 @@ impl VoiceSession {
                 log::info!("voice call ended: {reason}");
                 out.ended = Some(reason.clone());
             }
+            CallEvent::Encryption(e) => self.encryption = *e,
             CallEvent::Media { .. } | CallEvent::Quality { .. } => {}
         }
         out

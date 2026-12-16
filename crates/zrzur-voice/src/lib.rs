@@ -39,7 +39,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use audio::Shared;
-pub use call::{Bitrate, Call, CallEvent, Person, Signal, screen_audio_key};
+pub use call::{Bitrate, Call, CallEncryption, CallEvent, Person, Signal, encryption_of, screen_audio_key};
 pub use video::{Picture, VideoSource, Videos};
 
 /// Audio engines running now (a call or a microphone test)

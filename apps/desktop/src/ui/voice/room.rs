@@ -253,6 +253,24 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
             // "Connected" fades after a few seconds on the web: kept short here
             .when(vs.phase != Phase::Connected, |r| r.child(div().when(!crate::ui::is_rtl(), |d| d.pl(px(8.))).when(crate::ui::is_rtl(), |d| d.pr(px(8.))).child(text.into_owned())));
     }
+    // (security M1) `CallEncryptionLock warningsOnly`: a call that should be
+    // encrypted says so when someone is not, or cannot be decrypted
+    if let Some((text, _)) = call_encryption_text(vs.encryption, true) {
+        row = row.child(
+            crate::ui::kit::hrow()
+                .min_w_0()
+                .items_start()
+                .gap(px(4.))
+                .when(!crate::ui::is_rtl(), |d| d.ml(px(8.)))
+                .when(crate::ui::is_rtl(), |d| d.mr(px(8.)))
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(tok::status_warning())
+                .child(div().h(px(18.)).flex().items_center().child(icon("lock-simple-open", 14., tok::status_warning())))
+                .child(crate::ui::dir_text::says(text)),
+        );
+    }
     if let Some(n) = vs.notice {
         row = row.child(
             div().min_w_0().ml(px(8.)).text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_secondary()).child(notice_text(n)),
@@ -545,5 +563,17 @@ fn call_error_text(e: &str) -> String {
         "E2eeCallNotReady" => t("The call's encryption is not ready on this device yet. Unlock encryption and try again.").into_owned(),
         "CallServerNotSecure" => t("The call server's address is not secure, so you did not join.").into_owned(),
         other => other.to_owned(),
+    }
+}
+
+/// `CallEncryptionLock`: what to say of the call's encryption, and whether
+/// it is the good news (`On`); `warnings_only` leaves `On` unsaid
+pub fn call_encryption_text(e: zrzur_voice::CallEncryption, warnings_only: bool) -> Option<(String, bool)> {
+    use zrzur_voice::CallEncryption as E;
+    match e {
+        E::On if !warnings_only => Some((t("End-to-end encrypted").into_owned(), true)),
+        E::Partial => Some((t("Not everyone in this call is encrypted").into_owned(), false)),
+        E::Failing => Some((t("Can't decrypt someone in this call. They may need to update the app.").into_owned(), false)),
+        _ => None,
     }
 }
