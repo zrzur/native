@@ -18,6 +18,7 @@ members = [
     "crates/zrzur",
     # (K38 split) the app in crates: tokens, then the UI kit
     "crates/zrzur-design",
+    "crates/zrzur-ui-kit",
     "apps/desktop",
     "apps/template",
 ]

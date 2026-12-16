@@ -192,24 +192,8 @@ pub fn initials(name: &str) -> String {
     super::frame::initials(name)
 }
 
-/// The address of an avatar or server icon for a picture drawn `px` wide:
-/// the file server's small preview (96 px, `?size=small`, the one the web
-/// asks for while saving data) when that is sharp enough at 2x, else the
-/// ordinary one (256 px). Avatar and icon previews are still frames either
-/// way. Other addresses are left alone.
-pub fn at_display_size(url: &str, px: f32) -> String {
-    if px > 48. || !url.starts_with("http") || url.contains('?') || url.ends_with("/original") {
-        return url.to_owned();
-    }
-    let path = url.splitn(4, '/').nth(3).unwrap_or("");
-    let mut parts = path.rsplit('/');
-    let (Some(id), Some(tag)) = (parts.next(), parts.next()) else { return url.to_owned() };
-    if matches!(tag, "avatars" | "icons") && !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        format!("{url}?size=small")
-    } else {
-        url.to_owned()
-    }
-}
+/// (in the kit: avatars draw at it)
+pub use zrzur_ui_kit::avatar::at_display_size;
 
 /// Round avatar with an optional presence dot.
 pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Hsla>) -> AnyElement {

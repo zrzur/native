@@ -13805,6 +13805,7 @@ dependencies = [
  "zrzur-logic",
  "zrzur-markdown",
  "zrzur-media",
+ "zrzur-ui-kit",
  "zrzur-voice",
 ]
 
@@ -13932,6 +13933,23 @@ dependencies = [
  "revolt-result",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "zrzur-ui-kit"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "gpui-base",
+ "gpui-component",
+ "gpui-kit-assets",
+ "log",
+ "unicode-segmentation",
+ "windows-sys 0.61.2",
+ "zrzur-bidi",
+ "zrzur-design",
+ "zrzur-i18n",
+ "zrzur-logic",
 ]
 
 [[package]]
