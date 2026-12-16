@@ -23,7 +23,7 @@ use gpui::{App, AppContext as _, Entity, ImageCache, ImageCacheError, ImageCache
 /// A second tier of display-size copies was tried (perf round 3): scrolling
 /// a long picture channel is a sequential scan, which an LRU never serves,
 /// so it only added resize work and memory. Not kept.
-const BUDGET: usize = 48 * 1024 * 1024;
+const BUDGET: usize = 128 * 1024 * 1024;
 /// A picture drawn this recently is on screen: never evicted.
 const IN_USE: Duration = Duration::from_millis(1500);
 

@@ -375,9 +375,11 @@ impl Render for ZrzurApp {
             // every picture below is held by the app's bounded cache (image_cache.rs)
             .child(div().flex_1().min_h_0().relative().child(gpui::image_cache(crate::image_cache::shared(cx)).size_full().child(body)).children(boot_cover))
             // the profile card beside a name (ui/profile/card.rs)
-            .child(crate::ui::profile::card_overlay(cx))
+            // (perf) in the same picture cache as the chat: an avatar already
+            // shown is not fetched and decoded a second time for the card
+            .child(gpui::image_cache(crate::image_cache::shared(cx)).child(crate::ui::profile::card_overlay(cx)))
             // the server tag's card (ui/profile/server_card.rs), above dialogs
-            .child(crate::ui::profile::server_card::overlay(cx))
+            .child(gpui::image_cache(crate::image_cache::shared(cx)).child(crate::ui::profile::server_card::overlay(cx)))
             // the context menus (ui/menus): drawn above everything, dialogs included
             .child(menus::overlay(cx))
             // the snackbars (ui/kit): last, over everything

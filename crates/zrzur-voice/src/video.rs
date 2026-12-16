@@ -39,8 +39,10 @@ impl VideoSource {
 /// The widest picture kept (a 4K screen is drawn at this size at most:
 /// a tile is never wider, and it keeps memory low)
 pub const MAX_WIDTH: u32 = 1920;
-/// The most pictures a second turned for the screen
+/// The most pictures a second turned for the screen: a camera 30, a shared
+/// screen up to 60 (a "1080p 60" share was shown at 30)
 pub const MAX_FPS: u32 = 30;
+pub const MAX_SCREEN_FPS: u32 = 60;
 
 /// One picture, BGRA, `width * height * 4` bytes
 #[derive(Clone, Debug)]
@@ -148,7 +150,9 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
     tokio::spawn(async move {
         // one frame waiting at most: a slow screen skips, never piles up
         let mut stream = NativeVideoStream::new(track.rtc_track());
-        let every = Duration::from_secs_f64(1.0 / MAX_FPS as f64);
+        let fps = if source == VideoSource::Screen { MAX_SCREEN_FPS } else { MAX_FPS };
+        // a little under the frame time: frames that come a hair early are not skipped
+        let every = Duration::from_secs_f64(0.9 / fps as f64);
         let mut last = Instant::now() - every;
         // (lane callvideo) what arrives: size and frames a second, every 5 s
         let (mut counted, mut since) = (0u32, Instant::now());

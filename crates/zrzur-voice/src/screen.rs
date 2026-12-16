@@ -146,6 +146,9 @@ pub struct Source {
 
 pub const THUMB_WIDTH: u32 = 320;
 
+/// The widest your own share is shown to you
+const PREVIEW_WIDTH: u32 = 1280;
+
 fn frame_to_i420(frame: &DesktopFrame) -> Option<I420Buffer> {
     let (w, h) = (frame.width().max(0) as u32 & !1, frame.height().max(0) as u32 & !1);
     if w < 2 || h < 2 {
@@ -278,12 +281,14 @@ impl Sender {
         let (tw, th) = fit(w, h, self.limit);
         let mut buffer = if (tw, th) == (w, h) { full } else { full.scale(tw as i32, th as i32) };
         self.sent.store(tw << 16 | th, Ordering::Relaxed);
-        // about 5 pictures a second for your own tile, 640 wide
+        // your own tile: what the others get, about 15 pictures a second
+        // and up to 1280 wide (it was 640 at 5: in the pop-out or a large
+        // tile your share looked blurred and jerky, Maher 2026-12-16)
         self.count = self.count.wrapping_add(1);
         if let Some((videos, me)) = &self.preview
-            && self.count % (self.limit.fps / 5).max(1) == 0
+            && self.count % (self.limit.fps / 15).max(1) == 0
         {
-            let (pw, ph, px) = to_bgra(&mut buffer, 640);
+            let (pw, ph, px) = to_bgra(&mut buffer, PREVIEW_WIDTH);
             videos.put(me, VideoSource::Screen, pw, ph, px);
         }
         let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };

@@ -201,13 +201,13 @@ impl VoiceSession {
     /// Start joining `channel` (the call you were in was detached first):
     /// run the returned [`Joining::connect`] on the runtime, then hand its
     /// result to [`Self::finish_join`] with the attempt number.
-    pub fn begin_join(&mut self, channel: &str, me: &str, node: Option<String>) -> (u64, Joining) {
+    pub fn begin_join(&mut self, channel: &str, me: &str, node: Option<String>, bitrate: Bitrate) -> (u64, Joining) {
         self.voice.stop_mic_test();
         self.phase = Phase::Connecting;
         self.channel = Some(channel.to_owned());
         self.me = Some(me.to_owned());
         self.error = None;
-        (self.attempt, self.voice.joining(channel, node, Bitrate::default()))
+        (self.attempt, self.voice.joining(channel, node, bitrate))
     }
 
     /// A join finished: attach the call (a call still attached is left), or
@@ -459,12 +459,12 @@ mod tests {
     #[test]
     fn a_stale_join_is_dropped() {
         let mut s = session();
-        let (attempt, _) = s.begin_join("c", "me", None);
+        let (attempt, _) = s.begin_join("c", "me", None, Bitrate::default());
         assert_eq!(s.phase, Phase::Connecting);
         s.detach_call();
         assert!(!s.is_current(attempt));
         assert!(matches!(s.finish_join(attempt, Err(anyhow::anyhow!("late"))), Joined::Stale));
-        let (attempt, _) = s.begin_join("c", "me", None);
+        let (attempt, _) = s.begin_join("c", "me", None, Bitrate::default());
         assert!(matches!(s.finish_join(attempt, Err(anyhow::anyhow!("no"))), Joined::Failed));
         assert_eq!(s.phase, Phase::Idle);
         assert_eq!(s.error.as_deref(), Some("no"));

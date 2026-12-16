@@ -266,6 +266,15 @@ impl ProfileView {
                 s.store.user(&user).is_some_and(|u| u.bot.is_some()),
             )
         };
+        // (perf) a profile opened before shows at once from its last copy;
+        // the fresh one below replaces it when it comes
+        if let Some(profile) = cached_profile(&user) {
+            self.bio = profile.content.as_deref().filter(|c| !c.trim().is_empty()).map(zrzur_markdown::parse);
+            self.profile = Load::Ready(profile);
+        }
+        if let Some(m) = cached_mutual(&me, &user) {
+            self.mutual = Some(m);
+        }
         if !known {
             let u = user.clone();
             super::modals::call(&state, window, cx, move |api| async move { api.user(&u).await }, |this: &mut Self, r, _, cx| {
@@ -303,8 +312,11 @@ impl ProfileView {
                         designs::load(&state, &user, window, cx, |v: &mut Self| &mut v.designs);
                     }
                     this.bio = profile.content.as_deref().filter(|c| !c.trim().is_empty()).map(zrzur_markdown::parse);
+                    keep_profile(&this.user, &profile);
                     this.profile = Load::Ready(profile);
                 }
+                // the last copy stays when there is one
+                Err(_) if matches!(this.profile, Load::Ready(_)) => {}
                 Err(_) => this.profile = Load::Failed,
             }
             cx.notify();
@@ -316,6 +328,8 @@ impl ProfileView {
             let u = user.clone();
             super::modals::call(&state, window, cx, move |api| async move { api.mutual(&u).await }, |this: &mut Self, r, _, cx| {
                 if let Ok(m) = r {
+                    let me = this.state.read(cx).store.me.clone().unwrap_or_default();
+                    keep_mutual(&me, &this.user, &m);
                     this.mutual = Some(m);
                     cx.notify();
                 }
@@ -1272,4 +1286,39 @@ impl Render for ProfileView {
         tone::set(None);
         out
     }
+}
+
+thread_local! {
+    /// (perf) the profiles opened this run, and the mutual friends and
+    /// servers per (signed-in account, person); the newest 200 of each
+    static PROFILES: std::cell::RefCell<Vec<(String, v0::UserProfile)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static MUTUALS: std::cell::RefCell<Vec<(String, v0::MutualResponse)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+const KEPT: usize = 200;
+
+fn keep<T: Clone>(list: &std::cell::RefCell<Vec<(String, T)>>, key: String, value: &T) {
+    let mut list = list.borrow_mut();
+    list.retain(|(k, _)| *k != key);
+    list.push((key, value.clone()));
+    if list.len() > KEPT {
+        list.remove(0);
+    }
+}
+
+fn cached_profile(user: &str) -> Option<v0::UserProfile> {
+    PROFILES.with(|l| l.borrow().iter().find(|(k, _)| k == user).map(|(_, v)| v.clone()))
+}
+
+fn keep_profile(user: &str, profile: &v0::UserProfile) {
+    PROFILES.with(|l| keep(l, user.to_owned(), profile));
+}
+
+fn cached_mutual(me: &str, user: &str) -> Option<v0::MutualResponse> {
+    let key = format!("{me}\u{0}{user}");
+    MUTUALS.with(|l| l.borrow().iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()))
+}
+
+fn keep_mutual(me: &str, user: &str, m: &v0::MutualResponse) {
+    MUTUALS.with(|l| keep(l, format!("{me}\u{0}{user}"), m));
 }

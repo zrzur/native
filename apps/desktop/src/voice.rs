@@ -290,10 +290,17 @@ impl VoiceState {
                 let go = this.update(cx, |vs, cx| {
                     let go = vs.pump_video(cx);
                     let shown = vs.seen.is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
-                    (go, shown)
+                    // a shared screen on screen: up to 60 a second (a "1080p
+                    // 60" share was drawn at 30)
+                    let screen = vs.images.keys().any(|(_, src)| *src == VideoSource::Screen);
+                    (go, shown, screen)
                 });
-                let Ok((true, shown)) = go else { break };
-                wait = if shown { 33 } else { 500 };
+                let Ok((true, shown, screen)) = go else { break };
+                wait = match (shown, screen) {
+                    (true, true) => 16,
+                    (true, false) => 33,
+                    _ => 500,
+                };
             }
         }));
     }
@@ -385,6 +392,9 @@ impl VoiceState {
     }
 
     fn end_call(&mut self, cx: &mut App) {
+        // the room's panel above the card goes with the call (after this
+        // update: it redraws the voice state)
+        cx.defer(crate::ui::modals::voice_dialogs::close_room_panel);
         // (lane e2ee) no call here any more: its chat's keys need not stay open
         if let (Some(ch), Some(e2ee)) = (self.channel.clone(), crate::e2ee::e2ee(cx)) {
             e2ee.unwatch_call_key(&ch);
@@ -529,6 +539,26 @@ fn make_room_and_join(state: &Entity<AppState>, maker: &str, cx: &mut App) {
 }
 
 /// Join the call of `channel` (leaves the one you are in first).
+/// (state.tsx `voiceBitrateFor`) The Opus rate a call sends at: its
+/// server's Wings level perk, 64 kbps without one (DMs, groups, level 0, or
+/// the plans not loaded yet)
+fn voice_bitrate(state: &Entity<AppState>, channel: &str, cx: &App) -> u64 {
+    const BASE: u64 = 64_000;
+    let s = state.read(cx);
+    let server = match s.store.channels.get(channel) {
+        Some(v0::Channel::TextChannel { server, .. }) => server.clone(),
+        _ => return BASE,
+    };
+    let level = s.store.servers.get(&server).and_then(|v| v.supercharge.as_ref()).map(|x| x.level).unwrap_or(0);
+    if level == 0 {
+        return BASE;
+    }
+    crate::ui::modals::plus::plans(cx)
+        .and_then(|p| p.levels.iter().find(|e| e.level == level).map(|e| e.voice_bitrate as u64))
+        .filter(|b| *b >= BASE)
+        .unwrap_or(BASE)
+}
+
 pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let v = entity(cx);
     if v.read(cx).channel.as_deref() == Some(channel) {
@@ -566,12 +596,13 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let Some(api) = s.api.clone() else { return };
     let Some(me) = s.store.me.clone() else { return };
     let node = s.config.as_ref().and_then(|c| c.voice_nodes().into_iter().next()).map(|n| n.name);
+    let bitrate = zrzur_voice::Bitrate(voice_bitrate(state, channel, cx));
     let channel = channel.to_owned();
     let app = state.clone();
     v.update(cx, |vs, cx| {
         vs.end_call(cx);
         vs._meter = None;
-        let (attempt, joining) = vs.session.begin_join(&channel, &me, node);
+        let (attempt, joining) = vs.session.begin_join(&channel, &me, node, bitrate);
         // (lane e2ee) an encrypted chat's call takes its key from the chat's MLS group
         let joining = match &e2ee_source {
             Some(e2ee) => {

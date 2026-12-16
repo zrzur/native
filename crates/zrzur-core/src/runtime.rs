@@ -16,7 +16,9 @@ static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 pub fn runtime() -> &'static tokio::runtime::Runtime {
     let rt = RUNTIME.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
+            // (perf) API, gateway, pictures, e2ee and voice signalling share these:
+            // two made a picture wait behind a large JSON answer
+            .worker_threads(std::thread::available_parallelism().map_or(4, |n| n.get().clamp(4, 8)))
             .thread_name("zrzur-core")
             .enable_all()
             .build()
