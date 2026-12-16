@@ -70,6 +70,11 @@ incremental = false
 # tract-linalg, deep-filter-rt) stays at 3 for real-time audio.
 [profile.release.package.zrzur-desktop]
 opt-level = "s"
+# (K38 split) the app's UI moved into crates keeps the app's level
+[profile.release.package.zrzur-design]
+opt-level = "s"
+[profile.release.package.zrzur-ui-kit]
+opt-level = "s"
 # the phone apps' core library (was its own workspace's profile)
 [profile.release.package.zrzur-ffi]
 opt-level = "s"
