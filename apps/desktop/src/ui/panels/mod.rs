@@ -936,6 +936,16 @@ pub fn role_colour(s: &AppState, server: &str, user: &str) -> Option<Hsla> {
     best.and_then(|(_, c)| super::chat::css_colour(c))
 }
 
+/// The stops of a member's role colour when it is a gradient (two or
+/// more colours), else none: the name is then drawn in [`role_colour`]
+pub fn role_inks(s: &AppState, server: &str, user: &str) -> Vec<Hsla> {
+    let Some(member) = s.store.member(server, user) else { return vec![] };
+    let Some(srv) = s.store.servers.get(server) else { return vec![] };
+    let best = member.roles.iter().filter_map(|r| srv.roles.get(r)).filter(|r| r.colour.is_some()).min_by_key(|r| r.rank);
+    let inks = best.and_then(|r| r.colour.as_deref()).map(super::chat::css_colours).unwrap_or_default();
+    if inks.len() >= 2 { inks.into_iter().take(5).collect() } else { vec![] }
+}
+
 // ----------------------------------------------------- which panel is open
 
 /// What opens beside a channel (`SidebarState` of TextChannel.tsx, the

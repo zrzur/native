@@ -48,7 +48,7 @@ pub fn has_arabic(s: &str) -> bool {
     has_rtl(s)
 }
 
-fn has_rtl(s: &str) -> bool {
+pub fn has_rtl(s: &str) -> bool {
     zrzur_bidi::has_letter_of(s, Direction::Rtl)
 }
 

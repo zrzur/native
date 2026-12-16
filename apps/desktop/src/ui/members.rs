@@ -267,6 +267,14 @@ fn member_row(
         None if is_online => p.fg_primary,
         None => p.fg_muted,
     };
+    // a gradient role colour runs across the name (`ColouredText`); a name
+    // with Arabic letters keeps its first colour, so its order stays right
+    let inks: Vec<gpui::Hsla> = server
+        .map(|sv| crate::ui::panels::role_inks(s, sv, &uid))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|c| if is_online { c } else { c.opacity(0.6) })
+        .collect();
     let (st, open_uid, sid) = (state.clone(), uid.clone(), server.map(str::to_owned));
     // the row's place on screen, for the card beside it
     let row_bounds = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
@@ -358,7 +366,13 @@ fn member_row(
                                 .line_height(px(20.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(colour)
-                                .child(crate::ui::dir_text::auto_one(&name)),
+                                .map(|d| {
+                                    if inks.len() >= 2 && !crate::ui::dir_text::has_rtl(&name) {
+                                        d.child(crate::ui::settings::profile_look::painted_name(&name, &inks, colour))
+                                    } else {
+                                        d.child(crate::ui::dir_text::auto_one(&name))
+                                    }
+                                }),
                         )
                         // (lane badges) MemberSidebar.tsx: `BotLabel`, then
                         // `BadgeMark id="server_owner" size="xs" mode="hover"`

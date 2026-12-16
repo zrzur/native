@@ -1742,6 +1742,8 @@ impl ChatView {
             _ => crate::ui::people::name_in(&s.store, &m.author, server.as_deref()),
         };
         let name_color = server.as_deref().and_then(|sv| role_colour(s, sv, &m.author)).unwrap_or(p.fg_primary);
+        // a gradient role colour runs across the name (`ColouredText`)
+        let role_inks = server.as_deref().map(|sv| crate::ui::panels::role_inks(s, sv, &m.author)).unwrap_or_default();
         // `masqueradeAvatarURL`: an outside picture only through the proxy
         let picture = m
             .masquerade
@@ -2132,7 +2134,8 @@ impl ChatView {
                             crate::ui::profile::name_style::NameLook::of(
                                 m.masquerade.is_none().then(|| s.store.user(&m.author).and_then(|u| u.style.as_ref())).flatten(),
                                 true,
-                            ),
+                            )
+                            .with_role_inks(&role_inks),
                             14.,
                             20.,
                             FontWeight::MEDIUM,
@@ -3021,8 +3024,13 @@ impl ChatView {
         let extras = can_send.then(|| {
             let w = weak.clone();
             let emoji_open = self.picker.as_ref().is_some_and(|(_, t, _)| *t == PickerTarget::Composer);
-            let emoji = IconBtn::new("composer-emoji", "smiley", 40., 22.).tooltip(t("Open emoji picker").into_owned());
-            let emoji = if emoji_open { emoji.colors(tokens::icon_active(), tokens::icon_active()) } else { emoji };
+            // no tooltip while its picker is open: it would sit over the picker
+            let emoji = IconBtn::new("composer-emoji", "smiley", 40., 22.);
+            let emoji = if emoji_open {
+                emoji.colors(tokens::icon_active(), tokens::icon_active())
+            } else {
+                emoji.tooltip(t("Open emoji picker").into_owned())
+            };
             // SilentMark: `@silent` typed; pressing it takes the word out
             let text = self.composer.read(cx).value().to_string();
             let composer = self.composer.downgrade();
@@ -3581,8 +3589,24 @@ fn role_colour(s: &AppState, server: &str, user: &str) -> Option<gpui::Hsla> {
         .and_then(|r| css_colour(r.colour.as_deref()?))
 }
 
+/// Every `#rrggbb` / `#rgb` colour of a CSS colour, in order: one for a
+/// plain colour, the stops of a gradient (its angle and positions are not
+/// read: names run left to right, as the web clips the gradient to the text)
+pub fn css_colours(css: &str) -> Vec<gpui::Hsla> {
+    let mut out = Vec::new();
+    let mut rest = css;
+    while let Some(at) = rest.find('#') {
+        let tail = &rest[at..];
+        if let Some(c) = css_colour(tail) {
+            out.push(c);
+        }
+        rest = &rest[at + 1..];
+    }
+    out
+}
+
 /// Role colours are CSS; plain `#rrggbb` is used, gradients take their
-/// first colour.
+/// first colour ([`css_colours`] gives them all).
 pub fn css_colour(css: &str) -> Option<gpui::Hsla> {
     let hash = css.find('#')?;
     let hex: String = css[hash + 1..].chars().take_while(|c| c.is_ascii_hexdigit()).collect();
@@ -4255,3 +4279,17 @@ fn viewer_for(s: &AppState, f: &v0::File, channel: &str) -> Option<Viewer> {
     Viewer::file(s, f, Some(channel))
 }
 
+#[cfg(test)]
+mod css_colour_tests {
+    use super::{css_colour, css_colours};
+
+    #[test]
+    fn plain_and_gradient_role_colours() {
+        assert_eq!(css_colours("#ff0000").len(), 1);
+        let g = css_colours("linear-gradient(90deg, #ff0000 0%, #0f0 50%, #0000ff)");
+        assert_eq!(g.len(), 3);
+        assert_eq!(g[0], css_colour("#ff0000").unwrap());
+        assert_eq!(g[1], css_colour("#00ff00").unwrap());
+        assert!(css_colours("red").is_empty());
+    }
+}
