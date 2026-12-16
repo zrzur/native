@@ -447,6 +447,9 @@ pub struct ChatView {
     /// When the picker last closed by a click outside (so the button that
     /// was clicked does not open it again at once).
     picker_closed: Option<Instant>,
+    /// Where the hovered message and the one being reacted to are, for the
+    /// reaction picker beside the message (`Message.tsx` `msgRef`)
+    msg_boxes: std::rc::Rc<std::cell::RefCell<HashMap<String, gpui::Bounds<Pixels>>>>,
     viewer: Option<Viewer>,
     viewer_focus: FocusHandle,
     /// The conversation itself (no text field): keys typed here go to the
@@ -653,6 +656,7 @@ impl ChatView {
             file_error: None,
             picker: None,
             picker_closed: None,
+            msg_boxes: Default::default(),
             viewer: None,
             viewer_focus: cx.focus_handle(),
             chat_focus: cx.focus_handle(),
@@ -2076,15 +2080,23 @@ impl ChatView {
         };
         let user_menu2 = user_menu.clone();
         // a click on the name or the picture: the profile card (`floatingUserMenus`)
-        let user_card = {
+        // placed beside the name or the picture (`right-start`, 5 px off)
+        let name_box = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<Pixels>>));
+        let avatar_box = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<Pixels>>));
+        let card_for = |cell: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>| {
             let (st, uid, sv) = (state.clone(), m.author.clone(), server.clone());
             move |ev: &MouseDownEvent, window: &mut Window, cx: &mut gpui::App| {
                 cx.stop_propagation();
-                let anchor = if crate::ui::is_rtl() { gpui::Anchor::TopRight } else { gpui::Anchor::TopLeft };
-                crate::ui::profile::open_card_at(window, cx, &st, &uid, sv.clone(), ev.position, anchor);
+                let el = cell.get().unwrap_or(gpui::Bounds::new(ev.position, gpui::size(px(0.), px(0.))));
+                crate::ui::profile::open_card_beside(window, cx, &st, &uid, sv.clone(), el);
             }
         };
-        let user_card2 = user_card.clone();
+        let probe = |cell: &std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>| {
+            let cell = cell.clone();
+            gpui::canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
+        };
+        let user_card = card_for(name_box.clone());
+        let user_card2 = card_for(avatar_box.clone());
         let author_official = s.store.users.get(&m.author).is_some_and(|u| u.official);
         let name_row = head.then(|| {
             crate::ui::kit::hrow()
@@ -2101,6 +2113,8 @@ impl ChatView {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(name_color)
                         .cursor_pointer()
+                        .relative()
+                        .child(probe(&name_box))
                         .on_mouse_down(MouseButton::Left, user_card)
                         .on_mouse_down(MouseButton::Right, user_menu)
                         // their name style (lane profilex); own colour wins over a role colour
@@ -2239,7 +2253,7 @@ impl ChatView {
                 .flex()
                 .justify_center()
                 .pt(px(2.))
-                .child(div().cursor_pointer().on_mouse_down(MouseButton::Left, user_card2).on_mouse_down(MouseButton::Right, user_menu2).child(avatar(picture, 36., p, None)))
+                .child(div().relative().child(probe(&avatar_box)).cursor_pointer().on_mouse_down(MouseButton::Left, user_card2).on_mouse_down(MouseButton::Right, user_menu2).child(avatar(picture, 36., p, None)))
         } else {
             div()
                 .w(px(60.))
@@ -2267,10 +2281,21 @@ impl ChatView {
         );
         let mut hover_bg = tokens::message_hover();
         hover_bg.a *= hover_t;
+        let measured = self.hovered.as_deref() == Some(id)
+            || self.picker.as_ref().is_some_and(|(_, t, _)| matches!(t, PickerTarget::React(r) if r == id));
+        let probe = measured.then(|| {
+            let (boxes, key) = (self.msg_boxes.clone(), id.to_owned());
+            gpui::canvas(move |b, _, _| { boxes.borrow_mut().insert(key.clone(), b); }, |_, _, _, _| {})
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+        });
         let row = v_flex()
             .id(SharedString::from(format!("msg:{id}")))
             .group("msg")
             .relative()
+            .children(probe)
             .w_full()
             .when(head, |d| d.py(px(2.)))
             .when(!head, |d| d.py(px(1.)))
@@ -2809,9 +2834,13 @@ impl ChatView {
             let w = weak.clone();
             let (w2, st, ch) = (w.clone(), self.state.clone(), channel.clone());
             let (w5, st5, ch5) = (w.clone(), self.state.clone(), channel.clone());
+            let add_box = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<Pixels>>));
+            let (add_set, add_get) = (add_box.clone(), add_box);
             IconBtn::new("composer-add", "plus", 40., 22.)
                 .tooltip(t("Upload file").into_owned())
                 .build()
+                .relative()
+                .child(gpui::canvas(move |b, _, _| add_set.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
                 .on_click(move |_, window, cx| {
                     // a narrow box: "+" offers what stepped out of the row
                     if compact {
@@ -2855,9 +2884,15 @@ impl ChatView {
                                     .on(move |_, cx| crate::ui::messages::recorder::open(&ch10, cx))
                                     .into(),
                             );
-                            crate::ui::menus::Menu::new(entries)
+                            let mut menu = crate::ui::menus::Menu::new(entries);
+                            // `top-start`: above the button, on its start side (toward the text)
+                            menu.anchor = if rtl { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };
+                            menu
                         });
-                        let at = window.mouse_position();
+                        let at = match add_get.get() {
+                            Some(b) => gpui::point(if rtl { b.right() } else { b.left() }, b.top() - px(5.)),
+                            None => window.mouse_position(),
+                        };
                         crate::ui::menus::open_at(at, Some(&st5), build, window, cx);
                         return;
                     }
@@ -3040,8 +3075,27 @@ impl ChatView {
                 )
         });
 
-        // the picker floats above the box, at its end
+        // the picker floats above the box, at its end; a reaction's beside
+        // its message (`top-end`, 6 px off, below it when there is no room)
+        let react_at = self.picker.as_ref().and_then(|(_, t, _)| match t {
+            PickerTarget::React(id) => self.msg_boxes.borrow().get(id).copied(),
+            PickerTarget::Composer => None,
+        });
         let picker = self.picker.as_ref().map(|(picker, _, _)| {
+            if let Some(msg) = react_at {
+                let above = msg.top() - px(6. + super::emoji_picker::HEIGHT) >= px(8.);
+                let x = if rtl { msg.left() + px(16.) } else { msg.right() - px(16.) };
+                let (y, anchor) = match (above, rtl) {
+                    (true, false) => (msg.top() - px(6.), gpui::Anchor::BottomRight),
+                    (true, true) => (msg.top() - px(6.), gpui::Anchor::BottomLeft),
+                    (false, false) => (msg.bottom() + px(6.), gpui::Anchor::TopRight),
+                    (false, true) => (msg.bottom() + px(6.), gpui::Anchor::TopLeft),
+                };
+                return deferred(
+                    gpui::anchored().position(gpui::point(x, y)).anchor(anchor).snap_to_window_with_margin(px(8.)).child(picker.clone()),
+                )
+                .with_priority(1);
+            }
             deferred(
                 div()
                     .absolute()

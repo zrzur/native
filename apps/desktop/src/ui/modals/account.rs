@@ -395,7 +395,7 @@ pub fn open_custom_status(
     state: &Entity<AppState>,
 ) -> Entity<CustomStatus> {
     let view = cx.new(|cx| CustomStatus::new(state.clone(), window, cx));
-    frame::open(window, cx, Size::Md, false, view.clone());
+    frame::open(window, cx, Size::Sm, false, view.clone());
     view.read(cx)
         .text
         .clone()

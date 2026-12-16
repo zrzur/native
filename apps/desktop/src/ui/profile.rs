@@ -119,6 +119,28 @@ pub fn open_card_at(
     card::show(view, at, anchor, window, cx);
 }
 
+/// The card's width
+const CARD_WIDTH: f32 = 360.;
+
+/// The card beside an element (`UserCard`, `right-start`, 5 px off): on
+/// its right, top lined up with it, or on its left when there is no room
+pub fn open_card_beside(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    user: &str,
+    server: Option<String>,
+    el: gpui::Bounds<gpui::Pixels>,
+) {
+    let room = window.viewport_size().width - el.right() - gpui::px(5. + 12.);
+    let (at, anchor) = if room >= gpui::px(CARD_WIDTH) {
+        (gpui::point(el.right() + gpui::px(5.), el.top()), gpui::Anchor::TopLeft)
+    } else {
+        (gpui::point(el.left() - gpui::px(5.), el.top()), gpui::Anchor::TopRight)
+    };
+    open_card_at(window, cx, state, user, server, at, anchor);
+}
+
 /// A request's answer.
 enum Load<T> {
     Loading,

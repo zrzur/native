@@ -15,7 +15,6 @@ use gpui_component::{
     Disableable as _, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
-    menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
     v_flex,
 };
 use zrzur_core::models::{Presence, RelationshipStatus, User};
@@ -695,9 +694,9 @@ impl FriendsView {
     }
 }
 
-/// "More": the person's menu (the web's `UserContextMenu`, the parts that
-/// fit a friend row).
-fn more_button(state: &Entity<AppState>, user: &User, kind: Kind) -> impl IntoElement {
+/// "More": the person's menu, the web's full `UserContextMenu` at the
+/// pointer (`contextMenuHandler: "click"`), the same one as everywhere else
+fn more_button(state: &Entity<AppState>, user: &User, _kind: Kind) -> impl IntoElement {
     let (st, uid) = (state.clone(), user.id.clone());
     Button::new(SharedString::from(format!("friend-more-{uid}")))
         .ghost()
@@ -710,59 +709,15 @@ fn more_button(state: &Entity<AppState>, user: &User, kind: Kind) -> impl IntoEl
         .border_color(tok::btn_surface_border())
         .tooltip(t("More").into_owned())
         .child(icon("dots-three-vertical", 18., tok::icon_neutral()))
-        .dropdown_menu(move |menu: PopupMenu, _, _| {
-            let mut menu = menu;
-            let item = |label: String, st: &Entity<AppState>, uid: &str, f: fn(&mut AppState, &str, &mut Context<AppState>)| {
-                let (st, uid) = (st.clone(), uid.to_owned());
-                PopupMenuItem::new(label).on_click(move |_, _, cx| st.update(cx, |s, cx| f(s, &uid, cx)))
-            };
-            {
-                let (st2, uid2) = (st.clone(), uid.clone());
-                menu = menu.item(
-                    PopupMenuItem::new(t("View profile").into_owned())
-                        .on_click(move |_, window, cx| super::profile::open(window, cx, &st2, &uid2, None)),
-                );
-            }
-            if kind != Kind::Blocked {
-                menu = menu.item(item(t("Message").into_owned(), &st, &uid, |s, u, cx| s.open_dm(u, cx)));
-            }
-            menu = menu.separator();
-            match kind {
-                Kind::Friend => {
-                    menu = menu.item(item(t("Remove friend").into_owned(), &st, &uid, |s, u, cx| {
-                        s.relation(Relation::Remove, u, cx)
-                    }));
-                }
-                Kind::Incoming => {
-                    menu = menu
-                        .item(item(t("Accept").into_owned(), &st, &uid, |s, u, cx| {
-                            s.relation(Relation::Accept, u, cx)
-                        }))
-                        .item(item(t("Ignore").into_owned(), &st, &uid, |s, u, cx| {
-                            s.relation(Relation::Remove, u, cx)
-                        }));
-                }
-                Kind::Outgoing => {
-                    menu = menu.item(item(t("Cancel request").into_owned(), &st, &uid, |s, u, cx| {
-                        s.relation(Relation::Remove, u, cx)
-                    }));
-                }
-                Kind::Blocked => {}
-            }
-            menu = if kind == Kind::Blocked {
-                menu.item(item(t("Unblock").into_owned(), &st, &uid, |s, u, cx| {
-                    s.relation(Relation::Unblock, u, cx)
-                }))
-            } else {
-                menu.item(item(t("Block").into_owned(), &st, &uid, |s, u, cx| {
-                    s.relation(Relation::Block, u, cx)
-                }))
-            };
-            let uid3 = uid.clone();
-            menu.separator()
-                .item(PopupMenuItem::new(t("Copy user ID").into_owned()).on_click(move |_, _, cx| {
-                    super::modals::copy(cx, uid3.clone());
-                }))
+        .on_click(move |ev, window, cx| {
+            cx.stop_propagation();
+            crate::ui::menus::open_user_menu(
+                &st,
+                crate::ui::menus::UserMenuTarget { user: uid.clone(), ..Default::default() },
+                ev.position(),
+                window,
+                cx,
+            )
         })
 }
 

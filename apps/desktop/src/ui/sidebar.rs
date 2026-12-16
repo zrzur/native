@@ -720,6 +720,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     let banner = server.banner.as_ref().and_then(|f| super::avatar::file_url(s, f));
     let on_banner = banner.is_some();
     let white = gpui::white();
+    let header_bounds = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
     v_flex()
         .size_full()
         .child(
@@ -728,10 +729,20 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                     .id("server-header")
                     .group("server-header")
                     .on_mouse_down(gpui::MouseButton::Left, {
-                        let (st, id) = (hst.clone(), hid.clone());
+                        let (st, id, hb) = (hst.clone(), hid.clone(), header_bounds.clone());
                         move |ev, window, cx| {
-                            super::menus::open_server_menu(&st, &id, Some(server_info(&st, &id)), ev.position, window, cx)
+                            // `contextMenuPlacement: "bottom"`: centred under the header, 5 px off
+                            let at = hb
+                                .get()
+                                .map(|b: gpui::Bounds<gpui::Pixels>| gpui::point(b.center().x, b.bottom() + px(5.)))
+                                .unwrap_or(ev.position);
+                            super::menus::server::open_server_menu_below(&st, &id, Some(server_info(&st, &id)), at, window, cx)
                         }
+                    })
+                    .relative()
+                    .child({
+                        let hb = header_bounds.clone();
+                        gpui::canvas(move |b, _, _| hb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
                     })
                     .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
                         super::menus::open_server_menu(&hst, &hid, Some(server_info(&hst, &hid)), ev.position, window, cx)

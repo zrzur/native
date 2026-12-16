@@ -268,6 +268,9 @@ fn member_row(
         None => p.fg_muted,
     };
     let (st, open_uid, sid) = (state.clone(), uid.clone(), server.map(str::to_owned));
+    // the row's place on screen, for the card beside it
+    let row_bounds = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
+    let (rb_set, rb_get) = (row_bounds.clone(), row_bounds);
     let (st2, menu_uid, menu_sid, menu_ch) = (
         state.clone(),
         uid.clone(),
@@ -276,6 +279,7 @@ fn member_row(
     );
     crate::ui::kit::hrow()
         .id(gpui::SharedString::from(format!("member:{uid}")))
+        .relative()
         .h(px(sizes::MEMBER_ROW))
         .flex_none()
         .mx(px(8.))
@@ -284,22 +288,21 @@ fn member_row(
         .rounded(px(8.))
         .cursor_pointer()
         .hover(|d| d.bg(p.hover))
-        // `floatingUserMenus`: the card beside the row (`UserCard`)
+        // `floatingUserMenus`: the card beside the row (`UserCard`,
+        // `right-start`, 5 px off; the list is at the edge, so it flips
+        // to the other side, top lined up with the row)
         .on_click(move |ev, window, cx| {
+            let fallback = gpui::Bounds::new(ev.position(), gpui::size(gpui::px(0.), gpui::px(0.)));
+            let row = rb_get.get().unwrap_or(fallback);
             super::profile::open_card_at(
                 window,
                 cx,
                 &st,
                 &open_uid,
                 sid.clone(),
-                // beside the list, never over it
                 gpui::point(
-                    if rtl {
-                        ev.position().x + gpui::px(24.)
-                    } else {
-                        ev.position().x - gpui::px(24.)
-                    },
-                    ev.position().y,
+                    if rtl { row.right() + gpui::px(5.) } else { row.left() - gpui::px(5.) },
+                    row.top(),
                 ),
                 if rtl {
                     gpui::Anchor::TopLeft
@@ -308,6 +311,13 @@ fn member_row(
                 },
             )
         })
+        .child(
+            gpui::canvas(move |b, _, _| rb_set.set(Some(b)), |_, _, _, _| {})
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+        )
         .on_mouse_down(
             gpui::MouseButton::Right,
             move |ev: &gpui::MouseDownEvent, window, cx| {

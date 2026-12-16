@@ -227,8 +227,13 @@ pub fn chip(state: &Entity<AppState>, id: &str, server: Option<&str>, size: f32,
         Who::Unknown => (t("Unknown user").into_owned(), true),
     };
     let (st, user, srv) = (state.clone(), id.to_owned(), server.map(str::to_owned));
+    // the card beside the chip (`right-start`)
+    let place = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
+    let place2 = place.clone();
     crate::ui::kit::hrow()
         .id(SharedString::from(format!("person:{id}")))
+        .relative()
+        .child(gpui::canvas(move |b, _, _| place2.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
         .gap(px(8.))
         .min_w_0()
         .cursor_pointer()
@@ -242,7 +247,8 @@ pub fn chip(state: &Entity<AppState>, id: &str, server: Option<&str>, size: f32,
         )
         .on_click(move |e, window, cx| {
             if looks_like_id(&user) {
-                crate::ui::profile::open_card(window, cx, &st, &user, srv.clone(), e.position());
+                let el = place.get().unwrap_or(gpui::Bounds::new(e.position(), gpui::size(px(0.), px(0.))));
+                crate::ui::profile::open_card_beside(window, cx, &st, &user, srv.clone(), el);
             }
         })
         .into_any_element()

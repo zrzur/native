@@ -756,7 +756,11 @@ pub fn find_button<V: 'static>(
             });
         })
         .child(kit::icon("magnifying-glass", 18., tok::fg_secondary()))
-        .when(active, |d| d.child(div().absolute().top(px(5.)).right(px(5.)).size(px(7.)).rounded_full().bg(tok::accent())));
+        // the "filter set" dot on the end side
+        .when(active, |d| {
+            let dot = div().absolute().top(px(5.)).size(px(7.)).rounded_full().bg(tok::accent());
+            d.child(if crate::ui::is_rtl() { dot.left(px(5.)) } else { dot.right(px(5.)) })
+        });
     let panel = open.then(|| {
         let mut places = v_flex().gap(px(2.));
         for (place, label, icon) in [
@@ -793,10 +797,15 @@ pub fn find_button<V: 'static>(
         }
         let t2 = this.clone();
         gpui::deferred(
-            gpui::anchored().snap_to_window_with_margin(px(8.)).child(
+            // `bottom-end`: under the 32 px button, end edges lined up
+            gpui::anchored()
+                .position_mode(gpui::AnchoredPositionMode::Local)
+                .position(gpui::point(px(if crate::ui::is_rtl() { 0. } else { 32. }), px(32. + 5.)))
+                .anchor(if crate::ui::is_rtl() { gpui::Anchor::TopLeft } else { gpui::Anchor::TopRight })
+                .snap_to_window_with_margin(px(8.))
+                .child(
                 v_flex()
                     .id("events-filter")
-                    .mt(px(36.))
                     .w(px(280.))
                     .p(px(6.))
                     .gap(px(4.))
