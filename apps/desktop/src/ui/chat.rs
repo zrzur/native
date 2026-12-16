@@ -301,6 +301,8 @@ struct IconBtn {
     hover_color: Hsla,
     hover_bg: Option<Hsla>,
     tooltip: Option<String>,
+    /// what a screen reader says; the tooltip when not set
+    label: Option<String>,
 }
 
 impl IconBtn {
@@ -315,7 +317,12 @@ impl IconBtn {
             hover_color: tokens::icon_hover(),
             hover_bg: None,
             tooltip: None,
+            label: None,
         }
+    }
+    fn aria_label(mut self, text: String) -> Self {
+        self.label = Some(text);
+        self
     }
     fn radius(mut self, r: f32) -> Self {
         self.radius = r;
@@ -359,8 +366,12 @@ impl IconBtn {
     fn build_glyph(self, wrap: impl FnOnce(gpui::Div) -> AnyElement) -> gpui::Stateful<gpui::Div> {
         let glyph = wrap(self.glyph());
         let tip = self.tooltip.clone();
+        let label = self.label.clone().or_else(|| tip.clone());
         div()
             .id(self.id.clone())
+            // a button to screen readers, named by its label or tooltip
+            .role(gpui::Role::Button)
+            .when_some(label, |d, l| d.aria_label(l))
             .group(self.id.clone())
             .flex_none()
             .size(px(self.box_size))
@@ -3025,7 +3036,7 @@ impl ChatView {
             let w = weak.clone();
             let emoji_open = self.picker.as_ref().is_some_and(|(_, t, _)| *t == PickerTarget::Composer);
             // no tooltip while its picker is open: it would sit over the picker
-            let emoji = IconBtn::new("composer-emoji", "smiley", 40., 22.);
+            let emoji = IconBtn::new("composer-emoji", "smiley", 40., 22.).aria_label(t("Open emoji picker").into_owned());
             let emoji = if emoji_open {
                 emoji.colors(tokens::icon_active(), tokens::icon_active())
             } else {

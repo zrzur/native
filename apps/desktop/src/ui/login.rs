@@ -829,6 +829,7 @@ impl LoginView {
                 let arrow = self.art.icon(if rtl { "arrow-right" } else { "arrow-left" }, 18., p.fg_secondary, 0., 0.);
                 let back = row(rtl)
                     .id("auth-back")
+                    .role(gpui::Role::Button)
                     .flex_none()
                     .items_center()
                     .justify_center()
@@ -1019,6 +1020,9 @@ impl LoginView {
         };
         let theme = div()
             .id("auth-theme")
+            // icon only: named for screen readers
+            .role(gpui::Role::Button)
+            .aria_label(t("Theme").into_owned())
             .flex()
             .flex_none()
             .size(px(40.))
@@ -1078,6 +1082,8 @@ impl LoginView {
             .child(
                 div()
                     .id("auth-github")
+                    .role(gpui::Role::Link)
+                    .aria_label(t("Source code").into_owned())
                     .flex()
                     .items_center()
                     .min_h(px(24.))
