@@ -255,6 +255,16 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 let _ = state.update(cx, |s, cx| match cmd {
                     "friends" => s.navigate(Route::Friends, cx),
                     "dm" => s.navigate(Route::Conversation(rest), cx),
+                    // `saved`: the Saved Notes conversation
+                    "saved" => {
+                        let found = s.store.channels.values().find_map(|c| match c {
+                            zrzur_core::models::Channel::SavedMessages { id, .. } => Some(id.clone()),
+                            _ => None,
+                        });
+                        if let Some(id) = found {
+                            s.navigate(Route::Conversation(id), cx);
+                        }
+                    }
                     // (lane rtlfix) `open-dm <name>`: a group by its name, or a DM by the
                     // other person's display name
                     "open-dm" => {

@@ -2585,7 +2585,10 @@ impl ChatView {
         let members = (in_server || is_group).then(|| {
             let active = tokens::icon_active();
             let btn = IconBtn::new("header-members", "users", 32., 20.).tooltip(t("Member list").into_owned());
-            let btn = if members_open { btn.colors(active, active) } else { btn };
+            // pressed only while the list shows (desktop: no panel in its place)
+            let panel_open = !overlay && crate::ui::panels::beside(&channel, cx).is_some();
+            let btn = if members_open && !panel_open { btn.colors(active, active) } else { btn };
+            let members_channel = channel.clone();
             btn.build().on_click(move |_, window, cx| {
                 // (lane screens) narrow layouts: the member list on demand,
                 // over the conversation (ChannelHeader.tsx)
@@ -2593,8 +2596,15 @@ impl ChatView {
                     crate::ui::screens::toggle_members(cx);
                     return;
                 }
-                let shown = members_shown(cx);
-                cx.set_global(MembersShown(!shown));
+                // ChannelHeader.tsx: with a panel open the press brings the
+                // member list back in the panel's place
+                if crate::ui::panels::beside(&members_channel, cx).is_some() {
+                    crate::ui::panels::close(cx);
+                    cx.set_global(MembersShown(true));
+                } else {
+                    let shown = members_shown(cx);
+                    cx.set_global(MembersShown(!shown));
+                }
                 window.refresh();
             })
         });
@@ -3667,7 +3677,11 @@ impl Render for ChatView {
         // (lane screens) TextChannel.tsx `overlaySidebar`: below the desktop
         // layout (or in a narrow view) the panels lie over the conversation
         let overlay = crate::ui::screens::overlay_panels(self.view_w.get());
-        let want_members = if overlay { crate::ui::screens::members_overlay() } else { members_shown(cx) };
+        // TextChannel.tsx `split`: on desktop a thread, pins, threads or
+        // search open as a card of their own on the right, from the top of
+        // the window, and take the member list's place (`!besidePanel()`)
+        let split = beside.is_some() && !overlay && !self.bare;
+        let want_members = if overlay { crate::ui::screens::members_overlay() } else { members_shown(cx) && !split };
         // (lane motion) MotionPresence area "panels", appear=false: it
         // slides in and out from the end when toggled, not on arrival
         let members = crate::ui::kit::presence::presence(
@@ -3746,13 +3760,24 @@ impl Render for ChatView {
         )
         .absolute()
         .size_full();
-        v_flex()
+        // with a panel beside it (`split`): the channel is a card of its own
+        // (`Column beside`: rounded only where it meets the panel, the
+        // shell's surface), the panel the other card, and the 8 px gap
+        // between them in the rail's colour (`Split beside`)
+        let (split_panel, beside) = if split { (beside, None) } else { (None, beside) };
+        let kit_tokens = crate::ui::kit::tokens(cx);
+        let column_radius = px(16.);
+        let column = v_flex()
             .relative()
-            .child(view_probe)
-            .size_full()
-            .bg(p.bg_chat)
-            .track_focus(&self.chat_focus)
-            .on_key_down(cx.listener(Self::on_key))
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .when(split, |d| {
+                d.bg(kit_tokens.bg_shell)
+                    .overflow_hidden()
+                    .when(!rtl, |d| d.rounded_tr(column_radius).rounded_br(column_radius))
+                    .when(rtl, |d| d.rounded_tl(column_radius).rounded_bl(column_radius))
+            })
             .when(!bare, |d| d.child(header))
             .child(
                 crate::ui::kit::hrow()
@@ -3826,7 +3851,17 @@ impl Render for ChatView {
                     )
                     .children(beside.filter(|_| !bare))
                     .children(members.filter(|_| !bare)),
-            )
+            );
+        crate::ui::kit::hrow()
+            .relative()
+            .child(view_probe)
+            .size_full()
+            .bg(if split { kit_tokens.bg_rail } else { p.bg_chat })
+            .when(split, |d| d.gap(px(8.)))
+            .track_focus(&self.chat_focus)
+            .on_key_down(cx.listener(Self::on_key))
+            .child(column)
+            .children(split_panel)
             .children(viewer)
             // FileDropAnywhereCollector's dimmed screen (messages/drop.rs)
             .relative()

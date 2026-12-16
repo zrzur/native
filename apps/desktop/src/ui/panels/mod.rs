@@ -1056,6 +1056,7 @@ pub fn open_thread(
         let id = thread.to_owned();
         this.beside = Some(cx.new(|cx| threads::ThreadBeside::new(st, id, window, cx)));
         cx.notify();
+        cx.refresh_windows();
     });
 }
 
@@ -1108,6 +1109,9 @@ impl Panels {
         }
         self.panel = Some(panel);
         cx.notify();
+        // the chat view lays out around the panel (and hides the member
+        // list): it draws again too, not only the panel
+        cx.refresh_windows();
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
@@ -1116,6 +1120,7 @@ impl Panels {
         self.threads = None;
         self.beside = None;
         cx.notify();
+        cx.refresh_windows();
     }
 
     /// Another channel closes the panel (TextChannel.tsx: a new channel id
@@ -1242,9 +1247,20 @@ fn open_with(
     e.update(cx, |this, cx| this.open(channel, panel, window, cx));
 }
 
-/// Runs `f` with the app's first window (dev commands come without one).
+/// Runs `f` with the app's main window, the biggest one (dev commands
+/// come without one; the overlay and pop-outs are smaller and may come first).
 pub fn with_window(cx: &mut App, f: impl FnOnce(&mut Window, &mut App) + 'static) {
-    let Some(handle) = cx.windows().into_iter().next() else {
+    let mut best: Option<(gpui::AnyWindowHandle, f32)> = None;
+    for w in cx.windows() {
+        if let Ok(area) = w.update(cx, |_, window, _| {
+            let s = window.viewport_size();
+            f32::from(s.width) * f32::from(s.height)
+        }) && best.as_ref().is_none_or(|b| area > b.1)
+        {
+            best = Some((w, area));
+        }
+    }
+    let Some((handle, _)) = best else {
         return;
     };
     let mut f = Some(f);
