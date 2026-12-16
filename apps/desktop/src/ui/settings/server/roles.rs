@@ -269,6 +269,8 @@ impl Render for RolesPage {
                     !locked,
                     on_click,
                 );
+                // the first and last row take the panel's corners (hover fill)
+                let row_el = parts::panel_corners(row_el, index == 0, index + 1 == roles.len());
                 let drag = DraggedRole { id: id.clone(), name: name.clone() };
                 let line = p.accent;
                 let item = div()

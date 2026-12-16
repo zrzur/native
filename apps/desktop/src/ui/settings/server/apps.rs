@@ -307,7 +307,7 @@ impl AppsPage {
                                 .on_click(cx.listener(move |this, _, window, cx| this.kick(&b, window, cx))),
                         );
                     }
-                    section = section.child(el);
+                    section = section.row_el(el);
                 }
             }
         }

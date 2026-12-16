@@ -199,6 +199,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .child(identity)
                 .child(controls),
         )
+        // the card sits over the channel list: a click on it never reaches
+        // the row under it (the row's invite and settings buttons)
+        .occlude()
         .into_any_element()
 }
 
@@ -236,6 +239,9 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 // no card under it: the dot is cut out of the frame colour
                 .child(avatar_in_dock(picture, presence, &p, tok::bg_frame())),
         )
+        // the card sits over the channel list: a click on it never reaches
+        // the row under it (the row's invite and settings buttons)
+        .occlude()
         .into_any_element()
 }
 

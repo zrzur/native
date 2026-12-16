@@ -716,7 +716,7 @@ impl Render for CategoryPermissionsPage {
         let mut any = false;
         for (id, role) in roles.iter().filter(|(id, _)| set(id)) {
             any = true;
-            with = with.child(role_row(id, role, grants(overrides.roles[id])));
+            with = with.row_el(role_row(id, role, grants(overrides.roles[id])));
         }
         if !any {
             with = with.row(
@@ -733,7 +733,7 @@ impl Render for CategoryPermissionsPage {
         if !without.is_empty() {
             let mut sec = parts::section(t("Roles with No Overrides").into_owned());
             for (id, role) in without {
-                sec = sec.child(role_row(id, role, t("No permissions set yet").into_owned()));
+                sec = sec.row_el(role_row(id, role, t("No permissions set yet").into_owned()));
             }
             col = col.child(sec.render(&p));
         }

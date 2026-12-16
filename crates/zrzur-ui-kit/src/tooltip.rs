@@ -146,7 +146,10 @@ pub fn tooltip_box(text: impl Into<SharedString>, cx: &App) -> gpui::Div {
         .line_height(px(20.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(t.fg_primary)
-        .bg(t.popover_bg)
+        // glass, not a black slab (Maher, 2026-12-16): the sheet lets what
+        // is under it show through a little; the border and the lift keep
+        // its edge, the words stay readable on any background
+        .bg(zrzur_design::tokens::Paint::vertical(t.popover_bg.top.opacity(0.82), t.popover_bg.bottom.opacity(0.74)))
         .border_1()
         .border_color(t.popover_border)
         .shadow(t.popover_lift())

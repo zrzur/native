@@ -164,6 +164,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             .children(super::voice::connection::render(state, cx))
             // (lane functest) the soundboard card above, as the web's AccountBar
             .children(super::voice::soundboard::dock(state, cx))
+            // your room's controls, right above the card (AccountBar.tsx)
+            .children(super::modals::voice_dialogs::room_panel_dock(cx))
             .gap(px(6.))
             .pt(px(8.))
             .pb(px(10.))
@@ -288,6 +290,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                                 move |_, _, cx| {
                                     if !soundboard_disabled {
                                         super::voice::connection::close(cx);
+                                        super::modals::voice_dialogs::close_room_panel(cx);
                                         super::voice::soundboard::toggle(&st, cx)
                                     }
                                 }
@@ -302,13 +305,14 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                                 if room_locked { "lock-simple" } else { "lock-simple-open" },
                                 t("Room controls").into_owned(),
                                 false,
-                                false,
+                                super::modals::voice_dialogs::room_panel_open(),
                             )
                             .on_click({
                                 let st = state.clone();
                                 move |_, window, cx| {
                                     super::voice::connection::close(cx);
-                                    super::modals::voice_dialogs::open_call_room_controls(&st, window, cx)
+                                    crate::voice::set_soundboard_open(false, cx);
+                                    super::modals::voice_dialogs::toggle_room_panel(&st, window, cx)
                                 }
                             }),
                         )

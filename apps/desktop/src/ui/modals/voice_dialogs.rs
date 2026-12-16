@@ -475,6 +475,77 @@ pub fn open_call_room_controls(state: &Entity<AppState>, window: &mut Window, cx
     }
 }
 
+thread_local! {
+    /// (AccountBar.tsx `roomControlsOpen`) the room's controls opened from
+    /// the call card: a small panel right above that card, not a dialog
+    static ROOM_PANEL: std::cell::RefCell<Option<Entity<RoomControls>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Redraw the call card the panel hangs on
+fn refresh_call(cx: &mut App) {
+    if let Some(v) = crate::voice::get(cx) {
+        v.update(cx, |_, cx| cx.notify());
+    }
+    cx.refresh_windows();
+}
+
+/// Whether the room panel is open (the card's button looks pressed)
+pub fn room_panel_open() -> bool {
+    ROOM_PANEL.with(|p| p.borrow().is_some())
+}
+
+/// Close the room panel (another card opened, the call ended)
+pub fn close_room_panel(cx: &mut App) {
+    if ROOM_PANEL.with(|p| p.borrow_mut().take()).is_some() {
+        refresh_call(cx);
+    }
+}
+
+/// The call card's room button: open or close the panel above the card
+pub fn toggle_room_panel(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
+    if room_panel_open() {
+        close_room_panel(cx);
+        return;
+    }
+    let Some(channel) = crate::voice::current_channel(cx) else { return };
+    if !controls_room(state.read(cx), &channel) {
+        return;
+    }
+    let view = cx.new(|cx| {
+        let mut v = RoomControls::new(state.clone(), channel.clone(), window, cx);
+        v.panel = true;
+        v
+    });
+    super::dev_view(cx, &view, RoomControls::dev);
+    ROOM_PANEL.with(|p| *p.borrow_mut() = Some(view));
+    refresh_call(cx);
+}
+
+/// The open panel, right above the call card, as wide as it (the web's
+/// `abovePanel()`: 8 px over the card, its reading-start edge lined up)
+pub fn room_panel_dock(cx: &App) -> Option<gpui::AnyElement> {
+    let view = ROOM_PANEL.with(|p| p.borrow().clone())?;
+    // the call moved to another channel: the panel is not for this one
+    if crate::voice::current_channel(cx).as_deref() != Some(view.read(cx).channel.as_str()) {
+        return None;
+    }
+    let card = crate::ui::voice::connection::card_bounds()?;
+    let rtl = is_rtl();
+    let at = gpui::point(if rtl { card.origin.x + card.size.width } else { card.origin.x }, card.origin.y - px(8.));
+    let anchor = if rtl { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };
+    Some(
+        gpui::deferred(
+            gpui::anchored()
+                .position(at)
+                .anchor(anchor)
+                .position_mode(gpui::AnchoredPositionMode::Window)
+                .child(div().w(card.size.width).occlude().child(view)),
+        )
+        .with_priority(3)
+        .into_any_element(),
+    )
+}
+
 /// The controls of a temporary room as a dialog (`RoomControlsModal`), for
 /// its owner or a moderator; it closes when the room is handed over.
 pub fn open_room_controls(
@@ -504,6 +575,8 @@ pub struct RoomControls {
     /// the name as the server has it, to follow renames by others
     known_name: String,
     had_role: bool,
+    /// shown as the panel above the call card (not in a dialog)
+    panel: bool,
     _search: Option<Task<()>>,
     _subs: Vec<Subscription>,
 }
@@ -571,7 +644,11 @@ impl RoomControls {
                 // handed over, or the room is gone: the controls are no longer yours
                 if this.had_role && role.is_none() {
                     this.had_role = false;
-                    window.close_dialog(cx);
+                    if this.panel {
+                        cx.defer(close_room_panel);
+                    } else {
+                        window.close_dialog(cx);
+                    }
                     return;
                 }
                 cx.notify();
@@ -590,6 +667,7 @@ impl RoomControls {
             asked: 0,
             known_name,
             had_role,
+            panel: false,
             _search: None,
             _subs: subs,
         }
@@ -1044,6 +1122,66 @@ fn knob(p: &crate::theme::Palette, id: &'static str, on: bool) -> impl IntoEleme
 
 impl Render for RoomControls {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = {
+            let s = self.state.read(cx);
+            let me = s.store.me.clone();
+            if room_role(&s.store, &self.channel, me.as_deref()) == Some(RoomRole::Moderator) { t("Moderate room") } else { t("Your room") }
+                .into_owned()
+        };
+        let body = self.body(cx);
+        if !self.panel {
+            return body;
+        }
+        // RoomControlsPanel `Box`: the call card's own chrome, so the two read
+        // as one piece; a title and a close button instead of a dialog's
+        let close = div()
+            .id("room-panel-close")
+            .flex_none()
+            .size(px(28.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(6.))
+            .cursor_pointer()
+            .text_color(crate::ui::frame::tok::fg_secondary())
+            .hover(|d| d.bg(crate::ui::frame::tok::nav_hover()).text_color(crate::ui::frame::tok::fg_primary()))
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
+            .on_click(|_, _, cx| close_room_panel(cx))
+            .child(crate::ui::frame::icon("x", 18.));
+        v_flex()
+            .id("room-panel")
+            .gap(px(12.))
+            .p(px(12.))
+            .max_h(px(560.))
+            .overflow_y_scroll()
+            .rounded(px(12.))
+            .border_1()
+            .border_color(crate::ui::frame::tok::dock_border())
+            .bg(crate::ui::frame::tok::bg_dock())
+            .shadow_lg()
+            .child(
+                hrow()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(crate::ui::frame::tok::fg_primary())
+                            .child(crate::ui::dir_text::says(title)),
+                    )
+                    .child(close),
+            )
+            .child(body)
+            .into_any_element()
+    }
+}
+
+impl RoomControls {
+    /// The controls; in a dialog `Frame`, or bare for the panel
+    fn body(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let p = colors(cx);
         let fg = p.fg_primary;
         let (r, role, inside) = {
@@ -1073,7 +1211,7 @@ impl Render for RoomControls {
                 .into_owned(),
             )
             .action(Action::new(t("Done").into_owned()).variant(ActionVariant::Text));
-        let Some(r) = r else { return frame };
+        let Some(r) = r else { return if self.panel { div().into_any_element() } else { frame.into_any_element() } };
 
         let busy = self.busy();
         let pending = self.pending.clone();
@@ -1543,7 +1681,7 @@ impl Render for RoomControls {
         if !self.notice.is_empty() {
             body = body.child(empty_line(&p, self.notice.clone()));
         }
-        frame.child(body)
+        if self.panel { body.into_any_element() } else { frame.child(body).into_any_element() }
     }
 }
 

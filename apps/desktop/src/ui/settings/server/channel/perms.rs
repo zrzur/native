@@ -904,7 +904,7 @@ impl Render for ChannelPermissionsPage {
         let mut any = false;
         for (id, role) in roles.iter().filter(|(id, _)| set(id)) {
             any = true;
-            with = with.child(role_row(id, role, grants(overrides.roles[id])));
+            with = with.row_el(role_row(id, role, grants(overrides.roles[id])));
         }
         if !any {
             with = with.row(
@@ -992,7 +992,7 @@ impl Render for ChannelPermissionsPage {
         let mut any = false;
         for (id, role) in roles.iter().filter(|(id, _)| !set(id)) {
             any = true;
-            without = without.child(role_row(id, role, t("No permissions set yet").into_owned()));
+            without = without.row_el(role_row(id, role, t("No permissions set yet").into_owned()));
         }
         if !any {
             without = without.row(

@@ -557,7 +557,7 @@ impl Render for EmojiPage {
                         crate::ui::modals::misc::open_emoji_preview(window, cx, &st, &id, &name);
                     })
                 };
-                list = list.child(
+                list = list.row_el(
                     element_row(
                         &p,
                         SharedString::from(format!("emoji-{}", emoji.id)),

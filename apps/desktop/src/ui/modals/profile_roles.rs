@@ -194,11 +194,21 @@ impl ProfileRoles {
         let busy = self.pending.iter().any(|r| r == id);
         let hover = p.hover;
         let rid = id.to_owned();
-        // a role the member has: the row in an accent border; no tick box and
-        // no check mark (Maher's selection rule, docs/design/README.md)
+        // whether the member has the role: a switch at the row's end, on or
+        // off (Maher, 2026-12-16: the accent border read as a red box; no
+        // tick box and no check mark either, docs/design/README.md). The
+        // whole row flips it.
+        let switch = div()
+            .flex_none()
+            .w(px(38.))
+            .h(px(24.))
+            .flex()
+            .items_center()
+            .when(!can, |d| d.opacity(0.5))
+            .child(zrzur_ui_kit::checkbox::eased_track(SharedString::from(format!("role-track:{id}")), has));
         base.id(SharedString::from(format!("role:{id}")))
-            .border_1()
-            .border_color(if has { p.accent } else { gpui::transparent_black() })
+            .aria_label(SharedString::from(role.name.clone()))
+            .role(gpui::Role::Switch)
             .when(!can, |d| d.text_color(p.fg_muted))
             .when(can && !busy, move |d| d.cursor_pointer().hover(move |st| st.bg(hover)))
             .when(busy, |d| d.opacity(0.6))
@@ -208,6 +218,7 @@ impl ProfileRoles {
             .child(dot)
             .child(name)
             .when(!can, |d| d.child(Icon::new(L::LockKeyhole).size(px(14.)).text_color(p.fg_muted)))
+            .child(switch)
             .into_any_element()
     }
 }

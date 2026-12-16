@@ -79,6 +79,7 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
         return;
     }
     // one thing above the card at a time
+    crate::ui::modals::voice_dialogs::close_room_panel(cx);
     if voice::get(cx).is_some_and(|v| v.read(cx).soundboard_open) {
         voice::set_soundboard_open(false, cx);
     }

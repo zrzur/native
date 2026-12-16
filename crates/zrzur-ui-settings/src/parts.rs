@@ -152,6 +152,19 @@ pub struct Section {
 enum Part {
     Row(Row),
     El(AnyElement),
+    /// a row of its own make (a coloured role, a bot): it takes the
+    /// panel's corners as a `Row` does
+    Styled(gpui::Stateful<gpui::Div>),
+}
+
+/// The panel's top / bottom corners on a row of its own make that is the
+/// first / last of its panel: its hover and pressed fill then follows the
+/// rounded corner instead of painting a square one over it (GPUI clips a
+/// child square, not to its parent's rounding).
+pub fn panel_corners<E: gpui::Styled>(e: E, first: bool, last: bool) -> E {
+    let r = px(zrzur_ui_kit::shape::card() - 1.);
+    let e = if first { e.rounded_t(r) } else { e };
+    if last { e.rounded_b(r) } else { e }
 }
 
 pub fn section(title: impl Into<SharedString>) -> Section {
@@ -202,6 +215,12 @@ impl Section {
         self.body.push(Part::El(e.into_any_element()));
         self
     }
+    /// A row of its own make with a hover fill: it gets the panel's corners
+    /// when it is the first or last one
+    pub fn row_el(mut self, e: gpui::Stateful<gpui::Div>) -> Self {
+        self.body.push(Part::Styled(e));
+        self
+    }
     pub fn render(self, p: &Palette) -> AnyElement {
         let mut col = v_flex().w_full().gap(px(8.));
         if self.title.is_some() || self.aside.is_some() {
@@ -223,6 +242,7 @@ impl Section {
             col.children(self.body.into_iter().map(|part| match part {
                 Part::Row(r) => r.into_any_element(),
                 Part::El(e) => e,
+                Part::Styled(e) => e.into_any_element(),
             }))
             .into_any_element()
         } else {
@@ -236,6 +256,7 @@ impl Section {
                         r.into_any_element()
                     }
                     Part::El(e) => e,
+                    Part::Styled(e) => panel_corners(e, i == 0, i == last).into_any_element(),
                 };
                 panel = panel.child(div().relative().w_full().child(e).when(i > 0, |d| d.child(hairline())));
             }

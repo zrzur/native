@@ -773,28 +773,40 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
 
     let accent = colour.as_deref().and_then(super::chat::css_colour);
     let wide = !rows.is_empty();
+    let radius = px(crate::ui::kit::shape::card());
     let card = row()
         .flex_none()
         .max_w(px(if wide { 520. } else { 420. }))
         .items_start()
         .gap(px(12.))
         .p(px(12.))
-        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tokens::box_bg())
-        .border_1()
         .border_color(tokens::box_border())
-        // `border-inline-start: 2px solid colour` (GPUI has one border
-        // colour per box: the rule is a bar of its own on the start edge)
-        .when_some(accent, |d, c| {
-            let bar = div().absolute().top_0().bottom_0().w(px(2.)).bg(c);
-            d.relative().child(if rtl { bar.right_0().rounded_r(px(16.)) } else { bar.left_0().rounded_l(px(16.)) })
-        })
         .text_color(p.fg_secondary)
         .text_size(px(13.))
         .line_height(px(20.))
         .child(content)
         .children(thumb);
-    (card.into_any_element(), dir)
+    let Some(c) = accent else {
+        return (card.rounded(radius).border_1().into_any_element(), dir);
+    };
+    // the colour on the start edge, as Discord's embeds: the card sits on a
+    // box of that colour, 4 px in from its start, so the colour follows the
+    // rounded corners top and bottom instead of a straight bar inside them
+    let inner = if rtl {
+        card.rounded_l(radius).border_l_1().border_t_1().border_b_1()
+    } else {
+        card.rounded_r(radius).border_r_1().border_t_1().border_b_1()
+    };
+    let framed = div()
+        .flex_none()
+        .flex()
+        .rounded(radius)
+        .bg(c)
+        .when(!rtl, |d| d.pl(px(4.)))
+        .when(rtl, |d| d.pr(px(4.)))
+        .child(inner);
+    (framed.into_any_element(), dir)
 }
 
 /// `renderSimpleMarkdown` for titles and field names: emoji shortcodes.
