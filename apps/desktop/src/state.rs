@@ -680,7 +680,19 @@ impl AppState {
     }
 
     /// Opens this account's local cache and returns to the last place.
+    /// (security M1) Saves the chats known to be encrypted when that changed
+    pub fn save_known_encrypted(&mut self) {
+        if !zrzur_core::known_encrypted::take_changed() {
+            return;
+        }
+        if let Some(cache) = &mut self.cache {
+            let _ = cache.set_value("known_encrypted", &zrzur_core::known_encrypted::all());
+        }
+    }
+
     fn open_cache(&mut self) {
+        // another account's list never carries over
+        zrzur_core::known_encrypted::clear();
         // (secfix) the cache file and its key are the account's (server and
         // user), not the bare user id another server could also answer with
         let Some(me) = self.open_account_key() else { return };
@@ -711,6 +723,8 @@ impl AppState {
                 if let Ok(Some(last)) = cache.get_value::<HashMap<String, String>>("last_channel") {
                     self.last_channel = last;
                 }
+                // (security M1) the chats this account knows to be encrypted
+                zrzur_core::known_encrypted::load(cache.get_value::<Vec<String>>("known_encrypted").ok().flatten().unwrap_or_default());
                 // (secfix) drafts and unsent messages are saved only here, in
                 // this account's encrypted cache (a handle of its own)
                 let own = zrzur_cache::Cache::open_with(
@@ -815,6 +829,7 @@ impl AppState {
             let _ = cache.set_value("route", &self.route);
             let _ = cache.set_value("last_channel", &self.last_channel);
         }
+        self.save_known_encrypted();
         if let Some(c) = self.current_channel() {
             self.load_messages(c, cx);
         }

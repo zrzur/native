@@ -50294,3 +50294,23 @@ msgstr "Этот сервер больше не выдаёт роли."
 #: native/apps/desktop/src/ui/discord_move
 msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
 msgstr "Читается один раз, при привязке: привяжите снова после переезда сервера, чтобы получить роли и там. Отключение забирает роли, полученные таким образом."
+
+#: native/apps/desktop/src/ui
+msgid "Not encrypted"
+msgstr "Не зашифровано"
+
+#: native/apps/desktop/src/ui
+msgid "This message was sent without end-to-end encryption."
+msgstr "Это сообщение отправлено без сквозного шифрования."
+
+#: native/apps/desktop/src/ui
+msgid "This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join."
+msgstr "Этот чат защищён сквозным шифрованием, но звонок был предложен без шифрования, поэтому вы не подключились."
+
+#: native/apps/desktop/src/ui
+msgid "The call's encryption is not ready on this device yet. Unlock encryption and try again."
+msgstr "Шифрование звонка на этом устройстве ещё не готово. Разблокируйте шифрование и попробуйте снова."
+
+#: native/apps/desktop/src/ui
+msgid "The call server's address is not secure, so you did not join."
+msgstr "Адрес сервера звонков небезопасен, поэтому вы не подключились."

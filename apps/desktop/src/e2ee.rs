@@ -216,7 +216,14 @@ impl Encryption {
                     cx.notify();
                 });
             }
-            Event::Encrypted(_) => self.state.update(cx, |_, cx| cx.notify()),
+            Event::Encrypted(chat) => {
+                // (security M1) remembered: no plain send or call there later
+                zrzur_core::known_encrypted::mark(&chat);
+                self.state.update(cx, |s, cx| {
+                    s.save_known_encrypted();
+                    cx.notify()
+                })
+            }
             Event::Rescan(channel) => self.scan(channel.as_deref(), cx),
             Event::Locked => {
                 // the texts leave with the keys

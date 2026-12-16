@@ -1709,6 +1709,15 @@ impl ChatView {
         let server = s.current_server().map(str::to_owned);
         let me = s.store.me.clone().unwrap_or_default();
         let rtl = super::is_rtl();
+        // (security M1) readable text from a person in a chat known to be
+        // encrypted: said beside the time, and never folded into the message
+        // above it
+        let plain_in_encrypted = m.e2ee.is_none()
+            && m.system.is_none()
+            && m.webhook.is_none()
+            && zrzur_core::known_encrypted::has(&channel)
+            && !s.store.user(&m.author).is_some_and(|u| u.bot.is_some() || u.official);
+        let head = head || plain_in_encrypted;
 
         // SystemMessageIcon + SystemMessage / RaidAlert / PollEnded (messages/system.rs)
         if m.system.is_some()
@@ -2163,7 +2172,20 @@ impl ChatView {
                         .line_height(px(16.))
                         .text_color(p.fg_muted)
                         .child(div().id(SharedString::from(format!("time-full:{id}"))).tooltip(full_tip(full_time.clone())).child(calendar))
-                        .when(edited, |d| d.child(t("(edited)").into_owned())),
+                        .when(edited, |d| d.child(t("(edited)").into_owned()))
+                        .when(plain_in_encrypted, |d| {
+                            d.child(
+                                crate::ui::kit::hrow()
+                                    .id(SharedString::from(format!("plain:{id}")))
+                                    .gap(px(3.))
+                                    .text_color(crate::ui::home_kit::tok::warning())
+                                    .tooltip(crate::ui::kit::tooltip::tooltip(
+                                        t("This message was sent without end-to-end encryption.").into_owned(),
+                                    ))
+                                    .child(icons::icon("lock-simple-open", 12., crate::ui::home_kit::tok::warning()))
+                                    .child(t("Not encrypted").into_owned()),
+                            )
+                        }),
                 )
         });
         let line = if rtl { 26. } else { 24. };

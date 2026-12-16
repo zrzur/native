@@ -50294,3 +50294,23 @@ msgstr "此服务器不再发放角色。"
 #: native/apps/desktop/src/ui/discord_move
 msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
 msgstr "仅在关联时读取一次：服务器迁移后再次关联，即可在那里获得你的角色。断开关联会收回通过此方式获得的角色。"
+
+#: native/apps/desktop/src/ui
+msgid "Not encrypted"
+msgstr "未加密"
+
+#: native/apps/desktop/src/ui
+msgid "This message was sent without end-to-end encryption."
+msgstr "这条消息发送时未使用端到端加密。"
+
+#: native/apps/desktop/src/ui
+msgid "This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join."
+msgstr "此聊天已启用端到端加密，但通话未加密，因此你没有加入。"
+
+#: native/apps/desktop/src/ui
+msgid "The call's encryption is not ready on this device yet. Unlock encryption and try again."
+msgstr "此设备上的通话加密尚未就绪。请解锁加密后重试。"
+
+#: native/apps/desktop/src/ui
+msgid "The call server's address is not secure, so you did not join."
+msgstr "通话服务器地址不安全，因此你没有加入。"

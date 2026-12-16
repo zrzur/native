@@ -949,6 +949,10 @@ impl AppCore {
                 let codec = core.codec();
                 let encoded = match &codec {
                     Some(codec) => codec.encode(pending.channel.clone(), pending.body()).await,
+                    // (security M1) no codec (the server says encryption is
+                    // off, or none was made): never readable text into a
+                    // chat known to be encrypted
+                    None if crate::known_encrypted::has(&pending.channel) => Err(crate::known_encrypted::REQUIRED.to_owned()),
                     None => Ok(pending.body()),
                 };
                 let sent = match encoded {
@@ -1142,6 +1146,9 @@ impl AppCore {
             move |api| async move {
                 let json = match codec {
                     Some(codec) => codec.encode_edit(c.clone(), m.clone(), text).await.map_err(|k| crate::codec::error_of_kind(&k))?,
+                    None if crate::known_encrypted::has(&c) => {
+                        return Err(crate::codec::error_of_kind(crate::known_encrypted::REQUIRED));
+                    }
                     None => serde_json::json!({ "content": text }),
                 };
                 let body = serde_json::from_value::<v0::DataEditMessage>(json).map_err(|e| ApiError::Decode(e.to_string()))?;

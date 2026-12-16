@@ -40,7 +40,9 @@ pub fn close_open_parts(cx: &mut gpui::App) {
     });
 }
 
-/// Takes out (reads and removes) what `user_id` kept when it was left,
+/// Takes out (reads and removes) what an account kept when it was left.
+/// `user_id` is its `Account::key` (server and user, security L1), as every
+/// caller passes it; the cache and its key are named by that.
 /// from its own encrypted cache. `None` when nothing was kept or the cache
 /// cannot be opened.
 pub fn take_kept(user_id: &str) -> Option<serde_json::Value> {

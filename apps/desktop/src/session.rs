@@ -19,8 +19,13 @@ const SERVICE: &str = "chat.zrzur.desktop";
 /// the OS's per-user data folder, like every desktop app).
 pub fn data_dir() -> PathBuf {
     // (lane screens) `ZRZUR_DATA_DIR`: a data folder of its own (test lanes,
-    // so a lane's sizes, language and layouts never reach the shared one)
-    if let Some(own) = std::env::var_os("ZRZUR_DATA_DIR").filter(|v| !v.is_empty()) {
+    // so a lane's sizes, language and layouts never reach the shared one).
+    // Development builds only (security, deep review): a shipped app always
+    // keeps its data in the per-user folder, so a variable set by something
+    // else cannot move it, or its cache, somewhere others can read.
+    if cfg!(debug_assertions)
+        && let Some(own) = std::env::var_os("ZRZUR_DATA_DIR").filter(|v| !v.is_empty())
+    {
         let dir = PathBuf::from(own);
         let _ = std::fs::create_dir_all(&dir);
         return dir;

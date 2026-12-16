@@ -80,6 +80,8 @@ pub mod net_policy;
 pub mod revoke;
 // (lane e2ee) messages leave through the encryption codec when one is set
 pub mod codec;
+// (security M1) chats known to be encrypted: no plain send or call there
+pub mod known_encrypted;
 pub mod routes_core;
 pub mod routes_routes;
 pub mod routes_privacy;

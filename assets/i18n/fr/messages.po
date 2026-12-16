@@ -50294,3 +50294,23 @@ msgstr "Ce serveur n’attribue plus de rôles."
 #: native/apps/desktop/src/ui/discord_move
 msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
 msgstr "Lu une seule fois, à la liaison : liez à nouveau après le déménagement d’un serveur pour y obtenir aussi vos rôles. Se déconnecter retire les rôles obtenus de cette façon."
+
+#: native/apps/desktop/src/ui
+msgid "Not encrypted"
+msgstr "Non chiffré"
+
+#: native/apps/desktop/src/ui
+msgid "This message was sent without end-to-end encryption."
+msgstr "Ce message a été envoyé sans chiffrement de bout en bout."
+
+#: native/apps/desktop/src/ui
+msgid "This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join."
+msgstr "Cette discussion est chiffrée de bout en bout, mais l’appel a été proposé sans chiffrement : vous ne l’avez donc pas rejoint."
+
+#: native/apps/desktop/src/ui
+msgid "The call's encryption is not ready on this device yet. Unlock encryption and try again."
+msgstr "Le chiffrement de l’appel n’est pas encore prêt sur cet appareil. Déverrouillez le chiffrement et réessayez."
+
+#: native/apps/desktop/src/ui
+msgid "The call server's address is not secure, so you did not join."
+msgstr "L’adresse du serveur d’appel n’est pas sécurisée : vous ne l’avez donc pas rejoint."

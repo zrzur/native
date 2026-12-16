@@ -30,6 +30,7 @@ impl ChannelMessages {
         // device's decryption, never from what the server puts beside it
         if m.e2ee.is_some() {
             m.content = None;
+            crate::known_encrypted::mark(&m.channel);
         }
         self.by_id.insert(m.id.clone(), m);
     }

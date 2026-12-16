@@ -361,13 +361,17 @@ impl Joining {
             let Some(source) = self.e2ee else { anyhow::bail!("E2eeCallNotReady") };
             let first = source().await.map_err(|e| anyhow::anyhow!("{e}"))?;
             Some(crate::e2ee::CallKeys::new(first))
+        } else if zrzur_core::known_encrypted::has(&self.channel) {
+            // (security M1) a chat known to be encrypted: no plain call when
+            // the server answers without encryption
+            anyhow::bail!("{}", zrzur_core::known_encrypted::REQUIRED);
         } else {
             None
         };
         // the call server's address comes from the API: only TLS (or this
         // computer), so the join token and the call keys never go in clear
         if !call_url_allowed(&answer.url) {
-            anyhow::bail!("the call server's address is not secure (wss/https)");
+            anyhow::bail!("CallServerNotSecure");
         }
         let connecting = Call::connect(
             self.channel,

@@ -51975,3 +51975,23 @@ msgstr "Dieser Server vergibt keine Rollen mehr."
 #: native/apps/desktop/src/ui/discord_move
 msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
 msgstr "Wird einmal beim Verknüpfen gelesen: Verknüpfe erneut, nachdem ein Server umgezogen ist, um auch dort deine Rollen zu bekommen. Trennen nimmt die so erhaltenen Rollen wieder weg."
+
+#: native/apps/desktop/src/ui
+msgid "Not encrypted"
+msgstr "Nicht verschlüsselt"
+
+#: native/apps/desktop/src/ui
+msgid "This message was sent without end-to-end encryption."
+msgstr "Diese Nachricht wurde ohne Ende-zu-Ende-Verschlüsselung gesendet."
+
+#: native/apps/desktop/src/ui
+msgid "This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join."
+msgstr "Dieser Chat ist Ende-zu-Ende-verschlüsselt, aber der Anruf wurde ohne Verschlüsselung angeboten, daher bist du nicht beigetreten."
+
+#: native/apps/desktop/src/ui
+msgid "The call's encryption is not ready on this device yet. Unlock encryption and try again."
+msgstr "Die Verschlüsselung des Anrufs ist auf diesem Gerät noch nicht bereit. Entsperre die Verschlüsselung und versuche es erneut."
+
+#: native/apps/desktop/src/ui
+msgid "The call server's address is not secure, so you did not join."
+msgstr "Die Adresse des Anrufservers ist nicht sicher, daher bist du nicht beigetreten."

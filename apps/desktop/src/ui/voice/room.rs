@@ -245,7 +245,7 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
     };
     let mut row = crate::ui::kit::hrow().flex_none().items_center().justify_center().min_w_0().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(color);
     if let Some(e) = &vs.error {
-        row = row.child(div().min_w_0().when(!crate::ui::is_rtl(), |d| d.mr(px(8.))).when(crate::ui::is_rtl(), |d| d.ml(px(8.))).text_size(px(13.)).line_height(px(18.)).text_color(tok::status_warning()).child(e.clone()));
+        row = row.child(div().min_w_0().when(!crate::ui::is_rtl(), |d| d.mr(px(8.))).when(crate::ui::is_rtl(), |d| d.ml(px(8.))).text_size(px(13.)).line_height(px(18.)).text_color(tok::status_warning()).child(call_error_text(e)));
     }
     if !notices_only {
         row = row
@@ -536,4 +536,14 @@ pub fn on_escape(cx: &mut App) -> bool {
 #[allow(dead_code)]
 fn id(s: String) -> SharedString {
     SharedString::from(s)
+}
+
+/// A failed join in words (the kinds the call layer gives; anything else as it came)
+fn call_error_text(e: &str) -> String {
+    match e.trim() {
+        "E2eeRequired" => t("This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join.").into_owned(),
+        "E2eeCallNotReady" => t("The call's encryption is not ready on this device yet. Unlock encryption and try again.").into_owned(),
+        "CallServerNotSecure" => t("The call server's address is not secure, so you did not join.").into_owned(),
+        other => other.to_owned(),
+    }
 }

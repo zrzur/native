@@ -51973,3 +51973,23 @@ msgstr "This server no longer gives roles."
 #: native/apps/desktop/src/ui/discord_move
 msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
 msgstr "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting takes back the roles you got this way."
+
+#: native/apps/desktop/src/ui
+msgid "Not encrypted"
+msgstr "Not encrypted"
+
+#: native/apps/desktop/src/ui
+msgid "This message was sent without end-to-end encryption."
+msgstr "This message was sent without end-to-end encryption."
+
+#: native/apps/desktop/src/ui
+msgid "This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join."
+msgstr "This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join."
+
+#: native/apps/desktop/src/ui
+msgid "The call's encryption is not ready on this device yet. Unlock encryption and try again."
+msgstr "The call's encryption is not ready on this device yet. Unlock encryption and try again."
+
+#: native/apps/desktop/src/ui
+msgid "The call server's address is not secure, so you did not join."
+msgstr "The call server's address is not secure, so you did not join."

@@ -151,6 +151,8 @@ fn encrypted_messages_ignore_server_text() {
     m["e2ee"] = json!({"epoch": 1, "device": "DEV", "data": "AAAA"});
     s.apply(ev(m));
     assert_eq!(s.messages["D"].by_id["01E"].content, None);
+    // the chat is now known to be encrypted: no plain send or call there
+    assert!(zrzur_core::known_encrypted::has("D"));
     // this device decrypted it
     s.messages.get_mut("D").unwrap().by_id.get_mut("01E").unwrap().content = Some("decrypted".into());
     s.apply(ev(json!({"type": "MessageUpdate", "id": "01E", "channel": "D", "data": {"content": "server edit"}, "clear": []})));
