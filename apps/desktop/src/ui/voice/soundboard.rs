@@ -381,8 +381,61 @@ fn play(state: &Entity<AppState>, channel: &str, sound: &str, cx: &mut App) {
     .detach();
 }
 
+/// (lane functest) the card just above the voice card in the side bar
+/// (`AccountBar.tsx`: `SoundboardAbove` with `SoundboardPicker
+/// placement="dock"`). Was: drawn only in a full-screen room, so the side
+/// bar's Soundboard button lit up and showed nothing.
+thread_local! {
+    /// (lane buttons) a dialog is open in the window (set by the shell's render)
+    static DIALOG_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// (lane buttons) The shell notes whether a dialog is open: the dock panel
+/// is a deferred layer that would otherwise draw over the dialog's scrim
+/// (the web's sits at z-index 20, under its modals).
+pub fn note_dialog(open: bool) {
+    DIALOG_OPEN.with(|d| d.set(open));
+}
+
+pub fn dock(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
+    if DIALOG_OPEN.with(|d| d.get()) {
+        return None;
+    }
+    let v = voice::get(cx)?;
+    let vs = v.read(cx);
+    if !vs.soundboard_open || vs.fullscreen || crate::ui::screens::call_bar::screen_in_focus(vs) {
+        return None;
+    }
+    let channel = vs.channel.clone()?;
+    server_of(state.read(cx), &channel)?;
+    let card = super::connection::card_bounds()?;
+    let rtl = crate::ui::is_rtl();
+    let at = gpui::point(if rtl { card.origin.x + card.size.width } else { card.origin.x }, card.origin.y - px(8.));
+    let anchor = if rtl { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };
+    Some(
+        gpui::deferred(
+            gpui::anchored()
+                .position(at)
+                .anchor(anchor)
+                .position_mode(gpui::AnchoredPositionMode::Window)
+                .child(div().w(card.size.width).occlude().child(render_in(state, &channel, true, cx))),
+        )
+        .with_priority(3)
+        .into_any_element(),
+    )
+}
+
 /// The card, as wide as 440 px at most
 pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
+    render_in(state, channel, false, cx)
+}
+
+/// `placement`: "call" (over the call) or "dock" (above the voice card,
+/// in that card's chrome, two tiles a row, the card buttons' tile colours)
+fn render_in(state: &Entity<AppState>, channel: &str, dock: bool, cx: &App) -> AnyElement {
+    let cols = if dock { 2 } else { 3 };
+    // --z-sound-tile in the dock: fg 7%; hover fg 12%, 8 px corners
+    let tile_bg = if dock { tok::fg_primary().opacity(0.07) } else { tok::bg_sidebar() };
     let server = server_of(state.read(cx), channel).unwrap_or_default();
     let files = state.read(cx).config.as_ref().and_then(|c| c.files_url());
     let (board, all, playing, error) = UI.with(|u| {
@@ -393,7 +446,8 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         Board::Ready(s) => s.len(),
         _ => 0,
     };
-    let muted = |text: String| div().px(px(4.)).text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_muted()).child(text);
+    // (lane buttons) a sentence in the UI direction (its full stop at the end in Arabic)
+    let muted = |text: String| div().px(px(4.)).text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(text));
     let head = crate::ui::kit::hrow()
         .gap(px(8.))
         .px(px(4.))
@@ -424,7 +478,8 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         .child(
             div()
                 .id("sb-close")
-                .size(px(28.))
+                // IconButton size="xs" variant="toolbar": 32 px
+                .size(px(32.))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -443,7 +498,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         Board::Ready(sounds) => {
             let shown: Vec<Sound> = if all { sounds } else { sounds.into_iter().take(SOUNDBOARD_FIRST).collect() };
             let mut grid = v_flex().id("sb-grid").gap(px(8.)).when(all, |g| g.max_h(px(232.)).overflow_y_scroll());
-            for row in shown.chunks(3) {
+            for row in shown.chunks(cols) {
                 let mut r = crate::ui::kit::hrow().gap(px(8.));
                 for sound in row {
                     let busy = playing.is_some();
@@ -458,15 +513,17 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                             .px(px(10.))
                             .gap(px(8.))
                             .justify_center()
-                            .rounded(px(10.))
+                            .rounded(px(if dock { 8. } else { 10. }))
                             .border_1()
                             .border_color(gpui::transparent_black())
-                            .bg(tok::bg_sidebar())
+                            .bg(tile_bg)
                             .text_size(px(13.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .cursor_pointer()
-                            .hover(|d| d.bg(crate::ui::frame::mix(tok::accent(), tok::bg_sidebar(), 0.14)))
-                            .when(this, |d| d.border_color(tok::accent()).bg(crate::ui::frame::mix(tok::accent(), tok::bg_sidebar(), 0.20)))
+                            .when(!dock, |d| d.hover(|d| d.bg(crate::ui::frame::mix(tok::accent(), tok::bg_sidebar(), 0.14))))
+                            .when(dock, |d| d.hover(|d| d.bg(tok::fg_primary().opacity(0.12))))
+                            .when(this && !dock, |d| d.border_color(tok::accent()).bg(crate::ui::frame::mix(tok::accent(), tok::bg_sidebar(), 0.20)))
+                            .when(this && dock, |d| d.bg(crate::ui::frame::tok::current().accent_fill).text_color(tok::on_accent()))
                             .when(busy && !this, |d| d.opacity(0.6))
                             .child(match &sound.emoji {
                                 // a custom emoji is an id (letters and digits), its picture in `emojis`
@@ -485,7 +542,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                             .on_click(move |_, _, cx| play(&st, &ch, &id, cx)),
                     );
                 }
-                for _ in row.len()..3 {
+                for _ in row.len()..cols {
                     r = r.child(div().flex_1());
                 }
                 grid = grid.child(r);
@@ -500,10 +557,9 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         .max_w(px(440.))
         .gap(px(12.))
         .p(px(12.))
-        .rounded(px(crate::ui::kit::shape::card()))
-        .border_1()
-        .border_color(tok::border_subtle())
-        .bg(tok::box_bg())
+        .when(!dock, |c| c.rounded(px(crate::ui::kit::shape::card())).border_1().border_color(tok::border_subtle()).bg(tok::box_bg()))
+        // the voice card's own chrome (--z-dock-*), so the two read as one piece
+        .when(dock, |c| c.rounded(px(12.)).border_1().border_color(tok::dock_border()).bg(tok::bg_dock()))
         .text_color(tok::fg_primary())
         .child(head)
         .child(body)

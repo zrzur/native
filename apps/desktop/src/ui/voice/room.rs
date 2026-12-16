@@ -87,7 +87,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
         };
         let person = TileData {
             key: (id.clone(), VideoSource::Camera),
-            name: s.store.display_name(&id, server.as_deref()),
+            name: crate::ui::people::name_in(&s.store, &id, server.as_deref()),
             avatar: user_avatar(s, &id, server.as_deref()),
             me: is_me,
             speaking: vs.is_speaking(&id),
@@ -139,7 +139,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
 }
 
 /// `Participants`: the grid, or the focus and the strip
-fn participants(list: &[TileData], vs: &VoiceState, p: &Palette) -> AnyElement {
+fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceState, p: &Palette) -> AnyElement {
     let (aw, ah) = AREA.with(|a| a.get());
     let gap = 8.;
     let focused = vs.focus.as_ref().and_then(|k| list.iter().find(|d| &d.key == k));
@@ -147,13 +147,18 @@ fn participants(list: &[TileData], vs: &VoiceState, p: &Palette) -> AnyElement {
     match focused {
         None => {
             // `max(250px, round(100 / n)% - gap)`, as wide as the height allows
-            let n = list.len().max(1) as f32;
+            let n = (list.len() + gone.len()).max(1) as f32;
             let share = (100. / n).round() / 100.;
             let w = (aw * share - gap).max(250.).min(ah * 16. / 9.).min(aw).max(1.);
             let h = w * 9. / 16.;
             let mut grid = crate::ui::kit::hrow().flex_wrap().justify_center().content_center().min_h_full().gap(px(gap));
             for d in list {
                 grid = grid.child(tile::render(d, w, h, p));
+            }
+            for (_, d, t) in gone {
+                let e = crate::ui::kit::presence::Curve::Bezier(0.4, 0., 1., 1.).ease(*t);
+                let ghost = crate::ui::kit::pop::as_ghost(|| tile::render(d, w, h, p));
+                grid = grid.child(div().flex_none().opacity(1. - e).relative().top(px(8. * e)).child(ghost));
             }
             call.overflow_y_scroll().child(grid).into_any_element()
         }
@@ -289,12 +294,14 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
     let (fg, bg, hover) = match tone {
         Tone::Neutral => (tok::fg_primary(), crate::ui::frame::mix(tok::fg_primary(), raised, 0.10), crate::ui::frame::mix(tok::fg_primary(), raised, 0.18)),
         Tone::Off => (tok::danger(), tok::danger_muted(), crate::ui::frame::mix(tok::danger(), raised, 0.30)),
-        Tone::On => (tok::on_accent(), tok::accent(), tok::accent_hover()),
+        Tone::On => (tok::on_accent(), crate::ui::frame::tok::current().accent_fill, tok::accent_hover()),
         Tone::Danger => (tok::on_accent(), tok::danger_strong(), crate::ui::frame::mix(gpui::black(), tok::danger_strong(), 0.12)),
     };
     div()
         .id(id)
-        .size(px(48.))
+        .h(px(48.))
+        // compoundVariants: sm + danger is 64 wide
+        .w(px(if tone == Tone::Danger { 64. } else { 48. }))
         .flex()
         .flex_none()
         .items_center()
@@ -316,6 +323,7 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
 /// `VoiceCallCardActions size="sm"`: on the whole window, the call's own
 /// buttons
 pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx: &App) -> AnyElement {
+    let _ = server_call;
     let unmuted = !(vs.muted() || vs.deafened()) && vs.can_speak;
     let connected = vs.phase == Phase::Connected;
     let st = state.clone();
@@ -373,18 +381,8 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
             !connected || vs.share_busy,
             move |cx| super::screen::toggle(&st3, cx),
         ))
-        .when(server_call, |r| {
-            let open = vs.soundboard_open;
-            let st4 = state.clone();
-            r.child(control(
-                "vc-sounds",
-                "music-note",
-                t("Soundboard").into_owned(),
-                if open { Tone::On } else { Tone::Neutral },
-                !connected,
-                move |cx| super::soundboard::toggle(&st4, cx),
-            ))
-        })
+        // (lane buttons, Maher) no soundboard here: it is in the voice panel
+        // on the left already, so it never shows twice
         // your own temporary room (or one you moderate): its controls
         .when(vs.channel.as_deref().is_some_and(|c| crate::ui::modals::voice_dialogs::controls_room(state.read(cx), c)), |r| {
             let locked = vs.channel.as_deref().is_some_and(|c| {
@@ -484,7 +482,20 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
         .when(screen_focus, |v| v.on_mouse_move(|_, _, cx| crate::ui::screens::call_bar::touch(cx)))
         .children(super::stage::render(state, vs, p, cx))
         .children(weak_network(vs))
-        .child(participants(&list, vs, p))
+        .child({
+            // (lane motion) someone leaving fades out in place (220 ms) before the
+            // grid closes up (kit/pop.rs exit hold); joining plays in tile.rs
+            let gone = crate::ui::kit::pop::keep_leaving(
+                "vc-tiles-leave",
+                list.iter().map(|d| (format!("{}:{:?}", d.key.0, d.key.1), d.clone())).collect(),
+                220,
+                window,
+            );
+            for (k, _, _) in &gone {
+                crate::ui::kit::pop::forget("vc-tiles", k);
+            }
+            participants(&list, &gone, vs, p)
+        })
         .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
         })

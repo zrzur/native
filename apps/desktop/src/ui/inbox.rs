@@ -621,7 +621,7 @@ impl Inbox {
             .map(str::to_owned)
             .unwrap_or_else(|| {
                 if s.store.users.contains_key(&author) {
-                    s.store.display_name(&author, server.as_deref())
+                    crate::ui::people::name_in(&s.store, &author, server.as_deref())
                 } else {
                     self.users
                         .get(&author)
@@ -1055,7 +1055,7 @@ fn preview_of(s: &AppState, m: &Value) -> String {
             (Some(b'@'), Some(j)) => {
                 let id = &after[2..j];
                 out.push('@');
-                out.push_str(&s.store.display_name(id, None));
+                out.push_str(&crate::ui::people::name_in(&s.store, id, None));
                 rest = &after[j + 1..];
             }
             (Some(b'#'), Some(j)) => {

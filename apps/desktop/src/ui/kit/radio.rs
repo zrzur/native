@@ -98,6 +98,7 @@ impl RenderOnce for Radio {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = tokens(cx);
         let focus = t.focus;
+        let count = self.options.len();
         v_flex()
             .gap(px(8.))
             .children(self.options.into_iter().enumerate().map(|(i, o)| {
@@ -107,6 +108,12 @@ impl RenderOnce for Radio {
                 let v = o.value.clone();
                 hrow()
                     .id(super::sub(&self.id, i))
+                    // (lane infra) a radio button to screen readers, checked or not
+                    .role(gpui::Role::RadioButton)
+                    .aria_toggled(if checked { gpui::Toggled::True } else { gpui::Toggled::False })
+                    .aria_label(o.label.clone())
+                    .aria_position_in_set(i + 1)
+                    .aria_size_of_set(count)
                     .items_start()
                     .gap(px(10.))
                     .when(enabled, |d| {

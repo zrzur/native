@@ -164,6 +164,17 @@ pub fn open_in_app(href: &str, state: &Entity<AppState>, window: &mut Window, cx
             state.update(cx, |s, cx| s.open_server(&server, cx));
             return true;
         }
+        // (lane gaps) `/discover/bots/:id`: that bot's listing page
+        ["discover", "bots", id] if is_id(id) => {
+            crate::ui::discover::open_bot_listing(state, id, cx);
+            return true;
+        }
+        // (lane gaps) `/voice-sign-in?code=…`: approve a Zrzur Voice sign-in
+        ["voice-sign-in"] => {
+            let code = crate::ui::modals::voice_sign_in::code_of(url.query().unwrap_or_default());
+            crate::ui::modals::voice_sign_in::open(window, cx, state, code);
+            return true;
+        }
         ["friends"] => Some(Route::Friends),
         [] | ["app"] | ["home"] => Some(Route::Home),
         _ => None,

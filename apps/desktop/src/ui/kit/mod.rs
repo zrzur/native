@@ -73,12 +73,14 @@ pub mod list;
 pub mod menu;
 pub mod motion;
 pub mod presence;
+pub mod pop; // (lane motion) live pops (reaction chips)
 pub mod skeleton;
 pub mod navigation;
 pub mod progress;
 pub mod radio;
 pub mod ripple;
 pub mod segmented;
+pub mod search_grow; // (lane buttons) the search field that grows on focus
 pub mod select;
 pub mod slider;
 pub mod snackbar;
@@ -208,6 +210,80 @@ pub mod shape {
     pub fn button() -> f32 { t().shape_button() }
     pub fn inner() -> f32 { t().shape_inner() }
     pub fn chip() -> f32 { t().shape_chip() }
+
+    // (lane detailA) the web's static radius scale (stoatWebTheme
+    // `--borderRadius-*`), for the places the web writes one of these
+    pub const XS: f32 = 4.;
+    pub const SM: f32 = 8.;
+    pub const MD: f32 = 10.;
+    pub const LG: f32 = 12.;
+    pub const LI: f32 = 16.;
+    pub const XL: f32 = 20.;
+    pub const XLI: f32 = 24.;
+    pub const XXL: f32 = 32.;
+
+    /// `Avatar shape="rounded-square"`: radius 10 in the 32-unit box, so it
+    /// scales with the size (48 -> 15, 20 -> 6.25).
+    pub fn rounded_square(size: f32) -> f32 {
+        size * 10. / 32.
+    }
+
+    /// The radius of a part that sits `inset` px inside a parent of radius
+    /// `outer` (a border, a padding): `outer - inset`, never below 0.
+    pub fn inner_of(outer: f32, inset: f32) -> f32 {
+        (outer - inset).max(0.)
+    }
+
+    /// GPUI clips children to a rectangle, never to the parent's rounded
+    /// corners: a strip or band that touches the parent's edge takes the
+    /// parent's corners on that edge itself. Start/end follow the reading
+    /// direction (Arabic: start is the right).
+    pub fn edge_start<E: gpui::Styled>(e: E, r: f32) -> E {
+        if super::rtl() { e.rounded_r(gpui::px(r)) } else { e.rounded_l(gpui::px(r)) }
+    }
+    pub fn edge_end<E: gpui::Styled>(e: E, r: f32) -> E {
+        if super::rtl() { e.rounded_l(gpui::px(r)) } else { e.rounded_r(gpui::px(r)) }
+    }
+    pub fn edge_top<E: gpui::Styled>(e: E, r: f32) -> E {
+        e.rounded_t(gpui::px(r))
+    }
+    pub fn edge_bottom<E: gpui::Styled>(e: E, r: f32) -> E {
+        e.rounded_b(gpui::px(r))
+    }
+
+    /// (lane detailA) A panel's rounded top-start corner that its children
+    /// cannot paint square: GPUI clips children to a rectangle, so a
+    /// header's fill showed a small square corner over the panel's curve.
+    /// Two overlays, drawn after the children of a `relative()` +
+    /// `overflow_hidden()` panel: a mask (a box `BLEED` bigger on every
+    /// side whose border, in the colour behind the panel, has an inner
+    /// radius of `r` at the corner) and the panel's hairline (top and
+    /// start edges, same radius). Neither takes the mouse. `border`: the
+    /// panel's own border width (absolute children sit inside it).
+    pub fn top_start_corner(r: f32, border: f32, behind: gpui::Hsla, line: gpui::Hsla, rtl: bool) -> [gpui::Div; 2] {
+        use gpui::{Styled as _, div, px};
+        const BLEED: f32 = 16.;
+        let out = BLEED + border;
+        let mask = div()
+            .absolute()
+            .top(px(-out))
+            .left(px(-out))
+            .right(px(-out))
+            .bottom(px(-out))
+            .border(px(BLEED))
+            .border_color(behind);
+        let mask = if rtl { mask.rounded_tr(px(r + BLEED)) } else { mask.rounded_tl(px(r + BLEED)) };
+        let hair = div()
+            .absolute()
+            .top(px(-border))
+            .left(px(-border))
+            .right(px(-border))
+            .bottom(px(-border))
+            .border_t_1()
+            .border_color(line);
+        let hair = if rtl { hair.border_r_1().rounded_tr(px(r)) } else { hair.border_l_1().rounded_tl(px(r)) };
+        [mask, hair]
+    }
 }
 
 /// `font-variant-numeric: tabular-nums` (review item 10; the web sets it in

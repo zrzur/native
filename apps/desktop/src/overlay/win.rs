@@ -499,3 +499,22 @@ mod tests {
         assert!(KeyBind::parse("Ctrl+KeyQ").is_none());
     }
 }
+
+/// (lane detailA) The main window's corners: round on Windows 11, as the
+/// system's own windows (`DWMWA_WINDOW_CORNER_PREFERENCE` = `DWMWCP_ROUND`).
+/// The window manager clips the whole window, so every edge follows the
+/// curve; a maximised window is drawn square by Windows itself. Older
+/// Windows ignore the attribute.
+pub fn round_corners(hwnd: isize) {
+    #[cfg(windows)]
+    unsafe {
+        use std::ffi::c_void;
+        const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+        const DWMWCP_ROUND: u32 = 2;
+        if hwnd != 0 {
+            ffi::DwmSetWindowAttribute(hwnd as *mut c_void, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND as *const u32 as *const c_void, 4);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = hwnd;
+}

@@ -836,7 +836,7 @@ impl Render for PlacePicker {
                 continue;
             }
             let url = server.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
-            let mut group = v_flex().child(head(crate::ui::frame::square_avatar(url, &server.name, 20.), server.name.clone()));
+            let mut group = v_flex().child(head(crate::ui::frame::server_icon(url, &server.name, 20.), server.name.clone()));
             for (cid, name) in channels {
                 let glyph = if crate::ui::voice_channel::is_voice(s, &cid) { "speaker-high" } else { "hash" };
                 let path = format!("/server/{}/channel/{cid}", server.id);

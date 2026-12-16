@@ -18,6 +18,8 @@ mod game_mode;
 mod logic;
 mod media;
 mod desktop;
+// (lane e2ee) end-to-end encryption (0023)
+mod e2ee;
 mod notify;
 mod overlay;
 // (lane parity) back/forward, zoom, window place, toasts, taskbar, idle, crash notice, call pop-out
@@ -63,6 +65,10 @@ fn api_from_args() -> String {
 }
 
 fn main() {
+    // (lane infra) this exe started as the crash monitor: serve, then end
+    if platform::minidump::serve_if_monitor() {
+        return;
+    }
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,zrzur=info")).init();
     startup::begin();
     // the instance config as last answered opens the socket at once (startup)
@@ -143,6 +149,8 @@ fn main() {
             startup::mark("init done, opening the window");
             let opened = cx.open_window(options, move |window, cx| {
                 redraw::set_main(window.window_handle(), cx);
+                // (lane detailA) Windows 11 round corners (overlay/win.rs)
+                overlay::win::round_corners(overlay::win::hwnd_of(window));
                 let view = cx.new(|cx| ui::ZrzurApp::new(state.clone(), window, cx));
                 cx.new(|cx| Root::new(view, window, cx))
             });

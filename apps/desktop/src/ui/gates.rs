@@ -430,6 +430,7 @@ pub fn dev_preview(
         div()
             .w(px(420.))
             .h(px(420.))
+            .rounded(px(crate::ui::kit::shape::card()))
             .border_1()
             .border_color(z::border_soft())
             .overflow_hidden()

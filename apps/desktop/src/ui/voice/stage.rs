@@ -310,7 +310,7 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
         }
         perm::ranking(s, sv, id) > perm::ranking(s, sv, &me)
     };
-    let name_of = |id: &str| s.store.display_name(id, server.as_deref());
+    let name_of = |id: &str| crate::ui::people::name_in(&s.store, id, server.as_deref());
 
     // the topic: those who may change it click the topic itself
     let topic_text = stage.topic.clone();

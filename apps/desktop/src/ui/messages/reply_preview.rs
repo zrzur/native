@@ -71,7 +71,7 @@ pub fn preview(
         Some(m) => {
             let name = match &m.masquerade {
                 Some(zrzur_core::models::Masquerade { name: Some(n), .. }) => n.clone(),
-                _ => s.store.display_name(&m.author, server.as_deref()),
+                _ => crate::ui::people::name_in(&s.store, &m.author, server.as_deref()),
             };
             // `masqueradeAvatarURL`: an outside picture only through the proxy
             let pic = m

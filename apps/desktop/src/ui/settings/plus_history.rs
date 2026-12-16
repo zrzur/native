@@ -110,7 +110,7 @@ fn icon_of(product: &v0::OrderProduct) -> &'static str {
 fn what(order: &v0::Order, state: &AppState) -> String {
     use v0::OrderProduct as P;
     let renewal = matches!(order.kind, v0::OrderKind::Renewal);
-    let user = |id: &str| state.store.display_name(id, None);
+    let user = |id: &str| crate::ui::people::name_in(&state.store, id, None);
     let server = |id: &str| state.store.servers.get(id).map(|s| s.name.clone()).unwrap_or_default();
     match &order.product {
         P::Plus if renewal => t("Zrzur Feather, monthly renewal").into_owned(),

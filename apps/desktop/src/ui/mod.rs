@@ -11,6 +11,8 @@ pub mod selection_dev;
 pub mod chat;
 pub mod composer_files;
 pub mod dock;
+// (lane dnd) drag to reorder: channel list, tab strip
+pub mod dnd;
 pub mod emoji_data;
 // lane chatfx: message embeds
 pub mod embeds;
@@ -29,6 +31,8 @@ pub mod inbox;
 pub mod invite_card;
 pub mod requests;
 pub mod discover;
+// (lane dmove) Move your server from Discord (proposal 0047)
+pub mod discord_move;
 pub mod teams;
 pub mod language_names;
 pub mod link_open;
@@ -50,6 +54,7 @@ pub mod passkey_flow;
 pub use login::auth::{open_link as open_auth_link, take_pending_invite};
 pub mod markdown;
 pub mod members;
+pub mod people;
 pub mod menus;
 pub mod modals;
 pub mod pages;
@@ -81,6 +86,9 @@ pub mod kit;
 // (lane rtlfix) test: rows mirror in Arabic (kit::hrow, or `// ltr-ok`)
 #[cfg(test)]
 mod rtl_rows;
+// (lane infra) test: screens hold no HTTP (named zrzur-core methods instead)
+#[cfg(test)]
+mod no_http;
 
 use gpui::prelude::*;
 use gpui::{
@@ -256,7 +264,7 @@ impl Render for ZrzurApp {
                 login.clone().into_any_element()
             }
             Phase::Starting | Phase::Connecting if self.state.read(cx).store.ready == false => {
-                pages::loading_screen::loading_screen(p.bg_app, p.fg_muted, cx).into_any_element()
+                pages::loading_screen::loading_screen(p.bg_app, p.fg_primary, window, cx).into_any_element()
             }
             _ if self.state.read(cx).settings.is_some() => {
                 let target = self.state.read(cx).settings.clone().expect("checked");
@@ -286,12 +294,33 @@ impl Render for ZrzurApp {
                     let st = self.state.clone();
                     window.defer(cx, move |window, cx| pages::activity_intro::maybe_open(&st, window, cx));
                 }
+                // (lane gaps) `policyAttentionRequired`: Ready's policy
+                // changes open "Review policy changes" (once per run)
+                if !self.state.read(cx).store.policy_changes.is_empty() {
+                    let changes = self.state.update(cx, |s, _| std::mem::take(&mut s.store.policy_changes));
+                    let items: Vec<_> = changes.iter().filter_map(modals::misc::PolicyItem::from_value).collect();
+                    if !items.is_empty() {
+                        let st = self.state.clone();
+                        window.defer(cx, move |window, cx| {
+                            modals::misc::open_policy_change(window, cx, &st, items);
+                        });
+                    }
+                }
                 let state = self.state.clone();
                 let shell = self.shell.get_or_insert_with(|| cx.new(|cx| shell::Shell::new(state, window, cx)));
                 shell.clone().into_any_element()
             }
         };
 
+        // (lane motion) the start cover: only the mark until the app below
+        // is laid out, then it fades into the app (pages/loading_screen.rs)
+        let boot_cover = if phase != Phase::SignedOut
+            && !(matches!(phase, Phase::Starting | Phase::Connecting) && !self.state.read(cx).store.ready)
+        {
+            pages::loading_screen::cover(p.bg_app, p.fg_primary, window, cx)
+        } else {
+            None
+        };
         let status: Option<(SharedString, Hsla)> = match connection {
             _ if phase == Phase::SignedOut => None,
             Connection::Online => None,
@@ -303,14 +332,15 @@ impl Render for ZrzurApp {
         // the web's Titlebar: reconnecting replaces the place in the centre,
         // on the frame tinted with the warning colour
         let signed_in = phase != Phase::SignedOut;
-        let reconnecting = status.as_ref().map(|(text, _)| text.clone());
+        let reconnecting = status.as_ref().map(|(text, _)| text.clone()).filter(|_| !pages::loading_screen::covering());
         let bar_bg = status
             .as_ref()
+            .filter(|_| !pages::loading_screen::covering())
             .map(|(_, color)| frame::mix(*color, frame::tok::bg_frame(), 0.18))
             .unwrap_or(frame::tok::bg_frame());
         let bar = {
             let s = self.state.read(cx);
-            frame::title_bar(if signed_in { Some(s) } else { None }, reconnecting, bar_bg, window, cx)
+            frame::title_bar(if signed_in && !pages::loading_screen::covering() { Some(s) } else { None }, reconnecting, bar_bg, window, cx)
         };
         kit::focus::root(v_flex())
             .size_full()
@@ -321,23 +351,41 @@ impl Render for ZrzurApp {
             .when(crate::desktop::started().custom_frame, |d| d.child(bar))
             .when_some(error, |d, e| {
                 let state = self.state.clone();
+                // (lane people) a sentence in the interface's direction (the
+                // Arabic full stop on its end), with a close button; it also
+                // goes by itself (AppState::fail)
+                let close = state.clone();
                 d.child(
                     crate::ui::kit::hrow()
                         .id("app-error")
                         .w_full()
                         .px_3()
                         .py_1()
+                        .gap_2()
                         .justify_center()
                         .bg(p.error.opacity(0.16))
                         .text_sm()
                         .text_color(p.error)
                         .cursor_pointer()
                         .on_click(move |_, _, cx| state.update(cx, |s, cx| s.clear_error(cx)))
-                        .child(e),
+                        .child(div().min_w_0().child(crate::ui::dir_text::says(&e)))
+                        .child(
+                            div()
+                                .id("app-error-close")
+                                .flex_none()
+                                .rounded(px(4.))
+                                .hover(|d| d.bg(p.error.opacity(0.16)))
+                                .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    close.update(cx, |s, cx| s.clear_error(cx))
+                                })
+                                .child(crate::ui::kit::icon::icon("x", 14., p.error)),
+                        ),
                 )
             })
             // every picture below is held by the app's bounded cache (image_cache.rs)
-            .child(div().flex_1().min_h_0().child(gpui::image_cache(crate::image_cache::shared(cx)).size_full().child(body)))
+            .child(div().flex_1().min_h_0().relative().child(gpui::image_cache(crate::image_cache::shared(cx)).size_full().child(body)).children(boot_cover))
             // the profile card beside a name (ui/profile/card.rs)
             .child(crate::ui::profile::card_overlay(cx))
             // the server tag's card (ui/profile/server_card.rs), above dialogs

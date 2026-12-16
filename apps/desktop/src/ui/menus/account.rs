@@ -294,8 +294,15 @@ fn select(state: &Entity<AppState>, value: &'static str, cx: &mut App) {
     }
     with(|l| l.pending = Some(value));
     let body = serde_json::json!({ "status": { "presence": value } });
-    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body) else { return };
+    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body.clone()) else { return };
     let Some(api) = state.read(cx).api.clone() else { return };
+    // (lane people) the dot changes everywhere at once (optimistic); a
+    // failure puts the old one back
+    let before = state.update(cx, |s, cx| {
+        let b = crate::ui::people::apply_my_status(s, &body);
+        cx.notify();
+        b
+    });
     let st = state.downgrade();
     cx.spawn(async move |cx| {
         let result = crate::runtime::run(async move { api.edit_me(&data).await }).await;
@@ -306,10 +313,14 @@ fn select(state: &Entity<AppState>, value: &'static str, cx: &mut App) {
                 cx.notify();
             }
             Ok(Err(e)) => {
+                crate::ui::people::restore_me(s, before);
                 let text = crate::errors::error_text(&e);
                 s.show_error(if text.is_empty() { t("Couldn't update your status. Please try again.").into_owned() } else { text }, cx);
             }
-            Err(_) => s.show_error(t("Couldn't update your status. Please try again.").into_owned(), cx),
+            Err(_) => {
+                crate::ui::people::restore_me(s, before);
+                s.show_error(t("Couldn't update your status. Please try again.").into_owned(), cx)
+            }
         });
     })
     .detach();
@@ -318,8 +329,14 @@ fn select(state: &Entity<AppState>, value: &'static str, cx: &mut App) {
 /// `clearStatus`: removes the status text; the menu stays open until it is done.
 fn clear_status(state: &Entity<AppState>, cx: &mut App) {
     let body = serde_json::json!({ "remove": ["StatusText"] });
-    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body) else { return };
+    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body.clone()) else { return };
     let Some(api) = state.read(cx).api.clone() else { return };
+    // (lane people) gone at once everywhere; back when it fails
+    let before = state.update(cx, |s, cx| {
+        let b = crate::ui::people::apply_my_status(s, &body);
+        cx.notify();
+        b
+    });
     with(|l| {
         l.clearing = true;
         l.error = None;
@@ -338,8 +355,10 @@ fn clear_status(state: &Entity<AppState>, cx: &mut App) {
         let _ = st.update(cx, |s, cx| {
             if let Ok(Ok(user)) = result {
                 s.store.upsert_user(user);
-                cx.notify();
+            } else {
+                crate::ui::people::restore_me(s, before);
             }
+            cx.notify();
         });
         let _ = cx.update(|cx| {
             if ok {

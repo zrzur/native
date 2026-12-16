@@ -725,7 +725,7 @@ impl Detail {
                 move |mut menu, _, _| {
                     for (v, name) in options.clone() {
                         let this = this.clone();
-                        menu = menu.item(gpui_component::menu::PopupMenuItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
+                        menu = menu.item(crate::ui::kit::select::SelectItem::new(name.clone()).on_click(move |_, _, cx| {
                             let v = v.clone();
                             let _ = this.update(cx, |d, cx| {
                                 if out {
@@ -816,11 +816,14 @@ impl Detail {
                 .items_center()
                 .gap(px(8.))
                 .child(parts::box_head(t("Most valuable player").into_owned()))
+                // (lane events) `Chip data-testid="mvp-closes"`, as the web
                 .when(open, |d| {
-                    d.child(parts::note(crate::ui::tf(
-                        "Vote closes {0}",
-                        &[labels::when(vote.as_ref().and_then(|v| at(v, "closes_at")), false).into()],
-                    )))
+                    d.child(parts::chip(
+                        None,
+                        tok::fg_muted(),
+                        tok::fg_secondary(),
+                        crate::ui::tf("Vote closes {0}", &[labels::when(vote.as_ref().and_then(|v| at(v, "closes_at")), false).into()]),
+                    ))
                 }),
         );
         if let Some(w) = &winner {
@@ -830,7 +833,7 @@ impl Detail {
                     hrow()
                         .items_center()
                         .gap(px(8.))
-                        .child(kit::icon("sparkle", 18., parts::gold()))
+                        .child(parts::any_icon("star", 20., parts::gold()))
                         .child(kit::auto_dir(&name).font_weight(FontWeight::BOLD)),
                 )
                 .child(parts::note(t("Voted MVP by the players. It's on their profile.").into_owned()));
@@ -852,21 +855,25 @@ impl Detail {
             let user = s(r, "user").unwrap_or_default().to_owned();
             let name = self.user_name(&user, cx);
             let share = n(r, "votes") as f32 / total.max(1) as f32;
+            // `Tally`: name (up to 10rem) / bar on the input colour, the accent
+            // share / the count; 13 px, 6 apart
             boxed = boxed.child(
                 hrow()
                     .items_center()
                     .gap(px(8.))
-                    .when(mine.as_deref() == Some(user.as_str()), |d| d.font_weight(FontWeight::BOLD))
-                    .child(kit::auto_dir(&name).w(px(160.)))
+                    .text_size(px(13.))
+                    .when(mine.as_deref() == Some(user.as_str()), |d| d.font_weight(FontWeight(650.)))
+                    .child(kit::auto_dir(&name).flex_none().max_w(px(160.)).min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap())
                     .child(
                         div()
                             .flex_1()
                             .h(px(6.))
-                            .rounded(px(3.))
-                            .bg(tok::fg_primary().opacity(0.08))
-                            .child(div().h_full().w(gpui::relative(share)).rounded(px(3.)).bg(parts::gold())),
+                            .rounded(px(999.))
+                            .bg(tok::bg_input())
+                            .overflow_hidden()
+                            .child(div().h_full().w(gpui::relative(share)).rounded(px(999.)).bg(tok::accent())),
                     )
-                    .child(div().w(px(32.)).text_color(tok::fg_secondary()).child(n(r, "votes").to_string())),
+                    .child(div().flex_none().font_weight(FontWeight::BOLD).child(labels::number(n(r, "votes")))),
             );
         }
         if open {
@@ -879,20 +886,27 @@ impl Detail {
                     &[("0", name.into())],
                 ))));
             } else {
-                let mut row = hrow().flex_wrap().gap(px(8.));
-                for c in candidates.iter().filter(|c| Some(c.as_str()) != me.as_deref()) {
+                // `Choices`: a grid of 200 px+ cells (four in the box), each on the
+                // input colour, the name then an xs "Vote"
+                let mut cells: Vec<AnyElement> = vec![];
+                for c in candidates.iter().filter(|c| Some(c.as_str()) != me.as_deref()).take(12) {
                     let name = self.user_name(c, cx);
                     let this = cx.entity().downgrade();
                     let tr = self.tr();
                     let user = c.clone();
-                    row = row.child(
+                    cells.push(
                         hrow()
-                            .gap(px(6.))
+                            .flex_1()
+                            .flex_basis(px(0.))
+                            .min_w_0()
+                            .gap(px(8.))
                             .items_center()
-                            .p(px(6.))
+                            .px(px(8.))
+                            .py(px(6.))
                             .rounded(px(8.))
-                            .bg(tok::fg_primary().opacity(0.04))
-                            .child(kit::auto_dir(&name))
+                            .bg(tok::bg_input())
+                            .text_size(px(13.))
+                            .child(kit::auto_dir(&name).flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap())
                             .child(
                                 sp::button(&p, SharedString::from(format!("mvp-vote-{c}")), t("Vote").into_owned(), Variant::Tonal).on_click(
                                     move |_, _, cx| {
@@ -908,10 +922,23 @@ impl Detail {
                                         });
                                     },
                                 ),
-                            ),
+                            )
+                            .into_any_element(),
                     );
                 }
-                boxed = boxed.child(row);
+                let mut grid = v_flex().gap(px(6.));
+                let mut cells = cells.into_iter().peekable();
+                while cells.peek().is_some() {
+                    let mut row = hrow().w_full().gap(px(6.));
+                    for _ in 0..4 {
+                        row = row.child(match cells.next() {
+                            Some(c) => c,
+                            None => div().flex_1().flex_basis(px(0.)).into_any_element(),
+                        });
+                    }
+                    grid = grid.child(row);
+                }
+                boxed = boxed.child(grid);
             }
         }
         Some(boxed.into_any_element())

@@ -1063,7 +1063,7 @@ impl ServerImport {
             .on_click(move |_, window, cx| {
                 let _ = w.update(cx, |v, cx| v.pick_icon(window, cx));
             })
-            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover)))
+            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().rounded_full().object_fit(gpui::ObjectFit::Cover)))
             .child(
                 div()
                     .absolute()
@@ -1097,7 +1097,7 @@ impl ServerImport {
                         .when(is_rtl(), |d| d.right(px(56.)))
                         .when(!is_rtl(), |d| d.left(px(56.)))
                         .size(px(24.))
-                        .rounded_full()
+                        .rounded(px(6.)) // (lane buttons) no icon in a circle
                         .flex()
                         .items_center()
                         .justify_center()

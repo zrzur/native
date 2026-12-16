@@ -1476,7 +1476,7 @@ impl EventsPage {
                     .filter_map(|x| x.as_str().map(str::to_owned)),
             )
             .filter(|u| s.store.users.contains_key(u))
-            .map(|u| s.store.display_name(&u, Some(server)))
+            .map(|u| crate::ui::people::name_in(&s.store, &u, Some(server)))
             .collect();
         organisers.dedup();
         if !organisers.is_empty() {
@@ -1615,7 +1615,7 @@ impl EventsPage {
             if upcoming {
                 danger.push(
                     row("event-cancel", if repeating { t("Cancel this time") } else { t("Cancel event") }.into_owned())
-                        .icon(L::CircleX)
+                        .icon(L::Ban)
                         .description(if repeating { t("The next one stays scheduled.") } else { t("It stays in the list, marked as cancelled.") }.into_owned())
                         .on_click(pick(Confirm::Cancel)),
                 );
@@ -1693,7 +1693,7 @@ impl EventsPage {
         let side = Some(v_flex().w(px(320.)).flex_none().gap(px(24.)).children(seats_panel).children(people));
         // `EventCover`: only when the organiser chose one
         let cover = v.get("cover").is_some_and(|c| !c.is_null()).then(|| {
-            div().w_full().h(px(240.)).rounded(px(16.)).overflow_hidden().child(super::event_side::event_cover(st.read(cx), v))
+            div().w_full().h(px(240.)).rounded(px(16.)).overflow_hidden().child(super::event_side::event_cover(st.read(cx), v, 16.))
         });
 
         v_flex()

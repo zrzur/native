@@ -87,9 +87,6 @@ fn act<V: 'static>(view: &Entity<V>, f: fn(&mut V, &mut Window, &mut Context<V>)
     }
 }
 
-fn hex(c: u32) -> Hsla {
-    gpui::rgb(c).into()
-}
 
 /// `--z-status-warning`
 fn status_warning() -> Hsla {

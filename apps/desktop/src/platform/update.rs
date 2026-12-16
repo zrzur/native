@@ -85,6 +85,9 @@ impl Found {
     }
 }
 
+/// Where to get Zrzur by hand (an update that cannot be installed here)
+const DOWNLOAD_PAGE: &str = "https://zrzur.com/download";
+
 /// Where the in-app update is
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stage {
@@ -93,6 +96,8 @@ pub enum Stage {
     Downloading { done: u64, total: Option<u64> },
     /// Downloaded and checked: "Restart now"
     Ready(PathBuf),
+    /// The download or its check failed: "Update failed", a press tries again
+    Failed,
 }
 
 static PENDING: Mutex<Option<Found>> = Mutex::new(None);
@@ -445,7 +450,7 @@ fn begin(found: Found, cx: &mut App) {
             }
             Ok(Err(e)) | Err(e) => {
                 log::warn!("update download failed: {e}");
-                set_stage(Stage::Waiting);
+                set_stage(Stage::Failed);
             }
         }
         drop(ticker);
@@ -522,51 +527,132 @@ fn restart(installer: PathBuf, cx: &mut App) {
     }
 }
 
-/// The title bar's "Update" button (web `Titlebar.tsx`: `Button size="xs"`
-/// in `UpdateSlot`, before the window buttons), or nothing.
+/// (lane giftupd) The title bar's update icon (Maher 2026-12-15, as
+/// Discord: whenever an update exists, a green download arrow sits at the
+/// end of the title bar's icons, then a thin divider, then the window
+/// buttons; mirrored in Arabic by the bar's row). 28 x 28, rounded, the
+/// title-bar hover surface. Available: green arrow; downloading: the arrow
+/// in a progress ring (percent in the tooltip); ready: green restart icon,
+/// a click restarts; failed: danger arrow, a click tries again; an update
+/// that cannot be installed here opens the download page.
 pub fn title_bar_button(cx: &App) -> Option<AnyElement> {
-    use crate::ui::settings::parts::{Variant, button};
+    use crate::ui::frame::tok;
     use zrzur_i18n::t;
 
     let found = pending()?;
     let p = crate::ui::colors(cx);
-    let (label, tip, variant) = match (found.installable(), stage()) {
-        (true, Stage::Downloading { done, total }) => {
-            let label = match total {
-                Some(t) if t > 0 => format!("{} {}%", t_updating(), (done * 100 / t).min(100)),
-                _ => t_updating(),
+    let installable = found.installable();
+    let stage = if installable { stage() } else { Stage::Waiting };
+    let ready_tip = || t("A new version of Zrzur is ready").into_owned();
+    let (tip, body): (String, AnyElement) = match &stage {
+        Stage::Downloading { done, total } => {
+            let pct = total.filter(|t| *t > 0).map(|t| (done * 100 / t).min(100) as u32);
+            let tip = match pct {
+                Some(n) => format!("{} {n}%", t_updating()),
+                None => t_updating(),
             };
-            (label, t("A new version of Zrzur is ready").into_owned(), Variant::Tonal)
-        }
-        (true, Stage::Ready(_)) => (t("Restart now").into_owned(), t("Restart Zrzur to apply your changes").into_owned(), Variant::Filled),
-        _ => (t("Update").into_owned(), t("A new version of Zrzur is ready").into_owned(), Variant::Filled),
-    };
-    Some(
-        gpui::div()
-            .h_full()
-            .flex()
-            .items_center()
-            .px(px(8.))
-            .child(
-                button(&p, "titlebar-update", label, variant)
-                    .h(px(28.))
-                    .px(px(10.))
-                    .text_size(px(13.))
-                    .tooltip(crate::ui::kit::tooltip::tooltip(tip))
-                    .on_click(move |_, _, cx| {
-                        if !found.installable() {
-                            cx.open_url(&found.url);
-                            return;
-                        }
-                        match stage() {
-                            Stage::Waiting => begin(found.clone(), cx),
-                            Stage::Ready(path) => restart(path, cx),
-                            Stage::Downloading { .. } => {}
-                        }
-                    }),
+            (
+                tip,
+                gpui::div()
+                    .relative()
+                    .size(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(progress_ring(pct.unwrap_or(0), p.success))
+                    .child(crate::ui::kit::icon::filled_icon("download-simple", 14., p.success))
+                    .into_any_element(),
             )
+        }
+        Stage::Ready(_) => (
+            t("Restart Zrzur to apply your changes").into_owned(),
+            crate::ui::kit::icon::filled_icon("arrows-clockwise", 20., p.success).into_any_element(),
+        ),
+        Stage::Failed => (
+            t("The new version could not be checked, so nothing was installed. Try again, or get it from zrzur.com/download.").into_owned(),
+            crate::ui::kit::icon::filled_icon("download-simple", 20., p.error).into_any_element(),
+        ),
+        Stage::Waiting => (ready_tip(), crate::ui::kit::icon::filled_icon("download-simple", 20., p.success).into_any_element()),
+    };
+    let button = gpui::div()
+        .id("titlebar-update")
+        .flex_none()
+        .size(px(28.))
+        .rounded(px(8.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .hover(|d| d.bg(tok::nav_hover()))
+        .tooltip(crate::ui::kit::tooltip::tooltip(tip))
+        .child(body)
+        .on_click(move |_, _, cx| {
+            if !found.installable() {
+                // never the unchecked installer itself: the download page
+                cx.open_url(DOWNLOAD_PAGE);
+                return;
+            }
+            match self::stage() {
+                Stage::Waiting => begin(found.clone(), cx),
+                Stage::Failed => {
+                    set_stage(Stage::Waiting);
+                    begin(found.clone(), cx)
+                }
+                Stage::Ready(path) => restart(path, cx),
+                Stage::Downloading { .. } => {}
+            }
+        });
+    Some(
+        crate::ui::kit::hrow()
+            .h_full()
+            .flex_none()
+            .items_center()
+            .gap(px(6.))
+            .px(px(6.))
+            .child(button)
+            // the thin divider between the icons and the window buttons
+            .child(gpui::div().flex_none().w(px(1.)).h(px(16.)).rounded(px(1.)).bg(tok::border_soft()))
             .into_any_element(),
     )
+}
+
+/// A 24 px ring that fills clockwise from the top with the download,
+/// painted in place (a picture per percent would blink while it loads).
+fn progress_ring(pct: u32, color: gpui::Hsla) -> AnyElement {
+    use gpui::{PathBuilder, point};
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let (cx0, cy0, r) = (12f32, 12f32, 10.5f32);
+            let at = |a: f32| {
+                let a = a - std::f32::consts::FRAC_PI_2;
+                point(bounds.origin.x + px(cx0 + r * a.cos()), bounds.origin.y + px(cy0 + r * a.sin()))
+            };
+            let arc = |from: f32, to: f32| {
+                let steps = (((to - from) / std::f32::consts::TAU) * 64.).ceil().max(1.) as usize;
+                let mut path = PathBuilder::stroke(px(2.));
+                path.move_to(at(from));
+                for k in 1..=steps {
+                    path.line_to(at(from + (to - from) * k as f32 / steps as f32));
+                }
+                path.build().ok()
+            };
+            let tau = std::f32::consts::TAU;
+            if let Some(track) = arc(0., tau) {
+                window.paint_path(track, color.opacity(0.25));
+            }
+            if pct > 0
+                && let Some(done) = arc(0., tau * pct.min(100) as f32 / 100.)
+            {
+                window.paint_path(done, color);
+            }
+        },
+    )
+    .size(px(24.))
+    .absolute()
+    .top(px(2.))
+    .left(px(2.))
+    .into_any_element()
 }
 
 fn t_updating() -> String {

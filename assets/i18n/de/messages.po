@@ -51467,3 +51467,455 @@ msgstr "Verifiziert. Das Zeichen ist jetzt auf deinem Server."
 #: components/ui/components/features/profiles/badges/useBadgeText.ts
 msgid "By application, for real studios, companies, creators and projects of any size: proven ownership of the official website, or a Discord server or account verified elsewhere showing a Zrzur code. A server Discord has verified gets it right away; the Zrzur team reviews the others."
 msgstr "Auf Bewerbung, für echte Studios, Firmen, Creator und Projekte jeder Größe: nachgewiesener Besitz der offiziellen Website oder ein anderswo verifizierter Discord-Server oder Account, der einen Zrzur-Code zeigt. Ein von Discord verifizierter Server erhält es sofort; die übrigen prüft das Zrzur-Team."
+
+#: native/platform/update.rs
+msgid "Update failed"
+msgstr "Update fehlgeschlagen"
+
+#: native/platform/update.rs
+msgid "The new version could not be checked, so nothing was installed. Try again, or get it from zrzur.com/download."
+msgstr "Die neue Version konnte nicht geprüft werden, daher wurde nichts installiert. Versuche es erneut oder lade sie von zrzur.com/download."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the Zrzur bot to your Discord server. Discord shows what it may do; it only reads the server."
+msgstr "Füge den Zrzur-Bot zu deinem Discord-Server hinzu. Discord zeigt, was er darf; er liest den Server nur."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the bot"
+msgstr "Bot hinzufügen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the bot on Discord"
+msgstr "Bot auf Discord hinzufügen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Also move AutoMod rules and the welcome screen"
+msgstr "Auch AutoMod-Regeln und den Willkommensbildschirm umziehen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Animated Lottie stickers can't move."
+msgstr "Animierte Lottie-Sticker können nicht umziehen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules"
+msgstr "AutoMod-Regeln"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules Zrzur has a match for"
+msgstr "AutoMod-Regeln, für die Zrzur eine Entsprechung hat"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules: {0}"
+msgstr "AutoMod-Regeln: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Build"
+msgstr "Aufbauen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Can't move"
+msgstr "Kann nicht umziehen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Cancel and remove what was built"
+msgstr "Abbrechen und Aufgebautes entfernen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Cancel the move"
+msgstr "Umzug abbrechen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories, channels and roles"
+msgstr "Kategorien, Kanäle und Rollen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories, channels and their permissions, roles with their colours"
+msgstr "Kategorien, Kanäle und ihre Berechtigungen, Rollen mit ihren Farben"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Channels and categories"
+msgstr "Kanäle und Kategorien"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Channels, roles and emoji come over in a few clicks."
+msgstr "Kanäle, Rollen und Emojis ziehen mit wenigen Klicks um."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Control of the server is not copied. You switch it on yourself in Roles for: {0}"
+msgstr "Die Kontrolle über den Server wird nicht kopiert. Du schaltest sie selbst unter Rollen ein für: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Could not be moved: {0}"
+msgstr "Konnte nicht umziehen: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord"
+msgstr "Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord asked Zrzur to slow down."
+msgstr "Discord hat Zrzur gebeten, langsamer zu machen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord can't be linked on this server yet."
+msgstr "Discord kann auf diesem Server noch nicht verknüpft werden."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord did not answer."
+msgstr "Discord hat nicht geantwortet."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord did not answer. Try again in a moment."
+msgstr "Discord hat nicht geantwortet. Versuche es gleich noch einmal."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Emoji, stickers, the icon, banner and description"
+msgstr "Emojis, Sticker, Symbol, Banner und Beschreibung"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Events still to come"
+msgstr "Anstehende Events"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Get your roles back in servers that moved here from Discord."
+msgstr "Erhalte deine Rollen zurück in Servern, die von Discord hierher umgezogen sind."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Getting ready"
+msgstr "Wird vorbereitet"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Give members their roles back"
+msgstr "Mitgliedern ihre Rollen zurückgeben"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Go to the server"
+msgstr "Zum Server"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "I agree that Zrzur reads this to give me my roles, and exchanges this data with Discord in the United States."
+msgstr "Ich bin einverstanden, dass Zrzur dies liest, um mir meine Rollen zu geben, und diese Daten mit Discord in den USA austauscht."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "I'll post it myself"
+msgstr "Ich poste es selbst"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Icon and banner"
+msgstr "Symbol und Banner"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Icon, banner and description"
+msgstr "Symbol, Banner und Beschreibung"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Later, members who link Discord get their old roles back"
+msgstr "Später erhalten Mitglieder, die Discord verknüpfen, ihre alten Rollen zurück"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Link again"
+msgstr "Erneut verknüpfen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Linked. In servers moved from Discord, you get the roles you held there."
+msgstr "Verknüpft. In Servern, die von Discord umgezogen sind, bekommst du die Rollen, die du dort hattest."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Member roles"
+msgstr "Mitgliederrollen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Members get their roles back when they link Discord in Settings › Connections. You can change that in Server settings › Discord."
+msgstr "Mitglieder bekommen ihre Rollen zurück, wenn sie Discord unter Einstellungen › Verbindungen verknüpfen. Das kannst du unter Servereinstellungen › Discord ändern."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Messages, members, bans, invites, webhooks, bots and nicknames"
+msgstr "Nachrichten, Mitglieder, Banns, Einladungen, Webhooks, Bots und Spitznamen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Messages, members, bans, invites, webhooks, bots and nicknames. Nothing about a person is copied."
+msgstr "Nachrichten, Mitglieder, Banns, Einladungen, Webhooks, Bots und Spitznamen. Nichts über eine Person wird kopiert."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "More than this server holds here: the first ones move."
+msgstr "Mehr, als dieser Server hier fasst: die ersten ziehen um."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move a server from Discord"
+msgstr "Einen Server von Discord umziehen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move a server from Discord, and the roles members get back."
+msgstr "Einen Server von Discord umziehen und die Rollen, die Mitglieder zurückbekommen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move from Discord"
+msgstr "Von Discord umziehen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move your server from Discord"
+msgstr "Zieh deinen Server von Discord um"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved by an administrator of that server."
+msgstr "Von einem Administrator dieses Servers umgezogen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved by the owner of that server."
+msgstr "Vom Eigentümer dieses Servers umgezogen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved from {0} on Discord"
+msgstr "Von {0} auf Discord umgezogen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moves over"
+msgstr "Zieht mit um"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moving a server from Discord is not switched on here yet."
+msgstr "Das Umziehen von Servern von Discord ist hier noch nicht eingeschaltet."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Never given"
+msgstr "Nie vergeben"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Next, Discord asks you to add the Zrzur bot to that server. It only reads, posts nothing unless you ask, and leaves when the move ends."
+msgstr "Als Nächstes bittet dich Discord, den Zrzur-Bot zu diesem Server hinzuzufügen. Er liest nur, postet nichts, wenn du es nicht willst, und geht, wenn der Umzug endet."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "No server you own or run as an administrator was found on this Discord account."
+msgstr "Auf diesem Discord-Konto wurde kein Server gefunden, den du besitzt oder als Administrator führst."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Not read: the bot did not get Manage Server. Start again with AutoMod switched on to move them."
+msgstr "Nicht gelesen: Der Bot hat „Server verwalten“ nicht bekommen. Fang mit eingeschaltetem AutoMod neu an, um sie umzuziehen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Nothing done so far is lost: it goes on from where it stopped."
+msgstr "Nichts Bisheriges geht verloren: Es geht dort weiter, wo es aufgehört hat."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Nothing is built yet. Check what moves, then build."
+msgstr "Noch ist nichts aufgebaut. Prüfe, was umzieht, dann baue."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "On Discord, you are an administrator"
+msgstr "Auf Discord bist du Administrator"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "On Discord, you are the owner"
+msgstr "Auf Discord bist du der Eigentümer"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Permissions set for single members are left out."
+msgstr "Berechtigungen für einzelne Mitglieder werden weggelassen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Pick a server"
+msgstr "Server wählen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Post in"
+msgstr "Posten in"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Post in Discord"
+msgstr "In Discord posten"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Posted with every mention switched off, so nobody is pinged."
+msgstr "Wird mit ausgeschalteten Erwähnungen gepostet, also wird niemand gepingt."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting stops new roles; the ones you have stay."
+msgstr "Einmal gelesen, beim Verknüpfen: Verknüpfe erneut, nachdem ein Server umgezogen ist, um auch dort deine Rollen zu bekommen. Trennen stoppt neue Rollen; deine bisherigen bleiben."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Reading your server…"
+msgstr "Dein Server wird gelesen…"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles and their colours"
+msgstr "Rollen und ihre Farben"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Rules and welcome"
+msgstr "Regeln und Willkommen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Rules channel and welcome questions"
+msgstr "Regelkanal und Willkommensfragen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Servers where you are only a member are not listed: {0}"
+msgstr "Server, in denen du nur Mitglied bist, werden nicht gezeigt: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Share this invite"
+msgstr "Teile diese Einladung"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord"
+msgstr "Mit Discord anmelden"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord and Zrzur builds your Discord server here as a new server: channels, roles, emoji and more."
+msgstr "Melde dich mit Discord an und Zrzur baut deinen Discord-Server hier als neuen Server auf: Kanäle, Rollen, Emojis und mehr."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord, pick your server and Zrzur builds it here: channels, roles, emoji and more, in a few clicks."
+msgstr "Melde dich mit Discord an, wähle deinen Server und Zrzur baut ihn hier auf: Kanäle, Rollen, Emojis und mehr, mit wenigen Klicks."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Signed in to Discord as <0>{0}</0>. Pick the server to move."
+msgstr "Bei Discord angemeldet als <0>{0}</0>. Wähle den Server, der umziehen soll."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Something went wrong while moving."
+msgstr "Beim Umziehen ist etwas schiefgegangen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Stage channels become voice channels."
+msgstr "Stage-Kanäle werden zu Sprachkanälen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The Discord sign-in did not work or ran out. Sign in again."
+msgstr "Die Discord-Anmeldung hat nicht geklappt oder ist abgelaufen. Melde dich erneut an."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The Discord sign-in was cancelled. Nothing was read."
+msgstr "Die Discord-Anmeldung wurde abgebrochen. Es wurde nichts gelesen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot can't post in any channel there. Copy the message and post it yourself."
+msgstr "Der Bot kann dort in keinem Kanal posten. Kopiere die Nachricht und poste sie selbst."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot can't read the server any more. Was it removed?"
+msgstr "Der Bot kann den Server nicht mehr lesen. Wurde er entfernt?"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot may not post in that channel. Pick another one."
+msgstr "Der Bot darf in diesem Kanal nicht posten. Wähle einen anderen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot then also asks for Manage Server, only to read them."
+msgstr "Der Bot fragt dann auch nach „Server verwalten“, nur um sie zu lesen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot was added to another server than the one you picked. It left that server again. Add it to the right one."
+msgstr "Der Bot wurde zu einem anderen Server hinzugefügt als dem gewählten. Er hat ihn wieder verlassen. Füge ihn zum richtigen hinzu."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot was not added, so nothing was read."
+msgstr "Der Bot wurde nicht hinzugefügt, also wurde nichts gelesen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The move waited too long and ran out."
+msgstr "Der Umzug hat zu lange gewartet und ist abgelaufen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The move was cancelled. Anything half built was removed and the bot left your Discord server."
+msgstr "Der Umzug wurde abgebrochen. Halb Aufgebautes wurde entfernt und der Bot hat deinen Discord-Server verlassen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The rules channel, events still to come and AutoMod rules Zrzur has a match for"
+msgstr "Der Regelkanal, anstehende Events und AutoMod-Regeln, für die Zrzur eine Entsprechung hat"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The server and its roles"
+msgstr "Der Server und seine Rollen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The welcome screen could not be read."
+msgstr "Der Willkommensbildschirm konnte nicht gelesen werden."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "This step is already done. The page shows where the move is now."
+msgstr "Dieser Schritt ist schon erledigt. Die Seite zeigt, wo der Umzug jetzt steht."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Too large to move: {0}"
+msgstr "Zu groß zum Umziehen: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Use another Discord account"
+msgstr "Anderes Discord-Konto verwenden"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We are moving to Zrzur! The channels, roles and emoji are already there."
+msgstr "Wir ziehen zu Zrzur um! Die Kanäle, Rollen und Emojis sind schon da."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We are moving to Zrzur! The channels, roles and emoji are already there. Join us here: {link}"
+msgstr "Wir ziehen zu Zrzur um! Die Kanäle, Rollen und Emojis sind schon da. Komm hier dazu: {link}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We will read:"
+msgstr "Wir lesen:"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "What moves"
+msgstr "Was umzieht"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "When a member links Discord in Settings › Connections, they get the roles they held there. Roles with control of the server are never given this way. Roles already given stay."
+msgstr "Wenn ein Mitglied Discord unter Einstellungen › Verbindungen verknüpft, bekommt es die Rollen, die es dort hatte. Rollen mit Kontrolle über den Server werden so nie vergeben. Schon vergebene Rollen bleiben."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "When a member links Discord in Settings › Connections, they get the roles they hold there. Roles with control of the server are never given this way."
+msgstr "Wenn ein Mitglied Discord unter Einstellungen › Verbindungen verknüpft, bekommt es die Rollen, die es dort hat. Rollen mit Kontrolle über den Server werden so nie vergeben."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can leave this page: the move goes on, and it is here when you come back."
+msgstr "Du kannst diese Seite verlassen: Der Umzug läuft weiter und ist hier, wenn du zurückkommst."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can't make another server right now."
+msgstr "Du kannst gerade keinen weiteren Server erstellen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can't make another server right now. Leave or delete one first."
+msgstr "Du kannst gerade keinen weiteren Server erstellen. Verlasse oder lösche zuerst einen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You need to own this Discord server or be an administrator there. If you are, sign in again."
+msgstr "Du musst diesen Discord-Server besitzen oder dort Administrator sein. Wenn das so ist, melde dich erneut an."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your message was posted in #{0} on Discord. The bot has left."
+msgstr "Deine Nachricht wurde in #{0} auf Discord gepostet. Der Bot ist gegangen."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your server has moved. Welcome to Zrzur!"
+msgstr "Dein Server ist umgezogen. Willkommen bei Zrzur!"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your server is built. Tell your Discord members where to find it: the bot posts your message once, then leaves."
+msgstr "Dein Server steht. Sag deinen Discord-Mitgliedern, wo sie ihn finden: Der Bot postet deine Nachricht einmal und geht dann."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Zrzur never sees your Discord password and keeps no Discord sign-in. Only servers you own or run as an administrator are listed. Zrzur is not affiliated with Discord."
+msgstr "Zrzur sieht nie dein Discord-Passwort und behält keine Discord-Anmeldung. Nur Server, die du besitzt oder als Administrator führst, werden gezeigt. Zrzur ist nicht mit Discord verbunden."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "your Discord id and name, the servers you are in, and your roles in the ones moved to Zrzur. We keep only the ids of those roles, in the EU, and nothing shows on your profile. We keep no Discord sign-in."
+msgstr "deine Discord-ID und deinen Namen, die Server, in denen du bist, und deine Rollen in denen, die zu Zrzur umgezogen sind. Wir behalten nur die IDs dieser Rollen, in der EU, und nichts erscheint auf deinem Profil. Wir behalten keine Discord-Anmeldung."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0} categories, {1} channels and {2} roles"
+msgstr "{0} Kategorien, {1} Kanäle und {2} Rollen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0} emoji, {1} stickers and {2} events"
+msgstr "{0} Emojis, {1} Sticker und {2} Events"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0}%"
+msgstr "{0} %"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0}'s sign-in page did not open. If you use the Zrzur desktop app, install the latest version from <0>zrzur.com/download</0>, then try again."
+msgstr "Die Anmeldeseite von {0} hat sich nicht geöffnet. Wenn du die Zrzur-Desktop-App nutzt, installiere die neueste Version von <0>zrzur.com/download</0> und versuche es dann noch einmal."

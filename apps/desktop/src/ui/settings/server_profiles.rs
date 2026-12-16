@@ -32,7 +32,7 @@ pub fn render(state: &Entity<AppState>, p: &Palette, cx: &gpui::App) -> gpui::Di
             let (st, sid, me) = (state.clone(), id.clone(), me.clone());
             part = part.row(
                 row(gpui::SharedString::from(format!("sp-{id}")), name.clone())
-                    .icon_el(crate::ui::frame::square_avatar(icon, &name, 24.))
+                    .icon_el(crate::ui::frame::server_icon(icon, &name, 24.))
                     .navigational()
                     .on_click(move |window, cx| {
                         crate::ui::menus::hooks::open(

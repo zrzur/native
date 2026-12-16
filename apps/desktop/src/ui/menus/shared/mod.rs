@@ -166,8 +166,8 @@ pub fn pin_entry(state: &Entity<AppState>, channel: &str, cx: &App) -> Entry {
                     "You can pin up to {PINS_MAX} chats and channels. Unpin one first.",
                     &[("PINS_MAX", zrzur_i18n::Arg::Int(prefs::PINS_MAX as i64))],
                 );
-                use gpui_component::WindowExt as _;
-                window.push_notification(gpui_component::notification::Notification::new().message(text), cx);
+                // (lane motion) the app's one toast
+                crate::ui::kit::snackbar::notify(text, cx);
             }
         })
         .into()

@@ -143,13 +143,7 @@ pub mod tok {
     }
 }
 
-/// `a` mixed into `b` by `share` (CSS `color-mix(in srgb, a share, b)`).
-pub fn mix(a: Hsla, b: Hsla, share: f32) -> Hsla {
-    let a: Rgba = a.into();
-    let b: Rgba = b.into();
-    let m = |x: f32, y: f32| x * share + y * (1. - share);
-    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
-}
+pub use crate::theme::tokens::mix_straight as mix; // (lane infra) color-mix, alpha mixed too
 
 /// One of the web's icons (`assets/frame/icons/<name>.svg`), `size` px,
 /// in the text colour (the web's `currentColor`).
@@ -198,6 +192,40 @@ pub fn initials(input: &str) -> String {
 /// in a 32-unit box, so radius 10 and type 12 px scale with the size.
 pub fn square_avatar(url: Option<String>, name: &str, size: f32) -> AnyElement {
     square_avatar_on(url, name, size, tok::bg_sidebar())
+}
+
+/// (lane detailA) A server's icon, everywhere: a circle (Maher, 2026-12-15:
+/// server icons are round in the rail, tabs, headers, invites and cards),
+/// the image, else the initials on `surface-container-low`.
+pub fn server_icon(url: Option<String>, name: &str, size: f32) -> AnyElement {
+    server_icon_on(url, name, size, tok::bg_sidebar())
+}
+
+/// [`server_icon`] on another fallback colour.
+pub fn server_icon_on(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla) -> AnyElement {
+    let k = size / 32.;
+    match url {
+        Some(u) => img(SharedString::from(u))
+            .size(px(size))
+            .flex_none()
+            .rounded_full()
+            .object_fit(gpui::ObjectFit::Cover)
+            .into_any_element(),
+        None => div()
+            .size(px(size))
+            .flex_none()
+            .rounded_full()
+            .bg(fallback_bg)
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(12. * k))
+            .line_height(px(12. * k))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(tok::fg_primary())
+            .child(crate::ui::dir_text::auto_line(initials(name)))
+            .into_any_element(),
+    }
 }
 
 /// `square_avatar` where the page sets `surface-container-low` to another
@@ -253,7 +281,7 @@ fn place(s: &AppState) -> Place {
             Some(v0::Channel::SavedMessages { .. }) => Place::Icon { icon: "notebook", name: t("Saved notes").into_owned() },
             Some(ch @ v0::Channel::DirectMessage { .. }) => {
                 let partner = s.store.dm_partner(ch);
-                let name = partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+                let name = partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
                 let url = partner.and_then(|u| super::avatar::user_avatar(s, &u.id, None));
                 Place::Picture { url, name }
             }
@@ -303,7 +331,7 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
             .into_any_element(),
         (None, Some(s)) => {
             let (pic, name): (AnyElement, String) = match place(s) {
-                Place::Picture { url, name } => (square_avatar(url, &name, 18.), name),
+                Place::Picture { url, name } => (server_icon(url, &name, 18.), name),
                 Place::Group { id, url, name } => (super::avatar::chat_picture(s, &id, url, &name, 18.), name),
                 Place::Icon { icon: i, name } => {
                     (div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(), name)
@@ -360,7 +388,9 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
         .relative()
         .flex_none()
         .w_full()
-        .h(px(32.))
+        // Titlebar.tsx `data-tabs`: a taller row (42 px) once tabs are on, so
+        // the 32 px tabs keep 5 px above and under (lane detailA)
+        .h(px(if has_strip { 42. } else { 32. }))
         .flex()
         .items_center()
         .bg(bg)

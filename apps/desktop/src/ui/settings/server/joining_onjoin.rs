@@ -4,12 +4,14 @@
 //! joining and never to bots; roles need Manage Roles, the message Manage
 //! Server, and nobody hands out a role at or above their own.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
     px,
 };
-use gpui_component::{Icon, input::InputState, menu::PopupMenuItem, v_flex};
+use gpui_component::{Icon, input::InputState, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
@@ -602,7 +604,7 @@ impl Render for OnJoinSettings {
                         move |mut menu, _, _| {
                             let pg0 = pg.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(t("Choose a channel").into_owned())
+                                SelectItem::new(t("Choose a channel").into_owned())
                                     .checked(current.is_empty())
                                     .on_click(move |_, _, cx| {
                                         pg0.update(cx, |this, cx| {
@@ -614,7 +616,7 @@ impl Render for OnJoinSettings {
                                 let pg = pg.clone();
                                 let checked = id == current;
                                 menu =
-                                    menu.item(PopupMenuItem::new(name).checked(checked).on_click(
+                                    menu.item(SelectItem::new(name).checked(checked).on_click(
                                         move |_, _, cx| {
                                             pg.update(cx, |this, cx| {
                                                 this.change(cx, |d| d.channel = id.clone())
@@ -680,7 +682,7 @@ impl Render for OnJoinSettings {
                             move |mut menu, _, _| {
                                 for (id, name) in link_channels.clone() {
                                     let p3 = p3.clone();
-                                    menu = menu.item(PopupMenuItem::new(name).on_click(
+                                    menu = menu.item(SelectItem::new(name).on_click(
                                         move |_, w, cx| {
                                             p3.update(cx, |this, cx| {
                                                 this.insert(&format!("<#{id}>"), w, cx)

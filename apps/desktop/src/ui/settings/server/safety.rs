@@ -4,6 +4,8 @@
 //! Zrzur Shield word lists) and `ServerMediaFilter.tsx` (only where the
 //! server knows the sensitive-media filter).
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AnyWindowHandle, App, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
@@ -11,7 +13,6 @@ use gpui::{
 use gpui_component::{
     Icon, WindowExt as _,
     input::{InputEvent, InputState, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -301,7 +302,7 @@ fn choice_select<T: Clone + 'static>(
     parts::select(p, id, current, width, move |mut menu, _, _| {
         for (v, name) in choices.clone() {
             let pick = pick.clone();
-            menu = menu.item(PopupMenuItem::new(name).on_click(move |_, window, cx| pick(v.clone(), window, cx)));
+            menu = menu.item(SelectItem::new(name).on_click(move |_, window, cx| pick(v.clone(), window, cx)));
         }
         menu
     })

@@ -118,7 +118,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         }
         Some(v0::Channel::Group { name, .. }) => (name.clone(), None),
         Some(ch @ v0::Channel::DirectMessage { .. }) => {
-            (s.store.dm_partner(ch).map(|u| s.store.display_name(&u.id, None)).unwrap_or_default(), None)
+            (s.store.dm_partner(ch).map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default(), None)
         }
         _ => (String::new(), None),
     };
@@ -163,6 +163,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             .flex_none()
             .child(super::voice::connection::probe())
             .children(super::voice::connection::render(state, cx))
+            // (lane functest) the soundboard card above, as the web's AccountBar
+            .children(super::voice::soundboard::dock(state, cx))
             .gap(px(6.))
             .pt(px(8.))
             .pb(px(10.))

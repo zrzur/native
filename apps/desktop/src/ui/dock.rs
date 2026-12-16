@@ -18,6 +18,10 @@ use crate::state::{AppState, SettingsTarget};
 
 /// `--z-dock-gap`
 pub const GAP: f32 = 8.;
+/// (lane detailA) The bottom bars' one height: the account card here and
+/// the message box beside it (chat.rs) are both 56, border included, and
+/// both sit `GAP` above the window's bottom, so their edges line up.
+pub const BAR_H: f32 = 56.;
 
 /// The card, placed by the caller (absolute, `GAP` from the bottom and
 /// both sides of the rail + list).
@@ -26,7 +30,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     let s = state.read(cx);
     let rtl = super::is_rtl();
     let me = s.store.me();
-    let name = me.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+    let name = me.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
     let status = me.map(status_line).unwrap_or_default();
     let picture = me.and_then(|u| user_avatar(s, &u.id, None));
     let presence = me.map(|u| presence_of(&p, Some(u)));
@@ -56,26 +60,24 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                     move |_, window, cx| super::inbox::open(window, cx, &st, super::inbox::View::Mentions)
                 })
                 .child(
+                // AccountBar.tsx MentionCount: 16 px pill at top -3 / end -4
+                // with a 2 px ring of the dock (one clean edge; lane detailA)
                 div().when(mentions > 0, |d| {
                     d.absolute()
-                        .top(px(-3.))
-                        .when(!rtl, |d| d.right(px(-4.)))
-                        .when(rtl, |d| d.left(px(-4.)))
-                        .min_w(px(20.))
-                        .h(px(20.))
-                        .px(px(6.))
-                        .rounded_full()
-                        .border(px(2.))
-                        .border_color(tok::bg_dock())
-                        .bg(tok::mention_badge())
-                        .text_color(gpui::white())
-                        .text_size(px(11.))
-                        .line_height(px(11.))
-                        .font_weight(FontWeight::BOLD)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(if mentions > 99 { "99+".to_string() } else { mentions.to_string() })
+                        .top(px(-5.))
+                        .when(!rtl, |d| d.right(px(-6.)))
+                        .when(rtl, |d| d.left(px(-6.)))
+                        .child(crate::ui::kit::badge::ringed(
+                            crate::ui::kit::badge::count_pill(
+                                if mentions > 99 { "99+".to_string() } else { mentions.to_string() },
+                                tok::mention_badge(),
+                                16.,
+                                4.,
+                                11.,
+                            ),
+                            2.,
+                            tok::bg_dock(),
+                        ))
                 }),
             ),
         )
@@ -167,7 +169,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     v_flex()
         .relative()
         .justify_end()
-        .min_h(px(56.))
+        .min_h(px(BAR_H))
         .rounded(px(12.))
         .border_1()
         .border_color(tok::dock_border())
@@ -187,10 +189,10 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 )),
         )
         .children(super::voice_panel::render(state, cx))
-        // AccountRow: 54 px, 8 px at the start and 6 at the end
+        // AccountRow: 54 px (the bar less its border), 8 px at the start and 6 at the end
         .child(
             crate::ui::kit::hrow()
-                .h(px(54.))
+                .h(px(BAR_H - 2.))
                 .gap(px(8.))
                 .when(!rtl, |d| d.pl(px(8.)).pr(px(6.)))
                 .when(rtl, |d| d.pr(px(8.)).pl(px(6.)))

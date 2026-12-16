@@ -492,6 +492,7 @@ impl Render for ProfilePage {
                 .border_1()
                 .border_color(parts::card_border())
                 .bg(popover_bg())
+                .shadow(parts::card_lift())
                 .child(div().flex_1().min_w_0().child(words))
                 .child(parts::button(&p, "reset-profile", t("Reset"), Variant::Text).on_click(cx.listener(Self::reset)))
                 .child(
@@ -504,7 +505,9 @@ impl Render for ProfilePage {
                     .when(self.busy || !dirty, |d| d.opacity(0.5))
                     .on_click(cx.listener(Self::save)),
                 );
-            super::leave_guard::bar(&p, bar, "profile-save")
+            // (lane features) `SaveBar` is `position: sticky; bottom: 16px`:
+            // pinned at the window's foot while its place is below it
+            super::server::layout::sticky("profile-save", div().w_full().child(super::leave_guard::bar(&p, bar.w_full(), "profile-save")))
         });
 
         let column = v_flex()

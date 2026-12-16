@@ -32,5 +32,6 @@ pub fn toggle_streamer(cx: &mut App) {
 /// engine) are not in the desktop app yet, so the key says where it works
 /// instead of doing nothing.
 pub fn save_clip(window: &mut Window, cx: &mut App) {
-    window.push_notification(t("In a voice room where clips are on.").into_owned(), cx);
+    let _ = window;
+    crate::ui::kit::snackbar::notify(t("In a voice room where clips are on.").into_owned(), cx);
 }

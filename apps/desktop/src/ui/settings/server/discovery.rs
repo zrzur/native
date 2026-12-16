@@ -4,6 +4,8 @@
 //! time. Discover is served by the Zrzur API (`/servers/:id/discover`).
 //! Only the owner changes it.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div,
@@ -12,12 +14,12 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
+use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
 
 use super::super::layout::{
     SaveBar, anchor, box_bg, error_text, is_owner, page_stack, read_only_note, start, success,
@@ -180,7 +182,7 @@ impl DiscoveryPage {
             &self.state,
             cx,
             move |api| async move {
-                match api.server_discover(&server, reqwest::Method::GET, None).await {
+                match api.server_listing(&server, Op::Read, None).await {
                     Ok(v) => Ok(Some(v)),
                     Err(e)
                         if e.kind().as_deref() == Some("NotFound")
@@ -315,7 +317,7 @@ impl DiscoveryPage {
     }
 
     /// `run(action)`: an answer is the new request; none means ask again.
-    fn run(&mut self, method: reqwest::Method, body: Option<Value>, cx: &mut Context<Self>) {
+    fn run(&mut self, method: Op, body: Option<Value>, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
@@ -324,13 +326,13 @@ impl DiscoveryPage {
         self.saved = false;
         cx.notify();
         let server = self.server.clone();
-        let withdraw = method == reqwest::Method::DELETE;
+        let withdraw = method == Op::Withdraw;
         api_call(
             &self.state,
             cx,
             // the API error itself comes back, so the K34 refusal is told
             // in plain words (`listingRefusal`)
-            move |api| async move { Ok(api.server_discover(&server, method, body).await) },
+            move |api| async move { Ok(api.server_listing(&server, method, body).await) },
             move |this: &mut Self, r: Result<Result<Value, zrzur_core::ApiError>, String>, cx| {
                 this.busy = false;
                 let r = r.and_then(|inner| inner.map_err(|e| listing_error(&e)));
@@ -350,12 +352,12 @@ impl DiscoveryPage {
 
     fn submit(&mut self, cx: &mut Context<Self>) {
         let body = self.body();
-        self.run(reqwest::Method::PUT, Some(body), cx);
+        self.run(Op::Replace, Some(body), cx);
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
         let body = self.body();
-        self.run(reqwest::Method::PATCH, Some(body), cx);
+        self.run(Op::Change, Some(body), cx);
     }
 
     fn withdraw(&mut self, cx: &mut Context<Self>) {
@@ -364,7 +366,7 @@ impl DiscoveryPage {
             cx.notify();
             return;
         }
-        self.run(reqwest::Method::DELETE, None, cx);
+        self.run(Op::Withdraw, None, cx);
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
@@ -551,7 +553,7 @@ impl Render for DiscoveryPage {
                     ),
                     "denied" => banner(
                         &p,
-                        L::CircleX,
+                        L::Ban,
                         p.accent,
                         t("Your discover request has been denied").into_owned(),
                         t("You can request again below").into_owned(),
@@ -681,7 +683,7 @@ impl DiscoveryPage {
             move |mut menu, _, _| {
                 let p0 = pl.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(t("Not set").into_owned())
+                    SelectItem::new(t("Not set").into_owned())
                         .checked(current.is_none())
                         .on_click(move |_, _, cx| {
                             p0.update(cx, |this, cx| {
@@ -693,7 +695,7 @@ impl DiscoveryPage {
                 for code in LANGUAGES {
                     let pl = pl.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(language_label(code))
+                        SelectItem::new(language_label(code))
                             .checked(current.as_deref() == Some(code))
                             .on_click(move |_, _, cx| {
                                 pl.update(cx, |this, cx| {
@@ -983,12 +985,15 @@ impl DiscoveryPage {
                     .left_0()
                     .w_full()
                     .h(px(100.))
+                    // (lane detailA) the banner takes the card's top corners: GPUI clips square
+                    .rounded_t(px(crate::ui::kit::shape::card() - 1.))
                     .bg(p.accent.opacity(0.35))
                     .overflow_hidden()
                     .when_some(banner, |d, u| {
                         d.child(
                             gpui::img(SharedString::from(u))
                                 .size_full()
+                                .rounded_t(px(crate::ui::kit::shape::card() - 1.))
                                 .object_fit(gpui::ObjectFit::Cover),
                         )
                     }),
@@ -999,28 +1004,13 @@ impl DiscoveryPage {
                     .top(px(70.))
                     .left(px(14.))
                     .size(px(60.))
-                    .rounded(px(18.))
+                    // server icons are round, the ring a circle of the card colour
+                    .rounded_full()
                     .bg(ring)
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(
-                        div()
-                            .size(px(52.))
-                            .rounded(px(14.))
-                            .overflow_hidden()
-                            .bg(p.field)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(p.fg_secondary)
-                            .text_size(px(18.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .map(|d| match icon {
-                                Some(u) => d.child(gpui::img(SharedString::from(u)).size_full()),
-                                None => d.child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&name))),
-                            }),
-                    ),
+                    .child(crate::ui::frame::server_icon_on(icon, &name, 52., p.field)),
             );
         let mut tags = hrow().w_full().flex_wrap().gap(px(6.));
         for tag in self.tags.iter().take(5) {

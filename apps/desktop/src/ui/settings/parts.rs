@@ -28,12 +28,12 @@ use gpui_component::{
     Icon,
     button::{Button, ButtonVariants as _},
     h_flex,
-    menu::{DropdownMenu as _, PopupMenu},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
 
 use crate::theme::Palette;
+pub use crate::ui::kit::select::{SelectItem, SelectMenu};
 use crate::ui::is_rtl;
 
 // ------------------------------------------------------------- tokens
@@ -92,7 +92,18 @@ pub fn card_lift() -> Vec<BoxShadow> {
 /// A text run with the web's size, line height, weight and colour.
 pub fn text(s: impl Into<SharedString>, size: f32, line: f32, weight: FontWeight, color: Hsla) -> gpui::Div {
     // (lane setx) an Arabic sentence keeps its full stop at its end
-    div().text_size(px(size)).line_height(px(line)).font_weight(weight).text_color(color).child(crate::ui::dir_text::says(s.into()))
+    let s: SharedString = s.into();
+    // (lane verify) a sentence already marked by `rtl_sentence` (RLMs at both
+    // ends) still gets the real paragraph layout: `says` takes marked text as
+    // settled, and GPUI wrapped a long Arabic description with a Latin word
+    // ("Zrzur") into the wrong lines (Settings › Encryption)
+    let s = s
+        .strip_prefix('\u{200F}')
+        .and_then(|x| x.strip_suffix('\u{200F}'))
+        .filter(|x| !x.contains('\u{200F}'))
+        .map(|x| SharedString::from(x.to_owned()))
+        .unwrap_or(s);
+    div().text_size(px(size)).line_height(px(line)).font_weight(weight).text_color(color).child(crate::ui::dir_text::says(s))
 }
 
 /// (lane setx) [`text`] for one line that may be cut: Arabic ends in "…"
@@ -132,7 +143,15 @@ pub struct Section {
     description: Option<SharedString>,
     aside: Option<AnyElement>,
     bare: bool,
-    body: Vec<AnyElement>,
+    body: Vec<Part>,
+}
+
+/// (lane detailA) A part of a section: a row keeps its type until the
+/// panel is drawn, so the first and last row can take the panel's corners
+/// (GPUI clips the row's hover/pressed fill square, not to the panel).
+enum Part {
+    Row(Row),
+    El(AnyElement),
 }
 
 pub fn section(title: impl Into<SharedString>) -> Section {
@@ -170,17 +189,17 @@ impl Section {
         self
     }
     pub fn row(mut self, r: Row) -> Self {
-        self.body.push(r.into_any_element());
+        self.body.push(Part::Row(r));
         self
     }
     pub fn rows(mut self, rows: impl IntoIterator<Item = Row>) -> Self {
         for r in rows {
-            self.body.push(r.into_any_element());
+            self.body.push(Part::Row(r));
         }
         self
     }
     pub fn child(mut self, e: impl IntoElement) -> Self {
-        self.body.push(e.into_any_element());
+        self.body.push(Part::El(e.into_any_element()));
         self
     }
     pub fn render(self, p: &Palette) -> AnyElement {
@@ -201,11 +220,23 @@ impl Section {
             col = col.child(start(text(d, 13., 20., FontWeight::NORMAL, p.fg_secondary).mx(px(2.))));
         }
         if self.bare {
-            col.children(self.body).into_any_element()
+            col.children(self.body.into_iter().map(|part| match part {
+                Part::Row(r) => r.into_any_element(),
+                Part::El(e) => e,
+            }))
+            .into_any_element()
         } else {
             // rows after the first get the inset hairline (`& + &::before`)
             let mut panel = panel(p);
-            for (i, e) in self.body.into_iter().enumerate() {
+            let last = self.body.len().saturating_sub(1);
+            for (i, part) in self.body.into_iter().enumerate() {
+                let e = match part {
+                    Part::Row(mut r) => {
+                        r.corners = (i == 0, i == last);
+                        r.into_any_element()
+                    }
+                    Part::El(e) => e,
+                };
                 panel = panel.child(div().relative().w_full().child(e).when(i > 0, |d| d.child(hairline())));
             }
             col.child(panel).into_any_element()
@@ -246,6 +277,8 @@ pub struct Row {
     disabled: bool,
     on_click: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     text_basis: Option<f32>,
+    /// (lane detailA) first / last row of a panel: its top / bottom corners
+    corners: (bool, bool),
 }
 
 pub fn row(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Row {
@@ -262,6 +295,7 @@ pub fn row(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Row {
         disabled: false,
         on_click: None,
         text_basis: None,
+        corners: (false, false),
     }
 }
 
@@ -357,6 +391,10 @@ impl gpui::RenderOnce for RowEl {
             .gap(px(12.))
             .items_center()
             .when(r.disabled, |d| d.opacity(0.5))
+            // the panel's corners on its first and last row, so the hover and
+            // pressed fills stay inside the panel's rounded edge
+            .when(r.corners.0, |d| d.rounded_t(px(crate::ui::kit::shape::card() - 1.)))
+            .when(r.corners.1, |d| d.rounded_b(px(crate::ui::kit::shape::card() - 1.)))
             .when_some(touch.as_ref().map(|(t, _)| *t), |d, t| d.bg(crate::ui::kit::presence::lerp_color(gpui::transparent_black(), hover, t)))
             .when(clickable, |d| {
                 d.cursor_pointer().active(move |d| d.bg(pressed)).on_click(move |_, window, cx| {
@@ -457,6 +495,15 @@ pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedStri
         &tk,
     );
     let (hover, pressed, hover_border, hover_fg, focus) = (lk.hover, lk.pressed, lk.hover_border, lk.hover_fg, tk.focus);
+    // (lane buttons) the kit's top light and fill glow
+    let kv = match variant {
+        Variant::Filled => crate::ui::kit::ButtonVariant::Filled,
+        Variant::Tonal => crate::ui::kit::ButtonVariant::Tonal,
+        Variant::Danger => crate::ui::kit::ButtonVariant::Error,
+        _ => crate::ui::kit::ButtonVariant::Text,
+    };
+    let lift = crate::ui::kit::button::lift(kv, None, &tk);
+    let lift_focus = crate::ui::kit::button::lift_focused(&lift, focus);
     let label: SharedString = label.into();
     // in the UI direction, so «…» and mixed words stay in order in Arabic
     let label: SharedString = if label.is_empty() { label } else { crate::ui::dir_text::says_line(&label) };
@@ -478,13 +525,14 @@ pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedStri
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(lk.fg)
         .whitespace_nowrap()
+        .when(!lift.is_empty(), |d| d.shadow(lift))
         .when(!label.is_empty(), |d| d.child(label))
         .hover(move |d| d.bg(hover).border_color(hover_border).text_color(hover_fg))
         .active(move |d| d.bg(pressed))
         // (review item 6) a tab stop that leaves the focus where it is on a press
         .tab_index(0)
         .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-        .focus_visible(move |d| d.shadow(crate::ui::kit::surface::focus_ring(focus)))
+        .focus_visible(move |d| d.shadow(lift_focus))
 }
 
 /// A button in a row's control column: 36 high, at least 96 wide.
@@ -525,12 +573,13 @@ pub fn toolbar_button(p: &Palette, id: impl Into<ElementId>, icon: L, size: f32)
         .relative()
         .flex_none()
         .size(px(32.))
-        .rounded_full()
+        // (lane buttons) no icon in a circle (Maher): a rounded-rect hover
+        .rounded(px(8.))
         .cursor_pointer()
         .child(touch_layer(key.clone(), crate::ui::kit::motion::FAST_MS as u32, Curve::Standard, move |t| {
             div()
                 .size_full()
-                .rounded_full()
+                .rounded(px(8.))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -633,49 +682,18 @@ fn segmented_el<T: Clone + PartialEq + 'static>(
 
 // ------------------------------------------------------------- select
 
-/// `FloatingSelect`'s trigger: field colours, radius 10, padding 7/12/10,
-/// 14px value and a 16px caret in `--z-icon-muted`. The menu is
-/// gpui-component's dropdown.
+/// `FloatingSelect`: the app's one select (`kit::select`, lane controls).
+/// `menu` builds the rows with [`SelectItem`]s (`checked` marks the chosen
+/// one; without it the row whose label is `value`).
 pub fn select(
     p: &Palette,
     id: impl Into<ElementId>,
     value: impl Into<SharedString>,
     width: f32,
-    menu: impl Fn(PopupMenu, &mut Window, &mut gpui::Context<PopupMenu>) -> PopupMenu + 'static,
+    menu: impl Fn(SelectMenu, &mut Window, &mut App) -> SelectMenu + 'static,
 ) -> AnyElement {
-    select_el(p, id, value, width, menu).into_any_element()
-}
-
-fn select_el(
-    p: &Palette,
-    id: impl Into<ElementId>,
-    value: impl Into<SharedString>,
-    width: f32,
-    menu: impl Fn(PopupMenu, &mut Window, &mut gpui::Context<PopupMenu>) -> PopupMenu + 'static,
-) -> impl IntoElement {
-    // (lane setx) the shown value in its own direction, like the web's MenuItem dir="auto"
-    let value: SharedString = crate::ui::dir_text::auto_line(value.into());
-    Button::new(id)
-        .ghost()
-        .w(px(width))
-        .h(px(37.))
-        .p_0()
-        .rounded(px(tk().shape_field()))
-        .border_1()
-        .border_color(field_border())
-        .bg(tk().field_bg)
-        .child(
-            hrow()
-                .w_full()
-                .h_full()
-                .pl(px(if is_rtl() { 10. } else { 12. }))
-                .pr(px(if is_rtl() { 12. } else { 10. }))
-                .gap(px(8.))
-                .items_center()
-                .child(start(div().flex_1().min_w_0().truncate().text_size(px(14.)).line_height(px(21.)).text_color(p.fg_primary).child(value)))
-                .child(Icon::new(L::ChevronDown).size(px(16.)).text_color(icon_muted())),
-        )
-        .dropdown_menu(menu)
+    let _ = p;
+    crate::ui::kit::select::Select::menu(id, value, menu).width(width).into_any_element()
 }
 
 // ------------------------------------------------------------- slider

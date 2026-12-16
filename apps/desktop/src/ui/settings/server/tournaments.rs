@@ -4,11 +4,13 @@
 //! starts from. Turning it off with tournaments still going asks first:
 //! they are cancelled.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{WindowExt as _, menu::PopupMenuItem, v_flex};
+use gpui_component::{WindowExt as _, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
@@ -349,7 +351,7 @@ impl TournamentsPage {
         let select = parts::select(p, id, shown, 220., move |mut menu, _, _| {
             let f = set.clone();
             menu = menu.item(
-                PopupMenuItem::new(none.clone())
+                SelectItem::new(none.clone())
                     .checked(current.is_none())
                     .on_click(move |_, _, cx| f(None, cx)),
             );
@@ -357,7 +359,7 @@ impl TournamentsPage {
                 let f = set.clone();
                 let checked = current.as_deref() == Some(oid.as_str());
                 menu = menu.item(
-                    PopupMenuItem::new(name)
+                    SelectItem::new(name)
                         .checked(checked)
                         .on_click(move |_, _, cx| f(Some(oid.clone()), cx)),
                 );

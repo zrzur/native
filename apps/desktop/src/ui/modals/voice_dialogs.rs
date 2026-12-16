@@ -238,9 +238,6 @@ fn found_state(store: &Store, channel: &str, r: &Room, user: &str) -> Found {
     Found::Free
 }
 
-fn mix(c: Hsla, amount: f32) -> Hsla {
-    c.opacity(amount)
-}
 
 /// `--z-danger-muted` (dark): rgb(218 55 60 / 0.16)
 #[allow(dead_code)]
@@ -424,8 +421,8 @@ impl Render for VoiceRoom {
                         .text_size(px(15.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(fg)
-                        .bg(mix(fg, 0.05))
-                        .active(move |d| d.bg(mix(fg, 0.10)))
+                        .bg(fg.opacity(0.05))
+                        .active(move |d| d.bg(fg.opacity(0.10)))
                         .on_click(move |_, _, cx| crate::voice::toggle_mute(&st, cx))
                         .child(
                             div()
@@ -651,7 +648,7 @@ impl RoomControls {
     fn name_of(&self, id: &str, cx: &App) -> String {
         let s = self.state.read(cx);
         let server = room(&s.store, &self.channel).map(|r| r.server);
-        let n = s.store.display_name(id, server.as_deref());
+        let n = crate::ui::people::name_in(&s.store, id, server.as_deref());
         if n.is_empty() {
             t("Someone").into_owned()
         } else {
@@ -891,7 +888,7 @@ fn small_button(
         .gap(px(6.))
         .items_center()
         .rounded(px(8.))
-        .bg(mix(fg, 0.07))
+        .bg(fg.opacity(0.07))
         .text_color(fg)
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
@@ -899,7 +896,7 @@ fn small_button(
         .when(busy, |d| d.opacity(0.6))
         .when(disabled && !busy, |d| d.opacity(0.4))
         .when(!disabled && !busy, |d| {
-            d.cursor_pointer().hover(move |d| d.bg(mix(fg, 0.12)))
+            d.cursor_pointer().hover(move |d| d.bg(fg.opacity(0.12)))
         })
 }
 
@@ -923,13 +920,13 @@ fn icon_button(
         .items_center()
         .justify_center()
         .rounded(px(8.))
-        .bg(mix(fg, 0.07))
+        .bg(fg.opacity(0.07))
         .text_color(if pressed { danger } else { fg })
         .when(busy, |d| d.opacity(0.6))
         .when(disabled && !busy, |d| d.opacity(0.4))
         .when(!disabled && !busy, |d| {
             d.cursor_pointer().hover(move |d| {
-                let d = d.bg(mix(fg, 0.12));
+                let d = d.bg(fg.opacity(0.12));
                 if danger_hover {
                     d.text_color(danger)
                 } else {
@@ -954,7 +951,7 @@ fn tag(p: &crate::theme::Palette, label: String, on: bool) -> impl IntoElement {
         .bg(if on {
             p.accent
         } else {
-            mix(p.fg_primary, 0.08)
+            p.fg_primary.opacity(0.08)
         })
         .child(label)
 }
@@ -968,7 +965,7 @@ fn person(fg: Hsla, name: impl IntoElement) -> gpui::Div {
         .when(is_rtl(), |d| d.pr(px(12.)).pl(px(4.)))
         .when(!is_rtl(), |d| d.pl(px(12.)).pr(px(4.)))
         .rounded(px(8.))
-        .bg(mix(fg, 0.05))
+        .bg(fg.opacity(0.05))
         .child(
             hrow()
                 .flex_1()
@@ -1021,7 +1018,7 @@ fn switch_text(p: &crate::theme::Palette, title: String, line: String) -> impl I
 fn knob(p: &crate::theme::Palette, id: &'static str, on: bool) -> impl IntoElement {
     use crate::ui::kit::presence::{Curve, lerp, lerp_color, tweened};
     let tk = crate::ui::frame::tok::current();
-    let (off_bg, on_bg, off_dot, on_dot) = (mix(p.fg_primary, 0.18), tk.accent_fill, p.fg_secondary, tk.on_accent);
+    let (off_bg, on_bg, off_dot, on_dot) = (p.fg_primary.opacity(0.18), tk.accent_fill, p.fg_secondary, tk.on_accent);
     tweened(gpui::SharedString::from(format!("{id}-knob")), if on { 1. } else { 0. }, 150, Curve::Ease, move |v| {
         let start = lerp(2., 18., v);
         div()
@@ -1113,7 +1110,7 @@ impl Render for RoomControls {
                 .text_color(fg)
                 .when(busy, |d| d.opacity(0.6))
                 .when(!busy, |d| {
-                    d.cursor_pointer().hover(move |d| d.bg(mix(fg, 0.04)))
+                    d.cursor_pointer().hover(move |d| d.bg(fg.opacity(0.04)))
                 })
                 .on_click(cx.listener(move |this, _, window, cx| this.toggle(lock, window, cx)))
                 .child(Icon::new(icon).size(px(20.)).text_color(p.fg_secondary))
@@ -1129,11 +1126,11 @@ impl Render for RoomControls {
                 .items_center()
                 .justify_center()
                 .rounded(px(8.))
-                .bg(mix(fg, 0.07))
+                .bg(fg.opacity(0.07))
                 .text_color(fg)
                 .when(off, |d| d.opacity(0.4))
                 .when(!off, |d| {
-                    d.cursor_pointer().hover(move |d| d.bg(mix(fg, 0.12)))
+                    d.cursor_pointer().hover(move |d| d.bg(fg.opacity(0.12)))
                 })
                 .on_click(cx.listener(move |this, _, window, cx| this.step(more, window, cx)))
                 .child(Icon::new(icon).size(px(16.)))
@@ -1223,7 +1220,7 @@ impl Render for RoomControls {
                     .flex()
                     .items_center()
                     .rounded(px(8.))
-                    .bg(mix(fg, 0.07))
+                    .bg(fg.opacity(0.07))
                     .text_size(px(14.))
                     .text_color(fg)
                     .child(Input::new(&self.name).appearance(false).w_full()),
@@ -1374,7 +1371,7 @@ impl Render for RoomControls {
                     .map(|id| {
                         (
                             id.clone(),
-                            store.display_name(id, Some(&r.server)),
+                            crate::ui::people::name_in(&store, id, Some(&r.server)),
                             found_state(store, &self.channel, &r, id),
                         )
                     })
@@ -1445,7 +1442,7 @@ impl Render for RoomControls {
                         .h(px(36.))
                         .px(px(12.))
                         .rounded(px(8.))
-                        .bg(mix(fg, 0.07))
+                        .bg(fg.opacity(0.07))
                         .child(Icon::new(L::Search).size(px(16.)).text_color(p.fg_secondary))
                         .child(
                             div()

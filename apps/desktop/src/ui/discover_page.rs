@@ -95,9 +95,11 @@ fn banner_area(s: &AppState, item: Option<&Listing>, compact: bool) -> AnyElemen
                     &item.id,
                     item.count,
                     item.online,
+                    if phone { 0. } else { crate::ui::kit::shape::card() - 1. },
+                    if phone { 0. } else { crate::ui::kit::shape::card() - 1. },
                 ))
                 .when_some(banner, |d, url| {
-                    d.child(img(url).absolute().inset_0().size_full().object_fit(ObjectFit::Cover))
+                    d.child(img(url).absolute().inset_0().size_full().when(!phone, |i| i.rounded(px(crate::ui::kit::shape::card() - 1.))).object_fit(ObjectFit::Cover))
                 });
         }
     }
@@ -230,7 +232,7 @@ fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool
     let picture = if round {
         super::avatar::avatar(icon_url, 104., p, None)
     } else {
-        square_avatar(icon_url, &item.name, 104.)
+        crate::ui::frame::server_icon(icon_url, &item.name, 104.)
     };
     let rtl = super::is_rtl();
     let frame = if compact {
@@ -689,7 +691,7 @@ impl Render for ServerPage {
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::card_bg_hover()))
                         .on_click(move |_, _, cx| go(Go::Server(id.clone()), cx))
-                        .child(square_avatar(icon_url, &other.name, 44.))
+                        .child(crate::ui::frame::server_icon(icon_url, &other.name, 44.))
                         .child(
                             v_flex()
                                 .min_w_0()

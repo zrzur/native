@@ -323,6 +323,9 @@ struct Inner {
     waiters: Mutex<HashMap<String, tokio::sync::oneshot::Sender<Result<v0::Message, Failure>>>>,
     /// The parts of `Ready` the socket asks for ([`AppCore::set_ready_fields`]).
     ready: RwLock<ReadyFields>,
+    /// (lane e2ee) What every message passes through on its way out
+    /// ([`AppCore::set_codec`]): end-to-end encryption.
+    codec: RwLock<Option<Arc<dyn crate::codec::MessageCodec>>>,
 }
 
 /// One session's core; cheap to clone (all clones are the same session).
@@ -374,6 +377,7 @@ impl AppCore {
                 store,
                 waiters: Mutex::new(HashMap::new()),
                 ready: RwLock::new(ReadyFields::app()),
+                codec: RwLock::new(None),
             }),
         };
         (core, rx)
@@ -381,6 +385,16 @@ impl AppCore {
 
     pub fn platform(&self) -> &Platform {
         &self.inner.platform
+    }
+
+    /// (lane e2ee) Messages leave through `codec` (the web's
+    /// `client.messageCodec`); `None` sends them as they are.
+    pub fn set_codec(&self, codec: Option<Arc<dyn crate::codec::MessageCodec>>) {
+        *self.inner.codec.write() = codec;
+    }
+
+    fn codec(&self) -> Option<Arc<dyn crate::codec::MessageCodec>> {
+        self.inner.codec.read().clone()
     }
 
     fn generation(&self) -> u64 {
@@ -931,15 +945,27 @@ impl AppCore {
                 if pending.failures > 0 {
                     tokio::time::sleep(outbox::retry_delay(pending.failures)).await;
                 }
-                let body: v0::DataMessageSend = match serde_json::from_value(pending.body()) {
-                    Ok(b) => b,
-                    Err(e) => {
-                        log::error!("bad message body: {e}");
-                        return;
-                    }
+                // (lane e2ee) through the codec: encrypted in an encrypted chat
+                let codec = core.codec();
+                let encoded = match &codec {
+                    Some(codec) => codec.encode(pending.channel.clone(), pending.body()).await,
+                    None => Ok(pending.body()),
                 };
-                let outcome = match api.send_message(&pending.channel, &body, None).await {
+                let sent = match encoded {
+                    Ok(json) => match serde_json::from_value::<v0::DataMessageSend>(json) {
+                        Ok(body) => api.send_message(&pending.channel, &body, None).await,
+                        Err(e) => {
+                            log::error!("bad message body: {e}");
+                            return;
+                        }
+                    },
+                    Err(kind) => Err(crate::codec::error_of_kind(&kind)),
+                };
+                let outcome = match sent {
                     Ok(message) => {
+                        if let Some(codec) = &codec {
+                            codec.sent(&message);
+                        }
                         if let Some(w) = core.inner.waiters.lock().remove(&pending.nonce) {
                             let _ = w.send(Ok(message.clone()));
                         }
@@ -1108,11 +1134,21 @@ impl AppCore {
     }
 
     pub fn edit_message(&self, channel: &str, message: &str, content: &str) {
-        let Ok(body) = serde_json::from_value::<v0::DataEditMessage>(serde_json::json!({ "content": content })) else {
-            return;
-        };
         let (c, m) = (channel.to_owned(), message.to_owned());
-        self.act(move |api| async move { api.edit_message(&c, &m, &body).await }, |_| None);
+        // (lane e2ee) an encrypted message is edited encrypted
+        let codec = self.codec();
+        let text = content.to_owned();
+        self.act(
+            move |api| async move {
+                let json = match codec {
+                    Some(codec) => codec.encode_edit(c.clone(), m.clone(), text).await.map_err(|k| crate::codec::error_of_kind(&k))?,
+                    None => serde_json::json!({ "content": text }),
+                };
+                let body = serde_json::from_value::<v0::DataEditMessage>(json).map_err(|e| ApiError::Decode(e.to_string()))?;
+                api.edit_message(&c, &m, &body).await
+            },
+            |_| None,
+        );
     }
 
     pub fn relation(&self, action: Relation, user: &str) {

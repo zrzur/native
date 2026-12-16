@@ -8,10 +8,12 @@
 //! | `ApplyApplication.tsx`  | [`open_apply_application`]      |
 //! | `SteamGames.tsx`        | [`open_steam_games`]            |
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder,
     px, relative,
 };
@@ -27,9 +29,7 @@ use crate::state::{AppState, Route};
 use crate::ui::settings::parts::{self, hrow};
 use crate::ui::{arg, colors, tf};
 
-fn hex(c: u32) -> Hsla {
-    gpui::rgb(c).into()
-}
+use crate::theme::tokens::hex; // (lane infra) one hex helper
 
 /// A footer action that calls a method of the dialog view.
 pub(super) fn act<V: 'static>(
@@ -242,7 +242,7 @@ impl OpenTicket {
             let server = self.server.clone();
             self.state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx));
             window.close_dialog(cx);
-            window.push_notification(already, cx);
+            crate::ui::kit::snackbar::notify(already.clone(), cx);
             return;
         }
         let subject = self.subject.read(cx).value().trim().to_owned();
@@ -279,7 +279,7 @@ impl OpenTicket {
                         this.state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel: id }, cx));
                         window.close_dialog(cx);
                         if old {
-                            window.push_notification(already, cx);
+                            crate::ui::kit::snackbar::notify(already.clone(), cx);
                         }
                     }
                     Err(e) => this.error = Some(e),
@@ -687,7 +687,7 @@ fn steam_tile(url: Option<String>, name: &str, size: Option<f32>, cx: &App) -> g
             None => d.w_full().h_full(),
         });
     match url {
-        Some(u) => base.child(img(SharedString::from(u)).size_full().object_fit(ObjectFit::Cover)),
+        Some(u) => base.child(img(SharedString::from(u)).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover)),
         None => base.child(div().text_size(px(font)).font_weight(FontWeight::SEMIBOLD).child(letter)),
     }
 }
@@ -1012,7 +1012,7 @@ impl Render for SteamGames {
             parts::select(&p, "steam-game-filter", filter_label, 240., move |menu, _, _| {
                 let all = {
                     let me = me.clone();
-                    gpui_component::menu::PopupMenuItem::new(t("All games").into_owned()).on_click(move |_, _, cx| {
+                    SelectItem::new(t("All games").into_owned()).on_click(move |_, _, cx| {
                         let _ = me.update(cx, |this, cx| {
                             this.game = None;
                             cx.notify();
@@ -1022,7 +1022,7 @@ impl Render for SteamGames {
                 let mut menu = menu.item(all);
                 for (id, name) in options.iter().cloned() {
                     let me = me.clone();
-                    menu = menu.item(gpui_component::menu::PopupMenuItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
                         let _ = me.update(cx, |this, cx| {
                             this.game = Some(id);
                             cx.notify();

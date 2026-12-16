@@ -21,6 +21,8 @@ pub struct Toggle {
     on: bool,
     disabled: bool,
     on_change: Option<Rc<dyn Fn(bool, &mut Window, &mut App)>>,
+    /// (lane infra) what a screen reader says (the row's label)
+    a11y_label: Option<SharedString>,
 }
 
 impl Toggle {
@@ -30,7 +32,13 @@ impl Toggle {
             on,
             disabled: false,
             on_change: None,
+            a11y_label: None,
         }
+    }
+    /// (lane infra) The name a screen reader says (the setting's label).
+    pub fn aria_label(mut self, l: impl Into<SharedString>) -> Self {
+        self.a11y_label = Some(l.into());
+        self
     }
     pub fn disabled(mut self, on: bool) -> Self {
         self.disabled = on;
@@ -52,6 +60,10 @@ impl RenderOnce for Toggle {
         // Target: 38x24, radius 11 (Toggle.tsx); the knob eases 180 ms (item 19)
         div()
             .id(self.id)
+            // (lane infra) a switch to screen readers, on or off
+            .role(gpui::Role::Switch)
+            .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
+            .when_some(self.a11y_label.clone(), |d, l| d.aria_label(l))
             .flex_none()
             .w(px(38.))
             .h(px(24.))

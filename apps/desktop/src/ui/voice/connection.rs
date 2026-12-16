@@ -219,6 +219,12 @@ pub fn region_name(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     )
 }
 
+/// (lane functest) where the voice card sits in the window (for the
+/// soundboard card above it)
+pub fn card_bounds() -> Option<Bounds<Pixels>> {
+    UI.with(|u| u.borrow().card)
+}
+
 /// Put inside the voice card: notes its place in the window for the panel
 pub fn probe() -> AnyElement {
     canvas(
@@ -227,7 +233,12 @@ pub fn probe() -> AnyElement {
         },
         |_, _, _, _| {},
     )
+    // (lane buttons) pinned to the card's own corner: without an inset the
+    // box sat at the padding's start (8 px in and down), so what opened
+    // above it stuck out past the card's end and touched its top
     .absolute()
+    .top_0()
+    .left_0()
     .size_full()
     .into_any_element()
 }
@@ -337,7 +348,7 @@ fn sparkline(values: Vec<f64>) -> AnyElement {
 }
 
 fn name_of(state: &AppState, server: Option<&str>, label: &Label) -> String {
-    let who = label.who.as_deref().map(|u| state.store.display_name(u, server)).unwrap_or_default();
+    let who = label.who.as_deref().map(|u| crate::ui::people::name_in(&state.store, u, server)).unwrap_or_default();
     let mine = label.who.is_none();
     let named = |key: &str| t_args(key, &[("who", Arg::Str(who.clone().into()))]);
     match label.source {

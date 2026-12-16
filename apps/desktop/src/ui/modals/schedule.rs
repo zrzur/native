@@ -9,6 +9,8 @@
 //! | `app/interface/scheduled/scheduledModel.ts`, `silent.ts`     | [`schedule_problem`], [`take_silent_prefix`] |
 //! | `modal/modals/ScheduledMessages.tsx`                         | [`open_scheduled_messages`]  |
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::rc::Rc;
 
 use chrono::{DateTime, Local, TimeZone, Timelike};
@@ -19,7 +21,6 @@ use gpui::{
 use gpui_component::{
     Icon, WindowExt as _,
     input::{InputEvent, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -287,7 +288,7 @@ fn read_recent(state: &Entity<AppState>, v: &Value, cx: &App) -> (Vec<(String, S
                 .or_else(|| user.and_then(|u| u.get("display_name").and_then(|n| n.as_str())).map(str::to_owned))
                 .or_else(|| user.and_then(|u| u.get("username").and_then(|n| n.as_str())).map(str::to_owned))
                 .or_else(|| m.pointer("/webhook/name").and_then(|n| n.as_str()).map(str::to_owned))
-                .unwrap_or_else(|| s.store.display_name(&author, None));
+                .unwrap_or_else(|| crate::ui::people::name_in(&s.store, &author, None));
             authors.push((author.clone(), name));
         }
         list.push((id, author));
@@ -312,7 +313,7 @@ impl Render for BulkDelete {
                 for c in RECENT_COUNTS {
                     let weak = weak.clone();
                     let label = t_args("{value, plural, one {Last # message} other {Last # messages}}", &[("value", (c as i64).into())]);
-                    menu = menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(label).on_click(move |_, _, cx| {
                         let _ = weak.update(cx, |v, cx| {
                             v.count = c;
                             cx.notify();
@@ -330,7 +331,7 @@ impl Render for BulkDelete {
             body = body.child(frame::select_field(&p, "bulk-from", Some(t("From").into_owned().into()), from_label, 340., move |menu, _, _| {
                 let any = {
                     let weak = weak.clone();
-                    PopupMenuItem::new(t("Anyone").into_owned()).on_click(move |_, _, cx| {
+                    SelectItem::new(t("Anyone").into_owned()).on_click(move |_, _, cx| {
                         let _ = weak.update(cx, |v, cx| {
                             v.author = None;
                             cx.notify();
@@ -340,7 +341,7 @@ impl Render for BulkDelete {
                 let mut menu = menu.item(any);
                 for (id, name) in authors.iter().cloned() {
                     let weak = weak.clone();
-                    menu = menu.item(PopupMenuItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
                         let _ = weak.update(cx, |v, cx| {
                             v.author = Some(id.clone());
                             cx.notify();

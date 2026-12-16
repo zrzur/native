@@ -16,6 +16,10 @@ use gpui::{Background, BoxShadow, Hsla, Rgba, linear_color_stop, linear_gradient
 
 use super::library::{LibraryTheme, active_library_theme};
 
+// (lane infra) the named fixed scales live in `theme/scale.rs`
+#[allow(unused_imports)] // the scales are for new code; old literals move later
+pub use super::scale::{motion, radius, space};
+
 /// `ZRZUR_UNIFIED_DARK` ("توت ليلي" / Midnight Pulse).
 pub mod dark {
     pub const BG_APP: u32 = 0x0A0B12;
@@ -235,6 +239,52 @@ pub fn hex(c: u32) -> Hsla {
 /// `rgb(r g b / a)` from 0xRRGGBB and an alpha.
 pub fn hexa(c: u32, a: f32) -> Hsla {
     hex(c).opacity(a)
+}
+
+/// (lane infra) `#rrggbb` text (spaces around allowed) as a colour;
+/// anything else is None.
+pub fn parse_hex(s: &str) -> Option<Hsla> {
+    let h = s.trim().strip_prefix('#')?;
+    if h.len() != 6 {
+        return None;
+    }
+    u32::from_str_radix(h, 16).ok().map(hex)
+}
+
+/// (lane infra) `#rrggbb` of a colour (alpha dropped), for SVG and CSS text.
+pub fn css_hex(c: Hsla) -> String {
+    let c: Rgba = c.into();
+    let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b))
+}
+
+/// (lane infra) `#rrggbb` and the alpha apart (`fill` + `fill-opacity`).
+pub fn css_hex_alpha(c: Hsla) -> (String, f32) {
+    (css_hex(c), Rgba::from(c).a)
+}
+
+/// (lane infra) `color-mix(in srgb, a share, b)` on the colour channels
+/// only, alpha set to 1 (both colours taken as opaque). `share` is a's part.
+pub fn mix_opaque(a: Hsla, b: Hsla, share: f32) -> Hsla {
+    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
+    let m = |x: f32, y: f32| x * share + y * (1. - share);
+    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: 1. }.into()
+}
+
+/// (lane infra) From `a` toward `b` by `t` (0 = a, 1 = b, clamped), alpha
+/// too: gradient stops.
+pub fn lerp(a: Hsla, b: Hsla, t: f32) -> Hsla {
+    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
+    let m = |x: f32, y: f32| x + (y - x) * t.clamp(0., 1.);
+    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
+}
+
+/// (lane infra) `a` mixed into `b` by `share`, alpha mixed like the
+/// channels (not premultiplied; [`mix`] is the browser's premultiplied one).
+pub fn mix_straight(a: Hsla, b: Hsla, share: f32) -> Hsla {
+    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
+    let m = |x: f32, y: f32| x * share + y * (1. - share);
+    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
 }
 
 /// CSS `color-mix(in srgb, a share, b)` (alpha included, premultiplied as

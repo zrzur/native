@@ -798,20 +798,24 @@ impl Detail {
         )
     }
 
-    /// `MatchGroups`: every match by round, with filters.
+    /// `MatchGroups`: every match by round, with filters. (lane events) Ported
+    /// 1:1: the filters are Discover's pill chips with their counts (a live
+    /// dot), each round a box with its head ("Best of N · x of y matches
+    /// played") and the matches as scoreboard lines (`MatchLine`). Round
+    /// names come from all matches, so a filter never renames a round.
     pub(super) fn render_match_groups(&mut self, _tv: &Value, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity().downgrade();
         let mine = self.entry(cx).map(|e| data::id(&e).to_owned());
         let filter = self.match_filter;
         let real: Vec<Value> = self.match_list().iter().filter(|m| !data::is_bye(m)).cloned().collect();
-        let keep = |m: &Value| match filter {
+        let test = |m: &Value, f: MatchFilter| match f {
             MatchFilter::All => true,
             MatchFilter::Live => s(m, "status") == Some("Running"),
-            MatchFilter::Open => matches!(s(m, "status"), Some("Ready" | "Running" | "Disputed" | "Pending")),
+            MatchFilter::Open => matches!(s(m, "status"), Some("Pending" | "Ready" | "Disputed")),
             MatchFilter::Done => s(m, "status") == Some("Done"),
             MatchFilter::Mine => mine.is_some() && (s(m, "a") == mine.as_deref() || s(m, "b") == mine.as_deref()),
         };
-        let mut tabs = parts::tabs();
+        let count = |f: MatchFilter| real.iter().filter(|m| test(m, f)).count();
         let mut choices = vec![
             (MatchFilter::All, t_ctx("tournament matches", "All")),
             (MatchFilter::Live, t_ctx("tournament status", "Live")),
@@ -821,34 +825,59 @@ impl Detail {
         if mine.is_some() {
             choices.push((MatchFilter::Mine, t_ctx("tournament matches", "Mine")));
         }
+        // `Filters`
+        let mut filters = hrow().flex_wrap().gap(px(8.));
         for (f, label) in choices {
             let this = this.clone();
-            tabs = tabs.child(
-                parts::tab(format!("match-filter-{f:?}"), label.into_owned(), filter == f, None).on_click(move |_, _, cx| {
-                    let _ = this.update(cx, |v, cx| {
-                        v.match_filter = f;
-                        cx.notify();
-                    });
-                }),
+            let on = filter == f;
+            let n_of = count(f);
+            filters = filters.child(
+                hrow()
+                    .id(SharedString::from(format!("match-filter-{f:?}")))
+                    .items_center()
+                    .gap(px(8.))
+                    .h(px(32.))
+                    .px(px(14.))
+                    .rounded(px(999.))
+                    .border_1()
+                    .border_color(if on { gpui::transparent_black() } else { tok::border_subtle() })
+                    .when(on, |d| d.bg(tok::nav_selected()))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(if on { tok::fg_primary() } else { tok::fg_secondary() })
+                    .cursor_pointer()
+                    .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
+                    .when(f == MatchFilter::Live && n_of > 0, |d| d.child(div().flex_none().size(px(8.)).rounded_full().bg(tok::danger())))
+                    .child(label.into_owned())
+                    .when(f != MatchFilter::All, |d| {
+                        d.child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(labels::number(n_of as i64)))
+                    })
+                    .on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |v, cx| {
+                            v.match_filter = f;
+                            cx.notify();
+                        });
+                    }),
             );
         }
         let open = self.opener();
-        let mut col = v_flex().w_full().gap(px(16.)).child(tabs);
-        let shown: Vec<Value> = real.into_iter().filter(|m| keep(m)).collect();
-        if shown.is_empty() {
+        let mut col = v_flex().w_full().min_w_0().gap(px(16.)).child(filters);
+        if !real.iter().any(|m| test(m, filter)) {
             let text = if filter == MatchFilter::Live {
                 t("No match is being played right now")
             } else {
                 t("No matches here")
             };
-            return col
-                .child(parts::empty_state("game-controller", text.into_owned(), None, None))
-                .into_any_element();
+            return col.child(parts::empty_state("calendar", text.into_owned(), None, None)).into_any_element();
         }
-        for section in data::sections(&shown) {
+        for section in data::sections(&real) {
             let columns = section.rounds.len();
             for (i, round) in section.rounds.iter().enumerate() {
                 let Some(first) = round.first() else { continue };
+                let shown: Vec<&Value> = round.iter().filter(|m| test(m, filter)).collect();
+                if shown.is_empty() {
+                    continue;
+                }
                 let name = match section.part.kind {
                     Kind::League | Kind::Group => labels::round(data::RoundName::Round(n(first, "round"))),
                     _ => labels::round(data::round_name(i, columns)),
@@ -858,24 +887,174 @@ impl Detail {
                 } else {
                     format!("{} \u{b7} {name}", labels::part(section.part))
                 };
-                let mut grid = hrow().flex_wrap().gap(px(10.));
-                for m in round {
-                    grid = grid.child(div().w(px(260.)).child(self.match_card(m, open.clone(), None, cx)));
-                }
-                col = col.child(
-                    v_flex()
-                        .gap(px(8.))
-                        .child(
-                            hrow()
-                                .gap(px(8.))
-                                .items_center()
-                                .child(div().font_weight(FontWeight::SEMIBOLD).child(head))
-                                .child(parts::note(crate::ui::tf("Best of {0}", &[n(first, "best_of").into()]))),
-                        )
-                        .child(grid),
+                let done = round.iter().filter(|m| s(m, "status") == Some("Done")).count() as i64;
+                let meta = format!(
+                    "{} \u{b7} {}",
+                    crate::ui::tf("Best of {0}", &[n(first, "best_of").into()]),
+                    crate::ui::tf(
+                        "{0} of {1, plural, one {# match played} other {# matches played}}",
+                        &[labels::number(done).into(), (round.len() as i64).into()]
+                    )
                 );
+                // `Group` + `GroupHead`
+                let mut group = v_flex()
+                    .w_full()
+                    .overflow_hidden()
+                    .rounded(px(crate::ui::kit::shape::card()))
+                    .bg(tok::box_bg())
+                    .border_1()
+                    .border_color(tok::card_border())
+                    .shadow(super::super::super::home_kit::card_lift())
+                    .child(
+                        hrow()
+                            .items_end()
+                            .justify_between()
+                            .gap(px(12.))
+                            .pt(px(14.))
+                            .px(px(16.))
+                            .pb(px(10.))
+                            .child(
+                                super::super::super::home_kit::auto_dir(&head)
+                                    .min_w_0()
+                                    .text_size(px(15.))
+                                    .line_height(px(20.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(tok::fg_primary()),
+                            )
+                            .child(div().flex_none().whitespace_nowrap().text_size(px(12.)).text_color(tok::fg_muted()).child(meta)),
+                    );
+                for m in shown {
+                    group = group.child(self.match_line(m, mine.as_deref(), open.clone()));
+                }
+                col = col.child(group);
             }
         }
         col.into_any_element()
+    }
+
+    /// `MatchLine`: one match as a scoreboard line: side A (reading towards
+    /// the score), the score cells or "vs", side B, the state, a caret.
+    fn match_line(&self, m: &Value, mine: Option<&str>, open: Open) -> AnyElement {
+        let status = s(m, "status").unwrap_or_default().to_owned();
+        let r = m.get("result").filter(|r| r.is_object());
+        let decided = r.and_then(|r| s(r, "decided")).map(str::to_owned);
+        let undecided = matches!(status.as_str(), "Pending" | "Ready" | "Running" | "Disputed");
+        let is_mine = mine.is_some() && (s(m, "a") == mine || s(m, "b") == mine);
+        let rtl = crate::ui::is_rtl();
+        let side = |key: &str| {
+            let id = s(m, key);
+            let name = self.name(id);
+            let winner = r.and_then(|r| s(r, "winner"));
+            let won = r.is_some() && id.is_some() && winner == id;
+            let lost = r.is_some() && id.is_some() && winner != id;
+            let color = if id.is_none() {
+                tok::fg_muted()
+            } else if won || undecided {
+                tok::fg_primary()
+            } else if lost {
+                tok::fg_muted()
+            } else {
+                tok::fg_secondary()
+            };
+            let pic = div()
+                .flex_none()
+                .size(px(28.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(tok::fg_primary().opacity(0.09))
+                .text_color(tok::fg_secondary())
+                .text_size(px(11.))
+                .font_weight(FontWeight::BOLD)
+                .when(lost, |d| d.opacity(0.6))
+                .child(match id {
+                    Some(_) => data::initials(&name).into_any_element(),
+                    None => parts::any_icon("question", 14., tok::fg_secondary()).into_any_element(),
+                });
+            let label = super::super::super::home_kit::auto_dir(&name)
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .font_weight(if won { FontWeight::BOLD } else if id.is_none() { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
+                .when(id.is_none(), |d| d.italic());
+            let seed = id.and_then(|i| self.seed(i)).map(|sd| {
+                div().flex_none().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(sd.to_string())
+            });
+            // side A reads towards the score: its picture next to the score
+            let row = hrow().flex_1().flex_basis(px(0.)).min_w_0().items_center().gap(px(10.)).text_color(color);
+            if key == "a" {
+                row.justify_end().children(seed).child(label).child(pic)
+            } else {
+                row.child(pic).child(label).children(seed)
+            }
+        };
+        let score_cell = |v: Option<i64>, won: bool| {
+            div()
+                .min_w(px(28.))
+                .h(px(28.))
+                .px(px(4.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(8.))
+                .bg(if won { tok::accent().opacity(0.14) } else { tok::fg_primary().opacity(0.06) })
+                .text_color(if won { tok::accent_text() } else { tok::fg_secondary() })
+                .text_size(px(14.))
+                .font_weight(FontWeight::BOLD)
+                .child(v.map(|x| x.to_string()).unwrap_or_default())
+        };
+        let winner = r.and_then(|r| s(r, "winner"));
+        let score = hrow().flex_none().w(px(76.)).items_center().justify_center().gap(px(4.));
+        let score = match r {
+            Some(res) if decided.as_deref() != Some("Bye") => score
+                .child(score_cell(res.get("score_a").and_then(Value::as_i64), winner.is_some() && winner == s(m, "a")))
+                .child(div().text_color(tok::fg_muted()).child(":"))
+                .child(score_cell(res.get("score_b").and_then(Value::as_i64), winner.is_some() && winner == s(m, "b"))),
+            _ => score.child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(tok::fg_muted())
+                    .child(t_ctx("tournament match", "vs").to_uppercase()),
+            ),
+        };
+        let state: Option<AnyElement> = match status.as_str() {
+            "Running" => Some(parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true).into_any_element()),
+            "Disputed" => Some(parts::chip(Some("warning"), tok::warning(), tok::warning(), labels::match_status("Disputed")).into_any_element()),
+            "Ready" => Some(parts::chip(Some("hand-waving"), tok::accent(), tok::fg_primary(), labels::match_status("Ready")).into_any_element()),
+            "Pending" => Some(parts::tone_chip(labels::Tone::Quiet, labels::match_status("Pending")).into_any_element()),
+            _ => match decided.as_deref() {
+                Some("NoShow") => Some(parts::tone_chip(labels::Tone::Quiet, labels::decided("NoShow")).into_any_element()),
+                Some("Referee") => Some(parts::chip(Some("gavel"), tok::fg_muted(), tok::fg_muted(), labels::match_status("Done")).into_any_element()),
+                _ => None,
+            },
+        };
+        let id = data::id(m).to_owned();
+        hrow()
+            .id(SharedString::from(format!("match-row-{id}")))
+            .w_full()
+            .min_h(px(56.))
+            .px(px(16.))
+            .gap(px(12.))
+            .items_center()
+            .border_t_1()
+            .border_color(tok::border_subtle())
+            .text_size(px(14.))
+            .cursor_pointer()
+            .hover(|d| d.bg(tok::nav_hover()))
+            // your own match: a bar of the accent on its start edge
+            .when(is_mine, |d| {
+                d.child(div().absolute().top_0().bottom_0().w(px(3.)).bg(tok::accent()).when(rtl, |d| d.right_0()).when(!rtl, |d| d.left_0()))
+            })
+            .relative()
+            .child(side("a"))
+            .child(score)
+            .child(side("b"))
+            .child(hrow().flex_none().w(px(112.)).justify_end().min_w_0().children(state))
+            .child(div().flex_none().w(px(16.)).flex().justify_center().child(super::super::super::home_kit::icon("caret-right", 16., tok::fg_muted())))
+            .on_click(move |_, _, cx| open(&id, cx))
+            .into_any_element()
     }
 }

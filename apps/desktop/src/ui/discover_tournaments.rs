@@ -161,8 +161,8 @@ impl DiscoverTournaments {
 
     /// `WordMenu` for the status.
     fn status_menu(&self, cx: &Context<Self>) -> AnyElement {
-        use gpui_component::button::{Button, ButtonVariants as _};
-        use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+        // (lane controls) the app's one select with the word as its trigger
+        use crate::ui::kit::select::{Select, SelectItem, chevron};
         let name = |v: &str| {
             if v.is_empty() {
                 t("Not over yet").into_owned()
@@ -174,25 +174,10 @@ impl DiscoverTournaments {
         let label = name(&self.status);
         let me = cx.entity().downgrade();
         let current = self.status.clone();
-        Button::new("discover-status")
-            .ghost()
-            .p_0()
-            .h(px(28.))
-            .child(
-                hrow()
-                    .gap(px(4.))
-                    .items_center()
-                    .text_size(px(20.))
-                    .line_height(px(28.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(if chosen { tok::fg_primary() } else { tok::fg_muted() })
-                    .child(label)
-                    .child(icon("caret-down", 16., if chosen { tok::fg_primary() } else { tok::fg_muted() })),
-            )
-            .dropdown_menu(move |mut menu, _, _| {
+        Select::menu("discover-status", label, move |mut menu, _, _| {
                 for value in STATUSES {
                     let me = me.clone();
-                    menu = menu.item(PopupMenuItem::new(name(value)).checked(value == current).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(name(value)).checked(value == current).on_click(move |_, _, cx| {
                         let _ = me.update(cx, |this, cx| {
                             this.status = value.to_owned();
                             this.load(None, cx);
@@ -200,6 +185,22 @@ impl DiscoverTournaments {
                     }));
                 }
                 menu
+            })
+            .compact()
+            .menu_min_w(200.)
+            .trigger(move |ts, _, _| {
+                let color = if chosen { tok::fg_primary() } else { tok::fg_muted() };
+                hrow()
+                    .h(px(28.))
+                    .gap(px(4.))
+                    .items_center()
+                    .text_size(px(20.))
+                    .line_height(px(28.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(color)
+                    .child(ts.label)
+                    .child(chevron(ts.open, 16., color))
+                    .into_any_element()
             })
             .into_any_element()
     }

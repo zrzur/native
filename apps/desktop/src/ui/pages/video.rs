@@ -22,7 +22,7 @@ use gpui_component::{
     input::{Input, InputEvent, InputState},
 };
 use gpui_kit_assets::IconName as L;
-use reqwest::Url;
+use url::Url;
 use zrzur_i18n::t;
 
 use super::super::home_kit::{hrow, tok};

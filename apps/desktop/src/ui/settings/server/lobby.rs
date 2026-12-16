@@ -5,6 +5,8 @@
 //! `lobbySections.ts`. The lobby's role questions (`LobbyRoleQuestionsEditor`)
 //! are edited under Access (`joining_questions.rs`) and kept as they are.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::rc::Rc;
 
 use gpui::{
@@ -14,7 +16,6 @@ use gpui::{
 use gpui_component::{
     Icon, WindowExt as _,
     input::{Input, InputState, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -909,7 +910,7 @@ impl LobbyPage {
             if let Some(none) = &none {
                 let (page, f) = (page.clone(), on_pick.clone());
                 menu = menu.item(
-                    PopupMenuItem::new(none.clone())
+                    SelectItem::new(none.clone())
                         .checked(current.is_empty())
                         .on_click(move |_, _, cx| {
                             let f = f.clone();
@@ -923,7 +924,7 @@ impl LobbyPage {
             for (cid, name) in list.clone() {
                 let (page, f) = (page.clone(), on_pick.clone());
                 menu = menu.item(
-                    PopupMenuItem::new(channel_label(&name, false))
+                    SelectItem::new(channel_label(&name, false))
                         .checked(cid == current)
                         .on_click(move |_, _, cx| {
                             let (f, cid) = (f.clone(), cid.clone());
@@ -1150,7 +1151,7 @@ impl LobbyPage {
             parts::select(p, id, shown, 220., move |mut menu, _, _| {
                 for (v, label) in options.clone() {
                     let page = page.clone();
-                    menu = menu.item(PopupMenuItem::new(label).checked(v == value).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(label).checked(v == value).on_click(move |_, _, cx| {
                         let _ = page.update(cx, |this, cx| {
                             set(&mut this.appearance, v);
                             cx.notify();
@@ -1772,7 +1773,7 @@ fn open_picker(window: &mut Window, cx: &mut App, title: String, on_pick: impl F
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, cx| {
-        let dialog = dialog.entrance(motion_entrance);
+        let dialog = dialog.entrance(motion_entrance).centered();
         let p = colors(cx);
         let mut grid = v_flex().gap(px(4.));
         for line in PALETTE {

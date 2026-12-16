@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, App, FontStyle, FontWeight, HighlightStyle, IntoElement, ParentElement, SharedString,
-    StrikethroughStyle, Styled, UnderlineStyle, div, prelude::FluentBuilder, px,
+    StrikethroughStyle, Styled, StyledImage as _, UnderlineStyle, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{h_flex, v_flex};
 use zrzur_core::Store;
@@ -46,6 +46,9 @@ struct Runs {
     /// each link's address and the words it shows (`RenderAnchor`'s
     /// `children`): a masked link `[text](url)` warns on click
     shown: Vec<(String, String)>,
+    /// (lane regress) custom emoji drawn as pictures: the text range that
+    /// stands for each (`:name:`, what a copy gives) and its emoji id
+    objects: Vec<(Range<usize>, String)>,
 }
 
 impl Runs {
@@ -99,7 +102,7 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                     Some(v0::Channel::DirectMessage { recipients, .. }) => {
                         let me = cx.store.me.as_deref().unwrap_or_default();
                         let other = recipients.iter().find(|r| r.as_str() != me).or(recipients.first());
-                        Some(format!("@{}", other.map(|u| cx.store.display_name(u, None)).unwrap_or_default()))
+                        Some(format!("@{}", other.map(|u| crate::ui::people::name_in(&cx.store, u, None)).unwrap_or_default()))
                     }
                     Some(_) => Some(zrzur_i18n::t("Notes").into_owned()),
                     None => None,
@@ -122,7 +125,8 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 out.links.push((start..out.text.len(), url.clone()));
                 out.shown.push((url.clone(), out.text[start..].to_owned()));
             }
-            Inline::UserMention(id) => out.push(&format!("@{}", cx.store.display_name(id, cx.server)), mention(p, style)),
+            // (lane people) never "@" alone or the id
+            Inline::UserMention(id) => out.push(&format!("@{}", crate::ui::people::name_in(cx.store, id, cx.server)), mention(p, style)),
             Inline::RoleMention(id) => {
                 let name = cx
                     .server
@@ -147,7 +151,11 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
             }
             Inline::CustomEmoji(id) => {
                 let name = cx.store.emojis.get(id).map(|e| e.name.clone()).unwrap_or_else(|| "emoji".into());
-                out.push(&format!(":{name}:"), style)
+                let start = out.text.len();
+                out.push(&format!(":{name}:"), style);
+                if files_url().is_some() {
+                    out.objects.push((start..out.text.len(), id.clone()));
+                }
             }
             Inline::Math(tex) => out.push(tex, merge(style, HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() })),
             Inline::LineBreak => out.push("\n", style),
@@ -229,9 +237,11 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         },
     };
     let shown = std::rc::Rc::new(runs.shown);
+    let objects = runs.objects.into_iter().filter_map(|(range, emoji)| custom_emoji_object(range, &emoji)).collect();
     // (lane select) the mouse selects and copies message text
     let order = super::selection::order_for_id(&id);
     BidiText::new(SharedString::from(id), SharedString::from(runs.text))
+        .objects(objects)
         .selectable(order)
         .base(base)
         .highlights(runs.styles)
@@ -283,50 +293,34 @@ pub fn custom_emoji_url(id: &str) -> Option<String> {
     files_url().map(|f| format!("{f}/emojis/{id}"))
 }
 
-/// `RenderCustomEmoji` (plugins/customEmoji.tsx): a paragraph that holds
-/// custom emoji is drawn as its text pieces with each emoji's picture
-/// (`{files}/emojis/:id`) between them (the web tries the picture even
-/// for an emoji it has not loaded). Big ("jumbo") emoji are 48 px, else 1.375em
-/// (22 px at 16 px text). None: no custom emoji, the usual text element.
-fn with_custom_emoji(cx: &Ctx, id: &str, items: &[Inline], dir: Direction, big: bool) -> Option<AnyElement> {
-    if !items.iter().any(|i| matches!(i, Inline::CustomEmoji(_))) {
-        return None;
-    }
-    let files = files_url()?;
-    let size = if big { 48. } else { 22. };
-    let rtl = match dir {
-        Direction::Rtl => true,
-        Direction::Ltr => false,
-        Direction::Auto => fallback_rtl(),
-    };
-    let mut row = h_flex().flex_wrap().items_center().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: the paragraph's own direction
-    let mut run: Vec<Inline> = Vec::new();
-    let mut n = 0;
-    let flush = |row: gpui::Div, run: &mut Vec<Inline>, n: &mut usize| {
-        if run.is_empty() {
-            return row;
-        }
-        *n += 1;
-        let el = text_element(cx, format!("{id}.e{n}"), run, dir);
-        run.clear();
-        row.child(el)
-    };
-    for item in items {
-        match item {
-            Inline::CustomEmoji(e) => {
-                row = flush(row, &mut run, &mut n);
-                row = row.child(
-                    gpui::img(SharedString::from(format!("{files}/emojis/{e}")))
-                        .size(px(size))
-                        .mx(px(1.))
-                        .flex_none(),
-                );
-            }
-            other => run.push(other.clone()),
-        }
-    }
-    row = flush(row, &mut run, &mut n);
-    Some(row.into_any_element())
+/// `RenderCustomEmoji` (plugins/customEmoji.tsx): a custom emoji is a
+/// picture inside the paragraph's text (`{files}/emojis/:id`; the web tries
+/// the picture even for an emoji it has not loaded). (lane regress) It is
+/// one neutral character of the one bidi paragraph, as the web's `<img>`:
+/// "مرحبا :e: عالم" reads right to left across it. 1.4em (22.4 px at 16 px
+/// text), or the jumbo size of an emoji-only message (`BIG`).
+fn custom_emoji_object(range: Range<usize>, emoji: &str) -> Option<super::bidi_text::InlineObject> {
+    let url = custom_emoji_url(emoji)?;
+    let big = BIG.with(|b| b.get());
+    let size = if big > 0. { big } else { EMOJI_SIZE };
+    // `EmojiBase`: margin 0 0.05em 0 0.1em
+    let (ml, mr) = (size / 1.4 * 0.1, size / 1.4 * 0.05);
+    let element = div()
+        .w(px(size + ml + mr))
+        .h(px(size))
+        .pl(px(ml))
+        .child(
+            // a square of the emoji size, the picture contained in it (its
+            // own shape, no fill behind it); GIF/WebP animate
+            gpui::img(SharedString::from(url))
+                .size(px(size))
+                .object_fit(gpui::ObjectFit::Contain)
+                // `CustomEmoji`'s fallback: an emoji that cannot be loaded
+                // shows "◇" in its square
+                .with_fallback(move || div().size(px(size)).flex().items_center().justify_center().child("◇").into_any_element()),
+        )
+        .into_any_element();
+    Some(super::bidi_text::InlineObject { range, width: size + ml + mr, height: size, element })
 }
 
 fn aligned(dir: Direction, el: impl IntoElement) -> gpui::Div {
@@ -341,13 +335,7 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
         Block::Paragraph { content, .. } if content.iter().all(|i| matches!(i, Inline::LineBreak)) => {
             div().h(gpui::rems(1.25 * content.len().max(1) as f32 - 0.5)).into_any_element()
         }
-        Block::Paragraph { dir, content } => {
-            let big = BIG.with(|b| b.get());
-            match with_custom_emoji(cx, &path, content, *dir, big) {
-                Some(el) => aligned(*dir, el).into_any_element(),
-                None => aligned(*dir, text_element(cx, path, content, *dir)).into_any_element(),
-            }
-        }
+        Block::Paragraph { dir, content } => aligned(*dir, text_element(cx, path, content, *dir)).into_any_element(),
         Block::Subtext { dir, content } => aligned(*dir, text_element(cx, path, content, *dir)).text_xs().text_color(p.fg_muted).into_any_element(),
         Block::Heading { dir, level, content } => {
             let el = aligned(*dir, text_element(cx, path, content, *dir)).font_weight(FontWeight::BOLD).text_color(p.header_primary);
@@ -441,17 +429,30 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
 
 /// The whole message body.
 thread_local! {
-    /// The message being drawn holds only emoji (`emoji_size`).
-    static BIG: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The message being drawn holds only emoji (`emoji_size`): the
+    /// emoji's size in px, 0 when it does not.
+    static BIG: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
 }
 
+/// (lane media) `--emoji-size`: 1.4em (22.4 px at the message's 16 px),
+/// `--emoji-size-medium` 36 px when the message is only emoji (two or
+/// more), `--emoji-size-large` 40 px for a single one (stoatWebTheme.ts,
+/// markdown/elements.ts `emojiSize`).
+pub const EMOJI_SIZE: f32 = 22.4;
+const EMOJI_SIZE_MEDIUM: f32 = 36.;
+const EMOJI_SIZE_LARGE: f32 = 40.;
+
 pub fn render(cx: &Ctx, doc: &Document) -> AnyElement {
-    let big = doc.emoji_size.is_some();
+    let big = match doc.emoji_size {
+        Some(zrzur_markdown::EmojiSize::Large) => EMOJI_SIZE_LARGE,
+        Some(_) => EMOJI_SIZE_MEDIUM,
+        None => 0.,
+    };
     BIG.with(|b| b.set(big));
     v_flex()
         .w_full()
         .gap_1()
-        .when(big, |d| d.text_3xl())
+        .when(big > 0., |d| d.text_size(px(big)).line_height(px(big + 4.)))
         .children(doc.blocks.iter().enumerate().map(|(i, b)| block(cx, b, format!("{}:{i}", cx.key))))
         .into_any_element()
 }

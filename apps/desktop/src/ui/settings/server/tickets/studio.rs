@@ -272,7 +272,7 @@ fn preview(p: &Palette, blocks: &Value) -> Vec<AnyElement> {
                         .bg(p.card)
                         .border_1()
                         .border_color(parts::border_subtle())
-                        .child(div().flex_none().w(px(4.)).bg(accent))
+                        .child(crate::ui::kit::shape::edge_start(div().flex_none().w(px(4.)).bg(accent), 7.))
                         .child(inner)
                         .into_any_element(),
                 );

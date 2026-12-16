@@ -375,7 +375,7 @@ pub enum ReduceMotion {
     Off,
 }
 
-/// The Animations switch (`MotionMode`): off (the default), automatic, on.
+/// The Animations switch (`MotionMode`): off, automatic, on (the native default).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum MotionMode {
     #[default]
@@ -395,7 +395,7 @@ pub struct MotionSettings {
 impl Default for MotionSettings {
     fn default() -> Self {
         Self {
-            mode: MotionMode::Off,
+            mode: MotionMode::On,
             reduce: ReduceMotion::System,
             areas: MOTION_AREAS
                 .iter()
@@ -588,7 +588,11 @@ fn phase_to(p: &PhaseSettings, out: &mut zrzur_logic::state::motion::PhaseSettin
 
 /// The kit's settings from the saved store.
 pub fn from_store(m: &zrzur_logic::state::motion::Motion) -> MotionSettings {
+    // Native default (Maher, 2026-12-15: "the app must feel alive"): until
+    // the person picks a mode, animations are on. The web starts with them
+    // off; a picked mode (any of the three) is kept as the web keeps it.
     let mode = match m.mode.as_str() {
+        _ if !m.chose => MotionMode::On,
         "on" => MotionMode::On,
         "auto" => MotionMode::Auto,
         _ => MotionMode::Off,

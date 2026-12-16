@@ -346,7 +346,7 @@ fn media_box(
         })
         .map(|d| match held {
             Some(tile) => d.child(tile),
-            None => d.child(img(SharedString::from(shown_url)).size_full().object_fit(ObjectFit::Contain)),
+            None => d.child(img(SharedString::from(shown_url)).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain)),
         })
         .into_any_element()
 }
@@ -405,11 +405,11 @@ fn player_box(cx: &EmbedCtx, id: String, shown_url: String, image: String, page:
         })
         .map(|d| match held {
             Some(tile) => d.child(tile),
-            None => d.child(img(SharedString::from(shown_url)).size_full().object_fit(ObjectFit::Cover)).child(
+            None => d.child(img(SharedString::from(shown_url)).size_full().rounded(px(10.)).object_fit(ObjectFit::Cover)).child(
                 div().absolute().inset_0().flex().items_center().justify_center().child(
                     div()
                         .size(px(56.))
-                        .rounded_full()
+                        .rounded(px(12.)) // (lane buttons) no icon in a circle
                         .flex()
                         .items_center()
                         .justify_center()

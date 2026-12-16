@@ -22,6 +22,8 @@ pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
         crate::ui::avatar::on_gateway(e, me.as_deref(), cx);
         // open profiles follow their person (lane pagesx, LiveProfiles)
         crate::ui::pages::live_profiles::on_gateway(e);
+        // (lane dmove) the Discord move page follows its move
+        crate::ui::discord_move::on_gateway(e, cx);
         // Ask to Join notices (lane pagesx, GameJoinNotices)
         if matches!(e, EventV1::GameJoinRequest(_) | EventV1::GameJoinAnswer { .. }) {
             crate::ui::pages::game_join_notices::on_gateway(e, &state, cx);

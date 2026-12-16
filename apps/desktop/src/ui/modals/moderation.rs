@@ -10,14 +10,15 @@
 //! | `RemoveMember.tsx`   | [`open_remove_member`]   |
 //! | `ReportContent.tsx` (+ `safety/labels.tsx`, `safety/styles.ts`) | [`open_report_content`] |
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon, WindowExt as _,
     input::{InputEvent, InputState, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -46,7 +47,9 @@ fn show_error(state: &Entity<AppState>, e: String, cx: &mut App) {
 }
 
 fn username(state: &Entity<AppState>, user: &str, cx: &App) -> String {
-    state.read(cx).store.user(user).map(|u| u.username.clone()).unwrap_or_default()
+    // (lane people) never empty: a remembered name, "Loading…" or "Unknown user"
+    let s = state.read(cx);
+    crate::ui::people::username(s, user).unwrap_or_else(|| crate::ui::people::name(s, user, None))
 }
 
 /// `<Avatar src=… size={64} />`
@@ -65,9 +68,6 @@ fn body_text(s: impl Into<SharedString>) -> gpui::Div {
     div().w_full().text_center().text_size(px(15.)).line_height(px(24.)).child(crate::ui::dir_text::says(s.into()))
 }
 
-fn hex(c: u32) -> Hsla {
-    gpui::rgb(c).into()
-}
 
 /// `useDurationFormat()` (`Intl.DurationFormat`) for the units these
 /// dialogs use. `short`: the timeout chips ("5 min", "1 hr"); long: the
@@ -321,7 +321,7 @@ impl Render for Ban {
                 move |mut menu, _, _| {
                     for s in HISTORY {
                         let w = weak.clone();
-                        menu = menu.item(PopupMenuItem::new(history_label(s)).checked(s == current).on_click(move |_, _, cx| {
+                        menu = menu.item(SelectItem::new(history_label(s)).checked(s == current).on_click(move |_, _, cx| {
                             let _ = w.update(cx, |v, cx| {
                                 v.delete_seconds = s;
                                 cx.notify();
@@ -651,7 +651,7 @@ impl ReportTarget {
             }
             "Message" => {
                 if let Some(msg) = find_message(state, id) {
-                    let author = state.store.display_name(&msg.author, None);
+                    let author = crate::ui::people::name_in(&state.store, &msg.author, None);
                     spec.label = spec.label.or_else(|| msg.content.clone().filter(|c| !c.is_empty()).or(Some(author)));
                     spec.image = user_avatar(state, &msg.author, None);
                 }

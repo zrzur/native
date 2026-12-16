@@ -42,9 +42,7 @@ pub mod tok {
         }
         .into()
     }
-    pub fn hex(v: u32) -> Hsla {
-        rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 1.)
-    }
+    pub use crate::theme::tokens::hex; // (lane infra) one hex helper
     /// `--z-bg-page` / `--z-bg-chat`
     pub fn bg_page() -> Hsla {
         let t = crate::ui::frame::tok::current();
@@ -614,7 +612,7 @@ pub fn round_action(id: impl Into<gpui::ElementId>, name: &'static str, hover: H
         .group(group.clone())
         .flex_none()
         .size(px(34.))
-        .rounded_full()
+        .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
         .flex()
         .items_center()
         .justify_center()

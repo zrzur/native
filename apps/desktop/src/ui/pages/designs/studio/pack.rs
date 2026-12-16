@@ -731,31 +731,21 @@ impl Render for Pack {
                         });
                     })));
                 let kinds2 = kinds.clone();
-                // the type: one press for the next open type (the web's select)
-                let kind_chip = hrow()
-                    .id(sid("pack-kind", &i.to_string()))
-                    .min_h(px(32.))
-                    .px(px(10.))
-                    .items_center()
-                    .justify_between()
-                    .gap(px(6.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(tok::field_border())
-                    .bg(tok::bg_input())
-                    .text_size(px(13.))
-                    .text_color(tok::fg_primary())
-                    .cursor_pointer()
-                    .on_click(move |_, _, cx| {
-                        let _ = km.update(cx, |p, cx| {
-                            let now = p.kind_of(&p.rows[i]);
-                            let at = kinds2.iter().position(|k| *k == now).map(|n| (n + 1) % kinds2.len()).unwrap_or(0);
-                            p.rows[i].kind = kinds2.get(at).copied();
-                            cx.notify();
-                        });
-                    })
-                    .child(parts::kind_word(kind))
-                    .child(crate::ui::kit::icon("caret-down", 14., tok::fg_muted()));
+                // the type: the web's select (lane controls: the app's one select)
+                let kind_chip = crate::ui::kit::Select::new(
+                    sid("pack-kind", &i.to_string()),
+                    Some(kind),
+                    kinds.iter().map(|k| crate::ui::kit::SelectOption::new(*k, parts::kind_word(k))).collect(),
+                )
+                .compact()
+                .menu_min_w(160.)
+                .on_change(move |v, _, cx| {
+                    let picked = kinds2.iter().copied().find(|k| *k == &*v);
+                    let _ = km.update(cx, |p, cx| {
+                        p.rows[i].kind = picked;
+                        cx.notify();
+                    });
+                });
                 let state: AnyElement = match row.sent {
                     Some("waiting") => div().child(t("Waiting").into_owned()).into_any_element(),
                     Some("sending") => div().child(t("Sending…").into_owned()).into_any_element(),

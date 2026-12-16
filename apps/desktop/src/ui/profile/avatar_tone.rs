@@ -244,11 +244,18 @@ pub fn banner(tone: Rgb) -> (Hsla, Hsla) {
 /// the light ones, less where the muted text would no longer read at WCAG
 /// AA (4.5:1) or as well as it did on the plain surface.
 pub fn surface(tone: Rgb, base: Hsla) -> Hsla {
+    let light = luminance(of(base)) > 0.4;
+    surface_at(tone, base, if light { 0.10 } else { 0.14 })
+}
+
+/// (lane profile) [`surface`] with `share` of the colour at most (the glass
+/// wash: more at the banner's edge, less at the foot), stepped down the
+/// same way while the muted text would lose its contrast.
+pub fn surface_at(tone: Rgb, base: Hsla, share: f32) -> Hsla {
     let (t, b) = (rgb(tone), of(base));
     let muted = of(crate::ui::frame::tok::fg_muted());
     let need = contrast(muted, b).min(4.5);
-    let light = luminance(b) > 0.4;
-    let mut share = if light { 0.10 } else { 0.14 };
+    let mut share = share;
     while share > 0. {
         let s = mix(t, b, share);
         if contrast(muted, s) >= need {

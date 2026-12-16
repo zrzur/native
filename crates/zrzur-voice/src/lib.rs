@@ -23,6 +23,8 @@ pub mod audio;
 mod call;
 #[cfg(feature = "camera")]
 pub mod camera;
+// (lane e2ee) end-to-end encrypted calls (0029)
+pub mod e2ee;
 pub mod keys;
 pub mod loopback;
 pub mod session;
@@ -176,6 +178,7 @@ impl Voice {
             volumes: self.volumes.clone(),
             bitrate,
             headless: false,
+            e2ee: None,
         }
     }
 
@@ -316,9 +319,18 @@ pub struct Joining {
     volumes: HashMap<String, f32>,
     bitrate: Bitrate,
     headless: bool,
+    /// (lane e2ee) Where the first call key comes from when the server
+    /// says the call is end-to-end encrypted
+    e2ee: Option<crate::e2ee::KeySource>,
 }
 
 impl Joining {
+    /// (lane e2ee) An encrypted chat's call takes its first key from `source`
+    pub fn with_e2ee(mut self, source: crate::e2ee::KeySource) -> Self {
+        self.e2ee = Some(source);
+        self
+    }
+
     /// Join without opening the microphone and speakers (tests, bots):
     /// send with `Call::frames`, read what is heard with
     /// `Shared::heard_level`.
@@ -343,6 +355,15 @@ impl Joining {
             previous_session: None,
         };
         let answer = api.join_call(&self.channel, &data).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+        // (lane e2ee) an encrypted chat's call: never a plain call instead,
+        // no key, no join
+        let keys = if crate::e2ee::join_says_encrypted(&answer) {
+            let Some(source) = self.e2ee else { anyhow::bail!("E2eeCallNotReady") };
+            let first = source().await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            Some(crate::e2ee::CallKeys::new(first))
+        } else {
+            None
+        };
         let connecting = Call::connect(
             self.channel,
             me,
@@ -353,6 +374,7 @@ impl Joining {
             self.volumes,
             self.bitrate,
             events,
+            keys,
         );
         tokio::time::timeout(std::time::Duration::from_secs(20), connecting)
             .await

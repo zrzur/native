@@ -462,7 +462,7 @@ impl Render for SuperchargeServer {
                 div()
                     .relative()
                     .child(halo())
-                    .child(crate::ui::frame::square_avatar(icon_url.clone(), &name, 60.))
+                    .child(crate::ui::frame::server_icon(icon_url.clone(), &name, 60.))
                     .when(level > 0, |d| {
                         d.child(
                             hrow()
@@ -856,7 +856,7 @@ impl Render for SuperchargeServer {
             let mut people = div().flex().flex_wrap().gap(px(8.));
             for entry in &info.superchargers {
                 let known = s.store.user(&entry.user_id).is_some();
-                let who = if known { s.store.display_name(&entry.user_id, None) } else { "\u{2026}".into() };
+                let who = crate::ui::people::name_in(&s.store, &entry.user_id, None);
                 let uid = entry.user_id.clone();
                 let st = self.state.clone();
                 people = people.child(
@@ -949,7 +949,7 @@ impl Render for SuperchargeServer {
                 .child(
                     hrow()
                         .gap(px(12.))
-                        .child(crate::ui::frame::square_avatar(icon_url.clone(), &name, 44.))
+                        .child(crate::ui::frame::server_icon(icon_url.clone(), &name, 44.))
                         .child(
                             v_flex()
                                 .flex_1()
@@ -1021,7 +1021,7 @@ impl Render for SuperchargeServer {
             .title(tf("Wings for {0}", &[arg(crate::ui::pages::applications::isolate(&name))]))
             .max_height(820.)
             .child(body)
-            .action(Action::close())
+            // (lane giftupd) the title's X closes it: no "Close" beside it
             .action(Action::new(t("Give a Wing").into_owned()).loading(pending).disabled(give_off).on_click(move |window, cx| {
                 let _ = me2.update(cx, |v, cx| v.press_give(window, cx));
             }))

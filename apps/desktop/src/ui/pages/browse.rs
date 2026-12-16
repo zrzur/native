@@ -19,7 +19,7 @@ use gpui::{
 };
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
-use reqwest::Url;
+use url::Url;
 use zrzur_i18n::t;
 
 use super::super::home_kit::{hrow, tok};

@@ -5,6 +5,8 @@
 //! ticket (`TicketPage`, `support/<id>`: the talk, a reply, close or
 //! reopen). Routes in `zrzur_core::routes_routes`.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -14,7 +16,6 @@ use gpui::{
 };
 use gpui_component::{
     input::{InputState, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -279,7 +280,7 @@ impl Render for NewTicket {
         let about = select(&p, "sup-category", category_name(current), 240., move |mut menu, _, _| {
             for c in CATEGORIES {
                 let v = view.clone();
-                menu = menu.item(PopupMenuItem::new(category_name(c)).checked(current == c).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(category_name(c)).checked(current == c).on_click(move |_, _, cx| {
                     let _ = v.update(cx, |this, cx| {
                         this.category = c;
                         cx.notify();

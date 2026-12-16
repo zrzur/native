@@ -114,7 +114,7 @@ pub fn server_stats(state: &Entity<AppState>, server: &str, cx: &App) -> Option<
                                 .when(!rtl, |d| d.right(px(-4.)))
                                 .when(rtl, |d| d.left(px(-4.)))
                                 .size(px(13.))
-                                .rounded_full()
+                                .rounded(px(4.)) // (lane buttons) no icon in a circle
                                 .flex()
                                 .items_center()
                                 .justify_center()

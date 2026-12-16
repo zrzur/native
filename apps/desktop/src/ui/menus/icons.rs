@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::{Hsla, Image, ImageFormat, Img, Rgba, Styled, img, px};
+use gpui::{Hsla, Image, ImageFormat, Img, Styled, img, px};
 
 const DRAWINGS: &[(&str, &str)] = &[
     ("app-window", include_str!("../../../assets/hugeicons/app-window.svg")),
@@ -483,11 +483,7 @@ thread_local! {
     static CACHE: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());
 }
 
-fn hex(c: Hsla) -> (String, f32) {
-    let c: Rgba = c.into();
-    let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
-    (format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b)), c.a)
-}
+use crate::theme::tokens::css_hex_alpha as hex; // (lane infra)
 
 fn inner(svg: &str) -> &str {
     let start = svg.find("<svg").and_then(|i| svg[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);

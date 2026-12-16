@@ -140,6 +140,9 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
                     .gap(px(6.))
                     .p(px(8.))
                     .rounded(px(10.))
+                    // (lane profile) `itemBox`: the chip's tint and its line
+                    .border_1()
+                    .border_color(tone::border_subtle())
                     .bg(tone::bg_raised())
                     .cursor_pointer()
                     .hover(|d| d.bg(tone::nav_hover()))
@@ -178,6 +181,9 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
                     .gap(px(6.))
                     .p(px(8.))
                     .rounded(px(10.))
+                    // (lane profile) `itemBox`: the chip's tint and its line
+                    .border_1()
+                    .border_color(tone::border_subtle())
                     .bg(tone::bg_raised())
                     .cursor_pointer()
                     .hover(|d| d.bg(tone::nav_hover()))

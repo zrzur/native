@@ -194,7 +194,7 @@ fn conversation_name(state: &AppState, channel: &str) -> String {
     match state.store.channels.get(channel) {
         Some(v0::Channel::Group { name, .. }) => name.clone(),
         Some(v0::Channel::DirectMessage { recipients, .. }) => {
-            recipients.iter().find(|r| **r != me).map(|r| state.store.display_name(r, None)).unwrap_or_default()
+            recipients.iter().find(|r| **r != me).map(|r| crate::ui::people::name_in(&state.store, r, None)).unwrap_or_default()
         }
         _ => String::new(),
     }
@@ -218,7 +218,7 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
     let s = state.read(cx);
     let p = colors(cx);
     let ids: Vec<String> = s.store.voice.get(channel).map(|l| l.iter().map(|v| v.id.clone()).collect()).unwrap_or_default();
-    let names = ids.iter().map(|id| s.store.display_name(id, None)).collect::<Vec<_>>().join(&t(", "));
+    let names = ids.iter().map(|id| crate::ui::people::name_in(&s.store, id, None)).collect::<Vec<_>>().join(&t(", "));
     let since = call_since(s, channel).map(call_duration);
     let rtl = crate::ui::is_rtl();
     let mut faces = crate::ui::kit::hrow().flex_none();
@@ -300,7 +300,8 @@ fn corner_button(id: &'static str, glyph: &'static str, label: String, on: impl 
         .flex()
         .items_center()
         .justify_center()
-        .rounded_full()
+        // (lane buttons) no icon in a circle (Maher)
+        .rounded(px(10.))
         .border_1()
         .border_color(tok::border_subtle())
         .bg(bg)
@@ -430,7 +431,8 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
             .flex()
             .items_center()
             .justify_center()
-            .rounded_full()
+            // (lane buttons) no icon in a circle (Maher)
+            .rounded(px(10.))
             .bg(bg)
             .cursor_pointer()
             .child(icon(glyph, 18., fg))

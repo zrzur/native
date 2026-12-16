@@ -128,18 +128,34 @@ impl PublicTournament {
         let name = s(&tv, "name").unwrap_or("tournament");
         let clean: String = name.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
         let file = format!("{}.ics", clean.split_whitespace().collect::<Vec<_>>().join("-").chars().take(60).collect::<String>());
-        let dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
-        let rx = cx.prompt_for_new_path(&dir, Some(&file));
+        // (lane events) no save dialog: into Downloads, then opened in the
+        // system's calendar app (as `Detail::download_calendar`)
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let Ok(Ok(Some(target))) = rx.await else { return };
             let fut = async move { api.public_tournament_calendar(&id).await };
             let result = match crate::runtime::run(fut).await {
-                Ok(Ok(bytes)) => std::fs::write(&target, bytes).map_err(|e| e.to_string()),
+                Ok(Ok(bytes)) => {
+                    let dir = dirs::download_dir()
+                        .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
+                        .unwrap_or_else(std::env::temp_dir);
+                    let _ = std::fs::create_dir_all(&dir);
+                    crate::media::download::place(&dir, &file)
+                        .and_then(|(path, mut f)| {
+                            use std::io::Write as _;
+                            f.write_all(&bytes).map(|_| path)
+                        })
+                        .map_err(|e| e.to_string())
+                }
                 Ok(Err(e)) => Err(crate::ui::modals::error_message(&e)),
                 Err(e) => Err(e.to_string()),
             };
             let _ = this.update(cx, |v, cx| {
-                v.calendar_error = result.err();
+                match result {
+                    Ok(path) => {
+                        cx.open_with_system(&path);
+                        v.calendar_error = None;
+                    }
+                    Err(e) => v.calendar_error = Some(e),
+                }
                 cx.notify();
             });
         })

@@ -128,6 +128,18 @@ pub fn open(channel: &str, cx: &mut App) {
     cx.refresh_windows();
 }
 
+/// (lane media) The meter's bar for the newest `n` samples: their RMS in
+/// dB, -50 dB (silence) to 0 dB mapped onto 0.08..1.
+fn window_level(samples: &[i16], n: usize) -> f32 {
+    let tail = &samples[samples.len().saturating_sub(n)..];
+    if tail.is_empty() {
+        return 0.08;
+    }
+    let sum: f32 = tail.iter().map(|s| (*s as f32 / 32768.).powi(2)).sum();
+    let rms = (sum / tail.len() as f32).sqrt().max(1e-6);
+    ((20. * rms.log10() + 50.) / 50.).clamp(0.08, 1.)
+}
+
 /// The level meter and the timer, every 100 ms while recording.
 fn meter(channel: String, cx: &mut App) {
     cx.spawn(async move |cx| {
@@ -155,8 +167,14 @@ fn meter(channel: String, cx: &mut App) {
                             r.phase = Phase::Limit;
                             r.engine = None;
                         } else {
-                            let level = r.shared.as_ref().map(|s| s.level()).unwrap_or(0.);
-                            let level = (level * 4.).clamp(0.08, 1.);
+                            // (lane media) the sound of the last 100 ms that
+                            // went into the file (not one 10 ms frame of the
+                            // call's level), on a 50 dB scale: the web's
+                            // `rms * 4` rides on Chrome's auto gain, and
+                            // without it a desk mic stayed on the 0.08 floor
+                            // (the meter looked flat)
+                            let level = r.samples.lock().map(|s| window_level(&s, RATE as usize / 10)).unwrap_or(0.08);
+                            log::debug!("recorder: meter {level:.2}");
                             r.levels.pop_front();
                             r.levels.push_back(level);
                         }
@@ -267,7 +285,7 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
         .id("recorder-cancel")
         .flex_none()
         .size(px(40.))
-        .rounded_full()
+        .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
         .flex()
         .items_center()
         .justify_center()
@@ -330,7 +348,7 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
         .id("recorder-send")
         .flex_none()
         .size(px(40.))
-        .rounded_full()
+        .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
         .flex()
         .items_center()
         .justify_center()
@@ -365,4 +383,19 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
     };
     // in the message box's place: the box's own side margins
     Some(div().flex_none().px(px(12.)).child(bar).into_any_element())
+}
+
+#[cfg(test)]
+mod level_tests {
+    use super::window_level;
+
+    #[test]
+    fn meter_follows_the_sound() {
+        let quiet = vec![0i16; 4800];
+        let speech: Vec<i16> = (0..4800).map(|i| ((i as f32 * 0.06).sin() * 1600.) as i16).collect();
+        let loud: Vec<i16> = (0..4800).map(|i| ((i as f32 * 0.06).sin() * 16000.) as i16).collect();
+        assert_eq!(window_level(&quiet, 4800), 0.08);
+        let (s, l) = (window_level(&speech, 4800), window_level(&loud, 4800));
+        assert!(s > 0.3 && s < l && l > 0.8, "{s} {l}");
+    }
 }

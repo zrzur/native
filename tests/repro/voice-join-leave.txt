@@ -1,0 +1,16 @@
+# area: voice
+# log: warn,zrzur::voice=debug,zrzur_voice=debug,livekit=info
+# needs: a voice <channel> you may join (a second account in it shows video/audio)
+# expect: joins, the call bar shows; mute and deafen toggle; leave ends the call cleanly
+voice-join <channel>
+wait 5
+voice-mute
+wait 1
+voice-deafen
+wait 1
+voice-deafen
+voice-mute
+wait 1
+voice-details
+wait 3
+voice-leave

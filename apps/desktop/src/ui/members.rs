@@ -7,8 +7,8 @@
 //! channel header, as the web's `TextChannel.tsx` does.
 
 use gpui::{
-    App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
-    prelude::FluentBuilder,
+    App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{h_flex, v_flex};
 use zrzur_i18n::t;
@@ -70,23 +70,38 @@ pub fn panel_columns(state: &Entity<AppState>, width: f32, cx: &App) -> Option<g
         }
         columns = columns.child(col);
     }
-    Some(div().id("members-columns").size_full().overflow_y_scroll().child(columns).into_any_element())
+    Some(
+        div()
+            .id("members-columns")
+            .size_full()
+            .overflow_y_scroll()
+            .child(columns)
+            .into_any_element(),
+    )
 }
 
 /// The rows of the member list: group titles and members.
 fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
     let p = colors(cx);
     let s = state.read(cx);
+    // (lane features) MemberSidebar.tsx `GroupMemberSidebar`
+    if s.current_server().is_none() {
+        return group_rows(state, cx);
+    }
     let server_id = s.current_server()?;
     s.current_channel()?;
     let server = s.store.servers.get(server_id)?;
     let rtl = super::is_rtl();
 
     // hoisted roles, highest first (lowest rank number)
-    let mut hoisted: Vec<(&String, &zrzur_core::models::Role)> = server.roles.iter().filter(|(_, r)| r.hoist).collect();
+    let mut hoisted: Vec<(&String, &zrzur_core::models::Role)> =
+        server.roles.iter().filter(|(_, r)| r.hoist).collect();
     hoisted.sort_by_key(|(_, r)| r.rank);
 
-    let mut groups: Vec<(String, Vec<String>, bool)> = hoisted.iter().map(|(_, r)| (r.name.clone(), vec![], true)).collect();
+    let mut groups: Vec<(String, Vec<String>, bool)> = hoisted
+        .iter()
+        .map(|(_, r)| (r.name.clone(), vec![], true))
+        .collect();
     let mut online = Vec::new();
     let mut offline = Vec::new();
     for ((sid, uid), member) in &s.store.members {
@@ -95,13 +110,19 @@ fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
         }
         let user = s.store.user(uid);
         let is_online = user.is_some_and(|u| {
-            u.online && !matches!(u.status.as_ref().and_then(|st| st.presence.as_ref()), Some(zrzur_core::models::Presence::Invisible))
+            u.online
+                && !matches!(
+                    u.status.as_ref().and_then(|st| st.presence.as_ref()),
+                    Some(zrzur_core::models::Presence::Invisible)
+                )
         });
         if !is_online {
             offline.push(uid.clone());
             continue;
         }
-        let top = hoisted.iter().position(|(rid, _)| member.roles.contains(rid));
+        let top = hoisted
+            .iter()
+            .position(|(rid, _)| member.roles.contains(rid));
         match top {
             Some(i) => groups[i].1.push(uid.clone()),
             None => online.push(uid.clone()),
@@ -141,87 +162,225 @@ fn rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
                 .child(super::dir_text::auto_line(&title))
                 // (lane rtlfix) `<span>{" – "}{count}</span>` in a right-to-left
                 // paragraph: the dash takes the paragraph's direction ("5 –" seen)
-                .child(if rtl { format!("{count} –") } else { format!("– {count}") })
+                .child(if rtl {
+                    format!("{count} –")
+                } else {
+                    format!("– {count}")
+                })
                 .into_any_element(),
-            Item::Member(uid, is_online) => {
-                let user = s.store.user(&uid);
-                let name = s.store.display_name(&uid, Some(server_id));
-                let status = user.and_then(|u| u.status.as_ref()).and_then(|st| st.text.clone()).filter(|t| !t.is_empty());
-                let colour = if is_online { p.fg_primary } else { p.fg_muted };
-                let is_owner = owner == uid;
-                let (st, open_uid, sid) = (state.clone(), uid.clone(), server_id.to_owned());
-                let (st2, menu_uid, menu_sid, menu_ch) =
-                    (state.clone(), uid.clone(), server_id.to_owned(), s.current_channel());
-                crate::ui::kit::hrow()
-                    .id(gpui::SharedString::from(format!("member:{uid}")))
-                    .h(px(sizes::MEMBER_ROW))
-                    .flex_none()
-                    .mx(px(8.))
-                    .px(px(8.))
-                    .gap(px(8.))
-                    .rounded(px(8.))
-                    .cursor_pointer()
-                    .hover(|d| d.bg(p.hover))
-                    // `floatingUserMenus`: the card beside the row (`UserCard`)
-                    .on_click(move |ev, window, cx| super::profile::open_card_at(
-                        window,
-                        cx,
-                        &st,
-                        &open_uid,
-                        Some(sid.clone()),
-                        // beside the list, never over it
-                        gpui::point(if rtl { ev.position().x + gpui::px(24.) } else { ev.position().x - gpui::px(24.) }, ev.position().y),
-                        if rtl { gpui::Anchor::TopLeft } else { gpui::Anchor::TopRight },
-                    ))
-                    .on_mouse_down(gpui::MouseButton::Right, move |ev: &gpui::MouseDownEvent, window, cx| {
-                        crate::ui::menus::open_user_menu(
-                            &st2,
-                            crate::ui::menus::UserMenuTarget {
-                                user: menu_uid.clone(),
-                                server: Some(menu_sid.clone()),
-                                channel: menu_ch.clone(),
-                                ..Default::default()
-                            },
-                            ev.position,
-                            window,
-                            cx,
-                        )
-                    })
-                    .child(
-                        div()
-                            .when(!is_online, |d| d.opacity(0.3))
-                            .child(avatar(user_avatar(s, &uid, Some(server_id)), 32., &p, Some(presence_of(&p, user)))),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .justify_center()
-                            .child(
-                                crate::ui::kit::hrow()
-                                    .min_w_0()
-                                    .gap(px(5.))
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_size(px(14.))
-                                            .line_height(px(20.))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(colour)
-                                            .child(crate::ui::dir_text::auto_one(&name)),
-                                    )
-                                    // (lane badges) MemberSidebar.tsx: `BotLabel`, then
-                                    // `BadgeMark id="server_owner" size="xs" mode="hover"`
-                                    .children(user.and_then(|u| super::profile::server_tag(&state, &p, u, "members")))
-                                    .when_some(user.filter(|u| u.bot.is_some()), |d, u| d.child(super::profile::sections::bot_label_for(u)))
-                                    .when(is_owner, |d| d.children(super::profile::badges::mark_hover("server_owner", 16., &uid))),
-                            )
-                            .children(status.map(|st| div().text_size(px(12.)).line_height(px(16.)).truncate().text_color(p.fg_muted).child(st))),
-                    )
-                    .into_any_element()
-            }
+            Item::Member(uid, is_online) => member_row(
+                state,
+                cx,
+                &uid,
+                is_online,
+                Some(server_id),
+                owner == uid,
+                s.current_channel(),
+            ),
         });
     }
     Some(list)
+}
+
+/// (lane features) `GroupMemberSidebar`: "{n} members", then every
+/// recipient sorted by name (`compareNames`), 44 px rows; the user menu
+/// carries the group, so its owner gets "Remove member".
+fn group_rows(state: &Entity<AppState>, cx: &App) -> Option<Vec<gpui::AnyElement>> {
+    let p = colors(cx);
+    let s = state.read(cx);
+    let channel = s.current_channel()?;
+    let Some(zrzur_core::models::Channel::Group { recipients, .. }) =
+        s.store.channels.get(&channel)
+    else {
+        return None;
+    };
+    let rtl = super::is_rtl();
+    let mut ids = recipients.clone();
+    ids.sort_by_cached_key(|u| s.store.display_name(u, None).to_lowercase());
+    let mut list: Vec<gpui::AnyElement> = Vec::with_capacity(ids.len() + 1);
+    // MemberTitle
+    list.push(
+        super::kit::hrow()
+            .h(px(sizes::MEMBER_ROW))
+            .flex_none()
+            .items_end()
+            .pb(px(6.))
+            .when(!rtl, |d| d.pl(px(16.)).pr(px(8.)))
+            .when(rtl, |d| d.pr(px(16.)).pl(px(8.)))
+            .text_size(px(12.))
+            .line_height(px(14.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(p.fg_muted)
+            .whitespace_nowrap()
+            // (lane features) the plural message: Arabic says "عضو واحد",
+            // "عضوان", "# أعضاء"… instead of "1 عضو"
+            .child(crate::ui::tf("{0, plural, one {# member} other {# members}}", &[(ids.len() as i64).into()]))
+            .into_any_element(),
+    );
+    for uid in ids {
+        let online = s.store.user(&uid).is_some_and(|u| {
+            u.online
+                && !matches!(
+                    u.status.as_ref().and_then(|st| st.presence.as_ref()),
+                    Some(zrzur_core::models::Presence::Invisible)
+                )
+        });
+        list.push(member_row(
+            state,
+            cx,
+            &uid,
+            online,
+            None,
+            false,
+            Some(channel.clone()),
+        ));
+    }
+    Some(list)
+}
+
+/// One `Member` row (server or group).
+fn member_row(
+    state: &Entity<AppState>,
+    cx: &App,
+    uid: &str,
+    is_online: bool,
+    server: Option<&str>,
+    is_owner: bool,
+    channel: Option<String>,
+) -> gpui::AnyElement {
+    let p = colors(cx);
+    let s = state.read(cx);
+    let rtl = super::is_rtl();
+    let uid = uid.to_owned();
+    let user = s.store.user(&uid);
+    let name = crate::ui::people::name_in(&s.store, &uid, server);
+    let status = user
+        .and_then(|u| u.status.as_ref())
+        .and_then(|st| st.text.clone())
+        .filter(|t| !t.is_empty());
+    // (lane features) `userInformation().colour`: the member's top
+    // coloured role (`ServerMember.roleColour`); muted when offline
+    let role = server.and_then(|sv| crate::ui::panels::role_colour(s, sv, &uid));
+    let colour = match role {
+        Some(c) if is_online => c,
+        Some(c) => c.opacity(0.6),
+        None if is_online => p.fg_primary,
+        None => p.fg_muted,
+    };
+    let (st, open_uid, sid) = (state.clone(), uid.clone(), server.map(str::to_owned));
+    let (st2, menu_uid, menu_sid, menu_ch) = (
+        state.clone(),
+        uid.clone(),
+        server.map(str::to_owned),
+        channel,
+    );
+    crate::ui::kit::hrow()
+        .id(gpui::SharedString::from(format!("member:{uid}")))
+        .h(px(sizes::MEMBER_ROW))
+        .flex_none()
+        .mx(px(8.))
+        .px(px(8.))
+        .gap(px(8.))
+        .rounded(px(8.))
+        .cursor_pointer()
+        .hover(|d| d.bg(p.hover))
+        // `floatingUserMenus`: the card beside the row (`UserCard`)
+        .on_click(move |ev, window, cx| {
+            super::profile::open_card_at(
+                window,
+                cx,
+                &st,
+                &open_uid,
+                sid.clone(),
+                // beside the list, never over it
+                gpui::point(
+                    if rtl {
+                        ev.position().x + gpui::px(24.)
+                    } else {
+                        ev.position().x - gpui::px(24.)
+                    },
+                    ev.position().y,
+                ),
+                if rtl {
+                    gpui::Anchor::TopLeft
+                } else {
+                    gpui::Anchor::TopRight
+                },
+            )
+        })
+        .on_mouse_down(
+            gpui::MouseButton::Right,
+            move |ev: &gpui::MouseDownEvent, window, cx| {
+                crate::ui::menus::open_user_menu(
+                    &st2,
+                    crate::ui::menus::UserMenuTarget {
+                        user: menu_uid.clone(),
+                        server: menu_sid.clone(),
+                        channel: menu_ch.clone(),
+                        ..Default::default()
+                    },
+                    ev.position,
+                    window,
+                    cx,
+                )
+            },
+        )
+        .child(div().when(!is_online, |d| d.opacity(0.3)).child(avatar(
+            user_avatar(s, &uid, server),
+            32.,
+            &p,
+            Some(presence_of(&p, user)),
+        )))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .justify_center()
+                .child(
+                    crate::ui::kit::hrow()
+                        .min_w_0()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(14.))
+                                .line_height(px(20.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(colour)
+                                .child(crate::ui::dir_text::auto_one(&name)),
+                        )
+                        // (lane badges) MemberSidebar.tsx: `BotLabel`, then
+                        // `BadgeMark id="server_owner" size="xs" mode="hover"`
+                        .children(
+                            user.and_then(|u| super::profile::server_tag(&state, &p, u, "members")),
+                        )
+                        .when_some(user.filter(|u| u.bot.is_some()), |d, u| {
+                            d.child(super::profile::sections::bot_label_for(u))
+                        })
+                        .when(is_owner, |d| {
+                            d.children(super::profile::badges::mark_hover(
+                                "server_owner",
+                                16.,
+                                &uid,
+                            ))
+                        }),
+                )
+                // (lane gaps) rich presence: what they are doing, when no status says it (`ActivityLine`)
+                .children(
+                    status
+                        .is_none()
+                        .then(|| user.and_then(|u| super::profile::activity::line(s, u)))
+                        .flatten(),
+                )
+                .children(status.map(|st| {
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .truncate()
+                        .text_color(p.fg_muted)
+                        .child(st)
+                })),
+        )
+        .into_any_element()
 }

@@ -5,6 +5,8 @@
 //! Not ported: the Wings way to a custom link (the web's billing plans,
 //! which the native app does not load), and the streamer-mode mask on codes.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -16,7 +18,6 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState},
-    menu::{PopupMenu, PopupMenuItem},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -705,7 +706,7 @@ impl InvitesPage {
                 .map(|c| c.1.clone())
                 .unwrap_or_else(|| t("First channel everyone can read").into_owned());
             let page = cx.entity();
-            let menu = move |mut menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
+            let menu = move |mut menu: SelectMenu, _: &mut Window, _: &mut gpui::App| {
                 for (id, name) in std::iter::once((
                     String::new(),
                     t("First channel everyone can read").into_owned(),
@@ -713,7 +714,7 @@ impl InvitesPage {
                 .chain(channels.iter().cloned())
                 {
                     let page = page.clone();
-                    menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(name).on_click(move |_, _, cx| {
                         page.update(cx, |this, cx| {
                             this.channel = id.clone();
                             cx.notify();

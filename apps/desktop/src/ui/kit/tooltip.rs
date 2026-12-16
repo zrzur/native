@@ -14,8 +14,36 @@ use super::tokens;
 
 pub struct Tooltip {
     text: SharedString,
+    /// (lane media) words read again at each paint (a play button whose
+    /// tip turns from "Play" to "Pause" while the pointer stays on it)
+    live: Option<std::rc::Rc<dyn Fn(&App) -> SharedString>>,
     /// a new number per tooltip, so each one plays its enter animation
     serial: usize,
+    /// (lane features) a dialog, menu or card was already up when the
+    /// tooltip came: it stays. One that opens later (the tooltip's own
+    /// button opened it) hides the tooltip, as on the web.
+    born_over: bool,
+}
+
+thread_local! {
+    /// (lane features) where the pointer was when the last dialog opened
+    static OPENED_AT: std::cell::Cell<Option<gpui::Point<gpui::Pixels>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// (lane features) a dialog opens: a tooltip that comes up later at the same
+/// spot (the pointer still on the button that opened it) stays hidden.
+pub fn note_overlay(window: &Window) {
+    OPENED_AT.with(|c| c.set(Some(window.mouse_position())));
+}
+
+/// (lane features) a dialog, a context menu or a profile card is up.
+fn overlay_up(window: &mut Window, cx: &mut App) -> bool {
+    use gpui_component::WindowExt as _;
+    window.has_active_dialog(cx)
+        || crate::ui::menus::is_open(cx)
+        || crate::ui::profile::card_is_open(cx)
+        || crate::ui::profile::server_card::is_open(cx)
 }
 
 /// `offset(5)`: the gap between the tooltip and its anchor.
@@ -28,6 +56,14 @@ static SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::
 impl Render for Tooltip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
+        if overlay_up(window, cx)
+            && (!self.born_over || OPENED_AT.with(|c| c.get()) == Some(window.mouse_position()))
+        {
+            return div().size_0();
+        }
+        if let Some(live) = self.live.as_ref() {
+            self.text = live(cx);
+        }
         // GPUI places the tooltip at the pointer; a small gap keeps it off
         // the anchor as `offset(5)` does on the web
         // FloatingManager's MotionPresence, area "tooltips" (rise 110ms
@@ -78,9 +114,25 @@ pub fn tooltip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text: SharedString = text.into();
-    move |_, cx| {
+    move |window, cx| {
         let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        cx.new(|_| Tooltip { text: text.clone(), serial }).into()
+        let born_over = overlay_up(window, cx);
+        cx.new(|_| Tooltip { text: text.clone(), live: None, serial, born_over }).into()
+    }
+}
+
+/// (lane media) [`tooltip`] whose words follow a state: `text` is read
+/// again whenever the tooltip paints.
+pub fn tooltip_live(
+    text: impl Fn(&App) -> SharedString + 'static,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text: std::rc::Rc<dyn Fn(&App) -> SharedString> = std::rc::Rc::new(text);
+    move |window, cx| {
+        let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let first = text(cx);
+        let live = Some(text.clone());
+        let born_over = overlay_up(window, cx);
+        cx.new(|_| Tooltip { text: first, live, serial, born_over }).into()
     }
 }
 
@@ -108,7 +160,9 @@ pub fn tooltip_box(text: impl Into<SharedString>, cx: &App) -> gpui::Div {
 /// letter, like the web's dir="auto"; in Arabic the sentence order stays.
 fn tip_text(s: &SharedString) -> gpui::AnyElement {
     if crate::ui::is_rtl() {
-        s.clone().into_any_element()
+        // (lane giftupd) a long or mixed Arabic tip wraps in reading order
+        // (the update tip came out with its lines swapped)
+        crate::ui::dir_text::says(s.as_ref())
     } else {
         crate::ui::dir_text::auto_one(s.as_ref())
     }

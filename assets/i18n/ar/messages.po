@@ -51628,3 +51628,455 @@ msgstr "تم التوثيق. العلامة على سيرفرك الآن."
 #: components/ui/components/features/profiles/badges/useBadgeText.ts
 msgid "By application, for real studios, companies, creators and projects of any size: proven ownership of the official website, or a Discord server or account verified elsewhere showing a Zrzur code. A server Discord has verified gets it right away; the Zrzur team reviews the others."
 msgstr "بطلب، للاستوديوهات والشركات وصنّاع المحتوى والمشاريع الحقيقية بأي حجم: إثبات ملكية الموقع الرسمي، أو سيرفر على Discord أو حساب موثّق في مكان آخر يعرض رمز زرزور. السيرفر الذي وثّقه Discord يحصل عليها فورًا، ويراجع فريق زرزور البقية."
+
+#: native/platform/update.rs
+msgid "Update failed"
+msgstr "تعذّر التحديث"
+
+#: native/platform/update.rs
+msgid "The new version could not be checked, so nothing was installed. Try again, or get it from zrzur.com/download."
+msgstr "تعذّر التحقق من النسخة الجديدة، لذلك لم يُثبَّت شيء. حاول مجددًا أو نزّلها من zrzur.com/download."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the Zrzur bot to your Discord server. Discord shows what it may do; it only reads the server."
+msgstr "أضف بوت زرزور إلى سيرفرك في ديسكورد. يعرض ديسكورد ما يُسمح له به؛ وهو يقرأ السيرفر فقط."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the bot"
+msgstr "أضف البوت"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the bot on Discord"
+msgstr "أضف البوت في ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Also move AutoMod rules and the welcome screen"
+msgstr "انقل أيضًا قواعد الإشراف التلقائي وشاشة الترحيب"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Animated Lottie stickers can't move."
+msgstr "لا يمكن نقل ملصقات Lottie المتحركة."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules"
+msgstr "قواعد الإشراف التلقائي"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules Zrzur has a match for"
+msgstr "قواعد الإشراف التلقائي التي لها مقابل في زرزور"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules: {0}"
+msgstr "قواعد الإشراف التلقائي: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Build"
+msgstr "البناء"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Can't move"
+msgstr "لا يمكن نقله"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Cancel and remove what was built"
+msgstr "ألغِ واحذف ما بُني"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Cancel the move"
+msgstr "ألغِ النقل"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories, channels and roles"
+msgstr "الفئات والقنوات والأدوار"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories, channels and their permissions, roles with their colours"
+msgstr "الفئات والقنوات وصلاحياتها، والأدوار بألوانها"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Channels and categories"
+msgstr "القنوات والفئات"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Channels, roles and emoji come over in a few clicks."
+msgstr "القنوات والأدوار والإيموجي تنتقل ببضع نقرات."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Control of the server is not copied. You switch it on yourself in Roles for: {0}"
+msgstr "لا تُنسخ صلاحيات التحكم بالسيرفر. فعّلها بنفسك في الأدوار لـ: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Could not be moved: {0}"
+msgstr "تعذّر نقله: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord"
+msgstr "ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord asked Zrzur to slow down."
+msgstr "طلب ديسكورد من زرزور أن يبطئ."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord can't be linked on this server yet."
+msgstr "لا يمكن ربط ديسكورد على هذا السيرفر بعد."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord did not answer."
+msgstr "لم يردّ ديسكورد."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord did not answer. Try again in a moment."
+msgstr "لم يردّ ديسكورد. حاول مجددًا بعد لحظة."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Emoji, stickers, the icon, banner and description"
+msgstr "الإيموجي والملصقات والأيقونة والبانر والوصف"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Events still to come"
+msgstr "الأحداث القادمة"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Get your roles back in servers that moved here from Discord."
+msgstr "استعد أدوارك في السيرفرات التي انتقلت إلى هنا من ديسكورد."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Getting ready"
+msgstr "جارٍ التحضير"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Give members their roles back"
+msgstr "أعد للأعضاء أدوارهم"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Go to the server"
+msgstr "اذهب إلى السيرفر"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "I agree that Zrzur reads this to give me my roles, and exchanges this data with Discord in the United States."
+msgstr "أوافق على أن يقرأ زرزور هذا ليمنحني أدواري، وأن يتبادل هذه البيانات مع ديسكورد في الولايات المتحدة."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "I'll post it myself"
+msgstr "سأنشرها بنفسي"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Icon and banner"
+msgstr "الأيقونة والبانر"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Icon, banner and description"
+msgstr "الأيقونة والبانر والوصف"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Later, members who link Discord get their old roles back"
+msgstr "لاحقًا، يستعيد الأعضاء الذين يربطون ديسكورد أدوارهم القديمة"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Link again"
+msgstr "اربط مجددًا"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Linked. In servers moved from Discord, you get the roles you held there."
+msgstr "مربوط. في السيرفرات المنقولة من ديسكورد تحصل على الأدوار التي كانت لك هناك."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Member roles"
+msgstr "أدوار الأعضاء"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Members get their roles back when they link Discord in Settings › Connections. You can change that in Server settings › Discord."
+msgstr "يستعيد الأعضاء أدوارهم عندما يربطون ديسكورد في الإعدادات › الاتصالات. يمكنك تغيير ذلك في إعدادات السيرفر › ديسكورد."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Messages, members, bans, invites, webhooks, bots and nicknames"
+msgstr "الرسائل والأعضاء والحظر والدعوات والويب هوك والبوتات والألقاب"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Messages, members, bans, invites, webhooks, bots and nicknames. Nothing about a person is copied."
+msgstr "الرسائل والأعضاء والحظر والدعوات والويب هوك والبوتات والألقاب. لا يُنسخ أي شيء عن أي شخص."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "More than this server holds here: the first ones move."
+msgstr "أكثر مما يتسع له السيرفر هنا: تنتقل الأولى منها."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move a server from Discord"
+msgstr "انقل سيرفرًا من ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move a server from Discord, and the roles members get back."
+msgstr "انقل سيرفرًا من ديسكورد، والأدوار التي يستعيدها الأعضاء."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move from Discord"
+msgstr "انقل من ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move your server from Discord"
+msgstr "انقل سيرفرك من ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved by an administrator of that server."
+msgstr "نقله أحد مشرفي ذلك السيرفر."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved by the owner of that server."
+msgstr "نقله مالك ذلك السيرفر."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved from {0} on Discord"
+msgstr "نُقل من {0} في ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moves over"
+msgstr "ما ينتقل"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moving a server from Discord is not switched on here yet."
+msgstr "نقل السيرفرات من ديسكورد غير مفعّل هنا بعد."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Never given"
+msgstr "لا يُمنح أبدًا"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Next, Discord asks you to add the Zrzur bot to that server. It only reads, posts nothing unless you ask, and leaves when the move ends."
+msgstr "بعد ذلك يطلب منك ديسكورد إضافة بوت زرزور إلى ذلك السيرفر. هو يقرأ فقط، ولا ينشر شيئًا إلا إن طلبت، ويغادر عند انتهاء النقل."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "No server you own or run as an administrator was found on this Discord account."
+msgstr "لم يُعثر على سيرفر تملكه أو تديره كمسؤول في حساب ديسكورد هذا."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Not read: the bot did not get Manage Server. Start again with AutoMod switched on to move them."
+msgstr "لم تُقرأ: لم يحصل البوت على صلاحية إدارة السيرفر. ابدأ من جديد مع تفعيل الإشراف التلقائي لنقلها."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Nothing done so far is lost: it goes on from where it stopped."
+msgstr "لن يضيع شيء مما أُنجز: سيكمل من حيث توقف."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Nothing is built yet. Check what moves, then build."
+msgstr "لم يُبنَ شيء بعد. راجع ما سينتقل، ثم ابنِ."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "On Discord, you are an administrator"
+msgstr "أنت مشرف في ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "On Discord, you are the owner"
+msgstr "أنت المالك في ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Permissions set for single members are left out."
+msgstr "تُستبعد الصلاحيات المضبوطة لأعضاء بعينهم."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Pick a server"
+msgstr "اختر سيرفرًا"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Post in"
+msgstr "انشر في"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Post in Discord"
+msgstr "انشر في ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Posted with every mention switched off, so nobody is pinged."
+msgstr "تُنشر مع إيقاف كل الإشارات، فلا يُنبَّه أحد."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting stops new roles; the ones you have stay."
+msgstr "تُقرأ مرة واحدة عند الربط: اربط مجددًا بعد انتقال سيرفر لتحصل على أدوارك فيه أيضًا. فك الربط يوقف الأدوار الجديدة؛ وتبقى التي لديك."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Reading your server…"
+msgstr "جارٍ قراءة سيرفرك…"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles and their colours"
+msgstr "الأدوار وألوانها"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Rules and welcome"
+msgstr "القواعد والترحيب"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Rules channel and welcome questions"
+msgstr "قناة القواعد وأسئلة الترحيب"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Servers where you are only a member are not listed: {0}"
+msgstr "السيرفرات التي أنت فيها عضو فقط غير مدرجة: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Share this invite"
+msgstr "شارك هذه الدعوة"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord"
+msgstr "سجّل الدخول عبر ديسكورد"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord and Zrzur builds your Discord server here as a new server: channels, roles, emoji and more."
+msgstr "سجّل الدخول عبر ديسكورد ويبني زرزور سيرفرك هنا كسيرفر جديد: القنوات والأدوار والإيموجي وغيرها."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord, pick your server and Zrzur builds it here: channels, roles, emoji and more, in a few clicks."
+msgstr "سجّل الدخول عبر ديسكورد، واختر سيرفرك، ويبنيه زرزور هنا: القنوات والأدوار والإيموجي وغيرها، ببضع نقرات."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Signed in to Discord as <0>{0}</0>. Pick the server to move."
+msgstr "سجّلت الدخول إلى ديسكورد باسم <0>{0}</0>. اختر السيرفر الذي تريد نقله."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Something went wrong while moving."
+msgstr "حدث خطأ أثناء النقل."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Stage channels become voice channels."
+msgstr "تصبح قنوات المنصة قنوات صوتية."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The Discord sign-in did not work or ran out. Sign in again."
+msgstr "لم ينجح تسجيل الدخول عبر ديسكورد أو انتهت مدته. سجّل الدخول مجددًا."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The Discord sign-in was cancelled. Nothing was read."
+msgstr "أُلغي تسجيل الدخول عبر ديسكورد. لم يُقرأ شيء."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot can't post in any channel there. Copy the message and post it yourself."
+msgstr "لا يستطيع البوت النشر في أي قناة هناك. انسخ الرسالة وانشرها بنفسك."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot can't read the server any more. Was it removed?"
+msgstr "لم يعد البوت قادرًا على قراءة السيرفر. هل أُزيل؟"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot may not post in that channel. Pick another one."
+msgstr "لا يُسمح للبوت بالنشر في تلك القناة. اختر قناة أخرى."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot then also asks for Manage Server, only to read them."
+msgstr "عندها يطلب البوت أيضًا صلاحية إدارة السيرفر، فقط لقراءتها."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot was added to another server than the one you picked. It left that server again. Add it to the right one."
+msgstr "أُضيف البوت إلى سيرفر غير الذي اخترته. وقد غادره. أضفه إلى السيرفر الصحيح."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot was not added, so nothing was read."
+msgstr "لم يُضَف البوت، فلم يُقرأ شيء."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The move waited too long and ran out."
+msgstr "انتظر النقل طويلًا فانتهت مدته."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The move was cancelled. Anything half built was removed and the bot left your Discord server."
+msgstr "أُلغي النقل. حُذف كل ما بُني جزئيًا وغادر البوت سيرفرك في ديسكورد."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The rules channel, events still to come and AutoMod rules Zrzur has a match for"
+msgstr "قناة القواعد والأحداث القادمة وقواعد الإشراف التلقائي التي لها مقابل في زرزور"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The server and its roles"
+msgstr "السيرفر وأدواره"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The welcome screen could not be read."
+msgstr "تعذّرت قراءة شاشة الترحيب."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "This step is already done. The page shows where the move is now."
+msgstr "هذه الخطوة أُنجزت. تعرض الصفحة أين وصل النقل الآن."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Too large to move: {0}"
+msgstr "أكبر من أن يُنقل: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Use another Discord account"
+msgstr "استخدم حساب ديسكورد آخر"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We are moving to Zrzur! The channels, roles and emoji are already there."
+msgstr "ننتقل إلى زرزور! القنوات والأدوار والإيموجي موجودة هناك بالفعل."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We are moving to Zrzur! The channels, roles and emoji are already there. Join us here: {link}"
+msgstr "ننتقل إلى زرزور! القنوات والأدوار والإيموجي موجودة هناك بالفعل. انضموا إلينا هنا: {link}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We will read:"
+msgstr "سنقرأ:"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "What moves"
+msgstr "ما سينتقل"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "When a member links Discord in Settings › Connections, they get the roles they held there. Roles with control of the server are never given this way. Roles already given stay."
+msgstr "عندما يربط عضو ديسكورد في الإعدادات › الاتصالات يحصل على الأدوار التي كانت له هناك. لا تُمنح أبدًا بهذه الطريقة أدوار التحكم بالسيرفر. وتبقى الأدوار الممنوحة."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "When a member links Discord in Settings › Connections, they get the roles they hold there. Roles with control of the server are never given this way."
+msgstr "عندما يربط عضو ديسكورد في الإعدادات › الاتصالات يحصل على الأدوار التي له هناك. لا تُمنح أبدًا بهذه الطريقة أدوار التحكم بالسيرفر."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can leave this page: the move goes on, and it is here when you come back."
+msgstr "يمكنك مغادرة هذه الصفحة: يستمر النقل، وتجده هنا عند عودتك."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can't make another server right now."
+msgstr "لا يمكنك إنشاء سيرفر آخر الآن."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can't make another server right now. Leave or delete one first."
+msgstr "لا يمكنك إنشاء سيرفر آخر الآن. غادر سيرفرًا أو احذفه أولًا."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You need to own this Discord server or be an administrator there. If you are, sign in again."
+msgstr "يجب أن تملك سيرفر ديسكورد هذا أو تكون مسؤولًا فيه. إن كنت كذلك فسجّل الدخول مجددًا."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your message was posted in #{0} on Discord. The bot has left."
+msgstr "نُشرت رسالتك في #{0} على ديسكورد. وقد غادر البوت."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your server has moved. Welcome to Zrzur!"
+msgstr "انتقل سيرفرك. أهلًا بك في زرزور!"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your server is built. Tell your Discord members where to find it: the bot posts your message once, then leaves."
+msgstr "بُني سيرفرك. أخبر أعضاءك في ديسكورد أين يجدونه: ينشر البوت رسالتك مرة واحدة ثم يغادر."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Zrzur never sees your Discord password and keeps no Discord sign-in. Only servers you own or run as an administrator are listed. Zrzur is not affiliated with Discord."
+msgstr "لا يرى زرزور كلمة مرور ديسكورد الخاصة بك أبدًا ولا يحتفظ بأي تسجيل دخول إلى ديسكورد. تُدرج فقط السيرفرات التي تملكها أو تديرها كمسؤول. زرزور غير تابع لديسكورد."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "your Discord id and name, the servers you are in, and your roles in the ones moved to Zrzur. We keep only the ids of those roles, in the EU, and nothing shows on your profile. We keep no Discord sign-in."
+msgstr "معرّفك واسمك في ديسكورد، والسيرفرات التي أنت فيها، وأدوارك في السيرفرات المنقولة إلى زرزور. نحتفظ بمعرّفات تلك الأدوار فقط، داخل الاتحاد الأوروبي، ولا يظهر شيء في ملفك الشخصي. لا نحتفظ بأي تسجيل دخول إلى ديسكورد."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0} categories, {1} channels and {2} roles"
+msgstr "{0} فئة، {1} قناة و{2} دور"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0} emoji, {1} stickers and {2} events"
+msgstr "{0} إيموجي، {1} ملصق و{2} حدث"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0}%"
+msgstr "{0}٪"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0}'s sign-in page did not open. If you use the Zrzur desktop app, install the latest version from <0>zrzur.com/download</0>, then try again."
+msgstr "لم تُفتح صفحة تسجيل الدخول في {0}. إن كنت تستخدم تطبيق زرزور لسطح المكتب، فثبّت أحدث إصدار من <0>zrzur.com/download</0>، ثم حاول مرة أخرى."

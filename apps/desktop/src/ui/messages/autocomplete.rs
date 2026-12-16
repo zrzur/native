@@ -170,12 +170,12 @@ fn search(s: &AppState, channel: &str, op: char, query: &str) -> Vec<Match> {
                     .keys()
                     .filter(|(srv, _)| srv == sv)
                     .map(|(_, u)| {
-                        let name = s.store.display_name(u, Some(sv));
+                        let name = crate::ui::people::name_in(&s.store, u, Some(sv));
                         let username = s.store.users.get(u).map(|x| x.username.clone());
                         (u.clone(), name, username)
                     })
                     .collect(),
-                None => s.store.users.values().map(|u| (u.id.clone(), s.store.display_name(&u.id, None), None)).collect(),
+                None => s.store.users.values().map(|u| (u.id.clone(), crate::ui::people::name_in(&s.store, &u.id, None), None)).collect(),
             };
             people.sort_by(|a, b| compare_names(&a.1, &b.1));
             people

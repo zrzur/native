@@ -72,15 +72,15 @@ pub fn discover_card(
         .flex_none()
         .overflow_hidden()
         // GPUI clips children to a rectangle: the banner rounds its own top
-        .rounded_t(px(15.))
+        .rounded_t(px(crate::ui::kit::shape::card() - 1.))
         .bg(linear_gradient(
             135.,
             linear_color_stop(gpui::hsla(hue / 360., 0.46, 0.32, 1.), 0.),
             linear_color_stop(gpui::hsla(((hue + 24.) % 360.) / 360., 0.42, 0.17, 1.), 1.),
         ))
-        .when_some(cover, |d, url| d.child(img(url).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+        .when_some(cover, |d, url| d.child(img(url).absolute().inset_0().size_full().rounded_t(px(crate::ui::kit::shape::card() - 1.)).object_fit(ObjectFit::Cover)))
         // a scrim at the top, so the status reads over any art
-        .child(div().absolute().inset_0().bg(linear_gradient(
+        .child(div().absolute().inset_0().rounded_t(px(crate::ui::kit::shape::card() - 1.)).bg(linear_gradient(
             180.,
             linear_color_stop(gpui::black().opacity(0.45), 0.),
             linear_color_stop(gpui::transparent_black(), 0.55),

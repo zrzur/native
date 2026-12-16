@@ -195,7 +195,7 @@ pub fn links(list: &[String], window: &Window, fit: super::chip_row::Fit) -> Opt
             .id(SharedString::from(format!("profile-link-{i}")))
             .cursor_pointer()
             .hover(|d| d.bg(super::tone::nav_hover()))
-            .tooltip(crate::ui::kit::tooltip::tooltip(url.clone()))
+            .tooltip(crate::ui::profile::glass::tooltip(url.clone()))
             .on_click(move |_, window, cx| crate::ui::interactions::open_link(&open, window, cx))
             .child(icons::icon("link", 14., super::tone::fg_primary()))
             .child(div().max_w(px(110.)).truncate().font_weight(FontWeight::SEMIBOLD).child(name))
@@ -251,7 +251,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .tooltip(crate::ui::kit::tooltip::tooltip(tf("Remove {0}", &[arg(name.clone())])))
+                .tooltip(crate::ui::profile::glass::tooltip(tf("Remove {0}", &[arg(name.clone())])))
                 .on_click(move |_, _, cx| remove_role(&st, &sid, &uid, &roles, &rid, cx))
                 .into_any_element()
         } else {
@@ -270,7 +270,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                 .id("role-add")
                 .cursor_pointer()
                 .hover(|d| d.bg(super::tone::nav_hover()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Add role").into_owned()))
+                .tooltip(crate::ui::profile::glass::tooltip(t("Add role").into_owned()))
                 .on_click(move |_, window, cx| {
                     crate::ui::menus::hooks::open(
                         crate::ui::menus::hooks::Dialog::UserProfileRoles { server: sid.clone(), user: uid.clone() },
@@ -330,7 +330,7 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
     if !friends.is_empty() {
         let row = row().flex_wrap().gap(px(8.)).children(friends.into_iter().map(|id| {
             let st = state.clone();
-            let name = s.store.display_name(&id, None);
+            let name = crate::ui::people::name_in(&s.store, &id, None);
             let pic = crate::ui::avatar::user_avatar(s, &id, None);
             let uid = id.clone();
             chip()
@@ -356,14 +356,23 @@ pub fn joined(s: &AppState, user: &str, server: Option<&str>, member: Option<&v0
     let date = |ms: i64| crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::LongDate).trim().to_owned();
     let since = date(crate::ui::time::ulid_ms(user));
     let fact = |pic: gpui::AnyElement, text: String| {
-        row().items_start().gap(px(8.)).min_w(px(0.)).child(div().mt(px(2.)).flex_shrink_0().child(pic)).child(div().min_w(px(0.)).child(crate::ui::dir_text::says(&text)))
+        // (lane profile) the mark in a 20 px slot, centred on the 20 px line
+        row()
+            .items_start()
+            .gap(px(8.))
+            .min_w(px(0.))
+            .child(div().size(px(20.)).flex_shrink_0().flex().items_center().justify_center().child(pic))
+            .child(div().min_w(px(0.)).child(crate::ui::dir_text::says(&text)))
     };
     let mut facts = v_flex()
         .gap(px(4.))
         .text_size(px(13.))
         .line_height(px(20.))
         .text_color(super::tone::fg_secondary())
-        .child(fact(icons::icon("robot", 16., super::tone::fg_secondary()).into_any_element(), tf("Zrzur since {0}", &[arg(since)])));
+        // (lane people) the Zrzur mark (`zrzur-app-mark.svg`), never a robot;
+        // in the card's ink so it suits a themed profile too (no tile: Maher's
+        // no-icon-tiles rule)
+        .child(fact(crate::ui::kit::icon::bot_icon(16., super::tone::fg_secondary()).into_any_element(), tf("Zrzur since {0}", &[arg(since)])));
     if let (Some(sid), Some(m)) = (server, member)
         && let Some(sv) = s.store.servers.get(sid)
     {

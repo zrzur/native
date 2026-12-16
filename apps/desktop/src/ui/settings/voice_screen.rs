@@ -12,8 +12,9 @@
 //! share button starts sharing the main screen at once (`ui/voice/screen.rs`
 //! `toggle`).
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{Context, Entity, IntoElement, ParentElement, Render, Window};
-use gpui_component::menu::PopupMenuItem;
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
 use zrzur_i18n::t;
@@ -78,7 +79,7 @@ impl Render for ScreenSharePage {
             select(&p, "ss-quality-s", shown.label(), 220., move |mut menu, _, _| {
                 for q in offered.iter().rev() {
                     let (name, v) = (quality_name(*q), view.clone());
-                    menu = menu.item(PopupMenuItem::new(q.label()).checked(*q == shown).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(q.label()).checked(*q == shown).on_click(move |_, _, cx| {
                         let name = name.clone();
                         voice_prefs::update(|p| p.screen_share_quality = name);
                         let _ = v.update(cx, |_, cx| cx.notify());
@@ -94,7 +95,7 @@ impl Render for ScreenSharePage {
             select(&p, "ss-content-s", content_label, 220., move |mut menu, _, _| {
                 for (value, label) in [("detail", t("Text and slides")), ("motion", t("Video and games"))] {
                     let v = view.clone();
-                    menu = menu.item(PopupMenuItem::new(label.into_owned()).checked(current == value).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(label.into_owned()).checked(current == value).on_click(move |_, _, cx| {
                         voice_prefs::update(|p| p.screen_share_content = value.to_owned());
                         let _ = v.update(cx, |_, cx| cx.notify());
                     }));

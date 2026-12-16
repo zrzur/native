@@ -7,6 +7,7 @@
 
 pub mod activity_intro;
 pub mod ad_label;
+pub mod art_rule;
 pub mod applications;
 pub mod badge_data;
 pub mod badges;
@@ -69,6 +70,7 @@ pub fn owns(route: &Route) -> bool {
             | Route::EventInvitation { .. }
             | Route::ConnectionReturn { .. }
             | Route::PublicTournament { .. }
+            | Route::DiscordMove
     )
 }
 
@@ -277,6 +279,7 @@ impl Render for Pages {
             Route::EventLink { .. } | Route::EventInvitation { .. } => self.event_link.clone().into_any_element(),
             Route::ConnectionReturn { .. } => service_return::render(&self.state, _window, cx).into_any_element(),
             Route::PublicTournament { id } => tournaments::public::view(&self.state, &id, cx).into_any_element(),
+            Route::DiscordMove => crate::ui::discord_move::flow::page(&self.state, _window, cx).into_any_element(),
             _ => div().into_any_element(),
         }
     }

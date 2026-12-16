@@ -113,13 +113,20 @@ impl Shell {
                 let rest = arg.split_once(' ').map(|(_, r)| r.trim()).unwrap_or_default();
                 modals::dev_dialog(&first, rest, window, cx);
             }
+            // (lane dmove) `dmove [step|open <group>|agree|return <q>|bot-return <q>]`
+            "dmove" => super::discord_move::dev(&state, arg, window, cx),
             "profile" => {
                 // (lane screens) `profile me`: the own profile
-                let who = if first == "me" { state.read(cx).store.me().map(|u| u.id.clone()).unwrap_or_default() } else { first.clone() };
+                // (lane profile) `profile @name` too
+                let who = if first == "me" { state.read(cx).store.me().map(|u| u.id.clone()).unwrap_or_default() } else { super::people::dev_user(&state, &first, cx) };
                 super::profile::open(window, cx, &state, &who, second)
             }
             // lane profilex: the profile card (`UserCard`) at a fixed spot
-            "card" => super::profile::open_card(window, cx, &state, &first, second, gpui::point(gpui::px(320.), gpui::px(90.))),
+            // (lane people) `card me` / `card @username` too
+            "card" => {
+                let who = super::people::dev_user(&state, &first, cx);
+                super::profile::open_card(window, cx, &state, &who, second, gpui::point(gpui::px(320.), gpui::px(90.)))
+            }
             "server-card" => super::profile::server_card::open(&state, &first, gpui::point(gpui::px(420.), gpui::px(120.)), window, cx),
             // lane profilex: one community design on the local stack, and away again
             #[cfg(debug_assertions)]
@@ -265,6 +272,8 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // (lane buttons) the soundboard above the voice card hides under a dialog
+        crate::ui::voice::soundboard::note_dialog(window.has_active_dialog(cx));
         let route = self.state.read(cx).route.clone();
         let route_now = route.clone();
         // (lane screens) the web's phone / tablet / desktop layouts, read once
@@ -396,17 +405,30 @@ impl Render for Shell {
         } else {
             crate::ui::tabs::side::beside(&self.state, main, window, cx)
         };
+        // (lane detailA) the channel list folded away: the page takes the
+        // list's rounded top-start corner and its hairline, as the list had
+        let folded = !phone && !full_page && !matches!(route_now, Route::Badges) && !(list_shown && !crate::ui::screen_parts::list_in_parts());
         let main = div()
             .relative()
             .flex_1()
             .min_w_0()
             .h_full()
+            .when(folded, |d| d.overflow_hidden())
             .child(main)
+            .when(folded, |d| {
+                d.children(crate::ui::kit::shape::top_start_corner(10., 0., super::frame::tok::bg_frame(), super::frame::tok::border_subtle(), rtl))
+            })
             .children(super::pages::support::notice_offer(cx).map(|n| {
                 div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(n)
             }))
             // streamer-mode pill (web StreamerIndicator)
             .children(crate::ui::voice::streamer::render(cx));
+        // (lane detailA) the line between the rail and the page stays when
+        // the channel list is folded away or a full page has none: one
+        // straight 1 px divider down the whole height, at every width
+        let list_beside = !full_page && list_shown && !crate::ui::screen_parts::list_in_parts();
+        let divider = (!phone && !list_beside && !folded && !matches!(route_now, Route::Badges))
+            .then(|| div().flex_none().w(px(1.)).h_full().bg(super::frame::tok::border_subtle()));
         let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
         div()
             .relative()
@@ -439,6 +461,7 @@ impl Render for Shell {
                     // (lane screens) phones: the menu or the page, not both
                     // (lane badges) `/badges` sits outside the app (app.tsx): no rail
                     .when((!phone || menu) && !matches!(route_now, Route::Badges), |d| d.child(main_bar))
+                    .children(divider)
                     .when(!phone || !menu, |d| d.child(main))
                     .when(!phone, |d| d.children(members)),
             )

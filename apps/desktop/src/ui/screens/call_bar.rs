@@ -97,7 +97,8 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
     let deaf = vs.deafened() || !vs.can_hear;
     let connected = vs.phase == Phase::Connected;
     let more = MORE.with(Cell::get);
-    let (st, st2, st3, st4) = (state.clone(), state.clone(), state.clone(), state.clone());
+    let (st, st2, st3) = (state.clone(), state.clone(), state.clone());
+    let _ = server_call;
     let _ = cx;
     crate::ui::kit::hrow()
         .gap(px(8.))
@@ -135,16 +136,7 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
                 !connected || vs.share_busy,
                 move |cx| crate::ui::voice::screen::toggle(&st3, cx),
             ))
-            .when(server_call, |r| {
-                r.child(control(
-                    "vcf-sounds",
-                    "music-note",
-                    t("Soundboard").into_owned(),
-                    if vs.soundboard_open { Tone::On } else { Tone::Neutral },
-                    !connected,
-                    move |cx| crate::ui::voice::soundboard::toggle(&st4, cx),
-                ))
-            })
+            // (lane buttons, Maher) the soundboard stays in the voice panel only
         })
         .child(control("vcf-more", "dots-three", t("More").into_owned(), if more { Tone::On } else { Tone::Neutral }, false, |cx| {
             MORE.with(|m| m.set(!m.get()));

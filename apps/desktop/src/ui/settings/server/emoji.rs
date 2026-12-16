@@ -47,7 +47,7 @@ pub fn danger_tool(
         .id(id)
         .flex_none()
         .size(px(32.))
-        .rounded_full()
+        .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
         .flex()
         .items_center()
         .justify_center()
@@ -391,7 +391,7 @@ impl Render for EmojiPage {
             .map(|e| {
                 s.store
                     .user(&e.creator_id)
-                    .map(|_| s.store.display_name(&e.creator_id, None))
+                    .map(|_| crate::ui::people::name_in(&s.store, &e.creator_id, None))
             })
             .collect();
         let can_create = self.can_create(cx);
@@ -417,6 +417,7 @@ impl Render for EmojiPage {
             .child(match &self.file {
                 Some(path) => img(path.clone())
                     .size_full()
+                    .rounded(px(crate::ui::kit::shape::field()))
                     .object_fit(ObjectFit::Cover)
                     .into_any_element(),
                 None => Icon::new(L::ImagePlus).size(px(20.)).into_any_element(),
@@ -533,6 +534,7 @@ impl Render for EmojiPage {
                     crate::ui::kit::tooltip::tooltip(t("Edit emoji").into_owned())(w, cx)
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
                     this.open_rename(e1.clone(), window, cx);
                 }));
                 let delete =
@@ -545,8 +547,16 @@ impl Render for EmojiPage {
                         crate::ui::kit::tooltip::tooltip(t("Delete emoji").into_owned())(w, cx)
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
                         this.open_delete(e2.clone(), window, cx)
                     }));
+                // (lane gaps) EmojiList.tsx: the row opens `emoji_preview`
+                let preview: std::rc::Rc<dyn Fn(&mut Window, &mut gpui::App)> = {
+                    let (st, id, name) = (self.state.clone(), emoji.id.clone(), emoji.name.clone());
+                    std::rc::Rc::new(move |window, cx| {
+                        crate::ui::modals::misc::open_emoji_preview(window, cx, &st, &id, &name);
+                    })
+                };
                 list = list.child(
                     element_row(
                         &p,
@@ -555,7 +565,7 @@ impl Render for EmojiPage {
                         title,
                         description,
                         false,
-                        None,
+                        Some(preview),
                     )
                     .child(
                         hrow()

@@ -34,6 +34,13 @@ impl ApiError {
                 let v = serde_json::to_value(&error.error_type).ok()?;
                 v.get("type").and_then(|t| t.as_str()).map(str::to_owned)
             }
+            // (lane features) an error type this build does not know yet
+            // still has its name in the body (`{"type":"…"}`)
+            ApiError::Status { body, .. } => serde_json::from_str::<serde_json::Value>(body)
+                .ok()?
+                .get("type")?
+                .as_str()
+                .map(str::to_owned),
             _ => None,
         }
     }
@@ -287,6 +294,18 @@ impl Api {
                 continue;
             }
             if !status.is_success() {
+                // (lane people) which request failed, ids left out: a
+                // lasting "not found" line is then traceable from the log
+                if cfg!(debug_assertions) && status.is_client_error() && status != StatusCode::UNAUTHORIZED {
+                    let shape: Vec<&str> = path
+                        .split('?')
+                        .next()
+                        .unwrap_or_default()
+                        .split('/')
+                        .map(|seg| if seg.len() >= 20 && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') { ":id" } else { seg })
+                        .collect();
+                    log::warn!("api: {method} {} -> {}", shape.join("/"), status.as_u16());
+                }
                 return Err(error_of(status, &bytes));
             }
             return Ok(bytes.to_vec());
@@ -425,6 +444,11 @@ fn body_preview(body: &[u8]) -> String {
     } else {
         format!("<{} bytes>", body.len())
     }
+}
+
+/// (lane e2ee) An error as if the server had answered `status` with `body`.
+pub fn error_from_body(status: u16, body: &[u8]) -> ApiError {
+    error_of(StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST), body)
 }
 
 fn error_of(status: StatusCode, body: &[u8]) -> ApiError {

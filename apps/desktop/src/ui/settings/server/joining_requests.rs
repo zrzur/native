@@ -189,7 +189,7 @@ impl Render for JoinRequests {
                         .text_size(px(12.))
                         .text_color(p.fg_secondary)
                         .map(|d| match item.avatar.clone() {
-                            Some(url) => d.child(gpui::img(SharedString::from(url)).size_full()),
+                            Some(url) => d.child(gpui::img(SharedString::from(url)).size_full().rounded_full()),
                             None => d.child(fallback),
                         });
                     let asked = item

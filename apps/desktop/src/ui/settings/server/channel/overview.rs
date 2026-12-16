@@ -461,7 +461,7 @@ impl ChannelOverviewPage {
                         .when(is_rtl(), |d| d.left(px(-4.)))
                         .when(!is_rtl(), |d| d.right(px(-4.)))
                         .size(px(22.))
-                        .rounded_full()
+                        .rounded(px(6.)) // (lane buttons) no icon in a circle
                         .bg(p.error)
                         .border_2()
                         .border_color(p.card)

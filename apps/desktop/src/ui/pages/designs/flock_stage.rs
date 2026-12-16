@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, FontWeight, Hsla, Image, ImageFormat, IntoElement, ObjectFit,
+    Animation, AnimationExt as _, AnyElement, App, FontWeight, Image, ImageFormat, IntoElement, ObjectFit,
     ParentElement, Styled, StyledImage, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
@@ -82,10 +82,7 @@ fn path(birds: &[Bird]) -> String {
     out
 }
 
-fn hex(c: Hsla) -> String {
-    let r = gpui::Rgba::from(c);
-    format!("#{:02x}{:02x}{:02x}", (r.r * 255.).round() as u8, (r.g * 255.).round() as u8, (r.b * 255.).round() as u8)
-}
+use crate::theme::tokens::css_hex as hex; // (lane infra)
 
 /// `Sky` as one SVG: the glow at the top, the resting layers, the lit birds.
 fn sky_svg(lit: usize, rtl: bool) -> String {
@@ -171,7 +168,7 @@ pub fn flock_stage(lit: usize, title: String, text: String, cw: f32, cx: &App) -
         .w_full()
         .h(px(if cw < 600. { 280. } else { 340. }))
         .overflow_hidden()
-        .bg(tok::bg_page())
+        .bg(super::designs_page())
         .child(sky)
         .child(
             v_flex()

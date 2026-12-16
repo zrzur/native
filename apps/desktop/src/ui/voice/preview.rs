@@ -136,7 +136,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
     col = if is_rtl() { col.mr(px(32.)).ml(px(8.)) } else { col.ml(px(32.)).mr(px(8.)) };
     for row in list {
         let member = server.as_deref().and_then(|sv| s.store.member(sv, &row.id));
-        let name = s.store.display_name(&row.id, server.as_deref());
+        let name = crate::ui::people::name_in(&s.store, &row.id, server.as_deref());
         let icons = TileData {
             key: (row.id.clone(), VideoSource::Camera),
             name: String::new(),

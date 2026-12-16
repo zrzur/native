@@ -45,13 +45,27 @@ fn open(link: &Link, state: &Entity<AppState>, window: AnyWindowHandle, cx: &mut
         Link::Server(id) => state.update(cx, |s, cx| s.open_server(&id, cx)),
         Link::Channel { server, channel } => state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx)),
         Link::ConnectionReturn { service, query } => crate::ui::pages::service_return::open(state, service, query, cx),
+        // (lane dmove) Discord's answer for "Move from Discord"
+        Link::DiscordMoveReturn { bot, query } => {
+            let state = state.clone();
+            let _ = window.update(cx, move |_, window, cx| crate::ui::discord_move::on_return(&state, bot, query, window, cx));
+        }
         Link::Tournament(id) => state.update(cx, |s, cx| s.navigate(Route::PublicTournament { id }, cx)),
+        // (lane gaps) `/voice-sign-in`
+        Link::VoiceSignIn(code) => {
+            let state = state.clone();
+            let _ = window.update(cx, move |_, window, cx| {
+                crate::ui::modals::voice_sign_in::open(window, cx, &state, code);
+            });
+        }
     }
 }
 
 fn bring_forward(window: AnyWindowHandle, cx: &mut App) {
     cx.activate(true);
-    let _ = window.update(cx, |_, window, _| window.activate_window());
+    // closed to the tray the window is hidden: activate_window alone does not
+    // show it again (installtest 2026-12-15); the tray's Win32 show does both
+    crate::desktop::tray::show(window, cx);
 }
 
 pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {

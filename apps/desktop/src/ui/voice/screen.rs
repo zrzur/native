@@ -53,23 +53,12 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
                 let audio = saved.audio && zrzur_voice::loopback::supported();
                 voice::start_share_with(Kind::Screen, None, quality, content, audio, cx);
                 // off: offered here, for this share
-                if !audio
-                    && zrzur_voice::loopback::supported()
-                    && let Some(window) = cx.active_window()
-                {
-                    struct ShareAudioNote;
-                    let _ = window.update(cx, |_, window, cx| {
-                        let note = gpui_component::notification::Notification::new()
-                            .id::<ShareAudioNote>()
-                            .message(t("Share audio").into_owned())
-                            .action(|_, _, _| {
-                                Button::new("share-audio-on").label(t("Turn on").into_owned()).on_click(|_, window, cx| {
-                                    voice::turn_on_share_audio(cx);
-                                    window.remove_notification::<ShareAudioNote>(cx);
-                                })
-                            });
-                        window.push_notification(note, cx);
-                    });
+                if !audio && zrzur_voice::loopback::supported() {
+                    // (lane motion) the app's one toast; the action closes it
+                    let note = crate::ui::kit::snackbar::SnackbarItem::new(t("Share audio").into_owned())
+                        .closeable()
+                        .action(t("Turn on").into_owned(), |_, cx| voice::turn_on_share_audio(cx));
+                    crate::ui::kit::snackbar::Snackbars::show(note, cx);
                 }
             });
         })
@@ -284,7 +273,7 @@ impl Picker {
             .border_color(tok::border_subtle())
             .when(chosen, |d| d.border_2().border_color(tok::accent()))
             .child(match &s.thumb {
-                Some(t) => img(t.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element(),
+                Some(t) => img(t.clone()).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain).into_any_element(),
                 None => icon(glyph, 32., tok::fg_muted()).into_any_element(),
             });
         // (lane polish3) the chosen one shows by its accent border only: no

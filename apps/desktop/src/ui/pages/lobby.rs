@@ -990,7 +990,7 @@ impl Page {
                 let message = self.news.as_ref()?.1.clone()?;
                 let s = state.read(cx);
                 let author = js(&message, "author").to_owned();
-                let name = s.store.display_name(&author, Some(server));
+                let name = crate::ui::people::name_in(&s.store, &author, Some(server));
                 let when = ulid_ms(js(&message, "_id"))
                     .map(relative_ago)
                     .unwrap_or_default();
@@ -1334,7 +1334,7 @@ impl Page {
                     t("Owner").into_owned(),
                     None,
                     true,
-                    vec![(owner.clone(), s.store.display_name(&owner, None))],
+                    vec![(owner.clone(), crate::ui::people::name_in(&s.store, &owner, None))],
                 ));
                 let members = self.members.clone().unwrap_or_default();
                 for (id, role) in &roles {
@@ -1345,7 +1345,7 @@ impl Page {
                             (
                                 m.id.clone(),
                                 if m.name.is_empty() {
-                                    s.store.display_name(&m.id, Some(server))
+                                    crate::ui::people::name_in(&s.store, &m.id, Some(server))
                                 } else {
                                     m.name.clone()
                                 },
@@ -1585,6 +1585,7 @@ impl Render for Page {
                 Some(url) => d.child(
                     img(SharedString::from(url))
                         .size_full()
+                        .rounded(px(18.))
                         .object_fit(ObjectFit::Cover),
                 ),
                 None => d

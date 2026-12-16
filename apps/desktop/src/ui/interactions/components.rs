@@ -321,7 +321,7 @@ fn media(
         .bg(z::bg_raised());
     Some(
         match url {
-            Some(u) if !m.spoiler => frame.child(img(SharedString::from(u)).size_full()),
+            Some(u) if !m.spoiler => frame.child(img(SharedString::from(u)).size_full().rounded(px(8.))),
             Some(_) => frame
                 .flex()
                 .items_center()
@@ -504,7 +504,7 @@ fn component(
                         .members
                         .keys()
                         .filter(|(x, _)| x == sv)
-                        .map(|(_, u)| (u.clone(), s.store.display_name(u, Some(sv)), None))
+                        .map(|(_, u)| (u.clone(), crate::ui::people::name_in(&s.store, u, Some(sv)), None))
                         .collect();
                     v.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
                     v.truncate(100);

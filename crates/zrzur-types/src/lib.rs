@@ -7,6 +7,7 @@
 //! client cannot depend on; those two enums are vendored here.
 
 mod client_message;
+pub mod discord_move;
 mod events;
 
 pub use client_message::ClientMessage;

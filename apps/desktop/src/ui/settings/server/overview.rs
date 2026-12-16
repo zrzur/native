@@ -453,6 +453,8 @@ impl OverviewPage {
             .flex_none()
             .h(px(112.))
             .w(px(199.))
+            // (lane detailA) a field's radius; the picture inside it too
+            .rounded(px(crate::ui::kit::shape::field()))
             .bg(p.field)
             .border_1()
             .border_color(parts::field_border())
@@ -462,7 +464,7 @@ impl OverviewPage {
             .justify_center()
             .on_click(cx.listener(|this, _, window, cx| this.pick(true, window, cx)))
             .map(|d| match pic {
-                Some(i) => d.child(i.size_full().object_fit(ObjectFit::Cover)),
+                Some(i) => d.child(i.size_full().rounded(px(crate::ui::kit::shape::field() - 1.)).object_fit(ObjectFit::Cover)),
                 None => d.child(Icon::new(L::ImagePlus).size(px(24.)).text_color(p.fg_muted)),
             })
             .when(has, |d| d.child(remove_corner("server-banner-remove", p, cx.listener(|this, _, _, cx| {
@@ -495,7 +497,7 @@ impl OverviewPage {
                             this.banner = Pic::Preset(i);
                             cx.notify();
                         }))
-                        .child(img(preset_image(i)).size_full().object_fit(ObjectFit::Cover)),
+                        .child(img(preset_image(i)).size_full().rounded(px(6.)).object_fit(ObjectFit::Cover)),
                 );
             }
             grid = grid.child(r);
@@ -552,13 +554,14 @@ impl OverviewPage {
                         hrow().child(
                             div()
                                 .mt(px(-28.))
-                                .rounded(px(10.))
-                                .border(px(3.))
-                                .border_color(p.card)
+                                // (lane detailA) server icons are round; the card's ring is a
+                                // padding of its colour (one clean edge, no border over a fill)
+                                .rounded_full()
+                                .p(px(3.))
                                 .bg(p.card)
-                                .child(div().size(px(56.)).rounded(px(10.)).overflow_hidden().bg(p.boxed).flex().items_center().justify_center().map(
+                                .child(div().size(px(56.)).rounded_full().overflow_hidden().bg(p.boxed).flex().items_center().justify_center().map(
                                     |d| match icon {
-                                        Some(i) => d.child(i.size_full().object_fit(ObjectFit::Cover)),
+                                        Some(i) => d.child(i.size_full().rounded_full().object_fit(ObjectFit::Cover)),
                                         None => d.child(text(initials, 18., 22., FontWeight::SEMIBOLD, p.fg_primary)),
                                     },
                                 )),
@@ -585,7 +588,7 @@ fn remove_corner(
         .when(is_rtl(), |d| d.left(px(-4.)))
         .when(!is_rtl(), |d| d.right(px(-4.)))
         .size(px(22.))
-        .rounded_full()
+        .rounded(px(6.)) // (lane buttons) no icon in a circle
         .bg(p.error)
         .border_2()
         .border_color(p.card)

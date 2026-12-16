@@ -45,6 +45,12 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 }
                 // lane overlay (overlay/mod.rs): `overlay on|off|open|close|toggle|
                 // preview|toast <text>|corner <n>|pin <widget>|always on|off|state`
+                // (lane controls) `select-open <element id>`: opens that select
+                if cmd == "select-open" {
+                    crate::ui::kit::select::dev_open(&rest);
+                    let _ = cx.update(|cx| cx.refresh_windows());
+                    continue;
+                }
                 if cmd == "overlay" {
                     let _ = cx.update(|cx| crate::overlay::dev(&rest, cx));
                     continue;
@@ -153,6 +159,11 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     });
                     continue;
                 }
+                // (lane dnd) drag to reorder without a pointer (ui/dnd)
+                if cmd.starts_with("dnd-") {
+                    let _ = cx.update(|cx| crate::ui::dnd::dev(&state, cmd, &rest, cx));
+                    continue;
+                }
                 if cmd == "dev-bot-token" || cmd == "dev-delete" {
                     let _ = cx.update(|cx| bot_token::run(&state, cmd, &rest, cx));
                     continue;
@@ -230,6 +241,11 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 if cmd.starts_with("listrules-") {
                     crate::ui::discover_listing::dev(cmd);
                     let _ = cx.update(|cx| cx.refresh_windows());
+                    continue;
+                }
+                // (lane infra) `crash-native`: a minidump without crashing (platform/minidump.rs)
+                if cmd == "crash-native" {
+                    crate::platform::minidump::dev_simulate();
                     continue;
                 }
                 if cmd == "quit" {

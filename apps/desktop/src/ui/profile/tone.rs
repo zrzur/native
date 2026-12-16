@@ -74,6 +74,20 @@ pub fn of(user: &zrzur_core::models::User) -> Option<Theme> {
     let list: Vec<[f32; 3]> = user.style.as_ref()?.theme.iter().filter_map(|c| parse(c)).collect();
     let chosen_top = *list.first()?;
     let chosen_bottom = *list.get(1).unwrap_or(&chosen_top);
+    Some(readable(chosen_top, chosen_bottom))
+}
+
+/// `bannerTheme(colour)` then `readableTheme`: with no colours of their own
+/// and no banner, the whole card takes their picture's colour, its chips
+/// and fields the see-through tint over it (`createProfileTheme`'s
+/// `picture`, UserCard / UserProfile / ProfilePreview).
+pub fn from_picture(colour: [u8; 3]) -> Theme {
+    let top = colour.map(f32::from);
+    readable(top, mix(top, DEEPEN_TO, 0.45))
+}
+
+/// `readableTheme`
+fn readable(chosen_top: [f32; 3], chosen_bottom: [f32; 3]) -> Theme {
     let mut top = chosen_top;
     let mut bottom = chosen_bottom;
     let mut deepen = DEEPEN;
@@ -89,7 +103,7 @@ pub fn of(user: &zrzur_core::models::User) -> Option<Theme> {
         }
         deepen += 0.02;
     }
-    Some(Theme {
+    Theme {
         top: hsla(top, 1.),
         bottom: hsla(bottom, 1.),
         ink: hsla(INK, 1.),
@@ -98,12 +112,20 @@ pub fn of(user: &zrzur_core::models::User) -> Option<Theme> {
         line: hsla(INK, 0.12),
         chip: hsla([0., 0., 0.], CHIP),
         chip_hover: hsla([0., 0., 0.], CHIP * 1.5),
-    })
+    }
 }
 
 /// The theme the profile is drawn with now (set around its render).
 pub fn set(theme: Option<Theme>) {
     CURRENT.with(|c| c.set(theme));
+}
+
+/// (lane profile) `--z-btn-tonal-bg`: the chip's tint made solid
+/// (`mixColours(top, away, chipAmount)`), for what floats out of a profile
+pub fn chip_solid(t: &Theme) -> Hsla {
+    let c: Rgba = t.top.into();
+    let k = 1. - CHIP;
+    Rgba { r: c.r * k, g: c.g * k, b: c.b * k, a: 1. }.into()
 }
 
 pub fn current() -> Option<Theme> {
@@ -126,9 +148,9 @@ pub fn border_subtle() -> Hsla {
     current().map_or_else(tok::border_subtle, |t| t.line)
 }
 
-/// Chips, fields and panels
+/// Chips, fields and panels: `--profile-chip`, else `--z-bg-input`
 pub fn bg_raised() -> Hsla {
-    current().map_or_else(tok::bg_raised, |t| t.chip)
+    current().map_or_else(|| tok::current().bg_input, |t| t.chip)
 }
 
 pub fn nav_hover() -> Hsla {

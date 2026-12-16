@@ -119,7 +119,8 @@ fn small(id: &'static str, glyph: &'static str, label: String, fg: gpui::Hsla, b
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded_full()
+        // (lane buttons) no icon in a circle (Maher): the call bar's rounded square
+        .rounded(px(10.))
         .bg(bg)
         .when(disabled, |d| d.opacity(0.4))
         .when(!disabled, |d| d.cursor_pointer())
@@ -206,18 +207,21 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
                         .child(avatar(user_avatar(s, &id, server.as_deref()), 32., &p, None))
                         .when(muted, |d| {
                             d.child(
+                                // one clean ring (lane detailA)
+                                // (lane buttons) no icon in a circle (Maher): a small
+                                // rounded square, its 2 px frame in the card's colour
                                 div()
                                     .absolute()
-                                    .right(px(-3.))
-                                    .bottom(px(-3.))
+                                    .right(px(-4.))
+                                    .bottom(px(-4.))
                                     .size(px(16.))
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded_full()
-                                    .bg(tok::danger_strong())
+                                    .rounded(px(5.))
                                     .border_2()
                                     .border_color(tok::bg_raised())
+                                    .bg(tok::danger_strong())
                                     .child(icon("microphone-slash", 10., gpui::white())),
                             )
                         }),

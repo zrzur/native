@@ -12,9 +12,7 @@ use gpui::{
     AnyElement, AppContext, ClickEvent, Context, Div, Entity, FontWeight, Hsla, Image, IntoElement, ParentElement,
     Render, SharedString, TextAlign, Stateful, Styled, Subscription, Window, div, img, prelude::*, px, relative,
 };
-use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{Sizable as _, h_flex, v_flex};
 use serde_json::json;
 use zrzur_core::models as v0;
@@ -194,7 +192,7 @@ impl LoginView {
         if zrzur_core::accounts::is_default_server(&base) {
             return None;
         }
-        Some(reqwest::Url::parse(&base).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or(base))
+        Some(url::Url::parse(&base).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or(base))
     }
 
     /// (secfix) "Connect to another server?": the person agrees once per
@@ -973,50 +971,52 @@ impl LoginView {
         // Maher 2026-12-15: the title bar already shows the logo right above; the brand row keeps the word only
         let _ = &self.art;
         let globe = self.art.icon("globe", 16., p.fg_primary, 0., 0.);
-        let caret = self.art.icon("caret-down", 16., quiet_icon(p), 0., 0.);
         let moon = self.art.icon("moon", 20., quiet_icon(p), 0., 0.);
         let current = zrzur_i18n::locale();
         let state = self.state.clone();
-        let language = Button::new("auth-language")
-            .ghost()
-            .h(px(36.))
-            .min_w(px(148.))
-            .p_0()
-            .rounded(px(999.))
-            .border_1()
-            .border_color(hairline(p, 0.10))
-            .child(
-                row(rtl)
-                    .w(px(146.))
-                    .h_full()
-                    .items_center()
-                    .when(rtl, |d| d.pr(px(11.)).pl(px(9.)))
-                    .when(!rtl, |d| d.pl(px(11.)).pr(px(9.)))
-                    .child(picture(globe, 16.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .mx(px(9.))
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .when(rtl, |d| d.text_right())
-                            .child(text(current.native_name(), 13., 19.5, FontWeight::SEMIBOLD, p.fg_secondary)),
-                    )
-                    .child(picture(caret, 16.)),
-            )
-            .dropdown_menu(move |mut menu, _, _| {
-                for locale in Locale::ALL {
-                    let state = state.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(locale.native_name())
-                            .checked(locale == zrzur_i18n::locale())
-                            .on_click(move |_, _, cx| state.update(cx, |s, cx| s.set_language(locale, cx))),
-                    );
-                }
-                menu
-            });
+        // (lane controls) the app's one select with this pill as its trigger
+        let language = {
+            let p = *p;
+            let border = hairline(&p, 0.10);
+            let options = Locale::ALL
+                .iter()
+                .map(|&l| crate::ui::kit::SelectOption::new(l.code(), l.native_name()))
+                .collect();
+            crate::ui::kit::Select::new("auth-language", Some(current.code()), options)
+                .width(148.)
+                .menu_min_w(180.)
+                .on_change(move |code, _, cx| {
+                    if let Some(l) = Locale::ALL.iter().copied().find(|l| l.code() == &*code) {
+                        state.update(cx, |s, cx| s.set_language(l, cx));
+                    }
+                })
+                .trigger(move |ts, _, _| {
+                    let ring = ts.focused || ts.open > 0.5;
+                    row(rtl)
+                        .w(px(148.))
+                        .h(px(36.))
+                        .rounded(px(999.))
+                        .border_1()
+                        .border_color(if ring { p.accent } else { border })
+                        .items_center()
+                        .when(rtl, |d| d.pr(px(11.)).pl(px(9.)))
+                        .when(!rtl, |d| d.pl(px(11.)).pr(px(9.)))
+                        .child(picture(globe.clone(), 16.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .mx(px(9.))
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .when(rtl, |d| d.text_right())
+                                .child(text(ts.label, 13., 19.5, FontWeight::SEMIBOLD, p.fg_secondary)),
+                        )
+                        .child(crate::ui::kit::select::chevron(ts.open, 16., quiet_icon(&p)))
+                        .into_any_element()
+                })
+        };
         let theme = div()
             .id("auth-theme")
             .flex()
@@ -1024,7 +1024,7 @@ impl LoginView {
             .size(px(40.))
             .items_center()
             .justify_center()
-            .rounded_full()
+            .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
             .cursor_pointer()
             .hover(|s| s.bg(p.hover))
             .child(picture(moon, 20.));

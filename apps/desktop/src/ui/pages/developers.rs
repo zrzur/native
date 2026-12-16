@@ -28,6 +28,8 @@ pub mod general;
 pub mod intents;
 pub mod verification;
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::rc::Rc;
 
 use gpui::{
@@ -120,7 +122,7 @@ fn link_problem(value: &str) -> Option<String> {
     if text.chars().count() > LINK_MAX {
         return Some(zrzur_i18n::t_args("At most {LINK_MAX} characters.", &[("LINK_MAX", LINK_MAX.into())]));
     }
-    let ok = reqwest::Url::parse(text).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some());
+    let ok = url::Url::parse(text).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some());
     (!ok).then(|| t("A link starting with https://").into_owned())
 }
 
@@ -915,7 +917,7 @@ impl Page {
                 for uri in list.clone() {
                     let this = this.clone();
                     let u2 = uri.clone();
-                    menu = menu.item(gpui_component::menu::PopupMenuItem::new(uri.clone()).checked(uri == current).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(uri.clone()).checked(uri == current).on_click(move |_, _, cx| {
                         let _ = this.update(cx, |v, cx| {
                             v.signin_redirect = Some(u2.clone());
                             cx.notify();

@@ -22,6 +22,8 @@ notify-rust = "4.19"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "unstable-locales"] }
 zrzur-bidi = { path = "../../crates/zrzur-bidi" }
 zrzur-voice = { path = "../../crates/zrzur-voice" }
+# (lane e2ee) end-to-end encryption (MLS) for DMs, groups and calls (0023, 0029)
+zrzur-e2ee-client = { path = "../../crates/zrzur-e2ee-client" }
 # the app's own audio/video player engine (Media Foundation; lane media)
 zrzur-media = { path = "../../crates/zrzur-media" }
 # video frames of a call as GPUI images (already built for gpui)
@@ -56,6 +58,10 @@ markdown = "=1.0.0"
 unicode-segmentation = "=1.14.0"
 # lane parity: the update's SHA-256 check (already in Cargo.lock)
 sha2 = "0.10"
+# (lane infra) native crash dumps, written by a monitor process, kept in the
+# data folder only (never uploaded); both MIT OR Apache-2.0 (EmbarkStudios)
+crash-handler = "0.8"
+minidumper = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Security"] }
@@ -63,6 +69,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Wind
 # time since the last input (the version and features the workspace already builds)
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Graphics_Gdi", "Data_Xml_Dom", "UI_Notifications", "Foundation", "Foundation_Collections", "Win32_Globalization", "Win32_Networking_WindowsWebServices"] }
 # (lane select added Win32_Globalization: the system spell checker, ui/spellcheck.rs)
+# (lane media) Opus voice notes decoded by the libopus already linked in webrtc.lib
+zrzur-media = { path = "../../crates/zrzur-media", features = ["libopus"] }
 
 # (lane xplat) gpui_platform turns no window system on by default: X11 and
 # Wayland on Linux, the system's text (Core Text) on macOS

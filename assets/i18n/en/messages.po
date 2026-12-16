@@ -51465,3 +51465,455 @@ msgstr "Verified. The mark is on your server now."
 #: components/ui/components/features/profiles/badges/useBadgeText.ts
 msgid "By application, for real studios, companies, creators and projects of any size: proven ownership of the official website, or a Discord server or account verified elsewhere showing a Zrzur code. A server Discord has verified gets it right away; the Zrzur team reviews the others."
 msgstr "By application, for real studios, companies, creators and projects of any size: proven ownership of the official website, or a Discord server or account verified elsewhere showing a Zrzur code. A server Discord has verified gets it right away; the Zrzur team reviews the others."
+
+#: native/platform/update.rs
+msgid "Update failed"
+msgstr "Update failed"
+
+#: native/platform/update.rs
+msgid "The new version could not be checked, so nothing was installed. Try again, or get it from zrzur.com/download."
+msgstr "The new version could not be checked, so nothing was installed. Try again, or get it from zrzur.com/download."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the Zrzur bot to your Discord server. Discord shows what it may do; it only reads the server."
+msgstr "Add the Zrzur bot to your Discord server. Discord shows what it may do; it only reads the server."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the bot"
+msgstr "Add the bot"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the bot on Discord"
+msgstr "Add the bot on Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Also move AutoMod rules and the welcome screen"
+msgstr "Also move AutoMod rules and the welcome screen"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Animated Lottie stickers can't move."
+msgstr "Animated Lottie stickers can't move."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules"
+msgstr "AutoMod rules"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules Zrzur has a match for"
+msgstr "AutoMod rules Zrzur has a match for"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules: {0}"
+msgstr "AutoMod rules: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Build"
+msgstr "Build"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Can't move"
+msgstr "Can't move"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Cancel and remove what was built"
+msgstr "Cancel and remove what was built"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Cancel the move"
+msgstr "Cancel the move"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories, channels and roles"
+msgstr "Categories, channels and roles"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories, channels and their permissions, roles with their colours"
+msgstr "Categories, channels and their permissions, roles with their colours"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Channels and categories"
+msgstr "Channels and categories"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Channels, roles and emoji come over in a few clicks."
+msgstr "Channels, roles and emoji come over in a few clicks."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Control of the server is not copied. You switch it on yourself in Roles for: {0}"
+msgstr "Control of the server is not copied. You switch it on yourself in Roles for: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Could not be moved: {0}"
+msgstr "Could not be moved: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord"
+msgstr "Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord asked Zrzur to slow down."
+msgstr "Discord asked Zrzur to slow down."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord can't be linked on this server yet."
+msgstr "Discord can't be linked on this server yet."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord did not answer."
+msgstr "Discord did not answer."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord did not answer. Try again in a moment."
+msgstr "Discord did not answer. Try again in a moment."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Emoji, stickers, the icon, banner and description"
+msgstr "Emoji, stickers, the icon, banner and description"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Events still to come"
+msgstr "Events still to come"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Get your roles back in servers that moved here from Discord."
+msgstr "Get your roles back in servers that moved here from Discord."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Getting ready"
+msgstr "Getting ready"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Give members their roles back"
+msgstr "Give members their roles back"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Go to the server"
+msgstr "Go to the server"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "I agree that Zrzur reads this to give me my roles, and exchanges this data with Discord in the United States."
+msgstr "I agree that Zrzur reads this to give me my roles, and exchanges this data with Discord in the United States."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "I'll post it myself"
+msgstr "I'll post it myself"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Icon and banner"
+msgstr "Icon and banner"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Icon, banner and description"
+msgstr "Icon, banner and description"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Later, members who link Discord get their old roles back"
+msgstr "Later, members who link Discord get their old roles back"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Link again"
+msgstr "Link again"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Linked. In servers moved from Discord, you get the roles you held there."
+msgstr "Linked. In servers moved from Discord, you get the roles you held there."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Member roles"
+msgstr "Member roles"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Members get their roles back when they link Discord in Settings › Connections. You can change that in Server settings › Discord."
+msgstr "Members get their roles back when they link Discord in Settings › Connections. You can change that in Server settings › Discord."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Messages, members, bans, invites, webhooks, bots and nicknames"
+msgstr "Messages, members, bans, invites, webhooks, bots and nicknames"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Messages, members, bans, invites, webhooks, bots and nicknames. Nothing about a person is copied."
+msgstr "Messages, members, bans, invites, webhooks, bots and nicknames. Nothing about a person is copied."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "More than this server holds here: the first ones move."
+msgstr "More than this server holds here: the first ones move."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move a server from Discord"
+msgstr "Move a server from Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move a server from Discord, and the roles members get back."
+msgstr "Move a server from Discord, and the roles members get back."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move from Discord"
+msgstr "Move from Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move your server from Discord"
+msgstr "Move your server from Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved by an administrator of that server."
+msgstr "Moved by an administrator of that server."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved by the owner of that server."
+msgstr "Moved by the owner of that server."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved from {0} on Discord"
+msgstr "Moved from {0} on Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moves over"
+msgstr "Moves over"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moving a server from Discord is not switched on here yet."
+msgstr "Moving a server from Discord is not switched on here yet."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Never given"
+msgstr "Never given"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Next, Discord asks you to add the Zrzur bot to that server. It only reads, posts nothing unless you ask, and leaves when the move ends."
+msgstr "Next, Discord asks you to add the Zrzur bot to that server. It only reads, posts nothing unless you ask, and leaves when the move ends."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "No server you own or run as an administrator was found on this Discord account."
+msgstr "No server you own or run as an administrator was found on this Discord account."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Not read: the bot did not get Manage Server. Start again with AutoMod switched on to move them."
+msgstr "Not read: the bot did not get Manage Server. Start again with AutoMod switched on to move them."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Nothing done so far is lost: it goes on from where it stopped."
+msgstr "Nothing done so far is lost: it goes on from where it stopped."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Nothing is built yet. Check what moves, then build."
+msgstr "Nothing is built yet. Check what moves, then build."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "On Discord, you are an administrator"
+msgstr "On Discord, you are an administrator"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "On Discord, you are the owner"
+msgstr "On Discord, you are the owner"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Permissions set for single members are left out."
+msgstr "Permissions set for single members are left out."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Pick a server"
+msgstr "Pick a server"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Post in"
+msgstr "Post in"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Post in Discord"
+msgstr "Post in Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Posted with every mention switched off, so nobody is pinged."
+msgstr "Posted with every mention switched off, so nobody is pinged."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting stops new roles; the ones you have stay."
+msgstr "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting stops new roles; the ones you have stay."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Reading your server…"
+msgstr "Reading your server…"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles and their colours"
+msgstr "Roles and their colours"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Rules and welcome"
+msgstr "Rules and welcome"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Rules channel and welcome questions"
+msgstr "Rules channel and welcome questions"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Servers where you are only a member are not listed: {0}"
+msgstr "Servers where you are only a member are not listed: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Share this invite"
+msgstr "Share this invite"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord"
+msgstr "Sign in with Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord and Zrzur builds your Discord server here as a new server: channels, roles, emoji and more."
+msgstr "Sign in with Discord and Zrzur builds your Discord server here as a new server: channels, roles, emoji and more."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord, pick your server and Zrzur builds it here: channels, roles, emoji and more, in a few clicks."
+msgstr "Sign in with Discord, pick your server and Zrzur builds it here: channels, roles, emoji and more, in a few clicks."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Signed in to Discord as <0>{0}</0>. Pick the server to move."
+msgstr "Signed in to Discord as <0>{0}</0>. Pick the server to move."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Something went wrong while moving."
+msgstr "Something went wrong while moving."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Stage channels become voice channels."
+msgstr "Stage channels become voice channels."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The Discord sign-in did not work or ran out. Sign in again."
+msgstr "The Discord sign-in did not work or ran out. Sign in again."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The Discord sign-in was cancelled. Nothing was read."
+msgstr "The Discord sign-in was cancelled. Nothing was read."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot can't post in any channel there. Copy the message and post it yourself."
+msgstr "The bot can't post in any channel there. Copy the message and post it yourself."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot can't read the server any more. Was it removed?"
+msgstr "The bot can't read the server any more. Was it removed?"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot may not post in that channel. Pick another one."
+msgstr "The bot may not post in that channel. Pick another one."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot then also asks for Manage Server, only to read them."
+msgstr "The bot then also asks for Manage Server, only to read them."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot was added to another server than the one you picked. It left that server again. Add it to the right one."
+msgstr "The bot was added to another server than the one you picked. It left that server again. Add it to the right one."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot was not added, so nothing was read."
+msgstr "The bot was not added, so nothing was read."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The move waited too long and ran out."
+msgstr "The move waited too long and ran out."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The move was cancelled. Anything half built was removed and the bot left your Discord server."
+msgstr "The move was cancelled. Anything half built was removed and the bot left your Discord server."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The rules channel, events still to come and AutoMod rules Zrzur has a match for"
+msgstr "The rules channel, events still to come and AutoMod rules Zrzur has a match for"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The server and its roles"
+msgstr "The server and its roles"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The welcome screen could not be read."
+msgstr "The welcome screen could not be read."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "This step is already done. The page shows where the move is now."
+msgstr "This step is already done. The page shows where the move is now."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Too large to move: {0}"
+msgstr "Too large to move: {0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Use another Discord account"
+msgstr "Use another Discord account"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We are moving to Zrzur! The channels, roles and emoji are already there."
+msgstr "We are moving to Zrzur! The channels, roles and emoji are already there."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We are moving to Zrzur! The channels, roles and emoji are already there. Join us here: {link}"
+msgstr "We are moving to Zrzur! The channels, roles and emoji are already there. Join us here: {link}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We will read:"
+msgstr "We will read:"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "What moves"
+msgstr "What moves"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "When a member links Discord in Settings › Connections, they get the roles they held there. Roles with control of the server are never given this way. Roles already given stay."
+msgstr "When a member links Discord in Settings › Connections, they get the roles they held there. Roles with control of the server are never given this way. Roles already given stay."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "When a member links Discord in Settings › Connections, they get the roles they hold there. Roles with control of the server are never given this way."
+msgstr "When a member links Discord in Settings › Connections, they get the roles they hold there. Roles with control of the server are never given this way."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can leave this page: the move goes on, and it is here when you come back."
+msgstr "You can leave this page: the move goes on, and it is here when you come back."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can't make another server right now."
+msgstr "You can't make another server right now."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can't make another server right now. Leave or delete one first."
+msgstr "You can't make another server right now. Leave or delete one first."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You need to own this Discord server or be an administrator there. If you are, sign in again."
+msgstr "You need to own this Discord server or be an administrator there. If you are, sign in again."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your message was posted in #{0} on Discord. The bot has left."
+msgstr "Your message was posted in #{0} on Discord. The bot has left."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your server has moved. Welcome to Zrzur!"
+msgstr "Your server has moved. Welcome to Zrzur!"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your server is built. Tell your Discord members where to find it: the bot posts your message once, then leaves."
+msgstr "Your server is built. Tell your Discord members where to find it: the bot posts your message once, then leaves."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Zrzur never sees your Discord password and keeps no Discord sign-in. Only servers you own or run as an administrator are listed. Zrzur is not affiliated with Discord."
+msgstr "Zrzur never sees your Discord password and keeps no Discord sign-in. Only servers you own or run as an administrator are listed. Zrzur is not affiliated with Discord."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "your Discord id and name, the servers you are in, and your roles in the ones moved to Zrzur. We keep only the ids of those roles, in the EU, and nothing shows on your profile. We keep no Discord sign-in."
+msgstr "your Discord id and name, the servers you are in, and your roles in the ones moved to Zrzur. We keep only the ids of those roles, in the EU, and nothing shows on your profile. We keep no Discord sign-in."
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0} categories, {1} channels and {2} roles"
+msgstr "{0} categories, {1} channels and {2} roles"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0} emoji, {1} stickers and {2} events"
+msgstr "{0} emoji, {1} stickers and {2} events"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0}%"
+msgstr "{0}%"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0}'s sign-in page did not open. If you use the Zrzur desktop app, install the latest version from <0>zrzur.com/download</0>, then try again."
+msgstr "{0}'s sign-in page did not open. If you use the Zrzur desktop app, install the latest version from <0>zrzur.com/download</0>, then try again."

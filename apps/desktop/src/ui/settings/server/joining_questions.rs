@@ -3,12 +3,14 @@
 //! members see when they first open the server. Saved in the lobby
 //! (`lobby.onboarding`); the rest of the lobby stays as it is.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
     px,
 };
-use gpui_component::{Icon, input::InputState, menu::PopupMenuItem, v_flex};
+use gpui_component::{Icon, input::InputState, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
@@ -608,7 +610,7 @@ impl Render for RoleQuestions {
                     move |mut menu, _, _| {
                         let p0 = ps.clone();
                         menu = menu.item(
-                            PopupMenuItem::new(t("Choose a role").into_owned())
+                            SelectItem::new(t("Choose a role").into_owned())
                                 .checked(current.is_empty())
                                 .on_click(move |_, _, cx| {
                                     p0.update(cx, |this, cx| {
@@ -618,7 +620,7 @@ impl Render for RoleQuestions {
                         );
                         if !current.is_empty() && !menu_roles.iter().any(|r| r.0 == current) {
                             menu = menu.item(
-                                PopupMenuItem::new(t("Role unavailable").into_owned())
+                                SelectItem::new(t("Role unavailable").into_owned())
                                     .checked(true)
                                     .disabled(true),
                             );
@@ -626,7 +628,7 @@ impl Render for RoleQuestions {
                         for (id, name, _) in menu_roles.clone() {
                             let ps = ps.clone();
                             let checked = id == current;
-                            menu = menu.item(PopupMenuItem::new(name).checked(checked).on_click(
+                            menu = menu.item(SelectItem::new(name).checked(checked).on_click(
                                 move |_, _, cx| {
                                     ps.update(cx, |this, cx| {
                                         this.edit(cx, |l| l[qi].answers[oi].role = id.clone())

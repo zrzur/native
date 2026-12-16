@@ -15,7 +15,7 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 
-use super::{hrow, icon::icon, progress::spinner, surface::focus_ring, tokens};
+use super::{hrow, icon::icon, progress::spinner, tokens};
 use crate::theme::Paint;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -81,6 +81,8 @@ pub struct Button {
     full_width: bool,
     selected: bool,
     on_click: Option<OnClick>,
+    /// (lane infra) what a screen reader says when there is no label
+    a11y_label: Option<SharedString>,
 }
 
 impl Button {
@@ -101,10 +103,17 @@ impl Button {
             full_width: false,
             selected: false,
             on_click: None,
+            a11y_label: None,
         }
     }
     pub fn label(mut self, l: impl Into<SharedString>) -> Self {
         self.label = Some(l.into());
+        self
+    }
+    /// (lane infra) The name a screen reader says (an icon-only button);
+    /// the label is used when this is not set.
+    pub fn aria_label(mut self, l: impl Into<SharedString>) -> Self {
+        self.a11y_label = Some(l.into());
         self
     }
     /// An icon before the label (16px by default).
@@ -179,6 +188,13 @@ pub struct Look {
     pub hover_fg: Hsla,
 }
 
+/// (lane people) An icon drawn on an accent fill (filled buttons, the
+/// friends page's "Add friend"): bold lines in the on-accent colour so it
+/// reads as clearly as the label beside it.
+pub fn on_fill_icon(name: &str, size: f32, color: Hsla) -> AnyElement {
+    super::icon::styled_icon(name, size, color, super::icon::IconStyle::Filled, color).into_any_element()
+}
+
 /// (lane kit, review item 4) The Filled button's look and behaviour for a
 /// hand-made box that keeps its own web size and corners: the theme's
 /// accent fill, hover and press, the on-accent words, and the keyboard
@@ -187,13 +203,54 @@ pub fn filled_look(e: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     use gpui::{InteractiveElement as _, StatefulInteractiveElement as _, Styled as _};
     let t = crate::ui::frame::tok::current();
     let (fill, hover, pressed, fg, ring) = (t.accent_fill, t.accent_hover, t.accent_pressed, t.on_accent, t.focus);
+    let sh = lift(ButtonVariant::Filled, None, &t);
+    let sh_focus = lift_focused(&sh, ring);
     e.bg(fill)
         .text_color(fg)
+        .shadow(sh)
         .hover(move |s| s.bg(hover))
         .active(move |s| s.bg(pressed))
         .tab_index(0)
         .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
-        .focus_visible(move |s| s.shadow(super::surface::focus_ring(ring)))
+        .focus_visible(move |s| s.shadow(sh_focus))
+}
+
+/// (lane buttons) The web's primary-action touch (Flow.tsx `.z-auth-button`:
+/// `inset 0 1px 0 rgb(255 255 255 / .18), 0 8px 24px -12px
+/// color-mix(<fill> 80%, transparent)`), worn by every solid fill (Maher:
+/// all buttons, in their own colour): a light on the top edge and the fill's
+/// glow under it. Surface fills (tonal, elevated) keep only a faint top
+/// light (`inset 0 1px 0 rgb(255 255 255 / .05)`, the web's raised
+/// surfaces); clear variants nothing. GPUI's blur radius is half the CSS blur.
+pub fn lift(variant: ButtonVariant, fill: Option<Hsla>, t: &crate::theme::Tokens) -> Vec<gpui::BoxShadow> {
+    let light = |a: f32| gpui::BoxShadow {
+        color: gpui::white().opacity(a),
+        offset: gpui::point(px(0.), px(1.)),
+        blur_radius: px(0.),
+        spread_radius: px(0.),
+        inset: true,
+    };
+    let glow = |c: Hsla| gpui::BoxShadow {
+        color: c.opacity(0.8 * c.a),
+        offset: gpui::point(px(0.), px(8.)),
+        blur_radius: px(12.),
+        spread_radius: px(-12.),
+        inset: false,
+    };
+    match (variant, fill) {
+        (_, Some(c)) if c.a > 0.5 => vec![light(0.18), glow(c)],
+        (ButtonVariant::Filled, _) => vec![light(0.18), glow(t.accent)],
+        (ButtonVariant::Error, _) => vec![light(0.18), glow(t.danger_strong)],
+        (ButtonVariant::Tonal | ButtonVariant::Elevated, _) => vec![light(0.05)],
+        _ => vec![],
+    }
+}
+
+/// [`lift`] with the focus ring on top (a focused solid button keeps its glow).
+pub fn lift_focused(lift: &[gpui::BoxShadow], focus: Hsla) -> Vec<gpui::BoxShadow> {
+    let mut v = super::surface::focus_ring(focus);
+    v.extend(lift.iter().filter(|s| s.inset).cloned());
+    v
 }
 
 pub fn look(variant: ButtonVariant, cx: &App) -> Look {
@@ -290,6 +347,8 @@ impl RenderOnce for Button {
             None => self.variant,
         };
         let lk = look(variant, cx);
+        let lift_sh = lift(variant, self.bg, &t);
+        let lift_focus = lift_focused(&lift_sh, t.focus);
         let (height, pad, min_w, width, font): (Option<f32>, f32, Option<f32>, Option<f32>, f32) =
             match self.size {
                 ButtonSize::Xs => (Some(28.), 10., None, None, 13.),
@@ -331,11 +390,16 @@ impl RenderOnce for Button {
                 .unwrap_or(if self.selected { lk.pressed } else { lk.bg });
         let (hover, pressed, hover_border, hover_fg) =
             (lk.hover, lk.pressed, lk.hover_border, lk.hover_fg);
-        let focus = t.focus;
         let fg = lk.fg;
         let icon_size = |(n, s): (&'static str, f32)| (n, s);
         // icons follow the text colour, also on hover (two drawings swapped)
         let group: SharedString = format!("kit-btn-{:?}", self.id).into();
+        // (lane people) on a filled (accent) button a thin line drowns in
+        // the colour: its icons get the bold line, like the label's weight
+        let on_fill = variant == ButtonVariant::Filled;
+        let icon = |name: &'static str, size: f32, color: Hsla| -> AnyElement {
+            if on_fill { on_fill_icon(name, size, color) } else { icon(name, size, color) }
+        };
         let icon_el = |(name, size): (&'static str, f32)| {
             let g = group.clone();
             if fg == hover_fg || !enabled {
@@ -377,8 +441,13 @@ impl RenderOnce for Button {
         let bg = super::presence::lerp_paint(bg, hover, ht);
         let border = super::presence::lerp_color(lk.border, hover_border, ht);
         let fg_now = super::presence::lerp_color(fg, hover_fg, ht);
+        let a11y_label = self.a11y_label.clone().or_else(|| self.label.clone());
         hrow()
             .id(self.id.clone())
+            // (lane infra) a button to screen readers, named by its label
+            .role(gpui::Role::Button)
+            .when_some(a11y_label, |d, l| d.aria_label(l))
+            .when(self.selected, |d| d.aria_selected(true))
             .group(group.clone())
             .relative()
             .flex_none()
@@ -403,13 +472,15 @@ impl RenderOnce for Button {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(fg_now)
             .whitespace_nowrap()
+            // (lane buttons) the top light and the fill's glow
+            .when(!lift_sh.is_empty() && !self.disabled, |d| d.shadow(lift_sh))
             .when(self.disabled, |d| {
                 d.opacity(t.disabled_opacity).cursor_not_allowed()
             })
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .active(move |s| s.bg(pressed))
-                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
+                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(lift_focus))
             })
             .when_some(on_click.filter(|_| enabled), |d, f| {
                 d.on_click(move |e, w, cx| f(e, w, cx))

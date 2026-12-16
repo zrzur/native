@@ -18,6 +18,14 @@ pub enum Link {
     ConnectionReturn { service: String, query: Vec<(String, String)> },
     /// (lane pagesx) `zrzur://t/<id>`: a public tournament (`/t/:id`)
     Tournament(String),
+    /// (lane gaps) `zrzur://voice-sign-in?code=…`: Zrzur Voice asks to be
+    /// signed in with this account (`/voice-sign-in`); the code only as the
+    /// server makes them (24 of `A-Za-z0-9_-`), else None ("expired")
+    VoiceSignIn(Option<String>),
+    /// (lane dmove) `zrzur://app/discord-move/return?code&state` (the owner
+    /// signed in) and `…/bot-return?code&state&guild_id&permissions` (the
+    /// bot was added): Discord's answer for "Move from Discord", decoded
+    DiscordMoveReturn { bot: bool, query: Vec<(String, String)> },
 }
 
 fn safe(s: &str) -> bool {
@@ -39,6 +47,16 @@ pub fn parse(link: &str) -> Option<Link> {
         ["invite", code] => Some(Link::Invite((*code).to_owned())),
         ["server", id] => Some(Link::Server((*id).to_owned())),
         ["t", id] => Some(Link::Tournament((*id).to_owned())),
+        ["voice-sign-in"] => {
+            let query = rest.split_once('?').map(|(_, q)| q.split('#').next().unwrap_or_default()).unwrap_or_default();
+            let code = serde_urlencoded::from_str::<Vec<(String, String)>>(query)
+                .unwrap_or_default()
+                .into_iter()
+                .find(|(k, _)| k == "code")
+                .map(|(_, v)| v)
+                .filter(|c| c.len() == 24 && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'));
+            Some(Link::VoiceSignIn(code))
+        }
         ["channel", server, channel] => Some(Link::Channel { server: (*server).to_owned(), channel: (*channel).to_owned() }),
         // (lane setx) `zrzur://app/connections/…`: the return address the
         // server builds from the origin "zrzur://app" (it appends
@@ -47,6 +65,13 @@ pub fn parse(link: &str) -> Option<Link> {
             let query = rest.split_once('?').map(|(_, q)| q.split('#').next().unwrap_or_default()).unwrap_or_default();
             let query = serde_urlencoded::from_str::<Vec<(String, String)>>(query).unwrap_or_default();
             Some(Link::ConnectionReturn { service: (*service).to_owned(), query })
+        }
+        // (lane dmove) the return addresses the server builds from the
+        // origin "zrzur://app" for a move from Discord
+        ["app", "discord-move", step] | ["discord-move", step] if *step == "return" || *step == "bot-return" => {
+            let query = rest.split_once('?').map(|(_, q)| q.split('#').next().unwrap_or_default()).unwrap_or_default();
+            let query = serde_urlencoded::from_str::<Vec<(String, String)>>(query).unwrap_or_default();
+            Some(Link::DiscordMoveReturn { bot: *step == "bot-return", query })
         }
         _ => None,
     }

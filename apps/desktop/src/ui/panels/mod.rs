@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, FontWeight, Global, Hsla, Image,
-    ImageFormat, Img, InteractiveElement, IntoElement, ParentElement, Render, Rgba, SharedString,
+    ImageFormat, Img, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{h_flex, v_flex};
@@ -87,11 +87,7 @@ pub mod icons {
         static CACHE: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());
     }
 
-    fn hex(c: Hsla) -> (String, f32) {
-        let c: Rgba = c.into();
-        let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
-        (format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b)), c.a)
-    }
+    use crate::theme::tokens::css_hex_alpha as hex; // (lane infra)
 
     fn inner(svg: &str) -> &str {
         let start = svg
@@ -162,9 +158,7 @@ pub mod z {
         }
         .into()
     }
-    pub fn hex(v: u32) -> Hsla {
-        rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 1.)
-    }
+    pub use crate::theme::tokens::hex; // (lane infra) one hex helper
     /// `--z-bg-shell` (= `--z-bg-chat`)
     pub fn bg_shell() -> Hsla {
         let t = crate::ui::frame::tok::current();
@@ -830,8 +824,8 @@ pub fn message_link(
     let name = match &m.masquerade {
         Some(v0::Masquerade { name: Some(n), .. }) => n.clone(),
         _ => {
-            let n = s.store.display_name(&m.author, server.as_deref());
-            if n.is_empty() { m.author.clone() } else { n }
+            // (lane people) never the id
+            crate::ui::people::name(s, &m.author, server.as_deref())
         }
     };
     // `masqueradeAvatarURL`: an outside picture only through the proxy

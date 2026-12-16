@@ -52,6 +52,15 @@ pub fn read_voice(src: &str, count: usize) -> Result<(Vec<f32>, f64)> {
         Some(t) => t.path().to_string_lossy().into_owned(),
         None => src.to_owned(),
     };
+    // (lane media) Ogg/WebM Opus: Media Foundation has no reader for them
+    // (MF_E_UNSUPPORTED_BYTESTREAM_TYPE without the Store's extensions)
+    if crate::opus::available()
+        && let Ok(data) = std::fs::read(&path)
+        && crate::opus::is_candidate(&data)
+        && let Ok(pcm) = crate::opus::decode(&data)
+    {
+        return Ok((to_bars(&pcm.mono(), count), pcm.seconds()));
+    }
     let _session = mf::Session::new()?;
     let mut reader = mf::Reader::open(&path, false, true, false, (48_000, 1), (0, 0))?;
     let mut samples: Vec<f32> = Vec::new();

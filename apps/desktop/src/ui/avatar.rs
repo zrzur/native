@@ -234,15 +234,13 @@ pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Hsla
         .child(picture)
         .when_some(presence, |d, c| {
             d.child(
-                div()
-                    .absolute()
-                    .right(px(-2.))
-                    .bottom(px(-2.))
-                    .size(px(dot))
-                    .rounded_full()
-                    .border(px(3.))
-                    .border_color(ring)
-                    .bg(c),
+                // one clean cut-out ring (lane detailA: a border over the
+                // fill left a second thin edge of the dot colour)
+                div().absolute().right(px(-2.)).bottom(px(-2.)).child(super::kit::badge::ringed(
+                    div().size(px(dot - 6.)).bg(c),
+                    3.,
+                    ring,
+                )),
             )
         })
         .into_any_element()
@@ -339,6 +337,12 @@ pub fn ask_team_chats(state: &gpui::Entity<AppState>, cx: &gpui::App) {
         });
     })
     .detach();
+}
+
+/// (lane features) whether a group is a team chat (its members follow the
+/// team: the server refuses adding or removing them there)
+pub fn is_team_chat(channel: &str) -> bool {
+    TEAM_CHATS.with(|t| t.borrow().1.contains_key(channel))
 }
 
 /// `GroupPicture`: the team of a team chat, else the group's icon or initials

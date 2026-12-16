@@ -1,0 +1,9 @@
+# area: direct messages and groups
+# log: warn,zrzur::ui::chat=debug,zrzur_core::api=debug
+# needs: a DM or group named <name> (a friend's display name or the group's name)
+# expect: the conversation opens; the person's name (never an id) in the header
+friends
+wait 1
+open-dm <name>
+wait 3
+whereami

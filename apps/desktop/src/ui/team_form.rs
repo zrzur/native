@@ -7,6 +7,8 @@
 //! (recruiting, banner, tag colour, tag badge) as an edit, like the web's
 //! `teamApi.create`.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::path::PathBuf;
 
 use gpui::{
@@ -854,7 +856,7 @@ impl TeamForm {
             parts::select(p, "team-field-server", server_label, 320., move |mut menu, _, _| {
                 for (id, name) in &servers {
                     let (v, id) = (v.clone(), id.clone());
-                    menu = menu.item(gpui_component::menu::PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(name.clone()).on_click(move |_, _, cx| {
                         let id = id.clone();
                         v.update(cx, |this, cx| {
                             this.server = id;
@@ -1006,7 +1008,7 @@ impl TeamForm {
                     .child(
                         div()
                             .id(SharedString::from(format!("team-game-remove-{g}")))
-                            .rounded_full()
+                            .rounded(px(4.)) // (lane buttons) no icon in a circle
                             .cursor_pointer()
                             .hover(|d| d.bg(tok::nav_hover()))
                             .tooltip({
@@ -1044,7 +1046,7 @@ impl TeamForm {
         let region_select = parts::select(p, "team-field-region", region_label(&self.region), 240., move |mut menu, _, _| {
             for r in REGIONS {
                 let v = v.clone();
-                menu = menu.item(gpui_component::menu::PopupMenuItem::new(region_label(r)).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(region_label(r)).on_click(move |_, _, cx| {
                     v.update(cx, |this, cx| {
                         this.region = (*r).to_owned();
                         cx.notify();

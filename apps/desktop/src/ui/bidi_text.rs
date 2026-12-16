@@ -18,7 +18,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, AvailableSpace, Bounds, CursorStyle, DispatchPhase, Element, ElementId, FontStyle, GlobalElementId, HighlightStyle,
+    AnyElement, App, AvailableSpace, Bounds, CursorStyle, DispatchPhase, Element, ElementId, FontStyle, GlobalElementId, HighlightStyle,
     Hitbox, HitboxBehavior, InspectorElementId, LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     Pixels, ShapedLine, SharedString, TextAlign, TextRun, Window, point, px, size,
 };
@@ -30,6 +30,17 @@ const RLM: &str = "\u{200F}";
 pub(crate) const RLM_LEN: usize = RLM.len();
 
 type LinkHandler = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+
+/// (lane regress) A picture inside the paragraph (a custom emoji), standing
+/// for the text in `range`: one neutral character for the bidi algorithm
+/// (the web's `<img>`), never split across lines, `width` wide, centred in
+/// a line at least `height` tall. `element` is drawn `width` x `height`.
+pub struct InlineObject {
+    pub range: Range<usize>,
+    pub width: f32,
+    pub height: f32,
+    pub element: AnyElement,
+}
 
 /// A paragraph of text with highlights and clickable links, laid out with
 /// a real paragraph direction.
@@ -45,6 +56,10 @@ pub struct BidiText {
     selectable: Option<u64>,
     /// Filled by the measure closure in `request_layout`.
     measured: Rc<RefCell<Option<Prepared>>>,
+    /// Inline pictures, sorted, not overlapping.
+    objects: Vec<InlineObject>,
+    /// Objects placed by `prepaint`, painted by `paint`.
+    placed: Vec<usize>,
 }
 
 impl BidiText {
@@ -58,7 +73,17 @@ impl BidiText {
             on_link: None,
             selectable: None,
             measured: Rc::default(),
+            objects: Vec::new(),
+            placed: Vec::new(),
         }
+    }
+
+    /// Inline pictures (custom emoji) in the text, see [`InlineObject`].
+    pub fn objects(mut self, mut objects: Vec<InlineObject>) -> Self {
+        objects.sort_by_key(|o| o.range.start);
+        objects.dedup_by(|b, a| b.range.start < a.range.end);
+        self.objects = objects;
+        self
     }
 
     /// Base direction: `Fixed(Rtl)`, `Fixed(Ltr)` or `Auto`.
@@ -101,6 +126,8 @@ struct Key {
     base: BaseDirection,
     font_size: Pixels,
     line_height: Pixels,
+    /// Inline objects' ranges and widths.
+    objects: Vec<(Range<usize>, f32)>,
 }
 
 /// One shaped piece of a visual run: one style, one link at most.
@@ -114,6 +141,9 @@ pub(crate) struct Piece {
     /// Shaped between two RLMs (see `shaping_text`).
     pub(crate) rtl: bool,
     pub(crate) shaped: ShapedLine,
+    /// Index into the key's objects: this piece is an inline picture (its
+    /// `shaped` is one invisible space, for the selection's positions).
+    pub(crate) object: Option<usize>,
 }
 
 /// A layout for one width, shaped and ready to paint.
@@ -229,6 +259,21 @@ impl Element for BidiText {
         if let Some(order) = self.selectable {
             super::selection::register(id, order, &hitbox, bounds, &prepared.geometry(width), window, cx);
         }
+        // inline pictures: each laid out on its own at its atom's place
+        self.placed.clear();
+        let line_height = f32::from(prepared.key.line_height);
+        for piece in prepared.pieces.iter() {
+            let Some(ix) = piece.object else { continue };
+            let Some(object) = self.objects.get_mut(ix) else { continue };
+            let line = &prepared.layout.lines[piece.line];
+            let origin = point(
+                bounds.origin.x + px(line.aligned_x(width) + piece.x),
+                bounds.origin.y + px(line_height * piece.line as f32 + (line_height - object.height) / 2.),
+            );
+            let space = size(AvailableSpace::Definite(px(object.width)), AvailableSpace::Definite(px(object.height)));
+            object.element.prepaint_as_root(origin, space, window, cx);
+            self.placed.push(ix);
+        }
         PrepaintState { hitbox, prepared }
     }
 
@@ -257,8 +302,13 @@ impl Element for BidiText {
         {
             super::selection::paint(id, &state.hitbox, bounds, &prepared.geometry(available), window, cx);
         }
-        for piece in prepared.pieces.iter() {
+        for piece in prepared.pieces.iter().filter(|p| p.object.is_none()) {
             let _ = piece.shaped.paint(origin_of(piece), line_height, TextAlign::Left, None, window, cx);
+        }
+        for ix in std::mem::take(&mut self.placed) {
+            if let Some(object) = self.objects.get_mut(ix) {
+                object.element.paint(window, cx);
+            }
         }
 
         if self.links.is_empty() {
@@ -341,6 +391,10 @@ impl BidiText {
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line_height = window.pixel_snap(style.line_height.to_pixels(font_size.into(), window.rem_size()));
+        // a line holds its tallest inline picture
+        let tallest = self.objects.iter().map(|o| o.height).fold(0., f32::max);
+        let line_height = if f32::from(line_height) < tallest { window.pixel_snap(px(tallest.ceil())) } else { line_height };
+        let objects = self.objects.iter().map(|o| (o.range.clone(), o.width)).collect();
         let link_ranges: Vec<Range<usize>> = self.links.iter().map(|(r, _)| r.clone()).collect();
         let highlight_ranges: Vec<Range<usize>> = self.highlights.iter().map(|(r, _)| r.clone()).collect();
         let points = split_points(&self.text, &highlight_ranges, &link_ranges);
@@ -355,7 +409,7 @@ impl BidiText {
                 (range, run)
             })
             .collect();
-        Key { text: self.text.clone(), spans, base: self.base, font_size, line_height }
+        Key { text: self.text.clone(), spans, base: self.base, font_size, line_height, objects }
     }
 }
 
@@ -375,29 +429,60 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
         }
         text_system.shape_line(SharedString::from(s), key.font_size, &[run], None)
     };
-    let width_of = |range: Range<usize>| -> f32 {
+    let text_width = |range: Range<usize>| -> f32 {
         spans_in(&key.spans, range).map(|(r, run)| f32::from(shape(r, run, false).width())).sum()
     };
+    // inline pictures count their own width (atoms are never cut)
+    let width_of = |range: Range<usize>| -> f32 { measure_with_objects(&key.objects, range, &text_width) };
+    let atoms: Vec<Range<usize>> = key.objects.iter().map(|(r, _)| r.clone()).collect();
 
     let layout = layout_paragraph(
         text,
-        &LayoutOptions { base: key.base, max_width: width, atoms: &[] },
+        &LayoutOptions { base: key.base, max_width: width, atoms: &atoms },
         |_, range| width_of(range),
     );
 
     let mut pieces = Vec::new();
     for (line_ix, line) in layout.lines.iter().enumerate() {
         for run in line.runs.iter().filter(|r| !r.is_trailing_whitespace && !r.range.is_empty()) {
+            if let Some(ix) = run.atom.and_then(|a| layout.atoms.get(a)).and_then(|a| key.objects.iter().position(|(r, _)| r == a)) {
+                // one invisible space stands for the picture
+                let mut space = spans_in(&key.spans, run.range.clone()).next().map(|(_, tr)| tr.clone()).unwrap_or_else(|| key.spans[0].1.clone());
+                space.len = 1;
+                space.background_color = None;
+                space.underline = None;
+                space.strikethrough = None;
+                let shaped = text_system.shape_line(SharedString::from(" "), key.font_size, &[space], None);
+                pieces.push(Piece { line: line_ix, x: run.x, width: key.objects[ix].1, range: run.range.clone(), rtl: false, shaped, object: Some(ix) });
+                continue;
+            }
             let shaped: Vec<(Range<usize>, ShapedLine)> =
                 spans_in(&key.spans, run.range.clone()).map(|(r, tr)| (r.clone(), shape(r, tr, run.is_rtl))).collect();
             let widths: Vec<f32> = shaped.iter().map(|(_, s)| f32::from(s.width())).collect();
             let xs = place_pieces(run.x, run.width, run.is_rtl, &widths);
             for ((range, shaped), (x, width)) in shaped.into_iter().zip(xs.into_iter().zip(widths)) {
-                pieces.push(Piece { line: line_ix, x, width, range, rtl: run.is_rtl, shaped });
+                pieces.push(Piece { line: line_ix, x, width, range, rtl: run.is_rtl, shaped, object: None });
             }
         }
     }
     Prepared { key: key.clone(), max_width: width, layout: Rc::new(layout), pieces: Rc::new(pieces) }
+}
+
+/// Width of `range`: its text, plus each inline object wholly inside it.
+fn measure_with_objects(objects: &[(Range<usize>, f32)], range: Range<usize>, text_width: impl Fn(Range<usize>) -> f32) -> f32 {
+    let mut width = 0.;
+    let mut at = range.start;
+    for (r, w) in objects.iter().filter(|(r, _)| r.start >= range.start && r.end <= range.end) {
+        if at < r.start {
+            width += text_width(at..r.start);
+        }
+        width += w;
+        at = r.end;
+    }
+    if at < range.end {
+        width += text_width(at..range.end);
+    }
+    width
 }
 
 /// The style spans intersecting `range`, cut to it.
@@ -492,6 +577,16 @@ mod tests {
         assert_eq!(s, "\u{200F}مرحبا!\u{200F}");
         assert_eq!(extra, 6);
         assert_eq!(shaping_text("Rust", false), ("Rust".to_owned(), 0));
+    }
+
+    #[test]
+    fn objects_measure_their_own_width() {
+        // text: 1 per byte; "ab:e:cd" with the picture at 2..5, 20 wide
+        let objects = vec![(2..5, 20.0)];
+        let w = |r: Range<usize>| r.len() as f32;
+        assert_eq!(measure_with_objects(&objects, 0..7, w), 2.0 + 20.0 + 2.0);
+        assert_eq!(measure_with_objects(&objects, 2..5, w), 20.0);
+        assert_eq!(measure_with_objects(&objects, 5..7, w), 2.0);
     }
 
     #[test]

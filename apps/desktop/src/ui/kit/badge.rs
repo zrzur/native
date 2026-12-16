@@ -58,6 +58,45 @@ impl Badge {
     }
 }
 
+/// (lane detailA) A badge with a cut-out ring in the surface colour (the
+/// web's `box-shadow: 0 0 0 Npx <surface>` or SVG holepunch). GPUI paints a
+/// border over the fill, and the fill's anti-aliased edge then shows as a
+/// second thin outline outside the ring; here the ring is its own pill of
+/// the surface colour with the badge inside it, so there is one clean edge.
+/// `badge` is the inner pill (its size without the ring); the result is
+/// `ring` px larger on every side: place it with `top/end = web offset - ring`.
+pub fn ringed(badge: gpui::Div, ring: f32, surface: Hsla) -> gpui::Div {
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .p(px(ring))
+        .bg(surface)
+        .child(badge.rounded_full())
+}
+
+/// A count pill (mentions, requests): `h` px high, at least `h` wide,
+/// `pad` px at the sides, white `size` px bold text on `fill`.
+pub fn count_pill(text: impl Into<SharedString>, fill: Hsla, h: f32, pad: f32, size: f32) -> gpui::Div {
+    div()
+        .flex_none()
+        .min_w(px(h))
+        .h(px(h))
+        .px(px(pad))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(fill)
+        .text_color(gpui::white())
+        .text_size(px(size))
+        .line_height(px(size))
+        .font_weight(FontWeight::BOLD)
+        .child(text.into())
+}
+
 /// `<Unreads size>`: a circle `size` px across (the 10-unit SVG of
 /// Unreads.tsx scaled), the mention count in it, or the unread dot.
 pub struct Unreads;

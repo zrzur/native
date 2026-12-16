@@ -14,7 +14,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
-use super::{icon::icon, ripple::ripple, surface::focus_ring, tokens, tooltip::tooltip};
+use super::{icon::icon, ripple::ripple, tokens, tooltip::tooltip};
 use crate::theme::Paint;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -67,6 +67,8 @@ pub struct IconButton {
     disabled: bool,
     tooltip: Option<SharedString>,
     on_click: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
+    /// (lane infra) what a screen reader says (else the tooltip)
+    a11y_label: Option<SharedString>,
 }
 
 impl IconButton {
@@ -77,12 +79,14 @@ impl IconButton {
             icon_size: None,
             variant: IconButtonVariant::Standard,
             size: IconButtonSize::Sm,
-            shape: IconButtonShape::Round,
+            // (lane buttons) no icon in a circle (Maher): square by default
+            shape: IconButtonShape::Square,
             width: IconButtonWidth::Default,
             pressed: false,
             disabled: false,
             tooltip: None,
             on_click: None,
+            a11y_label: None,
         }
     }
     pub fn variant(mut self, v: IconButtonVariant) -> Self {
@@ -117,6 +121,11 @@ impl IconButton {
     }
     pub fn tooltip(mut self, t: impl Into<SharedString>) -> Self {
         self.tooltip = Some(t.into());
+        self
+    }
+    /// (lane infra) The name a screen reader says; the tooltip when not set.
+    pub fn aria_label(mut self, l: impl Into<SharedString>) -> Self {
+        self.a11y_label = Some(l.into());
         self
     }
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -219,6 +228,13 @@ impl RenderOnce for IconButton {
         );
         let group: SharedString = format!("kit-ib-{:?}", self.id).into();
         let focus = t.focus;
+        // (lane buttons) the same top light and fill glow as the kit Button
+        let lift = match self.variant {
+            IconButtonVariant::Filled => super::button::lift(super::ButtonVariant::Filled, None, &t),
+            IconButtonVariant::Tonal => super::button::lift(super::ButtonVariant::Tonal, None, &t),
+            _ => vec![],
+        };
+        let lift_focus = super::button::lift_focused(&lift, focus);
         let name = self.icon;
         let on_click = self.on_click.clone();
         let tip = self.tooltip.clone();
@@ -237,8 +253,13 @@ impl RenderOnce for IconButton {
             (0., None)
         };
         let bg = super::presence::lerp_paint(bg, hover, ht);
+        let a11y_label = self.a11y_label.clone().or_else(|| tip.clone());
         div()
             .id(self.id)
+            // (lane infra) a button to screen readers, named by its tooltip
+            .role(gpui::Role::Button)
+            .when_some(a11y_label, |d, l| d.aria_label(l))
+            .when(self.pressed, |d| d.aria_toggled(gpui::Toggled::True))
             .group(group.clone())
             .relative()
             .flex_none()
@@ -250,12 +271,13 @@ impl RenderOnce for IconButton {
             .overflow_hidden()
             .when(border != clear, |d| d.border_1().border_color(border))
             .bg(bg)
+            .when(!lift.is_empty() && enabled, |d| d.shadow(lift))
             .when(self.disabled && !quiet, |d| d.opacity(t.disabled_opacity))
             .when(self.disabled, |d| d.cursor_not_allowed())
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .active(move |s| s.bg(active))
-                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
+                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(lift_focus))
             })
             .when(shaped && enabled, |d| {
                 // .z-control-feedback: 4% of the colour, eased in 120 ms

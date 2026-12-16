@@ -31,10 +31,12 @@ pub fn icon_of(m: &v0::SystemMessage, is_server: bool, p: &Palette) -> (&'static
     use v0::SystemMessage as S;
     let primary = p.accent_text;
     match m {
-        S::UserAdded { .. } => ("plus", false, primary),
+        // (lane features) Maher's no-cross rule: the web's plus / x /
+        // x-circle marks become the person glyphs (user-plus / user-minus)
+        S::UserAdded { .. } => ("user-plus", false, primary),
         S::UserLeft { .. } if !is_server => ("minus", false, p.error),
-        S::UserRemove { .. } => ("x", false, primary),
-        S::UserKicked { .. } => ("x-circle", true, p.error),
+        S::UserRemove { .. } => ("user-minus", false, primary),
+        S::UserKicked { .. } => ("user-minus", false, p.error),
         S::UserBanned { .. } => ("warning-octagon", true, p.error),
         S::ChannelRenamed { .. } => ("hash", false, primary),
         S::ChannelDescriptionChanged { .. } => ("list", false, primary),
@@ -48,10 +50,10 @@ pub fn icon_of(m: &v0::SystemMessage, is_server: bool, p: &Palette) -> (&'static
         S::PollEnded { .. } => ("poll", false, primary),
         S::AutoModAlert { .. } => ("shield-check", false, p.warning),
         S::Text { .. } => ("chat-circle", false, p.fg_muted),
-        // user_joined / user_left in a server: the fallback mark in the
-        // type's colour
-        S::UserJoined { .. } => ("chat-circle", false, primary),
-        S::UserLeft { .. } => ("chat-circle", false, p.error),
+        // user_joined / user_left in a server: SystemMessageIcon's
+        // arrow-right / arrow-left, in the type's colour
+        S::UserJoined { .. } => ("arrow-right", false, primary),
+        S::UserLeft { .. } => ("arrow-left", false, p.error),
         _ => ("chat-circle", false, p.fg_primary),
     }
 }
@@ -162,7 +164,7 @@ fn list_and(items: &[String]) -> String {
 fn words(s: &AppState, m: &v0::SystemMessage, is_server: bool, p: &Palette) -> (String, Vec<(Range<usize>, HighlightStyle)>) {
     use v0::SystemMessage as S;
     let server = s.current_server();
-    let n = |id: &str| s.store.display_name(id, server);
+    let n = |id: &str| crate::ui::people::name_in(&s.store, id, server);
     let me = s.store.me.clone().unwrap_or_default();
     let r = |msg: &str, names: &[String]| rich(&t(msg), names, p);
     // `RenderAnchor` of a link inside the app: the channel it points to

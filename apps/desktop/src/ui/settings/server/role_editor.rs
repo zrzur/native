@@ -4,6 +4,8 @@
 //! `ui/components/design/ColourPicker.tsx`, `modal/modals/DeleteRole.tsx`
 //! and `roles/ViewAsRoleRow.tsx` (`ViewAsRoleRow`, `EveryoneRoleEditor`).
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
     PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder,
@@ -488,10 +490,10 @@ impl ServerRoleEditor {
         let current = self.linked.clone().unwrap_or_default();
         let label = LINKED_SERVICES.iter().find(|(id, _)| *id == current).map(|(_, n)| n.to_string()).unwrap_or_else(|| t("Off").into_owned());
         let page = cx.entity().downgrade();
-        let menu = move |mut menu: gpui_component::menu::PopupMenu, _: &mut Window, _: &mut Context<gpui_component::menu::PopupMenu>| {
+        let menu = move |mut menu: SelectMenu, _: &mut Window, _: &mut gpui::App| {
             for (id, name) in std::iter::once(("", t("Off").into_owned())).chain(LINKED_SERVICES.iter().map(|(id, n)| (*id, n.to_string()))) {
                 let page = page.clone();
-                menu = menu.item(gpui_component::menu::PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(name).on_click(move |_, _, cx| {
                     let _ = page.update(cx, |this, cx| this.set_linked(id.to_owned(), cx));
                 }));
             }
@@ -570,7 +572,7 @@ impl Render for ServerRoleEditor {
                         .top(px(-6.))
                         .right(px(-6.))
                         .size(px(20.))
-                        .rounded_full()
+                        .rounded(px(6.)) // (lane buttons) no icon in a circle
                         .bg(p.error)
                         .flex()
                         .items_center()

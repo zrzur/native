@@ -207,7 +207,7 @@ fn people(state: &Entity<AppState>, channel: &str, server: Option<&str>, cx: &Ap
         } else {
             voice_list.and_then(|l| l.iter().find(|x| x.id == id)).is_some_and(|x| !x.is_receiving)
         };
-        let name = s.store.display_name(&id, server);
+        let name = crate::ui::people::name_in(&s.store, &id, server);
         let url = crate::ui::avatar::user_avatar(s, &id, server);
         let green = tok::presence_online();
         grid = grid.child(

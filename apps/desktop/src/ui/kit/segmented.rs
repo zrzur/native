@@ -66,7 +66,11 @@ impl RenderOnce for Segmented {
         let t = tokens(cx);
         let enabled = !self.disabled;
         let focus = t.focus;
+        let count = self.items.len();
         hrow()
+            // (lane infra) one choice of several to screen readers
+            .id((self.id.clone(), "group"))
+            .role(gpui::Role::RadioGroup)
             .gap(px(4.))
             .when(self.full_width, |d| d.w_full())
             .when(!enabled, |d| d.opacity(t.disabled_opacity))
@@ -85,6 +89,11 @@ impl RenderOnce for Segmented {
                         let f = self.on_change.clone();
                         hrow()
                             .id(super::sub(&self.id, i))
+                            .role(gpui::Role::RadioButton) // (lane infra)
+                            .aria_label(label.clone())
+                            .aria_toggled(if checked { gpui::Toggled::True } else { gpui::Toggled::False })
+                            .aria_position_in_set(i + 1)
+                            .aria_size_of_set(count)
                             .h(px(30.))
                             .px(px(12.))
                             .gap(px(6.))

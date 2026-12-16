@@ -1,0 +1,10 @@
+# area: game overlay
+# log: warn,zrzur::overlay=debug
+# needs: Windows
+# expect: the overlay preview opens, a toast shows, it closes again
+overlay preview
+wait 2
+overlay toast repro toast
+wait 3
+overlay close
+overlay state

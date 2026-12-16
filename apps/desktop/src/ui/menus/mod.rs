@@ -71,15 +71,15 @@ pub use voice_participant::open_voice_participant_menu;
 pub mod look {
     use super::*;
     /// `--z-popover-bg` (= `--z-bg-popover`, `bgFloating`)
-    pub fn popover_bg() -> Hsla { crate::ui::frame::tok::current().popover_bg.flat() }
+    pub fn popover_bg() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().popover_bg.flat(), |t| t.bg) }
     /// `--z-popover-border` (`floatBorder`)
-    pub fn popover_border() -> Hsla { crate::ui::frame::tok::current().popover_border }
+    pub fn popover_border() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().popover_border, |t| t.border) }
     /// `--z-float-divider`
-    pub fn float_divider() -> Hsla { crate::ui::frame::tok::current().float_divider }
+    pub fn float_divider() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().float_divider, |t| t.line) }
     /// `--z-float-hover`: the row under the pointer
-    pub fn float_hover() -> Hsla { crate::ui::frame::tok::current().float_hover }
+    pub fn float_hover() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().float_hover, |t| t.hover) }
     /// `--z-float-button-hover`: the row pressed
-    pub fn float_button_hover() -> Hsla { crate::ui::frame::tok::current().float_button_hover }
+    pub fn float_button_hover() -> Hsla { tint().map_or_else(|| crate::ui::frame::tok::current().float_button_hover, |t| t.press) }
     /// `--z-nav-selected`
     pub fn nav_selected() -> Hsla { crate::ui::frame::tok::current().nav_selected }
     /// `--z-danger` (text) and `--z-icon-danger`
@@ -87,12 +87,34 @@ pub mod look {
     /// `--z-focus`
     pub fn focus() -> Hsla { crate::ui::frame::tok::current().focus }
     /// The row's words: `color-mix(fg-primary 86%, fg-secondary)`
-    pub fn row_text() -> Hsla { mix(tok::fg_primary(), tok::fg_secondary(), 0.86) }
+    pub fn row_text() -> Hsla { mix(fg_primary(), fg_secondary(), 0.86) }
     /// `--z-icon-muted`
-    pub fn icon_muted() -> Hsla { tok::icon_muted() }
-    pub fn fg_primary() -> Hsla { tok::fg_primary() }
-    pub fn fg_secondary() -> Hsla { tok::fg_secondary() }
-    pub fn fg_muted() -> Hsla { tok::fg_muted() }
+    pub fn icon_muted() -> Hsla { tint().map_or_else(tok::icon_muted, |t| t.ink3) }
+    pub fn fg_primary() -> Hsla { tint().map_or_else(tok::fg_primary, |t| t.ink) }
+    pub fn fg_secondary() -> Hsla { tint().map_or_else(tok::fg_secondary, |t| t.ink2) }
+    pub fn fg_muted() -> Hsla { tint().map_or_else(tok::fg_muted, |t| t.ink3) }
+
+    /// (lane profile) A menu opened from a profile wears the profile's
+    /// glass: its tinted fill, edge, row hover and inks.
+    #[derive(Clone, Copy)]
+    pub struct Tint {
+        pub bg: Hsla,
+        pub border: Hsla,
+        pub line: Hsla,
+        pub hover: Hsla,
+        pub press: Hsla,
+        pub ink: Hsla,
+        pub ink2: Hsla,
+        pub ink3: Hsla,
+    }
+    thread_local! {
+        pub(super) static NEXT: std::cell::Cell<Option<Tint>> = const { std::cell::Cell::new(None) };
+        pub(super) static NOW: std::cell::Cell<Option<Tint>> = const { std::cell::Cell::new(None) };
+    }
+    /// The tint of the menu being drawn now
+    pub fn tint() -> Option<Tint> { NOW.with(|c| c.get()) }
+    /// The next menu opened (by `open_at`) wears `tint`
+    pub fn tint_next(tint: Option<Tint>) { NEXT.with(|c| c.set(tint)) }
     /// `--z-float-sheen` over the popover colour: 2.5 % white at the top
     pub fn sheen() -> gpui::Background {
         let base: gpui::Rgba = popover_bg().into();
@@ -259,6 +281,8 @@ pub struct MenuHost {
     open: Option<Open>,
     focus: FocusHandle,
     serial: u64,
+    /// (lane profile) the glass of the profile it was opened from
+    tint: Option<look::Tint>,
 }
 
 struct Open {
@@ -281,7 +305,7 @@ fn host(cx: &mut App) -> Entity<MenuHost> {
     if let Some(h) = cx.try_global::<HostGlobal>() {
         return h.0.clone();
     }
-    let h = cx.new(|cx| MenuHost { open: None, focus: cx.focus_handle(), serial: 0 });
+    let h = cx.new(|cx| MenuHost { open: None, focus: cx.focus_handle(), serial: 0, tint: None });
     cx.set_global(HostGlobal(h.clone()));
     h
 }
@@ -295,6 +319,8 @@ pub fn overlay(cx: &mut App) -> Entity<MenuHost> {
 /// Opens a menu at `at` (window coordinates, usually the pointer). The menu
 /// redraws when `state` changes.
 pub fn open_at(at: Point<Pixels>, state: Option<&Entity<AppState>>, build: Build, window: &mut Window, cx: &mut App) {
+    // (lane profile) the tint asked for is this menu's, even if it is not opened
+    let tint = look::NEXT.with(|c| c.take());
     // a menu with nothing in it is not opened
     if build(window, cx).entries.is_empty() {
         return;
@@ -303,6 +329,7 @@ pub fn open_at(at: Point<Pixels>, state: Option<&Entity<AppState>>, build: Build
     let state = state.cloned();
     h.update(cx, |host, cx| {
         host.serial += 1;
+        host.tint = tint;
         let watch = state.map(|s| cx.observe(&s, |_, _, cx| cx.notify()));
         host.open = Some(Open {
             serial: host.serial,
@@ -394,8 +421,18 @@ impl MenuHost {
     }
 }
 
+/// (lane profile) Wears a menu's tint while it is drawn, and takes it off
+struct Wearing;
+impl Drop for Wearing {
+    fn drop(&mut self) {
+        look::NOW.with(|c| c.set(None));
+    }
+}
+
 impl Render for MenuHost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        look::NOW.with(|c| c.set(self.tint));
+        let _wearing = Wearing;
         // FloatingManager's MotionPresence, area "contextMenus": the menu
         // fades in, and out with its last content (ignoring the pointer)
         let shown = self.open.as_ref().map(|o| (o.serial, o.at, o.build.clone()));
@@ -648,7 +685,13 @@ impl MenuHost {
                         if !keep_open {
                             this.close_if(serial, cx);
                         }
-                        f(ev, window, cx);
+                        // (lane functest) after this listener, outside the
+                        // host's update: an action that closes or redraws
+                        // menus (`profile::open` calls `menus::close`) panicked
+                        // "cannot update MenuHost while it is already being
+                        // updated" and the app aborted
+                        let ev = ev.clone();
+                        window.defer(cx, move |window, cx| f(&ev, window, cx));
                         cx.notify();
                     }
                     // a submenu row without its own action: a click keeps the

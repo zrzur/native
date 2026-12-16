@@ -6,6 +6,8 @@
 //! Each form opens in its own page ([`super::applications_form`]). The
 //! switch saves at once; the reviewers and log channel join the save bar.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::rc::Rc;
 
 use gpui::{
@@ -13,7 +15,7 @@ use gpui::{
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
     px,
 };
-use gpui_component::{Icon, menu::PopupMenuItem, v_flex};
+use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::t;
@@ -391,7 +393,7 @@ impl Render for ApplicationsPage {
             move |mut menu, _, _| {
                 let f = set_log.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(t("No log channel").into_owned())
+                    SelectItem::new(t("No log channel").into_owned())
                         .checked(current.is_none())
                         .on_click(move |_, _, cx| f(None, cx)),
                 );
@@ -399,7 +401,7 @@ impl Render for ApplicationsPage {
                     let f = set_log.clone();
                     let checked = current.as_deref() == Some(cid.as_str());
                     menu = menu.item(
-                        PopupMenuItem::new(channel_label(&name, false))
+                        SelectItem::new(channel_label(&name, false))
                             .checked(checked)
                             .on_click(move |_, _, cx| f(Some(cid.clone()), cx)),
                     );

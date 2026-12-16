@@ -356,6 +356,12 @@ impl Api {
         self.delete(&format!("/channels/{}?leave_silently={leave_silently}", seg(id))).await
     }
 
+    /// `POST /channels/:id/accept_request`: accepts a message request (web
+    /// `Channel.acceptRequest`); the conversation joins the other ones.
+    pub async fn accept_request(&self, channel: &str) -> Result<()> {
+        self.send_empty(Method::POST, &format!("/channels/{}/accept_request", seg(channel)), None).await
+    }
+
     pub async fn ack(&self, channel: &str, message: &str) -> Result<()> {
         self.send_empty(Method::PUT, &format!("/channels/{}/ack/{}", seg(channel), seg(message)), None)
             .await

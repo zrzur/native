@@ -565,6 +565,7 @@ impl Render for StickersPage {
             .child(match &self.file {
                 Some((path, _, _)) => img(path.clone())
                     .size_full()
+                    .rounded(px(12.))
                     .object_fit(ObjectFit::Contain)
                     .into_any_element(),
                 None => Icon::new(L::Image).size(px(28.)).into_any_element(),

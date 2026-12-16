@@ -94,8 +94,9 @@ fn find(s: &AppState, channel: &str, id: &str) -> Option<v0::Message> {
 }
 
 fn notify(window: &mut Window, cx: &mut App, text: String) {
-    use gpui_component::WindowExt as _;
-    window.push_notification(gpui_component::notification::Notification::new().message(text), cx);
+    // (lane motion) the app's one toast
+    let _ = window;
+    crate::ui::kit::snackbar::notify(text, cx);
 }
 
 /// Runs a request; an error goes to the app's error line, `done` runs after.

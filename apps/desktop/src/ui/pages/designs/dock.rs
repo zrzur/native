@@ -543,7 +543,7 @@ impl Page {
             .border_1()
             .border_color(tok::border_subtle())
             // a step darker than the other floating boxes
-            .bg(tok::box_bg().blend(tok::bg_page().opacity(0.35)))
+            .bg(tok::box_bg().blend(super::designs_page().opacity(0.35)))
             .shadow(vec![gpui::BoxShadow {
                 color: gpui::black().opacity(0.45),
                 offset: point(px(0.), px(12.)),

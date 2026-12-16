@@ -9,6 +9,8 @@ use gpui::{Hsla, Rgba, rgb};
 /// ([`library`]) and saved theme files ([`saved`]).
 pub mod library;
 pub mod saved;
+// (lane infra) named radius, spacing and motion scales (tokens::{radius, space, motion})
+pub mod scale;
 pub mod tokens;
 
 pub use tokens::{Density, Paint, Surfaces, ThemeSettings, Tokens};

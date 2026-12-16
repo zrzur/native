@@ -31,7 +31,7 @@ use std::time::Instant;
 
 use gpui::{
     App, Bounds, Element, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels,
-    SharedString, Style, TextAlign, TextRun, Window, point, px, relative, rgb,
+    SharedString, Style, TextAlign, TextRun, Window, point, px, relative,
 };
 use serde_json::Value;
 
@@ -135,10 +135,7 @@ pub struct NameLook {
     pub effect: Option<Effect>,
 }
 
-fn hex(c: &str) -> Option<Hsla> {
-    let h = c.trim().strip_prefix('#')?;
-    (h.len() == 6).then(|| u32::from_str_radix(h, 16).ok()).flatten().map(|v| rgb(v).into())
-}
+use crate::theme::tokens::parse_hex as hex; // (lane infra) `#rrggbb`
 
 fn effect_of(e: Option<&str>) -> Option<Effect> {
     match e? {
@@ -209,11 +206,7 @@ impl NameLook {
 
 // ------------------------------------------------------------------ colour
 
-fn mix(a: Hsla, b: Hsla, at: f32) -> Hsla {
-    let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
-    let m = |x: f32, y: f32| x + (y - x) * at.clamp(0., 1.);
-    gpui::Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
-}
+use crate::theme::tokens::lerp as mix; // (lane infra) a toward b by `at`
 
 /// A colour on evenly spaced stops
 fn along(stops: &[Hsla], u: f32) -> Hsla {
@@ -528,8 +521,8 @@ mod tests {
 
     #[test]
     fn colours_follow_the_web() {
-        let red: Hsla = rgb(0xff0000).into();
-        let blue: Hsla = rgb(0x0000ff).into();
+        let red: Hsla = gpui::rgb(0xff0000).into();
+        let blue: Hsla = gpui::rgb(0x0000ff).into();
         let look = NameLook { font: None, inks: vec![red, blue], effect: None };
         assert_eq!(fill_at(&look, gpui::white(), 0., None), red);
         assert_eq!(fill_at(&look, gpui::white(), 1., None), blue);

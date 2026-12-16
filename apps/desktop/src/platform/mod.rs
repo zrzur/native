@@ -10,6 +10,8 @@ pub mod crash;
 pub mod identity;
 pub mod instance;
 pub mod links;
+// (lane infra) native crash dumps (local only)
+pub mod minidump;
 // lane passkey: the system's passkey dialog (Windows WebAuthn)
 pub mod passkey;
 /// (secfix) owner-only named pipes, the client at the other end
@@ -32,6 +34,8 @@ pub fn early() -> bool {
     if !instance::acquire() {
         return false;
     }
+    // (lane infra) native faults leave a minidump in the data folder
+    minidump::start();
     identity::register();
     true
 }

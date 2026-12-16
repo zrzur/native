@@ -165,6 +165,8 @@ pub struct Call {
     /// (lane callvideo) What each received video was last told, by track:
     /// on screen at a layer step ([`layer_step`]) or hidden (None)
     views: parking_lot::Mutex<HashMap<TrackSid, Option<u8>>>,
+    /// (lane e2ee) The keys of an end-to-end encrypted call (0029)
+    keys: Option<Arc<crate::e2ee::CallKeys>>,
 }
 
 /// (lane callvideo) The simulcast layer a tile of `w` × `h` device px
@@ -229,6 +231,7 @@ impl Call {
         volumes: HashMap<String, f32>,
         bitrate: Bitrate,
         events: mpsc::UnboundedSender<CallEvent>,
+        keys: Option<Arc<crate::e2ee::CallKeys>>,
     ) -> anyhow::Result<Self> {
         // (secfix) the join token goes to this address and the signalling
         // carries the DTLS fingerprints: TLS only (plain ws/http only on
@@ -248,12 +251,24 @@ impl Call {
         // two connections (send / receive), as the web app: on one shared
         // connection, other people's stereo Opus clashes with ours
         options.single_peer_connection = false;
+        // (lane e2ee) an encrypted chat's call: frames encrypted here,
+        // decrypted on the listener's device (0029)
+        if let Some(keys) = &keys {
+            #[allow(deprecated)]
+            {
+                options.e2ee = Some(keys.options());
+            }
+        }
 
         // join first, then add the microphone only if this room lets you
         // speak: in a listen-only room the call still works
         let tag = NEXT_TAG.fetch_add(1, Ordering::Relaxed);
         let (room, mut room_events) = Room::connect(url, token, options).await?;
         let room = Arc::new(room);
+        if let Some(keys) = &keys {
+            room.e2ee_manager().set_enabled(true);
+            keys.send_with_current(&room);
+        }
         let rights = room.local_participant().permission();
         let (speak, hear) = (may_speak(&rights), may_hear(&rights));
         follow_rights(&room, &mic, bitrate, speak).await;
@@ -333,6 +348,7 @@ impl Call {
 
         let watcher = {
             let shared = shared.clone();
+            let keys = keys.clone();
             let (room, mic) = (room.clone(), mic.clone());
             let (videos, want_video) = (videos.clone(), want_video.clone());
             tokio::spawn(async move {
@@ -478,6 +494,12 @@ impl Call {
                         RoomEvent::TrackSubscriptionFailed { participant, track_sid, error } => {
                             log::warn!("track {track_sid} of {}: {error:?}", participant.identity().as_str());
                         }
+                        // (lane e2ee) a new track of ours starts at key slot 0
+                        RoomEvent::LocalTrackPublished { .. } => {
+                            if let Some(keys) = &keys {
+                                keys.send_with_current(&room);
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -502,7 +524,26 @@ impl Call {
             want_video,
             me,
             views: Default::default(),
+            keys,
         })
+    }
+
+    /// (lane e2ee) Whether this call is end-to-end encrypted
+    pub fn encrypted(&self) -> bool {
+        self.keys.is_some()
+    }
+
+    /// (lane e2ee) The chat moved to a new epoch: its call key changes (0029)
+    pub fn set_call_key(&self, key: Vec<u8>, epoch: u64) {
+        if let Some(keys) = &self.keys {
+            let _guard = self.rt.enter();
+            keys.use_key(&self.room, key, epoch);
+        }
+    }
+
+    /// (lane e2ee) The epoch of the key this call uses
+    pub fn call_key_epoch(&self) -> Option<u64> {
+        self.keys.as_ref().map(|k| k.epoch())
     }
 
     /// Stop the microphone and speakers and forget this call's people now

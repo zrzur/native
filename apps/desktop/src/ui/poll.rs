@@ -219,6 +219,9 @@ pub fn web_icon(name: &str, size: f32, color: Hsla) -> Img {
         ("caret-down", include_str!("../../assets/hugeicons/caret-down.svg")),
         ("x", include_str!("../../assets/hugeicons/x.svg")),
         ("plus", include_str!("../../assets/hugeicons/plus.svg")),
+        // (lane dnd) the answers' bin and drag handle
+        ("trash", include_str!("../../assets/hugeicons/trash.svg")),
+        ("dots-six-vertical", include_str!("../../assets/hugeicons/dots-six-vertical.svg")),
     ];
     thread_local! {
         static CACHE: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());

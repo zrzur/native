@@ -236,28 +236,10 @@ fn media_src(base: &str, m: Option<&Media>) -> Option<String> {
 }
 
 async fn gif_get<T: serde::de::DeserializeOwned>(url: String, token: Option<String>) -> Result<T, String> {
-    // no redirects: the token must never follow a redirect to another host
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        // (secfix) never left waiting on a stalled answer
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut req = client.get(&url);
-    // proves to our own GIF service who asks; never passed on to KLIPY
-    if let Some(tok) = token {
-        req = req.header("X-Session-Token", tok);
-    }
-    let resp = req.send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("GIF service {}", resp.status()));
-    }
-    let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-    if body.get("result") == Some(&serde_json::Value::Bool(false)) {
-        return Err("GIF service error".into());
-    }
-    serde_json::from_value(body.get("data").cloned().unwrap_or_default()).map_err(|e| e.to_string())
+    // (lane infra) the client lives in the core: no redirects (the token must
+    // never follow one to another host), timeouts, `{ result: false }` check
+    let data = zrzur_core::routes_ui::gif_service_get(&url, token).await?;
+    serde_json::from_value(data).map_err(|e| e.to_string())
 }
 
 fn locale_code() -> String {
@@ -907,7 +889,7 @@ impl MediaPicker {
                             .hover(move |d| d.border_color(accent))
                             .bg(raised)
                             .children(src.map(|s| {
-                                img(SharedString::from(s)).size_full().object_fit(ObjectFit::Cover).with_fallback(move || {
+                                img(SharedString::from(s)).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover).with_fallback(move || {
                                     div().size_full().flex().items_center().justify_center().child(icons::icon("gif", 28., muted)).into_any_element()
                                 })
                             }))
@@ -920,6 +902,8 @@ impl MediaPicker {
                                     .pt(px(12.))
                                     .px(px(8.))
                                     .pb(px(8.))
+                                    // (lane detailA) the tile's bottom corners
+                                    .rounded_b(px(7.))
                                     .bg(linear_gradient(
                                         180.,
                                         linear_color_stop(gpui::transparent_black(), 0.),
@@ -1082,7 +1066,7 @@ impl MediaPicker {
                         .when(!is_rtl(), |d| d.right(px(4.)))
                         .when(is_rtl(), |d| d.left(px(4.)))
                         .size(px(26.))
-                        .rounded_full()
+                        .rounded(px(6.)) // (lane buttons) no icon in a circle
                         .flex()
                         .items_center()
                         .justify_center()
@@ -1156,7 +1140,7 @@ fn category_tile(
                 linear_color_stop(mix(accent, side, 0.28), 1.),
             ))
         })
-        .children(image.map(|s| img(SharedString::from(s)).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+        .children(image.map(|s| img(SharedString::from(s)).absolute().inset_0().size_full().rounded(px(8.)).object_fit(ObjectFit::Cover)))
         .child(div().absolute().inset_0().bg(linear_gradient(
             180.,
             linear_color_stop(gpui::transparent_black(), 0.1),

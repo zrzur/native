@@ -1006,6 +1006,10 @@ impl Render for ConnectionsPage {
             };
             page = page.child(el);
         }
+        // (lane dmove) Discord: only to get roles back in moved servers
+        if let Some(el) = crate::ui::discord_move::member::card(&self.state, &data["discord"], window, cx) {
+            page = page.child(el);
+        }
         for line in [
             "From Steam. Steam is a trademark of Valve Corporation; Zrzur is not affiliated with Valve. Game pictures, achievement names and icons belong to their owners.",
             "Twitch, GitHub and Battle.net are trademarks of their owners. Zrzur is not affiliated with them or endorsed by them.",

@@ -6,6 +6,20 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# (lane media) decode Opus voice notes with the libopus inside the WebRTC
+# library the app already links (zrzur-voice -> webrtc-sys); the app
+# turns it on, so this crate alone links nothing new
+libopus = []
+# (lane verify) the headless `probe` example only on demand: in a whole-workspace
+# build the app turns `libopus` on here, and the example alone has no libopus
+# to link (`cargo run -p zrzur-media --features probe --example probe`)
+probe = []
+
+[[example]]
+name = "probe"
+required-features = ["probe"]
+
 [dependencies]
 # the speakers, as the voice crate and the app's sounds (already in Cargo.lock)
 cpal = "0.18"
@@ -16,6 +30,12 @@ anyhow = { workspace = true }
 reqwest = { workspace = true }
 tokio = { workspace = true }
 futures-util = { workspace = true }
+
+# (lane verify) unit tests with `libopus` on (a whole-workspace `cargo test`
+# turns it on through the app) link the libopus inside libwebrtc, as the app
+# does; the version Cargo.lock already holds for the voice crate
+[dev-dependencies]
+webrtc-sys = "0.3.55"
 
 # Media Foundation and Direct3D 11 (part of Windows; the windows version the
 # workspace already builds for the camera): no codec library is shipped

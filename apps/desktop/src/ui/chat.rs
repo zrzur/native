@@ -58,9 +58,7 @@ pub mod tokens {
     pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> Hsla {
         Rgba { r: r as f32 / 255., g: g as f32 / 255., b: b as f32 / 255., a }.into()
     }
-    pub fn hex(v: u32) -> Hsla {
-        rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 1.)
-    }
+    pub use crate::theme::tokens::hex; // (lane infra) one hex helper
     /// --z-message-hover: color-mix(#A9B0E8 5%, transparent)
     pub fn message_hover() -> Hsla {
         let t = crate::ui::frame::tok::current();
@@ -175,7 +173,7 @@ pub mod icons {
     use std::collections::HashMap;
     use std::sync::Arc;
 
-    use gpui::{Hsla, Image, ImageFormat, Img, Rgba, Styled, img, px};
+    use gpui::{Hsla, Image, ImageFormat, Img, Styled, img, px};
 
     macro_rules! drawing {
         ($name:literal) => {
@@ -191,6 +189,9 @@ pub mod icons {
         drawing!("chat-circle"),
         drawing!("push-pin"),
         drawing!("users"),
+        // (lane functest) the group header's "Add friends to group" (was: not
+        // in this table, so the button was drawn empty)
+        drawing!("user-plus"),
         drawing!("magnifying-glass"),
         drawing!("plus"),
         drawing!("poll"),
@@ -221,11 +222,7 @@ pub mod icons {
         static CACHE: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());
     }
 
-    fn hex(c: Hsla) -> (String, f32) {
-        let c: Rgba = c.into();
-        let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
-        (format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b)), c.a)
-    }
+    use crate::theme::tokens::css_hex_alpha as hex; // (lane infra)
 
     fn inner(svg: &str) -> &str {
         let start = svg.find("<svg").and_then(|i| svg[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);
@@ -484,6 +481,9 @@ pub struct ChatView {
     /// the account's age was asked for (the message-request banner's
     /// `minor`), once per view
     age_asked: bool,
+    /// (lane functest) the composer's current placeholder, so it is
+    /// only set again when it changes
+    placeholder: String,
     _subs: Vec<Subscription>,
     _typing_timer: Task<()>,
 }
@@ -555,6 +555,8 @@ impl ChatView {
                     input.update(cx, |s, cx| s.set_value("", window, cx));
                 }
                 InputEvent::Change => {
+                    // (lane media) `:ID:` custom emoji shown as their pictures
+                    crate::ui::messages::composer_emoji::sync(input, cx);
                     if let Some(c) = this.channel.clone() {
                         let value = input.read(cx).value().to_string();
                         // the channel's draft (state/draft.ts): one per channel
@@ -609,6 +611,11 @@ impl ChatView {
                     this.rows.clear();
                     this.list.reset(0);
                     this.rebuild(cx);
+                } else {
+                    // (lane functest) the same channel renamed, or the right
+                    // to write changed (unblocked, role edits): the
+                    // placeholder follows (was: kept until the channel changed)
+                    this.update_placeholder(window, cx);
                 }
                 cx.notify();
             }),
@@ -661,6 +668,7 @@ impl ChatView {
             composer_w: Default::default(),
             view_w: Default::default(),
             age_asked: false,
+            placeholder: String::new(),
             _subs: subs,
             _typing_timer: typing_timer,
         };
@@ -679,6 +687,7 @@ impl ChatView {
             .and_then(|c| crate::logic::stores().lock().draft.get_draft(c).content)
             .unwrap_or_default();
         self.composer.update(cx, |s, cx| s.set_value(text, window, cx));
+        crate::ui::messages::composer_emoji::sync(&self.composer, cx);
     }
 
     /// Adds text at the end of the box and focuses it (the user menu's
@@ -700,6 +709,10 @@ impl ChatView {
         } else {
             t("You don't have permission to send messages in this channel.").into_owned()
         };
+        if text == self.placeholder {
+            return;
+        }
+        self.placeholder = text.clone();
         self.composer.update(cx, |c, cx| c.set_placeholder(text, window, cx));
     }
 
@@ -770,18 +783,11 @@ impl ChatView {
             return;
         }
         self.previews.insert(file_id.clone(), TextPreview::Loading);
-        let client = cx.http_client();
+        // (secfix) only the start is shown: never more than 256 KB read
+        // (lane infra) the request itself lives in crate::runtime
+        let fetch = crate::runtime::fetch_start(cx, url, 256 << 10);
         cx.spawn(async move |this, cx| {
-            use futures::AsyncReadExt as _;
-            let result = async {
-                let mut res = client.get(&url, gpui::http_client::AsyncBody::empty(), true).await?;
-                anyhow::ensure!(res.status().is_success(), "status {}", res.status());
-                // (secfix) only the start is shown: never more than 256 KB read
-                let mut bytes = Vec::new();
-                res.body_mut().take(256 << 10).read_to_end(&mut bytes).await?;
-                Ok::<_, anyhow::Error>(String::from_utf8_lossy(&bytes).into_owned())
-            }
-            .await;
+            let result = fetch.await.map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
             let preview = match result {
                 Ok(text) => preview_text(&text),
                 Err(_) => TextPreview::Failed,
@@ -831,11 +837,17 @@ impl ChatView {
         let Some((_, target, _)) = self.picker.take() else { return };
         match target {
             PickerTarget::Composer => {
-                let text = pick.composer_text();
-                self.composer.update(cx, |s, cx| {
-                    s.insert(text, window, cx);
-                    s.focus(window, cx);
-                });
+                // (lane media) a custom emoji goes in as one token drawn as its picture
+                if let Pick::Custom { id, .. } = &pick {
+                    crate::ui::messages::composer_emoji::insert(&self.composer, id, window, cx);
+                    self.composer.update(cx, |s, cx| s.focus(window, cx));
+                } else {
+                    let text = pick.composer_text();
+                    self.composer.update(cx, |s, cx| {
+                        s.insert(text, window, cx);
+                        s.focus(window, cx);
+                    });
+                }
             }
             PickerTarget::React(message) => {
                 if let Some(channel) = self.channel.clone() {
@@ -1714,7 +1726,7 @@ impl ChatView {
 
         let name = match &m.masquerade {
             Some(v0::Masquerade { name: Some(n), .. }) => n.clone(),
-            _ => s.store.display_name(&m.author, server.as_deref()),
+            _ => crate::ui::people::name_in(&s.store, &m.author, server.as_deref()),
         };
         let name_color = server.as_deref().and_then(|sv| role_colour(s, sv, &m.author)).unwrap_or(p.fg_primary);
         // `masqueradeAvatarURL`: an outside picture only through the proxy
@@ -1729,6 +1741,8 @@ impl ChatView {
         // `isOnlyGIF()`: a message that is one GIF or media link shows only it
         let only_media = super::embeds::is_only_media(&content, m.embeds.as_deref());
         let body = if gift.is_some() { gift } else if content.is_empty() || only_media { None } else { Some(markdown::render(&ctx, doc)) };
+        // (lane e2ee) `EncryptedPlaceholder`: an encrypted message this device has not read (yet)
+        let body = if body.is_none() && content.is_empty() && m.e2ee.is_some() { Some(crate::e2ee::placeholder(id, cx)) } else { body };
         // `EditMessage` in place of the text while this message is edited
         let body = match (&self.editing, &self.edit_box) {
             (Some(e), Some((ed, _))) if e == id => Some(self.edit_element(ed, p, cx)),
@@ -1756,6 +1770,8 @@ impl ChatView {
             mine: zrzur_logic::text::editable::editable_by_me(mine, false, false),
             can_delete: mine || can_manage,
             can_react,
+            // (lane features) no tooltips while the emoji picker is open
+            quiet: self.picker.is_some(),
         };
 
         // MessageReply.tsx: the line above a reply
@@ -1797,7 +1813,7 @@ impl ChatView {
                 _ if blocked => line.child(t("Blocked user").into_owned()),
                 None => line.child(t("Message not loaded, click to jump").into_owned()),
                 Some(r) => {
-                    let who = s.store.display_name(&r.author, server.as_deref());
+                    let who = crate::ui::people::name_in(&s.store, &r.author, server.as_deref());
                     let colour = server.as_deref().and_then(|sv| role_colour(s, sv, &r.author));
                     let pic = user_avatar(s, &r.author, server.as_deref());
                     // `renderReplyContent`: one line, at most 128 characters
@@ -1896,7 +1912,19 @@ impl ChatView {
             })
             .collect();
 
-        let reactions = (!m.reactions.is_empty()).then(|| {
+        // (lane motion) a reaction removed live fades out (kit/pop.rs exit hold)
+        let gone_chips: Vec<(String, (String, usize), f32)> = crate::ui::kit::pop::keep_leaving(
+            &format!("react:{id}"),
+            m.reactions.iter().map(|(e, u)| (e.clone(), (e.clone(), u.len()))).collect(),
+            180,
+            window,
+        );
+        if !gone_chips.is_empty() {
+            // rows are drawn by the list: redraw this view itself next frame
+            let me_view = cx.entity();
+            window.on_next_frame(move |_, cx| me_view.update(cx, |_, cx| cx.notify()));
+        }
+        let reactions = (!m.reactions.is_empty() || !gone_chips.is_empty()).then(|| {
             let chips = m.reactions.iter().map(|(emoji, users)| {
                 let active = users.contains(&me);
                 // a custom emoji shows its picture (`EmojiBox` img, 18 px)
@@ -1919,7 +1947,11 @@ impl ChatView {
                 // (lane motion) picking or dropping a reaction eases too (bg/border/colour 120 ease)
                 let (rest_fg, on_fg) = (p.fg_secondary, p.accent_text);
                 let sel_id = SharedString::from(format!("react-sel:{id}:{emoji}"));
-                crate::ui::kit::presence::tweened(sel_id, if active { 1. } else { 0. }, 120, crate::ui::kit::presence::Curve::Ease, move |at| {
+                // (lane people) `peopleList`: who reacted, on hover
+                let who: SharedString = crate::ui::people::reacted(state.read(cx), users.iter()).into();
+                // (lane motion) a chip that appears or changes live pops (kit/pop.rs)
+                let (pop_group, pop_key, pop_value) = (format!("react:{id}"), emoji.clone(), users.len() as u64);
+                crate::ui::kit::pop::live_pop(crate::ui::kit::presence::tweened(sel_id, if active { 1. } else { 0. }, 120, crate::ui::kit::presence::Curve::Ease, move |at| {
                 crate::ui::kit::presence::hovered((gpui::ElementId::from(chip_id.clone()), "hover"), 120, move |ht| {
                 use crate::ui::kit::presence::lerp_color;
                 crate::ui::kit::hrow()
@@ -1936,6 +1968,7 @@ impl ChatView {
                     .bg(lerp_color(lerp_color(rest_bg, chip_hover, ht), on_bg, at))
                     .border_color(lerp_color(on_border.opacity(0.), on_border, at))
                     .on_click(move |_, _, cx| st.update(cx, |s, cx| s.toggle_reaction(&ch, &mid, &em, cx)))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(who.clone()))
                     .child(
                         div()
                             .size(px(18.))
@@ -1950,11 +1983,12 @@ impl ChatView {
                     .into_any_element()
                 })
                 .into_any_element()
-                })
+                }), &pop_group, &pop_key, pop_value)
             });
             // the "add reaction" chip shows while the row is hovered
             let weak = cx.weak_entity();
             let rid = id.to_owned();
+            let picker_open = self.picker.is_some();
             let add = (can_react && hovered).then(|| {
                 crate::ui::kit::hrow()
                     .id(SharedString::from(format!("react-add:{id}")))
@@ -1969,7 +2003,7 @@ impl ChatView {
                     .hover(|d| d.border_color(tokens::border_strong()))
                     .bg(p.fg_primary.opacity(0.07))
                     .cursor_pointer()
-                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Add reaction").into_owned()))
+                    .when(!picker_open, |d| d.tooltip(crate::ui::kit::tooltip::tooltip(t("Add reaction").into_owned())))
                     .on_click(move |_, window, cx| {
                         let rid = rid.clone();
                         weak.update(cx, |this, cx| this.toggle_picker(PickerTarget::React(rid), window, cx)).ok();
@@ -1977,7 +2011,34 @@ impl ChatView {
                     .child(div().mr(px(6.)).child(icons::icon("smiley", 16., tokens::icon_muted()))) // (lane icons) Reactions.tsx Face: 16
                     .child(div().absolute().top(px(3.)).right(px(5.)).child(icons::icon("plus", 9., tokens::icon_muted())))
             });
-            crate::ui::kit::hrow().w_full().flex_wrap().items_center().gap(px(4.)).mt(px(4.)).children(chips).children(add)
+            // the chips that went: fade and drop 3 px (180 ms, accelerate), then reflow
+            let ghosts = gone_chips.iter().map(|(_, (emoji, n), t)| {
+                let custom = (emoji.len() == 26 && emoji.chars().all(|c| c.is_ascii_alphanumeric()))
+                    .then(|| markdown::custom_emoji_url(emoji))
+                    .flatten();
+                let label: AnyElement = match custom {
+                    Some(url) => img(SharedString::from(url)).size(px(18.)).object_fit(ObjectFit::Contain).into_any_element(),
+                    None => emoji.clone().into_any_element(),
+                };
+                let e = crate::ui::kit::presence::Curve::Bezier(0.4, 0., 1., 1.).ease(*t);
+                crate::ui::kit::hrow()
+                    .h(px(28.))
+                    .gap(px(6.))
+                    .pl(px(8.))
+                    .pr(px(10.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(gpui::transparent_black())
+                    .bg(p.fg_primary.opacity(0.07))
+                    .text_color(p.fg_secondary)
+                    .opacity(1. - e)
+                    .relative()
+                    .top(px(3. * e))
+                    .child(div().size(px(18.)).flex().items_center().justify_center().text_size(px(16.)).line_height(px(16.)).child(label))
+                    .child(div().text_size(px(13.)).line_height(px(18.)).child(n.to_string()))
+                    .into_any_element()
+            });
+            crate::ui::kit::hrow().w_full().flex_wrap().items_center().gap(px(4.)).mt(px(4.)).children(chips).children(ghosts).children(add)
         });
 
         let calendar = calendar_time(&m.id);
@@ -2338,6 +2399,7 @@ impl ChatView {
         let channel = self.channel.clone().unwrap_or_default();
         let name = channel_name(s, &channel);
         let in_server = s.current_server().is_some();
+        let is_group = matches!(s.store.channels.get(&channel), Some(v0::Channel::Group { .. }));
         let description = match s.store.channels.get(&channel) {
             Some(v0::Channel::TextChannel { description, .. }) | Some(v0::Channel::Group { description, .. }) => {
                 description.clone().filter(|d| !d.trim().is_empty())
@@ -2418,7 +2480,17 @@ impl ChatView {
             });
 
         // (lane screens) the name gives way (ellipsis) in a narrow header
+        // (lane gaps) ChannelHeader.tsx: the name of a text channel or a
+        // group opens `channel_info`, like its description
+        let name_opens_info = matches!(s.store.channels.get(&channel), Some(v0::Channel::TextChannel { .. } | v0::Channel::Group { .. }));
+        let (st_info, ch_info) = (state.clone(), channel.clone());
         let title = div()
+            .id("header-channel-name")
+            .when(name_opens_info, |d| {
+                d.cursor_pointer().on_click(move |_, window, cx| {
+                    crate::ui::modals::manage::open_channel_info(window, cx, &st_info, &ch_info);
+                })
+            })
             .min_w_0()
             .truncate()
             .text_size(px(16.))
@@ -2447,13 +2519,50 @@ impl ChatView {
                     st.update(cx, |s, cx| s.open_settings(target, cx));
                 })
         });
+        // (lane gaps) ChannelHeader.tsx: a group's "Add friends to group" (`person_add`)
+        // (lane features) not in a team chat: its members follow the team
+        let add_members = (matches!(s.store.channels.get(&channel), Some(v0::Channel::Group { .. }))
+            && !crate::ui::avatar::is_team_chat(&channel))
+        .then(|| {
+            let (st, ch) = (state.clone(), channel.clone());
+            IconBtn::new("header-add-members", "user-plus", 32., 20.)
+                .tooltip(t("Add friends to group").into_owned())
+                .build()
+                .on_click(move |_, window, cx| {
+                    crate::ui::modals::manage::open_add_members(window, cx, &st, &ch);
+                })
+        });
         let dm_like = matches!(s.store.channels.get(&channel), Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. }));
         let call = dm_like.then(|| {
             let (st, ch) = (state.clone(), channel.clone());
             IconBtn::new("header-call", "phone", 32., 20.)
                 .tooltip(t("Start a call").into_owned())
                 .build()
-                .on_click(move |_, _, cx| crate::voice::start_call(&st, &ch, cx))
+                // (lane gaps) `requestCall`: starting a call rings people, so
+                // it asks first (`start_call`); joining one already on does not
+                // (`needsCallConfirm`)
+                .on_click(move |_, window, cx| {
+                    let me = st.read(cx).store.me.clone();
+                    let others_in = st
+                        .read(cx)
+                        .store
+                        .voice
+                        .get(&ch)
+                        .is_some_and(|l| l.iter().any(|p| Some(&p.id) != me.as_ref()));
+                    if others_in {
+                        crate::voice::join(&st, &ch, cx);
+                        return;
+                    }
+                    let (s2, c2) = (st.clone(), ch.clone());
+                    crate::ui::modals::misc::open_start_call(
+                        window,
+                        cx,
+                        &st,
+                        &ch,
+                        false,
+                        std::rc::Rc::new(move |_, cx| crate::voice::start_call(&s2, &c2, cx)),
+                    );
+                })
         });
         let active = tokens::icon_active();
         let threads_open = matches!(crate::ui::panels::open_panel(&channel, cx), Some(crate::ui::panels::Panel::Threads));
@@ -2472,7 +2581,8 @@ impl ChatView {
             let (st, ch) = (state.clone(), channel.clone());
             btn.build().on_click(move |_, window, cx| crate::ui::panels::toggle(&st, &ch, crate::ui::panels::Panel::Pins, window, cx))
         };
-        let members = in_server.then(|| {
+        // (lane features) `canIHasSidebar`: a group has its member list too
+        let members = (in_server || is_group).then(|| {
             let active = tokens::icon_active();
             let btn = IconBtn::new("header-members", "users", 32., 20.).tooltip(t("Member list").into_owned());
             let btn = if members_open { btn.colors(active, active) } else { btn };
@@ -2531,8 +2641,15 @@ impl ChatView {
             .child(toggle)
             .child(title)
             .when_some(description.filter(|_| !phone), |d, text| {
+                // ChannelHeader.tsx: the description opens `channel_info`
+                let (st, ch) = (self.state.clone(), channel.clone());
                 d.child(div().h(px(20.)).w(px(1.)).mx(px(4.)).flex_none().bg(tokens::border_strong())).child(
                     div()
+                        .id("header-description")
+                        .cursor_pointer()
+                        .on_click(move |_, window, cx| {
+                            crate::ui::modals::manage::open_channel_info(window, cx, &st, &ch);
+                        })
                         .flex_1()
                         .min_w_0()
                         .truncate()
@@ -2549,6 +2666,7 @@ impl ChatView {
             // a narrow pane (a split side, a part): the gear goes too, so the
             // name keeps room (the channel list's gear opens the same)
             .children(settings.filter(|_| !phone && !(self.view_w.get() > 0. && self.view_w.get() < 420.)))
+            .children(add_members.filter(|_| !phone))
             .when(!phone, |d| d.child(threads).child(pins))
             .children(members)
             .map(|d| match (search_icon, &self.search) {
@@ -2566,7 +2684,13 @@ impl ChatView {
         let can_upload = can_send && can(&s.store, &channel, Permission::UploadFiles);
         // Composition.tsx `canPoll`: polls on for this server, and the
         // person may post rich content and start polls here
+        // (Maher 2026-12-15) no polls in DMs and groups
+        let in_dm = matches!(
+            s.store.channels.get(&channel),
+            Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. } | v0::Channel::SavedMessages { .. })
+        );
         let can_poll = can_send
+            && !in_dm
             && s.config.as_ref().is_some_and(|c| c.feature("polls"))
             && can(&s.store, &channel, Permission::SendEmbeds)
             && can(&s.store, &channel, Permission::CreatePolls);
@@ -2611,7 +2735,7 @@ impl ChatView {
             .typing_in(&channel)
             .into_iter()
             .filter(|u| Some(*u) != s.store.me.as_deref())
-            .map(|u| s.store.display_name(u, server))
+            .map(|u| crate::ui::people::name_in(&s.store, u, server))
             .collect();
         let typing_text = match typing.as_slice() {
             [] => None,
@@ -3017,7 +3141,8 @@ impl ChatView {
             .child(
                 crate::ui::kit::hrow()
                     .items_start()
-                    .min_h(px(56.))
+                    // (lane detailA) one height with the account card beside it
+                    .min_h(px(crate::ui::dock::BAR_H))
                     .p(px(7.))
                     .gap(px(2.))
                     .rounded(px(12.))
@@ -3031,7 +3156,11 @@ impl ChatView {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .py(px(4.))
+                            // (lane detailA) one line fills the 40 px of the
+                            // buttons: the input is 38.4 (8 + 22.4 + 8), so 0.8
+                            // above and below; was 4, which made the box 62
+                            // beside the 56 account card
+                            .py(px(0.8))
                             // the editor's text starts 6 px in (the input
                             // keeps 10 px of its own)
                             .when(!rtl, |d| d.ml(px(-4.)))
@@ -3069,6 +3198,7 @@ impl ChatView {
                             })
                             .child(
                                 Textarea::new(&self.composer)
+                                    .token(crate::ui::messages::composer_emoji::render)
                                     .appearance(false)
                                     .disabled(!can_send)
                                     .text_size(px(16.))
@@ -3303,7 +3433,7 @@ pub fn channel_name(s: &AppState, channel: &str) -> String {
         Some(v0::Channel::Group { name, .. }) => name.clone(),
         Some(v0::Channel::SavedMessages { .. }) => t("Saved notes").into_owned(),
         Some(c @ v0::Channel::DirectMessage { .. }) => {
-            s.store.dm_partner(c).map(|u| s.store.display_name(&u.id, None)).unwrap_or_default()
+            s.store.dm_partner(c).map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default()
         }
         None => String::new(),
     }
@@ -3414,7 +3544,7 @@ fn human_size(bytes: isize) -> String {
 
 fn system_text(s: &AppState, m: &v0::SystemMessage, server: Option<&str>) -> String {
     use v0::SystemMessage as S;
-    let n = |id: &str| s.store.display_name(id, server);
+    let n = |id: &str| crate::ui::people::name_in(&s.store, id, server);
     match m {
         S::Text { content } => content.clone(),
         S::UserAdded { id, by } => tf("{0} was added by {1}", &[arg(n(id)), arg(n(by))]),
@@ -3507,11 +3637,24 @@ impl Render for ChatView {
         }
         let minor = crate::ui::gates::mature_access(cx) == crate::ui::gates::Mature::Minor;
         ensure_scheduled(&self.state, false, cx);
-        let request = crate::ui::message_extras::message_request_banner(&self.state, &channel, minor, cx);
+        // (lane functest) only for a pending request, as the web's
+        // `<Show when={isPendingRequest(channel)}>` (was: on every DM, friends
+        // included, with the message box replaced by Accept/Block/Report)
+        let pending = {
+            let s = self.state.read(cx);
+            s.store.channels.get(&channel).is_some_and(|c| crate::ui::requests::is_pending_request(s, c))
+        };
+        let request = if pending { crate::ui::message_extras::message_request_banner(&self.state, &channel, minor, cx) } else { None };
+        // (lane e2ee) `EncryptionBar` above the message box of an encrypted chat while locked
+        let e2ee_bar = crate::e2ee::bar(&self.state, &channel, cx);
         let replaced = crate::ui::message_extras::selection_bar(&self.state, &channel, cx)
             .or_else(|| crate::ui::interactions::bot_stopped(&self.state, &channel, cx));
         let composer = match replaced {
             Some(el) => el,
+            // (Maher 2026-12-15) a message request takes the message box's
+            // place: no typing until Accept, the Shield box sits where the
+            // box was
+            None if request.is_some() => div().into_any_element(),
             None if rules_locked => div().into_any_element(),
             // VoiceRecorder docked in the message box's place (messages/recorder.rs)
             None if crate::ui::messages::recorder::is_open(&channel, cx) => {
@@ -3669,8 +3812,15 @@ impl Render for ChatView {
                                     .children(start_bar)
                                     .children(picker)
                                     .children(request)
-                                    .children(jump_bar)
+                                    // (lane motion, functest row 10) the bar floats over the
+                                    // list's last 29 px instead of taking them: in the flow it
+                                    // shrank the list when it appeared (a menu or the picker
+                                    // opening ends tail-follow) and the messages jumped 29 px
+                                    .children(jump_bar.map(|bar| {
+                                        div().relative().w_full().h(px(0.)).child(div().absolute().bottom_0().left_0().right_0().child(bar))
+                                    }))
                                     .children(ac_popup)
+                                    .children(e2ee_bar)
                                     .child(composer)
                             }),
                     )
@@ -3719,6 +3869,9 @@ struct MessageActions {
     mine: bool,
     can_delete: bool,
     can_react: bool,
+    /// (lane features) the emoji picker is open: the tools show no tooltip
+    /// (the web's tooltip closes when its popover opens)
+    quiet: bool,
 }
 
 impl MessageActions {
@@ -3773,6 +3926,17 @@ impl MessageActions {
         let (ch, id) = (self.channel.clone(), self.id.clone());
         self.state.update(cx, |s, cx| s.delete_message(&ch, &id, cx));
     }
+
+    /// (lane functest) `MessageToolbar.tsx` `deleteMessage`: Shift deletes
+    /// at once, otherwise the "Delete message" confirmation (was: deleted
+    /// at once without asking)
+    fn delete_or_ask(&self, now: bool, window: &mut Window, cx: &mut gpui::App) {
+        if now {
+            self.delete(cx);
+        } else {
+            crate::ui::modals::message::open_delete_message(window, cx, &self.state, &self.channel, &self.id);
+        }
+    }
 }
 
 /// The hover toolbar (`MessageToolbar.tsx`): react, reply, edit, delete,
@@ -3781,12 +3945,12 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
     let _ = p;
     let tool = |name: &str, icon: &'static str, label: String, danger: bool| {
         let hover = if danger { p.danger } else { tokens::icon_active() };
-        IconBtn::new(SharedString::from(format!("tool-{name}:{}", a.id)), icon, 32., 20.)
+        let btn = IconBtn::new(SharedString::from(format!("tool-{name}:{}", a.id)), icon, 32., 20.)
             .radius(8.)
             .colors(tokens::icon_muted(), hover)
-            .hover_bg(tokens::nav_hover())
-            .tooltip(label)
-            .build()
+            .hover_bg(tokens::nav_hover());
+        let btn = if a.quiet { btn } else { btn.tooltip(label) };
+        btn.build()
     };
     let (a1, a2, a3, a4, a5) = (a.clone(), a.clone(), a.clone(), a.clone(), a.clone());
     let rtl = super::is_rtl();
@@ -3831,7 +3995,7 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
         })
         .child(tool("reply", "arrow-bend-up-left", t("Reply").into_owned(), false).on_click(move |_, window, cx| a2.reply(window, cx)))
         .when(a.mine, |d| d.child(tool("edit", "pencil-simple", t("Edit").into_owned(), false).on_click(move |_, window, cx| a3.edit(window, cx))))
-        .when(a.can_delete, |d| d.child(tool("delete", "trash", t("Delete").into_owned(), true).on_click(move |_, _, cx| a4.delete(cx))))
+        .when(a.can_delete, |d| d.child(tool("delete", "trash", t("Delete (Shift to skip confirmation)").into_owned(), true).on_click(move |ev, w, cx| a4.delete_or_ask(ev.modifiers().shift, w, cx))))
         .child(more);
     // Container.tsx: the toolbar rises in when the pointer arrives
     // (zRiseIn 110ms cubic-bezier(0.2, 0, 0, 1); still on reduced motion)

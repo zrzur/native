@@ -32,6 +32,8 @@ pub mod plus_wings;
 pub mod crop;
 // lane routes
 pub mod profile_roles;
+// (lane gaps) `/voice-sign-in`
+pub mod voice_sign_in;
 
 /// (lane dlgsrv) `modal <name> [args…]` for this lane's dialogs that
 /// `shell.rs` does not name itself; each file answers for its own.
@@ -159,6 +161,28 @@ pub fn error_message(e: &zrzur_core::ApiError) -> String {
                     "You've made {max} servers this week, the most for one week. Try again in a few days.",
                     &[("max", num("max").into())],
                 );
+            }
+            // (lane features) web errors.tsx `TeamConflict`, by its reason
+            // (a team chat's members follow the team: adding to it is refused)
+            Some("TeamConflict") => {
+                let key = match v.get("reason").and_then(|x| x.as_str()).unwrap_or_default() {
+                    "already_member" => "You're already in this team.",
+                    "not_member" => "This person isn't in the team.",
+                    "pending" => "There's already a request waiting.",
+                    "refused_recently" => "This team said no recently. Try again later.",
+                    "expired" => "This request has expired.",
+                    "not_pending" => "This request was already answered.",
+                    "captain_must_hand_over" => "Make someone else captain before you leave.",
+                    "not_recruiting" => "This team isn't looking for players right now.",
+                    "confirm_name" => "Type the team's name to confirm.",
+                    "team_chat" => "The team chat couldn't be changed.",
+                    "server_has_team" => "This server already has a team.",
+                    "team_server_fixed" => "A team stays with its server.",
+                    "captain_is_server_owner" => "Only the server's owner can be the team's captain.",
+                    "home_required" => "This team's home server is gone. Pick a new home server first.",
+                    _ => "This can't be done right now.",
+                };
+                return zrzur_i18n::t(key).into_owned();
             }
             Some("TooManyOwnedServers") => {
                 return zrzur_i18n::t_args(

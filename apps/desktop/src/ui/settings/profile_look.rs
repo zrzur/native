@@ -91,11 +91,7 @@ fn colours(style: &Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn mix(a: Hsla, b: Hsla, at: f32) -> Hsla {
-    let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
-    let m = |x: f32, y: f32| x + (y - x) * at;
-    gpui::Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: 1. }.into()
-}
+use crate::theme::tokens::mix_opaque; // (lane infra) color-mix, opaque
 
 /// A name in its colours: one colour, or a gradient as one colour per letter
 pub fn painted_name(name: &str, inks: &[Hsla], fallback: Hsla) -> StyledText {
@@ -112,7 +108,7 @@ pub fn painted_name(name: &str, inks: &[Hsla], fallback: Hsla) -> StyledText {
                 .map(|(i, (at, c))| {
                     let pos = i as f32 / (count - 1) as f32 * (n - 1) as f32;
                     let k = (pos.floor() as usize).min(n - 2);
-                    let ink = mix(inks[k], inks[k + 1], pos - k as f32);
+                    let ink = mix_opaque(inks[k + 1], inks[k], pos - k as f32);
                     (*at..*at + c.len_utf8(), HighlightStyle { color: Some(ink), ..Default::default() })
                 })
                 .collect();
@@ -371,6 +367,8 @@ impl ProfileLook {
         let open = body.is_some() && !closing;
         v_flex()
             .when(open, |d| d.bg(p.boxed))
+            .when(id == "decoration", |d| d.rounded_t(px(crate::ui::kit::shape::card() - 1.)))
+            .when(id == "frame", |d| d.rounded_b(px(crate::ui::kit::shape::card() - 1.)))
             .child(
                 hrow()
                     .id(SharedString::from(format!("look-{id}")))
@@ -380,6 +378,9 @@ impl ProfileLook {
                     .gap(px(12.))
                     .items_center()
                     .cursor_pointer()
+                    // (lane detailA) the panel's corners on the first / last row's hover fill
+                    .when(id == "decoration", |d| d.rounded_t(px(crate::ui::kit::shape::card() - 1.)))
+                    .when(id == "frame" && !open, |d| d.rounded_b(px(crate::ui::kit::shape::card() - 1.)))
                     .hover(|d| d.bg(p.hover))
                     .on_click(cx.listener(move |this, _, _, cx| this.toggle(id, cx)))
                     .child(div().size(px(24.)).flex_none().flex().items_center().justify_center().child(icon(glyph, 20., parts::icon_muted())))
@@ -436,7 +437,7 @@ impl ProfileLook {
             let s = self.state.read(cx);
             let me = s.store.me();
             (
-                me.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default(),
+                me.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default(),
                 me.and_then(|u| crate::ui::avatar::user_avatar(s, &u.id, None)),
             )
         };
@@ -480,7 +481,7 @@ impl ProfileLook {
                     .items_center()
                     .rounded(px(8.))
                     .overflow_hidden()
-                    .when_some(url, |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Cover)))
+                    .when_some(url, |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().rounded(px(8.)).object_fit(ObjectFit::Cover)))
                     .child(crate::ui::avatar::avatar(avatar.clone(), 28., &p, None))
                     .child(div().truncate().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(name.clone()))
                     .into_any_element(),
@@ -633,7 +634,7 @@ impl ProfileLook {
         let rtl = is_rtl();
         let name = {
             let s = self.state.read(cx);
-            s.store.me().map(|u| s.store.display_name(&u.id, None)).unwrap_or_default()
+            s.store.me().map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default()
         };
         let font = self.str_of("name_font").unwrap_or("default").to_owned();
         let colour = colours(&self.style, "name_colour");
@@ -660,7 +661,7 @@ impl ProfileLook {
                 .rounded(px(10.))
                 .border_1()
                 .border_color(if on { p.accent } else { parts::card_border() })
-                .bg(if on { mix(input_bg, p.accent, 0.10) } else { input_bg })
+                .bg(if on { mix_opaque(p.accent, input_bg, 0.10) } else { input_bg })
                 .cursor_pointer()
                 .hover(|d| d.border_color(if on { p.accent } else { p.fg_muted }))
         };

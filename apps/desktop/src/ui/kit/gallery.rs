@@ -1000,6 +1000,8 @@ pub fn dev(cmd: &str, arg: &str, cx: &mut App) {
         "kit-theme" => apply_preset(arg, cx),
         // (lane motion) replay one animation: presence::dev
         c if c.starts_with("kit-motion-") => super::presence::dev(c, cx),
+        // (lane motion) toasts: `kit-snack [text]`, `kit-snack-many`, `kit-snack-clear`
+        c if c.starts_with("kit-snack") => super::snackbar::dev(c, arg, cx),
         "kit-motion" => {
             let mut m = motion::settings(cx);
             match arg {

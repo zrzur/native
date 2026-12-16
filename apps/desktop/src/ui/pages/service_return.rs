@@ -21,7 +21,8 @@ use crate::ui::home_kit::tok;
 use crate::ui::kit::button::Button;
 
 /// `SERVICE_IDS`
-const SERVICE_IDS: [&str; 6] = ["twitch", "github", "battlenet", "spotify", "xbox", "playstation"];
+/// (lane dmove) `isSignInServiceId`: Discord too (proposal 0047)
+const SERVICE_IDS: [&str; 7] = ["twitch", "github", "battlenet", "spotify", "xbox", "playstation", "discord"];
 
 #[derive(Clone, Debug, PartialEq)]
 enum Status {
@@ -53,13 +54,13 @@ static STARTED: Mutex<Vec<(String, Option<String>, std::time::Instant)>> = Mutex
 /// The `state` of a service's sign-in address: its own query, or (Steam's
 /// OpenID) the query of the `openid.return_to` address inside it.
 fn state_of(url: &str) -> Option<String> {
-    let u = reqwest::Url::parse(url).ok()?;
+    let u = url::Url::parse(url).ok()?;
     let pairs: Vec<(String, String)> = u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
     if let Some((_, s)) = pairs.iter().find(|(k, _)| k == "state") {
         return Some(s.clone());
     }
     let inner = pairs.iter().find(|(k, _)| k == "openid.return_to").map(|(_, v)| v.clone())?;
-    let inner = reqwest::Url::parse(&inner).ok()?;
+    let inner = url::Url::parse(&inner).ok()?;
     inner.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned())
 }
 

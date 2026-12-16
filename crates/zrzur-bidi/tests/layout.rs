@@ -652,3 +652,102 @@ fn measurer_receives_matching_slices_and_ranges() {
     assert!(calls > 0);
     assert!(layout.width() <= 7.0);
 }
+
+/// (lane regress) Custom emoji are atoms: one neutral, like the web's
+/// `<img>` (U+FFFC) inside one `dir="auto"` paragraph.
+fn atom_runs(text: &str, atoms: &[Range<usize>]) -> (Direction, Vec<(String, bool)>) {
+    let layout = layout_paragraph(
+        text,
+        &LayoutOptions {
+            atoms,
+            ..Default::default()
+        },
+        chars,
+    );
+    check_invariants(text, &layout);
+    let line = &layout.lines[0];
+    (
+        line.direction,
+        runs(text, line)
+            .into_iter()
+            .map(|(s, rtl)| (s.to_owned(), rtl))
+            .collect(),
+    )
+}
+
+fn atoms_of(text: &str) -> Vec<Range<usize>> {
+    text.match_indices(":e:").map(|(i, s)| i..i + s.len()).collect()
+}
+
+#[test]
+fn emoji_between_arabic_words_reads_with_them() {
+    // English paragraph, Arabic words around the emoji: one RTL run, the
+    // emoji inside it (web: "regress: عالم ◇ مرحبا").
+    let text = "regress: مرحبا :e: عالم";
+    let (dir, r) = atom_runs(text, &atoms_of(text));
+    assert_eq!(dir, Ltr);
+    assert_eq!(
+        r,
+        vec![
+            ("regress: ".into(), false),
+            (" عالم".into(), true),
+            (":e:".into(), true),
+            ("مرحبا ".into(), true),
+        ]
+    );
+}
+
+#[test]
+fn emoji_at_start_middle_end_and_doubled() {
+    // Arabic paragraph, emoji first: the emoji is at the right (start).
+    let text = ":e: مرحبا hello";
+    let (dir, r) = atom_runs(text, &atoms_of(text));
+    assert_eq!(dir, Rtl);
+    assert_eq!(r.last().unwrap(), &(":e:".to_owned(), true));
+    assert!(r.contains(&("hello".to_owned(), false)));
+
+    // Emoji at the end of an Arabic paragraph: leftmost.
+    let text = "مرحبا يا عالم :e:";
+    let (_, r) = atom_runs(text, &atoms_of(text));
+    assert_eq!(r.first().unwrap(), &(":e:".to_owned(), true));
+
+    // Emoji at the end of an English paragraph after Arabic: the neutral
+    // takes the paragraph's direction (LTR), rightmost.
+    let text = "hello مرحبا :e:";
+    let (_, r) = atom_runs(text, &atoms_of(text));
+    assert_eq!(r.last().unwrap(), &(":e:".to_owned(), false));
+
+    // Two emoji in a row between Arabic words: both RTL, in reverse
+    // logical order (the second one is to the left).
+    let text = "مرحبا :e::e: عالم";
+    let atoms = atoms_of(text);
+    let layout = layout_paragraph(
+        text,
+        &LayoutOptions {
+            atoms: &atoms,
+            ..Default::default()
+        },
+        chars,
+    );
+    let line = &layout.lines[0];
+    let first = line.runs.iter().find(|r| r.atom == Some(0)).unwrap();
+    let second = line.runs.iter().find(|r| r.atom == Some(1)).unwrap();
+    assert!(first.is_rtl && second.is_rtl);
+    assert!(second.x < first.x);
+
+    // Two emoji in a row inside English: left to right.
+    let text = "hi :e::e: there";
+    let atoms = atoms_of(text);
+    let layout = layout_paragraph(
+        text,
+        &LayoutOptions {
+            atoms: &atoms,
+            ..Default::default()
+        },
+        chars,
+    );
+    let line = &layout.lines[0];
+    let first = line.runs.iter().find(|r| r.atom == Some(0)).unwrap();
+    let second = line.runs.iter().find(|r| r.atom == Some(1)).unwrap();
+    assert!(first.x < second.x);
+}

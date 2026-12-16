@@ -2,6 +2,8 @@
 //! (`ServerBots`) and `webhooks/ServerWebhooks.tsx` (`WebhooksPanel`, also
 //! usable for one channel), with `webhookFilter.ts` and `webhookName.ts`.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::{collections::HashSet, path::PathBuf, rc::Rc};
 
 use gpui::{
@@ -9,7 +11,7 @@ use gpui::{
     ParentElement, PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage,
     WeakEntity, Window, div, img, prelude::FluentBuilder, px,
 };
-use gpui_component::{Icon, WindowExt as _, input::InputState, menu::PopupMenuItem, v_flex};
+use gpui_component::{Icon, WindowExt as _, input::InputState, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
@@ -826,7 +828,7 @@ impl Render for WebhooksPanel {
                 parts::select(&p, "wh-channel", channel_label(&target.as_ref().map(|c| c.1.clone()).unwrap_or_default()), 320., move |mut menu, _, _| {
                     for (id, name) in list.clone() {
                         let me = me.clone();
-                        menu = menu.item(PopupMenuItem::new(channel_label(&name)).on_click(move |_, _, cx| {
+                        menu = menu.item(SelectItem::new(channel_label(&name)).on_click(move |_, _, cx| {
                             let _ = me.update(cx, |this, cx| {
                                 this.channel_pick = id.clone();
                                 cx.notify();
@@ -1179,7 +1181,7 @@ impl Render for EditHook {
                         .top(px(-2.))
                         .right(px(-2.))
                         .size(px(22.))
-                        .rounded_full()
+                        .rounded(px(6.)) // (lane buttons) no icon in a circle
                         .bg(p.error)
                         .flex()
                         .items_center()
@@ -1202,7 +1204,7 @@ impl Render for EditHook {
             parts::select(&p, "wh-edit-channel", channel_label(&channel_name), 392., move |mut menu, _, _| {
                 for (id, name) in list.clone() {
                     let me = me.clone();
-                    menu = menu.item(PopupMenuItem::new(channel_label(&name)).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(channel_label(&name)).on_click(move |_, _, cx| {
                         let _ = me.update(cx, |this, cx| {
                             this.channel = id.clone();
                             cx.notify();

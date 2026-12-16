@@ -706,7 +706,7 @@ pub fn thread_chip(
     let second: AnyElement = if th.message_count == 0 || last.is_none() {
         muted(t("There are no recent messages in this thread.").into_owned()).into_any_element()
     } else if let Some(m) = newest {
-        let author = s.store.display_name(&m.author, server.as_deref());
+        let author = crate::ui::people::name_in(&s.store, &m.author, server.as_deref());
         let colour = server
             .as_deref()
             .and_then(|sv| super::role_colour(s, sv, &m.author))

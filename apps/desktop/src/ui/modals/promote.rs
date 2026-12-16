@@ -295,9 +295,7 @@ fn describe(f: &Failure, bot: bool) -> String {
 
 // ----------------------------------------------------------- the tokens
 
-fn hex(c: u32) -> Hsla {
-    gpui::rgb(c).into()
-}
+use crate::theme::tokens::hex; // (lane infra) one hex helper
 /// `--z-premium` (Feather glow)
 fn premium() -> Hsla {
     hex(0xF2455A)

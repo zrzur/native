@@ -42,6 +42,8 @@ pub struct TournamentList {
     /// the server's tournaments switch when last loaded: turned on or off
     /// while this list is kept, it loads again (the web remounts it)
     enabled_seen: Option<bool>,
+    /// (lane events) the grid's own width (`repeat(auto-fill, minmax(320px, 1fr))`)
+    grid_w: std::rc::Rc<std::cell::Cell<f32>>,
 }
 
 impl TournamentList {
@@ -59,6 +61,7 @@ impl TournamentList {
             play: HashMap::new(),
             perks: Value::Null,
             enabled_seen: None,
+            grid_w: Default::default(),
         };
         this.reload(cx);
         // how far live tournaments have played, every minute
@@ -72,6 +75,17 @@ impl TournamentList {
         })
         .detach();
         this
+    }
+
+    /// (lane events) the first tournament listed, for the `tournament-first` dev command
+    pub fn first_id(&self) -> Option<String> {
+        self.open.iter().chain(self.finished.iter()).next().and_then(|t| data::s(t, "_id")).map(str::to_owned)
+    }
+
+    /// (lane events) the n-th tournament of the tab shown (0 first), for `tournament-nth`
+    pub fn nth_id(&self, n: usize) -> Option<String> {
+        let list = if self.tab == ListKind::Finished { &self.finished } else { &self.open };
+        list.iter().nth(n).and_then(|t| data::s(t, "_id")).map(str::to_owned)
     }
 
     pub fn set_tab(&mut self, tab: ListKind, cx: &mut Context<Self>) {
@@ -324,19 +338,45 @@ impl Render for TournamentList {
                 }),
             ));
         } else {
-            let mut grid = div().w_full().flex().flex_wrap().gap(px(12.));
-            for item in &shown {
-                let id = data::id(item).to_owned();
-                let st = self.state.clone();
-                let server = server.clone();
-                grid = grid.child(
-                    div()
-                        .min_w(px(320.))
-                        .flex_1()
-                        .child(tournament_card(st.read(cx), item, self.play.get(&id).copied(), None, move |_, cx| {
-                            super::open_tournament(&st, &server, &id, cx)
-                        })),
-                );
+            // (lane events) `Cards`: a real grid, as many 320+ columns as fit,
+            // the cards of a row equally high, a last odd card one column wide
+            let w = self.grid_w.get();
+            let columns = if w <= 0. { 2 } else { (((w + 12.) / (320. + 12.)).floor() as usize).max(1) };
+            let measure = self.grid_w.clone();
+            let mut grid = v_flex().relative().w_full().gap(px(12.)).child(
+                gpui::canvas(
+                    move |b, window, _| {
+                        let w: f32 = b.size.width.into();
+                        if (measure.get() - w).abs() > 0.5 {
+                            measure.set(w);
+                            window.refresh();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            );
+            for chunk in shown.chunks(columns) {
+                let mut row = hrow().w_full().items_stretch().gap(px(12.));
+                for item in chunk {
+                    let id = data::id(item).to_owned();
+                    let st = self.state.clone();
+                    let server = server.clone();
+                    row = row.child(
+                        v_flex()
+                            .flex_1()
+                            .flex_basis(px(0.))
+                            .min_w_0()
+                            .child(tournament_card(st.read(cx), item, self.play.get(&id).copied(), None, move |_, cx| {
+                                super::open_tournament(&st, &server, &id, cx)
+                            })),
+                    );
+                }
+                for _ in chunk.len()..columns {
+                    row = row.child(div().flex_1().flex_basis(px(0.)));
+                }
+                grid = grid.child(row);
             }
             body = body.child(grid);
             if finished && self.more {
@@ -419,6 +459,8 @@ pub fn tournament_card(
     let prize = s(item, "prize").filter(|x| !x.is_empty()).map(str::to_owned);
     hrow()
         .id(SharedString::from(format!("tournament-card-{}", data::id(item))))
+        // (lane events) fills its grid cell: the cards of a row equally high
+        .flex_1()
         .items_start()
         .gap(px(14.))
         .p(px(16.))

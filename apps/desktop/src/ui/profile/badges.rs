@@ -285,6 +285,8 @@ struct BadgeTip {
     name: SharedString,
     line: SharedString,
     serial: usize,
+    /// (lane profile) inside a profile: its frosted glass and inks
+    look: Option<super::glass::FloatLook>,
 }
 
 static TIP_SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -303,12 +305,22 @@ impl gpui::Render for BadgeTip {
                         .text_size(px(12.))
                         .line_height(px(16.))
                         .font_weight(gpui::FontWeight::NORMAL)
-                        .text_color(t.fg_secondary)
+                        .text_color(self.look.map_or(t.fg_secondary, |l| l.ink2))
                         .child(crate::ui::dir_text::says(&self.line)),
                 )
             });
-        // the kit tooltip's sheet (`TooltipBase`) and placement: top, 5 px off
-        let card = div()
+        // the kit tooltip's sheet (`TooltipBase`) and placement: top, 5 px off;
+        // (lane profile) in a profile, its glass
+        let card = match self.look {
+            Some(look) => super::glass::float_sheet(look, t.radius)
+                .max_w(px(260.))
+                .py(px(6.))
+                .px(px(10.))
+                .text_size(px(13.))
+                .line_height(px(20.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .child(body),
+            None => div()
             .max_w(px(260.))
             .py(px(6.))
             .px(px(10.))
@@ -321,7 +333,8 @@ impl gpui::Render for BadgeTip {
             .border_1()
             .border_color(t.popover_border)
             .shadow(t.popover_lift())
-            .child(body);
+            .child(body),
+        };
         let m = window.mouse_position();
         let band = gpui::Bounds::new(gpui::point(m.x, m.y - px(12.)), gpui::size(px(0.), px(24.)));
         div().size_0().child(
@@ -339,9 +352,10 @@ impl gpui::Render for BadgeTip {
 pub fn tip(id: &str) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
     let (name, line) = text(id);
     let (name, line): (SharedString, SharedString) = (name.into(), line.into());
+    let look = super::glass::float_look();
     move |_, cx| {
         let serial = TIP_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        gpui::AppContext::new(cx, |_| BadgeTip { name: name.clone(), line: line.clone(), serial }).into()
+        gpui::AppContext::new(cx, |_| BadgeTip { name: name.clone(), line: line.clone(), serial, look }).into()
     }
 }
 

@@ -24,7 +24,7 @@ use gpui_component::{
     input::{InputEvent, Textarea, TextareaState},
 };
 use gpui_kit_assets::IconName as L;
-use reqwest::Method;
+use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
 use serde_json::{Value, json};
 use zrzur_core::ApiError;
 use zrzur_i18n::t;
@@ -486,7 +486,7 @@ impl VerificationTab {
         if matches!(self.verification, Load::Failed) {
             self.verification = Load::Loading;
         }
-        kit::load(&self.state, cx, move |api| async move { api.bot_verification(&bot, Method::GET, None).await }, |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, move |api| async move { api.bot_verification_request(&bot, Op::Read, None).await }, |this: &mut Self, r, cx| {
             this.verification = match r {
                 Ok(v) => Load::Done(v),
                 Err(_) => Load::Failed,
@@ -601,11 +601,11 @@ impl VerificationTab {
         let method = if open {
             // a request sent back goes into the queue again
             body["resubmit"] = json!(stage == Stage::Changes);
-            Method::PATCH
+            Op::Change
         } else {
-            Method::POST
+            Op::Create
         };
-        call(&self.state, cx, move |api| async move { api.bot_verification(&bot, method, Some(body)).await }, move |this: &mut Self, r, cx| {
+        call(&self.state, cx, move |api| async move { api.bot_verification_request(&bot, method, Some(body)).await }, move |this: &mut Self, r, cx| {
             this.busy = None;
             match r {
                 Ok(next) => {
@@ -644,7 +644,7 @@ impl VerificationTab {
         self.notice = None;
         cx.notify();
         let bot = self.bot_id.clone();
-        call(&self.state, cx, move |api| async move { api.bot_verification(&bot, Method::DELETE, None).await }, |this: &mut Self, r, cx| {
+        call(&self.state, cx, move |api| async move { api.bot_verification_request(&bot, Op::Withdraw, None).await }, |this: &mut Self, r, cx| {
             this.busy = None;
             match r {
                 Ok(next) => {
@@ -688,7 +688,7 @@ impl VerificationTab {
             Stage::Waiting => (L::Hourglass, Some(p.warning)),
             Stage::Changes => (L::NotebookPen, Some(p.warning)),
             Stage::Verified => (L::BadgeCheck, Some(p.success)),
-            Stage::Refused => (L::CircleX, Some(p.danger)),
+            Stage::Refused => (L::Ban, Some(p.danger)),
             Stage::Removed => (L::OctagonAlert, Some(p.danger)),
             Stage::Withdrawn => (L::RotateCcw, None),
         };
@@ -752,7 +752,7 @@ impl VerificationTab {
                     .bg(crate::ui::modals::frame::box_bg()) // (lane sweep) real surface, not a pale wash
                     .border_1()
                     .border_color(crate::ui::modals::frame::box_border())
-                    .child(div().flex_none().w(px(3.)).bg(p.warning))
+                    .child(crate::ui::kit::shape::edge_start(div().flex_none().w(px(3.)).bg(p.warning), 9.))
                     .child(
                         v_flex()
                             .flex_1()

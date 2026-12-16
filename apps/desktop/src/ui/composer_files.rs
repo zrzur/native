@@ -219,7 +219,7 @@ pub fn tile(
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded_full()
+                .rounded(px(6.)) // (lane buttons) no icon in a circle
                 .bg(p.boxed)
                 .border_1()
                 .border_color(p.float_border)

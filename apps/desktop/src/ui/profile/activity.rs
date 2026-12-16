@@ -163,7 +163,7 @@ fn link_chip(id: SharedString, label: String, url: String, ltr: bool) -> gpui::S
         .text_size(px(13.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(super::tone::fg_primary())
-        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
+        .tooltip(crate::ui::profile::glass::tooltip(tip.clone()))
         .on_click(move |_, window, cx| crate::ui::interactions::open_link(&url, window, cx))
         .child(icons::icon("arrow-square-out", 14., super::tone::fg_primary()))
         .child(div().truncate().when(ltr, |d| d.text_left()).child(label))
@@ -230,7 +230,7 @@ pub fn render(
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .text_color(super::tone::fg_muted())
-                            .tooltip(crate::ui::kit::tooltip::tooltip(source.clone()))
+                            .tooltip(crate::ui::profile::glass::tooltip(source.clone()))
                             .child(when),
                     ),
             );
@@ -315,4 +315,48 @@ pub fn ask_to_join(state: &gpui::Entity<AppState>, user: &str, cx: &mut App, don
         done(matches!(result, Ok(Ok(_))), cx);
     })
     .detach();
+}
+
+/// (lane gaps) `useActivityLabel`: "Playing Star Kebab", in the reader's language.
+pub fn label(a: &v0::UserActivity) -> String {
+    let key = match a.kind {
+        v0::ActivityType::Listening => "Listening to {name}",
+        v0::ActivityType::Watching => "Watching {name}",
+        v0::ActivityType::Streaming => "Streaming {name}",
+        v0::ActivityType::Competing => "Competing in {name}",
+        v0::ActivityType::Using => "Using {name}",
+        _ => "Playing {name}",
+    };
+    zrzur_i18n::t_args(key, &[("name", crate::ui::arg(a.name.clone()))])
+}
+
+/// (lane gaps) `ActivityLine` / `ActivityLineBody`: one line under a name in
+/// the member list and the DM list, the main activity's own small picture
+/// (16, `ActivityArt size="line"`; a letter on a soft circle without one)
+/// and "Playing <name>", 12/16 secondary. Nothing without an activity.
+pub fn line(s: &AppState, user: &v0::User) -> Option<gpui::AnyElement> {
+    let a = shown(&user.activities).into_iter().next()?;
+    let picture = own_picture(s, a.large_image.as_ref()).or_else(|| own_picture(s, a.small_image.as_ref()));
+    let art = div().flex_shrink_0().size(px(16.)).flex().items_center().justify_center();
+    let art = match picture {
+        // `picture` contain + 22 % corners
+        Some(url) => art.child(img(SharedString::from(url)).size(px(16.)).rounded(px(3.5)).object_fit(ObjectFit::Contain)),
+        None => art.rounded_full().bg(tok::accent().opacity(0.12)).child(
+            div().text_size(px(10.)).line_height(px(10.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::accent()).child(letter(&a.name)),
+        ),
+    };
+    let text = label(&a);
+    Some(
+        row()
+            .id(SharedString::from(format!("activity-line:{}", user.id)))
+            .min_w(px(0.))
+            .gap(px(6.))
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .text_color(tok::fg_secondary())
+            .tooltip(crate::ui::profile::glass::tooltip(text.clone()))
+            .child(art)
+            .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_line(&text)))
+            .into_any_element(),
+    )
 }

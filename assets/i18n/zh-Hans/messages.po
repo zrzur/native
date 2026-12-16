@@ -49786,3 +49786,455 @@ msgstr "已认证。你的服务器现已带有此标记。"
 #: components/ui/components/features/profiles/badges/useBadgeText.ts
 msgid "By application, for real studios, companies, creators and projects of any size: proven ownership of the official website, or a Discord server or account verified elsewhere showing a Zrzur code. A server Discord has verified gets it right away; the Zrzur team reviews the others."
 msgstr "通过申请获得，面向任何规模的真实工作室、公司、创作者和项目：证明拥有官方网站，或在其他平台已认证并显示 Zrzur 代码的 Discord 服务器或账号。Discord 已认证的服务器会立即获得；其他由 Zrzur 团队审核。"
+
+#: native/platform/update.rs
+msgid "Update failed"
+msgstr "更新失败"
+
+#: native/platform/update.rs
+msgid "The new version could not be checked, so nothing was installed. Try again, or get it from zrzur.com/download."
+msgstr "无法验证新版本，因此未安装任何内容。请重试，或前往 zrzur.com/download 下载。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the Zrzur bot to your Discord server. Discord shows what it may do; it only reads the server."
+msgstr "将 Zrzur 机器人添加到你的 Discord 服务器。Discord 会显示它的权限；它只读取服务器。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the bot"
+msgstr "添加机器人"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Add the bot on Discord"
+msgstr "在 Discord 上添加机器人"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Also move AutoMod rules and the welcome screen"
+msgstr "同时迁移 AutoMod 规则和欢迎界面"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Animated Lottie stickers can't move."
+msgstr "Lottie 动态贴纸无法迁移。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules"
+msgstr "AutoMod 规则"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules Zrzur has a match for"
+msgstr "Zrzur 有对应项的 AutoMod 规则"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "AutoMod rules: {0}"
+msgstr "AutoMod 规则：{0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Build"
+msgstr "创建"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Can't move"
+msgstr "无法迁移"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Cancel and remove what was built"
+msgstr "取消并移除已创建的内容"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Cancel the move"
+msgstr "取消迁移"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories, channels and roles"
+msgstr "分类、频道和身份组"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Categories, channels and their permissions, roles with their colours"
+msgstr "分类、频道及其权限，以及带颜色的身份组"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Channels and categories"
+msgstr "频道和分类"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Channels, roles and emoji come over in a few clicks."
+msgstr "频道、身份组和表情，点几下即可迁移过来。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Control of the server is not copied. You switch it on yourself in Roles for: {0}"
+msgstr "服务器的管理权不会被复制。请在“身份组”中自行为以下身份组开启：{0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Could not be moved: {0}"
+msgstr "无法迁移：{0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord"
+msgstr "Discord"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord asked Zrzur to slow down."
+msgstr "Discord 要求 Zrzur 放慢速度。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord can't be linked on this server yet."
+msgstr "此服务器暂不能关联 Discord。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord did not answer."
+msgstr "Discord 没有响应。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Discord did not answer. Try again in a moment."
+msgstr "Discord 没有响应。请稍后再试。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Emoji, stickers, the icon, banner and description"
+msgstr "表情、贴纸、图标、横幅和简介"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Events still to come"
+msgstr "即将举行的活动"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Get your roles back in servers that moved here from Discord."
+msgstr "在从 Discord 迁移过来的服务器中取回你的身份组。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Getting ready"
+msgstr "准备中"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Give members their roles back"
+msgstr "为成员恢复身份组"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Go to the server"
+msgstr "前往服务器"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "I agree that Zrzur reads this to give me my roles, and exchanges this data with Discord in the United States."
+msgstr "我同意 Zrzur 读取这些信息以恢复我的身份组，并与位于美国的 Discord 交换这些数据。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "I'll post it myself"
+msgstr "我自己发布"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Icon and banner"
+msgstr "图标和横幅"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Icon, banner and description"
+msgstr "图标、横幅和简介"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Later, members who link Discord get their old roles back"
+msgstr "之后，关联 Discord 的成员会取回原来的身份组"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Link again"
+msgstr "重新关联"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Linked. In servers moved from Discord, you get the roles you held there."
+msgstr "已关联。在从 Discord 迁移来的服务器中，你会获得在那里拥有的身份组。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Member roles"
+msgstr "成员身份组"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Members get their roles back when they link Discord in Settings › Connections. You can change that in Server settings › Discord."
+msgstr "成员在“设置 › 连接”中关联 Discord 后即可取回身份组。你可以在“服务器设置 › Discord”中更改。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Messages, members, bans, invites, webhooks, bots and nicknames"
+msgstr "消息、成员、封禁、邀请、Webhook、机器人和昵称"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Messages, members, bans, invites, webhooks, bots and nicknames. Nothing about a person is copied."
+msgstr "消息、成员、封禁、邀请、Webhook、机器人和昵称。不会复制任何关于个人的信息。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "More than this server holds here: the first ones move."
+msgstr "超出此处服务器的容量：只迁移前面的部分。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move a server from Discord"
+msgstr "从 Discord 迁移服务器"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move a server from Discord, and the roles members get back."
+msgstr "从 Discord 迁移服务器，以及成员可取回的身份组。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move from Discord"
+msgstr "从 Discord 迁移"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Move your server from Discord"
+msgstr "把你的服务器从 Discord 迁移过来"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved by an administrator of that server."
+msgstr "由该服务器的一位管理员迁移。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved by the owner of that server."
+msgstr "由该服务器的所有者迁移。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moved from {0} on Discord"
+msgstr "从 Discord 上的 {0} 迁移而来"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moves over"
+msgstr "会迁移的内容"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Moving a server from Discord is not switched on here yet."
+msgstr "此处尚未开启从 Discord 迁移服务器。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Never given"
+msgstr "从不授予"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Next, Discord asks you to add the Zrzur bot to that server. It only reads, posts nothing unless you ask, and leaves when the move ends."
+msgstr "接下来，Discord 会请你把 Zrzur 机器人添加到该服务器。它只读取，除非你要求否则不发布任何内容，并在迁移结束后离开。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "No server you own or run as an administrator was found on this Discord account."
+msgstr "在此 Discord 账号中未找到你拥有或以管理员身份管理的服务器。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Not read: the bot did not get Manage Server. Start again with AutoMod switched on to move them."
+msgstr "未读取：机器人没有获得“管理服务器”权限。请开启 AutoMod 后重新开始以迁移它们。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Nothing done so far is lost: it goes on from where it stopped."
+msgstr "已完成的内容不会丢失：会从中断处继续。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Nothing is built yet. Check what moves, then build."
+msgstr "尚未创建任何内容。请检查要迁移的内容，然后创建。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "On Discord, you are an administrator"
+msgstr "你在 Discord 上是管理员"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "On Discord, you are the owner"
+msgstr "你在 Discord 上是所有者"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Permissions set for single members are left out."
+msgstr "为单个成员设置的权限不会迁移。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Pick a server"
+msgstr "选择服务器"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Post in"
+msgstr "发布到"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Post in Discord"
+msgstr "在 Discord 发布"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Posted with every mention switched off, so nobody is pinged."
+msgstr "发布时关闭所有提及，不会通知任何人。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Read once, when you linked: link again after a server moves, to get your roles there too. Disconnecting stops new roles; the ones you have stay."
+msgstr "仅在关联时读取一次：服务器迁移后请重新关联，以便在那里也取回身份组。断开后不再授予新身份组；已有的保留。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Reading your server…"
+msgstr "正在读取你的服务器…"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Roles and their colours"
+msgstr "身份组及其颜色"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Rules and welcome"
+msgstr "规则与欢迎"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Rules channel and welcome questions"
+msgstr "规则频道和欢迎问题"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Servers where you are only a member are not listed: {0}"
+msgstr "仅作为成员的服务器未列出：{0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Share this invite"
+msgstr "分享此邀请"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord"
+msgstr "使用 Discord 登录"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord and Zrzur builds your Discord server here as a new server: channels, roles, emoji and more."
+msgstr "使用 Discord 登录后，Zrzur 会在这里把你的 Discord 服务器创建为一个新服务器：频道、身份组、表情等。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Sign in with Discord, pick your server and Zrzur builds it here: channels, roles, emoji and more, in a few clicks."
+msgstr "使用 Discord 登录，选择你的服务器，Zrzur 就会在这里创建它：频道、身份组、表情等，点几下即可。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Signed in to Discord as <0>{0}</0>. Pick the server to move."
+msgstr "已以 <0>{0}</0> 身份登录 Discord。请选择要迁移的服务器。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Something went wrong while moving."
+msgstr "迁移时出了点问题。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Stage channels become voice channels."
+msgstr "舞台频道会变成语音频道。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The Discord sign-in did not work or ran out. Sign in again."
+msgstr "Discord 登录失败或已过期。请重新登录。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The Discord sign-in was cancelled. Nothing was read."
+msgstr "Discord 登录已取消。没有读取任何内容。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot can't post in any channel there. Copy the message and post it yourself."
+msgstr "机器人无法在那里的任何频道发布。请复制消息并自行发布。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot can't read the server any more. Was it removed?"
+msgstr "机器人无法再读取服务器。它被移除了吗？"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot may not post in that channel. Pick another one."
+msgstr "机器人无权在该频道发布。请选择其他频道。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot then also asks for Manage Server, only to read them."
+msgstr "这样机器人还会请求“管理服务器”权限，仅用于读取它们。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot was added to another server than the one you picked. It left that server again. Add it to the right one."
+msgstr "机器人被添加到了你所选之外的服务器，它已离开该服务器。请把它添加到正确的服务器。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The bot was not added, so nothing was read."
+msgstr "机器人未被添加，因此没有读取任何内容。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The move waited too long and ran out."
+msgstr "迁移等待太久，已过期。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The move was cancelled. Anything half built was removed and the bot left your Discord server."
+msgstr "迁移已取消。已移除所有建到一半的内容，机器人已离开你的 Discord 服务器。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The rules channel, events still to come and AutoMod rules Zrzur has a match for"
+msgstr "规则频道、即将举行的活动，以及 Zrzur 有对应项的 AutoMod 规则"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The server and its roles"
+msgstr "服务器及其身份组"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "The welcome screen could not be read."
+msgstr "无法读取欢迎界面。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "This step is already done. The page shows where the move is now."
+msgstr "此步骤已完成。页面显示了迁移当前的进度。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Too large to move: {0}"
+msgstr "太大，无法迁移：{0}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Use another Discord account"
+msgstr "使用其他 Discord 账号"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We are moving to Zrzur! The channels, roles and emoji are already there."
+msgstr "我们要搬到 Zrzur 啦！频道、身份组和表情都已经就位。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We are moving to Zrzur! The channels, roles and emoji are already there. Join us here: {link}"
+msgstr "我们要搬到 Zrzur 啦！频道、身份组和表情都已经就位。在这里加入我们：{link}"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "We will read:"
+msgstr "我们会读取："
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "What moves"
+msgstr "要迁移的内容"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "When a member links Discord in Settings › Connections, they get the roles they held there. Roles with control of the server are never given this way. Roles already given stay."
+msgstr "成员在“设置 › 连接”中关联 Discord 后，会获得他们在那里拥有的身份组。拥有服务器管理权的身份组永远不会以这种方式授予。已授予的身份组会保留。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "When a member links Discord in Settings › Connections, they get the roles they hold there. Roles with control of the server are never given this way."
+msgstr "成员在“设置 › 连接”中关联 Discord 后，会获得他们在那里拥有的身份组。拥有服务器管理权的身份组永远不会以这种方式授予。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can leave this page: the move goes on, and it is here when you come back."
+msgstr "你可以离开此页面：迁移会继续进行，回来时仍在这里。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can't make another server right now."
+msgstr "你现在无法再创建服务器。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You can't make another server right now. Leave or delete one first."
+msgstr "你现在无法再创建服务器。请先退出或删除一个。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "You need to own this Discord server or be an administrator there. If you are, sign in again."
+msgstr "你需要是此 Discord 服务器的所有者或管理员。如果是，请重新登录。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your message was posted in #{0} on Discord. The bot has left."
+msgstr "你的消息已发布到 Discord 的 #{0}。机器人已离开。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your server has moved. Welcome to Zrzur!"
+msgstr "你的服务器已迁移完成。欢迎来到 Zrzur！"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Your server is built. Tell your Discord members where to find it: the bot posts your message once, then leaves."
+msgstr "你的服务器已创建。告诉你的 Discord 成员在哪里找到它：机器人会发布一次你的消息，然后离开。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "Zrzur never sees your Discord password and keeps no Discord sign-in. Only servers you own or run as an administrator are listed. Zrzur is not affiliated with Discord."
+msgstr "Zrzur 永远看不到你的 Discord 密码，也不保存任何 Discord 登录信息。只列出你拥有或以管理员身份管理的服务器。Zrzur 与 Discord 没有关联。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "your Discord id and name, the servers you are in, and your roles in the ones moved to Zrzur. We keep only the ids of those roles, in the EU, and nothing shows on your profile. We keep no Discord sign-in."
+msgstr "你的 Discord ID 和名称、你所在的服务器，以及你在已迁移到 Zrzur 的服务器中的身份组。我们只在欧盟保存这些身份组的 ID，你的个人资料上不会显示任何内容。我们不保存任何 Discord 登录信息。"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0} categories, {1} channels and {2} roles"
+msgstr "{0} 个分类、{1} 个频道和 {2} 个身份组"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0} emoji, {1} stickers and {2} events"
+msgstr "{0} 个表情、{1} 个贴纸和 {2} 个活动"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0}%"
+msgstr "{0}%"
+
+#: native/apps/desktop/src/ui/discord_move
+msgid "{0}'s sign-in page did not open. If you use the Zrzur desktop app, install the latest version from <0>zrzur.com/download</0>, then try again."
+msgstr "{0} 的登录页面未能打开。如果您使用 Zrzur 桌面应用，请从 <0>zrzur.com/download</0> 安装最新版本后重试。"

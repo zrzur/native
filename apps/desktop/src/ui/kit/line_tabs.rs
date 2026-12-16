@@ -61,7 +61,11 @@ impl RenderOnce for LineTabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = tokens(cx);
         let focus = t.focus;
+        let n_tabs = self.tabs.len();
         hrow()
+            // (lane infra) a tab list to screen readers
+            .id((self.id.clone(), "tablist"))
+            .role(gpui::Role::TabList)
             .gap(px(20.))
             .items_end()
             .when(self.ruled, |d| {
@@ -88,6 +92,12 @@ impl RenderOnce for LineTabs {
                         let k = 0.5 * (1. - sel);
                         hrow()
                             .id(tab_id)
+                            // (lane infra) a tab, its name, chosen or not
+                            .role(gpui::Role::Tab)
+                            .aria_label(label.clone())
+                            .aria_selected(selected)
+                            .aria_position_in_set(i + 1)
+                            .aria_size_of_set(n_tabs)
                             .relative()
                             .h(px(36.))
                             .gap(px(6.))

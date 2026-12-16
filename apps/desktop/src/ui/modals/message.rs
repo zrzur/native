@@ -60,7 +60,7 @@ fn plain(content: &str) -> String {
 
 /// The author's name as a message shows it (masquerade first).
 fn author_name(state: &AppState, m: &v0::Message, server: Option<&str>) -> String {
-    m.masquerade.as_ref().and_then(|q| q.name.clone()).unwrap_or_else(|| state.store.display_name(&m.author, server))
+    m.masquerade.as_ref().and_then(|q| q.name.clone()).unwrap_or_else(|| crate::ui::people::name_in(&state.store, &m.author, server))
 }
 
 fn server_of(state: &AppState, channel: &str) -> Option<String> {
@@ -423,9 +423,11 @@ pub fn open_remind_message(
         .as_ref()
         .and_then(|(_, due)| Local.timestamp_millis_opt(*due).single())
         .unwrap_or_else(|| suggested_custom_time(now));
+    // (lane functest) the web's `markdownToText`: mentions as @names (was the
+    // raw `<@id>`), the rest of the text as written
     let words: String = find_message(state.read(cx), channel, message)
         .and_then(|m| m.content)
-        .map(|c| plain(&c))
+        .map(|c| zrzur_core::notify::markdown_to_text(&state.read(cx).store, &c))
         .unwrap_or_default()
         .chars()
         .take(140)

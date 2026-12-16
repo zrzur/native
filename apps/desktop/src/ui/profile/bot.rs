@@ -144,7 +144,7 @@ fn link(id: &'static str, label: String, url: String) -> gpui::Stateful<gpui::Di
         .text_size(px(13.))
         .text_color(super::tone::accent_text())
         .hover(|d| d.underline())
-        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
+        .tooltip(crate::ui::profile::glass::tooltip(tip.clone()))
         .on_click(move |_, window, cx| crate::ui::interactions::open_link(&url, window, cx))
         .child(label)
 }
@@ -222,7 +222,7 @@ pub fn about(state: &Entity<AppState>, bot: &Bot, official: bool) -> Option<gpui
 pub fn owner(state: &Entity<AppState>, s: &AppState, bot: &Bot, owner_id: Option<&str>, p: &crate::theme::Palette) -> Option<gpui::Div> {
     let me = s.store.me.clone().unwrap_or_default();
     let (id, name, pic): (Option<String>, String, Option<String>) = if owner_id.is_some_and(|o| o == me) {
-        (Some(me.clone()), s.store.display_name(&me, None), crate::ui::avatar::user_avatar(s, &me, None))
+        (Some(me.clone()), crate::ui::people::name_in(&s.store, &me, None), crate::ui::avatar::user_avatar(s, &me, None))
     } else {
         let creator = bot.public.as_ref()?.get("creator")?;
         let username = creator.get("username").and_then(|v| v.as_str()).unwrap_or("").to_owned();

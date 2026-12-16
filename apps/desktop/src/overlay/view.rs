@@ -277,7 +277,7 @@ impl OverlayView {
                     .id("back")
                     .occlude()
                     .size(px(40.))
-                    .rounded_full()
+                    .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
                     .bg(surface())
                     .border_1()
                     .border_color(line())
@@ -818,7 +818,7 @@ impl OverlayView {
                 div()
                     .id(SharedString::from(format!("pin-{name}")))
                     .size(px(22.))
-                    .rounded_full()
+                    .rounded(px(6.)) // (lane buttons) no icon in a circle
                     .flex()
                     .items_center()
                     .justify_center()
@@ -837,7 +837,7 @@ impl OverlayView {
                 div()
                     .id(SharedString::from(format!("gear-{name}")))
                     .size(px(22.))
-                    .rounded_full()
+                    .rounded(px(6.)) // (lane buttons) no icon in a circle
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1118,7 +1118,7 @@ impl OverlayView {
                     .overflow_hidden()
                     .bg(rgb(0x000000))
                     .when(p.speaking && !screens, |d| d.border_2().border_color(green()))
-                    .child(img(image).size_full().object_fit(ObjectFit::Contain))
+                    .child(img(image).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain))
                     .child(
                         div()
                             .absolute()

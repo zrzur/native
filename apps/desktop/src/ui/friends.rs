@@ -165,6 +165,11 @@ pub fn fold(text: &str) -> String {
 
 impl Render for FriendsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // (lane buttons) SearchField: 200 -> 300 while focused or holding words
+        let search_focused = gpui::Focusable::focus_handle(self.query.read(cx), cx).is_focused(window);
+        let search_active = search_focused || !self.query.read(cx).value().is_empty();
+        let grow_t = crate::ui::kit::search_grow::progress("friends-search-t", search_active, window, cx);
+        let grow_w = crate::ui::kit::search_grow::width("friends-search-w", search_active, window, cx);
         let s = self.state.read(cx);
         let p = super::colors(cx);
         let q = self.query.read(cx).value().trim().to_owned();
@@ -285,11 +290,11 @@ impl Render for FriendsView {
             .font_weight(FontWeight::SEMIBOLD)
             .tooltip(crate::ui::kit::tooltip::tooltip(t("Add friend").into_owned()))
             .on_click(move |_, window, cx| open_add_friend(window, cx, &st))
-            .child(icon("user-plus", 16., crate::ui::frame::tok::current().on_accent))
+            .child(crate::ui::kit::button::on_fill_icon("user-plus", 16., crate::ui::frame::tok::current().on_accent))
             // the words come with room (the main area is 900 wide or more)
             .when(width >= 900., |d| d.child(t("Add friend").into_owned()));
         let search_box = || {
-            kit::search_box("friends-search").child(
+            crate::ui::kit::search_grow::field("friends-search", grow_t).child(
                 div()
                     .flex_1()
                     .min_w_0()
@@ -341,7 +346,7 @@ impl Render for FriendsView {
         } else {
             header = header.child(divider()).child(tab_row).child(div().flex_1());
             header = if show_field {
-                header.child(search_box().flex_shrink_1().w(px(200.)).min_w(px(120.)))
+                header.child(search_box().flex_shrink_1().w(px(grow_w)).min_w(px(120.)))
             } else {
                 header.child(search_icon)
             };
@@ -514,7 +519,7 @@ impl FriendsView {
             .bg(tok::box_bg())
             .overflow_hidden();
         for (i, user) in users.iter().enumerate() {
-            rows = rows.child(self.person(user, kind, i > 0, cx));
+            rows = rows.child(self.person(user, kind, i > 0, i + 1 == users.len(), cx));
         }
         v_flex()
             .w_full()
@@ -536,10 +541,10 @@ impl FriendsView {
     }
 
     /// `Person`: one row with what can be done with that person.
-    fn person(&self, user: &User, kind: Kind, hairline: bool, cx: &Context<Self>) -> AnyElement {
+    fn person(&self, user: &User, kind: Kind, hairline: bool, last: bool, cx: &Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
         let p = super::colors(cx);
-        let name = s.store.display_name(&user.id, None);
+        let name = crate::ui::people::name_in(&s.store, &user.id, None);
         let status = match kind {
             Kind::Incoming => t("Incoming friend request").into_owned(),
             Kind::Outgoing => t("Outgoing friend request").into_owned(),
@@ -628,6 +633,9 @@ impl FriendsView {
             .gap(px(12.))
             .items_center()
             .cursor_pointer()
+            // (lane detailA) the card's corners on the first / last row's hover fill
+            .when(!hairline, |d| d.rounded_t(px(crate::ui::kit::shape::card() - 1.)))
+            .when(last, |d| d.rounded_b(px(crate::ui::kit::shape::card() - 1.)))
             .hover(|d| d.bg(tok::card_bg_hover()))
             .on_click({
                 let uid = uid.clone();
@@ -694,7 +702,8 @@ fn more_button(state: &Entity<AppState>, user: &User, kind: Kind) -> impl IntoEl
     Button::new(SharedString::from(format!("friend-more-{uid}")))
         .ghost()
         .small()
-        .rounded_full()
+        // (lane buttons) no icon in a circle (Maher): the kit button radius
+        .rounded(px(crate::ui::kit::shape::button()))
         .size(px(34.))
         .bg(tok::slate1())
         .border_1()

@@ -114,8 +114,13 @@ impl RenderOnce for Checkbox {
         let enabled = !self.disabled;
         let has_label = self.label.is_some() || !self.children.is_empty();
         let track_id = super::sub(&self.id, "track");
+        let a11y_label = self.label.clone();
         hrow()
             .id(self.id)
+            // (lane infra) a switch to screen readers, on or off, named by its label
+            .role(gpui::Role::Switch)
+            .aria_toggled(if checked { gpui::Toggled::True } else { gpui::Toggled::False })
+            .when_some(a11y_label, |d, l| d.aria_label(l))
             .items_center()
             .gap(px(10.))
             .when(enabled, |d| {

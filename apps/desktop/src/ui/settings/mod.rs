@@ -38,6 +38,8 @@ pub mod profile_look;
 pub mod server_profiles;
 pub mod server;
 pub mod sessions;
+// (lane e2ee) Settings › Encryption (0023)
+pub mod encryption;
 // lane setx
 pub mod setx_kit;
 pub mod connected_apps;
@@ -251,6 +253,7 @@ impl SettingsView {
             SettingsTarget::User(p) => match p.as_str() {
                 "account" => cx.new(|cx| account::AccountPage::new(state, window, cx)).into(),
                 "sessions" => cx.new(|cx| sessions::SessionsPage::new(state, window, cx)).into(),
+                "encryption" => cx.new(|cx| encryption::EncryptionPage::new(state, window, cx)).into(),
                 "profile" => cx.new(|cx| profile::ProfilePage::new(state, window, cx)).into(),
                 "privacy" | "ignored" | "my-data" => cx.new(|cx| privacy::PrivacyPage::new(state, p.clone(), cx)).into(),
                 "blocked" => cx.new(|cx| blocked::BlockedPage::new(state, cx)).into(),
@@ -369,6 +372,15 @@ impl Render for SettingsView {
         // lane plus: the Billing group, shown like the web
         let groups = plus::with_billing(groups, matches!(self.target, SettingsTarget::User(_)), cx);
         let page = self.page(window, cx);
+        // (lane features) web: every settings page opens at its top; the
+        // shared scroll is set back when the page changes
+        {
+            thread_local! { static SHOWN: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
+            let id = self.page_id();
+            if SHOWN.with(|s| s.replace(id.clone()) != id) {
+                setx_dev::content_scroll().set_offset(gpui::point(px(0.), px(0.)));
+            }
+        }
         let rtl = is_rtl();
         let sidebar = self.sidebar(&p, &groups, cx);
         let content = self.content(&p, &groups, page, cx);
@@ -691,7 +703,7 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
     let rtl = is_rtl();
     let s = state.read(cx);
     let me = s.store.me();
-    let name = me.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+    let name = me.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
     let pic = me.and_then(|u| user_avatar(s, &u.id, None));
     let presence = presence_of(p, me);
     let hover = p.hover;
@@ -741,20 +753,9 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
     let s = state.read(cx);
     let srv = s.store.servers.get(server);
     let name = srv.map(|s| s.name.clone()).unwrap_or_default();
-    let icon = match srv.and_then(|v| v.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f)) {
-        Some(url) => gpui::img(SharedString::from(url)).size_full().object_fit(gpui::ObjectFit::Cover).into_any_element(),
-        None => div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(p.boxed)
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(p.fg_primary)
-            .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&name)))
-            .into_any_element(),
-    };
+    // (lane detailA) server icons are round everywhere: the one helper
+    let url = srv.and_then(|v| v.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f));
+    let icon = crate::ui::frame::server_icon_on(url, &name, 36., p.boxed);
     hrow()
         .min_h(px(48.))
         .p(px(8.))
@@ -763,7 +764,7 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
         .mb(px(4.))
         .gap(px(10.))
         .items_center()
-        .child(div().flex_none().size(px(36.)).rounded(px(10.)).overflow_hidden().child(icon))
+        .child(div().flex_none().size(px(36.)).child(icon))
         .child(
             v_flex()
                 .min_w_0()

@@ -142,13 +142,15 @@ pub fn start(url: String, name: String, window: &mut Window, cx: &mut App) {
             }
         };
         let _ = handle.update(cx, |_, window, cx| {
-            use gpui_component::WindowExt as _;
             // (lane rtlfix) the word in the interface's direction, the file name
             // isolated in its own: "اكتمل التنزيل: report.pdf" reads right
+            // (lane motion) the app's one toast (kit/snackbar.rs)
+            let _ = window;
             let (word, file) = text;
+            let note = crate::ui::kit::snackbar::SnackbarItem::new(word.clone()).closeable();
             let note = match file {
-                None => gpui_component::notification::Notification::new().message(word),
-                Some(file) => gpui_component::notification::Notification::new().content(move |_, _, _| {
+                None => note,
+                Some(file) => note.content(move || {
                     use gpui::{IntoElement as _, ParentElement as _, Styled as _};
                     crate::ui::kit::hrow()
                         .min_w_0()
@@ -158,8 +160,7 @@ pub fn start(url: String, name: String, window: &mut Window, cx: &mut App) {
                         .into_any_element()
                 }),
             };
-            window.push_notification(note, cx);
-            cx.refresh_windows();
+            crate::ui::kit::snackbar::Snackbars::show(note, cx);
         });
     })
     .detach();
@@ -262,7 +263,7 @@ pub fn button(
         .id(id)
         .flex_none()
         .size(px(box_size))
-        .rounded_full()
+        .rounded(px((box_size / 4.).max(4.))) // (lane buttons) no icon in a circle
         .flex()
         .items_center()
         .justify_center()

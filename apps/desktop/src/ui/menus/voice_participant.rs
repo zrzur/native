@@ -224,7 +224,7 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
         None => (false, false, false),
     };
     let busy = live.borrow().pending.is_some();
-    let name = s.store.display_name(user_id, server.as_deref());
+    let name = crate::ui::people::name_in(&s.store, user_id, server.as_deref());
     let mut out: Vec<Entry> = vec![Entry::Heading(name.into())];
 
     let (st, u, sv) = (state.clone(), user_id.to_owned(), server.clone());

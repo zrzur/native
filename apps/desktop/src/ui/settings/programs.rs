@@ -9,6 +9,8 @@
 //! stands: continue, appeal, withdraw) with its `AppealDialog`. The API is
 //! `programsApi.ts` (`/badges/programs/…`, `/badges/applications/…`).
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::rc::Rc;
 
 use gpui::{
@@ -17,7 +19,6 @@ use gpui::{
 };
 use gpui_component::{
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use serde_json::{Value, json};
@@ -328,19 +329,31 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
             Some(true) => p.success,
             Some(false) => p.danger,
         };
-        let mut text = check_line(line, program);
-        if info {
-            text = format!("{text} · {}", t("information for the reviewer, not a condition"));
+        let text = check_line(line, program);
+        // the note under the line, small and muted, so every row reads the
+        // same way: dot, line, note (Maher 2026-12-15: all on one level)
+        let note = if info {
+            Some(t("information for the reviewer, not a condition").into_owned())
         } else if met.is_none() && kit::s(line, "code") != "retention" {
-            text = format!("{text} · {}", t("a person checks it"));
-        }
+            Some(t("a person checks it").into_owned())
+        } else {
+            None
+        };
         hrow()
             .flex_1()
             .min_w_0()
             .items_start()
             .gap(px(10.))
+            // the dot sits on the middle of the first line (20 high)
             .child(div().flex_none().h(px(20.)).flex().items_center().child(div().size(px(6.)).rounded_full().bg(color)))
-            .child(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(crate::ui::dir_text::says(text)))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.))
+                    .child(div().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(crate::ui::dir_text::says(text)))
+                    .children(note.map(|n| div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(n)))),
+            )
     };
     let pairs: Vec<&[&Value]> = lines.chunks(2).collect();
     let count = pairs.len();
@@ -350,8 +363,8 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
             .w_full()
             .items_start()
             .gap(px(24.))
-            .when(i > 0, |d| d.pt(px(10.)).border_t_1().border_color(frame::box_border()))
-            .when(i + 1 < count, |d| d.pb(px(10.)))
+            .when(i > 0, |d| d.pt(px(12.)).border_t_1().border_color(frame::box_border()))
+            .when(i + 1 < count, |d| d.pb(px(12.)))
             .child(cell(pair[0]));
         r = match pair.get(1) {
             Some(second) => r.child(cell(second)),
@@ -372,6 +385,12 @@ pub fn checklist(p: &Palette, program: &str, eligibility: &Value) -> AnyElement 
 /// The checklist in the box look (like Creator Studio's side boxes): title
 /// inside, 20 padding, box surface, border and radius.
 pub fn checklist_box(p: &Palette, title: String, program: &str, eligibility: &Value, action: Option<AnyElement>) -> AnyElement {
+    checklist_box_with(p, title, None, program, eligibility, action)
+}
+
+/// `checklist_box` with an intro paragraph under the title, in the same box
+/// (Verified Server: one box, title, what it takes, the list).
+pub fn checklist_box_with(p: &Palette, title: String, intro: Option<String>, program: &str, eligibility: &Value, action: Option<AnyElement>) -> AnyElement {
     v_flex()
         .w_full()
         .min_w_0()
@@ -391,6 +410,9 @@ pub fn checklist_box(p: &Palette, title: String, program: &str, eligibility: &Va
                 .child(start(div().flex_1().min_w_0().text_size(px(15.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary)).child(title))
                 .children(action),
         )
+        .children(intro.map(|i| {
+            start(div().w_full().mt(px(-4.)).pb(px(4.)).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(i))
+        }))
         .child(checklist(p, program, eligibility))
         .into_any_element()
 }
@@ -773,7 +795,7 @@ impl ProgramDialog {
         parts::select(&p, id, shown, width, move |mut menu, _, _| {
             for (v, l) in options.iter().cloned() {
                 let (me, set, checked) = (me.clone(), set.clone(), v == value);
-                menu = menu.item(PopupMenuItem::new(l).checked(checked).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(l).checked(checked).on_click(move |_, _, cx| {
                     let (v, set) = (v.clone(), set.clone());
                     me.update(cx, |this, cx| {
                         set(this, v, cx);

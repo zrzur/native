@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::{Hsla, Image, ImageFormat, Rgba};
+use gpui::{Hsla, Image, ImageFormat};
 
 macro_rules! drawing {
     ($name:literal) => {
@@ -56,20 +56,9 @@ const GITHUB: &str = include_str!("../../assets/login/github.svg");
 /// The mark's outline, as `AuthPage.tsx`'s `MARK_PATH`.
 const MARK_PATH: &str = "M84 78L172 78C181 78 187 81 193 88L226 124C237 136 237 148 226 159L210 175C199 186 185 186 175 176L166 167C162 163 157 161 150 161L106 161C99 161 94 163 90 167L81 176C71 186 57 186 46 175L30 159C19 148 19 136 30 124L63 88C69 81 75 78 84 78ZM68 126C70 113 78 104 89 104C102 103 112 112 115 125C117 132 112 135 107 131C101 126 96 122 91 122C85 122 80 126 75 131C70 135 67 132 68 126ZM188 126C186 113 178 104 167 104C154 103 144 112 141 125C139 132 144 135 149 131C155 126 160 122 165 122C171 122 176 126 181 131C186 135 189 132 188 126Z";
 
-/// `#rrggbb` of a colour (alpha dropped: every colour here is opaque).
-pub fn hex(c: Hsla) -> String {
-    let c: Rgba = c.into();
-    let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
-    format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b))
-}
+pub use crate::theme::tokens::css_hex as hex; // (lane infra) `#rrggbb`, alpha dropped
 
-/// `a` mixed into `b` by `share` (CSS `color-mix(in srgb, a share, b)`).
-pub fn mix(a: Hsla, b: Hsla, share: f32) -> Hsla {
-    let a: Rgba = a.into();
-    let b: Rgba = b.into();
-    let m = |x: f32, y: f32| x * share + y * (1. - share);
-    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: 1. }.into()
-}
+pub use crate::theme::tokens::mix_opaque as mix; // (lane infra) color-mix, opaque
 
 fn inner(svg: &str) -> &str {
     let start = svg.find("<svg").and_then(|i| svg[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);

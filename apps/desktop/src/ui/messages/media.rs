@@ -321,6 +321,21 @@ fn press_play(src: &str, kind: Kind, cx: &mut App) {
 
 /// `PlaybackFailure` / `usePlaybackFailureText`: why a file did not play,
 /// on the retry button (the web's description of "Try again").
+/// (lane media) The play button's tip, read while it shows: "Pause" once
+/// the click started playback (the tip was built at hover time and kept
+/// saying "Play").
+fn play_tip(src: &str) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
+    let src = src.to_owned();
+    crate::ui::kit::tooltip::tooltip_live(move |cx| {
+        let state = peek(&src, cx).map(|c| c.state()).unwrap_or(State::Idle);
+        SharedString::from(match state {
+            State::Failed => failure_text(),
+            State::Playing => t("Pause").into_owned(),
+            _ => t("Play").into_owned(),
+        })
+    })
+}
+
 pub fn failure_text() -> String {
     t("This file could not be played. Check your connection and try again.").into_owned()
 }
@@ -404,6 +419,24 @@ fn wave(src: &str, cx: &App) -> Option<(Vec<f32>, f64)> {
 
 // ------------------------------------------------------------ voice note
 
+/// `seekTo`: the pointer's share of the waveform's width (mirrored in RTL)
+/// times the length. (lane media) The player is made if it is not yet, so
+/// a seek before the first play starts there, as on the web.
+fn seek_to(src: &str, duration: f64, b: Bounds<Pixels>, at: gpui::Point<Pixels>, rtl: bool, cx: &mut App) {
+    let c = clip(src, Kind::Audio, cx);
+    let d = if duration > 0. { duration } else { c.duration() };
+    if !(d > 0.) {
+        return;
+    }
+    let w = f32::from(b.size.width).max(1.);
+    let mut ratio = (f32::from(at.x) - f32::from(b.origin.x)) / w;
+    if rtl {
+        ratio = 1. - ratio;
+    }
+    c.seek(ratio.clamp(0., 1.) as f64 * d);
+    cx.refresh_windows();
+}
+
 /// `VoiceMessage`: `title` / `detail` / `download` for songs and other audio.
 pub fn voice_message(
     src: &str,
@@ -419,14 +452,18 @@ pub fn voice_message(
     let state = c.as_ref().map(|c| c.state()).unwrap_or(State::Idle);
     let playing = state == State::Playing;
     let failed = state == State::Failed;
-    let current = c.as_ref().map(|c| c.position()).unwrap_or(0.);
+    // (lane media) `ended`: the web sets the position back to 0 (bars
+    // empty, the length shown again)
+    let current = if state == State::Ended { 0. } else { c.as_ref().map(|c| c.position()).unwrap_or(0.) };
     // `readVoice`: voice notes get their real waveform and length once decoded
     let read = if title.is_none() { wave(src, cx) } else { None };
-    let duration = c
+    // (lane media) the web's order: the decoded length first (recorded
+    // WebM files report none to the player), then the player's
+    let duration = read
         .as_ref()
-        .map(|c| c.duration())
+        .map(|(_, d)| *d)
         .filter(|d| d.is_finite() && *d > 0.)
-        .or_else(|| read.as_ref().map(|(_, d)| *d).filter(|d| d.is_finite() && *d > 0.))
+        .or_else(|| c.as_ref().map(|c| c.duration()).filter(|d| d.is_finite() && *d > 0.))
         .unwrap_or(0.);
     let progress = if duration > 0. { (current / duration).min(1.) } else { 0. };
     let bars = match read {
@@ -465,37 +502,25 @@ pub fn voice_message(
                 .absolute()
                 .inset_0(),
         )
-        .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, _, cx| {
-            // `seekTo`: the pointer's share of the waveform's width
-            let Some(c) = peek(&src_seek, cx) else { return };
-            let d = c.duration();
-            if !(d > 0.) {
-                return;
+        .on_mouse_down(MouseButton::Left, {
+            let bounds = bounds.clone();
+            let src_seek = src_seek.clone();
+            move |ev: &MouseDownEvent, _, cx| seek_to(&src_seek, duration, bounds.get(), ev.position, rtl, cx)
+        })
+        // (lane media) `onPointerMove` with the pointer captured: drag to seek
+        .on_mouse_move(move |ev: &gpui::MouseMoveEvent, _, cx| {
+            if ev.pressed_button == Some(MouseButton::Left) {
+                seek_to(&src_seek, duration, bounds.get(), ev.position, rtl, cx);
             }
-            let b = bounds.get();
-            let w = f32::from(b.size.width).max(1.);
-            let mut ratio = (f32::from(ev.position.x) - f32::from(b.origin.x)) / w;
-            if rtl {
-                ratio = 1. - ratio;
-            }
-            c.seek(ratio.clamp(0., 1.) as f64 * d);
-            cx.refresh_windows();
         });
 
     let src_play = src.to_owned();
     let play_hover = p.accent_hover;
-    let label = if failed {
-        failure_text()
-    } else if playing {
-        t("Pause").into_owned()
-    } else {
-        t("Play").into_owned()
-    };
     let play = div()
         .id(SharedString::from(format!("voice-play:{src}")))
         .flex_none()
         .size(px(32.))
-        .rounded_full()
+        .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
         .flex()
         .items_center()
         .justify_center()
@@ -507,7 +532,7 @@ pub fn voice_message(
         } else {
             icons::filled(if playing { "pause" } else { "play" }, 16., gpui::white())
         })
-        .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
+        .tooltip(play_tip(src))
         .on_click(move |_, _, cx| press_play(&src_play, Kind::Audio, cx));
 
     let time = div()
@@ -625,12 +650,14 @@ pub fn video_player_with(
             div()
                 .id(SharedString::from(format!("video-bigplay:{src}")))
                 .size(px(56.))
-                .rounded_full()
+                .rounded(px(12.)) // (lane buttons) no icon in a circle
                 .flex()
                 .items_center()
                 .justify_center()
                 .bg(gpui::black().opacity(0.55))
                 .cursor_pointer()
+                // (lane media) not also the picture's click under it
+                .occlude()
                 .child(icons::filled("play", 26., gpui::white()))
                 .on_click(move |_, _, cx| press_play(&s1, Kind::Video, cx)),
         )
@@ -638,13 +665,30 @@ pub fn video_player_with(
     let progress = if known { (current / duration).clamp(0., 1.) as f32 } else { 0. };
     let track = tokens::rgba(169, 177, 200, 0.25);
     let accent = p.accent;
+    // (lane media) the seek bar takes the pointer: press or drag to jump
+    // (it was drawn only); its box is kept for the pointer's share
+    let seek_box: Rc<std::cell::Cell<Bounds<Pixels>>> = Rc::new(std::cell::Cell::new(Bounds::default()));
+    let (sb1, sb2, sb3) = (seek_box.clone(), seek_box.clone(), seek_box);
+    let (k1, k2) = (src.to_owned(), src.to_owned());
     let seek = div()
+        .id(SharedString::from(format!("video-seek:{src}")))
         .relative()
         .w_full()
         .h(px(18.))
         .flex()
         .items_center()
+        .when(known, |d| d.cursor_pointer())
         .when(!known, |d| d.opacity(0.4))
+        .child(canvas(move |b, _, _| sb1.set(b), |_, _, _, _| {}).absolute().inset_0())
+        .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, _, cx| {
+            cx.stop_propagation();
+            seek_video(&k1, sb2.get(), ev.position, rtl, cx);
+        })
+        .on_mouse_move(move |ev: &gpui::MouseMoveEvent, _, cx| {
+            if ev.pressed_button == Some(MouseButton::Left) {
+                seek_video(&k2, sb3.get(), ev.position, rtl, cx);
+            }
+        })
         .child(
             div()
                 .relative()
@@ -680,12 +724,22 @@ pub fn video_player_with(
         .min_h(px(32.))
         .gap(px(6.))
         .child(
-            button(
-                format!("video-play:{src}"),
-                if failed { "arrow-clockwise" } else if playing { "pause" } else { "play" },
-                !failed,
-                if failed { failure_text() } else if playing { t("Pause").into_owned() } else { t("Play").into_owned() },
-            )
+            div()
+                .id(SharedString::from(format!("video-play:{src}")))
+                .flex_none()
+                .size(px(30.))
+                .rounded(px(6.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(move |d| d.bg(btn_hover))
+                .child(if failed {
+                    icons::icon("arrow-clockwise", 18., fg)
+                } else {
+                    icons::filled(if playing { "pause" } else { "play" }, 18., fg)
+                })
+                .tooltip(play_tip(src))
             .on_click(move |_, _, cx| press_play(&s2, Kind::Video, cx)),
         )
         .child(
@@ -747,8 +801,30 @@ pub fn video_player_with(
             button(format!("video-full:{src}"), "arrows-out", false, t("Fullscreen").into_owned())
                 .on_click(move |_, window, cx| open_fullscreen(s4.clone(), window, cx)),
         );
+    // (lane media) the web's keys on the focused player: Space/K, arrows
+    // (5 s), M, F; a click on the picture plays or pauses and focuses it
+    let focus = video_focus(src, cx);
+    let (s5, s6, f2) = (src.to_owned(), src.to_owned(), focus.clone());
+    let (f3, f4) = (focus.clone(), focus.clone());
     div()
         .id(SharedString::from(format!("video:{src}")))
+        .track_focus(&focus)
+        // (lane media) the keys work without a click first: the pointer on
+        // the player gives it the keys unless a text field holds them (the
+        // composer being typed in keeps its Space), and a press anywhere on
+        // it (picture, bar, buttons) focuses it, as the web's region does
+        .on_hover(move |on, window, cx| {
+            let typing = window.context_stack().iter().any(|c| c.contains("Input"));
+            if *on && !typing {
+                f3.focus(window, cx);
+            }
+        })
+        .capture_any_mouse_down(move |_, window, cx| f4.focus(window, cx))
+        .on_key_down(move |ev: &gpui::KeyDownEvent, window, cx| {
+            if video_key(&s5, ev.keystroke.key.as_str(), window, cx) {
+                cx.stop_propagation();
+            }
+        })
         .relative()
         .w(px(w))
         .h(px(h))
@@ -756,7 +832,17 @@ pub fn video_player_with(
         .rounded(px(8.))
         .bg(tokens::hex(0x080A10))
         .text_color(fg)
-        .child(div().absolute().inset_0().child(VideoSurface { src: src.to_owned() }))
+        .child(
+            div()
+                .id(SharedString::from(format!("video-surface:{src}")))
+                .absolute()
+                .inset_0()
+                .child(VideoSurface { src: src.to_owned() })
+                .on_click(move |_, window, cx| {
+                    f2.focus(window, cx);
+                    press_play(&s6, Kind::Video, cx);
+                }),
+        )
         .children(big_play)
         .child(
             v_flex()
@@ -767,6 +853,11 @@ pub fn video_player_with(
                 .pt(px(24.))
                 .px(px(10.))
                 .pb(px(6.))
+                // (lane detailA) the player's bottom corners
+                .rounded_b(px(8.))
+                // (lane media) a press on the bar is the bar's, not also the
+                // picture's play/pause under it
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .bg(linear_gradient(
                     180.,
                     linear_color_stop(gpui::transparent_black(), 0.),
@@ -776,6 +867,65 @@ pub fn video_player_with(
                 .child(toolbar),
         )
         .into_any_element()
+}
+
+thread_local! {
+    /// (lane media) one focus handle per inline video, for its keys
+    static VIDEO_FOCUS: std::cell::RefCell<HashMap<String, gpui::FocusHandle>> = std::cell::RefCell::new(HashMap::new());
+}
+
+fn video_focus(src: &str, cx: &App) -> gpui::FocusHandle {
+    VIDEO_FOCUS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 256 {
+            m.clear();
+        }
+        // the web's `tabIndex={0}`: Tab reaches the player too
+        m.entry(src.to_owned()).or_insert_with(|| cx.focus_handle().tab_stop(true)).clone()
+    })
+}
+
+/// The seek bar's `seekTo` (mirrored in RTL, as the web's range)
+fn seek_video(src: &str, b: Bounds<Pixels>, at: gpui::Point<Pixels>, rtl: bool, cx: &mut App) {
+    let c = clip(src, Kind::Video, cx);
+    let d = c.duration();
+    if !(d.is_finite() && d > 0.) {
+        return;
+    }
+    let w = f32::from(b.size.width).max(1.);
+    let mut ratio = (f32::from(at.x) - f32::from(b.origin.x)) / w;
+    if rtl {
+        ratio = 1. - ratio;
+    }
+    c.seek(ratio.clamp(0., 1.) as f64 * d);
+    crate::media::wake(cx);
+    cx.refresh_windows();
+}
+
+/// `MediaPlayer`'s keys: Space/K play or pause, ←/→ 5 s, M mute, F full
+/// screen. True when the key was one of them.
+fn video_key(src: &str, key: &str, window: &mut Window, cx: &mut App) -> bool {
+    match key {
+        "space" | "k" => press_play(src, Kind::Video, cx),
+        "left" | "right" => {
+            let c = clip(src, Kind::Video, cx);
+            let step = if key == "left" { -5. } else { 5. };
+            let d = c.duration();
+            if d > 0. {
+                c.seek((c.position() + step).clamp(0., d));
+                crate::media::wake(cx);
+                cx.refresh_windows();
+            }
+        }
+        "m" => {
+            let c = clip(src, Kind::Video, cx);
+            c.set_muted(!c.muted());
+            cx.refresh_windows();
+        }
+        "f" => open_fullscreen(src.to_owned(), window, cx),
+        _ => return false,
+    }
+    true
 }
 
 /// Which player's volume is shown: the speaker (0) or the slider (1) hovered.

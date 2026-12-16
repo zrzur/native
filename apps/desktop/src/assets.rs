@@ -61,6 +61,7 @@ const FILES: &[(&str, &[u8])] = &[
     ("frame/icons/phone-disconnect-filled.svg", include_bytes!("../assets/frame/icons/phone-disconnect-filled.svg")),
     ("frame/icons/plus.svg", include_bytes!("../assets/frame/icons/plus.svg")),
     ("frame/icons/speaker-high.svg", include_bytes!("../assets/frame/icons/speaker-high.svg")),
+    ("frame/icons/speaker-plus.svg", include_bytes!("../assets/frame/icons/speaker-plus.svg")), // (lane features) room maker
     ("frame/icons/square.svg", include_bytes!("../assets/frame/icons/square.svg")),
     ("frame/icons/user-plus.svg", include_bytes!("../assets/frame/icons/user-plus.svg")),
     ("frame/icons/users-three.svg", include_bytes!("../assets/frame/icons/users-three.svg")),

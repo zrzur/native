@@ -1266,7 +1266,7 @@ impl AddMembers {
             .map(|u| {
                 (
                     u.id.clone(),
-                    s.store.display_name(&u.id, None),
+                    crate::ui::people::name_in(&s.store, &u.id, None),
                     u.username.clone(),
                 )
             })
@@ -1281,11 +1281,22 @@ impl AddMembers {
         out
     }
 
+    /// (lane features) web `AddMembersToGroup`: every picked friend is
+    /// asked for, one failure does not stop the rest; someone already in
+    /// the group counts as added. The group is read again afterwards so the
+    /// app's member list matches the server's. Failures name the person
+    /// and the server's reason.
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy || self.picked.is_empty() {
             return;
         }
-        let users: Vec<String> = self.picked.iter().cloned().collect();
+        let users: Vec<(String, String)> = {
+            let s = self.state.read(cx);
+            self.picked
+                .iter()
+                .map(|id| (id.clone(), crate::ui::people::name_in(&s.store, id, None)))
+                .collect()
+        };
         let group = self.group.clone();
         self.busy = true;
         self.error = None;
@@ -1295,15 +1306,40 @@ impl AddMembers {
             window,
             cx,
             move |api| async move {
-                for user in users {
-                    api.add_group_member(&group, &user).await?;
+                let mut failed: Vec<(String, String)> = vec![];
+                for (user, name) in users {
+                    if let Err(e) = api.add_group_member(&group, &user).await {
+                        if e.kind().as_deref() == Some("AlreadyInGroup") {
+                            continue;
+                        }
+                        log::warn!("add to group: {:?} {:?}", e.status(), e.kind());
+                        failed.push((name, reason(&e)));
+                    }
                 }
-                Ok(())
+                let fresh = api.channel(&group).await.ok();
+                Ok((failed, fresh))
             },
             |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {
-                    Ok(()) => window.close_dialog(cx),
+                    Ok((failed, fresh)) => {
+                        if let Some(c) = fresh {
+                            let id = c.id().to_owned();
+                            this.state.update(cx, |s, cx| {
+                                s.store.channels.insert(id, c);
+                                cx.notify();
+                            });
+                        }
+                        if failed.is_empty() {
+                            window.close_dialog(cx);
+                        } else {
+                            this.picked.clear();
+                            this.error = Some(
+                                // (put in visual order, so an Arabic line reads right to left)
+                                failed.into_iter().map(|(name, why)| crate::ui::dir_text::says_line(format!("{name}: {why}")).to_string()).collect::<Vec<_>>().join("\n"),
+                            );
+                        }
+                    }
                     Err(e) => this.error = Some(e),
                 }
                 cx.notify();
@@ -1319,8 +1355,6 @@ impl AddMembers {
     ) -> Vec<AnyElement> {
         let p = colors(cx);
         let users = self.users(cx);
-        // `--z-border-strong`
-        let tick_border = parts::rgba(160, 170, 255, 0.24);
         let mut rows = Vec::new();
         for (id, name) in range.filter_map(|ix| users.get(ix).cloned()) {
             let picked = self.picked.contains(&id);
@@ -1341,7 +1375,9 @@ impl AddMembers {
                             .rounded(px(10.))
                             .text_color(p.fg_primary)
                             .cursor_pointer()
-                            .when(picked, |d| d.bg(p.accent.opacity(0.14)))
+                            // (lane features) picked: an accent border, no tick (Maher: no circled checks)
+                            .border_1()
+                            .border_color(if picked { p.accent } else { gpui::transparent_black() })
                             .when(!picked, move |d| d.hover(move |s| s.bg(hover)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.toggle(&uid);
@@ -1356,24 +1392,6 @@ impl AddMembers {
                                     .child(avatar(url, 32., &p, None))
                                     .child(div().min_w_0().truncate().child(name)),
                             )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .size(px(20.))
-                                    .rounded_full()
-                                    .border(px(1.5))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .border_color(if picked { p.accent } else { tick_border })
-                                    .when(picked, |d| {
-                                        d.bg(p.accent).child(
-                                            Icon::new(L::Check)
-                                                .size(px(12.))
-                                                .text_color(p.accent_text),
-                                        )
-                                    }),
-                            ),
                     )
                     .into_any_element(),
             );
@@ -1497,4 +1515,14 @@ pub fn dev_open(
         _ => return false,
     }
     true
+}
+
+/// (lane features) the server's reason in words; a type the app has no
+/// words for keeps its name, so it is never only "Something went wrong"
+fn reason(e: &zrzur_core::ApiError) -> String {
+    let text = super::error_message(e);
+    match e.kind() {
+        Some(kind) if zrzur_core::errors::kind_key(&kind).is_none() && kind != "TeamConflict" => format!("{text} ({kind})"),
+        _ => text,
+    }
 }

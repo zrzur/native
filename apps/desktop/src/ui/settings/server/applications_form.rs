@@ -7,6 +7,8 @@
 //! reviewers, who may apply and how often, and its panel message. Beside
 //! it, the form as people will see it. Saved with the page's save bar.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -17,7 +19,6 @@ use gpui::{
 use gpui_component::{
     Icon, WindowExt as _,
     input::{InputState, TextareaState},
-    menu::PopupMenuItem,
     notification::Notification,
     v_flex,
 };
@@ -954,13 +955,9 @@ impl ApplicationFormPage {
                     Ok(_) => {
                         let (st, sv) = (this.state.clone(), this.server.clone());
                         apps::server_forms(&st, &sv, true, cx);
-                        let _ = handle.update(cx, |_, w, cx| {
-                            w.push_notification(
-                                Notification::new()
-                                    .message(t("The panel was posted.").into_owned()),
-                                cx,
-                            )
-                        });
+                        // (lane motion) the app's one toast
+                        let _ = &handle;
+                        crate::ui::kit::snackbar::notify(t("The panel was posted.").into_owned(), cx);
                     }
                     Err(e) => this.error = Some(e),
                 }
@@ -1158,7 +1155,7 @@ impl ApplicationFormPage {
                 for k in KINDS {
                     let f = set_kind.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(kind_label(k))
+                        SelectItem::new(kind_label(k))
                             .checked(k == kind)
                             .on_click(move |_, w, cx| f(k, w, cx)),
                     );
@@ -1562,7 +1559,7 @@ impl Render for ApplicationFormPage {
                 for k in KINDS {
                     let f = add.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(kind_label(k)).on_click(move |_, w, cx| f(k, w, cx)),
+                        SelectItem::new(kind_label(k)).on_click(move |_, w, cx| f(k, w, cx)),
                     );
                 }
                 menu
@@ -1774,7 +1771,7 @@ impl Render for ApplicationFormPage {
                 move |mut menu, _, _| {
                     let f = set_channel.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(t("Choose a channel").into_owned())
+                        SelectItem::new(t("Choose a channel").into_owned())
                             .checked(current.is_empty())
                             .on_click(move |_, _, cx| f(String::new(), cx)),
                     );
@@ -1782,7 +1779,7 @@ impl Render for ApplicationFormPage {
                         let f = set_channel.clone();
                         let checked = cid == current;
                         menu = menu.item(
-                            PopupMenuItem::new(channel_label(&name, false))
+                            SelectItem::new(channel_label(&name, false))
                                 .checked(checked)
                                 .on_click(move |_, _, cx| f(cid.clone(), cx)),
                         );

@@ -87,7 +87,7 @@ impl Render for DataTable {
                 div()
                     .id(key)
                     .size(px(32.))
-                    .rounded_full()
+                    .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
                     .flex()
                     .items_center()
                     .justify_center()

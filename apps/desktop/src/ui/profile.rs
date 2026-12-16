@@ -31,6 +31,8 @@ pub mod looks;
 mod marks;
 // (lane profile) the colour of the picture for a profile without a banner
 pub(crate) mod avatar_tone;
+// (lane profile) the profile's glass: the wash, the panel, its lines
+pub(crate) mod glass;
 pub mod name_style;
 pub mod server_card;
 pub(crate) mod sections;
@@ -44,7 +46,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 use gpui::{
-    App, AppContext, ClickEvent, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ObjectFit,
+    App, AppContext, ClickEvent, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ObjectFit,
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Window, div, img,
     prelude::FluentBuilder, px,
 };
@@ -447,20 +449,23 @@ fn close_profile(card: bool, window: &mut Window, cx: &mut App) {
 /// Small square buttons on the banner's edge (`edgeButton`) and the filled
 /// or tonal text buttons (`Button size="sm" shape="square"`).
 fn edge_button(id: &'static str, icon: &'static str, tip: String, on: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> gpui::Stateful<gpui::Div> {
-    let colour = tone::fg_secondary();
+    // (lane people) `edgeButton`: `color: var(--profile-ink)` (the card's
+    // primary ink), so the icon reads on a coloured profile too
+    let colour = tone::fg_primary();
+    // (lane profile) `edgeButton`: 32 px, radius 10, the chip's colours
     div()
         .id(id)
         .size(px(32.))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(8.))
+        .rounded(px(10.))
         .border_1()
         .border_color(tone::border_subtle())
         .bg(tone::bg_raised())
         .cursor_pointer()
         .hover(|d| d.bg(tone::nav_hover()))
-        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
+        .tooltip(crate::ui::profile::glass::tooltip(tip.clone()))
         .on_click(on)
         .child(icons::icon(icon, 18., colour))
 }
@@ -471,12 +476,16 @@ fn text_button(id: &'static str, icon: Option<&'static str>, label: String, fill
     } else {
         (tone::bg_raised(), tone::nav_hover(), tone::fg_primary())
     };
+    // (lane profile) the tonal button in the chip's colours and line
+    let edge = if filled { tok::accent() } else { tone::border_subtle() };
     crate::ui::kit::hrow()
         .id(id)
         .h(px(32.))
         .px(px(12.))
         .gap(px(6.))
         .rounded(px(8.))
+        .border_1()
+        .border_color(edge)
         .bg(bg)
         .hover(move |d| d.bg(hover))
         .cursor_pointer()
@@ -508,6 +517,20 @@ impl Render for ProfileView {
             if plain && !themed { avatar_tone::picture_of(s, &self.user, sv) } else { None }
         }
         .and_then(|(key, url)| avatar_tone::tone(&state, &key, &url, window, cx));
+        // (lane profile, beyond the web) a banner picture's colour washes the
+        // body under the glass too, gently (the picture stays the star)
+        let banner_tone = {
+            let s = state.read(cx);
+            let me = s.store.me.as_deref() == Some(self.user.as_str());
+            match &self.profile {
+                Load::Ready(pr) if me || !pr.private => pr
+                    .background
+                    .as_ref()
+                    .and_then(|f| file_url(s, f).map(|url| (SharedString::from(format!("banner:{}", f.id)), url))),
+                _ => None,
+            }
+        }
+        .and_then(|(key, url)| avatar_tone::tone(&state, &key, &url, window, cx));
         let s = state.read(cx);
         let uid = self.user.clone();
         let server = self.server.clone().filter(|sv| s.store.member(sv, &uid).is_some());
@@ -528,34 +551,48 @@ impl Render for ProfileView {
         let locked = !is_self && profile.as_ref().is_some_and(|pr| pr.private);
         // the colours they chose, readable (`createProfileTheme`); every part
         // below asks `tone` for its colours while this render runs
-        let theme = if locked { None } else { user.as_ref().and_then(tone::of) };
+        // with none of their own and no banner, their picture's colour
+        // (`createProfileTheme`'s `picture`: `bannerTheme` of that colour);
+        // `ProfilePreview` (a look tried on) passes no picture
+        // (lane profile) `createProfileTheme`: `banner() ?? picture()`, the
+        // banner's colour first
+        let from_picture = picture_tone.or(banner_tone).filter(|_| self.preview.is_none()).map(tone::from_picture);
+        let theme = if locked { None } else { user.as_ref().and_then(tone::of).or(from_picture) };
         tone::set(theme);
         let member = server.as_ref().and_then(|sv| s.store.member(sv, &uid)).cloned();
-        let name = s.store.display_name(&uid, server.as_deref());
+        let name = crate::ui::people::name_in(&s.store, &uid, server.as_deref());
         let surface = p.boxed;
         // the card's own surface (`--z-bg-popover`), the picture's colour in it
         let base_bg = if self.card { super::menus::look::popover_bg() } else { surface };
         let card_bg = picture_tone.map_or(base_bg, |t| avatar_tone::surface(t, base_bg));
+        // (lane profile) `--profile-top`/`--profile-bottom`: the theme's
+        // gradient, else the card's own surface
+        let (wash_top, wash_bottom) = theme.map_or((card_bg, card_bg), |t| (t.top, t.bottom));
+        // (lane profile) the "..." menu wears this glass too
+        let menu_tint = glass::menu_tint(glass::float_look());
         let card = self.card;
         let style = if locked { None } else { user.as_ref().and_then(|u| u.style.clone()) };
         let moving = looks::motion(cx);
 
         // ---- banner (ProfileBanner: the card's 3:1 of 360 px, the full 3:1 of 460)
         let (banner_h, ring, pic_size) = if card { (120., 88., 80.) } else { (152., 92., 84.) };
+        // the card's corner inside its 1 px border; the banner is cut to it
+        // (GPUI's overflow clip is square, so the banner rounds itself)
+        let corner = if card { 13. } else { 12. };
         let inset = 16.;
         let banner_url = if locked { None } else { profile.as_ref().and_then(|pr| pr.background.as_ref()).and_then(|f| file_url(s, f)) };
         let banner = {
-            let base = div().id("profile-banner").w_full().h(px(banner_h)).overflow_hidden();
+            let base = div().id("profile-banner").w_full().h(px(banner_h)).rounded_t(px(corner)).overflow_hidden();
             let base = match &banner_url {
-                Some(url) => base.child(img(SharedString::from(url.clone())).w_full().h(px(banner_h)).object_fit(ObjectFit::Cover)),
-                // a themed profile's banner: its gradient shows through (lane
-                // sweep, Maher: no washed-out bands)
-                None if theme.is_some() => base,
+                Some(url) => base.child(img(SharedString::from(url.clone())).w_full().h(px(banner_h)).rounded_t(px(corner)).object_fit(ObjectFit::Cover)),
                 // `toneBanner`: 160deg, the colour lit at the top corner, deeper below
                 None if picture_tone.is_some() => {
                     let (from, to) = avatar_tone::banner(picture_tone.unwrap_or_default());
                     base.bg(gpui::linear_gradient(160., gpui::linear_color_stop(from, 0.), gpui::linear_color_stop(to, 1.)))
                 }
+                // a themed profile's banner: its gradient shows through (lane
+                // sweep, Maher: no washed-out bands)
+                None if theme.is_some() => base,
                 None => base.bg(gpui::linear_gradient(
                     135.,
                     gpui::linear_color_stop(tok::bg_raised(), 0.),
@@ -636,7 +673,17 @@ impl Render for ProfileView {
             });
 
         // ---- edge: status bubble and actions
-        let status = if locked { None } else { user.as_ref().and_then(|u| u.status.as_ref()).and_then(|st| st.text.clone()).filter(|t| !t.trim().is_empty()) };
+        // `statusLine`: the emoji (a Unicode one; a custom emoji's code
+        // means nothing as text), then the words
+        let status = if locked {
+            None
+        } else {
+            user.as_ref().and_then(|u| u.status.as_ref()).and_then(|st| {
+                let emoji = st.emoji.as_deref().filter(|e| !e.chars().all(|c| c.is_ascii_alphanumeric()));
+                zrzur_logic::common::status_write::status_line(emoji, st.text.as_deref())
+            })
+        }
+        .filter(|t| !t.trim().is_empty());
         let mut actions = crate::ui::kit::hrow().gap(px(8.)).flex_wrap();
         if is_self {
             let (st, sv) = (state.clone(), server.clone());
@@ -692,6 +739,7 @@ impl Render for ProfileView {
             let (st, u, sv) = (state.clone(), uid.clone(), server.clone());
             actions = actions.child(edge_button("more", "dots-three", t("More").into_owned(), move |ev, window, cx| {
                 let target = UserMenuTarget { user: u.clone(), server: sv.clone(), from_profile: true, ..Default::default() };
+                crate::ui::menus::look::tint_next(menu_tint);
                 open_user_menu(&st, target, ev.position(), window, cx);
             }));
         }
@@ -726,23 +774,10 @@ impl Render for ProfileView {
             .min_h(px(ring / 2. + 8.))
             .when(!rtl, |d| d.pl(px(inset + ring + 8.)).pr(px(inset)))
             .when(rtl, |d| d.pr(px(inset + ring + 8.)).pl(px(inset)))
-            .child(div().flex_1().min_w(px(0.)).when_some(status, |d, text| {
-                d.child(
-                    div()
-                        .mt(px(-24.))
-                        .max_w_full()
-                        .py(px(4.))
-                        .px(px(12.))
-                        .rounded(px(10.))
-                        .border_1()
-                        .border_color(gpui::white().opacity(0.18))
-                        .bg(gpui::black().opacity(0.42))
-                        .text_size(px(12.))
-                        .line_height(px(16.))
-                        .text_color(gpui::white())
-                        .truncate()
-                        .child(text),
-                )
+            // (lane profile) a speech bubble, as wide as its words, its tail
+            // toward the picture
+            .child(crate::ui::kit::hrow().flex_1().min_w(px(0.)).when_some(status, |d, text| {
+                d.child(glass::status_bubble(text, theme.map(|t| t.top), rtl))
             }))
             .child(actions);
 
@@ -775,7 +810,7 @@ impl Render for ProfileView {
             name_group = name_group.child(
                 div()
                     .id("official-mark")
-                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Official").into_owned()))
+                    .tooltip(crate::ui::profile::glass::tooltip(t("Official").into_owned()))
                     .child(icons::icon("shield-check", 18., tone::fg_primary())),
             );
         }
@@ -818,9 +853,7 @@ impl Render for ProfileView {
                 h_flex() // ltr-ok: one left-to-right string, name#tag
                     .id("profile-username")
                     .cursor_pointer()
-                    .tooltip(move |window, cx| {
-                        crate::ui::kit::tooltip::tooltip(if copied_name { t("Copied!") } else { t("Copy username") }.into_owned())(window, cx)
-                    })
+                    .tooltip(glass::tooltip(if copied_name { t("Copied!") } else { t("Copy username") }.into_owned()))
                     .on_click(move |_, _, cx| {
                         let text = copy_text.clone();
                         let _ = entity.update(cx, |this, cx| this.copy("username", text, cx));
@@ -1029,27 +1062,26 @@ impl Render for ProfileView {
         if !is_self && !card {
             parts.push(self.note.render().into_any_element());
         }
-        // a line between sections, never before the first
+        // a line between sections, never before the first (`ProfileSection`:
+        // 12 px above, `--profile-line`; lane profile: faded at both ends)
         for (i, part) in parts.into_iter().enumerate() {
-            body = body.child(
-                div()
-                    .when(i > 0, |d| d.pt(px(12.)).border_t_1().border_color(tone::border_subtle()))
-                    .child(part),
-            );
+            if i > 0 {
+                body = body.child(glass::hairline(tone::border_subtle()));
+            }
+            body = body.child(part);
         }
 
         // ---- foot: message box and the user ID
         let copied_id = self.copied == Some("id");
         let entity = cx.entity().downgrade();
         let id_text = uid.clone();
+        // `Foot`: 12 16 16, the line over it (lane profile: faded)
         let foot = v_flex()
             .flex_shrink_0()
             .gap(px(8.))
             .pt(px(12.))
             .px(px(16.))
             .pb(px(16.))
-            .border_t_1()
-            .border_color(tone::border_subtle())
             .when(!is_self && relation != R::Blocked, |d| {
                 // `MessageBox`: the input and its send button in one 40 px box
                 let empty = self.message.read(cx).value().trim().is_empty() || self.sending;
@@ -1077,7 +1109,7 @@ impl Render for ProfileView {
                                 .rounded(px(6.))
                                 .when(empty, |d| d.opacity(0.4))
                                 .when(!empty, |d| d.cursor_pointer())
-                                .tooltip(crate::ui::kit::tooltip::tooltip(t("Send").into_owned()))
+                                .tooltip(crate::ui::profile::glass::tooltip(t("Send").into_owned()))
                                 .on_click(move |_, window, cx| {
                                     let _ = entity.update(cx, |this, cx| this.send(window, cx));
                                 })
@@ -1096,7 +1128,7 @@ impl Render for ProfileView {
                     .line_height(px(16.))
                     .text_color(tone::fg_muted())
                     .hover(|d| d.text_color(tone::fg_primary()))
-                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Copy user ID").into_owned()))
+                    .tooltip(crate::ui::profile::glass::tooltip(t("Copy user ID").into_owned()))
                     .on_click(move |_, _, cx| {
                         let text = id_text.clone();
                         let _ = entity.update(cx, |this, cx| this.copy("id", text, cx));
@@ -1110,24 +1142,8 @@ impl Render for ProfileView {
         let show_foot = !card || (!is_self && relation != R::Blocked);
 
         // `cornerButton`: white on dark glass, readable on any banner
-        let corner_button = |id: &'static str, icon: &'static str, tip: String| {
-            div()
-                .id(id)
-                .size(px(32.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(10.))
-                .border_1()
-                .border_color(gpui::white().opacity(0.18))
-                .bg(gpui::black().opacity(0.42))
-                .hover(|d| d.bg(gpui::black().opacity(0.58)))
-                .active(|d| d.bg(gpui::black().opacity(0.70)))
-                .cursor_pointer()
-                .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(icons::icon(icon, 18., gpui::white()))
-        };
+        // (lane profile) round smoked glass, never a square
+        let corner_button = glass::corner_button;
         // the card's corner: edit (someone else's server identity you may
         // change), "...", close (`ProfileCornerActions`)
         let mut close = crate::ui::kit::hrow().absolute().top(px(12.)).gap(px(8.)).when(rtl, |d| d.left(px(12.))).when(!rtl, |d| d.right(px(12.)));
@@ -1150,6 +1166,7 @@ impl Render for ProfileView {
             let (st, u, sv) = (state.clone(), uid.clone(), server.clone());
             close = close.child(corner_button("profile-more", "dots-three", t("More").into_owned()).on_click(move |ev, window, cx| {
                 let target = UserMenuTarget { user: u.clone(), server: sv.clone(), from_profile: true, ..Default::default() };
+                crate::ui::menus::look::tint_next(menu_tint);
                 open_user_menu(&st, target, ev.position(), window, cx);
             }));
         }
@@ -1184,10 +1201,10 @@ impl Render for ProfileView {
             .relative()
             .when(rtl, |d| d.text_right())
             .w_full()
-            .rounded(px(if card { 14. } else { 12. }))
+            .rounded(px(corner))
             .overflow_hidden()
-            .bg(card_bg)
-            .when_some(theme, |d, t| d.bg(gpui::linear_gradient(180., gpui::linear_color_stop(t.top, 0.), gpui::linear_color_stop(t.bottom, 1.))))
+            // (lane profile) the profile's gradient (`background-image`)
+            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(wash_top, 0.), gpui::linear_color_stop(wash_bottom, 1.)))
             .child(
                 v_flex()
                     .id("profile-main")
@@ -1208,7 +1225,7 @@ impl Render for ProfileView {
                             .children(compact)
                             .child(body),
                     )
-                    .when(show_foot, |d| d.child(foot)),
+                    .when(show_foot, |d| d.child(div().px(px(16.)).flex_shrink_0().child(glass::hairline(tone::border_subtle()))).child(foot)),
             )
             // the effect over the content (z-index 1), under the corner (2)
             .when_some(effect, |d, e| d.child(e))

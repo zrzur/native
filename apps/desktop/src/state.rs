@@ -63,6 +63,9 @@ pub enum Route {
     /// (lane pagesx) `/t/:id`: a public tournament, read-only, for someone
     /// outside its server (ui/pages/tournaments/public.rs)
     PublicTournament { id: String },
+    /// (lane dmove) `/discord-move`: "Move your server from Discord"
+    /// (ui/discord_move/flow.rs)
+    DiscordMove,
 }
 
 /// Which settings are open, and on which page.
@@ -159,6 +162,8 @@ impl AppState {
             }
         })
         .detach();
+        // (lane people) the one queue that asks for unknown people
+        crate::ui::people::start(cx);
         let mut state = Self {
             api_base,
             accounts: core.accounts(),
@@ -277,9 +282,20 @@ impl AppState {
                     self.ack_current(cx);
                 }
             }
-            CoreEvent::PageFailed { error, .. } => {
+            CoreEvent::PageFailed { channel, error } => {
                 self.loading_older = None;
-                self.error = Some(failure_text(&error));
+                // (lane people) a channel that is gone (404: a remembered
+                // last channel, a deleted DM) is forgotten and left quietly,
+                // as the web does; one we may not read (403) shows its own
+                // empty state. Neither leaves a lasting "not found" line.
+                match &error {
+                    Failure::Api(e) if e.status() == Some(404) => {
+                        log::warn!("messages of a channel that is gone: forgotten");
+                        self.forget_channel(&channel, cx);
+                    }
+                    Failure::Api(e) if e.status() == Some(403) => {}
+                    _ => self.fail(failure_text(&error), cx),
+                }
             }
             CoreEvent::User(user) => self.store.upsert_user(*user),
             CoreEvent::DmOpened(channel) => {
@@ -288,7 +304,7 @@ impl AppState {
                 self.navigate(Route::Conversation(id), cx);
             }
             CoreEvent::Members(page) => self.store.apply_members(page),
-            CoreEvent::Error(f) => self.error = Some(failure_text(&f)),
+            CoreEvent::Error(f) => self.fail(failure_text(&f), cx),
         }
         cx.notify();
     }
@@ -308,8 +324,20 @@ impl AppState {
     }
 
     fn fail(&mut self, message: String, cx: &mut Context<Self>) {
-        self.error = Some(message);
+        self.error = Some(message.clone());
         cx.notify();
+        // (lane people) the error line goes by itself after a while, like a
+        // toast (a newer error keeps its own time)
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            cx.background_executor().timer(std::time::Duration::from_secs(8)).await;
+            let _ = this.update(cx, |s, cx| {
+                if s.error.as_deref() == Some(message.as_str()) {
+                    s.error = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// (secfix) The name the open account is kept under on this device
@@ -588,6 +616,16 @@ impl AppState {
                 // (settings changed on another device: the core applies them to
                 // the stores, SyncWorker REMOTE->LOCAL)
                 let changes = self.store.apply(*e);
+                // (lane functest) the open server went away for us (kicked,
+                // banned, deleted, left on another device): away from it, as
+                // the web's `ServerHome.tsx` (`!server()` -> "/") does
+                // (was: the dead channel stayed open, loading for ever)
+                if changes.servers
+                    && let Some(server) = self.current_server().map(str::to_owned)
+                    && !self.store.servers.contains_key(&server)
+                {
+                    self.navigate(Route::Friends, cx);
+                }
                 if changes.all {
                     self.connection = Connection::Online;
                     if self.phase != Phase::Ready {
@@ -712,6 +750,7 @@ impl AppState {
             // nothing to finish after a restart
             Route::ConnectionReturn { .. } => false,
             Route::PublicTournament { .. } => true,
+            Route::DiscordMove => true,
         };
         if !valid {
             self.route = Route::Friends;
@@ -734,6 +773,22 @@ impl AppState {
             Route::ServerTournaments { server, .. } | Route::ServerApplications { server, .. } | Route::Lobby { server } => Some(server),
             _ => None,
         }
+    }
+
+    /// (lane features) `GET /channels/:id` for a group, into the store.
+    pub fn refresh_group(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(api) = self.api.clone() else { return };
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let got = crate::runtime::run(async move { api.channel(&id).await }).await;
+            if let Ok(Ok(c @ v0::Channel::Group { .. })) = got {
+                let _ = this.update(cx, |s, cx| {
+                    let key = c.id().to_owned();
+                    s.store.channels.insert(key, c);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
@@ -762,6 +817,13 @@ impl AppState {
         }
         if let Some(c) = self.current_channel() {
             self.load_messages(c, cx);
+        }
+        // (lane features) a group is read again when it opens, so its
+        // members match the server's (a missed join/leave event)
+        if let Route::Conversation(id) = &self.route
+            && matches!(self.store.channels.get(id), Some(v0::Channel::Group { .. }))
+        {
+            self.refresh_group(id.clone(), cx);
         }
         cx.notify();
     }
@@ -1225,6 +1287,8 @@ pub fn new_state(api_base: String, cx: &mut gpui::App) -> Entity<AppState> {
     let state = cx.new(|cx| AppState::new(api_base, cx));
     // (lane core) the modules that follow the socket
     crate::subscribers::subscribe(&state, cx);
+    // (lane e2ee) end-to-end encryption follows the session (0023)
+    crate::e2ee::init(&state, cx);
     state
 }
 

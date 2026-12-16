@@ -331,7 +331,9 @@ pub fn sky(id: &str) -> gpui::Hsla {
 }
 
 /// `ListingArt` without a banner: the sky with the drawn flock, filling its parent.
-pub fn listing_art(bot: bool, category: Option<&str>, id: &str, count: i64, online: i64) -> impl IntoElement {
+/// `top`/`bottom`: the parent's corner radius on that edge (GPUI clips
+/// children square, so the art takes the corners itself; lane detailA).
+pub fn listing_art(bot: bool, category: Option<&str>, id: &str, count: i64, online: i64, top: f32, bottom: f32) -> impl IntoElement {
     let key: Key = (bot, category.map(str::to_owned), id.to_owned(), count, online);
     let image = CACHE.with(|c| {
         let mut c = c.borrow_mut();
@@ -351,8 +353,10 @@ pub fn listing_art(bot: bool, category: Option<&str>, id: &str, count: i64, onli
         .absolute()
         .inset_0()
         .overflow_hidden()
+        .rounded_t(gpui::px(top))
+        .rounded_b(gpui::px(bottom))
         .bg(sky(id))
-        .child(img(image).size_full().object_fit(ObjectFit::Cover))
+        .child(img(image).size_full().rounded_t(gpui::px(top)).rounded_b(gpui::px(bottom)).object_fit(ObjectFit::Cover))
 }
 
 #[cfg(test)]

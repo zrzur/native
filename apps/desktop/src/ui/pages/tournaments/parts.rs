@@ -84,7 +84,7 @@ pub fn chip(icon: Option<&str>, dot: Hsla, fg: Hsla, label: impl Into<SharedStri
 /// for the few the tournament pages use beyond it.
 pub fn any_icon(name: &str, size: f32, color: Hsla) -> gpui::Img {
     match name {
-        "flag" | "hand-waving" | "prohibit" | "star" | "gavel" | "dots-six-vertical" | "trash" => crate::ui::menus::icons::icon(name, size, color),
+        "flag" | "hand-waving" | "prohibit" | "star" | "gavel" | "dots-six-vertical" | "trash" | "question" => crate::ui::menus::icons::icon(name, size, color),
         _ => kit::icon(name, size, color),
     }
 }
@@ -117,7 +117,7 @@ pub fn status_chip(status: &str, label: String, live: Option<bool>) -> AnyElemen
         // no tick shapes in states (owner, 2026-12-08): a raised hand, the finish flag
         "CheckIn" => Some("hand-waving"),
         "Finished" => Some("flag"),
-        "Cancelled" => Some("x"),
+        "Cancelled" => Some("stop"), // (lane detailA) no cross shapes: a stop square
         _ => None,
     };
     let (dot, fg) = match status {
@@ -209,7 +209,7 @@ pub fn fact(term: impl Into<SharedString>, value: impl IntoElement) -> gpui::Div
         .min_w(px(160.))
         .flex_1()
         .gap(px(2.))
-        .child(div().text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted()).child(term.into()))
+        .child(div().text_size(px(12.)).line_height(px(16.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(term.into()))
         .child(div().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_primary()).child(value))
 }
 
@@ -258,7 +258,11 @@ pub fn open_server_settings(state: &gpui::Entity<crate::state::AppState>, server
 /// the "turned off" text.
 pub fn error_line(state: &gpui::Entity<crate::state::AppState>, fail: &Fail, server: Option<String>) -> AnyElement {
     if fail.disabled() {
+        // (lane functest) wraps inside the box (was: one line running past
+        // its right edge, cut off by the window)
         return div()
+            .flex_1()
+            .min_w_0()
             .child(
                 t("Tournaments are turned off in this server. Someone who can manage the server can turn them on in Server settings → Tournaments.")
                     .into_owned(),
@@ -331,6 +335,45 @@ pub fn tab(id: impl Into<SharedString>, label: impl Into<SharedString>, selected
         })
 }
 
+/// (lane events) `SubFilters`: one segmented control for filters inside a
+/// tab, a quiet track (4 %), the chosen part raised; never like the page tabs.
+pub fn sub_filters() -> gpui::Div {
+    hrow()
+        .flex_none()
+        .flex_wrap()
+        .gap(px(2.))
+        .p(px(3.))
+        .rounded(px(crate::ui::kit::shape::button()))
+        .bg(tok::fg_primary().opacity(0.04))
+}
+
+/// (lane events) One part of [`sub_filters`]: the label and its count.
+pub fn sub_filter(id: impl Into<SharedString>, label: impl Into<SharedString>, count: Option<String>, on: bool) -> gpui::Stateful<gpui::Div> {
+    hrow()
+        .id(id.into())
+        .items_center()
+        .gap(px(6.))
+        .min_h(px(30.))
+        .px(px(12.))
+        .rounded(px(8.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(if on { tok::fg_primary() } else { tok::fg_secondary() })
+        .when(on, |d| {
+            d.bg(tok::nav_selected()).shadow(vec![gpui::BoxShadow {
+                color: gpui::black().opacity(0.25),
+                offset: gpui::point(px(0.), px(1.)),
+                blur_radius: px(2.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+        })
+        .cursor_pointer()
+        .hover(|d| d.text_color(tok::fg_primary()))
+        .child(label.into())
+        .when_some(count, |d, c| d.child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(c)))
+}
+
 /// A row of [`tab`]s with a quiet line under it.
 pub fn tabs() -> gpui::Div {
     hrow()
@@ -342,9 +385,8 @@ pub fn tabs() -> gpui::Div {
         .overflow_hidden()
 }
 
-/// `GameArt`: the game's picture. Without one, the web draws a controller on
-/// the game's hue; Maher's rule (2026-12-15, no icon tiles) keeps the
-/// controller alone in the icon colour, in an empty frame of the same size.
+/// `GameArt`: the game's picture. Without one, the game's short name on a
+/// tone of its hue (`art_rule::initials_mark`).
 pub fn game_art(state: &crate::state::AppState, tournament: &serde_json::Value, size: f32, radius: f32) -> AnyElement {
     let pictures = super::data::game_pictures(state, tournament, size >= 48.);
     let frame = div()
@@ -356,11 +398,9 @@ pub fn game_art(state: &crate::state::AppState, tournament: &serde_json::Value, 
         .items_center()
         .justify_center();
     match pictures.into_iter().next() {
-        Some(url) => frame.child(gpui::img(url).size_full().object_fit(gpui::ObjectFit::Cover)).into_any_element(),
-        None => frame
-            .border_1()
-            .border_color(tok::border_subtle())
-            .child(kit::icon("game-controller", (size * 0.5).round().max(16.), tok::icon_neutral()))
-            .into_any_element(),
+        Some(url) => frame.child(gpui::img(url).size_full().rounded(px(radius)).object_fit(gpui::ObjectFit::Cover)).into_any_element(),
+        // (lane events, Maher 2026-12-15: the controller in an empty frame looked
+        // bad) the web's `[data-initials]` mark: the game's hue and short name
+        None => super::super::art_rule::initials_mark(&super::data::game_name(tournament), size, radius),
     }
 }

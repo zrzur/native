@@ -112,6 +112,56 @@ A feed entry may give `signature_url` (on the same hosts as `url`) instead of
   code-signing certificate and only stops the SmartScreen warning; the update
   signature is what the app checks.
 
+## Debugging: logs per area, repro files, crash dumps
+
+**Logs.** `env_logger`, default `warn,zrzur=info` (the app binary is `zrzur`, so
+its log targets are `zrzur::<module path>`). `RUST_LOG` replaces the default;
+keep `warn` first so other areas stay quiet. Filters per area:
+
+| Area | `RUST_LOG` |
+|---|---|
+| start-up times (`[startup]` lines) | `warn` (on by default) |
+| REST calls, 4xx answers (`api: GET /… -> 404`, ids masked) | `warn,zrzur_core::api=debug` |
+| events socket (connect, reconnect, ready) | `warn,zrzur_core::gateway=debug,zrzur_core::session=debug` |
+| messages, chat view | `warn,zrzur::ui::chat=debug,zrzur::ui::messages=debug` |
+| voice and video calls (app side) | `warn,zrzur::voice=debug,zrzur::ui::voice=debug` |
+| voice engine, LiveKit, WebRTC | `warn,zrzur_voice=debug,livekit=info,libwebrtc=info` |
+| screen share, camera | `warn,zrzur_voice::screen=debug,zrzur_voice::camera=debug` |
+| media player (Media Foundation) | `warn,zrzur_media=debug,zrzur::media=debug` |
+| end-to-end encryption | `warn,zrzur::e2ee=debug,zrzur_e2ee_client=debug,zrzur_mls=info` |
+| local cache, pictures | `warn,zrzur_cache=debug,zrzur::image_cache=debug` |
+| game overlay, Rich Presence | `warn,zrzur::overlay=debug` |
+| updates | `warn,zrzur::platform::update=debug` |
+| notifications | `warn,zrzur::notify=debug` |
+| dev commands (`ZRZUR_DEV_COMMANDS`) | `warn,zrzur::devtools=debug` |
+| GPUI itself | `warn,gpui=info` |
+
+Logs never carry tokens, message text or ids in the clear; keep it that way in
+new `log::` lines (mask ids as `zrzur_core::api` does).
+
+**Repro files.** `tests/repro/` holds dev-command scripts that bring a
+development build to the state where a bug shows (`tests/repro/README.md`):
+`tests/repro/run.sh <file>` feeds one to the file named by `ZRZUR_DEV_COMMANDS`.
+Every bug in `docs/BUGS.md` should name its area, its `RUST_LOG` line and its
+repro file.
+
+**Crash dumps.** A Rust panic is written to `crash.log` in the data folder
+(`platform/crash.rs`). A native fault (WebRTC/C++, GPU driver, abort) leaves a
+minidump in `<data folder>/crashes/` (newest 5 kept) and a line in `crash.log`
+(`platform/minidump.rs`, `crash-handler` + `minidumper`; a monitor process
+started as `zrzur --crash-monitor …` writes it). Nothing is uploaded; the next
+start's notice opens the folder. Open a `.dmp` with WinDbg or Visual Studio
+next to the matching `zrzur.pdb` (debug builds keep line tables only:
+`[profile.dev] debug = "line-tables-only"`, which is enough for file:line).
+`ZRZUR_NO_MINIDUMP=1` turns the monitor off; the dev command `crash-native`
+writes a test dump without crashing.
+
+**Screens hold no HTTP.** Code under `apps/desktop/src/ui/` calls named
+`zrzur-core` methods (`crates/zrzur-core/src/routes_ui.rs`: `Op` instead of an
+HTTP verb, the GIF and Assistant service clients). The test
+`ui/no_http.rs` (and `tools/check-ui-http.sh`, the same check without cargo)
+fails on `reqwest`, `Method::…`, raw verbs or an HTTP client in a screen.
+
 ## Platform code
 
 Everything that differs per system sits behind one small module with a
@@ -124,3 +174,14 @@ implementation of the same functions (`mod imp`): `apps/desktop/src/platform/`
 implementation gets a no-op that compiles. What each system has today:
 `native-test/inv/xplat.md` (workspace notes) and `.github/workflows/native-build.yml`
 (CI file, not enabled).
+
+## End-to-end encryption core (TEMPORARY path)
+
+`crates/zrzur-mls` builds the web client's MLS core (`zrzur-e2ee`, OpenMLS)
+from source: its `[lib] path` points at
+`../web-2651/packages/e2ee-core/src/lib.rs`, a checkout of the web client next
+to this repository. That checkout has to be there for the build. Native and web
+share the exact same source, so their encrypted messages and call keys match.
+This is temporary until the core gets a home both can depend on (a repository
+or crate of its own; Maher decides). The web crate itself is not used as a
+dependency because its wasm pins clash with GPUI's.

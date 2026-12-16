@@ -15,6 +15,7 @@ use zrzur_i18n::t;
 use super::layout::{anchor, is_owner};
 use crate::state::AppState;
 use crate::ui::colors;
+use crate::ui::modals::frame;
 use crate::ui::settings::parts::{self, Variant, hrow};
 use crate::ui::settings::programs;
 use crate::ui::settings::setx_kit::{self as kit, Load, start};
@@ -74,14 +75,9 @@ impl Render for VerifiedServer {
             return div().into_any_element();
         }
         let earn = crate::ui::pages::badge_data::TEXTS.iter().find(|x| x.0 == "server_verified").map(|x| t(x.3).into_owned()).unwrap_or_default();
-        let mut body = v_flex().w_full().gap(px(16.)).child(
-            hrow()
-                .w_full()
-                .items_start()
-                .gap(px(12.))
-                .child(crate::ui::settings::my_badges::mark("server_verified", 32., false))
-                .child(start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(earn))),
-        );
+        // what it takes: inside the checklist box under its title, no
+        // separate box and no mark beside it (Maher 2026-12-15: one level)
+        let mut body = v_flex().w_full().gap(px(16.));
         let apps = self.applications.clone();
         let can_apply = apps.as_ref().is_some_and(|apps| !apps.iter().any(|a| !CLOSED.contains(&kit::s(a, "status"))));
         let mut apply = can_apply.then(|| {
@@ -93,7 +89,9 @@ impl Render for VerifiedServer {
                 .into_any_element()
         });
         if let Some(e) = self.eligibility.value() {
-            body = body.child(programs::checklist_box(&p, t("What the server measured").into_owned(), "verified_server", e, apply.take()));
+            body = body.child(programs::checklist_box_with(&p, t("What the server measured").into_owned(), Some(earn.clone()), "verified_server", e, apply.take()));
+        } else {
+            body = body.child(start(div().w_full().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(earn.clone())));
         }
         if let Some(button) = apply {
             body = body.child(hrow().child(button));

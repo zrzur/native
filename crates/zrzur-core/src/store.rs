@@ -124,6 +124,10 @@ pub struct Store {
     /// Event types we received but do not keep yet (parity tracking).
     pub unhandled: BTreeMap<&'static str, u64>,
     pub ready: bool,
+    /// (lane gaps) Ready's `policy_changes` still to show (the web's
+    /// `policyChanges` event): each as the server's JSON (`description`,
+    /// `url`, `effective_time`, `translations`); the app takes them once.
+    pub policy_changes: Vec<serde_json::Value>,
 }
 
 impl Store {
@@ -360,11 +364,13 @@ impl Store {
                 voice_states,
                 user_settings,
                 channel_unreads,
-                policy_changes: _,
+                policy_changes,
                 session_id: _,
             } => {
                 let keep_messages = std::mem::take(&mut self.messages);
                 *self = Store { me: self.me.take(), unhandled: std::mem::take(&mut self.unhandled), ..Default::default() };
+                // (lane gaps) kept for the app's "Review policy changes"
+                self.policy_changes = policy_changes.unwrap_or_default().iter().filter_map(|c| serde_json::to_value(c).ok()).collect();
                 // Messages fetched before a reconnect stay, but are no longer
                 // known to be the newest: the screen fetches again.
                 self.messages = keep_messages;
@@ -432,8 +438,11 @@ impl Store {
                     ch.unreads = true;
                 }
                 let list = self.messages.entry(channel.clone()).or_default();
+                // (lane functest) a message into a channel never loaded is
+                // kept, but does not make the list "the newest page": opening
+                // the channel must still fetch the history before it (was: only
+                // this one message drawn, a big gap above it)
                 if list.at_end || list.is_empty() {
-                    list.at_end = true;
                     list.insert(m);
                     ch.messages.insert(channel);
                 }

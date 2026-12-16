@@ -245,14 +245,8 @@ impl WebhooksPanel {
     }
 
     fn facts(s: &AppState, hook: &v0::Webhook) -> String {
-        let creator = {
-            let n = s.store.display_name(&hook.creator_id, None);
-            if n.is_empty() {
-                hook.creator_id.clone()
-            } else {
-                n
-            }
-        };
+        // (lane people) never the id
+        let creator = crate::ui::people::name(s, &hook.creator_id, None);
         let made = day(crate::ui::time::ulid_ms(&hook.id));
         let used = hook
             .last_used

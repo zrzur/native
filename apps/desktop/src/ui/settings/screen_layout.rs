@@ -4,10 +4,12 @@
 //! split / move / remove a part) and `ScreenLayout.ts` (saved on this
 //! device under the web's key, `<data dir>/state/screenLayout.json`).
 //!
-//! No native backend yet: the native frame does not draw the parts on top
-//! of each other; this page keeps the same choices so the frame (voice /
-//! frame lane) can read them with [`get`].
+//! The frame reads these choices with [`get`]: `ui/screen_parts/` draws
+//! the parts and `ui/screens/` the windows (lane gaps: this said "no native
+//! backend yet", which stopped being true).
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
 use gpui::{
@@ -17,7 +19,6 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -521,7 +522,7 @@ impl Render for ScreenLayoutPage {
                 move |mut menu, _, _| {
                     for k in PART_KINDS {
                         let (pid, v) = (pid.clone(), menu_view.clone());
-                        menu = menu.item(PopupMenuItem::new(kind_name(k)).checked(current == k).on_click(move |_, _, cx| {
+                        menu = menu.item(SelectItem::new(kind_name(k)).checked(current == k).on_click(move |_, _, cx| {
                             change(|l| l.parts = set_kind(&l.parts, &pid, k));
                             let _ = v.update(cx, |_, cx| cx.notify());
                         }));

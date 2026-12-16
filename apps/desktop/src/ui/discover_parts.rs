@@ -300,7 +300,7 @@ pub fn skeletons(count: usize, window: &Window) -> Vec<AnyElement> {
                 .border_1()
                 .border_color(dz::edge())
                 .bg(dz::card_bg())
-                .child(div().flex_none().h(px(100f32.min(h))).bg(dz::glass_hover()))
+                .child(div().flex_none().h(px(100f32.min(h))).rounded_t(px(tk.shape_card() - 1.)).bg(dz::glass_hover()))
                 .into_any_element()
         })
         .collect()
@@ -471,7 +471,9 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     let group = SharedString::from(format!("listing-{}", item.id));
     let hover_ring = dz::glass_hover();
 
-    let mut banner = div().relative().h(px(100.)).flex_none().overflow_hidden();
+    // (lane detailA) the band takes the card's top corners: GPUI clips square
+    let top = tk.shape_card() - 1.;
+    let mut banner = div().relative().h(px(100.)).flex_none().overflow_hidden().rounded_t(px(top));
     banner = match input.art {
         Some(art) => banner.child(art),
         None => banner.bg(super::discover_art::sky(&item.id)).child(super::discover_art::listing_art(
@@ -480,6 +482,8 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
             &item.id,
             item.count,
             item.online,
+            top,
+            0.,
         )),
     };
     if let Some(url) = input.banner {
@@ -488,6 +492,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
                 .absolute()
                 .inset_0()
                 .size_full()
+                .rounded_t(px(top))
                 .object_fit(ObjectFit::Cover),
         );
     }
@@ -527,7 +532,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .child(match input.icon_el {
             Some(el) => el,
             None if item.bot => super::avatar::avatar(input.icon, 52., &p, None),
-            None => super::frame::square_avatar(input.icon, &item.name, 52.),
+            None => super::frame::server_icon(input.icon, &item.name, 52.),
         });
 
     let about = plain_description(&item.description);

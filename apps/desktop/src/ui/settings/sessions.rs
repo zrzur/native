@@ -47,7 +47,16 @@ impl SessionsPage {
     }
 
     fn current_id(&self, cx: &Context<Self>) -> Option<String> {
-        self.state.read(cx).accounts.current().map(|a| a.session_id.clone())
+        // (lane features) the session of the account that is open (the
+        // remembered "current" one can be another person's)
+        let s = self.state.read(cx);
+        let me = s.store.me.as_deref();
+        s.accounts
+            .list
+            .iter()
+            .find(|a| Some(a.user_id.as_str()) == me)
+            .or_else(|| s.accounts.current())
+            .map(|a| a.session_id.clone())
     }
 
     fn log_out(&mut self, id: Option<String>, cx: &mut Context<Self>) {
@@ -88,6 +97,16 @@ fn device_icon(name: &str) -> L {
         L::Smartphone
     } else {
         L::Monitor
+    }
+}
+
+/// (lane features) the name this app gives its sessions (login.rs
+/// `session_name`: "Zrzur Desktop on {os}").
+fn this_device_name() -> String {
+    use zrzur_logic::client::session_name::{DESKTOP_DEVICE, FRIENDLY_NAME, FRIENDLY_NAME_UNKNOWN, desktop_os_name};
+    match desktop_os_name(std::env::consts::OS) {
+        Some(os) => zrzur_i18n::t_args(FRIENDLY_NAME, &[("name", DESKTOP_DEVICE.into()), ("os", os.into())]),
+        None => t(FRIENDLY_NAME_UNKNOWN).into_owned(),
     }
 }
 
@@ -153,6 +172,12 @@ impl Render for SessionsPage {
             current_section = current_section.row(
                 row(SharedString::from(format!("session-{}", s.id)), capitalise(&s.name)).icon(device_icon(&s.name)).control(actions(s, cx)),
             );
+        }
+        // (lane features) `ManageCurrentSession` always draws this device's
+        // row; when the list does not name it (a session this app was not
+        // signed in with), the name this app signs in with, without actions
+        if this_device.is_empty() {
+            current_section = current_section.row(row("session-this", this_device_name()).icon(L::Monitor));
         }
         if !others.is_empty() {
             let page = cx.entity();

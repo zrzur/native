@@ -4,6 +4,8 @@
 //! Discover, edit how it is listed, preview the card, take it off at any
 //! time (`/bots/:id/discover`). Only public bots can be listed.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div,
@@ -12,14 +14,14 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
+use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
 
-use crate::state::{AppState, Route};
+use crate::state::AppState;
 use crate::ui::discover::{BOT_CATEGORIES, category_label, language_label};
 use crate::ui::home_kit::{self as kit, js};
 use crate::ui::settings::server::layout::{SaveBar, box_bg, error_text, start, success};
@@ -170,7 +172,7 @@ impl DiscoverTab {
             &self.state,
             cx,
             move |api| async move {
-                match api.bot_discover(&bot, reqwest::Method::GET, None).await {
+                match api.bot_listing(&bot, Op::Read, None).await {
                     Ok(v) => Ok(Some(v)),
                     Err(e)
                         if e.kind().as_deref() == Some("NotFound")
@@ -302,7 +304,7 @@ impl DiscoverTab {
     }
 
     /// `run(action)`: an answer is the new request; none means ask again.
-    fn run(&mut self, method: reqwest::Method, body: Option<Value>, cx: &mut Context<Self>) {
+    fn run(&mut self, method: Op, body: Option<Value>, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
@@ -311,13 +313,13 @@ impl DiscoverTab {
         self.saved = false;
         cx.notify();
         let bot = self.bot_id.clone();
-        let withdraw = method == reqwest::Method::DELETE;
+        let withdraw = method == Op::Withdraw;
         kit::load(
             &self.state,
             cx,
             // the API error itself comes back, so the K34 refusal is told
             // in plain words (`listingRefusal`)
-            move |api| async move { Ok(api.bot_discover(&bot, method, body).await) },
+            move |api| async move { Ok(api.bot_listing(&bot, method, body).await) },
             move |this: &mut Self, r: Result<Result<Value, zrzur_core::ApiError>, String>, cx| {
                 this.busy = false;
                 let r = r.and_then(|inner| {
@@ -345,12 +347,12 @@ impl DiscoverTab {
 
     fn submit(&mut self, cx: &mut Context<Self>) {
         let body = self.body();
-        self.run(reqwest::Method::PUT, Some(body), cx);
+        self.run(Op::Replace, Some(body), cx);
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
         let body = self.body();
-        self.run(reqwest::Method::PATCH, Some(body), cx);
+        self.run(Op::Change, Some(body), cx);
     }
 
     fn withdraw(&mut self, cx: &mut Context<Self>) {
@@ -359,7 +361,7 @@ impl DiscoverTab {
             cx.notify();
             return;
         }
-        self.run(reqwest::Method::DELETE, None, cx);
+        self.run(Op::Withdraw, None, cx);
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
@@ -525,7 +527,7 @@ impl Render for DiscoverTab {
                     ),
                     "denied" => banner(
                         &p,
-                        L::CircleX,
+                        L::Ban,
                         p.accent,
                         t("Your discover request has been denied").into_owned(),
                         t("You can request again below").into_owned(),
@@ -679,7 +681,7 @@ impl DiscoverTab {
             move |mut menu, _, _| {
                 let p0 = pl.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(t("Not set").into_owned())
+                    SelectItem::new(t("Not set").into_owned())
                         .checked(current.is_none())
                         .on_click(move |_, _, cx| {
                             p0.update(cx, |this, cx| {
@@ -691,7 +693,7 @@ impl DiscoverTab {
                 for code in LANGUAGES {
                     let pl = pl.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(language_label(code))
+                        SelectItem::new(language_label(code))
                             .checked(current.as_deref() == Some(code))
                             .on_click(move |_, _, cx| {
                                 pl.update(cx, |this, cx| {
@@ -824,11 +826,8 @@ impl DiscoverTab {
                         false,
                     )
                     .on_click(move |_, _, cx| {
-                        // `navigate(/discover/bots/:id)`: Discover on its Bots tab
-                        // (the app has no route to one listing's page yet)
-                        let _ = &id;
-                        crate::ui::discover::open_on(cx, crate::ui::discover::Tab::Bots);
-                        st.update(cx, |s, cx| s.navigate(Route::Discover, cx));
+                        // `navigate(/discover/bots/:id)`: the bot's own listing (lane gaps)
+                        crate::ui::discover::open_bot_listing(&st, &id, cx);
                     }),
                 );
             }
@@ -952,9 +951,11 @@ impl DiscoverTab {
             .relative()
             .h(px(100.))
             .flex_none()
+            // (lane detailA) the band takes the card's top corners: GPUI clips square
+            .rounded_t(px(crate::ui::kit::shape::card() - 1.))
             .bg(crate::ui::discover_art::sky(&self.bot_id))
-            .child(crate::ui::discover_art::listing_art(true, self.category.as_deref(), &self.bot_id, 0, 0))
-            .when_some(banner, |d, url| d.child(gpui::img(SharedString::from(url)).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover)));
+            .child(crate::ui::discover_art::listing_art(true, self.category.as_deref(), &self.bot_id, 0, 0, crate::ui::kit::shape::card() - 1., 0.))
+            .when_some(banner, |d, url| d.child(gpui::img(SharedString::from(url)).absolute().inset_0().size_full().rounded_t(px(crate::ui::kit::shape::card() - 1.)).object_fit(gpui::ObjectFit::Cover)));
         let ring = div()
             .absolute()
             .top(px(70.))

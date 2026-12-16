@@ -907,7 +907,7 @@ pub fn interaction_header(
 ) -> AnyElement {
     let s = state.read(cx);
     let p = colors(cx);
-    let who = s.store.display_name(user, server);
+    let who = crate::ui::people::name_in(&s.store, user, server);
     let picture = crate::ui::avatar::user_avatar(s, user, server);
     let command = if name.starts_with('/') {
         name.to_owned()
@@ -1019,7 +1019,7 @@ pub fn ephemeral_messages(
     entries.sort_by_key(|(at, _)| *at);
     let bot_line =
         |bot: &str, header: Option<AnyElement>, body: AnyElement, only_you: Option<AnyElement>| {
-            let name = s.store.display_name(bot, server.as_deref());
+            let name = crate::ui::people::name_in(&s.store, bot, server.as_deref());
             let picture = crate::ui::avatar::user_avatar(s, bot, server.as_deref());
             v_flex()
                 .px(px(16.))
@@ -1086,7 +1086,7 @@ pub fn ephemeral_messages(
                             .store
                             .users
                             .get(&e.application)
-                            .map(|u| s.store.display_name(&u.id, server.as_deref()))
+                            .map(|u| crate::ui::people::name_in(&s.store, &u.id, server.as_deref()))
                             .unwrap_or_else(|| t("The bot").into_owned());
                         // `Thinking` with its `Dots` (zThinking, lane motion)
                         div()

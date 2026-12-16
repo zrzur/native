@@ -4,6 +4,8 @@
 //! it may do (its permissions, role and scopes), its commands here and the
 //! rules of who may use them, and Remove app.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::HashMap;
 
 use gpui::{
@@ -13,7 +15,6 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::InputState,
-    menu::{PopupMenu, PopupMenuItem},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -458,7 +459,7 @@ impl ServerAppPage {
             _ => {
                 let picked = self.members.iter().find(|m| m.0 == rule.id).map(|m| m.1.clone());
                 if s.store.user(&rule.id).is_some() || picked.is_none() {
-                    s.store.display_name(&rule.id, Some(&self.server))
+                    crate::ui::people::name_in(&s.store, &rule.id, Some(&self.server))
                 } else {
                     picked.unwrap_or_else(|| rule.id.clone())
                 }
@@ -571,10 +572,10 @@ impl ServerAppPage {
         .into_owned();
         let kind_menu = {
             let (page, scope) = (page.clone(), scope.to_owned());
-            move |mut menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
+            move |mut menu: SelectMenu, _: &mut Window, _: &mut gpui::App| {
                 for (k, label) in [("Role", t("A role")), ("Member", t("A member")), ("Channel", t("A channel"))] {
                     let (page, scope) = (page.clone(), scope.clone());
-                    menu = menu.item(PopupMenuItem::new(label.into_owned()).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(label.into_owned()).on_click(move |_, _, cx| {
                         let _ = page.update(cx, |this, cx| this.set_kind(scope.clone(), k.to_owned(), cx));
                     }));
                 }
@@ -585,10 +586,10 @@ impl ServerAppPage {
         let target_label = e.target.as_ref().map(|t| t.1.clone()).unwrap_or_default();
         let target_menu = {
             let (page, scope) = (page.clone(), scope.to_owned());
-            move |mut menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
+            move |mut menu: SelectMenu, _: &mut Window, _: &mut gpui::App| {
                 for (id, name) in targets.clone() {
                     let (page, scope) = (page.clone(), scope.clone());
-                    menu = menu.item(PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(name.clone()).on_click(move |_, _, cx| {
                         let pick = (id.clone(), name.clone());
                         let _ = page.update(cx, |this, cx| {
                             if let Some(e) = this.editors.get_mut(&scope) {
@@ -682,7 +683,7 @@ impl ServerAppPage {
                 let date = install.get("installed_at").and_then(|v| ts_unix(v)).map(medium_date).unwrap_or_default();
                 match install.get("installed_by").and_then(Value::as_str) {
                     Some(by) if s.store.user(by).is_some() => {
-                        let who = s.store.display_name(by, Some(&self.server));
+                        let who = crate::ui::people::name_in(&s.store, by, Some(&self.server));
                         Some(tf("Added by <0>{0}</0> on {1}", &[arg(who), arg(date)]).replace("<0>", "").replace("</0>", ""))
                     }
                     _ => Some(tf("Added on {0}", &[arg(date)])),

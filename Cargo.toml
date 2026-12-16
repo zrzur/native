@@ -11,6 +11,9 @@ members = [
     "crates/zrzur-logic",
     "crates/zrzur-media",
     "crates/zrzur-ffi",
+    # (lane e2ee) end-to-end encryption on the web's own MLS core
+    "crates/zrzur-mls",
+    "crates/zrzur-e2ee-client",
     # one crate to build on (core + features), and the app template
     "crates/zrzur",
     "apps/desktop",
@@ -77,6 +80,11 @@ opt-level = "s"
 opt-level = "s"
 [profile.release.package.tract-transformers]
 opt-level = "s"
+
+# Debug builds keep line tables only (file:line in backtraces, no full
+# variable info): smaller exe, faster link (stack research 2026-12-15, Maher OK)
+[profile.dev]
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 2

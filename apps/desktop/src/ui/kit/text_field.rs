@@ -184,6 +184,9 @@ impl RenderOnce for TextField {
         let input = Input::new(&self.state)
             .appearance(false)
             .disabled(self.disabled)
+            // (lane infra) the field's label names the text box for screen
+            // readers (else gpui-component falls back to the placeholder)
+            .when_some(self.label.clone(), |d, l| d.aria_label(l))
             .w_full();
         let eye_label: SharedString = if is_shown {
             t("Hide password")

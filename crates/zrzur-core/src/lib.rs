@@ -78,12 +78,19 @@ pub mod errors;
 pub mod links;
 pub mod net_policy;
 pub mod revoke;
+// (lane e2ee) messages leave through the encryption codec when one is set
+pub mod codec;
 pub mod routes_core;
 pub mod routes_routes;
 pub mod routes_privacy;
 pub mod routes_studio;
+pub mod routes_gaps;
+// (lane dmove) Move your server from Discord (proposal 0047)
+pub mod routes_dmove;
 // lane passkey: passkey sign-in and the account's passkeys
 pub mod routes_passkey;
+// lane infra: screen calls by what they do (`Op`), side-service clients
+pub mod routes_ui;
 pub mod runtime;
 pub mod session;
 pub mod store;

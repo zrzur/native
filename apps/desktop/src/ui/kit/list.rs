@@ -43,6 +43,8 @@ pub struct ListItem {
     rounded: bool,
     selected: bool,
     on_click: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
+    /// (lane infra) what a screen reader says for the row
+    a11y_label: Option<SharedString>,
 }
 
 impl ListItem {
@@ -55,6 +57,7 @@ impl ListItem {
             rounded: false,
             selected: false,
             on_click: None,
+            a11y_label: None,
         }
     }
     pub fn leading(mut self, e: impl IntoElement) -> Self {
@@ -77,6 +80,11 @@ impl ListItem {
         self.selected = on;
         self
     }
+    /// (lane infra) The name a screen reader says for the row.
+    pub fn aria_label(mut self, l: impl Into<SharedString>) -> Self {
+        self.a11y_label = Some(l.into());
+        self
+    }
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
         self
@@ -90,6 +98,10 @@ impl RenderOnce for ListItem {
         let clickable = self.on_click.is_some();
         hrow()
             .id(self.id)
+            // (lane infra) a list row to screen readers, chosen or not
+            .role(gpui::Role::ListItem)
+            .when_some(self.a11y_label, |d, l| d.aria_label(l))
+            .aria_selected(self.selected)
             .w_full()
             .gap(px(10.))
             .min_h(px(40.))

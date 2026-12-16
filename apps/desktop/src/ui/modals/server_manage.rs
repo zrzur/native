@@ -27,7 +27,7 @@ use zrzur_i18n::t;
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use super::{call, kit};
 use crate::state::{AppState, SettingsTarget};
-use crate::ui::avatar::{avatar, file_url, initials, user_avatar};
+use crate::ui::avatar::{avatar, file_url, user_avatar};
 use crate::ui::menus::hooks::{self, Dialog};
 use crate::ui::menus::prefs;
 use crate::ui::settings::parts::{self, Variant, hrow};
@@ -98,9 +98,6 @@ pub fn dev_open(
     }
 }
 
-fn hex(c: u32) -> Hsla {
-    gpui::rgb(c).into()
-}
 
 // ============================================================ ServerInfo
 
@@ -236,28 +233,8 @@ impl Render for ServerInfo {
         // ------------------------------------------------ identity
         let banner = sv.banner.as_ref().and_then(|f| file_url(s, f));
         let icon = sv.icon.as_ref().and_then(|f| file_url(s, f));
-        let icon_el = div()
-            .flex_none()
-            .size(px(48.))
-            .rounded(px(10.))
-            .overflow_hidden()
-            .child(match icon {
-                Some(u) => img(SharedString::from(u))
-                    .size_full()
-                    .object_fit(ObjectFit::Cover)
-                    .into_any_element(),
-                None => div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(frame::card())
-                    .text_color(p.fg_primary)
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(crate::ui::dir_text::auto_line(initials(&sv.name)))
-                    .into_any_element(),
-            });
+        // (lane detailA) server icons are round: the one helper
+        let icon_el = div().flex_none().size(px(48.)).child(crate::ui::frame::server_icon_on(icon, &sv.name, 48., frame::card()));
         let mut badge_ids = vec![];
         if sv.flags & 1 != 0 {
             badge_ids.push("server_official");
@@ -288,6 +265,8 @@ impl Render for ServerInfo {
                     img(SharedString::from(u))
                         .w_full()
                         .h(px(400. / 3.))
+                        // (lane detailA) the box's top corners: GPUI clips square
+                        .rounded_t(px(frame::BOX_RADIUS - 1.))
                         .object_fit(ObjectFit::Cover),
                 )
             })

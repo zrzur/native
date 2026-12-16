@@ -77,9 +77,15 @@ pub fn encode(samples: &[i16]) -> Result<Vec<u8>, String> {
     let mut frame = [0i16; FRAME];
     let mut at = 0;
     let mut result = Ok(());
-    while at < total {
-        let n = (total - at).min(FRAME);
-        frame[..n].copy_from_slice(&samples[at..at + n]);
+    // (lane media) the encoder holds back `pre_skip` samples: silent frames
+    // follow the sound until it is all out, else its last ~6.5 ms were lost
+    // and the file was shorter than its own end position says
+    let end = if total == 0 { 0 } else { total + pre_skip as usize };
+    while at < end {
+        let n = total.saturating_sub(at).min(FRAME);
+        if n > 0 {
+            frame[..n].copy_from_slice(&samples[at..at + n]);
+        }
         frame[n..].fill(0);
         let len = unsafe { opus_encode(enc, frame.as_ptr(), FRAME as c_int, buf.as_mut_ptr(), buf.len() as i32) };
         if len < 0 {
@@ -87,10 +93,10 @@ pub fn encode(samples: &[i16]) -> Result<Vec<u8>, String> {
             break;
         }
         packets.push(buf[..len as usize].to_vec());
-        at += n;
+        at += FRAME;
         // the last page ends at the real end (RFC 7845 4.4)
-        granule = pre_skip as u64 + at as u64;
-        let last = at >= total;
+        granule = pre_skip as u64 + at.min(total) as u64;
+        let last = at >= end;
         if packets.len() == 50 || last {
             let refs: Vec<&[u8]> = packets.iter().map(|p| p.as_slice()).collect();
             ogg.page(&refs, granule, if last { 0x04 } else { 0 });

@@ -141,3 +141,17 @@ impl HttpClient for ReqwestHttp {
         })
     }
 }
+
+/// (lane infra) The first `limit` bytes of `url` through GPUI's HTTP client
+/// (a text attachment's preview): screens never hold an HTTP client
+/// themselves (`ui/no_http.rs`). A non-2xx answer is an error.
+pub fn fetch_start(cx: &gpui::App, url: String, limit: u64) -> impl Future<Output = anyhow::Result<Vec<u8>>> + 'static {
+    let client = cx.http_client();
+    async move {
+        let mut res = client.get(&url, AsyncBody::empty(), true).await?;
+        anyhow::ensure!(res.status().is_success(), "status {}", res.status());
+        let mut bytes = Vec::new();
+        res.body_mut().take(limit).read_to_end(&mut bytes).await?;
+        Ok(bytes)
+    }
+}

@@ -21,6 +21,8 @@
 pub mod autocomplete;
 pub mod bars;
 pub mod bot_invite;
+/// (lane media) custom emoji shown as pictures in the message box
+pub mod composer_emoji;
 #[cfg(debug_assertions)]
 pub mod dev;
 pub mod drop;

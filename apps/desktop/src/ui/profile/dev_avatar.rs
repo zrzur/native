@@ -28,6 +28,22 @@ pub fn set(state: &Entity<AppState>, path: &str, cx: &mut App) {
         log::warn!("dev-avatar: not signed in");
         return;
     };
+    // `dev-avatar status=<words_with_underscores>` / `status=clear`: the
+    // custom status (the bubble on the banner's edge)
+    if let Some(words) = path.strip_prefix("status=") {
+        let body = if words == "clear" {
+            json!({ "remove": ["StatusText"] })
+        } else {
+            json!({ "status": { "text": words.replace('_', " "), "presence": "Online" } })
+        };
+        cx.spawn(async move |_cx| match crate::runtime::run(async move { api.edit_me_json(body).await }).await {
+            Ok(Ok(_)) => log::info!("dev-avatar: status set"),
+            Ok(Err(e)) => log::warn!("dev-avatar: {e:?}"),
+            Err(e) => log::warn!("dev-avatar: {e}"),
+        })
+        .detach();
+        return;
+    }
     let (banner, path) = match path.strip_prefix("banner=") {
         Some(p) => (true, p),
         None => (false, path),
