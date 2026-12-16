@@ -14,7 +14,7 @@ use gpui::{
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
     relative,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, can};
 use zrzur_i18n::t;

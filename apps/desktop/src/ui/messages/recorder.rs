@@ -20,7 +20,6 @@ use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, px,
 };
-use gpui_component::{h_flex};
 use zrzur_i18n::t;
 
 use crate::state::{AppState, FileSource, OutgoingFile};

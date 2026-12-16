@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, App, BoxShadow, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, hsla, point, prelude::FluentBuilder as _, px,
 };
-use gpui_component::{WindowExt as _, h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::{Arg, t, t_args};
 

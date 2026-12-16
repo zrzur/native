@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 /// The accounts list moved into the core (lane core, step 3):
 /// `zrzur_core::accounts`, kept through `zrzur_core::session::AppCore`.
-pub use zrzur_core::accounts::{Account, Accounts};
+pub use zrzur_core::accounts::Accounts;
 
 const SERVICE: &str = "chat.zrzur.desktop";
 

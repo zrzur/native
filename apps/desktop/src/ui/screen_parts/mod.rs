@@ -27,8 +27,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    h_flex,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     v_flex,
 };
 use zrzur_core::models as v0;
@@ -443,7 +442,7 @@ fn part_menu(state: &Entity<AppState>, part: &Part, index: usize, count: usize) 
 
 fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, cx: &App) -> AnyElement {
     let (name, glyph) = part_name(state.read(cx), part);
-    let rtl = crate::ui::is_rtl();
+    let _rtl = crate::ui::is_rtl();
     let folded = part.folded;
     let (st, p, id) = (state.clone(), part.clone(), part.id.clone());
     let fold_label = if folded { t("Unfold this part") } else { t("Fold this part") }.into_owned();
@@ -780,7 +779,7 @@ impl Render for PlacePicker {
         let query = fold(&self.input.read(cx).value());
         let matches = |text: &str| query.is_empty() || fold(text).contains(&query);
         let s = self.state.read(cx);
-        let rtl = crate::ui::is_rtl();
+        let _rtl = crate::ui::is_rtl();
         let row = |id: SharedString, glyph: &'static str, name: String| {
             crate::ui::kit::hrow()
                 .id(id)

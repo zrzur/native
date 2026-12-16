@@ -15,7 +15,7 @@ use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,
     Render, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_i18n::t;
 
 use super::{Label, path_route};

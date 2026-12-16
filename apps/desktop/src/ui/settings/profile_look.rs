@@ -21,7 +21,7 @@ use gpui::{
     ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, StyledText, Window,
     div, img, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px, rgb,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use serde_json::{Map, Value, json};
 use zrzur_i18n::t;
 
@@ -119,7 +119,7 @@ pub fn painted_name(name: &str, inks: &[Hsla], fallback: Hsla) -> StyledText {
 
 /// `display: grid; repeat(cols, 1fr); gap 8`: rows of equal cells
 fn grid(cols: usize, cells: Vec<AnyElement>) -> gpui::Div {
-    let rtl = is_rtl();
+    let _rtl = is_rtl();
     let mut out = v_flex().gap(px(8.));
     let mut cells = cells.into_iter().peekable();
     while cells.peek().is_some() {
@@ -897,7 +897,7 @@ impl ProfileLook {
     /// `ThemePicker`
     fn theme(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = colors(cx);
-        let rtl = is_rtl();
+        let _rtl = is_rtl();
         let theme = colours(&self.style, "theme");
         let first = theme.first().cloned().unwrap_or_else(|| "#E0195F".to_owned());
         let second = theme.get(1).cloned();

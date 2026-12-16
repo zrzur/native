@@ -7,7 +7,7 @@ use gpui::{StatefulInteractiveElement, AppContext, Context, Entity, IntoElement,
 use gpui_component::{
     WindowExt as _,
     button::{Button, ButtonVariants as _},
-    input::{Input, InputState},
+    input::InputState,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -16,7 +16,7 @@ use zrzur_i18n::t;
 
 use super::parts::{self, Variant, hrow, row, row_button, section};
 use crate::state::AppState;
-use crate::ui::modals::{error_line, footer, label};
+use crate::ui::modals::{error_line, footer};
 use crate::ui::{api_call, colors, time};
 
 pub struct SessionsPage {

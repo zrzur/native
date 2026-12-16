@@ -15,7 +15,6 @@ use gpui::{
     Subscription, Task, WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    h_flex,
     input::{Input, InputEvent, InputState},
     v_flex,
 };

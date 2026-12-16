@@ -23,7 +23,6 @@ use gpui::{
 use gpui_component::{
     Icon, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
     input::{InputEvent, Paste, Textarea, TextareaState},
     progress::Progress,
     spinner::Spinner,

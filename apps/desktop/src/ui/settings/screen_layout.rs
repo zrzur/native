@@ -18,7 +18,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;

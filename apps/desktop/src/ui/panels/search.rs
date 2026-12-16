@@ -20,7 +20,6 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    h_flex,
     input::{Input, InputEvent, InputState},
     spinner::Spinner,
     v_flex,
@@ -32,7 +31,7 @@ use zrzur_i18n::{t, t_ctx};
 
 use super::{Docs, Failure, call, icon, row, start_text, z};
 use crate::state::AppState;
-use crate::ui::{arg, colors, tf};
+use crate::ui::{arg, colors};
 
 // ------------------------------------------------------------------ syntax
 

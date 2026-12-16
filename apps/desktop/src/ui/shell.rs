@@ -2,7 +2,7 @@
 //! friends page at home (the web's `ClientLayout`).
 
 use gpui::{AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px};
-use gpui_component::{WindowExt as _, h_flex};
+use gpui_component::WindowExt as _;
 
 use super::{chat::ChatView, dock, friends::FriendsView, members, modals, rail, sidebar};
 use crate::state::{AppState, Route, SettingsTarget, StateEvent};

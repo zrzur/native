@@ -20,9 +20,9 @@ mod requests;
 
 use gpui::{
     AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Window, prelude::FluentBuilder, px,
 };
-use gpui_component::{WindowExt as _, notification::Notification, v_flex};
+use gpui_component::{WindowExt as _, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;

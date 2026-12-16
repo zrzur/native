@@ -39,9 +39,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Task,
-    WeakEntity, Window, canvas, div, img, linear_color_stop, linear_gradient, prelude::FluentBuilder, px, relative,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    WeakEntity, Window, canvas, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
@@ -1113,7 +1112,7 @@ impl Page {
     /// `DesignsHome`: the sky, the kinds, the wall.
     fn render_home(&mut self, filter: Filter, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
-        let p = crate::ui::colors(cx);
+        let _p = crate::ui::colors(cx);
         let quiet = self.asked_query.trim().is_empty();
         let geo = self.geo;
         let rtl = crate::ui::is_rtl();
@@ -1186,7 +1185,7 @@ impl Page {
     /// `Favourites`
     fn render_favourites(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
-        let p = crate::ui::colors(cx);
+        let _p = crate::ui::colors(cx);
         let mut tiles = self.community_tiles(&self.favourites);
         for tile in tiles.iter_mut() {
             if let Tile::Community { item, big, .. } = tile {

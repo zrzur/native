@@ -17,7 +17,6 @@ use gpui::{
     div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    h_flex,
     input::{InputEvent, InputState},
     v_flex,
 };

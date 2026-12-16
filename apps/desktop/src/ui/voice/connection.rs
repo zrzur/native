@@ -22,7 +22,7 @@ use gpui::{
     AnyElement, App, Bounds, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, PathBuilder, Pixels,
     StatefulInteractiveElement, Styled, Task, anchored, canvas, deferred, div, point, prelude::FluentBuilder as _, px, rgba,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::{Arg, t, t_args};
 use zrzur_voice::stats::{self, Connection, Details, Kind, Label, Level, Shortfall, Snapshot, Source, Stream, Thresholds};

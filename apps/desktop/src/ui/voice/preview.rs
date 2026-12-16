@@ -21,7 +21,7 @@ use gpui::{
     AnyElement, Anchor, App, Entity, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, StyledImage as _, anchored, deferred, div, img, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 use zrzur_voice::VideoSource;

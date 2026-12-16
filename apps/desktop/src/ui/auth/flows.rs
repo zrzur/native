@@ -8,7 +8,7 @@ use gpui::{
     prelude::*, px,
 };
 use gpui_component::input::InputState;
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_core::{Api, ApiError};
 use zrzur_i18n::t;

@@ -5,7 +5,7 @@
 
 #[allow(unused_imports)]
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
-use gpui::{StatefulInteractiveElement as _, AnyElement, App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Render, Styled, Window, div, px};
+use gpui::{StatefulInteractiveElement as _, App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Render, Styled, Window, div, px};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 

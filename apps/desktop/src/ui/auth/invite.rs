@@ -11,7 +11,7 @@ use gpui::{
     Context, Div, FontWeight, IntoElement, ObjectFit, ParentElement, SharedString, Styled, Window, div, img, prelude::*,
     px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::t;
 

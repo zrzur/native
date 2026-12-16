@@ -12,7 +12,6 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, StyledImage, div, img, px,
 };
-use gpui_component::{h_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 

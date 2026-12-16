@@ -58,9 +58,9 @@ pub mod event_notices;
 pub mod voice_live;
 pub mod connections;
 pub mod programs;
-pub use zrzur_ui_settings::appearance_preview; // (K38 split) in crates/zrzur-ui-settings
+ // (K38 split) in crates/zrzur-ui-settings
 pub mod birth_month;
-pub use zrzur_ui_settings::data_table; // (K38 split) in crates/zrzur-ui-settings
+ // (K38 split) in crates/zrzur-ui-settings
 pub mod setx_dev;
 pub mod voice_ptt;
 pub use zrzur_ui_settings::leave_guard; // (K38 split) in crates/zrzur-ui-settings
@@ -69,12 +69,11 @@ pub mod support;
 
 use std::collections::HashMap;
 
-use gpui::{StyledImage, 
-    AnyView, AppContext, BoxShadow, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
+use gpui::{AnyView, AppContext, BoxShadow, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, actions,
     div, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{Icon, h_flex, v_flex};
+use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::{t, t_ctx};
 
@@ -381,7 +380,7 @@ impl Render for SettingsView {
                 setx_dev::content_scroll().set_offset(gpui::point(px(0.), px(0.)));
             }
         }
-        let rtl = is_rtl();
+        let _rtl = is_rtl();
         let sidebar = self.sidebar(&p, &groups, cx);
         let content = self.content(&p, &groups, page, cx);
         // (lane screens) phones: the list or the page (Sidebar.tsx / Content.tsx `_phone`)

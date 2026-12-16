@@ -8,7 +8,6 @@ use gpui::{
     Styled, Svg, Window, WindowControlArea, div, img, prelude::FluentBuilder, px, rgb,
     svg,
 };
-use gpui_component::h_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 

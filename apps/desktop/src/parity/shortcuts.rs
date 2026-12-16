@@ -4,7 +4,6 @@
 //! (Ctrl+E, Ctrl+Shift+U, Ctrl+Shift+8, Ctrl+F) are in `ui/chat/parity_keys.rs`.
 
 use gpui::{App, Entity, Window};
-use gpui_component::WindowExt as _;
 use zrzur_i18n::t;
 
 use crate::state::{AppState, Route};

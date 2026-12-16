@@ -415,7 +415,7 @@ impl Page {
 
     /// `Side`: always open, the preview and Save.
     pub(super) fn render_dock_side(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let style = self.style();
+        let _style = self.style();
         self.sync_card(&self.mirror_style(), false, cx);
         let me = cx.entity().downgrade();
         let changed = self.try_on_changed();

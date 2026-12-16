@@ -12,7 +12,7 @@ use gpui::{
     ObjectFit, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage,
     Window, anchored, deferred, div, img, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use serde_json::Value;
 
 use crate::state::AppState;

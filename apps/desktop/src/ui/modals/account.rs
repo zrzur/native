@@ -25,7 +25,7 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    Icon, WindowExt as _, h_flex,
+    Icon, WindowExt as _,
     input::{Input, InputEvent, InputState},
     v_flex,
 };

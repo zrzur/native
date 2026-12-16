@@ -7,7 +7,6 @@ use gpui::{
     AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, deferred, div,
     px,
 };
-use gpui_component::{h_flex};
 use zrzur_i18n::t;
 
 use super::{icon, tok};

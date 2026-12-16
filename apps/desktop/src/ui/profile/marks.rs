@@ -2,7 +2,6 @@
 //! `ServerStatusBadges.tsx`, `badges/BadgeMark.tsx` `BadgeTag`).
 
 use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, Styled, div, px};
-use gpui_component::h_flex;
 use zrzur_i18n::t;
 
 use super::badges;

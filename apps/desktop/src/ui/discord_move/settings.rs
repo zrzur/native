@@ -8,7 +8,7 @@
 //! `moved_from` (read on its own: `super::moved_from`).
 
 use gpui::{
-    App, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;

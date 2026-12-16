@@ -14,7 +14,7 @@
 use std::cell::Cell;
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{h_flex, v_flex};

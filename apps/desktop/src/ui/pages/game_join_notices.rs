@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use gpui::{App, AsyncApp, Entity};
-use serde_json::{Value, json};
+use serde_json::Value;
 use zrzur_core::types::EventV1;
 use zrzur_i18n::{t, t_args};
 

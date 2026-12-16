@@ -51,7 +51,7 @@ pub mod team_manage;
 pub mod login;
 // lane passkey: passkey sign-in and adding a passkey (passkeys.ts)
 pub mod passkey_flow;
-pub use login::auth::{open_link as open_auth_link, take_pending_invite};
+pub use login::auth::take_pending_invite;
 pub mod markdown;
 pub mod members;
 pub mod people;
@@ -98,7 +98,7 @@ use gpui::{
     App, AppContext, Context, Entity, Hsla, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::{ActiveTheme as _, Theme, ThemeMode, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, Theme, ThemeMode, v_flex};
 use zrzur_i18n::{Locale, t};
 
 use crate::state::{AppState, Connection, Phase};

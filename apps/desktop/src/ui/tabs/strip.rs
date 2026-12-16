@@ -14,7 +14,6 @@ use gpui::{
     AnyElement, App, Bounds, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, StatefulInteractiveElement,
     Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
 };
-use gpui_component::h_flex;
 use zrzur_i18n::{Arg, t, t_args};
 use zrzur_logic::state::tabs_logic::{MAX_TABS, Tab, tab_path};
 

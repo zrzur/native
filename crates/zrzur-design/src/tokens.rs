@@ -938,7 +938,7 @@ impl Tokens {
         let slate1 = hex(if is_dark { d::SLATE1 } else { l::SLATE1 });
         let slate2 = hex(if is_dark { d::SLATE2 } else { l::SLATE2 });
         let slate3 = hex(if is_dark { d::SLATE3 } else { l::SLATE3 });
-        let clear = gpui::transparent_black();
+        let _clear = gpui::transparent_black();
         let white = hex(0xFFFFFF);
         let black = hex(0x000000);
 

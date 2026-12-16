@@ -19,7 +19,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, v_flex,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
 };
 use gpui_kit_assets::IconName as L;
 use url::Url;

@@ -14,7 +14,6 @@ use serde_json::Value;
 use zrzur_i18n::t;
 
 use super::discover::{Listing, category_label, language_label};
-use super::frame::square_avatar;
 use super::home_kit::{self as kit, hrow, icon, tok};
 use super::menus::hooks::{self, Dialog};
 use super::settings::parts::{self, Variant};

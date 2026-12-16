@@ -15,7 +15,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    Icon,
     input::{InputState, Textarea, TextareaState},
     v_flex,
 };

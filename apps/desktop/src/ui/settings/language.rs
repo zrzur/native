@@ -8,7 +8,7 @@ use gpui_component::Icon;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::{Locale, t};
 
-use super::parts::{self, SelectItem, row, section, select, text, untitled};
+use super::parts::{self, SelectItem, row, section, select, untitled};
 use crate::ui::kit;
 use crate::state::AppState;
 use crate::ui::colors;

@@ -19,7 +19,7 @@ use gpui::{
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, WeakEntity, Window, div, img,
     prelude::FluentBuilder, px,
 };
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::input::{InputEvent, InputState};
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};

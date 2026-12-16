@@ -500,7 +500,7 @@ impl StaticPage {
     /// `Advanced.tsx`
     fn advanced(&self, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
-        let mut setting = |key: &'static str, icon: L, title: &str, desc: &str, cx: &mut Context<Self>| {
+        let setting = |key: &'static str, icon: L, title: &str, desc: &str, cx: &mut Context<Self>| {
             row(SharedString::from(format!("adv-{key}")), t(title)).icon(icon).description(t(desc)).control(self.switch(key, cx))
         };
         let display = section(t("Display"))

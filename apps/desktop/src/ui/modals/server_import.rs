@@ -27,7 +27,7 @@ use zrzur_i18n::{RichNode, t, t_args};
 
 use super::call;
 use super::frame::{self, Action, ActionVariant};
-use crate::state::{AppState, Route};
+use crate::state::AppState;
 use crate::ui::home_kit::tok;
 use crate::ui::kit::icon::icon;
 use crate::ui::settings::parts::{self, hrow};

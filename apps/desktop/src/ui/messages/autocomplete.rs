@@ -15,7 +15,7 @@ use gpui::{
 };
 use gpui::Focusable as _;
 use gpui_component::input::TextareaState;
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_logic::common::arabic_fold::{compare_names, text_matches};
 

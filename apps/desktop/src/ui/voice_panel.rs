@@ -11,7 +11,6 @@ use gpui::{
 use gpui_component::{
     Disableable as _, Icon, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;

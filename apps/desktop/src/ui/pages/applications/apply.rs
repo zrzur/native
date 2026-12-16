@@ -16,7 +16,7 @@ use gpui::{
     px,
 };
 use gpui_component::{
-    Icon, WindowExt as _,
+    Icon,
     input::{InputEvent, InputState, TextareaState},
     v_flex,
 };

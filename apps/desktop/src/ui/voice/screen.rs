@@ -16,8 +16,7 @@ use gpui::{
 };
 use gpui_component::{
     Disableable as _, WindowExt as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    button::{Button, ButtonVariants as _}, v_flex,
 };
 use zrzur_i18n::t;
 use zrzur_voice::screen::{Content, Kind, Limit, Source};

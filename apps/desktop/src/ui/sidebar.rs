@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, Perms};
 use zrzur_i18n::t;
@@ -814,7 +814,7 @@ fn view_perms<'a>(s: &'a AppState, server_id: &str) -> Perms<'a> {
 fn view_as_banner(s: &AppState, server_id: &str) -> Option<AnyElement> {
     let view = perms_view(server_id)?;
     let server = s.store.servers.get(server_id)?;
-    let rtl = super::is_rtl();
+    let _rtl = super::is_rtl();
     let roles: Vec<(String, Option<gpui::Hsla>)> = view
         .role_ids
         .iter()

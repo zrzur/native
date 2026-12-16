@@ -49,7 +49,7 @@ use gpui::{
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 
 use crate::state::AppState;
 use crate::ui::frame::{mix, tok};

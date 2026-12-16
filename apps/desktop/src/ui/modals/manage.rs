@@ -18,7 +18,7 @@ use gpui::{
     div, prelude::FluentBuilder, px, uniform_list,
 };
 use gpui_component::{
-    Icon, WindowExt as _,
+    WindowExt as _,
     input::{InputEvent, InputState, Textarea, TextareaState},
     v_flex,
 };

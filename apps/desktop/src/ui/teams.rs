@@ -18,7 +18,7 @@ use serde_json::Value;
 use zrzur_i18n::{t, t_ctx};
 
 use super::frame::square_avatar;
-use super::home_kit::{self as kit, Art, hrow, icon, tok};
+use super::home_kit::{self as kit, hrow, icon, tok};
 use super::settings::parts::{self, Variant};
 use crate::state::{AppState, Phase, Route, StateEvent};
 

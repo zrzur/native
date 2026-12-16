@@ -13,7 +13,6 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, px,
 };
-use gpui_component::{h_flex};
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, can};
 use zrzur_i18n::{RichNode, t};
@@ -299,7 +298,7 @@ pub fn raid_alert(
     let server = s.current_server().map(str::to_owned);
     let can_act = server.is_some() && can(&s.store, channel, Permission::ManageServer);
     let (st, error) = raid(cx, id);
-    let rtl = is_rtl();
+    let _rtl = is_rtl();
     let text = tf(
         "{0} people joined within {1} min. This can be a raid.",
         &[(joins as u64).into(), (minutes as u64).into()],

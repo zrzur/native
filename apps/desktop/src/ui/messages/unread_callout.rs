@@ -18,7 +18,6 @@ use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, InteractiveElement, IntoElement, ParentElement, Pixels,
     ScrollHandle, StatefulInteractiveElement, Styled, canvas, div, point, px,
 };
-use gpui_component::h_flex;
 use zrzur_i18n::t;
 
 use crate::theme::Palette;

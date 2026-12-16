@@ -13,7 +13,7 @@ use gpui::{
     Render, SharedString, TextAlign, Stateful, Styled, Subscription, Window, div, img, prelude::*, px, relative,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::{Sizable as _, h_flex, v_flex};
+use gpui_component::{Sizable as _, v_flex};
 use serde_json::json;
 use zrzur_core::models as v0;
 use zrzur_core::ApiError;
@@ -421,7 +421,7 @@ fn open(url: &'static str) -> impl Fn(&ClickEvent, &mut Window, &mut gpui::App) 
 }
 
 /// A row that runs from the inline start (mirrored in Arabic).
-fn row(rtl: bool) -> Div {
+fn row(_rtl: bool) -> Div {
     crate::ui::kit::hrow()
 }
 

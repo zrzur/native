@@ -15,7 +15,6 @@ use gpui::{
 use gpui_component::{
     Icon, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
     input::{Escape, Input, InputEvent, InputState},
     v_flex,
 };

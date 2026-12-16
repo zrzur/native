@@ -15,7 +15,6 @@ use zrzur_i18n::t;
 use super::layout::{anchor, is_owner};
 use crate::state::AppState;
 use crate::ui::colors;
-use crate::ui::modals::frame;
 use crate::ui::settings::parts::{self, Variant, hrow};
 use crate::ui::settings::programs;
 use crate::ui::settings::setx_kit::{self as kit, Load, start};

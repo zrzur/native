@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, BoxShadow, FontWeight, Hsla, Image, ImageFormat, Img, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
-    StatefulInteractiveElement, Styled, div, img, point, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{Sizable as _, spinner::Spinner, v_flex};
 use zrzur_i18n::t;

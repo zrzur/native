@@ -5,11 +5,11 @@
 //! the message text size is live. Other choices show the web's layout.
 
 use gpui::{Context, Entity, FontWeight, Hsla, InteractiveElement, StatefulInteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative, rgb};
-use gpui_component::{Icon, h_flex, v_flex};
+use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
-use super::parts::{self, hrow, row, section, segmented, slider, slider_value, text, toggle};
+use super::parts::{self, hrow, row, section, segmented, slider, slider_value, toggle};
 use crate::state::AppState;
 use crate::ui::colors;
 

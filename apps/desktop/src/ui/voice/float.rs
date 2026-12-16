@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, App, BoxShadow, Entity, InteractiveElement, IntoElement, ObjectFit, ParentElement, StatefulInteractiveElement, Styled,
     StyledImage as _, Window, div, hsla, img, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 

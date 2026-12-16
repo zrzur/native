@@ -37,7 +37,7 @@ mod ui;
 mod voice;
 
 use gpui::prelude::*;
-use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowOptions, px, size};
 use gpui_component::{Root, TitleBar};
 
 pub const DEFAULT_API: &str = "https://api.zrzur.com";

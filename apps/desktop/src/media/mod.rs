@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
+    AnyElement, App, Bounds, IntoElement, ObjectFit, ParentElement as _,
     Pixels, RenderImage, Styled as _, StyledImage as _, Window, canvas, div, img,
 };
 use parking_lot::Mutex;

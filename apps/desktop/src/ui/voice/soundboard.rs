@@ -20,7 +20,7 @@ use gpui::{
     Styled, div, prelude::FluentBuilder, px,
 };
 use gpui::StyledImage as _;
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use serde::Serialize;
 use zrzur_voice::sound::{self, Clip};
 use serde::Deserialize;

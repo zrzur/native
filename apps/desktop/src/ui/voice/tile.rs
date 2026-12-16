@@ -12,9 +12,6 @@ use gpui::{
     AnyElement, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, RenderImage, SharedString,
     StatefulInteractiveElement, Styled, StyledImage as _, div, img, prelude::FluentBuilder, px, rgba,
 };
-use gpui_component::{
-    h_flex,
-};
 use zrzur_i18n::t;
 use zrzur_voice::{Signal, VideoSource};
 

@@ -22,7 +22,7 @@ use gpui::{
 use gpui_component::input::{Escape, Input, InputEvent, InputState};
 use gpui::Focusable as _;
 use gpui_component::Sizable as _;
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use serde::Deserialize;
 use zrzur_i18n::t;
 

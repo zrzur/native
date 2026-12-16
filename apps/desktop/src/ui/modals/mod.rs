@@ -56,7 +56,7 @@ use gpui::{
     App, ClipboardItem, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::{WindowExt as _, h_flex};
+use gpui_component::WindowExt as _;
 
 use super::colors;
 

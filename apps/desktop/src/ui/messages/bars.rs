@@ -17,7 +17,7 @@ use gpui::{
     Animation, AnimationExt, AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ListOffset,
     ListState, ParentElement, SharedString, StatefulInteractiveElement, Styled, deferred, div, px,
 };
-use gpui_component::{ActiveTheme as _, h_flex};
+use gpui_component::ActiveTheme as _;
 
 use crate::state::AppState;
 use crate::theme::Palette;

@@ -19,7 +19,6 @@ use gpui::{
 use gpui_component::{
     Icon, WindowExt as _,
     input::{InputState, TextareaState},
-    notification::Notification,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;

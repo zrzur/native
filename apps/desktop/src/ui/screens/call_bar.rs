@@ -10,7 +10,6 @@ use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use gpui::{AnyElement, App, AppContext as _, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px};
-use gpui_component::h_flex;
 use zrzur_i18n::t;
 
 use crate::state::AppState;

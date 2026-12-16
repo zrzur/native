@@ -11,7 +11,7 @@ use gpui::{StatefulInteractiveElement,
 use gpui_component::{
     Icon, WindowExt as _,
     button::{Button, ButtonVariants as _},
-    input::{Input, InputState},
+    input::InputState,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -21,7 +21,7 @@ use zrzur_i18n::t;
 use super::parts::{self, Variant, hrow, row, row_button, section, text};
 use crate::state::{AppState, SettingsTarget};
 use crate::ui::avatar::{avatar, presence_of, user_avatar};
-use crate::ui::modals::{error_line, footer, label};
+use crate::ui::modals::{error_line, footer};
 use crate::ui::{api_call, colors, is_rtl, time};
 
 pub struct AccountPage {

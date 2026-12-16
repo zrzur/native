@@ -11,7 +11,6 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px,
 };
-use gpui_component::h_flex;
 use zrzur_i18n::t;
 
 use crate::state::AppState;
@@ -51,7 +50,7 @@ pub fn preview(
     cx: &App,
 ) -> AnyElement {
     let s = state.read(cx);
-    let rtl = is_rtl();
+    let _rtl = is_rtl();
     let server = s.store.channels.get(channel).and_then(|c| match c {
         zrzur_core::models::Channel::TextChannel { server, .. } => Some(server.clone()),
         _ => None,

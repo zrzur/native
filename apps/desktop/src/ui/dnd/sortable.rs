@@ -310,8 +310,7 @@ pub fn controller(list: &str, ghost: impl Fn(&str) -> AnyElement, on_drop: OnDro
         let on = if d.released.is_some() { 1. } else { ((scale - 1.) / LIFT).clamp(0., 1.) };
         // drawn after the rows (not deferred: a list in a dialog is itself
         // drawn in a deferred layer, and a deferred inside one is lost)
-        (
-            anchored().position(point(px(x - (sw - w) / 2.), px(y - (sh - h) / 2.))).child(
+        anchored().position(point(px(x - (sw - w) / 2.), px(y - (sh - h) / 2.))).child(
                 div()
                     .w(px(sw))
                     .h(px(sh))
@@ -338,7 +337,6 @@ pub fn controller(list: &str, ghost: impl Fn(&str) -> AnyElement, on_drop: OnDro
                     ])
                     .child(div().w_full().h_full().flex().items_center().child(ghost(&d.key))),
             )
-        )
     });
     // out of the list's flow: the rows keep their places and gaps
     Some(

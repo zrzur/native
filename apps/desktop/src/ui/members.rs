@@ -10,11 +10,11 @@ use gpui::{
     App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_i18n::t;
 
 use super::avatar::{avatar, presence_of, user_avatar};
-use super::chat::{icons, tokens};
+use super::chat::tokens;
 use super::colors;
 use crate::state::AppState;
 use crate::theme::sizes;
@@ -60,7 +60,7 @@ pub fn panel_columns(state: &Entity<AppState>, width: f32, cx: &App) -> Option<g
     let rows = rows(state, cx)?;
     let n = (((width - 16.) + 12.) / (220. + 12.)).floor().max(1.) as usize;
     let per = rows.len().div_ceil(n).max(1);
-    let rtl = super::is_rtl();
+    let _rtl = super::is_rtl();
     let mut columns = crate::ui::kit::hrow().w_full().items_start().gap(px(12.));
     let mut rows = rows.into_iter().peekable();
     while rows.peek().is_some() {
