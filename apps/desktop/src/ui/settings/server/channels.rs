@@ -263,14 +263,8 @@ impl Render for ChannelsPage {
             if !self.voice {
                 let (st, sv) = (state.clone(), self.server.clone());
                 actions = actions.child(
-                    parts::button(
-                        &p,
-                        "channels-new-category",
-                        t("New category").into_owned(),
-                        Variant::Filled,
-                    )
-                    .gap(px(6.))
-                    .child(gpui_component::Icon::new(L::FolderPlus).small())
+                    // icon first, as the web's buttons and Create role
+                    parts::icon_button(&p, "channels-new-category", L::FolderPlus, t("New category").into_owned(), Variant::Filled)
                     .on_click(move |_, window, cx| {
                         crate::ui::modals::manage::open_create_category(window, cx, &st, &sv);
                     }),
@@ -278,9 +272,10 @@ impl Render for ChannelsPage {
             }
             let (st, sv) = (state.clone(), self.server.clone());
             actions = actions.child(
-                parts::button(
+                parts::icon_button(
                     &p,
                     "channels-new-channel",
+                    L::Plus,
                     if self.voice {
                         t("New voice room")
                     } else {
@@ -289,8 +284,6 @@ impl Render for ChannelsPage {
                     .into_owned(),
                     Variant::Filled,
                 )
-                .gap(px(6.))
-                .child(gpui_component::Icon::new(L::Plus).small())
                 .on_click(move |_, window, cx| {
                     crate::ui::modals::create_channel(window, cx, &st, &sv, None);
                 }),
