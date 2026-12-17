@@ -477,6 +477,16 @@ impl ProfileView {
 }
 
 /// Closes the card or the full profile's dialog
+/// Whatever shows this profile goes: the card when one is open (it sits
+/// above any dialog), else the dialog (`props.onClose` on the web)
+pub(super) fn close_shown(window: &mut Window, cx: &mut App) {
+    if card::is_open(cx) {
+        card::close(cx);
+    } else {
+        window.close_dialog(cx);
+    }
+}
+
 fn close_profile(card: bool, window: &mut Window, cx: &mut App) {
     if card {
         card::close(cx);
@@ -504,31 +514,39 @@ fn edge_button(id: &'static str, icon: &'static str, tip: String, on: impl Fn(&C
         .bg(tone::bg_raised())
         .cursor_pointer()
         .hover(|d| d.bg(tone::nav_hover()))
+        // pressed: `--profile-chip-hover`, else `--z-nav-selected`
+        .active(|d| d.bg(if tone::current().is_some() { tone::nav_hover() } else { tok::nav_selected() }))
         .tooltip(crate::ui::profile::glass::tooltip(tip.clone()))
         .on_click(on)
         .child(icons::icon(icon, 18., colour))
 }
 
 fn text_button(id: &'static str, icon: Option<&'static str>, label: String, filled: bool, on: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> gpui::Stateful<gpui::Div> {
-    let (bg, hover, fg) = if filled {
-        (tok::accent(), super::frame::mix(tok::accent(), gpui::white(), 0.9), gpui::white())
+    // the web's `Button size="sm"`: filled (the default) in the accent,
+    // tonal in `--z-btn-tonal-*`; on a profile theme the tonal button takes
+    // the chip made solid and a line of the ink (profileTheme.ts)
+    let tk = crate::ui::frame::tok::current();
+    let (bg, hover, pressed, edge, fg): (gpui::Background, gpui::Background, gpui::Hsla, gpui::Hsla, gpui::Hsla) = if filled {
+        (tk.accent_fill.into(), tk.accent_hover.into(), tk.accent_pressed, gpui::transparent_black(), tk.on_accent)
+    } else if let Some(t) = tone::current() {
+        (tone::chip_solid(&t).into(), tone::nav_hover().into(), tone::nav_hover(), tone::fg_primary().opacity(0.10), tone::fg_primary())
     } else {
-        (tone::bg_raised(), tone::nav_hover(), tone::fg_primary())
+        (tk.btn_tonal_bg.into(), tk.btn_tonal_hover.into(), tk.btn_tonal_pressed, tk.btn_tonal_border, tk.fg_primary)
     };
-    // (lane profile) the tonal button in the chip's colours and line
-    let edge = if filled { tok::accent() } else { tone::border_subtle() };
     crate::ui::kit::hrow()
         .id(id)
         .h(px(32.))
         .px(px(12.))
-        .gap(px(6.))
-        .rounded(px(8.))
+        .gap(px(8.))
+        .rounded(px(10.))
         .border_1()
         .border_color(edge)
         .bg(bg)
         .hover(move |d| d.bg(hover))
+        .active(move |d| d.bg(pressed))
         .cursor_pointer()
-        .text_size(px(13.))
+        .text_size(px(15.))
+        .line_height(px(20.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(fg)
         .on_click(on)
@@ -639,10 +657,11 @@ impl Render for ProfileView {
                 // a themed profile's banner: its gradient shows through (lane
                 // sweep, Maher: no washed-out bands)
                 None if theme.is_some() => base,
+                // ProfileBanner `fallback`: an accent wash, not grey
                 None => base.bg(gpui::linear_gradient(
                     135.,
-                    gpui::linear_color_stop(tok::bg_raised(), 0.),
-                    gpui::linear_color_stop(tok::bg_frame(), 1.),
+                    gpui::linear_color_stop(super::frame::mix(tok::accent(), tok::bg_raised(), 0.55), 0.),
+                    gpui::linear_color_stop(super::frame::mix(tok::accent(), crate::ui::frame::tok::current().bg_app, 0.18), 1.),
                 )),
             };
             let file = if locked { None } else { profile.as_ref().and_then(|pr| pr.background.clone()) };
@@ -733,7 +752,7 @@ impl Render for ProfileView {
         let mut actions = crate::ui::kit::hrow().gap(px(8.)).flex_wrap();
         if is_self {
             let (st, sv) = (state.clone(), server.clone());
-            actions = actions.child(text_button("edit-profile", Some("pencil-simple"), t("Edit profile").into_owned(), false, move |_, window, cx| {
+            actions = actions.child(text_button("edit-profile", Some("pencil-simple"), t("Edit profile").into_owned(), true, move |_, window, cx| {
                 close_profile(card, window, cx);
                 match &sv {
                     Some(sv) => crate::ui::menus::hooks::open(
@@ -826,7 +845,16 @@ impl Render for ProfileView {
             // (lane profile) a speech bubble, as wide as its words, its tail
             // toward the picture
             .child(crate::ui::kit::hrow().flex_1().min_w(px(0.)).when_some(status, |d, text| {
-                d.child(glass::status_bubble(text, theme.map(|t| t.top), rtl))
+                // the whole status in a tooltip (`title`), as the web
+                d.child(
+                    div()
+                        .id("profile-status-bubble")
+                        .flex()
+                        .min_w(px(0.))
+                        .max_w_full()
+                        .tooltip(glass::tooltip(text.clone()))
+                        .child(glass::status_bubble(text, theme.map(|t| t.top), rtl)),
+                )
             }))
             .child(actions);
 
@@ -880,7 +908,10 @@ impl Render for ProfileView {
                 d.child(
                     crate::ui::kit::hrow()
                         .flex_wrap()
+                        .flex_shrink_0()
                         .gap(px(4.))
+                        .when(!rtl, |d| d.justify_end())
+                        .when(rtl, |d| d.justify_start())
                         .when(!rtl, |d| d.ml_auto())
                         .when(rtl, |d| d.mr_auto())
                         .children(badge_list.iter().filter_map(|id| badges::mark(id, 20., "profile"))),
@@ -896,25 +927,32 @@ impl Render for ProfileView {
         let copied_name = self.copied == Some("username");
         let entity = cx.entity().downgrade();
         let meta = crate::ui::kit::hrow()
-            .flex_wrap()
             .items_center()
-            .gap(px(6.))
+            .min_w(px(0.))
+            .gap(px(4.))
             .text_size(px(13.))
             .line_height(px(20.))
             .text_color(tone::fg_secondary())
             .child(
                 h_flex() // ltr-ok: one left-to-right string, name#tag
                     .id("profile-username")
+                    .min_w(px(0.))
+                    .overflow_hidden()
+                    .text_color(tone::fg_primary())
+                    .hover(|d| d.underline())
                     .cursor_pointer()
                     .tooltip(glass::tooltip(if copied_name { t("Copied!") } else { t("Copy username") }.into_owned()))
                     .on_click(move |_, _, cx| {
                         let text = copy_text.clone();
                         let _ = entity.update(cx, |this, cx| this.copy("username", text, cx));
                     })
-                    .child(handle.0)
+                    .child(div().min_w(px(0.)).truncate().child(handle.0))
                     .child(div().text_color(tone::fg_muted()).child(handle.1)),
             )
-            .when_some(pronouns, |d, pr| d.child("•").child(div().truncate().child(pr)))
+            .when_some(pronouns, |d, pr| {
+                d.child(div().flex_none().text_size(px(12.)).text_color(tone::fg_muted()).child("•"))
+                    .child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&pr)))
+            })
             // the server tag they wear, on the username's line (`ServerTag`)
             // (lane profile) the same pill as in chat and the member list (hover,
             // focus ring, the server's card), in the profile's own ink, and
@@ -993,22 +1031,27 @@ impl Render for ProfileView {
                                     .when(long, |d| {
                                         d.child(
                                             div()
-                                                .id("profile-bio-more")
                                                 .min_h(px(24.))
                                                 .flex()
                                                 .items_center()
                                                 .when(rtl, |d| d.justify_end())
-                                                .cursor_pointer()
                                                 .text_size(px(13.))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(tone::fg_primary())
-                                                .on_click(move |_, _, cx| {
-                                                    let _ = weak.update(cx, |this, cx| {
-                                                        this.bio_open = !this.bio_open;
-                                                        cx.notify();
-                                                    });
-                                                })
-                                                .child(if open { t("Show less") } else { t("Show more") }.into_owned()),
+                                                // only the words take the click, underlined on hover
+                                                .child(
+                                                    div()
+                                                        .id("profile-bio-more")
+                                                        .cursor_pointer()
+                                                        .hover(|d| d.underline())
+                                                        .on_click(move |_, _, cx| {
+                                                            let _ = weak.update(cx, |this, cx| {
+                                                                this.bio_open = !this.bio_open;
+                                                                cx.notify();
+                                                            });
+                                                        })
+                                                        .child(if open { t("Show less") } else { t("Show more") }.into_owned()),
+                                                ),
                                         )
                                     })
                                     .into_any_element(),
@@ -1111,8 +1154,10 @@ impl Render for ProfileView {
                 parts.push(sections::joined(s, &uid, server.as_deref(), member.as_ref()).into_any_element());
             }
         }
-        // the full profile adds the note after the sections; the card has none
-        if !is_self && !card {
+        // the full profile adds the note after the sections; the card has
+        // none, and none shows while the profile loads (the web's note is
+        // part of the loaded card)
+        if !is_self && !card && !matches!(self.profile, Load::Loading) {
             parts.push(self.note.render().into_any_element());
         }
         // a line between sections, never before the first (`ProfileSection`:
@@ -1155,6 +1200,8 @@ impl Render for ProfileView {
                             let muted = tok::icon_muted();
                             div()
                                 .id("send")
+                                .group("profile-send")
+                                .relative()
                                 .size(px(32.))
                                 .flex()
                                 .items_center()
@@ -1166,7 +1213,21 @@ impl Render for ProfileView {
                                 .on_click(move |_, window, cx| {
                                     let _ = entity.update(cx, |this, cx| this.send(window, cx));
                                 })
-                                .child(icons::icon("paper-plane-tilt", 18., if empty { muted } else { tone::accent_text() }))
+                                // `--z-icon-muted`, the accent only under the pointer
+                                .child(icons::icon("paper-plane-tilt", 18., muted))
+                                .when(!empty, |d| {
+                                    d.child(
+                                        div()
+                                            .absolute()
+                                            .inset_0()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .opacity(0.)
+                                            .group_hover("profile-send", |s| s.opacity(1.))
+                                            .child(icons::icon("paper-plane-tilt", 18., tone::accent_text())),
+                                    )
+                                })
                         }),
                 )
             })

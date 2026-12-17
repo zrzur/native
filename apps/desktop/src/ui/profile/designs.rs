@@ -147,7 +147,7 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
                     .cursor_pointer()
                     .hover(|d| d.bg(tone::nav_hover()))
                     .on_click(move |_, window, cx| {
-                        window.close_dialog(cx);
+                        super::close_shown(window, cx);
                         let path = path.clone();
                         st.update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
                     })
@@ -188,7 +188,7 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
                     .cursor_pointer()
                     .hover(|d| d.bg(tone::nav_hover()))
                     .on_click(move |_, window, cx| {
-                        window.close_dialog(cx);
+                        super::close_shown(window, cx);
                         let path = path.clone();
                         st.update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
                     })

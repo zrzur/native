@@ -83,9 +83,17 @@ pub fn lock_notice(strong: Option<String>, text: String) -> gpui::Div {
 }
 
 /// `ProfileSkeleton`: quiet bars while the profile loads.
+/// (ProfileCard.tsx `Skeleton`: 16 px bars at 40 %, 100 %, 72 %, a 120 px
+/// box, 100 %; gap 12, radius 8, the box 10)
 pub fn skeleton() -> gpui::Div {
-    let bar = |w: f32| div().h(px(12.)).w(gpui::relative(w)).rounded(px(6.)).bg(super::tone::bg_raised());
-    v_flex().gap(px(8.)).child(bar(0.35)).child(bar(0.9)).child(bar(0.7))
+    let bar = |w: f32| div().h(px(16.)).w(gpui::relative(w)).rounded(px(8.)).bg(super::tone::bg_raised());
+    v_flex()
+        .gap(px(12.))
+        .child(bar(0.4))
+        .child(bar(1.))
+        .child(bar(0.72))
+        .child(div().h(px(120.)).w_full().rounded(px(10.)).bg(super::tone::bg_raised()))
+        .child(bar(1.))
 }
 
 /// `BotLabel`: the filled "Bot" tag (a check when verified; "Official bot"
@@ -225,6 +233,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
         return None;
     }
     let owner = perm::is_owner(s, server);
+    let in_card = fit.is_some();
     // `ProfileChipRow` (`all` on the full profile): the card folds the rest
     let mut hidden = 0;
     if let Some(fit) = fit.as_ref().filter(|f| !f.open) {
@@ -255,9 +264,10 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                 .on_click(move |_, _, cx| remove_role(&st, &sid, &uid, &roles, &rid, cx))
                 .into_any_element()
         } else {
-            div().size(px(12.)).rounded_full().bg(colour).into_any_element()
+            // ProfileRoles: an 8 px dot (12 px only where it removes the role)
+            div().size(px(8.)).rounded_full().bg(colour).into_any_element()
         };
-        chip().child(dot).child(div().truncate().child(role.name.clone())).into_any_element()
+        chip().child(dot).child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&role.name))).into_any_element()
     });
     let mut row = row().when(!folded, |d| d.flex_wrap()).gap(px(8.)).children(chips);
     if let Some(fit) = fit.filter(|_| hidden > 0) {
@@ -282,7 +292,9 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                 .child(icons::icon("plus", 14., super::tone::fg_primary())),
         );
     }
-    Some(section(Some(tf("Roles in {0}", &[arg(crate::ui::pages::applications::isolate(&sv.name))]) /* (lane sweep) name kept whole */)).child(row))
+    // the card says "Roles"; the full profile "Roles in {server}"
+    let title = if in_card { t("Roles").into_owned() } else { tf("Roles in {0}", &[arg(crate::ui::pages::applications::isolate(&sv.name))]) /* (lane sweep) name kept whole */ };
+    Some(section(Some(title)).child(row))
 }
 
 fn remove_role(state: &Entity<AppState>, server: &str, user: &str, roles: &[String], role: &str, cx: &mut App) {
@@ -319,11 +331,12 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
                 .cursor_pointer()
                 .hover(|d| d.bg(super::tone::nav_hover()))
                 .on_click(move |_, window, cx| {
-                    window.close_dialog(cx);
+                    super::close_shown(window, cx);
                     st.update(cx, |s, cx| s.open_server(&sid, cx));
                 })
-                .child(crate::ui::frame::square_avatar(icon, &sv.name, 18.))
-                .child(div().truncate().child(crate::ui::dir_text::auto_line(&sv.name)))
+                // server icons are round (Maher 2026-12-15), 16 px as the web
+                .child(crate::ui::frame::server_icon(icon, &sv.name, 16.))
+                .child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&sv.name)))
         }));
         out = out.child(label(t("Servers").into_owned())).child(row);
     }
@@ -338,11 +351,11 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
                 .cursor_pointer()
                 .hover(|d| d.bg(super::tone::nav_hover()))
                 .on_click(move |_, window, cx| {
-                    window.close_dialog(cx);
+                    super::close_shown(window, cx);
                     super::open(window, cx, &st, &uid, None);
                 })
-                .child(crate::ui::avatar::avatar(pic, 18., p, None))
-                .child(div().truncate().child(crate::ui::dir_text::auto_line(&name)))
+                .child(crate::ui::avatar::avatar(pic, 16., p, None))
+                .child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&name)))
         }));
         out = out.child(label(t("Friends").into_owned())).child(row);
     }
@@ -380,7 +393,7 @@ pub fn joined(s: &AppState, user: &str, server: Option<&str>, member: Option<&v0
         let joined_ms = m.joined_at.to_unix_timestamp_ms();
         let icon = sv.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
         facts = facts.child(fact(
-            crate::ui::frame::square_avatar(icon, &sv.name, 16.),
+            crate::ui::frame::server_icon(icon, &sv.name, 16.),
             tf("in {0} since {1}", &[arg(crate::ui::pages::applications::isolate(&sv.name)), arg(date(joined_ms))]),
         ));
     }

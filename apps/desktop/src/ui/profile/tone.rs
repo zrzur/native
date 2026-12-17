@@ -159,7 +159,7 @@ pub fn nav_hover() -> Hsla {
 
 /// Links and the accent text: the ink on a theme
 pub fn accent_text() -> Hsla {
-    current().map_or_else(tok::accent, |t| t.ink)
+    current().map_or_else(|| tok::current().accent_text, |t| t.ink)
 }
 
 /// `readableNameColour`: the colour lifted toward white until it reads on

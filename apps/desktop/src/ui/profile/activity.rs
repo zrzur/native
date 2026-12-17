@@ -356,7 +356,7 @@ pub fn line(s: &AppState, user: &v0::User) -> Option<gpui::AnyElement> {
             .text_color(tok::fg_secondary())
             .tooltip(crate::ui::profile::glass::tooltip(text.clone()))
             .child(art)
-            .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_line(&text)))
+            .child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&text)))
             .into_any_element(),
     )
 }
