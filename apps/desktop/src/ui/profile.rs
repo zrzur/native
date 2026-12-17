@@ -932,7 +932,7 @@ impl Render for ProfileView {
             .gap(px(4.))
             .text_size(px(13.))
             .line_height(px(20.))
-            .text_color(tone::fg_secondary())
+            .text_color(tone::ink2())
             .child(
                 h_flex() // ltr-ok: one left-to-right string, name#tag
                     .id("profile-username")
@@ -951,7 +951,7 @@ impl Render for ProfileView {
             )
             .when_some(pronouns, |d, pr| {
                 d.child(div().flex_none().text_size(px(12.)).text_color(tone::fg_muted()).child("•"))
-                    .child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&pr)))
+                    .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&pr)))
             })
             // the server tag they wear, on the username's line (`ServerTag`)
             // (lane profile) the same pill as in chat and the member list (hover,
@@ -1024,7 +1024,7 @@ impl Render for ProfileView {
                                         div()
                                             .text_size(px(13.))
                                             .line_height(px(20.))
-                                            .text_color(tone::fg_secondary())
+                                            .text_color(tone::ink2())
                                             .when(long && !open, |d| d.max_h(px(80.)).overflow_hidden())
                                             .child(super::markdown::render(&ctx, doc)),
                                     )
@@ -1173,6 +1173,9 @@ impl Render for ProfileView {
         let copied_id = self.copied == Some("id");
         let entity = cx.entity().downgrade();
         let id_text = uid.clone();
+        // a bot where bot DMs are on: one full-width Message button in place
+        // of the box (ProfileActions `botDms() && user.bot`)
+        let bot_dm = bot && !is_self && relation != R::Blocked && self.state.read(cx).config.as_ref().is_some_and(|c| c.feature("bot_dms"));
         // `Foot`: 12 16 16, the line over it (lane profile: faded)
         let foot = v_flex()
             .flex_shrink_0()
@@ -1180,7 +1183,19 @@ impl Render for ProfileView {
             .pt(px(12.))
             .px(px(16.))
             .pb(px(16.))
-            .when(!is_self && relation != R::Blocked, |d| {
+            .when(bot_dm, |d| {
+                let (st, u) = (self.state.clone(), uid.clone());
+                d.child(
+                    text_button("bot-dm", Some("chat-circle"), t("Message").into_owned(), true, move |_, window, cx| {
+                        close_profile(card, window, cx);
+                        st.update(cx, |s, cx| s.open_dm(&u, cx));
+                    })
+                    .w_full()
+                    .min_h(px(36.))
+                    .justify_center(),
+                )
+            })
+            .when(!is_self && relation != R::Blocked && !bot_dm, |d| {
                 // `MessageBox`: the input and its send button in one 40 px box
                 let empty = self.message.read(cx).value().trim().is_empty() || self.sending;
                 let focused = gpui::Focusable::focus_handle(self.message.read(cx), cx).is_focused(window);

@@ -115,7 +115,7 @@ pub fn commands(bot: &Bot) -> Option<gpui::Div> {
             .min_w(px(0.))
             .child(div().flex_shrink_0().font_family("monospace").text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(format!("\u{200E}/{name}\u{200E}")))
             .when(!description.is_empty(), |d| {
-                d.child(div().flex_1().min_w(px(0.)).overflow_hidden().text_size(px(13.)).text_color(super::tone::fg_muted()).child(crate::ui::dir_text::auto_one(description)))
+                d.child(div().flex_1().min_w(px(0.)).truncate().text_size(px(13.)).text_color(super::tone::fg_muted()).child(crate::ui::dir_text::auto_one(description)))
             })
     }));
     Some(section(Some(t("Commands").into_owned())).child(list).when(more > 0, |d| {
@@ -172,14 +172,14 @@ pub fn about(state: &Entity<AppState>, bot: &Bot, official: bool) -> Option<gpui
     };
     let mut facts = v_flex().gap(px(4.));
     if unverified {
-        facts = facts.child(fact("info", t("Not verified by Zrzur").into_owned(), super::tone::fg_secondary()));
+        facts = facts.child(fact("info", t("Not verified by Zrzur").into_owned(), super::tone::ink2()));
     }
     if let Some(n) = servers {
         let text = zrzur_i18n::t_args(
             "{0, plural, =0 {Not in any servers yet} one {In # server} other {In # servers}}",
             &[("0", zrzur_i18n::Arg::from(n))],
         );
-        facts = facts.child(fact("users-three", text, super::tone::fg_secondary()));
+        facts = facts.child(fact("users-three", text, super::tone::ink2()));
     }
     let mut out = section(Some(t("About this bot").into_owned())).child(facts);
     if privacy.is_some() || terms.is_some() {
@@ -230,7 +230,7 @@ pub fn owner(state: &Entity<AppState>, s: &AppState, bot: &Bot, owner_id: Option
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(super::tone::fg_primary())
         .child(crate::ui::avatar::avatar(pic, 24., p, None))
-        .child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&name)));
+        .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&name)));
     let face: gpui::AnyElement = match id {
         Some(id) => {
             let st = state.clone();

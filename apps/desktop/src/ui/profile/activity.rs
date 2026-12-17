@@ -209,7 +209,7 @@ pub fn render(
             },
         };
         let has_pic = main.is_some();
-        let fact = |text: String| div().truncate().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::fg_secondary()).child(text);
+        let fact = |text: String| div().truncate().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::ink2()).child(text);
         let head = row()
             .items_center()
             .gap(px(12.))
@@ -219,7 +219,7 @@ pub fn render(
                 v_flex()
                     .flex_1()
                     .min_w(px(0.))
-                    .child(div().truncate().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(super::tone::fg_secondary()).child(kind(a)))
+                    .child(div().truncate().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).text_color(super::tone::ink2()).child(kind(a)))
                     .child(div().truncate().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(a.name.clone()))
                     .when_some(a.details.clone().filter(|d| !d.is_empty()), |d, x| d.child(fact(x)))
                     .when_some(a.state.clone().filter(|d| !d.is_empty()), |d, x| d.child(fact(x)))
@@ -234,7 +234,7 @@ pub fn render(
                             .child(when),
                     ),
             );
-        let mut panel = v_flex().gap(px(12.)).min_w(px(0.)).p(px(12.)).rounded(px(10.)).bg(super::tone::bg_raised()).child(head);
+        let mut panel = v_flex().gap(px(12.)).min_w(px(0.)).p(px(12.)).rounded(px(10.)).bg(super::tone::panel()).child(head);
 
         // canAskToJoin: never your own; "Mutual" for anyone who sees it, "Friends" for friends
         let askable = !is_self
@@ -356,7 +356,7 @@ pub fn line(s: &AppState, user: &v0::User) -> Option<gpui::AnyElement> {
             .text_color(tok::fg_secondary())
             .tooltip(crate::ui::profile::glass::tooltip(text.clone()))
             .child(art)
-            .child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&text)))
+            .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&text)))
             .into_any_element(),
     )
 }

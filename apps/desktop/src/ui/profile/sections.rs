@@ -38,7 +38,7 @@ pub fn visible_sections(sections: Option<&[String]>) -> Vec<String> {
 
 /// `ProfileSection`: a small title over its content, no box.
 pub fn section(title: Option<String>) -> gpui::Div {
-    v_flex().gap(px(8.)).min_w(px(0.)).text_color(super::tone::fg_secondary()).when_some(title, |d, title| {
+    v_flex().gap(px(8.)).min_w(px(0.)).text_color(super::tone::ink2()).when_some(title, |d, title| {
         d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_muted()).child(crate::ui::dir_text::says(&title)))
     })
 }
@@ -62,7 +62,7 @@ pub fn chip() -> gpui::Div {
 }
 
 pub fn plain(text: String) -> gpui::Div {
-    div().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::fg_secondary()).child(text)
+    div().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::ink2()).child(text)
 }
 
 /// `PrivateNotice`: a lock and the words.
@@ -72,8 +72,8 @@ pub fn lock_notice(strong: Option<String>, text: String) -> gpui::Div {
         .gap(px(12.))
         .text_size(px(13.))
         .line_height(px(18.))
-        .text_color(super::tone::fg_secondary())
-        .child(icons::icon("lock-simple", 20., super::tone::fg_secondary()))
+        .text_color(super::tone::ink2())
+        .child(icons::icon("lock-simple", 20., super::tone::ink2()))
         .child(
             v_flex()
                 .gap(px(2.))
@@ -267,7 +267,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
             // ProfileRoles: an 8 px dot (12 px only where it removes the role)
             div().size(px(8.)).rounded_full().bg(colour).into_any_element()
         };
-        chip().child(dot).child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&role.name))).into_any_element()
+        chip().child(dot).child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&role.name))).into_any_element()
     });
     let mut row = row().when(!folded, |d| d.flex_wrap()).gap(px(8.)).children(chips);
     if let Some(fit) = fit.filter(|_| hidden > 0) {
@@ -336,7 +336,7 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
                 })
                 // server icons are round (Maher 2026-12-15), 16 px as the web
                 .child(crate::ui::frame::server_icon(icon, &sv.name, 16.))
-                .child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&sv.name)))
+                .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&sv.name)))
         }));
         out = out.child(label(t("Servers").into_owned())).child(row);
     }
@@ -355,7 +355,7 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
                     super::open(window, cx, &st, &uid, None);
                 })
                 .child(crate::ui::avatar::avatar(pic, 16., p, None))
-                .child(div().min_w(px(0.)).overflow_hidden().child(crate::ui::dir_text::auto_one(&name)))
+                .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&name)))
         }));
         out = out.child(label(t("Friends").into_owned())).child(row);
     }
@@ -381,11 +381,11 @@ pub fn joined(s: &AppState, user: &str, server: Option<&str>, member: Option<&v0
         .gap(px(4.))
         .text_size(px(13.))
         .line_height(px(20.))
-        .text_color(super::tone::fg_secondary())
+        .text_color(super::tone::ink2())
         // (lane people) the Zrzur mark (`zrzur-app-mark.svg`), never a robot;
         // in the card's ink so it suits a themed profile too (no tile: Maher's
         // no-icon-tiles rule)
-        .child(fact(crate::ui::kit::icon::bot_icon(16., super::tone::fg_secondary()).into_any_element(), tf("Zrzur since {0}", &[arg(since)])));
+        .child(fact(crate::ui::kit::icon::bot_icon(16., super::tone::ink2()).into_any_element(), tf("Zrzur since {0}", &[arg(since)])));
     if let (Some(sid), Some(m)) = (server, member)
         && let Some(sv) = s.store.servers.get(sid)
     {

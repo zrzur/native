@@ -140,6 +140,12 @@ pub fn fg_secondary() -> Hsla {
     current().map_or_else(tok::fg_secondary, |t| t.secondary)
 }
 
+/// `--profile-ink-2`: the second ink (bio, meta, facts). On a theme it is
+/// the muted amount, not the secondary one (profileTheme.ts)
+pub fn ink2() -> Hsla {
+    current().map_or_else(tok::fg_secondary, |t| t.muted)
+}
+
 pub fn fg_muted() -> Hsla {
     current().map_or_else(tok::fg_muted, |t| t.muted)
 }
@@ -151,6 +157,11 @@ pub fn border_subtle() -> Hsla {
 /// Chips, fields and panels: `--profile-chip`, else `--z-bg-input`
 pub fn bg_raised() -> Hsla {
     current().map_or_else(|| tok::current().bg_input, |t| t.chip)
+}
+
+/// `--profile-panel`, else `--z-dialog-card` (ProfileCard `panel`)
+pub fn panel() -> Hsla {
+    current().map_or_else(|| tok::current().dialog_card, |t| t.chip)
 }
 
 pub fn nav_hover() -> Hsla {

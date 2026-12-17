@@ -483,7 +483,9 @@ pub fn render(state: &gpui::Entity<AppState>, s: &AppState, profile: &v0::UserPr
                 .bg(if on { super::tone::fg_primary() } else { super::tone::bg_raised() })
                 .text_size(px(12.))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(if on { tok::bg_frame() } else { super::tone::fg_primary() })
+                // the picked tab's words in the theme's top colour (`--profile-ring`)
+                .text_color(if on { super::tone::current().map_or_else(|| tok::current().bg_floating, |t| t.top) } else { super::tone::fg_primary() })
+                .when(!on, |d| d.hover(|d| d.bg(super::tone::nav_hover())))
                 .cursor_pointer()
                 .on_click(move |_, _, cx| {
                     let pick = pick.clone();
