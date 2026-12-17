@@ -259,14 +259,14 @@ fn row(label: String, value: AnyElement) -> AnyElement {
         .w_full()
         .items_start()
         .gap(px(12.))
-        // the value keeps to one line (a long video line wrapped its codec
-        // onto a line of its own in Arabic); a long label gives way instead
-        .child(div().flex_shrink_1().min_w_0().truncate().text_color(tok::fg_secondary()).child(label))
+        // the label keeps its words ("Your screen" was cut to "Dein
+        // Bildsc..." by the value's hint below it, Maher 2026-12-16): only a
+        // long name is cut, at 150; the value takes the rest and its hint wraps
+        .child(div().flex_none().max_w(px(150.)).truncate().text_color(tok::fg_secondary()).child(label))
         .child(
             div()
                 .flex_1()
-                .flex_shrink_0()
-                .max_w(px(232.))
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .when(!rtl, |d| d.items_end().text_right())
@@ -533,16 +533,23 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                 stream.codec.clone(),
             ]);
             let line = if line.is_empty() { t("Paused").into_owned() } else { line };
-            let mut value = v_flex().when(!is_rtl(), |d| d.items_end()).when(is_rtl(), |d| d.items_start()).child(div().whitespace_nowrap().child(line));
+            let value = v_flex().when(!is_rtl(), |d| d.items_end()).when(is_rtl(), |d| d.items_start()).child(div().whitespace_nowrap().child(line));
+            // the notes under the whole row, at its full width (in the value's
+            // narrow column "60 fps" fell onto a line of its own)
+            let mut notes = v_flex().w_full().when(!is_rtl(), |d| d.items_end().text_right()).when(is_rtl(), |d| d.items_start());
+            let mut any = false;
             if let Some(target) = stream.label.target {
                 let target_line = join(vec![Some(format!("{}×{}", target.width, target.height)), target.fps.map(|f| format!("{f} fps"))]);
                 let words = if stream.out { tf("Chosen quality: {0}", &[arg(target_line)]) } else { tf("Sent at up to: {0}", &[arg(target_line)]) };
-                value = value.child(hint(words, false));
+                notes = notes.child(hint(words, false));
+                any = true;
             }
             if let Some(why) = shortfall_text(stream, weak) {
-                value = value.child(hint(why, true));
+                notes = notes.child(hint(why, true));
+                any = true;
             }
-            items.push(row(name_of(s, server.as_deref(), &stream.label), value.into_any_element()));
+            let r = row(name_of(s, server.as_deref(), &stream.label), value.into_any_element());
+            items.push(if any { v_flex().w_full().child(r).child(notes).into_any_element() } else { r });
         }
         body = body.child(section(t("Video and screen share").into_owned())).child(rows(items));
     }

@@ -314,7 +314,9 @@ pub fn snackbar_toast(item: &SnackbarItem, cx: &App) -> gpui::Div {
                 .text_size(px(13.))
                 .line_height(px(20.))
                 .text_color(tk.fg_primary)
-                .child(body),
+                // may shrink and wrap: a long notice (the crash one) ran
+                // out of the toast past its buttons
+                .child(div().min_w_0().max_w_full().child(body)),
         )
         .when_some(item.action.clone(), |d, (label, f)| {
             d.child(
