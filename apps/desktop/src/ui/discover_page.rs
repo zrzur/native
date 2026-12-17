@@ -1056,7 +1056,7 @@ impl Render for BotPage {
                     .font_family("IBM Plex Mono")
                     .text_size(px(14.))
                     .text_color(tok::fg_secondary())
-                    .child(format!("\u{2066}/{name}\u{2069}"))
+                    .child(format!("\u{200E}/{name}\u{200E}"))
             };
             let mut part = v_flex().child(h2(t("Commands").into_owned()));
             if registered {
