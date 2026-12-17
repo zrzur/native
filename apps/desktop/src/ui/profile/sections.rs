@@ -238,7 +238,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
     let mut hidden = 0;
     if let Some(fit) = fit.as_ref().filter(|f| !f.open) {
         let widths: Vec<f32> = list.iter().map(|(_, r)| super::chip_row::text_width(window, &r.name, FontWeight::MEDIUM) + 12. + 4. + 26.).collect();
-        let room = fit.room - if editable { 28. + super::chip_row::GAP } else { 0. };
+        let room = fit.room - if editable { super::chip_row::text_width(window, &t("Add role"), FontWeight::MEDIUM) + 24. + super::chip_row::GAP } else { 0. };
         if let Some(keep) = super::chip_row::fits(&widths, room) {
             hidden = list.len() - keep;
             list.truncate(keep);
@@ -279,8 +279,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
             chip()
                 .id("role-add")
                 .cursor_pointer()
-                .hover(|d| d.bg(super::tone::nav_hover()))
-                .tooltip(crate::ui::profile::glass::tooltip(t("Add role").into_owned()))
+                .hover(|d| d.bg(super::tone::nav_hover()).text_color(super::tone::fg_primary()))
                 .on_click(move |_, window, cx| {
                     crate::ui::menus::hooks::open(
                         crate::ui::menus::hooks::Dialog::UserProfileRoles { server: sid.clone(), user: uid.clone() },
@@ -289,7 +288,9 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                         &st,
                     )
                 })
-                .child(icons::icon("plus", 14., super::tone::fg_primary())),
+                // the words, no "+" (Maher: no cross shapes, 2026-12-11)
+                .text_color(super::tone::ink2())
+                .child(t("Add role").into_owned()),
         );
     }
     // the card says "Roles"; the full profile "Roles in {server}"

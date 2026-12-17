@@ -769,7 +769,7 @@ impl Render for ProfileView {
             if public_bot {
                 let (st, u) = (state.clone(), uid.clone());
                 // (Maher 2026-12-17) Add bot in our accent
-                actions = actions.child(text_button("add-bot", Some("plus"), t("Add bot").into_owned(), true, move |_, window, cx| {
+                actions = actions.child(text_button("add-bot", None, t("Add bot").into_owned(), true, move |_, window, cx| {
                     crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
                 }));
             }
@@ -825,7 +825,7 @@ impl Render for ProfileView {
         // the name, then on the edge under the banner)
         let add_bot = (card && bot && !is_self && bot::is_public(&self.bot)).then(|| {
             let (st, u) = (state.clone(), uid.clone());
-            text_button("add-bot", Some("plus"), t("Add bot").into_owned(), true, move |_, window, cx| {
+            text_button("add-bot", None, t("Add bot").into_owned(), true, move |_, window, cx| {
                 crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
             })
             .h(px(28.))
