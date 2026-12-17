@@ -3549,6 +3549,34 @@ pub fn calendar_time(id: &str) -> String {
     calendar_ms(time::ulid_ms(id)).unwrap_or_else(|| time::message_time(id))
 }
 
+/// The weekday names of the app's language (it was always English)
+fn day_locale() -> chrono::Locale {
+    use zrzur_i18n::Locale as L;
+    match zrzur_i18n::locale() {
+        L::Ar => chrono::Locale::ar_SA,
+        L::De => chrono::Locale::de_DE,
+        L::Fr => chrono::Locale::fr_FR,
+        L::Es => chrono::Locale::es_ES,
+        L::Ru => chrono::Locale::ru_RU,
+        L::ZhHans => chrono::Locale::zh_CN,
+        _ => chrono::Locale::en_US,
+    }
+}
+
+/// dayjs's `L` in the app's language: 12/05/2026 in English, 05.12.2026 in
+/// German and Russian, 05/12/2026 in French and Spanish, 2026/12/05 in
+/// Chinese, 5/12/2026 in Arabic (it was the English order everywhere)
+fn numeric_date(y: i32, m: u32, d: u32) -> String {
+    use zrzur_i18n::Locale as L;
+    match zrzur_i18n::locale() {
+        L::De | L::Ru => format!("{d:02}.{m:02}.{y}"),
+        L::Fr | L::Es => format!("{d:02}/{m:02}/{y}"),
+        L::ZhHans => format!("{y}/{m:02}/{d:02}"),
+        L::Ar => format!("{d}/{m}/{y}"),
+        _ => format!("{m:02}/{d:02}/{y}"),
+    }
+}
+
 /// [`calendar_time`] for a time in Unix milliseconds.
 pub fn calendar_ms(ms: i64) -> Option<String> {
     use chrono::{Datelike, Local, TimeZone};
@@ -3573,10 +3601,10 @@ pub fn calendar_ms(ms: i64) -> Option<String> {
             out.push_str(&t0.format("%H:%M").to_string());
             rest = r;
         } else if let Some(r) = rest.strip_prefix("dddd") {
-            out.push_str(&t0.format_localized("%A", chrono::Locale::en_US).to_string());
+            out.push_str(&t0.format_localized("%A", day_locale()).to_string());
             rest = r;
         } else if let Some(r) = rest.strip_prefix('L') {
-            out.push_str(&format!("{:02}/{:02}/{}", t0.month(), t0.day(), t0.year()));
+            out.push_str(&numeric_date(t0.year(), t0.month(), t0.day()));
             rest = r;
         } else {
             let c = rest.chars().next().unwrap_or_default();
