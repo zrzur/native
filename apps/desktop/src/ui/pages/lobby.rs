@@ -1393,7 +1393,7 @@ impl Page {
                                     None,
                                 ))
                                 .child(
-                                    kit::auto_dir(&name)
+                                    kit::auto_name(&name)
                                         .flex_1()
                                         .min_w_0()
                                         .text_size(px(14.))

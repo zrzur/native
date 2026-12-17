@@ -550,6 +550,14 @@ pub fn auto_dir(text: &str) -> gpui::Div {
     if rtl { d.text_right() } else { d }
 }
 
+/// A name in a row (a person, a team): its own reading direction like
+/// [`auto_dir`], but placed at the row's start like the web's `<bdi>` in
+/// a line, never pushed to the far side by its letters (an Arabic name in a
+/// German inbox sat at the right, away from its picture, Maher 2026-12-17)
+pub fn auto_name(text: &str) -> gpui::Div {
+    start(div().child(crate::ui::dir_text::name_one(text)))
+}
+
 /// A line read right to left: GPUI lays a line out with a left-to-right
 /// base, so a Latin name or the full stop of an Arabic sentence lands at
 /// the wrong end. RIGHT-TO-LEFT MARKs at both ends make the shaper

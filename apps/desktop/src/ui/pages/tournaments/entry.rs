@@ -906,7 +906,7 @@ impl Detail {
                             .rounded(px(8.))
                             .bg(tok::bg_input())
                             .text_size(px(13.))
-                            .child(kit::auto_dir(&name).flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap())
+                            .child(kit::auto_name(&name).flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap())
                             .child(
                                 sp::button(&p, SharedString::from(format!("mvp-vote-{c}")), t("Vote").into_owned(), Variant::Tonal).on_click(
                                     move |_, _, cx| {

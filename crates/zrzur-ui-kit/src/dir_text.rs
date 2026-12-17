@@ -166,6 +166,9 @@ pub fn auto(s: impl AsRef<str>) -> AnyElement {
 pub struct OneLine {
     text: SharedString,
     base: BaseDirection,
+    /// Drawn at the start of the app's direction (a name in a row), not at
+    /// the side its own letters read from
+    at_start: bool,
 }
 
 const ELLIPSIS: char = '\u{2026}';
@@ -337,7 +340,8 @@ impl Element for OneLine {
         cx: &mut App,
     ) {
         let Some((line, lh, rtl)) = state.take() else { return };
-        let x = if rtl { bounds.origin.x + bounds.size.width - line.width } else { bounds.origin.x };
+        let right = if self.at_start { is_rtl() } else { rtl };
+        let x = if right { bounds.origin.x + bounds.size.width - line.width } else { bounds.origin.x };
         let _ = line.paint(point(x, bounds.origin.y), lh, TextAlign::Left, None, window, cx);
     }
 }
@@ -355,7 +359,7 @@ pub fn says_one(s: impl AsRef<str>) -> AnyElement {
         return SharedString::from(s.to_owned()).into_any_element();
     }
     let base = if is_rtl() { BaseDirection::Fixed(Direction::Rtl) } else { BaseDirection::Auto { fallback: Direction::Ltr } };
-    OneLine { text: bare(s), base }.into_any_element()
+    OneLine { text: bare(s), base, at_start: false }.into_any_element()
 }
 
 /// [`auto_line`] that ends in an ellipsis on the correct side when it overflows.
@@ -365,7 +369,19 @@ pub fn auto_one(s: impl AsRef<str>) -> AnyElement {
         return SharedString::from(s.to_owned()).into_any_element();
     }
     let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
-    OneLine { text: bare(s), base: BaseDirection::Auto { fallback } }.into_any_element()
+    OneLine { text: bare(s), base: BaseDirection::Auto { fallback }, at_start: false }.into_any_element()
+}
+
+/// [`auto_one`] for a name in a row: read in its own direction, drawn at
+/// the start of the app's (an Arabic name in a German list sat at the far
+/// right, away from its picture)
+pub fn name_one(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) {
+        return SharedString::from(s.to_owned()).into_any_element();
+    }
+    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    OneLine { text: bare(s), base: BaseDirection::Auto { fallback }, at_start: true }.into_any_element()
 }
 
 #[cfg(test)]
