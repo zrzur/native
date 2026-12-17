@@ -61,6 +61,8 @@ pub mod icons {
         drawing!("lock-simple"),
         drawing!("caret-right"),
         drawing!("caret-down"),
+        // an open select menu (interactions/components.rs)
+        drawing!("caret-up"),
         drawing!("caret-left"),
         drawing!("arrow-square-out"),
         drawing!("archive"),

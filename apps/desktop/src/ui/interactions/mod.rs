@@ -28,7 +28,7 @@ use std::time::Duration;
 use gpui::{
     AnyElement, AnyView, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, prelude::FluentBuilder, px,
+    div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::{Value, json};
@@ -801,9 +801,15 @@ pub fn command_picker(
                 note("No commands match").into_any_element()
             } else {
                 let on_pick = std::rc::Rc::new(on_pick);
+                // Discord: each command beside its app's picture
+                let pictures: Vec<Option<String>> = list
+                    .iter()
+                    .take(25)
+                    .map(|(c, _)| crate::ui::avatar::user_avatar(state.read(cx), &c.application_id, None))
+                    .collect();
                 v_flex()
                     .p(px(4.))
-                    .children(list.into_iter().take(25).enumerate().map(|(i, (c, app))| {
+                    .children(list.into_iter().take(25).zip(pictures).enumerate().map(|(i, ((c, app), picture))| {
                         let pick = on_pick.clone();
                         let insert = format!("/{} ", c.name);
                         row()
@@ -818,6 +824,12 @@ pub fn command_picker(
                             .when(i == active, |d| d.bg(z::float_hover()))
                             .hover(|s| s.bg(z::float_hover()))
                             .on_click(move |_, window, cx| pick(insert.clone(), window, cx))
+                            .child(
+                                img(SharedString::from(picture.unwrap_or_default()))
+                                    .size(px(32.))
+                                    .flex_none()
+                                    .rounded_full(),
+                            )
                             .child(
                                 v_flex()
                                     .flex_1()
@@ -1124,14 +1136,14 @@ pub fn ephemeral_messages(
                     body = body.child(crate::ui::markdown::render(&ctx, doc));
                 }
                 if !m.components.is_empty() {
-                    body = body.children(components::blocks(
+                    body = body.child(v_flex().gap(px(8.)).mt(px(4.)).children(components::blocks(
                         state,
                         channel,
                         &m.id,
                         &m.components,
                         server.as_deref(),
                         cx,
-                    ));
+                    )));
                 }
                 let (ch, id) = (channel.to_owned(), m.id.clone());
                 let only = row()
@@ -1400,8 +1412,18 @@ pub fn dev_preview(
                 { "type": "Separator", "divider": true, "spacing": "Small" },
                 { "type": "ActionRow", "components": [
                     { "type": "StringSelect", "custom_id": "s", "placeholder": "Choose a colour", "options": [
-                        { "label": "Red", "value": "red" }, { "label": "Blue", "value": "blue", "description": "Like the sky" }
+                        { "label": "Red", "value": "red", "emoji": "🍎", "description": "Warm and bright" },
+                        { "label": "Blue", "value": "blue", "emoji": "🌊", "description": "Like the sky" },
+                        { "label": "Green", "value": "green", "emoji": "🌿" }
                     ]}
+                ]},
+                { "type": "ActionRow", "components": [
+                    { "type": "UserSelect", "custom_id": "u", "placeholder": "Pick a member" }
+                ]},
+                { "type": "ActionRow", "components": [
+                    { "type": "Button", "style": "Secondary", "emoji": "🔴", "custom_id": "x1" },
+                    { "type": "Button", "style": "Secondary", "emoji": "🔵", "custom_id": "o1" },
+                    { "type": "Button", "style": "Primary", "emoji": "🎮", "label": "Play", "custom_id": "p" }
                 ]},
                 { "type": "Container", "accent": "#55DCC8", "components": [
                     { "type": "Section", "text": ["A section with a button"], "button": { "type": "Button", "style": "Secondary", "label": "More", "custom_id": "m" } }
@@ -1411,6 +1433,10 @@ pub fn dev_preview(
             let st = self.state.clone();
             let ch = self.channel.clone();
             let picker = command_picker(&st, &ch, "/", 0, |_, _, _| {}, cx);
+            let server = match st.read(cx).store.channels.get(&ch) {
+                Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
+                _ => None,
+            };
             let eph = ephemeral_messages(&st, &ch, &mut self.docs, cx);
             let me = st
                 .read(cx)
@@ -1428,9 +1454,10 @@ pub fn dev_preview(
                 .bg(z::bg_chat())
                 .child(header)
                 .child(
-                    div()
+                    v_flex()
+                        .gap(px(8.))
                         .pl(px(48.))
-                        .children(components::blocks(&st, &ch, "preview", &sample, None, cx)),
+                        .children(components::blocks(&st, &ch, "preview", &sample, server.as_deref(), cx)),
                 )
                 .children(eph)
                 .children(bot_start_bar(&st, &ch, cx))

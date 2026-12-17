@@ -314,10 +314,10 @@ impl ModalForm {
                 let options =
                     super::components::entity_options(state.read(cx), server.as_deref(), c)
                         .into_iter()
-                        .map(|(value, label, description)| v0::SelectOption {
-                            label,
-                            value,
-                            description,
+                        .map(|o| v0::SelectOption {
+                            label: o.label,
+                            value: o.value,
+                            description: o.description,
                             emoji: None,
                             default: false,
                         })

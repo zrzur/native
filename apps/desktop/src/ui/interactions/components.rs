@@ -45,6 +45,74 @@ fn doc(content: &str) -> Rc<zrzur_markdown::Document> {
 struct Menus {
     open: Option<String>,
     picked: HashMap<String, HashSet<String>>,
+    /// when a click outside closed a list: the same click on its field
+    /// must not open it again
+    closed_at: Option<(String, std::time::Instant)>,
+}
+
+/// One choice of a select menu, as Discord draws it: an emoji, a member's
+/// picture, a role's colour or a channel's sign at the start.
+pub(super) struct Opt {
+    pub value: String,
+    pub label: String,
+    pub description: Option<String>,
+    pub mark: Mark,
+}
+
+pub(super) enum Mark {
+    None,
+    /// a unicode emoji or a custom emoji's id
+    Emoji(String),
+    /// a member's picture
+    Picture(Option<String>),
+    /// a role's colour (a small dot)
+    Colour(Option<gpui::Hsla>),
+    /// a text channel
+    Channel,
+}
+
+impl Opt {
+    pub fn plain(value: String, label: String, description: Option<String>) -> Self {
+        Opt { value, label, description, mark: Mark::None }
+    }
+}
+
+/// A unicode emoji as text, a custom emoji (its 26-letter id) as its
+/// picture, at `size` px.
+pub(super) fn emoji_element(e: &str, size: f32) -> Option<AnyElement> {
+    let e = e.trim();
+    if e.is_empty() {
+        return None;
+    }
+    if e.len() == 26 && e.chars().all(|c| c.is_ascii_alphanumeric()) {
+        let url = crate::ui::markdown::custom_emoji_url(e)?;
+        return Some(gpui::StyledImage::object_fit(img(SharedString::from(url)), gpui::ObjectFit::Contain).size(px(size)).flex_none().into_any_element());
+    }
+    Some(div().flex_none().text_size(px(size * 0.9)).line_height(px(size)).child(e.to_owned()).into_any_element())
+}
+
+fn mark_element(mark: &Mark) -> Option<AnyElement> {
+    match mark {
+        Mark::None => None,
+        Mark::Emoji(e) => emoji_element(e, 20.),
+        Mark::Picture(url) => Some(
+            img(SharedString::from(url.clone().unwrap_or_default()))
+                .size(px(20.))
+                .flex_none()
+                .rounded_full()
+                .into_any_element(),
+        ),
+        Mark::Colour(c) => Some(
+            div()
+                .size(px(10.))
+                .mx(px(5.))
+                .flex_none()
+                .rounded_full()
+                .bg(c.unwrap_or(z::fg_muted()))
+                .into_any_element(),
+        ),
+        Mark::Channel => Some(icon("hash", 18., z::icon_muted()).into_any_element()),
+    }
 }
 impl gpui::Global for Menus {}
 
@@ -416,12 +484,8 @@ fn component(
                 .font_weight(FontWeight::MEDIUM)
                 .when(off, |d| d.opacity(0.5).cursor_not_allowed())
                 .when(!off, |d| d.cursor_pointer().hover(|s| s.opacity(0.92)))
-                .children(
-                    emoji
-                        .as_ref()
-                        .filter(|e| !e.is_empty() && !e.chars().all(|c| c.is_ascii_alphanumeric()))
-                        .cloned(),
-                )
+                // a custom emoji shows its picture, as Discord
+                .children(emoji.as_deref().and_then(|e| emoji_element(e, if square { 22. } else { 18. })))
                 .children(label.clone())
                 .when(link.is_some(), |d| {
                     d.child(icon("arrow-square-out", 16., fg)) // (lane icons) LinkButton: 16
@@ -465,9 +529,14 @@ fn component(
             restrict,
             ..
         } => {
-            let opts: Vec<(String, String, Option<String>)> = options
+            let opts: Vec<Opt> = options
                 .iter()
-                .map(|o| (o.value.clone(), o.label.clone(), o.description.clone()))
+                .map(|o| Opt {
+                    value: o.value.clone(),
+                    label: o.label.clone(),
+                    description: o.description.clone(),
+                    mark: o.emoji.clone().map(Mark::Emoji).unwrap_or(Mark::None),
+                })
                 .collect();
             select(
                 state,
@@ -481,143 +550,70 @@ fn component(
                 cx,
             )
         }
-        v0::Component::UserSelect {
+        v0::Component::UserSelect { custom_id, placeholder, max_values, disabled, restrict, .. }
+        | v0::Component::MentionableSelect { custom_id, placeholder, max_values, disabled, restrict, .. }
+        | v0::Component::RoleSelect { custom_id, placeholder, max_values, disabled, restrict, .. }
+        | v0::Component::ChannelSelect { custom_id, placeholder, max_values, disabled, restrict, .. } => select(
+            state,
+            channel,
+            message,
             custom_id,
-            placeholder,
-            max_values,
-            disabled,
-            restrict,
-            ..
-        }
-        | v0::Component::MentionableSelect {
-            custom_id,
-            placeholder,
-            max_values,
-            disabled,
-            restrict,
-            ..
-        } => {
-            let opts = server
-                .map(|sv| {
-                    let mut v: Vec<(String, String, Option<String>)> = s
-                        .store
-                        .members
-                        .keys()
-                        .filter(|(x, _)| x == sv)
-                        .map(|(_, u)| (u.clone(), crate::ui::people::name_in(&s.store, u, Some(sv)), None))
-                        .collect();
-                    v.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
-                    v.truncate(100);
-                    v
-                })
-                .unwrap_or_default();
-            select(
-                state,
-                channel,
-                message,
-                custom_id,
-                opts,
-                placeholder.clone(),
-                max_values.unwrap_or(1),
-                *disabled || !allowed(s, restrict, server),
-                cx,
-            )
-        }
-        v0::Component::RoleSelect {
-            custom_id,
-            placeholder,
-            max_values,
-            disabled,
-            restrict,
-            ..
-        } => {
-            let mut opts: Vec<(i64, String, String)> = server
-                .and_then(|sv| s.store.servers.get(sv))
-                .map(|srv| {
-                    srv.roles
-                        .iter()
-                        .map(|(id, r)| (r.rank, id.clone(), r.name.clone()))
-                        .collect()
-                })
-                .unwrap_or_default();
-            opts.sort();
-            let opts = opts.into_iter().map(|(_, id, n)| (id, n, None)).collect();
-            select(
-                state,
-                channel,
-                message,
-                custom_id,
-                opts,
-                placeholder.clone(),
-                max_values.unwrap_or(1),
-                *disabled || !allowed(s, restrict, server),
-                cx,
-            )
-        }
-        v0::Component::ChannelSelect {
-            custom_id,
-            placeholder,
-            max_values,
-            disabled,
-            restrict,
-            ..
-        } => {
-            let opts = server
-                .and_then(|sv| s.store.servers.get(sv))
-                .map(|srv| {
-                    srv.channels
-                        .iter()
-                        .filter_map(|c| match s.store.channels.get(c) {
-                            Some(v0::Channel::TextChannel { name, .. }) => {
-                                Some((c.clone(), format!("#{name}"), None))
-                            }
-                            _ => None,
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            select(
-                state,
-                channel,
-                message,
-                custom_id,
-                opts,
-                placeholder.clone(),
-                max_values.unwrap_or(1),
-                *disabled || !allowed(s, restrict, server),
-                cx,
-            )
-        }
+            entity_options(s, server, c),
+            placeholder.clone(),
+            max_values.unwrap_or(1),
+            *disabled || !allowed(s, restrict, server),
+            cx,
+        ),
         // form fields only appear in a bot's form (modal.rs)
         _ => div().into_any_element(),
     }
 }
 
-/// The choices of a user, role or channel select (`UserSelect` …), as
-/// `(value, label, description)`; also used by a bot's form (modal.rs).
-pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Component) -> Vec<(String, String, Option<String>)> {
+/// The choices of a user, role or channel select (`UserSelect` …), with
+/// the member's picture, the role's colour or the channel's sign; also a
+/// bot's form (modal.rs).
+pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Component) -> Vec<Opt> {
     match c {
         v0::Component::UserSelect { .. } | v0::Component::MentionableSelect { .. } => server
             .map(|sv| {
-                let mut v: Vec<(String, String, Option<String>)> = s
+                let mut v: Vec<Opt> = s
                     .store
                     .members
                     .keys()
                     .filter(|(x, _)| x == sv)
-                    .map(|(_, u)| (u.clone(), crate::ui::people::name_in(&s.store, u, Some(sv)), None))
+                    .map(|(_, u)| Opt {
+                        value: u.clone(),
+                        label: crate::ui::people::name_in(&s.store, u, Some(sv)),
+                        // the username under the name, when it says something else
+                        description: s
+                            .store
+                            .users
+                            .get(u)
+                            .map(|x| x.username.clone())
+                            .filter(|n| !n.eq_ignore_ascii_case(&crate::ui::people::name_in(&s.store, u, Some(sv)))),
+                        mark: Mark::Picture(crate::ui::avatar::user_avatar(s, u, Some(sv))),
+                    })
                     .collect();
-                v.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+                v.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
                 v.truncate(100);
                 v
             })
             .unwrap_or_default(),
         v0::Component::RoleSelect { .. } => {
-            let mut opts: Vec<(i64, String, String)> = server
+            let mut roles: Vec<(i64, Opt)> = server
                 .and_then(|sv| s.store.servers.get(sv))
-                .map(|srv| srv.roles.iter().map(|(id, r)| (r.rank, id.clone(), r.name.clone())).collect())
+                .map(|srv| {
+                    srv.roles
+                        .iter()
+                        .map(|(id, r)| {
+                            let colour = r.colour.as_deref().and_then(crate::ui::chat::css_colour);
+                            (r.rank, Opt { value: id.clone(), label: r.name.clone(), description: None, mark: Mark::Colour(colour) })
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
-            opts.sort();
-            opts.into_iter().map(|(_, id, n)| (id, n, None)).collect()
+            roles.sort_by_key(|(rank, _)| *rank);
+            roles.into_iter().map(|(_, o)| o).collect()
         }
         v0::Component::ChannelSelect { .. } => server
             .and_then(|sv| s.store.servers.get(sv))
@@ -625,7 +621,9 @@ pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Compone
                 srv.channels
                     .iter()
                     .filter_map(|c| match s.store.channels.get(c) {
-                        Some(v0::Channel::TextChannel { name, .. }) => Some((c.clone(), format!("#{name}"), None)),
+                        Some(v0::Channel::TextChannel { name, .. }) => {
+                            Some(Opt { value: c.clone(), label: name.clone(), description: None, mark: Mark::Channel })
+                        }
                         _ => None,
                     })
                     .collect()
@@ -643,29 +641,44 @@ fn select(
     channel: &str,
     message: &str,
     custom_id: &str,
-    options: Vec<(String, String, Option<String>)>,
+    options: Vec<Opt>,
     placeholder: Option<String>,
     max: u8,
     disabled: bool,
     cx: &App,
 ) -> AnyElement {
+    const WIDTH: f32 = 400.;
     let key = format!("{message}:{custom_id}");
     let m = cx.try_global::<Menus>();
     let open = m.is_some_and(|m| m.open.as_deref() == Some(key.as_str()));
-    let picked: HashSet<String> = m
-        .and_then(|m| m.picked.get(&key).cloned())
-        .unwrap_or_default();
+    let picked: HashSet<String> = m.and_then(|m| m.picked.get(&key).cloned()).unwrap_or_default();
     let busy = store(cx).is_some_and(|x| x.busy.contains(&key));
     let error = store(cx).and_then(|x| x.component_errors.get(&key).cloned());
-    let shown = if picked.is_empty() {
-        placeholder.unwrap_or_else(|| t("Make a selection").into_owned())
-    } else {
-        options
-            .iter()
-            .filter(|o| picked.contains(&o.0))
-            .map(|o| o.1.clone())
-            .collect::<Vec<_>>()
-            .join(", ")
+    let off = disabled || busy;
+    let multi = max > 1;
+
+    // the field: what is chosen (with its mark), or the placeholder
+    let chosen: Vec<&Opt> = options.iter().filter(|o| picked.contains(&o.value)).collect();
+    let shown: AnyElement = match chosen.as_slice() {
+        [] => div()
+            .min_w_0()
+            .truncate()
+            .text_color(z::fg_muted())
+            .child(placeholder.unwrap_or_else(|| t("Make a selection").into_owned()))
+            .into_any_element(),
+        [one] => row()
+            .min_w_0()
+            .gap(px(8.))
+            .items_center()
+            .children(mark_element(&one.mark))
+            .child(div().min_w_0().truncate().text_color(z::fg_primary()).child(one.label.clone()))
+            .into_any_element(),
+        many => div()
+            .min_w_0()
+            .truncate()
+            .text_color(z::fg_primary())
+            .child(many.iter().map(|o| o.label.as_str()).collect::<Vec<_>>().join(", "))
+            .into_any_element(),
     };
     let k1 = key.clone();
     let trigger = row()
@@ -682,129 +695,141 @@ fn select(
         .border_color(if open { z::accent() } else { z::border_soft() })
         .bg(z::bg_input())
         .text_size(px(14.))
-        .text_color(if picked.is_empty() {
-            z::fg_muted()
-        } else {
-            z::fg_primary()
-        })
-        .when(disabled || busy, |d| d.opacity(0.5).cursor_not_allowed())
-        .when(!disabled && !busy, |d| {
+        .when(off, |d| d.opacity(0.5).cursor_not_allowed())
+        .when(!off && !open, |d| d.hover(|s| s.border_color(z::border_strong())))
+        .when(!off, |d| {
             d.cursor_pointer().on_click(move |_, _, cx| {
                 let m = menus(cx);
-                m.open = if m.open.as_deref() == Some(k1.as_str()) {
-                    None
-                } else {
-                    Some(k1.clone())
-                };
+                // the click that closed it from outside is not a new one
+                let just_closed = m
+                    .closed_at
+                    .take()
+                    .is_some_and(|(k, at)| k == k1 && at.elapsed() < std::time::Duration::from_millis(300));
+                m.open = if just_closed || m.open.as_deref() == Some(k1.as_str()) { None } else { Some(k1.clone()) };
                 cx.refresh_windows();
             })
         })
-        .child(div().truncate().child(shown))
-        .child(icon("caret-down", 16., z::icon_muted()));
+        .child(shown)
+        .child(
+            div()
+                .flex_none()
+                .when(open, |d| d.child(icon("caret-up", 16., z::fg_primary())))
+                .when(!open, |d| d.child(icon("caret-down", 16., z::icon_muted()))),
+        );
+
+    // Discord's list: floats over the messages under the field, a shadow,
+    // a row per choice; the chosen ones in the accent, never a check mark
     let list = open.then(|| {
-        let multi = max > 1;
-        v_flex()
-            .id(SharedString::from(format!("select-list-{key}")))
-            .mt(px(4.))
-            .max_h(px(280.))
-            .overflow_y_scroll()
-            .p(px(4.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(z::popover_border())
-            .bg(z::popover_bg())
-            .children(options.iter().map(|(value, label, description)| {
-                let (st, ch, msg, cid, k, v) = (
-                    state.clone(),
-                    channel.to_owned(),
-                    message.to_owned(),
-                    custom_id.to_owned(),
-                    key.clone(),
-                    value.clone(),
-                );
-                let ticked = picked.contains(value);
-                row()
-                    .id(SharedString::from(format!("option-{key}-{value}")))
-                    .items_center()
-                    .gap(px(8.))
-                    .px(px(10.))
-                    .py(px(6.))
-                    .rounded(px(6.))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(z::float_hover()))
-                    .when(ticked, |d| d.bg(z::accent_muted()))
-                    .on_click(move |_, _, cx| {
-                        let m = menus(cx);
-                        if multi {
-                            let set = m.picked.entry(k.clone()).or_default();
-                            if !set.remove(&v) && set.len() < max as usize {
-                                set.insert(v.clone());
-                            }
-                        } else {
-                            m.picked.insert(k.clone(), HashSet::from([v.clone()]));
-                            m.open = None;
-                            use_component(&st, &ch, &msg, &cid, Some(vec![v.clone()]), cx);
+        let k_out = key.clone();
+        let rows = options.iter().map(|o| {
+            let (st, ch, msg, cid, k, v) =
+                (state.clone(), channel.to_owned(), message.to_owned(), custom_id.to_owned(), key.clone(), o.value.clone());
+            let on = picked.contains(&o.value);
+            row()
+                .id(SharedString::from(format!("option-{key}-{}", o.value)))
+                .items_center()
+                .gap(px(10.))
+                .px(px(10.))
+                .py(px(8.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(if on { z::accent() } else { gpui::transparent_black() })
+                .when(on, |d| d.bg(z::accent_muted()))
+                .when(!on, |d| d.hover(|s| s.bg(z::float_hover())))
+                .cursor_pointer()
+                .on_click(move |_, _, cx| {
+                    let m = menus(cx);
+                    if multi {
+                        let set = m.picked.entry(k.clone()).or_default();
+                        if !set.remove(&v) && set.len() < max as usize {
+                            set.insert(v.clone());
                         }
-                        cx.refresh_windows();
-                    })
-                    // (lane icons) MessageComponents.tsx OptionRow: a picked
-                    // option ends with a 16 px accent check (no box), in
-                    // single and multi select alike
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(px(14.))
-                                    .text_color(z::fg_primary())
-                                    .child(label.clone()),
-                            )
-                            .children(description.clone().map(|d| {
-                                div().text_size(px(12.)).text_color(z::fg_muted()).child(d)
-                            })),
-                    )
-                    .when(ticked, |d| d.child(icon("check", 16., z::accent())))
-            }))
-            .when(multi, |d| {
-                let (st, ch, msg, cid, k) = (
-                    state.clone(),
-                    channel.to_owned(),
-                    message.to_owned(),
-                    custom_id.to_owned(),
-                    key.clone(),
-                );
-                d.child(row().justify_end().p(px(4.)).child(panels::button(
-                    SharedString::from(format!("select-done-{key}")),
-                    panels::Variant::Filled,
-                    panels::Size::Xs,
-                    false,
-                    t("Done").into_owned(),
-                    move |_, _, cx| {
-                        let m = menus(cx);
+                    } else {
+                        m.picked.insert(k.clone(), HashSet::from([v.clone()]));
                         m.open = None;
-                        let values: Vec<String> = m
-                            .picked
-                            .get(&k)
-                            .map(|s| s.iter().cloned().collect())
-                            .unwrap_or_default();
-                        use_component(&st, &ch, &msg, &cid, Some(values), cx);
-                        cx.refresh_windows();
-                    },
-                )))
-            })
+                        use_component(&st, &ch, &msg, &cid, Some(vec![v.clone()]), cx);
+                    }
+                    cx.refresh_windows();
+                })
+                .children(mark_element(&o.mark))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(z::fg_primary())
+                                .child(o.label.clone()),
+                        )
+                        .children(o.description.clone().map(|d| {
+                            div().truncate().text_size(px(12.)).text_color(z::fg_muted()).child(d)
+                        })),
+                )
+        });
+        let empty = options.is_empty().then(|| {
+            div().px(px(10.)).py(px(8.)).text_size(px(14.)).text_color(z::fg_muted()).child(t("No results").into_owned())
+        });
+        let done = multi.then(|| {
+            let (st, ch, msg, cid, k) = (state.clone(), channel.to_owned(), message.to_owned(), custom_id.to_owned(), key.clone());
+            row().justify_end().pt(px(4.)).child(panels::button(
+                SharedString::from(format!("select-done-{key}")),
+                panels::Variant::Filled,
+                panels::Size::Xs,
+                false,
+                t("Done").into_owned(),
+                move |_, _, cx| {
+                    let m = menus(cx);
+                    m.open = None;
+                    let values: Vec<String> = m.picked.get(&k).map(|s| s.iter().cloned().collect()).unwrap_or_default();
+                    use_component(&st, &ch, &msg, &cid, Some(values), cx);
+                    cx.refresh_windows();
+                },
+            ))
+        });
+        gpui::deferred(
+            // under the 40 px field, inside the window
+            gpui::anchored()
+                .position_mode(gpui::AnchoredPositionMode::Local)
+                .position(gpui::point(px(0.), px(40.)))
+                .snap_to_window_with_margin(px(8.))
+                .child(
+                v_flex()
+                    .id(SharedString::from(format!("select-list-{key}")))
+                    .occlude()
+                    .w(px(WIDTH))
+                    .mt(px(4.))
+                    .max_h(px(320.))
+                    .overflow_y_scroll()
+                    .p(px(4.))
+                    .gap(px(2.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(z::popover_border())
+                    .bg(z::popover_bg())
+                    .shadow_lg()
+                    .on_mouse_down_out(move |_, _, cx| {
+                        let m = menus(cx);
+                        if m.open.as_deref() == Some(k_out.as_str()) {
+                            m.open = None;
+                            m.closed_at = Some((k_out.clone(), std::time::Instant::now()));
+                            cx.refresh_windows();
+                        }
+                    })
+                    .children(rows)
+                    .children(empty)
+                    .children(done),
+            ),
+        )
+        .with_priority(1)
     });
     v_flex()
-        .w(px(400.))
+        .w(px(WIDTH))
         .max_w_full()
         .child(trigger)
         .children(list)
-        .children(error.map(|e| {
-            div()
-                .mt(px(4.))
-                .text_size(px(12.))
-                .text_color(z::danger())
-                .child(super::error_text(Some(&e)))
-        }))
+        .children(error.map(|e| div().mt(px(4.)).text_size(px(12.)).text_color(z::danger()).child(super::error_text(Some(&e)))))
         .into_any_element()
 }
