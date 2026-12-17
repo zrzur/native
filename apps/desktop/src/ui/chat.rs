@@ -191,6 +191,8 @@ pub mod icons {
         // (lane functest) the group header's "Add friends to group" (was: not
         // in this table, so the button was drawn empty)
         drawing!("user-plus"),
+        // a bot form's file field (interactions/modal.rs)
+        drawing!("upload-simple"),
         drawing!("magnifying-glass"),
         drawing!("plus"),
         drawing!("poll"),

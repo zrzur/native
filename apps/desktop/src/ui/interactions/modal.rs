@@ -9,7 +9,10 @@ use gpui::{
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
     px,
 };
-use gpui_component::{input::InputState, v_flex};
+use gpui_component::{
+    input::{InputState, TextareaState},
+    v_flex,
+};
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -18,6 +21,49 @@ use super::{OpenModal, store, store_mut, submit_modal};
 use crate::state::AppState;
 use crate::ui::modals::frame::{self, Action, ActionVariant, Frame};
 use crate::ui::panels::{self, icon, row, z};
+
+/// Development: `bot-form [channel]` opens a form with every field kind
+/// (sending it fails: there is no such interaction).
+pub fn dev_form(state: &Entity<AppState>, channel: &str, cx: &mut App) {
+    let current = state.read(cx).current_channel();
+    let channel = if let (true, Some(c)) = (channel.is_empty(), current) {
+        c
+    } else if channel.is_empty() {
+        let s = state.read(cx);
+        let mut text: Vec<&String> = s
+            .store
+            .channels
+            .iter()
+            .filter(|(_, c)| matches!(c, v0::Channel::TextChannel { .. }))
+            .map(|(id, _)| id)
+            .collect();
+        text.sort();
+        text.first().map(|c| c.to_string()).unwrap_or_default()
+    } else {
+        channel.to_owned()
+    };
+    let Ok(modal) = serde_json::from_value::<v0::Modal>(json!({
+        "custom_id": "dev", "title": "Apply for the team",
+        "components": [
+            { "type": "Text", "content": "Tell us a little about yourself." },
+            { "type": "Field", "label": "Name", "component": { "type": "TextInput", "custom_id": "name", "style": "Short", "label": "Name", "placeholder": "Your name" } },
+            { "type": "Field", "label": "Why do you want to join?", "component": { "type": "TextInput", "custom_id": "why", "style": "Paragraph", "label": "Why", "min_length": 10 } },
+            { "type": "Field", "label": "Class", "component": { "type": "RadioGroup", "custom_id": "class", "options": [ { "label": "Mage", "value": "m" }, { "label": "Knight", "value": "k" } ] } },
+            { "type": "Field", "label": "Who invited you?", "component": { "type": "UserSelect", "custom_id": "who" } },
+            { "type": "Field", "label": "Screenshot", "component": { "type": "FileUpload", "custom_id": "shot", "max_values": 2 } },
+            { "type": "Field", "label": "I accept the rules", "component": { "type": "Checkbox", "custom_id": "rules" } }
+        ]
+    })) else {
+        return;
+    };
+    store_mut(cx).modal = Some(OpenModal {
+        id: "dev".into(),
+        channel,
+        modal,
+        application: None,
+    });
+    open_pending(state, cx);
+}
 
 /// Opens the form the gateway brought, in the active window.
 pub fn open_pending(state: &Entity<AppState>, cx: &mut App) {
@@ -44,10 +90,20 @@ enum Field {
         min: Option<u16>,
         input: Entity<InputState>,
     },
+    /// `TextInput` with the `Paragraph` style: a box of several lines
+    Area {
+        id: String,
+        label: String,
+        required: bool,
+        min: Option<u16>,
+        input: Entity<TextareaState>,
+    },
     Choice {
         id: String,
         label: String,
         options: Vec<v0::SelectOption>,
+        /// `RadioGroup`: sent as one `value`, not `values`
+        radio: bool,
         multi: bool,
         min: u8,
         max: u8,
@@ -57,7 +113,16 @@ enum Field {
         id: String,
         label: String,
     },
-    /// Not supported natively yet (file pickers): shown, not sent
+    /// `FileUpload`: files are uploaded when picked and sent by id
+    Files {
+        id: String,
+        label: String,
+        min: u8,
+        max: u8,
+        /// (id, name)
+        files: Vec<(String, String)>,
+    },
+    /// Anything a form cannot hold (a button): shown, not sent
     Unsupported {
         label: String,
     },
@@ -72,6 +137,8 @@ pub struct ModalForm {
     checked: HashSet<String>,
     error: Option<String>,
     sent: bool,
+    /// a file is being uploaded: Submit waits
+    uploading: bool,
 }
 
 impl ModalForm {
@@ -84,6 +151,10 @@ impl ModalForm {
         let mut fields = vec![];
         let mut picked = HashMap::new();
         let mut checked = HashSet::new();
+        let server = match state.read(cx).store.channels.get(&modal.channel) {
+            Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
+            _ => None,
+        };
         let mut add = |label: String,
                        c: &v0::Component,
                        fields: &mut Vec<Field>,
@@ -98,19 +169,39 @@ impl ModalForm {
                 max_length,
                 value,
             } => {
-                let multi = matches!(style, v0::TextInputStyle::Paragraph);
+                let label = if label.is_empty() { l.clone() } else { label };
+                if matches!(style, v0::TextInputStyle::Paragraph) {
+                    let input = cx.new(|cx| {
+                        let mut i = TextareaState::new(window, cx)
+                            .spell_checker(crate::ui::spellcheck::checker())
+                            .auto_grow(3, 8)
+                            .default_value(value.clone().unwrap_or_default());
+                        if let Some(p) = placeholder {
+                            i = i.placeholder(p.clone());
+                        }
+                        i
+                    });
+                    fields.push(Field::Area {
+                        id: custom_id.clone(),
+                        label,
+                        required: *required,
+                        min: *min_length,
+                        input,
+                    });
+                    return;
+                }
                 let input = cx.new(|cx| {
                     let mut i = InputState::new(window, cx)
                         .default_value(value.clone().unwrap_or_default());
                     if let Some(p) = placeholder {
                         i = i.placeholder(p.clone());
                     }
-                    let _ = (multi, max_length);
+                    let _ = max_length;
                     i
                 });
                 fields.push(Field::Text {
                     id: custom_id.clone(),
-                    label: if label.is_empty() { l.clone() } else { label },
+                    label,
                     required: *required,
                     min: *min_length,
                     input,
@@ -133,6 +224,7 @@ impl ModalForm {
                     id: custom_id.clone(),
                     label,
                     options: options.clone(),
+                    radio: false,
                     multi: max_values.unwrap_or(1) > 1,
                     min: min_values.unwrap_or(1),
                     max: max_values.unwrap_or(1),
@@ -155,6 +247,7 @@ impl ModalForm {
                     id: custom_id.clone(),
                     label,
                     options: options.clone(),
+                    radio: true,
                     multi: false,
                     min: 1,
                     max: 1,
@@ -178,6 +271,7 @@ impl ModalForm {
                     id: custom_id.clone(),
                     label,
                     options: options.clone(),
+                    radio: false,
                     multi: true,
                     min: min_values.unwrap_or(0),
                     max: max_values.unwrap_or(options.len() as u8),
@@ -191,6 +285,67 @@ impl ModalForm {
                 fields.push(Field::Check {
                     id: custom_id.clone(),
                     label,
+                });
+            }
+            v0::Component::UserSelect {
+                custom_id,
+                min_values,
+                max_values,
+                ..
+            }
+            | v0::Component::RoleSelect {
+                custom_id,
+                min_values,
+                max_values,
+                ..
+            }
+            | v0::Component::MentionableSelect {
+                custom_id,
+                min_values,
+                max_values,
+                ..
+            }
+            | v0::Component::ChannelSelect {
+                custom_id,
+                min_values,
+                max_values,
+                ..
+            } => {
+                let options =
+                    super::components::entity_options(state.read(cx), server.as_deref(), c)
+                        .into_iter()
+                        .map(|(value, label, description)| v0::SelectOption {
+                            label,
+                            value,
+                            description,
+                            emoji: None,
+                            default: false,
+                        })
+                        .collect();
+                fields.push(Field::Choice {
+                    id: custom_id.clone(),
+                    label,
+                    options,
+                    radio: false,
+                    multi: max_values.unwrap_or(1) > 1,
+                    min: min_values.unwrap_or(1),
+                    max: max_values.unwrap_or(1),
+                    required: min_values.unwrap_or(1) > 0,
+                });
+            }
+            v0::Component::FileUpload {
+                custom_id,
+                min_values,
+                max_values,
+                required,
+                ..
+            } => {
+                fields.push(Field::Files {
+                    id: custom_id.clone(),
+                    label,
+                    min: min_values.unwrap_or(if *required { 1 } else { 0 }),
+                    max: max_values.unwrap_or(1),
+                    files: vec![],
                 });
             }
             _ => fields.push(Field::Unsupported { label }),
@@ -217,6 +372,7 @@ impl ModalForm {
             checked,
             error: None,
             sent: false,
+            uploading: false,
         }
     }
 
@@ -228,10 +384,15 @@ impl ModalForm {
                     label,
                     required,
                     min,
-                    input,
+                    ..
+                }
+                | Field::Area {
+                    label,
+                    required,
+                    min,
                     ..
                 } => {
-                    let n = input.read(cx).value().trim().chars().count();
+                    let n = f.value(cx).unwrap_or_default().trim().chars().count();
                     if *required && n == 0 {
                         return Some(zrzur_i18n::t_args(
                             "Fill in \"{0}\".",
@@ -276,14 +437,100 @@ impl ModalForm {
                         ));
                     }
                 }
+                Field::Files {
+                    label, min, files, ..
+                } => {
+                    if files.len() < *min as usize {
+                        return Some(zrzur_i18n::t_args(
+                            "Add a file to \"{label}\".",
+                            &[("label", crate::ui::arg(label.clone()))],
+                        ));
+                    }
+                }
                 _ => {}
             }
         }
         None
     }
 
+    /// `upload`: picks files and uploads each to `attachments`; their ids
+    /// go with the form.
+    fn pick_files(&mut self, field: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Field::Files { max, files, .. }) = self.fields.get(field) else {
+            return;
+        };
+        let room = (*max as usize).saturating_sub(files.len());
+        if room == 0 || self.uploading {
+            return;
+        }
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: room > 1,
+            prompt: Some(t("Choose a file").into_owned().into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let picked: Vec<(String, Vec<u8>)> = paths
+                .into_iter()
+                .take(room)
+                .filter_map(|p| {
+                    let name = p.file_name()?.to_string_lossy().into_owned();
+                    Some((name, std::fs::read(&p).ok()?))
+                })
+                .collect();
+            if picked.is_empty() {
+                return;
+            }
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.uploading = true;
+                cx.notify();
+                let files_url = this
+                    .state
+                    .read(cx)
+                    .config
+                    .as_ref()
+                    .and_then(|c| c.files_url())
+                    .unwrap_or_default();
+                crate::ui::modals::call(
+                    &this.state,
+                    window,
+                    cx,
+                    move |api| async move {
+                        let mut done = vec![];
+                        for (name, bytes) in picked {
+                            let mime = zrzur_core::client::content_type_of(&name);
+                            let id = api
+                                .upload(&files_url, "attachments", &name, &bytes, mime)
+                                .await?;
+                            done.push((id, name));
+                        }
+                        Ok(done)
+                    },
+                    move |this: &mut Self, r, _, cx| {
+                        this.uploading = false;
+                        match r {
+                            Ok(done) => {
+                                if let Some(Field::Files { files, .. }) = this.fields.get_mut(field)
+                                {
+                                    files.extend(done);
+                                }
+                                this.error = None;
+                            }
+                            Err(e) => this.error = Some(e),
+                        }
+                        cx.notify();
+                    },
+                );
+            });
+        })
+        .detach();
+    }
+
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sent {
+        if self.sent || self.uploading {
             return;
         }
         if let Some(p) = self.problem(cx) {
@@ -295,7 +542,13 @@ impl ModalForm {
             .fields
             .iter()
             .filter_map(|f| match f {
-                Field::Text { id, input, .. } => Some(json!({ "custom_id": id, "value": input.read(cx).value().to_string() })),
+                Field::Text { id, .. } | Field::Area { id, .. } => Some(json!({ "custom_id": id, "value": f.value(cx).unwrap_or_default() })),
+                Field::Choice { id, radio: true, .. } => {
+                    Some(json!({ "custom_id": id, "value": self.picked.get(id).and_then(|s| s.iter().next().cloned()) }))
+                }
+                Field::Files { id, files, .. } => {
+                    Some(json!({ "custom_id": id, "values": files.iter().map(|(i, _)| i.clone()).collect::<Vec<_>>() }))
+                }
                 Field::Choice { id, .. } => {
                     Some(json!({ "custom_id": id, "values": self.picked.get(id).map(|s| s.iter().cloned().collect::<Vec<_>>()).unwrap_or_default() }))
                 }
@@ -345,6 +598,17 @@ impl ModalForm {
     }
 }
 
+impl Field {
+    /// The typed text of a text field
+    fn value(&self, cx: &App) -> Option<String> {
+        match self {
+            Field::Text { input, .. } => Some(input.read(cx).value().to_string()),
+            Field::Area { input, .. } => Some(input.read(cx).value().to_string()),
+            _ => None,
+        }
+    }
+}
+
 impl Render for ModalForm {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let weak = cx.weak_entity();
@@ -372,14 +636,99 @@ impl Render for ModalForm {
                         .text_color(z::fg_primary())
                         .child(content.clone()),
                 ),
-                Field::Unsupported { label } => body.child(
-                    v_flex().gap(px(4.)).child(legend(label)).child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(z::fg_muted())
-                            .child(t("Choose a file").into_owned()),
-                    ),
+                Field::Area { label, input, .. } => body.child(
+                    crate::ui::modals::manage::textarea_field(window, cx, label.clone(), input),
                 ),
+                Field::Unsupported { label } => {
+                    body.child(v_flex().gap(px(4.)).child(legend(label)))
+                }
+                Field::Files {
+                    label, max, files, ..
+                } => {
+                    let uploading = self.uploading;
+                    let list = files.iter().enumerate().map(|(n, (fid, name))| {
+                        let (w, fid) = (weak.clone(), fid.clone());
+                        row()
+                            .items_center()
+                            .gap(px(8.))
+                            .px(px(12.))
+                            .py(px(8.))
+                            .rounded(px(8.))
+                            .bg(z::bg_raised())
+                            .child(crate::ui::chat::icons::icon("file", 16., z::fg_secondary()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(14.))
+                                    .text_color(z::fg_primary())
+                                    .child(name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("modal-file-x-{i}-{n}")))
+                                    .flex_none()
+                                    .cursor_pointer()
+                                    .rounded(px(6.))
+                                    .hover(|s| s.bg(z::float_hover()))
+                                    .child(icon("x", 16., z::fg_muted()))
+                                    .on_click(move |_, _, cx| {
+                                        let fid = fid.clone();
+                                        w.update(cx, |this, cx| {
+                                            if let Some(Field::Files { files, .. }) =
+                                                this.fields.get_mut(i)
+                                            {
+                                                files.retain(|(x, _)| *x != fid);
+                                            }
+                                            cx.notify();
+                                        })
+                                        .ok();
+                                    }),
+                            )
+                    });
+                    let w = weak.clone();
+                    let zone = (files.len() < *max as usize).then(|| {
+                        row()
+                            .id(SharedString::from(format!("modal-files-{i}")))
+                            .items_center()
+                            .justify_center()
+                            .gap(px(8.))
+                            .py(px(14.))
+                            .rounded(px(10.))
+                            .border_1()
+                            .border_dashed()
+                            .border_color(z::border_strong())
+                            .text_size(px(14.))
+                            .text_color(z::fg_secondary())
+                            .when(!uploading, |d| {
+                                d.cursor_pointer().hover(|s| s.bg(z::float_hover()))
+                            })
+                            .child(crate::ui::chat::icons::icon(
+                                "upload-simple",
+                                18.,
+                                z::fg_secondary(),
+                            ))
+                            .child(
+                                if uploading {
+                                    t("Uploading…")
+                                } else {
+                                    t("Choose a file")
+                                }
+                                .into_owned(),
+                            )
+                            .on_click(move |_, window, cx| {
+                                w.update(cx, |this, cx| this.pick_files(i, window, cx)).ok();
+                            })
+                    });
+                    body.child(
+                        v_flex()
+                            .gap(px(8.))
+                            .child(legend(label))
+                            .children(list)
+                            .children(zone),
+                    )
+                }
                 Field::Check { id, label } => {
                     let on = self.checked.contains(id);
                     let (w, id2) = (weak.clone(), id.clone());
@@ -511,7 +860,7 @@ impl Render for ModalForm {
             .action(
                 Action::new(t("Submit").into_owned())
                     .variant(ActionVariant::Primary)
-                    .disabled(self.sent)
+                    .disabled(self.sent || self.uploading)
                     .on_click(move |window, cx| {
                         w.update(cx, |this, cx| this.submit(window, cx)).ok();
                     }),

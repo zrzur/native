@@ -593,6 +593,48 @@ fn component(
     }
 }
 
+/// The choices of a user, role or channel select (`UserSelect` …), as
+/// `(value, label, description)`; also used by a bot's form (modal.rs).
+pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Component) -> Vec<(String, String, Option<String>)> {
+    match c {
+        v0::Component::UserSelect { .. } | v0::Component::MentionableSelect { .. } => server
+            .map(|sv| {
+                let mut v: Vec<(String, String, Option<String>)> = s
+                    .store
+                    .members
+                    .keys()
+                    .filter(|(x, _)| x == sv)
+                    .map(|(_, u)| (u.clone(), crate::ui::people::name_in(&s.store, u, Some(sv)), None))
+                    .collect();
+                v.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+                v.truncate(100);
+                v
+            })
+            .unwrap_or_default(),
+        v0::Component::RoleSelect { .. } => {
+            let mut opts: Vec<(i64, String, String)> = server
+                .and_then(|sv| s.store.servers.get(sv))
+                .map(|srv| srv.roles.iter().map(|(id, r)| (r.rank, id.clone(), r.name.clone())).collect())
+                .unwrap_or_default();
+            opts.sort();
+            opts.into_iter().map(|(_, id, n)| (id, n, None)).collect()
+        }
+        v0::Component::ChannelSelect { .. } => server
+            .and_then(|sv| s.store.servers.get(sv))
+            .map(|srv| {
+                srv.channels
+                    .iter()
+                    .filter_map(|c| match s.store.channels.get(c) {
+                        Some(v0::Channel::TextChannel { name, .. }) => Some((c.clone(), format!("#{name}"), None)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        _ => vec![],
+    }
+}
+
 /// The app's select field with its list under it. One choice sends at
 /// once; with `max` above one the choices are ticked and sent with Done.
 #[allow(clippy::too_many_arguments)]

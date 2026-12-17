@@ -60,7 +60,7 @@ fn limit_area(input: &Entity<TextareaState>, max: usize, window: &mut Window, cx
 /// The web's `TextField` with `rows={4}` (a textarea): the label (13
 /// medium, primary when focused), then the box (radius 10, 10 14 padding,
 /// `--z-field-bg`, 1px `--z-field-border`, the accent border on focus).
-fn textarea_field(
+pub(crate) fn textarea_field(
     window: &Window,
     cx: &App,
     label: String,

@@ -67,6 +67,11 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     });
                     continue;
                 }
+                // a bot's form with every field kind: `bot-form [channel]`
+                if cmd == "bot-form" {
+                    let _ = cx.update(|cx| crate::ui::interactions::modal::dev_form(&state, rest.trim(), cx));
+                    continue;
+                }
                 // the design kit (ui/kit): `kit [section]`, `kit-theme <preset>`,
                 // `kit-motion on|off|reduced`
                 if cmd == "kit" || cmd.starts_with("kit-") {
