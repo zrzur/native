@@ -312,6 +312,58 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         .into_any_element()
 }
 
+/// `renderSimpleMarkdown` (MessageReply.tsx `renderReplyContent`): a
+/// replied-to message on one line, at most 128 characters, with its
+/// emoji, mentions, timestamps and hidden spoilers drawn as in the message
+/// (was its raw source: `:smile:`, `<t:…:R>`). No links: a click on the
+/// line jumps to the message.
+pub fn reply_line(cx: &Ctx, content: &str) -> AnyElement {
+    let mut text = content.replace('\n', " ");
+    if text.chars().count() > 128 {
+        text = text.chars().take(128).collect::<String>() + "...";
+    }
+    let doc = zrzur_markdown::parse(&shortcodes(&text));
+    fn flat(blocks: &[Block], out: &mut Vec<Inline>) {
+        for b in blocks {
+            if !out.is_empty() {
+                out.push(Inline::Text(" ".into()));
+            }
+            match b {
+                Block::Paragraph { content, .. } | Block::Subtext { content, .. } | Block::Heading { content, .. } => {
+                    out.extend(content.iter().cloned())
+                }
+                Block::Quote { blocks, .. } => flat(blocks, out),
+                Block::List { items, .. } => {
+                    for item in items {
+                        flat(&item.blocks, out)
+                    }
+                }
+                Block::CodeBlock { text, .. } => out.push(Inline::Code(text.clone())),
+                Block::MathBlock { tex } => out.push(Inline::Math(tex.clone())),
+                Block::Table { .. } | Block::ThematicBreak => {}
+            }
+        }
+    }
+    let mut items = Vec::new();
+    flat(&doc.blocks, &mut items);
+    let mut runs = Runs::default();
+    inlines(cx, &items, HighlightStyle::default(), &mut runs);
+    let objects = runs
+        .objects
+        .into_iter()
+        .filter_map(|(range, o)| match o {
+            Object::Emoji(emoji) => custom_emoji_object(range, &emoji),
+            Object::Math(_) => None,
+        })
+        .collect();
+    let fallback = if fallback_rtl() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr };
+    BidiText::new(SharedString::from(format!("reply-line:{}", cx.key)), SharedString::from(runs.text.replace('\n', " ")))
+        .objects(objects)
+        .base(zrzur_bidi::BaseDirection::Auto { fallback })
+        .highlights(runs.styles)
+        .into_any_element()
+}
+
 thread_local! {
     /// The direction a paragraph without letters reads in, while
     /// [`with_block_dir`] runs (else the interface's).

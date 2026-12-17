@@ -79,10 +79,13 @@ pub fn preview(
                 .and_then(|v| v.avatar.as_deref())
                 .and_then(|a| crate::ui::avatar::proxy_file(s, a))
                 .or_else(|| user_avatar(s, &m.author, server.as_deref()));
-            let mut text = m.content.clone().unwrap_or_default().replace('\n', " ");
-            if text.chars().count() > 128 {
-                text = text.chars().take(128).collect::<String>() + "...";
-            }
+            // drawn as simple markdown, as the line above a reply
+            let text = m.content.clone().unwrap_or_default();
+            let text_el = (!text.trim().is_empty()).then(|| {
+                let key = format!("preview>{message}");
+                let ctx = crate::ui::markdown::Ctx { store: &s.store, server: server.as_deref(), p, key: &key };
+                crate::ui::markdown::reply_line(&ctx, &text)
+            });
             let files = m.attachments.as_ref().filter(|a| !a.is_empty()).map(|a| {
                 crate::ui::kit::hrow()
                     .flex_none()
@@ -106,7 +109,7 @@ pub fn preview(
                         })),
                 )
                 .children(files)
-                .when(!text.trim().is_empty(), |d| d.child(div().min_w_0().truncate().child(text)))
+                .when_some(text_el, |d, el| d.child(div().min_w_0().h(px(20.)).overflow_hidden().child(el)))
                 .into_any_element()
         }
     };
@@ -154,7 +157,7 @@ pub fn preview(
                         .id(SharedString::from(format!("reply-dismiss:{msg}")))
                         .cursor_pointer()
                         .hover(|d| d.opacity(0.85))
-                        .child(icons::filled("x-circle", 16., p.fg_secondary))
+                        .child(icons::icon("x", 16., p.fg_secondary))
                         .on_click(move |_, window, cx| dismiss(window, cx)),
                 ),
         )

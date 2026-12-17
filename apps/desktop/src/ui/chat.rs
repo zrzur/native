@@ -1843,11 +1843,14 @@ impl ChatView {
                     let who = crate::ui::people::name_in(&s.store, &r.author, server.as_deref());
                     let colour = server.as_deref().and_then(|sv| role_colour(s, sv, &r.author));
                     let pic = user_avatar(s, &r.author, server.as_deref());
-                    // `renderReplyContent`: one line, at most 128 characters
-                    let mut text = zrzur_markdown::parse(r.content.as_deref().unwrap_or_default()).plain_text().replace('\n', " ");
-                    if text.chars().count() > 128 {
-                        text = text.chars().take(128).collect::<String>() + "...";
-                    }
+                    // `renderReplyContent`: one line, at most 128 characters,
+                    // drawn as simple markdown (markdown.rs `reply_line`)
+                    let text = r.content.clone().unwrap_or_default();
+                    let text_el = (!text.trim().is_empty()).then(|| {
+                        let key = format!("{}>{rid}", m.id);
+                        let ctx = crate::ui::markdown::Ctx { store: &s.store, server: server.as_deref(), p, key: &key };
+                        crate::ui::markdown::reply_line(&ctx, &text)
+                    });
                     let files = r.attachments.as_ref().filter(|a| !a.is_empty()).map(|a| {
                         crate::ui::kit::hrow()
                             .flex_none()
@@ -1868,7 +1871,7 @@ impl ChatView {
                             .min_w_0()
                             .gap(px(8.))
                             .children(files)
-                            .when(!text.trim().is_empty(), |d| d.child(div().min_w_0().truncate().child(text))),
+                            .when_some(text_el, |d, el| d.child(div().min_w_0().h(px(20.)).overflow_hidden().child(el))),
                     )
                 }
             }
@@ -2776,6 +2779,20 @@ impl ChatView {
             w > 0. && w < 540.
         };
 
+        // the reply strip opening or closing moves the list's floor: a list
+        // that was at its newest message stays there (the "Viewing older
+        // messages" bar showed after a reply strip closed)
+        {
+            thread_local! {
+                static REPLY_OPEN: std::cell::RefCell<std::collections::HashMap<gpui::EntityId, bool>> = Default::default();
+            }
+            let open = self.reply_to.is_some();
+            let was = REPLY_OPEN.with(|m| m.borrow_mut().insert(cx.entity_id(), open));
+            if was.is_some_and(|w| w != open) && (self.list.is_following_tail() || self.list.is_scrolled_to_end() == Some(true)) {
+                self.list.set_follow_mode(FollowMode::Tail);
+                self.list.scroll_to_end();
+            }
+        }
         // MessageReplyPreview in place of the reply banner (messages/reply_preview.rs)
         // (editing happens in the message itself: `EditMessage`)
         let reply_strip = match &self.reply_to {
