@@ -52,6 +52,7 @@ struct Menus {
 
 /// One choice of a select menu, as Discord draws it: an emoji, a member's
 /// picture, a role's colour or a channel's sign at the start.
+#[derive(Clone)]
 pub(super) struct Opt {
     pub value: String,
     pub label: String,
@@ -59,6 +60,7 @@ pub(super) struct Opt {
     pub mark: Mark,
 }
 
+#[derive(Clone)]
 pub(super) enum Mark {
     None,
     /// a unicode emoji or a custom emoji's id
@@ -88,10 +90,23 @@ pub(super) fn emoji_element(e: &str, size: f32) -> Option<AnyElement> {
         let url = crate::ui::markdown::custom_emoji_url(e)?;
         return Some(gpui::StyledImage::object_fit(img(SharedString::from(url)), gpui::ObjectFit::Contain).size(px(size)).flex_none().into_any_element());
     }
-    Some(div().flex_none().text_size(px(size * 0.9)).line_height(px(size)).child(e.to_owned()).into_any_element())
+    // a square of `size`: labels after emoji of other widths line up
+    Some(
+        div()
+            .flex_none()
+            .size(px(size))
+            .flex()
+            .items_center()
+            .justify_center()
+            .overflow_hidden()
+            .text_size(px(size * 0.9))
+            .line_height(px(size))
+            .child(e.to_owned())
+            .into_any_element(),
+    )
 }
 
-fn mark_element(mark: &Mark) -> Option<AnyElement> {
+pub(super) fn mark_element(mark: &Mark) -> Option<AnyElement> {
     match mark {
         Mark::None => None,
         Mark::Emoji(e) => emoji_element(e, 20.),

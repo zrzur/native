@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
     px,
 };
@@ -48,7 +48,9 @@ pub fn dev_form(state: &Entity<AppState>, channel: &str, cx: &mut App) {
             { "type": "Text", "content": "Tell us a little about yourself." },
             { "type": "Field", "label": "Name", "component": { "type": "TextInput", "custom_id": "name", "style": "Short", "label": "Name", "placeholder": "Your name" } },
             { "type": "Field", "label": "Why do you want to join?", "component": { "type": "TextInput", "custom_id": "why", "style": "Paragraph", "label": "Why", "min_length": 10 } },
-            { "type": "Field", "label": "Class", "component": { "type": "RadioGroup", "custom_id": "class", "options": [ { "label": "Mage", "value": "m" }, { "label": "Knight", "value": "k" } ] } },
+            { "type": "Field", "label": "Class", "component": { "type": "RadioGroup", "custom_id": "class", "options": [ { "label": "Mage", "value": "m", "emoji": "🔮" }, { "label": "Knight", "value": "k", "emoji": "🛡️" } ] } },
+            { "type": "Field", "label": "Favourite game", "component": { "type": "StringSelect", "custom_id": "game", "options": [ { "label": "Connect Four", "value": "c4", "emoji": "🟡", "description": "Four in a row wins" }, { "label": "Memory Pairs", "value": "mp", "emoji": "🃏" }, { "label": "Bingo", "value": "b", "emoji": "🎱" } ] } },
+            { "type": "Field", "label": "Your role", "component": { "type": "RoleSelect", "custom_id": "role" } },
             { "type": "Field", "label": "Who invited you?", "component": { "type": "UserSelect", "custom_id": "who" } },
             { "type": "Field", "label": "Screenshot", "component": { "type": "FileUpload", "custom_id": "shot", "max_values": 2 } },
             { "type": "Field", "label": "I accept the rules", "component": { "type": "Checkbox", "custom_id": "rules" } }
@@ -101,9 +103,12 @@ enum Field {
     Choice {
         id: String,
         label: String,
-        options: Vec<v0::SelectOption>,
+        options: Vec<super::components::Opt>,
         /// `RadioGroup`: sent as one `value`, not `values`
         radio: bool,
+        /// a select menu (Discord draws a closed field with a list); radio
+        /// and checkbox groups show every choice
+        dropdown: bool,
         multi: bool,
         min: u8,
         max: u8,
@@ -129,6 +134,19 @@ enum Field {
     Text2(String),
 }
 
+/// A bot's choices with their emoji (`SelectOption`), as the menus draw them.
+fn opts(options: &[v0::SelectOption]) -> Vec<super::components::Opt> {
+    options
+        .iter()
+        .map(|o| super::components::Opt {
+            value: o.value.clone(),
+            label: o.label.clone(),
+            description: o.description.clone(),
+            mark: o.emoji.clone().map(super::components::Mark::Emoji).unwrap_or(super::components::Mark::None),
+        })
+        .collect()
+}
+
 pub struct ModalForm {
     state: Entity<AppState>,
     modal: OpenModal,
@@ -139,6 +157,8 @@ pub struct ModalForm {
     sent: bool,
     /// a file is being uploaded: Submit waits
     uploading: bool,
+    /// the select menu whose list is open (its field's index)
+    open: Option<usize>,
 }
 
 impl ModalForm {
@@ -223,8 +243,9 @@ impl ModalForm {
                 fields.push(Field::Choice {
                     id: custom_id.clone(),
                     label,
-                    options: options.clone(),
+                    options: opts(options),
                     radio: false,
+                    dropdown: true,
                     multi: max_values.unwrap_or(1) > 1,
                     min: min_values.unwrap_or(1),
                     max: max_values.unwrap_or(1),
@@ -246,8 +267,9 @@ impl ModalForm {
                 fields.push(Field::Choice {
                     id: custom_id.clone(),
                     label,
-                    options: options.clone(),
+                    options: opts(options),
                     radio: true,
+                    dropdown: false,
                     multi: false,
                     min: 1,
                     max: 1,
@@ -270,8 +292,9 @@ impl ModalForm {
                 fields.push(Field::Choice {
                     id: custom_id.clone(),
                     label,
-                    options: options.clone(),
+                    options: opts(options),
                     radio: false,
+                    dropdown: false,
                     multi: true,
                     min: min_values.unwrap_or(0),
                     max: max_values.unwrap_or(options.len() as u8),
@@ -311,22 +334,13 @@ impl ModalForm {
                 max_values,
                 ..
             } => {
-                let options =
-                    super::components::entity_options(state.read(cx), server.as_deref(), c)
-                        .into_iter()
-                        .map(|o| v0::SelectOption {
-                            label: o.label,
-                            value: o.value,
-                            description: o.description,
-                            emoji: None,
-                            default: false,
-                        })
-                        .collect();
+                let options = super::components::entity_options(state.read(cx), server.as_deref(), c);
                 fields.push(Field::Choice {
                     id: custom_id.clone(),
                     label,
                     options,
                     radio: false,
+                    dropdown: true,
                     multi: max_values.unwrap_or(1) > 1,
                     min: min_values.unwrap_or(1),
                     max: max_values.unwrap_or(1),
@@ -373,6 +387,7 @@ impl ModalForm {
             error: None,
             sent: false,
             uploading: false,
+            open: None,
         }
     }
 
@@ -770,80 +785,140 @@ impl Render for ModalForm {
                             ),
                     )
                 }
-                Field::Choice {
-                    id,
-                    label,
-                    options,
-                    multi,
-                    max,
-                    ..
-                } => {
+                Field::Choice { id, label, options, multi, max, dropdown, .. } => {
                     let chosen = self.picked.get(id).cloned().unwrap_or_default();
-                    body.child(
-                        v_flex()
+                    let (multi, max) = (*multi, *max);
+                    let open = self.open == Some(i);
+                    // one choice: Discord's row (mark, label, description);
+                    // the chosen ones in the accent, never a check mark
+                    let option_row = |o: &super::components::Opt, boxed: bool| {
+                        let on = chosen.contains(&o.value);
+                        let (w, id2, v, dropdown) = (weak.clone(), id.clone(), o.value.clone(), *dropdown);
+                        row()
+                            .id(SharedString::from(format!("modal-option-{i}-{}", o.value)))
+                            .items_center()
+                            .gap(px(10.))
+                            .px(px(10.))
+                            .py(px(8.))
+                            .rounded(px(6.))
+                            .border_1()
+                            .border_color(if on { z::accent() } else { gpui::transparent_black() })
+                            .when(on, |d| d.bg(z::accent_muted()))
+                            .when(!on, |d| d.hover(|s| s.bg(z::float_hover())))
+                            .cursor_pointer()
+                            .on_click(move |_, _, cx| {
+                                let (id2, v) = (id2.clone(), v.clone());
+                                w.update(cx, |this, cx| {
+                                    let set = this.picked.entry(id2).or_default();
+                                    if multi {
+                                        if !set.remove(&v) && set.len() < max as usize {
+                                            set.insert(v);
+                                        }
+                                    } else {
+                                        set.clear();
+                                        set.insert(v);
+                                        if dropdown {
+                                            this.open = None;
+                                        }
+                                    }
+                                    cx.notify();
+                                })
+                                .ok();
+                            })
+                            // a radio or checkbox group keeps its round or
+                            // square mark, filled when chosen
+                            .when(boxed, |d| {
+                                d.child(
+                                    div()
+                                        .size(px(16.))
+                                        .flex_none()
+                                        .when(multi, |d| d.rounded(px(4.)))
+                                        .when(!multi, |d| d.rounded_full())
+                                        .border_1()
+                                        .border_color(if on { z::accent() } else { z::border_strong() })
+                                        .bg(if on { z::accent() } else { z::bg_raised() }),
+                                )
+                            })
+                            .children(super::components::mark_element(&o.mark))
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(div().truncate().text_size(px(14.)).font_weight(FontWeight::MEDIUM).text_color(z::fg_primary()).child(o.label.clone()))
+                                    .children(o.description.clone().map(|d| div().truncate().text_size(px(12.)).text_color(z::fg_muted()).child(d))),
+                            )
+                    };
+                    let field: AnyElement = if *dropdown {
+                        let picked_opts: Vec<&super::components::Opt> = options.iter().filter(|o| chosen.contains(&o.value)).collect();
+                        let shown: AnyElement = match picked_opts.as_slice() {
+                            [] => div().truncate().text_color(z::fg_muted()).child(t("Make a selection").into_owned()).into_any_element(),
+                            [one] => row()
+                                .min_w_0()
+                                .gap(px(8.))
+                                .items_center()
+                                .children(super::components::mark_element(&one.mark))
+                                .child(div().min_w_0().truncate().text_color(z::fg_primary()).child(one.label.clone()))
+                                .into_any_element(),
+                            many => div()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(z::fg_primary())
+                                .child(many.iter().map(|o| o.label.as_str()).collect::<Vec<_>>().join(", "))
+                                .into_any_element(),
+                        };
+                        let w = weak.clone();
+                        let trigger = row()
+                            .id(SharedString::from(format!("modal-select-{i}")))
+                            .w_full()
+                            .min_h(px(40.))
+                            .px(px(12.))
+                            .py(px(8.))
                             .gap(px(8.))
-                            .when(!label.is_empty(), |d| d.child(legend(label)))
-                            .child(v_flex().gap(px(4.)).children(options.iter().map(|o| {
-                                let on = chosen.contains(&o.value);
-                                let (w, id2, v, multi, max) =
-                                    (weak.clone(), id.clone(), o.value.clone(), *multi, *max);
-                                row()
-                                    .id(SharedString::from(format!("modal-option-{i}-{}", o.value)))
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .px(px(10.))
-                                    .py(px(6.))
-                                    .rounded(px(8.))
-                                    .cursor_pointer()
-                                    .hover(|s| s.bg(z::float_hover()))
-                                    .when(on, |d| d.bg(z::accent_muted()))
-                                    .on_click(move |_, _, cx| {
-                                        let (id2, v) = (id2.clone(), v.clone());
-                                        w.update(cx, |this, cx| {
-                                            let set = this.picked.entry(id2).or_default();
-                                            if multi {
-                                                if !set.remove(&v) && set.len() < max as usize {
-                                                    set.insert(v);
-                                                }
-                                            } else {
-                                                set.clear();
-                                                set.insert(v);
-                                            }
-                                            cx.notify();
-                                        })
-                                        .ok();
-                                    })
-                                    .child(
-                                        div()
-                                            .size(px(16.))
-                                            .when(multi, |d| d.rounded(px(4.)))
-                                            .when(!multi, |d| d.rounded_full())
-                                            .border_1()
-                                            .border_color(if on {
-                                                z::accent()
-                                            } else {
-                                                z::border_strong()
-                                            })
-                                            .bg(if on { z::accent() } else { z::bg_raised() }),
-                                    )
-                                    .child(
-                                        v_flex()
-                                            .min_w_0()
-                                            .child(
-                                                div()
-                                                    .text_size(px(14.))
-                                                    .text_color(z::fg_primary())
-                                                    .child(o.label.clone()),
-                                            )
-                                            .children(o.description.clone().map(|d| {
-                                                div()
-                                                    .text_size(px(12.))
-                                                    .text_color(z::fg_muted())
-                                                    .child(d)
-                                            })),
-                                    )
-                            }))),
-                    )
+                            .items_center()
+                            .justify_between()
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(if open { z::accent() } else { z::border_soft() })
+                            .when(!open, |d| d.hover(|s| s.border_color(z::border_strong())))
+                            .bg(z::bg_input())
+                            .text_size(px(14.))
+                            .cursor_pointer()
+                            .on_click(move |_, _, cx| {
+                                w.update(cx, |this, cx| {
+                                    this.open = if this.open == Some(i) { None } else { Some(i) };
+                                    cx.notify();
+                                })
+                                .ok();
+                            })
+                            .child(shown)
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .when(open, |d| d.child(icon("caret-up", 16., z::fg_primary())))
+                                    .when(!open, |d| d.child(icon("caret-down", 16., z::icon_muted()))),
+                            );
+                        let list = open.then(|| {
+                            v_flex()
+                                .id(SharedString::from(format!("modal-list-{i}")))
+                                .max_h(px(240.))
+                                .overflow_y_scroll()
+                                .p(px(4.))
+                                .gap(px(2.))
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(z::popover_border())
+                                .bg(z::popover_bg())
+                                .shadow_lg()
+                                .children(options.iter().map(|o| option_row(o, false)))
+                                .when(options.is_empty(), |d| {
+                                    d.child(div().px(px(10.)).py(px(8.)).text_size(px(14.)).text_color(z::fg_muted()).child(t("No results").into_owned()))
+                                })
+                        });
+                        v_flex().gap(px(4.)).child(trigger).children(list).into_any_element()
+                    } else {
+                        v_flex().gap(px(4.)).children(options.iter().map(|o| option_row(o, true))).into_any_element()
+                    };
+                    body.child(v_flex().gap(px(8.)).when(!label.is_empty(), |d| d.child(legend(label))).child(field))
                 }
             };
         }
