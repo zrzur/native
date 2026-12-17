@@ -97,7 +97,9 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 inlines(cx, c, merge(style, HighlightStyle { color: Some(p.field), background_color: Some(p.field), ..Default::default() }), out)
             }
             // elements.ts `inlineCodeStyles`: fg-primary on fg-primary 10%
-            Inline::Code(code) => out.push(code, merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.10)), color: Some(p.fg_primary), ..Default::default() })),
+            // a code span keeps its own direction: `/quran start` inside an
+            // Arabic line stays `/quran start`, not `quran start/` (FSI … PDI)
+            Inline::Code(code) => out.push(&isolated_code(code), merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.10)), color: Some(p.fg_primary), ..Default::default() })),
             // (lane routes) anchors.tsx `internalLink`: a link to one of our
             // channels shows as a pill, `#name` (voice: 🔊), "› 💬" for a
             // message; a channel we cannot see is "Private channel", unlinked
@@ -297,6 +299,15 @@ thread_local! {
 
 /// Renders a block whose lines all read in one direction (`dir="auto"` on
 /// the block, as the web's embed field: its name and value share it).
+fn isolated_code(code: &str) -> std::borrow::Cow<'_, str> {
+    use zrzur_bidi::{Direction, has_letter_of};
+    if has_letter_of(code, Direction::Ltr) || has_letter_of(code, Direction::Rtl) {
+        std::borrow::Cow::Owned(format!("\u{2068}{code}\u{2069}"))
+    } else {
+        std::borrow::Cow::Borrowed(code)
+    }
+}
+
 pub fn with_fixed_dir<R>(rtl: bool, f: impl FnOnce() -> R) -> R {
     let before = BLOCK_FIXED.with(|d| d.replace(true));
     let out = with_block_dir(rtl, f);

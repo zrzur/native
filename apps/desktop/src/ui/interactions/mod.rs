@@ -91,6 +91,9 @@ pub struct Interactions {
     early: HashMap<String, v0::InteractionState>,
     /// A bot link's payload waiting for Start, by DM channel
     pub waiting_start: HashMap<String, Option<String>>,
+    /// The command picked from the list, by channel: two bots may both
+    /// have a `/help`, and the one picked is the one that runs
+    picked: HashMap<String, String>,
 }
 impl gpui::Global for Interactions {}
 
@@ -749,10 +752,17 @@ pub fn run_typed_command(
     let Some(key) = commands_key(state.read(cx), channel) else {
         return false;
     };
-    let Some(command) = matching(cx, &key, name)
+    let picked = store_mut(cx).picked.remove(channel);
+    let same: Vec<v0::ApplicationCommand> = matching(cx, &key, name)
         .into_iter()
         .map(|(c, _)| c)
-        .find(|c| c.name.eq_ignore_ascii_case(name))
+        .filter(|c| c.name.eq_ignore_ascii_case(name))
+        .collect();
+    let Some(command) = same
+        .iter()
+        .find(|c| picked.as_deref() == Some(c.id.as_str()))
+        .or(same.first())
+        .cloned()
     else {
         return false;
     };
@@ -812,6 +822,7 @@ pub fn command_picker(
                     .children(list.into_iter().take(25).zip(pictures).enumerate().map(|(i, ((c, app), picture))| {
                         let pick = on_pick.clone();
                         let insert = format!("/{} ", c.name);
+                        let (pick_channel, pick_id) = (channel.to_owned(), c.id.clone());
                         row()
                             .id(SharedString::from(format!("command-{}", c.id)))
                             .items_center()
@@ -823,7 +834,10 @@ pub fn command_picker(
                             .cursor_pointer()
                             .when(i == active, |d| d.bg(z::float_hover()))
                             .hover(|s| s.bg(z::float_hover()))
-                            .on_click(move |_, window, cx| pick(insert.clone(), window, cx))
+                            .on_click(move |_, window, cx| {
+                                store_mut(cx).picked.insert(pick_channel.clone(), pick_id.clone());
+                                pick(insert.clone(), window, cx)
+                            })
                             .child(
                                 img(SharedString::from(picture.unwrap_or_default()))
                                     .size(px(32.))
@@ -993,6 +1007,26 @@ pub fn message_header(
 /// `EphemeralMessages`: the bots' private answers and this person's
 /// interactions in progress, at the end of the timeline. Put after the
 /// last message: `.children(crate::ui::interactions::ephemeral_messages(&self.state, &channel, &mut self.docs, cx))`.
+/// An ephemeral answer's embed as a message's text embed; its uploaded
+/// media are ids the client cannot fetch, the links are kept.
+fn sendable_embed(e: &v0::SendableEmbed) -> v0::Embed {
+    v0::Embed::Text(v0::Text {
+        icon_url: e.icon_url.clone(),
+        url: e.url.clone(),
+        title: e.title.clone(),
+        description: e.description.clone(),
+        media: None,
+        colour: e.colour.clone(),
+        author: e.author.clone(),
+        fields: e.fields.clone(),
+        thumbnail: None,
+        footer: e.footer.clone(),
+        timestamp: e.timestamp.clone(),
+        image_url: e.image_url.clone(),
+        thumbnail_url: e.thumbnail_url.clone(),
+    })
+}
+
 pub fn ephemeral_messages(
     state: &Entity<AppState>,
     channel: &str,
@@ -1134,6 +1168,29 @@ pub fn ephemeral_messages(
                         key: &m.id,
                     };
                     body = body.child(crate::ui::markdown::render(&ctx, doc));
+                }
+                // a bot's answer is often an embed (EphemeralMessages.tsx
+                // draws them as a message's); a picture there opens nothing
+                if !m.embeds.is_empty() {
+                    let list: Vec<v0::Embed> = m.embeds.iter().map(sendable_embed).collect();
+                    let on_view: crate::ui::embeds::OnView = std::rc::Rc::new(|_, _, _| {});
+                    let on_menu: crate::ui::embeds::OnMenu = std::rc::Rc::new(|_, _, _, _| {});
+                    let ectx = crate::ui::embeds::EmbedCtx {
+                        s,
+                        channel,
+                        key: &m.id,
+                        server: server.as_deref(),
+                        p: &p,
+                        on_view,
+                        on_menu,
+                        state: state.clone(),
+                        held: crate::ui::embeds::held_set(cx),
+                        can_remove: false,
+                        app: cx,
+                    };
+                    body = body.child(
+                        v_flex().gap(px(4.)).mt(px(2.)).children(crate::ui::embeds::message_embeds(&ectx, Some(&list))),
+                    );
                 }
                 if !m.components.is_empty() {
                     body = body.child(v_flex().gap(px(8.)).mt(px(4.)).children(components::blocks(

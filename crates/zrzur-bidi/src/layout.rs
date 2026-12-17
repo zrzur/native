@@ -358,6 +358,18 @@ pub(crate) fn clusters_of(
     out
 }
 
+/// A word's leading `/` stays with it: `/quran` never ends a line with the
+/// `/` and starts the next with `quran` (browsers keep slash commands
+/// whole too). UAX #14 alone allows a break after `/`.
+fn after_leading_slash(text: &str, pos: usize) -> bool {
+    let (before, after) = text.split_at(pos);
+    let mut back = before.chars().rev();
+    if back.next() != Some('/') || !after.chars().next().is_some_and(char::is_alphanumeric) {
+        return false;
+    }
+    back.next().is_none_or(|c| c.is_whitespace() || matches!(c, '\u{2066}'..='\u{2069}'))
+}
+
 /// Break one hard line into line ranges (each with "ends at a forced
 /// break"), greedily, at UAX #14 opportunities outside atoms.
 fn break_lines<M>(
@@ -375,6 +387,7 @@ where
     let opportunities: Vec<(usize, bool)> = linebreaks(s)
         .map(|(i, op)| (hard.start + i, op == BreakOpportunity::Mandatory))
         .filter(|&(pos, _)| pos == hard.end || !inside_atom(pos))
+        .filter(|&(pos, _)| !after_leading_slash(text, pos))
         .collect();
 
     let wraps = max_width.is_finite();
@@ -649,5 +662,20 @@ where
         trailing_whitespace: trailing,
         trailing_whitespace_width: trailing_width,
         hard_break,
+    }
+}
+
+#[cfg(test)]
+mod slash_tests {
+    use super::after_leading_slash;
+
+    #[test]
+    fn a_slash_command_stays_whole() {
+        assert!(after_leading_slash("see /quran", 5));
+        assert!(after_leading_slash("/quran", 1));
+        assert!(after_leading_slash("\u{2068}/quran", 4));
+        assert!(!after_leading_slash("a/b", 2));
+        assert!(!after_leading_slash("https://x.y/path", 12));
+        assert!(!after_leading_slash("/ x", 1));
     }
 }

@@ -781,7 +781,8 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
                 .min_w_0()
                 .when_some(pic, |d, src| d.child(img(SharedString::from(src)).flex_none().size(px(20.)).rounded_full().object_fit(ObjectFit::Cover)))
                 // a long footer wraps inside the card (it ran off its edge)
-                .child(div().flex_1().min_w_0().child(words)),
+                // in its own direction: "الأذكار: حصن المسلم" keeps its colon
+                .child(align(div().flex_1().min_w_0()).child(crate::ui::dir_text::auto(&words))),
         );
     }
 

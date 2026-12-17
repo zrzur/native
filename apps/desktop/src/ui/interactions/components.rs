@@ -48,6 +48,16 @@ struct Menus {
     /// when a click outside closed a list: the same click on its field
     /// must not open it again
     closed_at: Option<(String, std::time::Instant)>,
+    /// room under each field down to the window's bottom, from its last
+    /// paint: a list that does not fit below opens above, as Discord's
+    room: HashMap<String, f32>,
+}
+
+/// A row in its text's own direction: an Arabic choice in a German app
+/// reads from the right, as the web's `dir="auto"`.
+fn text_row(text: &str) -> (gpui::Div, bool) {
+    let r = zrzur_bidi::first_strong_direction(text).map_or(panels::rtl(), |d| d.is_rtl());
+    (div().flex().when(r, |d| d.flex_row_reverse()).when(!r, |d| d.flex_row()), r)
 }
 
 /// One choice of a select menu, as Discord draws it: an emoji, a member's
@@ -725,6 +735,18 @@ fn select(
             })
         })
         .child(shown)
+        .child({
+            let kr = key.clone();
+            gpui::canvas(
+                move |bounds, window, cx| {
+                    let room = window.viewport_size().height - bounds.bottom();
+                    menus(cx).room.insert(kr, f32::from(room));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full()
+        })
         .child(
             div()
                 .flex_none()
@@ -740,7 +762,8 @@ fn select(
             let (st, ch, msg, cid, k, v) =
                 (state.clone(), channel.to_owned(), message.to_owned(), custom_id.to_owned(), key.clone(), o.value.clone());
             let on = picked.contains(&o.value);
-            row()
+            let (line, r) = text_row(&o.label);
+            line
                 .id(SharedString::from(format!("option-{key}-{}", o.value)))
                 .items_center()
                 .gap(px(10.))
@@ -771,6 +794,7 @@ fn select(
                     v_flex()
                         .flex_1()
                         .min_w_0()
+                        .when(r, |d| d.text_right())
                         .child(
                             div()
                                 .truncate()
@@ -804,18 +828,29 @@ fn select(
                 },
             ))
         });
+        // about how tall the list is: a row is 38 px, 54 with a description
+        let tall = (options.iter().map(|o| if o.description.is_some() { 56. } else { 40. }).sum::<f32>()
+            + if multi { 40. } else { 0. }
+            + 10.)
+            .clamp(46., 320.);
+        let up = cx
+            .try_global::<Menus>()
+            .and_then(|m| m.room.get(&key))
+            .is_some_and(|room| *room < tall + 16.);
         gpui::deferred(
-            // under the 40 px field, inside the window
+            // under the 40 px field, or above it when the window ends first
             gpui::anchored()
                 .position_mode(gpui::AnchoredPositionMode::Local)
-                .position(gpui::point(px(0.), px(40.)))
+                .when(up, |a| a.anchor(gpui::Anchor::BottomLeft).position(gpui::point(px(0.), px(0.))))
+                .when(!up, |a| a.position(gpui::point(px(0.), px(40.))))
                 .snap_to_window_with_margin(px(8.))
                 .child(
                 v_flex()
                     .id(SharedString::from(format!("select-list-{key}")))
                     .occlude()
                     .w(px(WIDTH))
-                    .mt(px(4.))
+                    .when(up, |d| d.mb(px(4.)))
+                    .when(!up, |d| d.mt(px(4.)))
                     .max_h(px(320.))
                     .overflow_y_scroll()
                     .p(px(4.))
