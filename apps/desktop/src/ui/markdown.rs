@@ -456,3 +456,39 @@ pub fn render(cx: &Ctx, doc: &Document) -> AnyElement {
         .children(doc.blocks.iter().enumerate().map(|(i, b)| block(cx, b, format!("{}:{i}", cx.key))))
         .into_any_element()
 }
+
+/// Development: `panel-preview markdown [text]` draws every text style a
+/// message can have (or the given text, `\n` for a new line).
+pub fn dev_preview(state: gpui::Entity<crate::state::AppState>, text: String, cx: &mut App) -> gpui::AnyView {
+    struct Preview {
+        state: gpui::Entity<crate::state::AppState>,
+        text: String,
+    }
+    impl gpui::Render for Preview {
+        fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            let p = crate::ui::colors(cx);
+            let s = self.state.read(cx);
+            let ctx = Ctx { store: &s.store, server: None, p: &p, key: "md-preview" };
+            let doc = zrzur_markdown::parse(&self.text);
+            div().p(px(24.)).size_full().text_color(p.fg_primary).child(render(&ctx, &doc))
+        }
+    }
+    let text = if text.is_empty() {
+        [
+            "# Heading 1", "## Heading 2", "### Heading 3",
+            "**bold** *italic* __underline__ ~~strike~~ ||spoiler|| `code` ***bold italic***",
+            "-# small text under a message",
+            "> a quote", "- one", "- two", "1. first", "2. second",
+            "Inline maths $$x^2 + \\frac{a}{b}$$ and a sum:",
+            "$$", "\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}", "$$",
+            "| A | B |", "|---|---|", "| 1 | 2 |",
+            "```rust", "fn main() { println!(\"hi\"); }", "```",
+            "<t:1765000000:F> and <t:1765000000:R>",
+            "عربي **غامق** و *مائل* و __تحته خط__",
+        ]
+        .join("\n")
+    } else {
+        text.replace("\\n", "\n")
+    };
+    gpui::AppContext::new(cx, |_| Preview { state, text }).into()
+}

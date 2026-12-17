@@ -1395,6 +1395,8 @@ fn preview(state: Entity<AppState>, what: String, cx: &mut App) {
                         .into(),
                     )
                 }
+                // every text style a message can have (ui/markdown.rs)
+                "markdown" => Some(crate::ui::markdown::dev_preview(state.clone(), arg.clone(), cx)),
                 "interactions" => Some(crate::ui::interactions::dev_preview(
                     state.clone(),
                     channel.clone(),
