@@ -48,7 +48,15 @@ struct Runs {
     shown: Vec<(String, String)>,
     /// (lane regress) custom emoji drawn as pictures: the text range that
     /// stands for each (`:name:`, what a copy gives) and its emoji id
-    objects: Vec<(Range<usize>, String)>,
+    objects: Vec<(Range<usize>, Object)>,
+}
+
+/// What an inline picture stands for
+enum Object {
+    /// a custom emoji's id
+    Emoji(String),
+    /// a formula, laid out (ui/math.rs)
+    Math(std::sync::Arc<super::math::Formula>),
 }
 
 impl Runs {
@@ -154,10 +162,19 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 let start = out.text.len();
                 out.push(&format!(":{name}:"), style);
                 if files_url().is_some() {
-                    out.objects.push((start..out.text.len(), id.clone()));
+                    out.objects.push((start..out.text.len(), Object::Emoji(id.clone())));
                 }
             }
-            Inline::Math(tex) => out.push(tex, merge(style, HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() })),
+            // `.katex { font-size: 1.21em }` of the 16 px text; a formula
+            // KaTeX cannot read stays as its source
+            Inline::Math(tex) => match super::math::formula(tex, false, style.color.unwrap_or(cx.p.fg_primary), 16. * 1.21) {
+                Some(f) => {
+                    let start = out.text.len();
+                    out.push(tex, style);
+                    out.objects.push((start..out.text.len(), Object::Math(f)));
+                }
+                None => out.push(tex, merge(style, HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() })),
+            },
             Inline::LineBreak => out.push("\n", style),
         }
     }
@@ -237,7 +254,19 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         },
     };
     let shown = std::rc::Rc::new(runs.shown);
-    let objects = runs.objects.into_iter().filter_map(|(range, emoji)| custom_emoji_object(range, &emoji)).collect();
+    let objects = runs
+        .objects
+        .into_iter()
+        .filter_map(|(range, o)| match o {
+            Object::Emoji(emoji) => custom_emoji_object(range, &emoji),
+            Object::Math(f) => Some(super::bidi_text::InlineObject {
+                range,
+                width: f.width,
+                height: f.height,
+                element: gpui::img(f.image.clone()).w(px(f.width)).h(px(f.height)).flex_none().into_any_element(),
+            }),
+        })
+        .collect();
     // (lane select) the mouse selects and copies message text
     let order = super::selection::order_for_id(&id);
     BidiText::new(SharedString::from(id), SharedString::from(runs.text))
@@ -422,7 +451,17 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
                 .children(rows.iter().enumerate().map(|(i, r)| row(r, false, format!("{path}.{i}"))))
                 .into_any_element()
         }
-        Block::MathBlock { tex } => div().font_family(MONO_FONT).text_color(p.fg_secondary).child(tex.clone()).into_any_element(),
+        // `.katex-display`: centred, 1em above and below, scrolls when wider
+        Block::MathBlock { tex } => match super::math::formula(tex, true, p.fg_primary, 16. * 1.21) {
+            Some(f) => div()
+                .w_full()
+                .py(px(8.))
+                .flex()
+                .justify_center()
+                .child(gpui::img(f.image.clone()).w(px(f.width)).h(px(f.height)).flex_none())
+                .into_any_element(),
+            None => div().font_family(MONO_FONT).text_color(p.fg_secondary).child(tex.clone()).into_any_element(),
+        },
         Block::ThematicBreak => div().w_full().h(px(1.)).my_1().bg(p.float_divider).into_any_element(),
     }
 }

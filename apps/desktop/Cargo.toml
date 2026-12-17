@@ -37,7 +37,12 @@ zrzur-media = { path = "../../crates/zrzur-media" }
 # video frames of a call as GPUI images (already built for gpui)
 image = { version = "0.25", default-features = false }
 # the ready event covers drawn to PNG for upload (already built for gpui)
-resvg = { version = "=0.49.0", default-features = false }
+# (maths) `text`: KaTeX's formulas are laid out with its own fonts, then
+# turned into vector shapes (ui/math.rs)
+resvg = { version = "=0.49.0", default-features = false, features = ["text"] }
+# KaTeX's layout in Rust, the web's rehype-katex (ui/math.rs); read
+# 2026-12-17: no build-time network, files or processes, macro limit 1000
+katex-native = { version = "=0.1.1", default-features = false }
 # the person's time zone id for events that repeat (already built for chrono)
 iana-time-zone = "=0.1.65"
 gpui = "=0.3.0"

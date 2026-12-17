@@ -53,6 +53,7 @@ pub mod login;
 pub mod passkey_flow;
 pub use login::auth::take_pending_invite;
 pub mod markdown;
+pub mod math;
 pub mod members;
 pub mod people;
 pub mod menus;
