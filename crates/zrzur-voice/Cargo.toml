@@ -35,6 +35,8 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_Media
 windows-core = "0.62"
 
 [dev-dependencies]
+# examples/share_viewer.rs reads and writes PNG pictures
+image = { version = "0.25", default-features = false, features = ["png"] }
 tokio = { workspace = true, features = ["test-util"] }
 serde_json = { workspace = true }
 rustls = { workspace = true }

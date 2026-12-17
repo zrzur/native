@@ -14022,6 +14022,7 @@ dependencies = [
  "cpal",
  "deep-filter-rt",
  "futures-util",
+ "image",
  "livekit",
  "livekit-protocol",
  "log",
