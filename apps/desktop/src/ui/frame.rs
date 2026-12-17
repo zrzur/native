@@ -237,11 +237,63 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
         (None, None) => div().into_any_element(),
     };
 
-    let maximised = window.is_maximized();
     // (lane voicex) in-app tabs: the tab bar takes the mark's and the centre's place
     // (lane screens) not on phones: the strip has no room there (the place
     // shows in the header instead)
     let strip = state.filter(|_| !crate::ui::screens::phone()).and_then(|_| crate::ui::tabs::strip::render(window, cx));
+    bar(centre, strip, true, bg, window, cx)
+}
+
+/// The bar of a window beside the main one (a side window, the call): the
+/// main window's bar, its place in the centre, the same three buttons; no
+/// update button and no tabs. Nothing when the system draws the frame
+/// ("Zrzur title bar" off).
+pub fn window_bar(centre: AnyElement, window: &Window, cx: &App) -> Option<AnyElement> {
+    crate::desktop::started()
+        .custom_frame
+        .then(|| bar(centre, None, false, tok::bg_frame(), window, cx).into_any_element())
+}
+
+/// `WindowOptions` for such a window: drawn by us like the main window
+/// (`TitleBar::window_options`), unless the system draws the frames.
+pub fn window_options(options: gpui::WindowOptions) -> gpui::WindowOptions {
+    if !crate::desktop::started().custom_frame {
+        return options;
+    }
+    let title = options.titlebar.as_ref().and_then(|t| t.title.clone());
+    gpui::WindowOptions {
+        titlebar: Some(gpui::TitlebarOptions { title, ..gpui_component::TitleBar::title_bar_options() }),
+        app_owns_titlebar_drag: true,
+        ..options
+    }
+}
+
+/// The place of a side window in its bar's centre, as the main window's.
+pub fn place_centre(s: &AppState, path: &str) -> AnyElement {
+    let l = crate::ui::tabs::label(s, path, false);
+    let pic: AnyElement = match (&l.image, l.icon) {
+        (Some(url), _) => server_icon(url.clone(), &l.name, 18.),
+        (None, Some(i)) => div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(),
+        (None, None) => div().into_any_element(),
+    };
+    let name = match &l.server_name {
+        Some(sv) => format!("{} · {sv}", l.name),
+        None => l.name.clone(),
+    };
+    crate::ui::kit::hrow()
+        .gap(px(8.))
+        .min_w_0()
+        .text_size(px(13.))
+        .line_height(px(19.5))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(tok::fg_primary())
+        .child(pic)
+        .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&name)))
+        .into_any_element()
+}
+
+fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
+    let maximised = window.is_maximized();
     let has_strip = strip.is_some();
     let control = |id: &'static str, area: WindowControlArea, name: &'static str, size: f32, close: bool| {
         div()
@@ -297,7 +349,7 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
             crate::ui::kit::hrow()
                 .h_full()
                 .flex_none()
-                .children(crate::platform::update::title_bar_button(cx))
+                .children(main.then(|| crate::platform::update::title_bar_button(cx)).flatten())
                 .child(control("win-min", WindowControlArea::Min, "minus", 16., false))
                 .child(control(
                     "win-max",

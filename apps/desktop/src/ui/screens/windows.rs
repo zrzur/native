@@ -144,13 +144,14 @@ pub fn options(slot: &str, default: (f32, f32), tall_fill: bool, min: (f32, f32)
         Some((i, (x, y, w, h))) => (all[i].id, Bounds::new(point(px(x), px(y)), size(px(w), px(h)))),
         None => (None, Bounds::centered(None, size(px(default.0), px(default.1)), cx)),
     };
-    WindowOptions {
+    // our bar and buttons, as the main window (ui/frame.rs)
+    crate::ui::frame::window_options(WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         display_id,
         window_min_size: Some(size(px(min.0), px(min.1))),
         titlebar: Some(TitlebarOptions { title: Some(crate::platform::identity::NAME.into()), appears_transparent: false, traffic_light_position: None }),
         ..Default::default()
-    }
+    })
 }
 
 /// Keeps where the window `slot` is now (on closing it).
@@ -212,6 +213,8 @@ pub fn open_place(state: &Entity<AppState>, path: String, cx: &mut App) {
     let state = state.clone();
     let p = path.clone();
     let opened = cx.open_window(options, move |window, cx| {
+        // Windows 11 round corners, as the main window (overlay/win.rs)
+        crate::overlay::win::round_corners(crate::overlay::win::hwnd_of(window));
         let view = cx.new(|cx| PlaceView::new(state, p.clone(), cx));
         let keep = view.clone();
         let slot2 = slot.clone();
@@ -242,13 +245,17 @@ impl gpui::Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
         use gpui::{ParentElement as _, Styled as _};
         let p = crate::ui::colors(cx);
-        let _ = window;
+        let path = self.view.read(cx).path().to_owned();
+        let centre = crate::ui::frame::place_centre(self.view.read(cx).state().read(cx), &path);
         gpui::div()
             .size_full()
+            .flex()
+            .flex_col()
             .bg(p.bg_chat)
             .text_color(p.fg_primary)
             .font_family(crate::theme::UI_FONT)
-            .child(self.view.clone())
+            .children(crate::ui::frame::window_bar(centre, window, cx))
+            .child(gpui::div().flex_1().min_h_0().w_full().child(self.view.clone()))
     }
 }
 

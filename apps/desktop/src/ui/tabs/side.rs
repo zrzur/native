@@ -78,6 +78,10 @@ impl PlaceView {
         Self { state, path, chat: None, friends: None, home: None, pages: None, discover: None, teams: None, width: Default::default() }
     }
 
+    pub fn state(&self) -> &Entity<AppState> {
+        &self.state
+    }
+
     pub fn path(&self) -> &str {
         &self.path
     }
