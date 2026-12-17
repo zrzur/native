@@ -173,7 +173,7 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 };
                 out.push(&format!("#{name}"), mention(p, style))
             }
-            Inline::CommandMention { name, .. } => out.push(&format!("/{name}"), mention(p, style)),
+            Inline::CommandMention { name, .. } => out.push(&format!("\u{2066}/{name}\u{2069}"), mention(p, style)),
             Inline::Timestamp { unix, style: ts } => {
                 out.push(&super::time::timestamp(*unix, *ts), merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.10)), color: Some(p.fg_primary), ..Default::default() }))
             }

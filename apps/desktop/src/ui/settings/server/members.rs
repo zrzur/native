@@ -1216,22 +1216,6 @@ fn muted(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
     start_text(s).text_size(px(13.)).text_color(p.fg_secondary)
 }
 
-/// `BotLabel`: the small "Bot" pill.
-fn bot_label(p: &Palette) -> impl IntoElement {
-    div()
-        .flex_none()
-        .h(px(16.))
-        .px(px(5.))
-        .flex()
-        .items_center()
-        .rounded(px(4.))
-        .bg(p.accent)
-        .text_size(px(10.))
-        .font_weight(FontWeight::BOLD)
-        .text_color(gpui::white())
-        .child(t("Bot").into_owned())
-}
-
 impl Render for MembersPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);

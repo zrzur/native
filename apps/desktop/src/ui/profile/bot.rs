@@ -113,7 +113,7 @@ pub fn commands(bot: &Bot) -> Option<gpui::Div> {
             .items_start()
             .gap(px(8.))
             .min_w(px(0.))
-            .child(div().flex_shrink_0().font_family("monospace").text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(format!("/{name}")))
+            .child(div().flex_shrink_0().font_family("monospace").text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(format!("\u{2066}/{name}\u{2069}")))
             .when(!description.is_empty(), |d| {
                 d.child(div().flex_1().min_w(px(0.)).truncate().text_size(px(13.)).text_color(super::tone::fg_secondary()).child(description.clone()))
             })

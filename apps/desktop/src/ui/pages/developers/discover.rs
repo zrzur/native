@@ -1005,17 +1005,8 @@ impl DiscoverTab {
                     .items_center()
                     .min_w_0()
                     .child(kit::auto_dir(&name).min_w_0().truncate().text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary))
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(4.))
-                            .rounded(px(4.))
-                            .bg(p.accent)
-                            .text_size(px(10.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(gpui::white())
-                            .child(t("Bot").into_owned()),
-                    ),
+                    // the one BotLabel the rest of the app draws
+                    .child(crate::ui::profile::bot_label(false, false, "discover-card")),
             )
             .when(has_meta, |d| d.child(meta))
             .child(if about.is_empty() {

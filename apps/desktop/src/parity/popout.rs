@@ -45,6 +45,21 @@ impl Render for PopOut {
         let v = voice::get(cx).expect("in a call");
         let vs = v.read(cx);
         let room = crate::ui::voice::room::render(&self.state, vs, &p, window, cx);
+        // the call's buttons (mute, camera, share, leave): the window is the
+        // whole call, so they stay under it, as Discord's pop-out
+        let server_call = vs
+            .channel
+            .as_ref()
+            .is_some_and(|c| matches!(self.state.read(cx).store.channels.get(c), Some(zrzur_core::models::Channel::TextChannel { .. })));
+        let buttons = (!vs.fullscreen).then(|| {
+            div()
+                .flex_none()
+                .w_full()
+                .flex()
+                .justify_center()
+                .pb(px(12.))
+                .child(crate::ui::voice::room::actions(&self.state, vs, server_call, cx))
+        });
         // our bar on top, the call's channel in its centre (ui/frame.rs)
         let channel_name = vs
             .channel
@@ -103,6 +118,7 @@ impl Render for PopOut {
             .flex_col()
             .children(bar)
             .child(div().flex_1().min_h_0().w_full().child(room))
+            .children(buttons)
             .child(pin)
             .into_any_element()
     }

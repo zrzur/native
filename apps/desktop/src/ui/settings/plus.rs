@@ -60,7 +60,7 @@ impl SubscriptionsPage {
             return;
         };
         cx.spawn_in(window, async move |this, cx| {
-            let r = crate::runtime::run(async move { api.get::<Vec<v0::GiftCode>>("/billing/gifts").await }).await;
+            let r = crate::runtime::run(async move { api.billing_gifts::<Vec<v0::GiftCode>>().await }).await;
             let gifts = match r {
                 Ok(Ok(g)) => g,
                 _ => vec![],

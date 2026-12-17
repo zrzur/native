@@ -857,7 +857,8 @@ pub fn command_picker(
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(z::fg_primary())
                                                     .child(format!(
-                                                        "/{}",
+                                                        // LRI … PDI: "/ayah" reads "/ayah" in Arabic too
+                                                        "\u{2066}/{}\u{2069}",
                                                         localized(&c.name, &c.name_localizations)
                                                     )),
                                             )
@@ -935,11 +936,8 @@ pub fn interaction_header(
     let p = colors(cx);
     let who = crate::ui::people::name_in(&s.store, user, server);
     let picture = crate::ui::avatar::user_avatar(s, user, server);
-    let command = if name.starts_with('/') {
-        name.to_owned()
-    } else {
-        format!("/{name}")
-    };
+    // LRI … PDI: the command reads "/help" inside an Arabic sentence
+    let command = format!("\u{2066}/{}\u{2069}", name.trim_start_matches('/'));
     let words: AnyElement = if started {
         div()
             .child(t("started the bot").into_owned())

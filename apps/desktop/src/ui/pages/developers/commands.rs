@@ -1803,7 +1803,7 @@ impl CommandsTab {
                         line(div())
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(tok::fg_primary())
-                            .child(format!("/{name}")),
+                            .child(format!("\u{2066}/{name}\u{2069}")),
                     )
                     .when(!description.is_empty(), |c| {
                         c.child(line(div()).text_color(tok::fg_secondary()).child(description.clone()))

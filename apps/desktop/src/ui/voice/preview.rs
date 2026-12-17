@@ -219,7 +219,8 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                         cx.refresh_windows();
                     }
                 })
-                .on_click(move |_, window, cx| crate::ui::profile::open(window, cx, &st, &uid, sid.clone()))
+                // the small user card at the pointer, as the web's voice preview
+                .on_click(move |ev, window, cx| crate::ui::profile::open_card(window, cx, &st, &uid, sid.clone(), ev.position()))
                 .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
                     cx.stop_propagation();
                     crate::ui::menus::open_voice_participant_menu(&st2, &ch2, &uid2, false, ev.position, window, cx);
