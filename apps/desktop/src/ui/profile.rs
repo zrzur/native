@@ -801,22 +801,19 @@ impl Render for ProfileView {
             }
         }
         // (Maher 2026-12-17) a bot's Add bot: small, in our accent, on the
-        // edge under the banner across from the picture (was a full-width
-        // grey button under the name)
-        let bot_add = card && bot && !is_self && bot::is_public(&self.bot);
-        if bot_add {
+        // name's line at its far end (was a full-width grey button under
+        // the name, then on the edge under the banner)
+        let add_bot = (card && bot && !is_self && bot::is_public(&self.bot)).then(|| {
             let (st, u) = (state.clone(), uid.clone());
-            actions = actions.child(
-                text_button("add-bot", Some("plus"), t("Add bot").into_owned(), true, move |_, window, cx| {
-                    crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
-                })
-                .h(px(28.))
-                .px(px(10.))
-                .gap(px(4.))
-                .text_size(px(12.))
-                .flex_none(),
-            );
-        }
+            text_button("add-bot", Some("plus"), t("Add bot").into_owned(), true, move |_, window, cx| {
+                crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
+            })
+            .h(px(28.))
+            .px(px(10.))
+            .gap(px(4.))
+            .text_size(px(12.))
+            .flex_none()
+        });
         let edge = crate::ui::kit::hrow()
             .w_full()
             .items_start()
@@ -827,25 +824,10 @@ impl Render for ProfileView {
             .when(rtl, |d| d.pr(px(inset + ring + 8.)).pl(px(inset)))
             // (lane profile) a speech bubble, as wide as its words, its tail
             // toward the picture
-            .map(|d| {
-                let bubble = crate::ui::kit::hrow().min_w(px(0.)).when_some(status, |d, text| {
-                    d.child(glass::status_bubble(text, theme.map(|t| t.top), rtl))
-                });
-                if bot_add {
-                    // the bubble keeps the whole width; Add bot under it, at
-                    // the far side from the picture
-                    d.child(
-                        v_flex()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .gap(px(6.))
-                            .child(bubble.w_full())
-                            .child(div().w_full().flex().when(rtl, |d| d.justify_start()).when(!rtl, |d| d.justify_end()).child(actions)),
-                    )
-                } else {
-                    d.child(bubble.flex_1()).child(actions)
-                }
-            });
+            .child(crate::ui::kit::hrow().flex_1().min_w(px(0.)).when_some(status, |d, text| {
+                d.child(glass::status_bubble(text, theme.map(|t| t.top), rtl))
+            }))
+            .child(actions);
 
         // ---- identity (ProfileIdentity, size full)
         let pronouns = if locked {
@@ -902,6 +884,10 @@ impl Render for ProfileView {
                         .when(rtl, |d| d.mr_auto())
                         .children(badge_list.iter().filter_map(|id| badges::mark(id, 20., "profile"))),
                 )
+            })
+            .when_some(add_bot, |d, button| {
+                let alone = badge_list.is_empty();
+                d.child(button.when(alone && !rtl, |b| b.ml_auto()).when(alone && rtl, |b| b.mr_auto()))
             });
         let server_tag = if locked { None } else { user.as_ref().and_then(|u| u.server_tag.clone()).filter(|w| !w.tag.is_empty()) };
         let handle = user.as_ref().map(|u| (u.username.clone(), zrzur_logic::common::user_tag::user_tag(Some(u.discriminator.as_str()), false))).unwrap_or_default();
