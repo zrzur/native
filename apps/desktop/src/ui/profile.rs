@@ -1144,6 +1144,10 @@ impl Render for ProfileView {
             if bot {
                 if let Some(about) = bot::about(&state, &self.bot, user.as_ref().is_some_and(|u| u.official_bot)) {
                     parts.push(about.into_any_element());
+                } else if self.bot.loading {
+                    // ProfileBotAbout keeps 96 px while the bot's page loads,
+                    // so the owner below does not jump
+                    parts.push(div().min_h(px(96.)).into_any_element());
                 }
                 let owner_id = user.as_ref().and_then(|u| u.bot.as_ref()).map(|b| b.owner_id.clone());
                 if let Some(owner) = bot::owner(&state, s, &self.bot, owner_id.as_deref(), &p) {
