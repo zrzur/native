@@ -170,6 +170,8 @@ fn weave(mut lists: HashMap<&'static str, Vec<Tile>>) -> Vec<Tile> {
 
 pub struct Page {
     state: Entity<AppState>,
+    /// this page's entity, for the address it shows in a split side
+    id: gpui::EntityId,
     query: Entity<InputState>,
     /// what the search asks for, 300 ms after typing stops
     asked_query: String,
@@ -233,6 +235,7 @@ impl Page {
             }),
         ];
         Self {
+            id: cx.entity_id(),
             state,
             query,
             asked_query: String::new(),
@@ -335,8 +338,9 @@ impl Page {
     }
 
     fn path(&self, cx: &App) -> Vec<String> {
-        match &self.state.read(cx).route {
-            Route::Designs { path } => path.clone(),
+        // (321) in a split side the page shows the side's address
+        match crate::ui::tabs::route_for(self.id, self.state.read(cx)) {
+            Route::Designs { path } => path,
             _ => vec![],
         }
     }

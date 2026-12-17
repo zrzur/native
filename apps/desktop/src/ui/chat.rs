@@ -4037,10 +4037,7 @@ impl Render for ChatView {
             .relative()
             .child(crate::ui::messages::drop::overlay(cx))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.add_paths(paths.paths().to_vec(), cx)))
-            .drag_over::<ExternalPaths>({
-                let tint = p.accent.opacity(0.08);
-                move |style, _, _, _| style.bg(tint)
-            })
+            // the dimmed screen above is the only drag look, as the web
             .into_any_element()
     }
 }

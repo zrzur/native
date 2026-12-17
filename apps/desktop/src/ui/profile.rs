@@ -188,6 +188,8 @@ pub struct ProfileView {
     /// whether its effect plays (`effectPlay` given)
     preview: Option<v0::UserStyle>,
     preview_effect: bool,
+    /// `LiveProfiles`: the person's profile generation this view loaded
+    generation: u64,
     _subs: Vec<Subscription>,
 }
 
@@ -249,6 +251,7 @@ impl ProfileView {
             effect_clock: Default::default(),
             preview: None,
             preview_effect: false,
+            generation: crate::ui::pages::live_profiles::generation(&user),
             _subs: subs,
         };
         this.load(window, cx);
@@ -535,6 +538,13 @@ fn text_button(id: &'static str, icon: Option<&'static str>, label: String, fill
 
 impl Render for ProfileView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // (LiveProfiles) the person changed their picture, banner, bio or
+        // names while this is open: load again
+        let generation = crate::ui::pages::live_profiles::generation(&self.user);
+        if generation != self.generation {
+            self.generation = generation;
+            self.load(window, cx);
+        }
         let p = colors(cx);
         let rtl = is_rtl();
         let state = self.state.clone();

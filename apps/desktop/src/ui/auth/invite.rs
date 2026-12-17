@@ -143,7 +143,7 @@ impl LoginView {
                     .gap(px(10.))
                     .cursor_pointer()
                     .child(picture(mark, 32.))
-                    .child(text(t("Zrzur").into_owned(), 22., 30., FontWeight::BOLD, p.header_primary))
+                    .child(crate::ui::pages::design_bits::brand_name(p.header_primary))
                     .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Login, window, cx))),
             )
             .child({

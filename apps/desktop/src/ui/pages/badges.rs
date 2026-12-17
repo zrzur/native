@@ -121,15 +121,7 @@ impl Render for BadgeGuide {
                     .items_center()
                     .min_h(px(44.))
                     .child(img("frame/mark-white.svg").size(px(32.)).flex_none())
-                    .child(
-                        div()
-                            .text_size(px(22.))
-                            .line_height(px(30.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(tok::header_primary())
-                            .whitespace_nowrap()
-                            .child(t("Zrzur").into_owned()),
-                    ),
+                    .child(crate::ui::pages::design_bits::brand_name(tok::header_primary())),
             )
             .child(
                 div()
