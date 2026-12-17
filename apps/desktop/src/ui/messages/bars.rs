@@ -239,7 +239,7 @@ pub fn new_messages(
     }
     let rtl = is_rtl();
     let on_accent = gpui::white();
-    let since = time::relative(time::ulid_ms(&last) / 1000);
+    let since = time::from_now(time::ulid_ms(&last) / 1000);
     let words = tf("New messages since {0}", &[arg(since)]);
     let accent = tokens::accent_fill();
     let accent_hover = p.accent_hover;

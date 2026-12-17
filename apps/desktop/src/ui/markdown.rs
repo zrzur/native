@@ -406,7 +406,12 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             })
             .children(blocks.iter().enumerate().map(|(i, b)| block(cx, b, format!("{path}.{i}"))))
             .into_any_element(),
-        Block::List { ordered, start, items, .. } => v_flex()
+        Block::List { ordered, start, items, .. } => {
+            // numbers end on one line, so 9. and 10. start their words together
+            let last = start.unwrap_or(1) as usize + items.len().saturating_sub(1);
+            let marker_w = if *ordered { 8. * last.to_string().len() as f32 + 8. } else { 16. };
+            let rtl_list = fallback_rtl();
+            v_flex()
             .gap_0p5()
             .children(items.iter().enumerate().map(|(i, item)| {
                 let marker = match (ordered, item.checked) {
@@ -419,10 +424,19 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
                     .when(fallback_rtl(), |d| d.flex_row_reverse())
                     .items_start()
                     .gap_2()
-                    .child(div().min_w(px(16.)).text_color(p.fg_muted).child(marker))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(marker_w))
+                            .when(*ordered && !rtl_list, |d| d.text_right())
+                            .when(*ordered && rtl_list, |d| d.text_left())
+                            .text_color(p.fg_muted)
+                            .child(marker),
+                    )
                     .child(v_flex().flex_1().children(item.blocks.iter().enumerate().map(|(j, b)| block(cx, b, format!("{path}.{i}.{j}")))))
             }))
-            .into_any_element(),
+            .into_any_element()
+        }
         // plugins/Codeblock.tsx: #c9d1d9 on #0d1117, fit-content, padding 8,
         // margin 4 0, radius 10, always left to right
         Block::CodeBlock { lang, text } => v_flex()
