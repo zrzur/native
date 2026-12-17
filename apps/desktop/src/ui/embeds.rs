@@ -685,6 +685,53 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         content = content.child(line);
     }
 
+    // `Attachment` for a bot's uploaded file (`embed.media`): the web shows
+    // it in the card; here the card stayed empty (Sanad's posts on Zrzur
+    // Team, Maher 2026-12-17). A picture opens the viewer, a song or video
+    // plays, anything else is a row that opens the file.
+    if let Some(file) = rich.and_then(|r| r.media.as_ref())
+        && let Some(src) = crate::ui::avatar::file_url(cx.s, file)
+    {
+        let el: AnyElement = if matches!(file.metadata, v0::Metadata::Image { .. }) || file.content_type.starts_with("image/") {
+            let (w, h) = super::chat::fit_message_media(&file.metadata);
+            let viewer = Viewer::file(cx.s, file, Some(cx.channel));
+            let on_view = cx.on_view.clone();
+            div()
+                .id(SharedString::from(format!("{key}:media")))
+                .flex_none()
+                .w(px(w))
+                .h(px(h))
+                .max_w_full()
+                .rounded(px(10.))
+                .overflow_hidden()
+                .cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    if let Some(v) = viewer.clone() {
+                        on_view(v, window, cx);
+                    }
+                })
+                .child(img(SharedString::from(src)).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain))
+                .into_any_element()
+        } else if let Some(player) = super::messages::media::attachment(file, &src, p, cx.app) {
+            player
+        } else {
+            let open = format!("{src}/original");
+            row()
+                .id(SharedString::from(format!("{key}:media")))
+                .min_w_0()
+                .gap(px(8.))
+                .items_center()
+                .cursor_pointer()
+                .text_size(px(14.))
+                .text_color(p.fg_primary)
+                .child(div().flex_none().child(super::chat::icons::icon("file", 20., p.fg_muted)))
+                .child(div().min_w_0().truncate().child(file.filename.clone()))
+                .on_click(move |_, window, cx| super::link_open::open_file_link(&open, window, cx))
+                .into_any_element()
+        };
+        content = content.child(el);
+    }
+
     // a bot's picture (`EmbedImage`: at most 320 high, radius 10)
     if let Some(src) = rich.and_then(|r| r.image_url.as_deref()).and_then(|u| proxied(cx.s, u)) {
         content = content.child(if cx.holds(&src) {

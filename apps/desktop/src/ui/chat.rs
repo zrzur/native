@@ -3660,7 +3660,7 @@ pub fn css_colour(css: &str) -> Option<gpui::Hsla> {
 }
 
 /// `mediaSize.ts` `fitMessageMedia`: at least 160×120, at most 420 a side.
-fn fit_message_media(meta: &v0::Metadata) -> (f32, f32) {
+pub(crate) fn fit_message_media(meta: &v0::Metadata) -> (f32, f32) {
     let (w, h) = match meta {
         v0::Metadata::Image { width, height, .. } => (*width as f32, *height as f32),
         v0::Metadata::Video { width, height, .. } => (*width as f32, *height as f32),
