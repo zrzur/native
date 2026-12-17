@@ -749,7 +749,8 @@ impl Render for ProfileView {
             let public_bot = bot::is_public(&self.bot);
             if public_bot {
                 let (st, u) = (state.clone(), uid.clone());
-                actions = actions.child(text_button("add-bot", Some("plus"), t("Add bot").into_owned(), false, move |_, window, cx| {
+                // (Maher 2026-12-17) Add bot in our accent
+                actions = actions.child(text_button("add-bot", Some("plus"), t("Add bot").into_owned(), true, move |_, window, cx| {
                     crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
                 }));
             }

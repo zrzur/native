@@ -87,8 +87,11 @@ pub fn status_bubble(text: String, under: Option<Hsla>, rtl: bool) -> gpui::Div 
         .line_height(px(16.))
         .text_color(gpui::white())
         .when(rtl, |d| d.text_right())
-        .truncate()
-        .child(crate::ui::dir_text::auto_line(&text))
+        .overflow_hidden()
+        // `text-overflow: ellipsis` as a browser draws it in Arabic: the
+        // logical end cut, the ellipsis on the left (GPUI's truncate cut
+        // the Arabic words and left "/help ,…")
+        .child(crate::ui::dir_text::auto_one(&text))
 }
 
 /// The look of anything floating out of a themed profile
