@@ -10,7 +10,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::input::{Textarea, TextareaState};
-use gpui_component::{WindowExt as _, v_flex};
+use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;

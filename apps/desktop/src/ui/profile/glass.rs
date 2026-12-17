@@ -6,9 +6,9 @@
 //!   (their theme, else the banner's colour, else the picture's);
 //! - chips, fields, edge buttons, item tiles: `--profile-chip` (black 24 %
 //!   over the gradient) with a 1 px `--profile-line` (ink 12 %) — `tone`;
-//! - the corner buttons: the web's dark glass (black 42 %, a 1 px white
-//!   18 % edge, radius 10); the status bubble (Maher 2026-12-18) clear glass
-//!   tinted by the profile's colour, see [`status_bubble`];
+//! - the status bubble and the corner buttons: the web's dark glass (black
+//!   42 %, a 1 px white 18 % edge, radius 10), see-through; GPUI has no
+//!   backdrop blur, so what is behind shows unblurred;
 //! - lines between sections: `--profile-line`, faded out at both ends
 //!   ([`hairline`], beyond the web);
 //! - (beyond the web, Maher) anything floating out of a profile (badge and
@@ -17,7 +17,7 @@
 //!   profile's inks ([`float_look`]).
 
 use gpui::{
-    App, BoxShadow, Hsla, IntoElement, ParentElement, Rgba, Styled, Window, div, linear_color_stop, linear_gradient, point,
+    App, BoxShadow, Hsla, IntoElement, ParentElement, Styled, Window, div, linear_color_stop, linear_gradient, point,
     prelude::FluentBuilder, px,
 };
 use gpui::{InteractiveElement, StatefulInteractiveElement};
@@ -58,22 +58,13 @@ pub fn corner_button(id: &'static str, icon: &'static str, tip: String) -> gpui:
 }
 
 /// `Bubble`: the custom status across the banner's edge, as wide as its
-/// words (`width: fit-content`), one line with "…".
-/// (Maher 2026-12-18) Glass, not the dark disc: a see-through tint of the
-/// colour under it, lighter at the top like a sheen, a light edge and a
-/// soft shadow, so the banner and the body show through on any colour.
-/// `under` is the profile's top colour; without one, clear white glass.
+/// words (`width: fit-content`), one line with "…". A copy of the web
+/// (Maher 2026-12-18): `color-mix(#000 42%, transparent)`, a 1 px white 18 %
+/// edge, radius 10, white 12/16 words. The banner and the card show through
+/// it, darkened as on the web; GPUI has no `backdrop-filter`, so they are
+/// not blurred. `under` is kept for the callers and not used.
 pub fn status_bubble(text: String, under: Option<Hsla>, rtl: bool) -> gpui::Div {
-    let (top, bottom) = match under {
-        Some(c) => {
-            let c: Rgba = c.into();
-            // a little deeper than the colour, so white words still read
-            // where the banner is pale
-            let deep = |k: f32, a: f32| Hsla::from(Rgba { r: c.r * k, g: c.g * k, b: c.b * k, a });
-            (deep(0.92, 0.34), deep(0.70, 0.46))
-        }
-        None => (gpui::white().opacity(0.16), gpui::black().opacity(0.22)),
-    };
+    let _ = under;
     div()
         .flex_none()
         .max_w_full()
@@ -83,22 +74,8 @@ pub fn status_bubble(text: String, under: Option<Hsla>, rtl: bool) -> gpui::Div 
         .px(px(12.))
         .rounded(px(10.))
         .border_1()
-        .border_color(gpui::white().opacity(0.26))
-        .bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(bottom, 1.)))
-        .shadow(vec![BoxShadow {
-            color: gpui::black().opacity(0.18),
-            offset: point(px(0.), px(2.)),
-            blur_radius: px(8.),
-            spread_radius: px(0.),
-            inset: false,
-        }, BoxShadow {
-            // the glass's lit top edge
-            color: gpui::white().opacity(0.16),
-            offset: point(px(0.), px(1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        }])
+        .border_color(gpui::white().opacity(0.18))
+        .bg(gpui::black().opacity(0.42))
         .text_size(px(12.))
         .line_height(px(16.))
         .text_color(gpui::white())
