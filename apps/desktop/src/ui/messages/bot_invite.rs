@@ -139,7 +139,7 @@ fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Loa
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .text_color(p.fg_muted)
-                        .line_clamp(2)
+                        .text_ellipsis().line_clamp(2)
                         .child(line),
                 ),
         )

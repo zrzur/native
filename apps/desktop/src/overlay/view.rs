@@ -431,7 +431,7 @@ impl OverlayView {
                         .min_w_0()
                         .when(is_rtl(), |d| d.text_right())
                         .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).text_color(fg()).truncate().child(t.title.clone()))
-                        .child(div().text_size(px(12.5)).text_color(fg2()).line_clamp(2).child(t.body.clone())),
+                        .child(div().text_size(px(12.5)).text_color(fg2()).text_ellipsis().line_clamp(2).child(t.body.clone())),
                 )
         });
         Some(div().flex().flex_col().gap(px(6.)).children(rows).into_any_element())

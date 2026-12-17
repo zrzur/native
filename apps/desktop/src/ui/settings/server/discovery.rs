@@ -1055,7 +1055,7 @@ impl DiscoveryPage {
                     )
                     .child(match description {
                         Some(d) => start(
-                            text(d, 13., 18., FontWeight::NORMAL, p.fg_secondary).line_clamp(3),
+                            text(d, 13., 18., FontWeight::NORMAL, p.fg_secondary).text_ellipsis().line_clamp(3),
                         ),
                         None => start(text(
                             t("No description yet.").into_owned(),

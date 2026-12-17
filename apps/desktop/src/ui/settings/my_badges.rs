@@ -273,7 +273,7 @@ impl Render for MyBadgesPage {
                     .rounded(px(12.))
                     .hover(move |d| d.bg(hover))
                     .child(mark(&x.id, 48., quiet))
-                    .child(div().w_full().text_center().text_size(px(12.)).line_height(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).line_clamp(2).child(name)),
+                    .child(div().w_full().text_center().text_size(px(12.)).line_height(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).text_ellipsis().line_clamp(2).child(name)),
             );
         }
         let showcase = v_flex()

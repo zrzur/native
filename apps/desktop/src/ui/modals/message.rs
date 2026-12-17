@@ -574,7 +574,7 @@ impl Render for RemindMessage {
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .text_color(p.fg_secondary)
-                    .line_clamp(2)
+                    .text_ellipsis().line_clamp(2)
                     .child(self.words.clone()),
             );
         }
@@ -892,7 +892,7 @@ impl ForwardMessage {
             .border_1()
             .border_color(frame::box_border())
             .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_muted).child(author))
-            .child(div().text_size(px(14.)).text_color(p.fg_primary).line_clamp(2).child(text))
+            .child(div().text_size(px(14.)).text_color(p.fg_primary).text_ellipsis().line_clamp(2).child(text))
             .into_any_element()
     }
 }

@@ -1034,7 +1034,7 @@ impl ReportContent {
                     .min_w_0()
                     .gap(px(2.))
                     .child(div().text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(p.fg_secondary).child(kind_label(&s.kind)))
-                    .child(div().text_size(px(14.)).line_clamp(3).child(s.label.clone().unwrap_or_else(|| s.id.clone()))),
+                    .child(div().text_size(px(14.)).text_ellipsis().line_clamp(3).child(s.label.clone().unwrap_or_else(|| s.id.clone()))),
             )
             .into_any_element()
     }

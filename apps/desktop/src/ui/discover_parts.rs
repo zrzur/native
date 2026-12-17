@@ -548,7 +548,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     .flex_none()
     .text_size(px(13.))
     .line_height(px(20.))
-    .line_clamp(3);
+    .text_ellipsis().line_clamp(3);
 
     let mut tags = div()
         .flex()

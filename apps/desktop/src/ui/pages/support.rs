@@ -260,7 +260,7 @@ pub fn notice_offer(cx: &App) -> Option<gpui::AnyElement> {
             .border_1()
             .border_color(tok::card_border())
             .shadow(kit::popover_lift())
-            .child(start(div()).flex_1().min_w_0().line_clamp(2).text_size(px(14.)).child(text(&notice.title)))
+            .child(start(div()).flex_1().min_w_0().text_ellipsis().line_clamp(2).text_size(px(14.)).child(text(&notice.title)))
             .child(parts::button(&p, "notice-read", t("Read").into_owned(), Variant::Text).on_click(move |_, window, cx| {
                 let n = notice.clone();
                 let _ = read_me.update(cx, |c, cx| c.show(n, window, cx));

@@ -1021,7 +1021,7 @@ impl DiscoverTab {
             .child(if about.is_empty() {
                 start(div().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_muted).child(kit::says(t("No description yet."))))
             } else {
-                kit::auto_dir(&about).line_clamp(3).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)
+                kit::auto_dir(&about).text_ellipsis().line_clamp(3).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)
             })
             .when(!self.tags.is_empty(), |d| d.child(tags))
             .child(div().flex_1())

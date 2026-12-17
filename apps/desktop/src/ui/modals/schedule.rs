@@ -718,7 +718,7 @@ impl Render for ScheduleMessage {
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .text_color(p.fg_secondary)
-                    .line_clamp(3)
+                    .text_ellipsis().line_clamp(3)
                     .child(text),
             );
         }
@@ -1021,7 +1021,7 @@ impl Render for ScheduledMessages {
                     .border_color(frame::box_border())
                     .bg(frame::box_bg())
                     .child(head)
-                    .child(div().text_size(px(15.)).line_height(px(20.)).text_color(p.fg_primary).line_clamp(4).child(sv(&m, "content").to_owned()))
+                    .child(div().text_size(px(15.)).line_height(px(20.)).text_color(p.fg_primary).text_ellipsis().line_clamp(4).child(sv(&m, "content").to_owned()))
                     .when(failed, |d| d.child(div().text_size(px(13.)).text_color(p.danger).child(reason(m.get("error").and_then(|x| x.as_str())))))
                     .child(actions),
             );

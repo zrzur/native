@@ -204,7 +204,7 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
             .text_size(px(13.))
             .line_height(px(18.))
             .text_color(p.fg_muted)
-            .line_clamp(2)
+            .text_ellipsis().line_clamp(2)
             .child(s)
     };
     let name = |s: String| {
@@ -264,7 +264,7 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                                 .text_size(px(13.))
                                 .line_height(px(18.))
                                 .text_color(p.fg_secondary)
-                                .line_clamp(2)
+                                .text_ellipsis().line_clamp(2)
                                 .child(crate::ui::bidi_text::BidiText::new(
                                     SharedString::from(format!("gift-note-{code}")),
                                     format!("\u{201C}{n}\u{201D}"),
@@ -367,7 +367,7 @@ pub fn redeem_frame(state: &Entity<AppState>, code: &str, cx: &mut App) -> frame
                             .text_size(px(13.))
                             .line_height(px(18.))
                             .text_color(p.fg_secondary)
-                            .line_clamp(3)
+                            .text_ellipsis().line_clamp(3)
                             .child(crate::ui::bidi_text::BidiText::new(
                                 SharedString::from(format!("gift-dlg-note-{code}")),
                                 n,

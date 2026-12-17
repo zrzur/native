@@ -718,7 +718,7 @@ impl Inbox {
         } else if !preview.is_empty() {
             body = body.child(
                 kit::auto_dir(&preview)
-                    .line_clamp(2)
+                    .text_ellipsis().line_clamp(2)
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .text_color(tok::fg_secondary()),

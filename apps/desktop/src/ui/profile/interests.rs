@@ -296,7 +296,7 @@ fn service_head(s: &AppState, c: &v0::ProfileConnection, fact: String) -> gpui::
 }
 
 fn bio(text: &Option<String>) -> Option<gpui::Div> {
-    text.as_ref().filter(|b| !b.trim().is_empty()).map(|b| div().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::fg_secondary()).line_clamp(2).child(b.clone()))
+    text.as_ref().filter(|b| !b.trim().is_empty()).map(|b| div().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::fg_secondary()).text_ellipsis().line_clamp(2).child(b.clone()))
 }
 
 /// `ProfileConnectionPanel`
