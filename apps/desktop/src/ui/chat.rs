@@ -3812,7 +3812,37 @@ impl Render for ChatView {
             }
             None => self.render_composer(&p, window, cx),
         };
-        let ephemeral = crate::ui::interactions::ephemeral_messages(&self.state, &channel, &mut self.docs, cx);
+        let ephemeral = crate::ui::interactions::ephemeral_messages(&self.state, &channel, &mut self.docs, cx).map(|e| {
+            // answers only this person sees sit above the box; a tall one
+            // (a Mushaf page) scrolls in at most half the chat instead of
+            // pushing the message box out of the window; a new one shows its end
+            thread_local! {
+                static EPHEMERAL: (gpui::ScrollHandle, std::cell::Cell<(usize, usize)>, std::cell::Cell<Option<std::time::Instant>>) =
+                    (gpui::ScrollHandle::new(), std::cell::Cell::new((0, 0)), std::cell::Cell::new(None));
+            }
+            let count = crate::ui::interactions::store(cx).map_or((0, 0), |st| {
+                (st.ephemeral.get(&channel).map_or(0, |v| v.len()), st.pending.len())
+            });
+            let handle = EPHEMERAL.with(|(h, seen, since)| {
+                if seen.replace(count) != count {
+                    since.set(Some(std::time::Instant::now()));
+                }
+                // its pictures arrive after it: keep the end in view a moment
+                if since.get().is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(3)) {
+                    h.scroll_to_bottom();
+                }
+                h.clone()
+            });
+            div()
+                .id("ephemeral-answers")
+                .w_full()
+                .flex_none()
+                .max_h(gpui::relative(0.5))
+                .overflow_y_scroll()
+                .track_scroll(&handle)
+                .child(e)
+                .into_any_element()
+        });
         let beside = crate::ui::panels::beside(&channel, cx);
         // (lane screens) TextChannel.tsx `overlaySidebar`: below the desktop
         // layout (or in a narrow view) the panels lie over the conversation
