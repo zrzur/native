@@ -57,35 +57,58 @@ pub fn corner_button(id: &'static str, icon: &'static str, tip: String) -> gpui:
         .child(crate::ui::menus::icons::icon(icon, 18., gpui::white()))
 }
 
+/// The web's dark glass: black 42 % see-through, a 1 px white 18 % edge
+fn dark_glass(d: gpui::Div) -> gpui::Div {
+    d.border_1().border_color(gpui::white().opacity(0.18)).bg(gpui::black().opacity(0.42))
+}
+
 /// `Bubble`: the custom status across the banner's edge, as wide as its
-/// words (`width: fit-content`), one line with "…". A copy of the web
-/// (Maher 2026-12-18): `color-mix(#000 42%, transparent)`, a 1 px white 18 %
-/// edge, radius 10, white 12/16 words. The banner and the card show through
-/// it, darkened as on the web; GPUI has no `backdrop-filter`, so they are
-/// not blurred. `under` is kept for the callers and not used.
+/// words, one line with "…", in the web's dark glass (black 42 %, white 18 %
+/// edge, white 12/16 words; GPUI has no backdrop blur).
+/// (Maher 2026-12-18) Drawn as a thought: two glass dots rise from the
+/// picture to a round cloud, the small one nearest the picture and lowest,
+/// as if the person is thinking the words. `under` is kept for the callers.
 pub fn status_bubble(text: String, under: Option<Hsla>, rtl: bool) -> gpui::Div {
     let _ = under;
-    div()
+    let dot = |size: f32, lift: f32| dark_glass(div().flex_none().size(px(size)).rounded_full().mb(px(lift)));
+    // hrow: the first child sits at the start, next to the picture
+    crate::ui::kit::hrow()
         .flex_none()
         .max_w_full()
         .min_w(px(0.))
         .mt(px(-24.))
-        .py(px(4.))
-        .px(px(12.))
-        .rounded(px(10.))
-        .border_1()
-        .border_color(gpui::white().opacity(0.18))
-        .bg(gpui::black().opacity(0.42))
-        .text_size(px(12.))
-        .line_height(px(16.))
-        .text_color(gpui::white())
-        .when(rtl, |d| d.text_right())
-        .truncate()
-        // `text-overflow: ellipsis` as a browser draws it in Arabic: the
-        // logical end cut, the ellipsis on the left (GPUI's truncate cut
-        // the Arabic words and left "/help ,…"); text with no Arabic stays
-        // plain and is cut by `truncate`
-        .child(crate::ui::dir_text::auto_one(&text))
+        .items_end()
+        .child(
+            crate::ui::kit::hrow()
+                .flex_none()
+                .items_end()
+                .gap(px(3.))
+                .mr(px(if rtl { 0. } else { 4. }))
+                .ml(px(if rtl { 4. } else { 0. }))
+                .child(dot(6., 0.))
+                .child(dot(10., 7.)),
+        )
+        .child(
+            dark_glass(div())
+                .min_w(px(0.))
+                .mb(px(12.))
+                .py(px(5.))
+                .px(px(14.))
+                // a cloud: fully round ends, the corner toward the dots a
+                // little tighter, where the thought comes from
+                .rounded(px(14.))
+                .when(!rtl, |d| d.rounded_bl(px(8.)))
+                .when(rtl, |d| d.rounded_br(px(8.)))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .text_color(gpui::white())
+                .when(rtl, |d| d.text_right())
+                .truncate()
+                // `text-overflow: ellipsis` as a browser draws it in Arabic
+                // (GPUI's truncate cut the Arabic words); plain text is cut
+                // by `truncate`
+                .child(crate::ui::dir_text::auto_one(&text)),
+        )
 }
 
 /// The look of anything floating out of a themed profile
