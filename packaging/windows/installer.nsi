@@ -1,9 +1,12 @@
-; Zrzur (native) for Windows: a one-click, per-user installer.
+﻿; Zrzur (native) for Windows: a one-click, per-user installer.
 ;
-; Proposal 0036, stage A item 1: no wizard pages, no admin. A small window
-; shows the progress in the system's language, the app is installed to
-; %LOCALAPPDATA%\Programs\Zrzur with a Start menu entry, an entry under
-; Settings > Apps, the zrzur:// link scheme, and Zrzur opens by itself.
+; Proposal 0036, stage A item 1: no wizard pages, no admin, as Discord. One
+; small borderless window in the app's colours (logo, a line in the system's
+; language, a thin progress bar; rounded on Windows 11), the app is installed
+; to %LOCALAPPDATA%\Programs\Zrzur with Start menu and desktop entries, an
+; entry under Settings > Apps, the zrzur:// link scheme, and Zrzur opens by
+; itself. (Maher, 2026-12-16: the old NSIS page with its title bar, header
+; and greyed buttons looked like a wizard from another age.)
 ;
 ; Build: packaging/build-windows.ps1 (passes VERSION, EXE, OUTFILE).
 ; Silent: setup.exe /S (installs, does not start the app).
@@ -55,12 +58,17 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Zrzur contributors, AGPL-3.0-only"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 
+; the logo first in the data: the window shows at once (after the 170 MB
+; exe, it waited behind a grey "Setup is loading" box)
+ReserveFile "zrzur.ico"
+
 !define MUI_ICON "zrzur.ico"
 !define MUI_UNICON "zrzur.ico"
 !define MUI_INSTFILESPAGE_COLORS "F0F1F8 0D0E16"
 !define MUI_INSTFILESPAGE_PROGRESSBAR "smooth"
 
-; one page: the progress (its title and text come translated with NSIS)
+; one page: the progress, drawn as Zrzur's own small window (SplashShow)
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW SplashShow
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_INSTFILES
 
@@ -72,6 +80,45 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 !insertmacro MUI_LANGUAGE "Spanish"
 !insertmacro MUI_LANGUAGE "Russian"
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+; the line under the logo, in the seven languages
+LangString Installing ${LANG_ENGLISH} "Installing Zrzur…"
+LangString Installing ${LANG_ARABIC} "جارٍ تثبيت زرزور…"
+LangString Installing ${LANG_GERMAN} "Zrzur wird installiert …"
+LangString Installing ${LANG_FRENCH} "Installation de Zrzur…"
+LangString Installing ${LANG_SPANISH} "Instalando Zrzur…"
+LangString Installing ${LANG_RUSSIAN} "Установка Zrzur…"
+LangString Installing ${LANG_SIMPCHINESE} "正在安装 Zrzur…"
+LangString Starting ${LANG_ENGLISH} "Starting Zrzur…"
+LangString Starting ${LANG_ARABIC} "جارٍ تشغيل زرزور…"
+LangString Starting ${LANG_GERMAN} "Zrzur wird gestartet …"
+LangString Starting ${LANG_FRENCH} "Démarrage de Zrzur…"
+LangString Starting ${LANG_SPANISH} "Iniciando Zrzur…"
+LangString Starting ${LANG_RUSSIAN} "Запуск Zrzur…"
+LangString Starting ${LANG_SIMPCHINESE} "正在启动 Zrzur…"
+LangString Brand ${LANG_ENGLISH} "Zrzur"
+LangString Brand ${LANG_ARABIC} "زرزور"
+LangString Brand ${LANG_GERMAN} "Zrzur"
+LangString Brand ${LANG_FRENCH} "Zrzur"
+LangString Brand ${LANG_SPANISH} "Zrzur"
+LangString Brand ${LANG_RUSSIAN} "Zrzur"
+LangString Brand ${LANG_SIMPCHINESE} "Zrzur"
+
+; the app's colours (zrzur-design: bg_app, fg_primary, fg_muted, accent;
+; the bar's track is the raised surface). COLORREF for Win32 is 0xBBGGRR.
+!define C_BG "0A0B12"
+!define C_FG "F0F1F8"
+!define C_MUTED "979BB1"
+!define REF_ACCENT 0x5F19E0
+!define REF_TRACK 0x2A1D1C
+
+; the status line, changed from the section
+Var StatusLine
+; the window's dots per inch (96 = 100 %)
+Var Dpi
+; 1 on a first install (a desktop entry is made then, never again: one the
+; person deleted stays deleted across updates)
+Var Fresh
 
 ; 1 when started by the app's "Restart now" (apps/desktop/src/platform/update.rs
 ; runs setup.exe /S /relaunch, no shell in between)
@@ -118,8 +165,132 @@ Var Relaunch
   ${EndIf}
 !macroend
 
+; px at 100 % to px at this window's scale
+!macro Px OUT VAL
+  IntOp ${OUT} ${VAL} * $Dpi
+  IntOp ${OUT} ${OUT} / 96
+!macroend
+
+!macro HideItem PARENT ID
+  GetDlgItem $R0 ${PARENT} ${ID}
+  ShowWindow $R0 ${SW_HIDE}
+!macroend
+
+; A static text: $R1 x, $R2 y, $R3 w, $R4 h, then its handle in $R5
+!macro Label PARENT TEXT SIZE WEIGHT COLOR
+  System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "${TEXT}", i 0x50000001, i $R1, i $R2, i $R3, i $R4, p ${PARENT}, p 0, p 0, p 0) p .R5'
+  !insertmacro Px $R6 ${SIZE}
+  IntOp $R6 0 - $R6
+  System::Call 'gdi32::CreateFontW(i R6, i 0, i 0, i 0, i ${WEIGHT}, i 0, i 0, i 0, i 1, i 0, i 0, i 5, i 0, w "Segoe UI") p .R7'
+  SendMessage $R5 ${WM_SETFONT} $R7 1
+  SetCtlColors $R5 ${COLOR} transparent
+!macroend
+
+; The progress page as Zrzur's own window: 420 x 260, no title bar or
+; buttons, the app's background, logo, name, the status line and a thin
+; rounded accent bar; centred on the screen
+Function SplashShow
+  System::Call 'user32::GetDpiForWindow(p $HWNDPARENT) i .s'
+  Pop $Dpi
+  ${If} $Dpi < 96
+    StrCpy $Dpi 96
+  ${EndIf}
+  !insertmacro Px $0 420
+  !insertmacro Px $1 260
+
+  ; the frame: none of the wizard's parts
+  !insertmacro HideItem $HWNDPARENT 1
+  !insertmacro HideItem $HWNDPARENT 2
+  !insertmacro HideItem $HWNDPARENT 3
+  !insertmacro HideItem $HWNDPARENT 1028
+  !insertmacro HideItem $HWNDPARENT 1256
+  !insertmacro HideItem $HWNDPARENT 1035
+  !insertmacro HideItem $HWNDPARENT 1034
+  !insertmacro HideItem $HWNDPARENT 1036
+  !insertmacro HideItem $HWNDPARENT 1037
+  !insertmacro HideItem $HWNDPARENT 1038
+  !insertmacro HideItem $HWNDPARENT 1039
+  !insertmacro HideItem $HWNDPARENT 1045
+  ; a popup without caption, border, system menu or sizing
+  System::Call 'user32::GetWindowLongW(p $HWNDPARENT, i -16) i .r2'
+  IntOp $2 $2 & 0xFF30FFFF
+  IntOp $2 $2 & 0xFF7FFFFF
+  IntOp $2 $2 | 0x80000000
+  System::Call 'user32::SetWindowLongW(p $HWNDPARENT, i -16, i r2)'
+  System::Call 'user32::GetSystemMetrics(i 0) i .r3'
+  System::Call 'user32::GetSystemMetrics(i 1) i .r4'
+  IntOp $3 $3 - $0
+  IntOp $3 $3 / 2
+  IntOp $4 $4 - $1
+  IntOp $4 $4 / 2
+  System::Call 'user32::SetWindowPos(p $HWNDPARENT, p 0, i r3, i r4, i r0, i r1, i 0x24)'
+  ; Windows 11: rounded corners (DWMWA_WINDOW_CORNER_PREFERENCE = round)
+  System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 33, *i 2, i 4)'
+  SetCtlColors $HWNDPARENT "" ${C_BG}
+
+  ; the page fills it
+  FindWindow $5 "#32770" "" $HWNDPARENT
+  System::Call 'user32::SetWindowPos(p r5, p 0, i 0, i 0, i r0, i r1, i 0x14)'
+  SetCtlColors $5 "" ${C_BG}
+  !insertmacro HideItem $5 1006
+  !insertmacro HideItem $5 1016
+  !insertmacro HideItem $5 1027
+
+  ; the logo, 72 px, from the app's own icon (its alpha over the background)
+  !insertmacro Px $6 72
+  !insertmacro Px $R2 52
+  IntOp $R1 $0 - $6
+  IntOp $R1 $R1 / 2
+  System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "", i 0x50000A03, i R1, i R2, i r6, i r6, p r5, p 0, p 0, p 0) p .r7'
+  System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\zrzur.ico", i 1, i r6, i r6, i 0x10) p .r8'
+  SendMessage $7 0x170 $8 0
+  SetCtlColors $7 "" ${C_BG}
+
+  ; the name and the status line
+  StrCpy $R1 0
+  StrCpy $R3 $0
+  !insertmacro Px $R2 136
+  !insertmacro Px $R4 32
+  !insertmacro Label $5 "$(Brand)" 20 700 ${C_FG}
+  !insertmacro Px $R2 170
+  !insertmacro Px $R4 22
+  !insertmacro Label $5 "$(Installing)" 11 400 ${C_MUTED}
+  StrCpy $StatusLine $R5
+
+  ; the bar: 200 x 4, rounded, accent on the raised surface, no frame
+  GetDlgItem $9 $5 1004
+  System::Call 'uxtheme::SetWindowTheme(p r9, w "", w "")'
+  System::Call 'user32::GetWindowLongW(p r9, i -16) i .r2'
+  IntOp $2 $2 & 0xFF7FFFFF
+  System::Call 'user32::SetWindowLongW(p r9, i -16, i r2)'
+  ; no sunken edge (WS_EX_CLIENTEDGE, WS_EX_STATICEDGE); the right-to-left
+  ; layout stays, so in Arabic it fills from the right
+  System::Call 'user32::GetWindowLongW(p r9, i -20) i .r2'
+  IntOp $2 $2 & 0xFFFDFDFF
+  ${If} $LANGUAGE == ${LANG_ARABIC}
+    IntOp $2 $2 | 0x400000
+  ${EndIf}
+  System::Call 'user32::SetWindowLongW(p r9, i -20, i r2)'
+  !insertmacro Px $R3 200
+  !insertmacro Px $R4 4
+  !insertmacro Px $R2 210
+  IntOp $R1 $0 - $R3
+  IntOp $R1 $R1 / 2
+  System::Call 'user32::SetWindowPos(p r9, p 0, i R1, i R2, i R3, i R4, i 0x24)'
+  SendMessage $9 0x409 0 ${REF_ACCENT}
+  SendMessage $9 0x2001 0 ${REF_TRACK}
+  IntOp $R5 $R3 + 1
+  IntOp $R6 $R4 + 1
+  System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i R5, i R6, i R4, i R4) p .r2'
+  System::Call 'user32::SetWindowRgn(p r9, p r2, i 1)'
+FunctionEnd
+
 Section "Install"
   SetShellVarContext current
+  StrCpy $Fresh 1
+  ${If} ${FileExists} "$INSTDIR\zrzur.exe"
+    StrCpy $Fresh 0
+  ${EndIf}
   !insertmacro StopRunning
   SetOutPath "$INSTDIR"
   SetOverwrite on
@@ -130,6 +301,11 @@ Section "Install"
   ; Start menu
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\zrzur.exe" "" "$INSTDIR\zrzur.exe" 0
   !insertmacro SetShortcutAppId "$SMPROGRAMS\${NAME}.lnk"
+  ; the desktop, as Discord: on a first install only
+  ${If} $Fresh == 1
+    CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\zrzur.exe" "" "$INSTDIR\zrzur.exe" 0
+    !insertmacro SetShortcutAppId "$DESKTOP\${NAME}.lnk"
+  ${EndIf}
 
   ; Settings > Apps
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${NAME}"
@@ -163,7 +339,9 @@ Section "Install"
   ; open Zrzur, as Discord's installer does (not for a silent install,
   ; except the app's own update: /S /relaunch)
   ${IfNot} ${Silent}
+    SendMessage $StatusLine ${WM_SETTEXT} 0 "STR:$(Starting)"
     Exec '"$INSTDIR\zrzur.exe"'
+    Sleep 700
   ${ElseIf} $Relaunch == 1
     Exec '"$INSTDIR\zrzur.exe" --relaunch'
   ${EndIf}
@@ -174,6 +352,12 @@ SectionEnd
 ; otherwise), start it again when done
 Function .onInit
   SetShellVarContext current
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\zrzur.ico" "zrzur.ico"
+  ; a test build in another language (/DFORCE_LANG=1025 is Arabic)
+  !ifdef FORCE_LANG
+    StrCpy $LANGUAGE ${FORCE_LANG}
+  !endif
   StrCpy $Relaunch 0
   ${GetParameters} $0
   ClearErrors
@@ -195,6 +379,7 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${NAME}.lnk"
+  Delete "$DESKTOP\${NAME}.lnk"
   DeleteRegKey HKCU "${UNINSTKEY}"
   DeleteRegValue HKCU "${RUNKEY}" "${APPID}"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\${APPID}"
