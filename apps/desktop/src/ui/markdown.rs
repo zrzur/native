@@ -49,7 +49,16 @@ struct Runs {
     /// (lane regress) custom emoji drawn as pictures: the text range that
     /// stands for each (`:name:`, what a copy gives) and its emoji id
     objects: Vec<(Range<usize>, Object)>,
+    /// spoilers met so far in this paragraph (their keys)
+    spoilers: usize,
 }
+
+thread_local! {
+    /// Spoilers opened by a click (`RenderSpoiler`'s `shown`), by message
+    /// and place, for this session
+    static REVEALED: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
+}
+const SPOILER_LINK: &str = "zrzur-spoiler:";
 
 /// What an inline picture stands for
 enum Object {
@@ -93,8 +102,17 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 merge(style, HighlightStyle { strikethrough: Some(StrikethroughStyle { thickness: px(1.), ..Default::default() }), ..Default::default() }),
                 out,
             ),
+            // hidden until clicked, then on a soft fill (plugins/spoiler.tsx)
             Inline::Spoiler(c) => {
-                inlines(cx, c, merge(style, HighlightStyle { color: Some(p.field), background_color: Some(p.field), ..Default::default() }), out)
+                out.spoilers += 1;
+                let key = format!("{}#{}", cx.key, out.spoilers);
+                if REVEALED.with(|r| r.borrow().contains(&key)) {
+                    inlines(cx, c, merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.12)), ..Default::default() }), out)
+                } else {
+                    let start = out.text.len();
+                    inlines(cx, c, merge(style, HighlightStyle { color: Some(p.field), background_color: Some(p.field), ..Default::default() }), out);
+                    out.links.push((start..out.text.len(), format!("{SPOILER_LINK}{key}")));
+                }
             }
             // elements.ts `inlineCodeStyles`: fg-primary on fg-primary 10%
             // a code span keeps its own direction: `/quran start` inside an
@@ -281,6 +299,11 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         // link warning (LinkWarning.tsx, "You clicked on" when the words
         // shown are not the address); gift links open the redeem dialog
         .on_link_click(move |url, window, cx: &mut App| {
+            if let Some(key) = url.strip_prefix(SPOILER_LINK) {
+                REVEALED.with(|r| r.borrow_mut().insert(key.to_owned()));
+                cx.refresh_windows();
+                return;
+            }
             if zrzur_markdown::is_allowed_link(url) {
                 let display = shown.iter().find(|(u, _)| u == url).map(|(_, d)| d.as_str()).unwrap_or(url);
                 super::link_open::open_user_link(url, display, window, cx);
@@ -297,8 +320,6 @@ thread_local! {
     static BLOCK_FIXED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Renders a block whose lines all read in one direction (`dir="auto"` on
-/// the block, as the web's embed field: its name and value share it).
 fn isolated_code(code: &str) -> std::borrow::Cow<'_, str> {
     use zrzur_bidi::{Direction, has_letter_of};
     if has_letter_of(code, Direction::Ltr) || has_letter_of(code, Direction::Rtl) {
@@ -308,6 +329,8 @@ fn isolated_code(code: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
+/// Renders a block whose lines all read in one direction (`dir="auto"` on
+/// the block, as the web's embed field: its name and value share it).
 pub fn with_fixed_dir<R>(rtl: bool, f: impl FnOnce() -> R) -> R {
     let before = BLOCK_FIXED.with(|d| d.replace(true));
     let out = with_block_dir(rtl, f);
