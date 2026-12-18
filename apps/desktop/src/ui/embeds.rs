@@ -795,10 +795,14 @@ pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyEle
     // each sits at the start side of the message (its language: the right
     // for an Arabic message), whatever direction its own words take
     let rtl = cx.rtl;
-    shown(embeds.unwrap_or(&[]))
+    let all = embeds.unwrap_or(&[]);
+    shown(all)
         .enumerate()
         .filter_map(|(ix, e)| {
-            let (el, card_rtl) = embed(cx, ix, e)?;
+            // its place among all the message's embeds (a live progress
+            // bar is kept by it)
+            let raw = all.iter().position(|x| std::ptr::eq(x, e)).unwrap_or(ix);
+            let (el, card_rtl) = embed(cx, ix, raw, e)?;
             // (Maher 2026-12-18) beside a site's player, not over it
             let beside = matches!(e, v0::Embed::Website(w) if w.special.as_ref().is_some_and(|sp| is_player(Some(sp)) && player_alone(sp)));
             let mut corner = (cx.can_remove && !matches!(e, v0::Embed::Text(_))).then(|| remove_corner(cx, ix, card_rtl.is_some_and(|r| r != rtl), beside));
@@ -895,7 +899,7 @@ fn remove_corner(cx: &EmbedCtx, ix: usize, at_start: bool, beside: bool) -> (Any
 }
 
 /// `Embed`
-fn embed(cx: &EmbedCtx, ix: usize, e: &v0::Embed) -> Option<(AnyElement, Option<bool>)> {
+fn embed(cx: &EmbedCtx, ix: usize, raw: usize, e: &v0::Embed) -> Option<(AnyElement, Option<bool>)> {
     let gif = is_gif(e);
     let key = format!("embed:{}:{ix}", cx.key);
     let (image, video): (Option<&v0::Image>, Option<&v0::Video>) = match e {
@@ -924,7 +928,7 @@ fn embed(cx: &EmbedCtx, ix: usize, e: &v0::Embed) -> Option<(AnyElement, Option<
         return Some((el, None));
     }
     match e {
-        v0::Embed::Website(_) | v0::Embed::Text(_) => Some(text_embed(cx, &key, e)),
+        v0::Embed::Website(_) | v0::Embed::Text(_) => Some(text_embed(cx, &key, raw, e)),
         _ => None,
     }
 }
@@ -1008,7 +1012,7 @@ fn link_text(id: String, text: String, url: Option<String>, size: f32, weight: F
 }
 
 /// The card and the side it starts on (its message's, [`card_dir`]).
-fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bool>) {
+fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElement, Option<bool>) {
     let p = cx.p;
     let (website, rich) = match e {
         v0::Embed::Website(w) => (Some(w), None),
@@ -1023,6 +1027,12 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     let icon = icon.and_then(|u| proxied(cx.s, &u));
     let fields = rich.and_then(|r| r.fields.clone()).unwrap_or_default();
     let rows = field_rows(&fields);
+    // the stripe's colour: the progress bar fills with it too
+    let accent = colour.as_deref().and_then(super::chat::css_colour);
+    // a bot's live progress bar (proposal 0050): it replaces the card's
+    // text bars (sent for older apps)
+    let live = rich.and_then(|_| zrzur_core::embed_progress::get(cx.key, raw));
+    let bars = |f: &mut dyn FnMut() -> AnyElement| super::progress_bar::with_card(accent, live.is_some(), f);
 
     let words = [
         title.clone(),
@@ -1086,12 +1096,17 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         let el = if rich.is_some() {
             let doc = zrzur_markdown::parse(&d);
             let ctx = Ctx { store: &cx.s.store, server: cx.server, p, key: &format!("{key}:desc") };
-            let el = markdown::with_start_side(rtl, || markdown::with_block_dir(words_rtl, || markdown::render(&ctx, &doc)));
+            let el = bars(&mut || markdown::with_start_side(rtl, || markdown::with_block_dir(words_rtl, || markdown::render(&ctx, &doc))));
             long_description(cx, key, &d, el)
         } else {
             align(div().w_full().text_size(px(14.)).line_height(px(20.))).child(crate::ui::dir_text::auto_at(&d, rtl)).into_any_element()
         };
         content = content.child(el);
+    }
+
+    // the live bar, under the words; it moves by itself
+    if let Some(progress) = live {
+        content = content.child(bars(&mut || super::progress_bar::live(p, progress)));
     }
 
     // `FieldRow`s: gap 8 between rows, 16 between fields
@@ -1115,7 +1130,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
                         div()
                             .text_size(px(14.))
                             .line_height(px(20.))
-                            .child(markdown::with_start_side(rtl, || markdown::with_fixed_dir(frtl, || markdown::render(&ctx, &doc)))),
+                            .child(bars(&mut || markdown::with_start_side(rtl, || markdown::with_fixed_dir(frtl, || markdown::render(&ctx, &doc))))),
                     ),
             );
         }
@@ -1259,7 +1274,6 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         None
     };
 
-    let accent = colour.as_deref().and_then(super::chat::css_colour);
     let wide = !rows.is_empty();
     let radius = px(crate::ui::kit::shape::card());
     // (Maher 2026-12-16: in the narrow side chat a card ran off the right
@@ -1367,6 +1381,65 @@ fn long_description(cx: &EmbedCtx, key: &str, text: &str, body: AnyElement) -> A
 /// `renderSimpleMarkdown` for titles and field names: emoji shortcodes.
 fn markdown_shortcodes(text: &str) -> String {
     markdown::shortcodes(&zrzur_markdown::parse(text).plain_text()).into_owned()
+}
+
+/// Development: `panel-preview embed-progress` draws bot cards with
+/// progress bars, in both directions: a music bot's text bar (Melzo's
+/// format), a live bar that moves by itself and a paused one. Local cards,
+/// never sent.
+pub fn dev_progress_preview(state: Entity<AppState>, cx: &mut App) -> gpui::AnyView {
+    use zrzur_core::embed_progress::{Progress, set};
+    const KEY: &str = "embed-progress-demo";
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    set(KEY, 1, Progress { started_at: now - 44_000, duration_ms: 219_000, paused_at: None });
+    set(KEY, 2, Progress { started_at: now - 150_000, duration_ms: 3_723_000, paused_at: Some(now - 20_000) });
+    let embed = |v: serde_json::Value| serde_json::from_value::<v0::Embed>(v).expect("demo embed");
+    let field = |n: &str, v: &str| serde_json::json!({ "name": n, "value": v, "inline": true });
+    let embeds = vec![
+        embed(serde_json::json!({
+            "type": "Text", "title": "Now playing", "colour": "#DCE775",
+            "description": "**Saif Amer – Aybaah (Exclusive Audio)**\nHGuitaraStudio - حيدر كيتارا\n\n`▬▬▬●▬▬▬▬▬▬▬▬▬`\n`0:44 / 3:39`",
+            "fields": [field("Requested by", "Maher"), field("Volume", "80%"), field("Loop", "off")]
+        })),
+        embed(serde_json::json!({
+            "type": "Text", "title": "Live progress", "colour": "#7C5CFF",
+            "description": "يتحرك الشريط وحده كل ثانية\n`▬▬🔘▬▬▬▬▬▬▬ 0:44/3:39`"
+        })),
+        embed(serde_json::json!({ "type": "Text", "title": "Paused", "description": "A long stream, paused." })),
+        embed(serde_json::json!({
+            "type": "Text", "title": "Other formats",
+            "description": "`━━━━━━●──────────` [1:05/2:52]\n▰▰▰▰▱▱▱▱▱▱\n⏸ ■■■■■■□□□□ 2:00 | 4:00\n───── not a bar ─────"
+        })),
+    ];
+    struct Preview {
+        state: Entity<AppState>,
+        embeds: Vec<v0::Embed>,
+    }
+    impl gpui::Render for Preview {
+        fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            let p = crate::ui::colors(cx);
+            let s = self.state.read(cx);
+            let side = |rtl: bool| {
+                let ecx = EmbedCtx {
+                    s,
+                    channel: "",
+                    key: KEY,
+                    server: None,
+                    p: &p,
+                    on_view: Rc::new(|_, _, _| {}),
+                    on_menu: Rc::new(|_, _, _, _| {}),
+                    state: self.state.clone(),
+                    held: None,
+                    can_remove: false,
+                    app: cx,
+                    rtl,
+                };
+                v_flex().flex_1().min_w_0().gap(px(12.)).children(message_embeds(&ecx, Some(&self.embeds)))
+            };
+            h_flex().p(px(24.)).gap(px(32.)).size_full().items_start().text_color(p.fg_primary).child(side(false)).child(side(true)) // ltr-ok: both directions side by side
+        }
+    }
+    gpui::AppContext::new(cx, |_| Preview { state, embeds }).into()
 }
 
 #[cfg(test)]

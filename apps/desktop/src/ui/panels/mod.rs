@@ -1207,7 +1207,7 @@ impl Render for Panels {
 /// - `panel-thread <thread id>` (a thread beside the open channel)
 /// - `panel-preview <what> [arg]`: a window with one part alone
 ///   (`search <query>`, `pins`, `threads`, `forum <channel>`, `gates`,
-///   `interactions`, `extras`)
+///   `interactions`, `extras`, `markdown [text]`, `embed-progress`)
 pub fn dev(state: &Entity<AppState>, name: &str, arg: &str, cx: &mut App) -> bool {
     let channel = state.read(cx).current_channel();
     match name {
@@ -1403,6 +1403,9 @@ fn preview(state: Entity<AppState>, what: String, cx: &mut App) {
                 }
                 // every text style a message can have (ui/markdown.rs)
                 "markdown" => Some(crate::ui::markdown::dev_preview(state.clone(), arg.clone(), cx)),
+                // bot cards with text and live progress bars (ui/progress_bar.rs),
+                // local only, never sent
+                "embed-progress" => Some(crate::ui::embeds::dev_progress_preview(state.clone(), cx)),
                 "interactions" => Some(crate::ui::interactions::dev_preview(
                     state.clone(),
                     channel.clone(),

@@ -8,6 +8,7 @@
 
 mod client_message;
 pub mod discord_move;
+pub mod embed_progress;
 mod events;
 
 pub use client_message::ClientMessage;
@@ -24,6 +25,11 @@ pub use revolt_result::{Error as ApiError, ErrorType as ApiErrorType};
 pub fn parse_frame(text: &str) -> Result<(EventV1, Option<u64>), FrameError> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|e| FrameError::Json(e.to_string()))?;
+    // a bot's live progress bar: a field the pinned models do not know yet
+    // (an edit without it clears it: frames with embeds are looked at too)
+    if text.contains("\"progress\"") || text.contains("\"embeds\"") {
+        embed_progress::note_value(&value);
+    }
     let seq = value.get("seq").and_then(|s| s.as_u64());
     let kind = value
         .get("type")

@@ -667,12 +667,132 @@ pub fn render(cx: &Ctx, doc: &Document) -> AnyElement {
         None => 0.,
     };
     BIG.with(|b| b.set(big));
+    let children: Vec<AnyElement> = match with_bars(cx, &doc.blocks) {
+        Some(children) => children,
+        None => doc.blocks.iter().enumerate().map(|(i, b)| block(cx, b, format!("{}:{i}", cx.key))).collect(),
+    };
     v_flex()
         .w_full()
         .gap_1()
         .when(big > 0., |d| d.text_size(px(big)).line_height(px(big + 4.)))
-        .children(doc.blocks.iter().enumerate().map(|(i, b)| block(cx, b, format!("{}:{i}", cx.key))))
+        .children(children)
         .into_any_element()
+}
+
+// ------------------------------------------------------- progress bars
+
+/// The words of a line made only of text, code and emoji (bold or italic
+/// too); `None` when it holds a mention, a link or anything else.
+fn plain_line(items: &[Inline]) -> Option<String> {
+    fn walk(items: &[Inline], out: &mut String) -> bool {
+        items.iter().all(|i| match i {
+            Inline::Text(t) => {
+                out.push_str(&shortcodes(t));
+                true
+            }
+            Inline::Code(t) | Inline::Emoji(t) => {
+                out.push_str(t);
+                true
+            }
+            Inline::Strong(c) | Inline::Emphasis(c) | Inline::Underline(c) => walk(c, out),
+            _ => false,
+        })
+    }
+    let mut out = String::new();
+    walk(items, &mut out).then_some(out)
+}
+
+/// A paragraph's lines (split at its line breaks).
+fn split_lines(content: &[Inline]) -> Vec<Vec<Inline>> {
+    let mut lines = vec![Vec::new()];
+    for i in content {
+        match i {
+            Inline::LineBreak => lines.push(Vec::new()),
+            other => lines.last_mut().expect("one line at least").push(other.clone()),
+        }
+    }
+    lines
+}
+
+/// A bot's text progress bar (`▬▬🔘▬▬▬` and its `0:44 / 3:39`) drawn as the
+/// real bar (ui/progress_bar.rs, design C). `None`: the text has none, it
+/// is drawn as written.
+fn with_bars(cx: &Ctx, blocks: &[Block]) -> Option<Vec<AnyElement>> {
+    use super::progress_bar::{LineKind, classify};
+    // every top-level paragraph's lines, one after the other; anything
+    // else stands between them
+    struct Line {
+        block: usize,
+        inlines: Vec<Inline>,
+    }
+    let mut lines: Vec<Line> = Vec::new();
+    let mut texts: Vec<Option<String>> = Vec::new();
+    for (i, b) in blocks.iter().enumerate() {
+        match b {
+            Block::Paragraph { content, .. } if content.iter().all(|x| matches!(x, Inline::LineBreak)) => {
+                lines.push(Line { block: i, inlines: Vec::new() });
+                texts.push(Some(String::new()));
+            }
+            Block::Paragraph { content, .. } => {
+                for l in split_lines(content) {
+                    texts.push(plain_line(&l));
+                    lines.push(Line { block: i, inlines: l });
+                }
+            }
+            _ => {
+                lines.push(Line { block: i, inlines: Vec::new() });
+                texts.push(None);
+            }
+        }
+    }
+    // quick way out: no line holds a track character
+    if !texts.iter().flatten().any(|t| t.chars().any(|c| matches!(c, '▬' | '━' | '─' | '=' | '▭' | '■' | '▰' | '═' | '—' | '█' | '▓' | '-'))) {
+        return None;
+    }
+    let kinds = classify(&texts);
+    if !kinds.iter().any(|k| matches!(k, LineKind::Bar(_))) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (i, b) in blocks.iter().enumerate() {
+        let path = format!("{}:{i}", cx.key);
+        let mine: Vec<(&Line, &LineKind)> = lines.iter().zip(&kinds).filter(|(l, _)| l.block == i).collect();
+        let Block::Paragraph { dir, content } = b else {
+            out.push(block(cx, b, path));
+            continue;
+        };
+        if mine.iter().all(|(_, k)| **k == LineKind::Text) || content.iter().all(|x| matches!(x, Inline::LineBreak)) {
+            out.push(block(cx, b, path));
+            continue;
+        }
+        // runs of text lines stay paragraphs; the bar takes its line
+        let mut run: Vec<Inline> = Vec::new();
+        let mut part = 0;
+        let flush = |run: &mut Vec<Inline>, part: &mut usize, out: &mut Vec<AnyElement>| {
+            if !run.is_empty() {
+                out.push(aligned(text_element(cx, format!("{path}.{part}"), run, *dir)).into_any_element());
+                *part += 1;
+                run.clear();
+            }
+        };
+        for (line, kind) in mine {
+            match kind {
+                LineKind::Text => {
+                    if !run.is_empty() {
+                        run.push(Inline::LineBreak);
+                    }
+                    run.extend(line.inlines.iter().cloned());
+                }
+                LineKind::Consumed => {}
+                LineKind::Bar(bar) => {
+                    flush(&mut run, &mut part, &mut out);
+                    out.extend(super::progress_bar::text_bar(cx.p, bar));
+                }
+            }
+        }
+        flush(&mut run, &mut part, &mut out);
+    }
+    Some(out)
 }
 
 /// Development: `panel-preview markdown [text]` draws every text style a

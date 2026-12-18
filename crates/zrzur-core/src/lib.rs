@@ -106,6 +106,8 @@ pub use routes::InstanceConfig;
 pub use store::{Changes, Store};
 pub use zrzur_types as types;
 pub use zrzur_types::models;
+/// A bot embed's live progress bar (proposal 0050)
+pub use zrzur_types::embed_progress;
 
 /// The names most programs need: `use zrzur_core::prelude::*;`.
 pub mod prelude {
