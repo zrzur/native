@@ -202,6 +202,7 @@ pub mod icons {
         drawing!("microphone"),
         drawing!("paper-plane-tilt"),
         drawing!("arrow-bend-up-left"),
+        drawing!("arrow-bend-up-right"),
         drawing!("pencil-simple"),
         drawing!("trash"),
         drawing!("dots-three"),
@@ -1933,6 +1934,14 @@ impl ChatView {
             mine: zrzur_logic::text::editable::editable_by_me(mine, false, false),
             can_delete: mine || can_manage,
             can_react,
+            // (G-044) MessageToolbar.tsx: not for official accounts, with
+            // forwarding on, a message that has something to forward
+            can_forward: !s.store.user(&m.author).is_some_and(|u| u.official)
+                && s.config.as_ref().is_some_and(|c| c.feature("forwarding"))
+                && m.system.is_none()
+                && (!content.trim().is_empty()
+                    || m.attachments.as_ref().is_some_and(|a| !a.is_empty())
+                    || m.embeds.as_ref().is_some_and(|e| !e.is_empty())),
             // (lane features) no tooltips while the emoji picker is open
             quiet: self.picker.is_some(),
         };
@@ -4426,6 +4435,7 @@ struct MessageActions {
     mine: bool,
     can_delete: bool,
     can_react: bool,
+    can_forward: bool,
     /// (lane features) the emoji picker is open: the tools show no tooltip
     /// (the web's tooltip closes when its popover opens)
     quiet: bool,
@@ -4435,6 +4445,12 @@ impl MessageActions {
     fn react(&self, window: &mut Window, cx: &mut gpui::App) {
         let id = self.id.clone();
         self.view.update(cx, |this, cx| this.toggle_picker(PickerTarget::React(id), window, cx)).ok();
+    }
+
+    /// (G-044) the Forward dialog (`forward_message`)
+    fn forward(&self, window: &mut Window, cx: &mut gpui::App) {
+        let dialog = crate::ui::menus::hooks::Dialog::ForwardMessage { channel: self.channel.clone(), message: self.id.clone() };
+        crate::ui::menus::hooks::open(dialog, window, cx, &self.state);
     }
 
     fn reply(&self, window: &mut Window, cx: &mut gpui::App) {
@@ -4496,8 +4512,8 @@ impl MessageActions {
     }
 }
 
-/// The hover toolbar (`MessageToolbar.tsx`): react, reply, edit, delete,
-/// more; 32 px tools in a popover-coloured box 16 px above the row.
+/// The hover toolbar (`MessageToolbar.tsx`): react, reply, forward, edit,
+/// delete, more; 32 px tools in a popover-coloured box 16 px above the row.
 fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
     let _ = p;
     let tool = |name: &str, icon: &'static str, label: String, danger: bool| {
@@ -4509,7 +4525,7 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
         let btn = if a.quiet { btn } else { btn.tooltip(label) };
         btn.build()
     };
-    let (a1, a2, a3, a4, a5) = (a.clone(), a.clone(), a.clone(), a.clone(), a.clone());
+    let (a1, a2, a3, a4, a5, a6) = (a.clone(), a.clone(), a.clone(), a.clone(), a.clone(), a.clone());
     let rtl = super::is_rtl();
     let more_group = SharedString::from(format!("tool-more:{}", a.id));
     let more = div().group(more_group.clone()).child(
@@ -4565,6 +4581,9 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
             d.child(tool("react", "smiley", t("Add reaction").into_owned(), false).on_click(move |_, window, cx| a1.react(window, cx)))
         })
         .child(tool("reply", "arrow-bend-up-left", t("Reply").into_owned(), false).on_click(move |_, window, cx| a2.reply(window, cx)))
+        .when(a.can_forward, |d| {
+            d.child(tool("forward", "arrow-bend-up-right", t("Forward").into_owned(), false).on_click(move |_, window, cx| a6.forward(window, cx)))
+        })
         .when(a.mine, |d| d.child(tool("edit", "pencil-simple", t("Edit").into_owned(), false).on_click(move |_, window, cx| a3.edit(window, cx))))
         .when(a.can_delete, |d| d.child(tool("delete", "trash", t("Delete (Shift to skip confirmation)").into_owned(), true).on_click(move |ev, w, cx| a4.delete_or_ask(ev.modifiers().shift, w, cx))))
         .child(more);
