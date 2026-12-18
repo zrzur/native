@@ -2305,6 +2305,11 @@ impl ChatView {
             }
             None => inner.into_any_element(),
         };
+        // Container.tsx `threadSpine`: the line from under the avatar to the
+        // thread's card, on the first message of a group only (`!tail`)
+        let spine = (head && thread.is_some()).then(|| crate::ui::panels::threads::thread_spine(rtl));
+        // Message.tsx: the reactions, then the thread's card last (the
+        // spine meets the card in its middle)
         let content_col = v_flex()
             .min_w_0()
             .gap(px(4.))
@@ -2312,8 +2317,8 @@ impl ChatView {
             .line_height(px(line))
             .text_color(p.fg_primary)
             .child(inner)
-            .children(thread)
-            .children(reactions);
+            .children(reactions)
+            .children(thread);
         let body_col = v_flex()
             .flex_1()
             .min_w_0()
@@ -2404,7 +2409,15 @@ impl ChatView {
             }))
             .children(bot_header)
             .when_some(reply_line, |d, r| d.child(r))
-            .child(crate::ui::kit::hrow().items_start().gap(px(8.)).child(info).child(body_col))
+            .child(
+                crate::ui::kit::hrow()
+                    .relative()
+                    .items_start()
+                    .gap(px(8.))
+                    .child(info)
+                    .child(body_col)
+                    .children(spine),
+            )
             .children(toolbar)
             .children(select)
             .when(key_focused, |d| {

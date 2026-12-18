@@ -318,9 +318,16 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
 /// (was its raw source: `:smile:`, `<t:…:R>`). No links: a click on the
 /// line jumps to the message.
 pub fn reply_line(cx: &Ctx, content: &str) -> AnyElement {
+    simple_line(cx, content, 128, "...")
+}
+
+/// [`reply_line`] cut at `limit` characters with `tail` after the cut
+/// (ThreadChip.tsx `preview`: 160 and "…"): one paragraph in the bidi
+/// layout, so mixed Arabic and Latin words read in their order.
+pub fn simple_line(cx: &Ctx, content: &str, limit: usize, tail: &str) -> AnyElement {
     let mut text = content.replace('\n', " ");
-    if text.chars().count() > 128 {
-        text = text.chars().take(128).collect::<String>() + "...";
+    if text.chars().count() > limit {
+        text = text.chars().take(limit).collect::<String>() + tail;
     }
     let doc = zrzur_markdown::parse(&shortcodes(&text));
     fn flat(blocks: &[Block], out: &mut Vec<Inline>) {

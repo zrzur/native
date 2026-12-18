@@ -740,16 +740,20 @@ pub fn thread_chip(
             .as_deref()
             .and_then(|sv| super::role_colour(s, sv, &m.author))
             .unwrap_or(z::fg_primary());
-        let text = match &m.content {
-            Some(c) if !c.is_empty() => {
-                let short: String = if c.chars().count() > 160 {
-                    format!("{}…", c.chars().take(160).collect::<String>())
-                } else {
-                    c.clone()
-                };
-                short.replace('\n', " ")
+        // `preview`: at most 160 characters on one line, as simple markdown
+        // in the bidi layout (Arabic with Latin words, `dir="auto"`)
+        let text: AnyElement = match &m.content {
+            Some(c) if !c.trim().is_empty() => {
+                let key = format!("thread-card:{id}>{}", m.id);
+                let ctx = crate::ui::markdown::Ctx { store: &s.store, server: server.as_deref(), p: &p, key: &key };
+                div()
+                    .min_w_0()
+                    .h(px(18.))
+                    .overflow_hidden()
+                    .child(crate::ui::markdown::simple_line(&ctx, c, 160, "…"))
+                    .into_any_element()
             }
-            _ => t("Sent an attachment").into_owned(),
+            _ => start_text(div()).min_w_0().truncate().child(t("Sent an attachment").into_owned()).into_any_element(),
         };
         row()
             .items_center()
@@ -772,23 +776,19 @@ pub fn thread_chip(
                     .truncate()
                     .child(author),
             )
-            .child(
-                start_text(div())
-                    .min_w_0()
-                    .text_color(z::fg_secondary())
-                    .truncate()
-                    .child(text),
-            )
+            .child(div().min_w_0().text_color(z::fg_secondary()).child(text))
             .into_any_element()
     } else {
         muted("…".into()).into_any_element()
     };
-    Some(
-        v_flex()
+    // `width: fit-content` at the start edge: a row keeps the card at its
+    // own width on the start side (right in Arabic), as the web's button
+    let card = v_flex()
             .id(SharedString::from(format!("thread-card-{id}")))
+            .min_w_0()
             .gap(px(1.))
             .max_w(px(480.))
-            .min_h(px(52.))
+            .min_h(px(CARD_MIN_H))
             .justify_center()
             .mt(px(6.))
             .py(px(6.))
@@ -842,7 +842,72 @@ pub fn thread_chip(
                         d.child(muted(format!("· {}", t("archived"))))
                     }),
             )
-            .child(second)
-            .into_any_element(),
-    )
+            .child(second);
+    Some(row().w_full().child(card).into_any_element())
+}
+
+/// `ThreadChip.tsx` `minHeight`: the spine meets the card in its middle.
+const CARD_MIN_H: f32 = 52.;
+
+/// Where the thread spine sits in a message row (Container.tsx `Info`
+/// `spine`), in pixels from the row's start edge and its top and bottom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpineBox {
+    /// `insetInlineStart: 29px`: the avatar's middle in the 60 px column
+    pub start: f32,
+    /// from there across the 8 px gap to the text column, where the card starts
+    pub width: f32,
+    /// `top: 48px`: under the 36 px avatar
+    pub top: f32,
+    /// `bottom: 26px`: half the card, which ends the message
+    pub bottom: f32,
+    /// `2px solid var(--z-border-subtle)`
+    pub stroke: f32,
+    /// `borderEndStartRadius: 10px`
+    pub radius: f32,
+}
+
+/// The message row's avatar column and the gap after it (chat.rs).
+const INFO_W: f32 = 60.;
+const INFO_GAP: f32 = 8.;
+
+pub fn spine_box() -> SpineBox {
+    let start = 29.;
+    SpineBox { start, width: INFO_W + INFO_GAP - start, top: 48., bottom: CARD_MIN_H / 2., stroke: 2., radius: 10. }
+}
+
+/// Container.tsx `threadSpine`: a thin line from under the avatar down to
+/// the thread's card, bending into it with a rounded corner. Mirrored in
+/// Arabic: from the right avatar column, bending left. Absolute inside the
+/// message's (relative) avatar-and-body row.
+pub fn thread_spine(rtl: bool) -> gpui::Div {
+    let b = spine_box();
+    div()
+        .absolute()
+        .top(px(b.top))
+        .bottom(px(b.bottom))
+        .w(px(b.width))
+        .border_b(px(b.stroke))
+        .border_color(z::border_subtle())
+        .when(!rtl, |d| d.left(px(b.start)).border_l(px(b.stroke)).rounded_bl(px(b.radius)))
+        .when(rtl, |d| d.right(px(b.start)).border_r(px(b.stroke)).rounded_br(px(b.radius)))
+}
+
+#[cfg(test)]
+mod spine_tests {
+    use super::*;
+
+    #[test]
+    fn spine_runs_from_the_avatar_middle_to_the_card() {
+        let b = spine_box();
+        // the 2 px line is centred on the 36 px avatar in the 60 px column
+        assert_eq!(b.start + b.stroke / 2., INFO_W / 2.);
+        // it ends where the text column (and the card) starts
+        assert_eq!(b.start + b.width, INFO_W + INFO_GAP);
+        // under the avatar (2 px padding + 36 px) and into the card's middle
+        assert!(b.top > 2. + 36.);
+        assert_eq!(b.bottom, CARD_MIN_H / 2.);
+        // never a square corner on the bend
+        assert!(b.radius > 0.);
+    }
 }
