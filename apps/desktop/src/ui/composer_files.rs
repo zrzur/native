@@ -83,9 +83,18 @@ pub fn from_clipboard(item: &ClipboardItem) -> Vec<ComposerFile> {
     let mut out = Vec::new();
     for entry in item.entries() {
         match entry {
+            // (G-026) a browser pastes a screenshot as `image.png`; Windows
+            // hands over a bitmap (BMP, ten times the size), so anything
+            // but PNG, JPEG, GIF and WebP is turned into a PNG first
             ClipboardEntry::Image(image) => {
-                let format = image.format();
-                let bytes = Arc::new(image.bytes().to_vec());
+                let (format, bytes, picture) = match pasted_as_png(image) {
+                    Some(png) => {
+                        let picture = gpui::Image::from_bytes(gpui::ImageFormat::Png, png.clone());
+                        (gpui::ImageFormat::Png, png, picture)
+                    }
+                    None => (image.format(), image.bytes().to_vec(), image.clone()),
+                };
+                let bytes = Arc::new(bytes);
                 out.push(ComposerFile {
                     file: OutgoingFile {
                         name: format!("image.{}", format.extension()),
@@ -93,7 +102,7 @@ pub fn from_clipboard(item: &ClipboardItem) -> Vec<ComposerFile> {
                         content_type: format.mime_type().to_owned(),
                         source: FileSource::Bytes(bytes),
                     },
-                    image: Some(Arc::new(image.clone())),
+                    image: Some(Arc::new(picture)),
                 });
             }
             ClipboardEntry::ExternalPaths(paths) => out.extend(from_paths(paths.paths())),
@@ -101,6 +110,48 @@ pub fn from_clipboard(item: &ClipboardItem) -> Vec<ComposerFile> {
         }
     }
     out
+}
+
+/// A pasted picture in a format the web would not get from a browser
+/// (BMP, TIFF, ICO, PNM) as PNG bytes; `None` when it is already PNG, JPEG,
+/// GIF, WebP or SVG, or cannot be read.
+fn pasted_as_png(image: &gpui::Image) -> Option<Vec<u8>> {
+    use gpui::ImageFormat as F;
+    let format = match image.format() {
+        F::Png | F::Jpeg | F::Gif | F::Webp | F::Svg => return None,
+        F::Bmp => image::ImageFormat::Bmp,
+        F::Tiff => image::ImageFormat::Tiff,
+        F::Ico => image::ImageFormat::Ico,
+        F::Pnm => image::ImageFormat::Pnm,
+    };
+    to_png(image.bytes(), format)
+}
+
+/// Decodes `bytes` and writes them as PNG.
+fn to_png(bytes: &[u8], format: image::ImageFormat) -> Option<Vec<u8>> {
+    let picture = image::load_from_memory_with_format(bytes, format).ok()?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use super::*;
+
+    #[test]
+    fn a_pasted_bitmap_becomes_png() {
+        // a 2 x 1 picture written as BMP, the way Windows hands it over
+        let picture = image::RgbImage::from_raw(2, 1, vec![255, 0, 0, 0, 0, 255]).unwrap();
+        let mut bmp = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(picture).write_to(&mut bmp, image::ImageFormat::Bmp).unwrap();
+        let png = pasted_as_png(&gpui::Image::from_bytes(gpui::ImageFormat::Bmp, bmp.into_inner())).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        let back = image::load_from_memory_with_format(&png, image::ImageFormat::Png).unwrap();
+        assert_eq!((back.width(), back.height()), (2, 1));
+        // PNG stays as it is
+        assert!(pasted_as_png(&gpui::Image::from_bytes(gpui::ImageFormat::Png, png)).is_none());
+    }
 }
 
 /// Sizes as the web writes them (`humanFileSize`): decimal units, at
