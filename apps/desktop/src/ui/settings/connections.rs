@@ -6,13 +6,15 @@
 //! disconnect, the updated-consent step) and `BlueskyCard.tsx` (a code put
 //! where only the handle's owner can, then Check).
 //!
-//! Signing in: the service's page opens in the system browser. The server
-//! sends people back to `<origin>/connections/<service>/return`; the origin
-//! here is [`ORIGIN`] ("zrzur://app"), so the return arrives as a
+//! Signing in: the service's page opens in the system browser. Steam,
+//! Twitch and Battle.net take only web addresses, so the sign-in starts
+//! with the web app's origin and `desktop: true` (K46): the server marks
+//! its state, the service sends people back to the web's
+//! `/connections/<service>/return`, which hands the answer on as a
 //! `zrzur://app/connections/<service>/return` link that lane pagesx's
-//! `pages::service_return` finishes (the server must list "zrzur://app" in
-//! the service's `return_origins`). While a sign-in is open this page asks
-//! the server again every few seconds, so the card turns linked by itself.
+//! `pages::service_return` finishes with this app's session. While a
+//! sign-in is open this page asks the server again every few seconds, so
+//! the card turns linked by itself.
 //!
 //! Steam (`SteamLinked`) also lists its most played games with a tick
 //! each (hidden ones show nowhere) and "Open preview" (`SteamGames`).
@@ -39,7 +41,8 @@ use crate::state::AppState;
 use crate::theme::Palette;
 use crate::ui::colors;
 
-/// The origin the server builds the return address from.
+/// The app's own return origin: Discord's sign-in (Move from Discord) comes
+/// back to it directly; the other services go through the web (K46).
 pub const ORIGIN: &str = "zrzur://app";
 const PRIVACY_URL: &str = "https://zrzur.com/legal/privacy#linked-accounts";
 const CONSENT_VERSION: u32 = 3;
@@ -268,7 +271,8 @@ impl ConnectionsPage {
         let card = self.card(id);
         card.busy = true;
         card.error = None;
-        crate::ui::api_call(&self.state, cx, move |api| async move { api.start_connection(id, ORIGIN).await }, move |this: &mut Self, r, cx| {
+        let origin = crate::ui::modals::app_origin();
+        crate::ui::api_call(&self.state, cx, move |api| async move { api.start_connection_from_desktop(id, &origin).await }, move |this: &mut Self, r, cx| {
             match r.map(|v| v["url"].as_str().map(str::to_owned)) {
                 Ok(Some(url)) if url.starts_with("https://") => {
                     // (secfix) its return link is accepted once, for a while

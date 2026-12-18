@@ -230,3 +230,26 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
         .text_color(tok::fg_primary())
         .child(card)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // K46: a desktop sign-in starts with the web's origin; the state the
+    // server marked (`d.`) is read from the service's page either way
+    #[test]
+    fn a_desktop_sign_in_state_is_read() {
+        let twitch = "https://id.twitch.tv/oauth2/authorize?client_id=x&redirect_uri=https%3A%2F%2Fzrzur.com%2Fconnections%2Ftwitch%2Freturn&state=d.0123456789abcdef0123456789abcdef";
+        assert_eq!(state_of(twitch).as_deref(), Some("d.0123456789abcdef0123456789abcdef"));
+        let steam = "https://steamcommunity.com/openid/login?openid.mode=checkid_setup&openid.return_to=https%3A%2F%2Fzrzur.com%2Fconnections%2Fsteam%2Freturn%3Fstate%3Dd.abc0123456789abcdef&openid.realm=https%3A%2F%2Fzrzur.com";
+        assert_eq!(state_of(steam).as_deref(), Some("d.abc0123456789abcdef"));
+    }
+
+    #[test]
+    fn only_the_started_state_comes_back_once() {
+        started("battlenet", "https://oauth.battle.net/authorize?state=d.first0123456789abcd");
+        assert!(!take_started("battlenet", "d.other0123456789abcd"));
+        assert!(take_started("battlenet", "d.first0123456789abcd"));
+        assert!(!take_started("battlenet", "d.first0123456789abcd"));
+    }
+}

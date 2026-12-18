@@ -698,6 +698,14 @@ impl Api {
         self.post(&format!("/users/@me/connections/{}/start", seg(service)), &json!({ "origin": origin })).await
     }
 
+    /// The same, started by the desktop app (K46): `origin` is the web
+    /// app's, and the server marks the state so the web's return page hands
+    /// the answer on to `zrzur://app/connections/<service>/return`
+    /// (Steam, Twitch and Battle.net take only web addresses).
+    pub async fn start_connection_from_desktop(&self, service: &str, origin: &str) -> Result<Value> {
+        self.post(&format!("/users/@me/connections/{}/start", seg(service)), &json!({ "origin": origin, "desktop": true })).await
+    }
+
     /// `POST /users/@me/connections/bluesky/start|finish` (`{ handle }`)
     pub async fn bluesky_connection(&self, finish: bool, handle: &str) -> Result<Value> {
         let step = if finish { "finish" } else { "start" };
