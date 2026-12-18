@@ -44,6 +44,17 @@ use crate::ui::colors;
 /// The app's own return origin: Discord's sign-in (Move from Discord) comes
 /// back to it directly; the other services go through the web (K46).
 pub const ORIGIN: &str = "zrzur://app";
+
+/// The web app whose return page hands a sign-in on to this app (K46):
+/// app.zrzur.com, where `/connections/<service>/return` lives (zrzur.com is
+/// the website). A development build may name another one
+/// (`ZRZUR_WEB_ORIGIN`, such as the local stack's `http://localhost:5173`).
+fn web_origin() -> String {
+    std::env::var("ZRZUR_WEB_ORIGIN")
+        .ok()
+        .filter(|s| cfg!(debug_assertions) && !s.trim().is_empty())
+        .unwrap_or_else(|| "https://app.zrzur.com".into())
+}
 const PRIVACY_URL: &str = "https://zrzur.com/legal/privacy#linked-accounts";
 const CONSENT_VERSION: u32 = 3;
 const MAX_SHOWN_REPOS: usize = 6;
@@ -271,7 +282,7 @@ impl ConnectionsPage {
         let card = self.card(id);
         card.busy = true;
         card.error = None;
-        let origin = crate::ui::modals::app_origin();
+        let origin = web_origin();
         crate::ui::api_call(&self.state, cx, move |api| async move { api.start_connection_from_desktop(id, &origin).await }, move |this: &mut Self, r, cx| {
             match r.map(|v| v["url"].as_str().map(str::to_owned)) {
                 Ok(Some(url)) if url.starts_with("https://") => {
