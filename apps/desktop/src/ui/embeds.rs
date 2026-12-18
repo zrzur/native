@@ -573,7 +573,8 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
         v0::Special::YouTube { creator_name: Some(c), .. } if !c.is_empty() => Some(c.clone()),
         _ => w.description.clone().filter(|d| !d.is_empty()),
     };
-    let rtl = card_rtl(&format!("{} {}", title.as_deref().unwrap_or(""), words.as_deref().unwrap_or(""))).unwrap_or_else(super::is_rtl);
+    // laid out from the interface's side, whatever language the site wrote in
+    let rtl = card_dir(super::is_rtl(), &format!("{} {}", title.as_deref().unwrap_or(""), words.as_deref().unwrap_or(""))).side_rtl;
     let group = SharedString::from(format!("player:{id}"));
     let on_menu = cx.on_menu.clone();
     let menu_file = w.image.as_ref().map(|i| i.url.clone());
@@ -706,7 +707,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
             };
             // the play button at the end of the line (the left in Arabic)
             let play_row = div().w_full().flex().when(rtl, |d| d.justify_start()).when(!rtl, |d| d.justify_end()).child(play_button(p, 44., group));
-            let row = move || h_flex().w_full().gap(px(16.)).items_start().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: the player's own direction
+            let row = move || h_flex().w_full().gap(px(16.)).items_start().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the interface (card_dir)
             let body = if short {
                 row().h_full().child(cover).child(
                     v_flex()
@@ -927,6 +928,26 @@ fn embed(cx: &EmbedCtx, ix: usize, e: &v0::Embed) -> Option<(AnyElement, Option<
 
 // ----------------------------------------------------------- TextEmbed
 
+/// Where a card (embed, link card, a bot's card) lays out from, and the
+/// direction its lines are ordered in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CardDir {
+    /// The start side: the stripe, the author, title, words, fields and
+    /// footer line up here, the picture goes to the other end.
+    side_rtl: bool,
+    /// The direction a line without letters of its own reads in ("0:44 /
+    /// 3:39", a progress bar): the card's own words, as the bot wrote them.
+    words_rtl: bool,
+}
+
+/// (Maher 2026-12-18) The interface decides where every card starts: in
+/// Arabic from the right, an English bot's card too; in English from the
+/// left, an Arabic card too. The card's own words only order its lines
+/// (the web's `dir="auto"` on the card made the side follow the words).
+fn card_dir(ui_rtl: bool, words: &str) -> CardDir {
+    CardDir { side_rtl: ui_rtl, words_rtl: card_rtl(words).unwrap_or(ui_rtl) }
+}
+
 /// `direction`: the card reads in the direction of its first strong letter.
 fn card_rtl(text: &str) -> Option<bool> {
     text.chars().find_map(|c| {
@@ -957,19 +978,22 @@ fn field_rows(fields: &[v0::EmbedField]) -> Vec<Vec<&v0::EmbedField>> {
 
 fn link_text(id: String, text: String, url: Option<String>, size: f32, weight: FontWeight, colour: gpui::Hsla) -> AnyElement {
     let el = div().id(SharedString::from(id)).min_w_0().truncate().text_size(px(size)).font_weight(weight).text_color(colour);
+    // read in its own direction, the ellipsis at its own end, drawn at the
+    // card's start (mixed Arabic and Latin titles ran in the wrong order)
+    let line = crate::ui::dir_text::name_one(&text);
     match url {
         Some(u) => {
             let shown = text.clone();
             el.cursor_pointer()
                 .on_click(move |_, window, cx| super::link_open::open_user_link(&u, &shown, window, cx))
-                .child(text)
+                .child(line)
                 .into_any_element()
         }
-        None => el.child(text).into_any_element(),
+        None => el.child(line).into_any_element(),
     }
 }
 
-/// The card and the direction its own words read in (`dir`).
+/// The card and the side it starts on (the interface's, [`card_dir`]).
 fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bool>) {
     let p = cx.p;
     let (website, rich) = match e {
@@ -996,9 +1020,9 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     .flatten()
     .collect::<Vec<_>>()
     .join(" ");
-    let dir = card_rtl(&words);
-    let rtl = dir.unwrap_or_else(super::is_rtl);
-    let row = move || h_flex().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: the card's own direction (dir=auto)
+    let CardDir { side_rtl: rtl, words_rtl } = card_dir(super::is_rtl(), &words);
+    let dir = Some(rtl);
+    let row = move || h_flex().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the interface (card_dir)
     let align = move |d: gpui::Div| if rtl { d.text_right() } else { d.text_left() };
 
     let mut content = v_flex().flex_1().min_w_0().gap(px(8.)).when(rtl, |d| d.items_end());
@@ -1048,9 +1072,10 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         let el = if rich.is_some() {
             let doc = zrzur_markdown::parse(&d);
             let ctx = Ctx { store: &cx.s.store, server: cx.server, p, key: &format!("{key}:desc") };
-            div().w_full().text_size(px(14.)).line_height(px(20.)).child(markdown::with_block_dir(rtl, || markdown::render(&ctx, &doc))).into_any_element()
+            let el = markdown::with_start_side(rtl, || markdown::with_block_dir(words_rtl, || markdown::render(&ctx, &doc)));
+            div().w_full().text_size(px(14.)).line_height(px(20.)).child(el).into_any_element()
         } else {
-            align(div().w_full().text_size(px(14.)).line_height(px(20.))).child(d).into_any_element()
+            align(div().w_full().text_size(px(14.)).line_height(px(20.))).child(crate::ui::dir_text::auto_at(&d, rtl)).into_any_element()
         };
         content = content.child(el);
     }
@@ -1061,18 +1086,23 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         for (i, f) in fs.iter().enumerate() {
             let doc = zrzur_markdown::parse(&f.value);
             let ctx = Ctx { store: &cx.s.store, server: cx.server, p, key: &format!("{key}:f{r}:{i}") };
-            // one direction for the field (name and value), from its
-            // first strong letter, else the card's
-            let frtl = card_rtl(&format!("{} {}", f.name, f.value)).unwrap_or(rtl);
-            let name = div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary);
-            let name = if frtl { name.text_right() } else { name.text_left() };
+            // the field's lines read in one direction (name and value),
+            // from its first strong letter, else the card's words'; both
+            // start on the card's side
+            let frtl = card_rtl(&format!("{} {}", f.name, f.value)).unwrap_or(words_rtl);
+            let name = align(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary));
             line = line.child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(name.child(markdown_shortcodes(&f.name)))
-                    .child(div().text_size(px(14.)).line_height(px(20.)).child(markdown::with_fixed_dir(frtl, || markdown::render(&ctx, &doc)))),
+                    .child(name.child(crate::ui::dir_text::auto_line(markdown_shortcodes(&f.name))))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .child(markdown::with_start_side(rtl, || markdown::with_fixed_dir(frtl, || markdown::render(&ctx, &doc)))),
+                    ),
             );
         }
         content = content.child(line);
@@ -1173,7 +1203,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
                 .when_some(pic, |d, src| d.child(img(SharedString::from(src)).flex_none().size(px(20.)).rounded_full().object_fit(ObjectFit::Cover)))
                 // a long footer wraps inside the card (it ran off its edge)
                 // in its own direction: "الأذكار: حصن المسلم" keeps its colon
-                .child(align(div().flex_1().min_w_0()).child(crate::ui::dir_text::auto(&words))),
+                .child(align(div().flex_1().min_w_0()).child(crate::ui::dir_text::auto_at(&words, rtl))),
         );
     }
 
@@ -1262,6 +1292,23 @@ fn markdown_shortcodes(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_interface_decides_where_a_card_starts() {
+        // an English bot's card in the Arabic interface starts on the right,
+        // its letterless lines ("0:44 / 3:39", the progress bar) stay in
+        // the bot's left-to-right order
+        assert_eq!(card_dir(true, "Now playing Requested by Volume Loop 0:44 / 3:39"), CardDir { side_rtl: true, words_rtl: false });
+        // an Arabic card in the English interface starts on the left and
+        // reads right to left
+        assert_eq!(card_dir(false, "الأذكار: حصن المسلم"), CardDir { side_rtl: false, words_rtl: true });
+        // same language: nothing to choose
+        assert_eq!(card_dir(true, "مرحبا"), CardDir { side_rtl: true, words_rtl: true });
+        assert_eq!(card_dir(false, "Hello"), CardDir { side_rtl: false, words_rtl: false });
+        // no letters at all: the interface's direction for both
+        assert_eq!(card_dir(true, "0:44 / 3:39 ▬▬●▬▬"), CardDir { side_rtl: true, words_rtl: true });
+        assert_eq!(card_dir(false, "▬●▬"), CardDir { side_rtl: false, words_rtl: false });
+    }
 
     fn image(url: &str) -> v0::Embed {
         v0::Embed::Image(v0::Image { url: url.into(), width: 10, height: 10, size: v0::ImageSize::Large })

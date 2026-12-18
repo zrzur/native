@@ -22,7 +22,7 @@ use gpui::{
     Hitbox, HitboxBehavior, InspectorElementId, LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     Pixels, ShapedLine, SharedString, TextAlign, TextRun, Window, point, px, size,
 };
-use zrzur_bidi::{BaseDirection, LayoutOptions, ParagraphLayout, layout_paragraph};
+use zrzur_bidi::{BaseDirection, Direction, LayoutOptions, Line, ParagraphLayout, layout_paragraph};
 
 /// RIGHT-TO-LEFT MARK: 3 bytes in UTF-8.
 const RLM: &str = "\u{200F}";
@@ -60,6 +60,20 @@ pub struct BidiText {
     objects: Vec<InlineObject>,
     /// Objects placed by `prepaint`, painted by `paint`.
     placed: Vec<usize>,
+    /// The side every line starts on, whatever its own direction
+    /// ([`BidiText::align`]); `None`: the paragraph's direction decides.
+    align: Option<Direction>,
+}
+
+/// `x` of `line`'s content origin in a box `available` wide: on the side
+/// `align` names (the block's `text-align`), else on the start side of the
+/// line's own direction.
+pub fn line_x(line: &Line, available: f32, align: Option<Direction>) -> f32 {
+    match align {
+        Some(Direction::Ltr) => 0.0,
+        Some(Direction::Rtl) => (available - line.width).max(0.0),
+        None => line.aligned_x(available),
+    }
 }
 
 impl BidiText {
@@ -75,7 +89,16 @@ impl BidiText {
             measured: Rc::default(),
             objects: Vec::new(),
             placed: Vec::new(),
+            align: None,
         }
+    }
+
+    /// Lines start on this side whatever their own direction reads: an
+    /// English paragraph in a card of the Arabic interface lines up on the
+    /// right (`text-align: right`) and is still ordered left to right.
+    pub fn align(mut self, side: Option<Direction>) -> Self {
+        self.align = side;
+        self
     }
 
     /// Inline pictures (custom emoji) in the text, see [`InlineObject`].
@@ -157,8 +180,9 @@ struct Prepared {
 
 impl Prepared {
     /// What the text selection reads (`selection.rs`), lines aligned in `available`.
-    fn geometry(&self, available: f32) -> super::selection::Geometry {
+    fn geometry(&self, available: f32, align: Option<Direction>) -> super::selection::Geometry {
         super::selection::Geometry {
+            align,
             text: self.key.text.clone(),
             layout: self.layout.clone(),
             pieces: self.pieces.clone(),
@@ -257,7 +281,7 @@ impl Element for BidiText {
         });
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         if let Some(order) = self.selectable {
-            super::selection::register(id, order, &hitbox, bounds, &prepared.geometry(width), window, cx);
+            super::selection::register(id, order, &hitbox, bounds, &prepared.geometry(width, self.align), window, cx);
         }
         // inline pictures: each laid out on its own at its atom's place
         self.placed.clear();
@@ -267,7 +291,7 @@ impl Element for BidiText {
             let Some(object) = self.objects.get_mut(ix) else { continue };
             let line = &prepared.layout.lines[piece.line];
             let origin = point(
-                bounds.origin.x + px(line.aligned_x(width) + piece.x),
+                bounds.origin.x + px(line_x(line, width, self.align) + piece.x),
                 bounds.origin.y + px(line_height * piece.line as f32 + (line_height - object.height) / 2.),
             );
             let space = size(AvailableSpace::Definite(px(object.width)), AvailableSpace::Definite(px(object.height)));
@@ -290,9 +314,10 @@ impl Element for BidiText {
         let prepared = &state.prepared;
         let line_height = prepared.key.line_height;
         let available = f32::from(bounds.size.width);
+        let align = self.align;
         let origin_of = |piece: &Piece| {
             let line = &prepared.layout.lines[piece.line];
-            point(bounds.origin.x + px(line.aligned_x(available) + piece.x), bounds.origin.y + line_height * piece.line as f32)
+            point(bounds.origin.x + px(line_x(line, available, align) + piece.x), bounds.origin.y + line_height * piece.line as f32)
         };
         for piece in prepared.pieces.iter() {
             let _ = piece.shaped.paint_background(origin_of(piece), line_height, TextAlign::Left, None, window, cx);
@@ -300,7 +325,7 @@ impl Element for BidiText {
         if self.selectable.is_some()
             && let Some(id) = id
         {
-            super::selection::paint(id, &state.hitbox, bounds, &prepared.geometry(available), window, cx);
+            super::selection::paint(id, &state.hitbox, bounds, &prepared.geometry(available, align), window, cx);
         }
         for piece in prepared.pieces.iter().filter(|p| p.object.is_none()) {
             let _ = piece.shaped.paint(origin_of(piece), line_height, TextAlign::Left, None, window, cx);
@@ -329,7 +354,7 @@ impl Element for BidiText {
                     return None;
                 }
                 let line = line as usize;
-                let aligned = prepared.layout.lines.get(line)?.aligned_x(available);
+                let aligned = line_x(prepared.layout.lines.get(line)?, available, align);
                 let piece = prepared.pieces.iter().find(|p| p.line == line && x >= aligned + p.x && x < aligned + p.x + p.width)?;
                 link_at(&links, piece.range.start)
             }
@@ -547,6 +572,18 @@ fn link_at(links: &[(Range<usize>, String)], offset: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_card_side_overrides_the_line_direction() {
+        let options = LayoutOptions { base: BaseDirection::Auto { fallback: Direction::Rtl }, max_width: 100.0, atoms: &[] };
+        let layout = layout_paragraph("0:44 / 3:39 Now", &options, |_, r| r.len() as f32);
+        let line = &layout.lines[0];
+        assert_eq!(line.direction, Direction::Ltr);
+        // its own direction: on the left; in an Arabic card: on the right
+        assert_eq!(line_x(line, 100.0, None), 0.0);
+        assert_eq!(line_x(line, 100.0, Some(Direction::Rtl)), 100.0 - line.width);
+        assert_eq!(line_x(line, 100.0, Some(Direction::Ltr)), 0.0);
+    }
 
     #[test]
     fn split_points_cover_styles_and_links() {

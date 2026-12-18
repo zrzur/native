@@ -42,6 +42,8 @@ pub struct Geometry {
     pub line_height: f32,
     /// The width the lines are aligned in.
     pub available: f32,
+    /// The side the lines start on (`BidiText::align`).
+    pub align: Option<zrzur_bidi::Direction>,
 }
 
 /// What the copy and the clear see of a paragraph.
@@ -130,7 +132,7 @@ pub fn register(id: &GlobalElementId, order: u64, hitbox: &Hitbox, bounds: Bound
         .enumerate()
         .filter(|(_, l)| l.width > 0.0)
         .map(|(i, l)| {
-            let x = l.aligned_x(geo.available);
+            let x = super::bidi_text::line_x(l, geo.available, geo.align);
             Bounds::new(bounds.origin + point(px(x), px(lh * i as f32)), size(px(l.width.max(1.0)), px(lh)))
         })
         .collect();
@@ -186,7 +188,7 @@ pub fn paint(id: &GlobalElementId, hitbox: &Hitbox, bounds: Bounds<Pixels>, geo:
                 continue;
             }
             let positions = positions(geo, ix);
-            let x0 = line.aligned_x(geo.available);
+            let x0 = super::bidi_text::line_x(line, geo.available, geo.align);
             for span in line.selection_spans(range.clone(), &positions) {
                 let origin = bounds.origin + point(px(x0 + span.start), px(geo.line_height * ix as f32));
                 window.paint_quad(fill(Bounds::new(origin, size(px(span.end - span.start), px(geo.line_height))), color));
@@ -281,7 +283,7 @@ fn offset_at(geo: &Geometry, x: f32, y: f32) -> usize {
     }
     let line = &lines[ix];
     let positions = positions(geo, ix);
-    line.hit_test(x - line.aligned_x(geo.available), &positions).offset.min(geo.text.len())
+    line.hit_test(x - super::bidi_text::line_x(line, geo.available, geo.align), &positions).offset.min(geo.text.len())
 }
 
 /// The word at `offset` (a double click): letters and digits with their

@@ -156,6 +156,19 @@ pub fn auto(s: impl AsRef<str>) -> AnyElement {
     BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).into_any_element()
 }
 
+/// [`auto`] in a card that starts on one side (`rtl`): ordered in its own
+/// direction, every line on the card's side (put it in a box aligned to
+/// that side: a plain string takes the box's `text_right`).
+pub fn auto_at(s: impl AsRef<str>, rtl: bool) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) || (!mixed(s) && !s.contains('\n')) {
+        return auto(s);
+    }
+    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    let side = if rtl { Direction::Rtl } else { Direction::Ltr };
+    BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).align(Some(side)).into_any_element()
+}
+
 /// (lane setx, round 8) One line with Arabic in it that ends in an ellipsis
 /// when it does not fit, the way the web's `text-overflow: ellipsis` does
 /// in a right-to-left line: the logical end is cut and the ellipsis sits on

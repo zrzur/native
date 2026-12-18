@@ -965,12 +965,27 @@ pub fn interaction_header(
             })
             .into_any_element()
     };
+    // `Base::before`: the elbow from the avatar column up to the line
+    // (margin-inline 30/2, 22 x 12, start and top border 2, start-top
+    // radius 4), so the line starts over the message's words, not over its
+    // avatar; mirrored in Arabic
+    let rtl = panels::rtl();
+    let elbow = div()
+        .flex_none()
+        .self_end()
+        .w(px(22.))
+        .h(px(12.))
+        .when(!rtl, |d| d.ml(px(30.)).mr(px(2.)).border_l(px(2.)).rounded_tl(px(4.)))
+        .when(rtl, |d| d.mr(px(30.)).ml(px(2.)).border_r(px(2.)).rounded_tr(px(4.)))
+        .border_t(px(2.))
+        .border_color(z::border_strong());
     row()
         .items_center()
         .gap(px(4.))
         .mb(px(2.))
         .text_size(px(13.))
         .text_color(z::fg_secondary())
+        .child(elbow)
         .child(crate::ui::avatar::avatar(picture, 16., &p, None))
         .child(
             div()

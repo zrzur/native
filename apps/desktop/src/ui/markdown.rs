@@ -293,6 +293,8 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         .objects(objects)
         .selectable(order)
         .base(base)
+        // a card's block: every line starts on the interface's side
+        .align(start_side().map(|r| if r { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr }))
         .highlights(runs.styles)
         .links(runs.links)
         // every link goes through link_safety::link_click and the web's
@@ -377,6 +379,29 @@ thread_local! {
     static BLOCK_DIR: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     /// Every paragraph takes the block's direction ([`with_fixed_dir`]).
     static BLOCK_FIXED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The side every paragraph starts on, while [`with_start_side`] runs.
+    static BLOCK_SIDE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Renders a card's text (embeds, bots' components) that starts on one
+/// side whatever its own words read (Maher 2026-12-18: in Arabic every
+/// card starts from the right, English words too): paragraphs, lists and
+/// tables line up on that side; each line is still ordered in its own
+/// direction.
+pub fn with_start_side<R>(rtl: bool, f: impl FnOnce() -> R) -> R {
+    let before = BLOCK_SIDE.with(|d| d.replace(Some(rtl)));
+    let out = f();
+    BLOCK_SIDE.with(|d| d.set(before));
+    out
+}
+
+fn start_side() -> Option<bool> {
+    BLOCK_SIDE.with(|d| d.get())
+}
+
+/// The side lists and tables start on: the card's side, else the block's.
+fn layout_rtl() -> bool {
+    start_side().unwrap_or_else(fallback_rtl)
 }
 
 fn isolated_code(code: &str) -> std::borrow::Cow<'_, str> {
@@ -446,8 +471,10 @@ fn custom_emoji_object(range: Range<usize>, emoji: &str) -> Option<super::bidi_t
 }
 
 fn aligned(dir: Direction, el: impl IntoElement) -> gpui::Div {
-    // Right-to-left paragraphs line up on the right, like `dir="auto"`.
-    div().w_full().when(dir == Direction::Rtl, |d| d.flex().justify_end().text_right()).child(el)
+    // Right-to-left paragraphs line up on the right, like `dir="auto"`;
+    // in a card, every paragraph on the card's side
+    let right = start_side().unwrap_or(dir == Direction::Rtl);
+    div().w_full().when(right, |d| d.flex().justify_end().text_right()).child(el)
 }
 
 fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
@@ -492,7 +519,7 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             // numbers end on one line, so 9. and 10. start their words together
             let last = start.unwrap_or(1) as usize + items.len().saturating_sub(1);
             let marker_w = if *ordered { 8. * last.to_string().len() as f32 + 8. } else { 16. };
-            let rtl_list = fallback_rtl();
+            let rtl_list = layout_rtl();
             v_flex()
             .gap_0p5()
             .children(items.iter().enumerate().map(|(i, item)| {
@@ -503,7 +530,7 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
                     (false, None) => "•".to_string(),
                 };
                 h_flex() // ltr-ok: mirrors by the block's direction (dir="auto" message)
-                    .when(fallback_rtl(), |d| d.flex_row_reverse())
+                    .when(rtl_list, |d| d.flex_row_reverse())
                     .items_start()
                     .gap_2()
                     .child(
@@ -542,7 +569,7 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             .into_any_element(),
         Block::Table { header, rows, .. } => {
             let row = |cells: &[zrzur_markdown::TableCell], head: bool, key: String| {
-                h_flex().when(fallback_rtl(), |d| d.flex_row_reverse()).children(cells.iter().enumerate().map(|(i, c)| { // ltr-ok: the block's direction
+                h_flex().when(layout_rtl(), |d| d.flex_row_reverse()).children(cells.iter().enumerate().map(|(i, c)| { // ltr-ok: the block's direction
                     div()
                         .flex_1()
                         .px_2()

@@ -53,10 +53,11 @@ struct Menus {
     room: HashMap<String, f32>,
 }
 
-/// A row in its text's own direction: an Arabic choice in a German app
-/// reads from the right, as the web's `dir="auto"`.
-fn text_row(text: &str) -> (gpui::Div, bool) {
-    let r = zrzur_bidi::first_strong_direction(text).map_or(panels::rtl(), |d| d.is_rtl());
+/// A choice's row, from the interface's side (Maher 2026-12-18: in Arabic
+/// every bot card starts from the right, English words too); its words
+/// keep their own order ([`crate::ui::dir_text::auto_line`]).
+fn text_row(_text: &str) -> (gpui::Div, bool) {
+    let r = panels::rtl();
     (div().flex().when(r, |d| d.flex_row_reverse()).when(!r, |d| d.flex_row()), r)
 }
 
@@ -378,10 +379,9 @@ fn text(state: &Entity<AppState>, content: &str, server: Option<&str>, cx: &App)
         p: &p,
         key: content,
     };
-    div()
-        .max_w(px(520.))
-        .child(crate::ui::markdown::render(&ctx, &d))
-        .into_any_element()
+    // a bot's words start on the interface's side, each line in its own order
+    let el = crate::ui::markdown::with_start_side(panels::rtl(), || crate::ui::markdown::render(&ctx, &d));
+    div().max_w(px(520.)).child(el).into_any_element()
 }
 
 fn file_of(state: &Entity<AppState>, message: &str, id: &str, cx: &App) -> Option<v0::File> {
@@ -804,10 +804,10 @@ fn select(
                                 .text_size(px(14.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(z::fg_primary())
-                                .child(o.label.clone()),
+                                .child(crate::ui::dir_text::auto_line(&o.label)),
                         )
                         .children(o.description.clone().map(|d| {
-                            div().truncate().text_size(px(12.)).text_color(z::fg_muted()).child(d)
+                            div().truncate().text_size(px(12.)).text_color(z::fg_muted()).child(crate::ui::dir_text::auto_line(&d))
                         })),
                 )
         });
