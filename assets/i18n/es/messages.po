@@ -50318,3 +50318,11 @@ msgstr "La dirección del servidor de llamadas no es segura, así que no te unis
 #: native/apps/desktop/src/ui
 msgid "Your email"
 msgstr "Tu correo electrónico"
+
+#: native/apps/desktop/src/ui
+msgid "With Zrzur Plus you can keep up to {0} stickers."
+msgstr "Con Zrzur Plus puedes guardar hasta {0} stickers."
+
+#: native/apps/desktop/src/ui
+msgid "You keep {0} stickers already. Remove one first."
+msgstr "Ya tienes {0} stickers. Quita uno primero."

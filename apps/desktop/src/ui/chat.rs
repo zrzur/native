@@ -469,6 +469,8 @@ pub struct ChatView {
     chat_focus: FocusHandle,
     /// The message under the pointer (its toolbar shows).
     hovered: Option<String>,
+    /// Which row or toolbar holds the pointer, to clear `hovered` when it leaves.
+    hover_track: crate::ui::messages::hover::HoverTrack,
     /// The message with keyboard focus (Up/Down in the conversation)
     focused_msg: Option<String>,
     /// Text file previews by file id, and the ones opened in full.
@@ -623,6 +625,7 @@ impl ChatView {
                     this.file_error = None;
                     this.picker = None;
                     this.hovered = None;
+                    this.hover_track.reset();
                     this.rows.clear();
                     this.list.reset(0);
                     this.rebuild(cx);
@@ -673,6 +676,7 @@ impl ChatView {
             viewer_focus: cx.focus_handle(),
             chat_focus: cx.focus_handle(),
             hovered: None,
+            hover_track: Default::default(),
             focused_msg: None,
             previews: HashMap::new(),
             previews_open: HashSet::new(),
@@ -1159,6 +1163,26 @@ impl ChatView {
         }
         cx.notify();
         true
+    }
+
+    /// After a row or the toolbar reported the pointer leaving: once the whole event
+    /// has run (the next row's or the toolbar's "entered" included), clear the hovered
+    /// message if nothing holds the pointer any more. The emoji picker opened from the
+    /// toolbar keeps its message hovered.
+    fn settle_hover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.defer_in(window, |this, _, cx| {
+            if !this.hover_track.is_out() || this.hovered.is_none() {
+                return;
+            }
+            let picking = this
+                .picker
+                .as_ref()
+                .is_some_and(|(_, t, _)| matches!(t, PickerTarget::React(r) if Some(r) == this.hovered.as_ref()));
+            if !picking {
+                this.hovered = None;
+                cx.notify();
+            }
+        });
     }
 
     fn last_message_id(&self) -> Option<String> {
@@ -2344,10 +2368,15 @@ impl ChatView {
             .border_color(if mentioned { tokens::mention_bar() } else { gpui::transparent_black() })
             .when(mentioned, |d| d.bg(tokens::mention_bg()))
             .when(!mentioned && hover_t > 0., |d| d.bg(hover_bg))
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                if *hovered && this.hovered.as_deref() != Some(hover_id.as_str()) {
-                    this.hovered = Some(hover_id.clone());
-                    cx.notify();
+            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                this.hover_track.row(&hover_id, *hovered);
+                if *hovered {
+                    if this.hovered.as_deref() != Some(hover_id.as_str()) {
+                        this.hovered = Some(hover_id.clone());
+                        cx.notify();
+                    }
+                } else {
+                    this.settle_hover(window, cx);
                 }
             }))
             .children(bot_header)
@@ -4229,7 +4258,21 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
                 a5.open_menu(None, at, window, cx)
             }),
     );
+    let bar_view = a.view.clone();
     let bar = crate::ui::kit::hrow()
+        .id(SharedString::from(format!("tool-bar:{}", a.id)))
+        // over the row above, the toolbar keeps the pointer (that row is not hovered)
+        .block_mouse_except_scroll()
+        .on_hover(move |inside, window, cx| {
+            bar_view
+                .update(cx, |this, cx| {
+                    this.hover_track.bar(*inside);
+                    if !*inside {
+                        this.settle_hover(window, cx);
+                    }
+                })
+                .ok();
+        })
         .absolute()
         .top(px(-16.))
         .when(rtl, |d| d.left(px(16.)))

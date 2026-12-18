@@ -67,6 +67,11 @@ pub struct WindowsWindowState {
     pub last_reported_modifiers: Cell<Option<Modifiers>>,
     pub last_reported_capslock: Cell<Option<Capslock>>,
     pub hovered: Cell<bool>,
+    /// (Zrzur) The real pointer was over this window at a client mouse move. Only then
+    /// does a leave send GPUI `MouseExited`: a move posted by a tool while the pointer
+    /// is elsewhere (Windows answers its leave tracking with an immediate
+    /// `WM_MOUSELEAVE`) keeps hovering at the posted point, as before.
+    pub pointer_inside: Cell<bool>,
     pub last_visibility: Cell<Option<WindowVisibility>>,
     pub direct_manipulation: DirectManipulationHandler,
 
@@ -184,6 +189,7 @@ impl WindowsWindowState {
             last_reported_modifiers: Cell::new(last_reported_modifiers),
             last_reported_capslock: Cell::new(last_reported_capslock),
             hovered: Cell::new(hovered),
+            pointer_inside: Cell::new(false),
             last_visibility: Cell::new(None),
             renderer: RefCell::new(renderer),
             force_render_pending: Cell::new(false),

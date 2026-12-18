@@ -95,7 +95,7 @@ impl WindowsWindowInner {
             // press, `DefWindowProc` never sees it, so the window is never activated at all.
             // So, let's eagerly activate the window.
             WM_MOUSEACTIVATE => Some(MA_ACTIVATE as isize),
-            WM_ACTIVATE => self.handle_activate_msg(wparam),
+            WM_ACTIVATE => self.handle_activate_msg(handle, wparam),
             WM_CREATE => self.handle_create_msg(handle),
             WM_MOVE => self.handle_move_msg(handle, lparam),
             WM_SIZE => self.handle_size_msg(wparam, lparam),
@@ -111,7 +111,7 @@ impl WindowsWindowInner {
             WM_CLOSE => self.handle_close_msg(),
             WM_DESTROY => self.handle_destroy_msg(),
             WM_MOUSEMOVE => self.handle_mouse_move_msg(handle, lparam, wparam),
-            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(),
+            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(handle),
             WM_NCMOUSEMOVE => self.handle_nc_mouse_move_msg(handle, lparam),
             // Treat double click as a second single click, since we track the double clicks ourselves.
             // If you don't interact with any elements, this will fall through to the windows default
@@ -354,6 +354,11 @@ impl WindowsWindowInner {
     fn handle_mouse_move_msg(&self, handle: HWND, lparam: LPARAM, wparam: WPARAM) -> Option<isize> {
         self.start_tracking_mouse(handle, TME_LEAVE);
         self.restore_cursor_after_hide();
+        // (Zrzur) See `pointer_inside`.
+        let mut screen = POINT::default();
+        if unsafe { GetCursorPos(&mut screen) }.is_ok() && !Self::pointer_outside(handle, screen) {
+            self.state.pointer_inside.set(true);
+        }
 
         let x = lparam.signed_loword() as f32;
         let y = lparam.signed_hiword() as f32;
@@ -396,7 +401,79 @@ impl WindowsWindowInner {
         if handled { Some(0) } else { Some(1) }
     }
 
-    fn handle_mouse_leave_msg(&self) -> Option<isize> {
+    fn handle_mouse_leave_msg(&self, handle: HWND) -> Option<isize> {
+        self.mark_unhovered();
+        // (Zrzur) Tell GPUI the pointer is gone, so hover styles and `on_hover` clear now
+        // instead of staying painted on the last element until the pointer comes back.
+        self.report_pointer_outside(handle);
+        Some(0)
+    }
+
+    /// (Zrzur) The root window under the screen point is not this window.
+    fn pointer_outside(handle: HWND, screen: POINT) -> bool {
+        let under = unsafe { WindowFromPoint(screen) };
+        if under.is_invalid() {
+            return true;
+        }
+        let root = unsafe { GetAncestor(under, GA_ROOT) };
+        root != handle && under != handle
+    }
+
+    /// (Zrzur) After the pointer left (or when it may have, e.g. a capture ended or the
+    /// window was deactivated under a still pointer), send GPUI a `MouseExited` at the
+    /// pointer's real position, outside the client area. Nothing happens while the pointer
+    /// is still over this window (moving onto our own frame sends `WM_MOUSELEAVE` too, and
+    /// a move follows).
+    fn report_pointer_outside(&self, handle: HWND) {
+        let mut screen = POINT::default();
+        if unsafe { GetCursorPos(&mut screen) }.log_err().is_none() {
+            return;
+        }
+        if !Self::pointer_outside(handle, screen) {
+            return;
+        }
+        // Only after the real pointer was inside (see `pointer_inside`).
+        if !self.state.pointer_inside.replace(false) {
+            return;
+        }
+        let mut client = screen;
+        unsafe { ScreenToClient(handle, &mut client).ok().log_err() };
+        let position = logical_point(
+            client.x as f32,
+            client.y as f32,
+            self.state.scale_factor.get(),
+        );
+        // A real move back in at this very point must not be dropped as a repeat.
+        self.state.mouse_position.set(position);
+        let Some(mut func) = self.state.callbacks.input.take() else {
+            return;
+        };
+        func(PlatformInput::MouseExited(MouseExitEvent {
+            position,
+            pressed_button: None,
+            modifiers: current_modifiers(),
+        }));
+        self.state.callbacks.input.set(Some(func));
+    }
+
+    /// (Zrzur) Used when Windows may not send `WM_MOUSELEAVE`: a mouse capture released
+    /// outside the window, or the window deactivated while another window covers the
+    /// pointer.
+    fn leave_if_pointer_outside(&self, handle: HWND) {
+        if !self.state.hovered.get() || !self.state.pointer_inside.get() {
+            return;
+        }
+        let mut screen = POINT::default();
+        if unsafe { GetCursorPos(&mut screen) }.log_err().is_none() {
+            return;
+        }
+        if Self::pointer_outside(handle, screen) {
+            self.mark_unhovered();
+            self.report_pointer_outside(handle);
+        }
+    }
+
+    fn mark_unhovered(&self) {
         self.state.hovered.set(false);
         // The next window's `WM_SETCURSOR` picks its own cursor, so we just clear
         // the flag for tight `is_cursor_visible()` semantics.
@@ -408,8 +485,6 @@ impl WindowsWindowInner {
                 .hovered_status_change
                 .set(Some(callback));
         }
-
-        Some(0)
     }
 
     fn handle_syskeyup_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
@@ -512,11 +587,18 @@ impl WindowsWindowInner {
 
     fn handle_mouse_up_msg(
         &self,
-        _handle: HWND,
+        handle: HWND,
         button: MouseButton,
         lparam: LPARAM,
     ) -> Option<isize> {
         unsafe { ReleaseCapture().log_err() };
+        let result = self.dispatch_mouse_up(button, lparam);
+        // (Zrzur) A press held the capture while the pointer went out of the window.
+        self.leave_if_pointer_outside(handle);
+        result
+    }
+
+    fn dispatch_mouse_up(&self, button: MouseButton, lparam: LPARAM) -> Option<isize> {
 
         let Some(mut func) = self.state.callbacks.input.take() else {
             return Some(1);
@@ -799,7 +881,7 @@ impl WindowsWindowInner {
         }
     }
 
-    fn handle_activate_msg(self: &Rc<Self>, wparam: WPARAM) -> Option<isize> {
+    fn handle_activate_msg(self: &Rc<Self>, handle: HWND, wparam: WPARAM) -> Option<isize> {
         let activated = wparam.loword() > 0;
 
         let events = self
@@ -816,6 +898,8 @@ impl WindowsWindowInner {
 
         if !activated {
             this.state.cursor_visible.store(true, Ordering::Relaxed);
+            // (Zrzur) Another window came up over a still pointer.
+            this.leave_if_pointer_outside(handle);
         }
 
         // When the window is activated (gains focus), reset the modifier tracking state.

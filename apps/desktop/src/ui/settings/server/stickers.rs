@@ -31,6 +31,25 @@ use crate::ui::{api_call, colors};
 pub const STICKER_MAX_SIDE: u32 = 320;
 /// Largest sticker file when the server names no limit
 pub const STICKER_DEFAULT_BYTES: u64 = 512_000;
+/// Own stickers without Zrzur Plus (backend `USER_STICKERS_FREE`, owner 2026-12-12)
+pub const USER_STICKERS_FREE: u64 = 15;
+/// Own stickers with Zrzur Plus (backend `USER_STICKERS_PLUS`)
+pub const USER_STICKERS_PLUS: u64 = 120;
+
+/// How many own stickers you may keep: the number the server sends
+/// (`GET /users/@me/stickers` `limit`), else 15, or 120 with Plus.
+pub fn own_sticker_limit(server: u64, plus: bool) -> u64 {
+    match server {
+        0 if plus => USER_STICKERS_PLUS,
+        0 => USER_STICKERS_FREE,
+        n => n,
+    }
+}
+
+/// Whether to say what Plus gives: your own stickers, below the Plus number.
+pub fn offers_plus(own: bool, limit: u64) -> bool {
+    own && limit > 0 && limit < USER_STICKERS_PLUS
+}
 
 /// A sticker of a server
 #[derive(Clone, Debug, Deserialize)]
@@ -335,7 +354,11 @@ impl StickersPage {
                 match r {
                     Ok(list) => {
                         this.stickers = list.stickers;
-                        this.limit = list.limit;
+                        this.limit = if this.own() {
+                            own_sticker_limit(list.limit, crate::ui::modals::plus::plus_active(cx))
+                        } else {
+                            list.limit
+                        };
                     }
                     Err(e) => this.error = Some(e),
                 }
@@ -475,16 +498,29 @@ impl StickersPage {
                 if !emoji.is_empty() {
                     body["emoji"] = emoji.into();
                 }
-                api.create_sticker::<Sticker>(&stickers, &id, &body).await
+                // the server's refusal when every place is taken, with its number
+                match api.create_sticker::<Sticker>(&stickers, &id, &body).await {
+                    Ok(sticker) => Ok(Ok(sticker)),
+                    Err(e) if e.kind().as_deref() == Some("TooManyStickers") => Ok(Err(e.number("max"))),
+                    Err(e) => Err(e),
+                }
             },
             |this: &mut Self, r, cx| {
                 this.busy = false;
                 match r {
-                    Ok(sticker) => {
+                    Ok(Ok(sticker)) => {
                         this.stickers.retain(|s| s.id != sticker.id);
                         this.stickers.push(sticker);
                         this.file = None;
                         this.clear_fields = true;
+                    }
+                    Ok(Err(max)) => {
+                        if let Some(max) = max {
+                            this.limit = max;
+                        }
+                        this.error = Some(too_many_text(this.own(), this.limit));
+                        // the server counts more than this page shows: read them again
+                        this.load(cx);
                     }
                     Err(e) => this.error = Some(e),
                 }
@@ -511,6 +547,16 @@ impl StickersPage {
                 cx.notify();
             },
         );
+    }
+}
+
+/// The server's `TooManyStickers`, as words (`errors.tsx`)
+fn too_many_text(own: bool, max: u64) -> String {
+    let args = [("0", (max as i64).into())];
+    if own {
+        t_args("You keep {0} stickers already. Remove one first.", &args)
+    } else {
+        t_args("This server has {0} stickers already. Remove one first.", &args)
     }
 }
 
@@ -662,7 +708,33 @@ impl Render for StickersPage {
                     .gap(px(16.))
                     .child(div().flex_1().min_w_0().child(hint_line))
                     .child(add),
-            );
+            )
+            // without Plus: what Plus gives, and the way to it
+            .when(offers_plus(self.own(), self.limit), |d| {
+                let st = self.state.clone();
+                d.child(
+                    hrow()
+                        .w_full()
+                        .items_center()
+                        .gap(px(16.))
+                        .child(div().flex_1().min_w_0().child(hint(
+                            &p,
+                            t_args(
+                                "With Zrzur Plus you can keep up to {0} stickers.",
+                                &[("0", (USER_STICKERS_PLUS as i64).into())],
+                            ),
+                            false,
+                        )))
+                        .child(
+                            parts::button(&p, "sticker-plus", t("See Feather").into_owned(), Variant::Outlined)
+                                .on_click(move |_, _, cx| {
+                                    st.update(cx, |s, cx| {
+                                        s.open_settings(crate::state::SettingsTarget::User("plus".into()), cx)
+                                    })
+                                }),
+                        ),
+                )
+            });
         let description = if self.limit > 0 {
             t_args(
                 "{0} of {1} stickers left.",
@@ -801,5 +873,29 @@ impl Render for StickersPage {
                 .child(add_section)
                 .child(list.render(&p)),
         ))
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+
+    #[test]
+    fn own_limit_is_the_servers_else_by_plus() {
+        // the server's number wins (free account: 15)
+        assert_eq!(own_sticker_limit(15, false), 15);
+        assert_eq!(own_sticker_limit(15, true), 15);
+        assert_eq!(own_sticker_limit(120, true), 120);
+        // no number from the server: 15 without Plus, 120 with it
+        assert_eq!(own_sticker_limit(0, false), USER_STICKERS_FREE);
+        assert_eq!(own_sticker_limit(0, true), USER_STICKERS_PLUS);
+    }
+
+    #[test]
+    fn plus_offer_only_for_own_stickers_without_plus() {
+        assert!(offers_plus(true, USER_STICKERS_FREE));
+        assert!(!offers_plus(true, USER_STICKERS_PLUS));
+        assert!(!offers_plus(false, 50)); // a server's stickers go by Wings
+        assert!(!offers_plus(true, 0));
     }
 }

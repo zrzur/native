@@ -55,6 +55,17 @@ impl ApiError {
     pub fn is_network(&self) -> bool {
         matches!(self, ApiError::Network(_))
     }
+
+    /// A number the server's error carries (`max` of `TooManyStickers`, …),
+    /// also for error types this build does not know yet.
+    pub fn number(&self, field: &str) -> Option<u64> {
+        let v = match self {
+            ApiError::Server { error, .. } => serde_json::to_value(&error.error_type).ok()?,
+            ApiError::Status { body, .. } => serde_json::from_str::<serde_json::Value>(body).ok()?,
+            _ => return None,
+        };
+        v.get(field)?.as_u64()
+    }
 }
 
 impl std::fmt::Display for ApiError {

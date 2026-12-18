@@ -1604,6 +1604,12 @@ pub struct Window {
     /// The hitbox that has captured the pointer, if any.
     /// While captured, mouse events route to this hitbox regardless of hit testing.
     captured_hitbox: Option<HitboxId>,
+    /// (Zrzur) The button held at the last real mouse event, for the synthetic move that
+    /// re-checks hover (`resync_hover`).
+    last_pressed_button: Option<MouseButton>,
+    /// (Zrzur) A scroll moved content under a still pointer: after the next draw, hover
+    /// listeners are re-run against the new frame.
+    hover_resync_after_draw: bool,
     #[cfg(any(feature = "inspector", debug_assertions))]
     inspector: Option<Entity<Inspector>>,
     #[cfg(feature = "profiler")]
@@ -2804,6 +2810,8 @@ impl Window {
             client_inset: None,
             image_cache_stack: Vec::new(),
             captured_hitbox: None,
+            last_pressed_button: None,
+            hover_resync_after_draw: false,
             #[cfg(any(feature = "inspector", debug_assertions))]
             inspector: None,
             #[cfg(feature = "profiler")]
@@ -4524,6 +4532,17 @@ impl Window {
         }
 
         self.mouse_hit_test = self.next_frame.hit_test(self.mouse_position);
+        // (Zrzur) A scroll moved the content under a still pointer: once this frame is the
+        // rendered one, re-run the hover listeners so the row now under the pointer is the
+        // hovered one (`on_hover` state and toolbars included).
+        if mem::take(&mut self.hover_resync_after_draw) {
+            let handle = self.handle;
+            cx.defer(move |cx| {
+                handle
+                    .update(cx, |_, window, cx| window.resync_hover(cx))
+                    .ok();
+            });
+        }
 
         // Now actually paint the elements.
         #[cfg(feature = "profiler")]
@@ -6631,22 +6650,28 @@ impl Window {
             PlatformInput::MouseMove(mouse_move) => {
                 self.mouse_position = mouse_move.position;
                 self.modifiers = mouse_move.modifiers;
+                self.last_pressed_button = mouse_move.pressed_button;
                 PlatformInput::MouseMove(mouse_move)
             }
             PlatformInput::MouseDown(mouse_down) => {
                 self.mouse_position = mouse_down.position;
                 self.modifiers = mouse_down.modifiers;
+                self.last_pressed_button = Some(mouse_down.button);
                 PlatformInput::MouseDown(mouse_down)
             }
             PlatformInput::MouseUp(mouse_up) => {
                 self.mouse_position = mouse_up.position;
                 self.modifiers = mouse_up.modifiers;
+                self.last_pressed_button = None;
                 PlatformInput::MouseUp(mouse_up)
             }
             PlatformInput::MousePressure(mouse_pressure) => {
                 PlatformInput::MousePressure(mouse_pressure)
             }
             PlatformInput::MouseExited(mouse_exited) => {
+                // (Zrzur) The pointer is no longer over this window: hit-test from where it
+                // went, so no hitbox stays hovered and the next draw paints no hover styles.
+                self.mouse_position = mouse_exited.position;
                 self.modifiers = mouse_exited.modifiers;
                 PlatformInput::MouseExited(mouse_exited)
             }
@@ -6658,6 +6683,7 @@ impl Window {
             PlatformInput::Scroll(scroll_wheel) => {
                 self.mouse_position = scroll_wheel.position;
                 self.modifiers = scroll_wheel.modifiers;
+                self.hover_resync_after_draw = true;
                 PlatformInput::Scroll(scroll_wheel)
             }
             PlatformInput::Pinch(pinch) => {
@@ -6742,6 +6768,12 @@ impl Window {
 
         if let Some(any_mouse_event) = event.mouse_event() {
             self.dispatch_mouse_event(any_mouse_event, cx);
+            // (Zrzur) Hover styles, group hovers and `on_hover` only re-check on a mouse
+            // move. After the pointer left the window, send them one at the outside
+            // position so every hover clears now (and its view repaints), not on re-entry.
+            if matches!(event, PlatformInput::MouseExited(_)) {
+                self.resync_hover(cx);
+            }
         } else if let Some(any_key_event) = event.keyboard_event() {
             self.dispatch_key_event(any_key_event, cx);
         } else if let Some(touch_event) = event.touch_event() {
@@ -6947,6 +6979,26 @@ impl Window {
                 window.schedule_touch_momentum_tick();
             }
         });
+    }
+
+    /// (Zrzur) Re-runs the mouse-move listeners at the current pointer position without a
+    /// real move, so hover state follows a pointer that left the window or content that
+    /// scrolled under it. Skipped while dragging, while a hitbox holds the pointer and in
+    /// keyboard modality (hover is suppressed then anyway).
+    fn resync_hover(&mut self, cx: &mut App) {
+        if cx.has_active_drag() || self.captured_hitbox.is_some() || self.last_input_was_keyboard()
+        {
+            return;
+        }
+        let event = MouseMoveEvent {
+            position: self.mouse_position,
+            pressed_button: self.last_pressed_button,
+            modifiers: self.modifiers,
+        };
+        let propagate = cx.propagate_event;
+        cx.propagate_event = true;
+        self.dispatch_mouse_event(&event, cx);
+        cx.propagate_event = propagate;
     }
 
     fn dispatch_mouse_event(&mut self, event: &dyn Any, cx: &mut App) {

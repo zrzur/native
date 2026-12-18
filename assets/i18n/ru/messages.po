@@ -50318,3 +50318,11 @@ msgstr "Адрес сервера звонков небезопасен, поэ�
 #: native/apps/desktop/src/ui
 msgid "Your email"
 msgstr "Ваш адрес электронной почты"
+
+#: native/apps/desktop/src/ui
+msgid "With Zrzur Plus you can keep up to {0} stickers."
+msgstr "С Zrzur Plus Вы можете хранить до {0} стикеров."
+
+#: native/apps/desktop/src/ui
+msgid "You keep {0} stickers already. Remove one first."
+msgstr "У Вас уже {0} стикеров. Сначала удалите один."

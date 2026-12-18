@@ -52160,3 +52160,11 @@ msgstr "عنوان خادم المكالمة غير آمن، لذلك لم تن�
 #: native/apps/desktop/src/ui
 msgid "Your email"
 msgstr "بريدك الإلكتروني"
+
+#: native/apps/desktop/src/ui
+msgid "With Zrzur Plus you can keep up to {0} stickers."
+msgstr "مع زرزور بلس يمكنك الاحتفاظ بما يصل إلى {0} ملصقًا."
+
+#: native/apps/desktop/src/ui
+msgid "You keep {0} stickers already. Remove one first."
+msgstr "لديك {0} ملصقًا بالفعل. أزِل واحدًا أولًا."

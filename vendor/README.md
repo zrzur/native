@@ -19,8 +19,36 @@ on an upgrade and offered upstream.
   Measured (debug build, home, 30 s): 1.9 % -> 0.8 % of a core shown,
   2.8 % -> 1.1 % minimised; the VSyncProvider thread idles.
   Files: `src/platform.rs`, `src/window.rs`, `src/events.rs`.
+- Pointer leave: `WM_MOUSELEAVE` / `WM_NCMOUSELEAVE` only cleared the
+  window's "hovered" flag, so GPUI kept hit-testing at the last position
+  inside the window and the last hovered element (a message row, a channel,
+  a button) stayed highlighted after the pointer went to another window or
+  app. When the pointer is really outside (the root window under it is not
+  this one), the window now sends `PlatformInput::MouseExited` with the
+  pointer's real client position and remembers that position (so a move back
+  in at the same point is not dropped as a repeat). The same check runs when
+  a mouse capture ends (button released outside) and when the window is
+  deactivated (another window came up over a still pointer). The exit is sent
+  only after the real pointer was over the window at a client move
+  (`pointer_inside`): a `WM_MOUSEMOVE` posted by a test tool while the
+  pointer is elsewhere still hovers at its own coordinates (Windows answers
+  its leave tracking with an immediate `WM_MOUSELEAVE`, which then changes
+  nothing).
+  `handle_mouse_leave_msg`, `report_pointer_outside`,
+  `leave_if_pointer_outside` in `src/events.rs`.
 
 ## gpui 0.3.0 (Apache-2.0, Zed Industries)
+
+- Hover follows the pointer when it does not move: `MouseExited` now sets
+  `Window::mouse_position` to where the pointer went (so the next frame's
+  hit test is empty) and then re-runs the mouse-move listeners there
+  (`Window::resync_hover`), because hover styles, group hovers and
+  `on_hover` only re-check on a move; every hover clears and its view
+  repaints at once. After a scroll, the frame that follows re-runs them too,
+  so the row that scrolled under a still pointer becomes the hovered one.
+  Skipped while dragging, while a hitbox holds the pointer, and in keyboard
+  modality. The synthetic move carries the last real pressed button.
+  File: `src/window.rs` (`dispatch_event`, `draw`, `resync_hover`).
 
 - `LineLayout::rtl`: byte ranges laid out right to left. Empty for GPUI's
   own shaping (nothing changes then). When set, the glyphs are in visual

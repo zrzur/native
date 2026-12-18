@@ -51999,3 +51999,11 @@ msgstr "Die Adresse des Anrufservers ist nicht sicher, daher bist du nicht beige
 #: native/apps/desktop/src/ui
 msgid "Your email"
 msgstr "Deine E-Mail-Adresse"
+
+#: native/apps/desktop/src/ui
+msgid "With Zrzur Plus you can keep up to {0} stickers."
+msgstr "Mit Zrzur Plus kannst du bis zu {0} Sticker behalten."
+
+#: native/apps/desktop/src/ui
+msgid "You keep {0} stickers already. Remove one first."
+msgstr "Du hast schon {0} Sticker. Entferne zuerst einen."

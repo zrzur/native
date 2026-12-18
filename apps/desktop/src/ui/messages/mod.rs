@@ -27,6 +27,7 @@ pub mod composer_emoji;
 pub mod dev;
 pub mod drop;
 pub mod folds;
+pub mod hover;
 pub mod media;
 pub mod media_picker;
 pub mod recorder;

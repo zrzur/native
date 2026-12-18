@@ -50318,3 +50318,11 @@ msgstr "通话服务器地址不安全，因此你没有加入。"
 #: native/apps/desktop/src/ui
 msgid "Your email"
 msgstr "你的邮箱"
+
+#: native/apps/desktop/src/ui
+msgid "With Zrzur Plus you can keep up to {0} stickers."
+msgstr "有了 Zrzur Plus，你最多可以保留 {0} 个贴纸。"
+
+#: native/apps/desktop/src/ui
+msgid "You keep {0} stickers already. Remove one first."
+msgstr "你已有 {0} 个贴纸。请先移除一个。"

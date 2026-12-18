@@ -51997,3 +51997,11 @@ msgstr "The call server's address is not secure, so you did not join."
 #: native/apps/desktop/src/ui
 msgid "Your email"
 msgstr "Your email"
+
+#: native/apps/desktop/src/ui
+msgid "With Zrzur Plus you can keep up to {0} stickers."
+msgstr "With Zrzur Plus you can keep up to {0} stickers."
+
+#: native/apps/desktop/src/ui
+msgid "You keep {0} stickers already. Remove one first."
+msgstr "You keep {0} stickers already. Remove one first."
