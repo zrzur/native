@@ -105,7 +105,7 @@ const SOURCE_CODE_URL: &str = "https://github.com/zrzur";
 
 impl LoginView {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let email = cx.new(|cx| InputState::new(window, cx).placeholder("you@example.com"));
+        let email = cx.new(|cx| InputState::new(window, cx).placeholder(t("Your email").into_owned()));
         let password = cx.new(|cx| InputState::new(window, cx).placeholder(t("Your password").into_owned()).masked(true));
         let code = cx.new(|cx| InputState::new(window, cx).placeholder("000000"));
         let new_password =
@@ -972,7 +972,6 @@ impl LoginView {
         // Maher 2026-12-15: the title bar already shows the logo right above; the brand row keeps the word only
         let _ = &self.art;
         let globe = self.art.icon("globe", 16., p.fg_primary, 0., 0.);
-        let moon = self.art.icon("moon", 20., quiet_icon(p), 0., 0.);
         let current = zrzur_i18n::locale();
         let state = self.state.clone();
         // (lane controls) the app's one select with this pill as its trigger
@@ -1018,20 +1017,6 @@ impl LoginView {
                         .into_any_element()
                 })
         };
-        let theme = div()
-            .id("auth-theme")
-            // icon only: named for screen readers
-            .role(gpui::Role::Button)
-            .aria_label(t("Theme").into_owned())
-            .flex()
-            .flex_none()
-            .size(px(40.))
-            .items_center()
-            .justify_center()
-            .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
-            .cursor_pointer()
-            .hover(|s| s.bg(p.hover))
-            .child(picture(moon, 20.));
         let brand = row(rtl)
             .items_center()
             .gap(px(10.))
@@ -1045,7 +1030,8 @@ impl LoginView {
             .justify_between()
             .gap(px(12.))
             .child(brand)
-            .child(row(rtl).items_center().gap(px(8.)).child(language).child(theme))
+            // Maher 2026-12-18: no theme button on the sign-in pages
+            .child(row(rtl).items_center().gap(px(8.)).child(language))
     }
 
     fn footer(&mut self, p: &Palette, rtl: bool) -> impl IntoElement + use<> {

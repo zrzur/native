@@ -50314,3 +50314,7 @@ msgstr "Le chiffrement de l’appel n’est pas encore prêt sur cet appareil. D
 #: native/apps/desktop/src/ui
 msgid "The call server's address is not secure, so you did not join."
 msgstr "L’adresse du serveur d’appel n’est pas sécurisée : vous ne l’avez donc pas rejoint."
+
+#: native/apps/desktop/src/ui
+msgid "Your email"
+msgstr "Ton adresse e-mail"

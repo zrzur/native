@@ -50314,3 +50314,7 @@ msgstr "El cifrado de la llamada aún no está listo en este dispositivo. Desblo
 #: native/apps/desktop/src/ui
 msgid "The call server's address is not secure, so you did not join."
 msgstr "La dirección del servidor de llamadas no es segura, así que no te uniste."
+
+#: native/apps/desktop/src/ui
+msgid "Your email"
+msgstr "Tu correo electrónico"

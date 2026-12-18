@@ -50314,3 +50314,7 @@ msgstr "此设备上的通话加密尚未就绪。请解锁加密后重试。"
 #: native/apps/desktop/src/ui
 msgid "The call server's address is not secure, so you did not join."
 msgstr "通话服务器地址不安全，因此你没有加入。"
+
+#: native/apps/desktop/src/ui
+msgid "Your email"
+msgstr "你的邮箱"

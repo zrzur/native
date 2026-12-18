@@ -51993,3 +51993,7 @@ msgstr "The call's encryption is not ready on this device yet. Unlock encryption
 #: native/apps/desktop/src/ui
 msgid "The call server's address is not secure, so you did not join."
 msgstr "The call server's address is not secure, so you did not join."
+
+#: native/apps/desktop/src/ui
+msgid "Your email"
+msgstr "Your email"

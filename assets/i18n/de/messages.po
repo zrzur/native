@@ -51995,3 +51995,7 @@ msgstr "Die Verschlüsselung des Anrufs ist auf diesem Gerät noch nicht bereit.
 #: native/apps/desktop/src/ui
 msgid "The call server's address is not secure, so you did not join."
 msgstr "Die Adresse des Anrufservers ist nicht sicher, daher bist du nicht beigetreten."
+
+#: native/apps/desktop/src/ui
+msgid "Your email"
+msgstr "Deine E-Mail-Adresse"

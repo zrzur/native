@@ -50314,3 +50314,7 @@ msgstr "Шифрование звонка на этом устройстве е�
 #: native/apps/desktop/src/ui
 msgid "The call server's address is not secure, so you did not join."
 msgstr "Адрес сервера звонков небезопасен, поэтому вы не подключились."
+
+#: native/apps/desktop/src/ui
+msgid "Your email"
+msgstr "Ваш адрес электронной почты"

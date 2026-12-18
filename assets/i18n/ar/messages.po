@@ -52156,3 +52156,7 @@ msgstr "تشفير المكالمة غير جاهز على هذا الجهاز �
 #: native/apps/desktop/src/ui
 msgid "The call server's address is not secure, so you did not join."
 msgstr "عنوان خادم المكالمة غير آمن، لذلك لم تنضم إليها."
+
+#: native/apps/desktop/src/ui
+msgid "Your email"
+msgstr "بريدك الإلكتروني"
