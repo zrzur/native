@@ -278,7 +278,8 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
     let least = MIN_SIDE + if list_open { LIST_WIDTH } else { 0. };
     let side_w = if width > 0. { (share_of(width, list_open) * width).max(least).min(width - MIN_SIDE).max(160.) } else { least };
     let route = path_route(&path);
-    let full_page = matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. });
+    // (Maher 2026-12-18) a video tab is the video alone: no list beside it
+    let full_page = matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Video { .. });
     let server_id = match &route {
         Route::Channel { server, .. } | Route::Server(server) | Route::Lobby { server } | Route::ServerEvents { server, .. } => {
             Some(server.clone())

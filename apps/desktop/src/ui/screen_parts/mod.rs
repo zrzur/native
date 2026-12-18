@@ -239,9 +239,10 @@ pub fn list_in_parts() -> bool {
     on() && store::get().parts.iter().any(|p| p.kind == "channels")
 }
 
-/// Full pages keep their own layout (`partsOn`)
+/// Full pages keep their own layout (`partsOn`); the video tab is the
+/// video alone (Maher 2026-12-18: no channel or conversation list part)
 pub fn on_for(route: &Route) -> bool {
-    on() && !matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. })
+    on() && !matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Video { .. })
 }
 
 /// `screen-parts force|auto|<preset>|split <n>|fold <n>|kind <n> <kind>|place <n> <path>|pick <n>`
