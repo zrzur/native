@@ -105,6 +105,11 @@ opt-level = 2
 # costs a whole core in full screen in the debug app (lane media)
 [profile.dev.package.zrzur-media]
 opt-level = 2
+# the same for a shared screen: every frame is turned to YUV pixel by pixel
+# in BT.709 (zrzur-voice `colour.rs`): ~6 ms a 1080p frame at this level on
+# one core, several times that unoptimised
+[profile.dev.package.zrzur-voice]
+opt-level = 2
 
 # Release code with the debug-only test hooks (dev token, dev commands), to
 # measure memory and speed the way people get it. Never shipped.

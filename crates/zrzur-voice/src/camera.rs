@@ -281,7 +281,8 @@ impl Sink<'_> {
         if let Some((videos, me)) = &self.preview
             && self.count % 3 == 0
         {
-            let (pw, ph, px) = to_bgra(&mut buffer, 480);
+            // sent in VP8, read as BT.601 (libyuv's I420 and NV12 conversions)
+            let (pw, ph, px) = to_bgra(&mut buffer, 480, crate::colour::Matrix::Bt601);
             videos.put(me, VideoSource::Camera, pw, ph, px);
         }
         let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };

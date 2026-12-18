@@ -497,7 +497,7 @@ impl Call {
                                 publication.set_enabled(false);
                             }
                             let key = format!("{id}#{src:?}");
-                            let reader = video::spawn_reader(track, id, src, videos.clone());
+                            let reader = video::spawn_reader(track, id, src, videos.clone(), publication.mime_type());
                             if let Some(old) = readers.insert(key, reader) {
                                 old.abort();
                             }

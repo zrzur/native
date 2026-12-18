@@ -20,6 +20,7 @@
 //! microphone test, and DeepFilterNet's model is loaded only when chosen.
 
 pub mod audio;
+pub mod colour;
 mod call;
 #[cfg(feature = "camera")]
 pub mod camera;
@@ -40,6 +41,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use audio::Shared;
 pub use call::{Bitrate, Call, CallEncryption, CallEvent, Person, Signal, encryption_of, screen_audio_key};
+pub use colour::Matrix;
 pub use video::{Picture, VideoSource, Videos};
 
 /// Audio engines running now (a call or a microphone test)

@@ -19,6 +19,8 @@ use livekit::webrtc::video_frame::{I420Buffer, VideoBuffer};
 use livekit::webrtc::video_stream::native::NativeVideoStream;
 use parking_lot::Mutex;
 
+use crate::colour::Matrix;
+
 /// Which picture of a person
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum VideoSource {
@@ -149,8 +151,8 @@ pub fn fit_width(w: u32, h: u32, max: u32) -> (u32, u32) {
     (max & !1, (nh & !1).max(2))
 }
 
-/// An I420 picture as BGRA, made at most `max` wide
-pub fn to_bgra(i420: &mut I420Buffer, max: u32) -> (u32, u32, Vec<u8>) {
+/// An I420 picture in colour matrix `matrix` as BGRA, made at most `max` wide
+pub fn to_bgra(i420: &mut I420Buffer, max: u32, matrix: Matrix) -> (u32, u32, Vec<u8>) {
     let (w, h) = (i420.width(), i420.height());
     let (tw, th) = fit_width(w, h, max);
     let scaled;
@@ -164,15 +166,24 @@ pub fn to_bgra(i420: &mut I420Buffer, max: u32) -> (u32, u32, Vec<u8>) {
     let (sy, su, sv) = src.strides();
     let (y, u, v) = src.data();
     let mut out = vec![0u8; (w * h * 4) as usize];
-    // libyuv's "ARGB" is B, G, R, A in memory: GPUI's order
-    yuv_helper::i420_to_argb(y, sy, u, su, v, sv, &mut out, w * 4, w as i32, h as i32);
+    match matrix {
+        // libyuv's "ARGB" is B, G, R, A in memory: GPUI's order
+        Matrix::Bt601 => yuv_helper::i420_to_argb(y, sy, u, su, v, sv, &mut out, w * 4, w as i32, h as i32),
+        Matrix::Bt709 => crate::colour::i420_709_to_bgra(src, &mut out),
+    }
     (w, h, out)
 }
 
 /// Read a remote video into `videos` until the track ends (the task is
-/// aborted when it is unsubscribed).
-pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSource, videos: Arc<Videos>) -> tokio::task::JoinHandle<()> {
+/// aborted when it is unsubscribed). The codec says the colour matrix
+/// ([`Matrix::of_codec`]): the one the connection negotiated, looked up at
+/// the first frames; until then `codec`, the publication's (`video/VP9`).
+pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSource, videos: Arc<Videos>, codec: String) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
+        let mut matrix = Matrix::of_codec(&codec);
+        // looked up on the first frames that are drawn (the statistics may
+        // not list the codec before the first packets)
+        let mut lookups = 0u32;
         // one frame waiting at most: a slow screen skips, never piles up
         let mut stream = NativeVideoStream::new(track.rtc_track());
         let fps = if source == VideoSource::Screen { MAX_SCREEN_FPS } else { MAX_FPS };
@@ -193,13 +204,31 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
                 continue;
             }
             last = Instant::now();
+            if lookups < 5 {
+                lookups += 1;
+                if let Some(c) = negotiated_codec(&track).await {
+                    matrix = Matrix::of_codec(&c);
+                    lookups = u32::MAX;
+                    log::info!("video in: {id} {source:?} {c}, colour matrix {matrix:?}");
+                }
+            }
             let mut i420 = frame.buffer.to_i420();
-            let (w, h, bgra) = to_bgra(&mut i420, videos.width_for(&id, source));
+            let (w, h, bgra) = to_bgra(&mut i420, videos.width_for(&id, source), matrix);
             if w >= 2 && h >= 2 {
                 videos.put(&id, source, w, h, bgra);
             }
         }
         videos.remove(&id, source);
+    })
+}
+
+/// The codec a received video came in, from the connection's statistics
+async fn negotiated_codec(track: &RemoteVideoTrack) -> Option<String> {
+    use livekit::webrtc::stats::RtcStats;
+    let stats = track.get_stats().await.ok()?;
+    stats.into_iter().find_map(|s| match s {
+        RtcStats::Codec(c) if c.codec.mime_type.to_ascii_lowercase().starts_with("video/") => Some(c.codec.mime_type),
+        _ => None,
     })
 }
 
@@ -226,7 +255,7 @@ mod tests {
     #[test]
     fn a_picture_turns_to_bgra() {
         let mut b = I420Buffer::new(64, 36);
-        let (w, h, px) = to_bgra(&mut b, 32);
+        let (w, h, px) = to_bgra(&mut b, 32, Matrix::Bt601);
         assert_eq!((w, h), (32, 18));
         assert_eq!(px.len(), 32 * 18 * 4);
         // alpha is opaque

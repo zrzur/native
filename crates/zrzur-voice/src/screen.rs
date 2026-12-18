@@ -23,6 +23,7 @@ use livekit::webrtc::video_frame::{I420Buffer, VideoBuffer, VideoFrame, VideoRot
 use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_source::{RtcVideoSource, VideoResolution};
 
+use crate::colour::Matrix;
 use crate::video::{VideoSource, Videos, to_bgra};
 
 /// How big and how smooth a share may be
@@ -127,6 +128,24 @@ pub enum Content {
     Motion,
 }
 
+impl Content {
+    /// libwebrtc's own encoders, as Chrome shares a screen: VP9 for text and
+    /// slides (screen-content coding, sharp edges), VP8 for games and video
+    /// (lighter, keeps 60 fps). Every client decodes both.
+    pub fn codec(self) -> VideoCodec {
+        match self {
+            Content::Detail => VideoCodec::VP9,
+            Content::Motion => VideoCodec::VP8,
+        }
+    }
+
+    /// The colour matrix the picture is sent in: the one viewers read the
+    /// codec with ([`Matrix::of_codec`])
+    pub fn matrix(self) -> Matrix {
+        Matrix::of_codec(self.codec().as_str())
+    }
+}
+
 /// Screens or windows (the picker's two tabs)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -158,15 +177,27 @@ pub struct Source {
 pub const THUMB_WIDTH: u32 = 320;
 
 
-fn frame_to_i420(frame: &DesktopFrame) -> Option<I420Buffer> {
-    let (w, h) = (frame.width().max(0) as u32 & !1, frame.height().max(0) as u32 & !1);
-    if w < 2 || h < 2 {
+fn frame_to_i420(frame: &DesktopFrame, matrix: Matrix) -> Option<I420Buffer> {
+    bgra_to_i420(frame.data(), frame.stride(), frame.width().max(0) as u32, frame.height().max(0) as u32, matrix)
+}
+
+/// A captured picture (B, G, R, A in memory, as the capturer gives it) as
+/// I420 in the colour matrix viewers will read it with (VP9: BT.709, VP8:
+/// BT.601, see [`crate::colour`]), cut to even sizes
+pub fn bgra_to_i420(data: &[u8], stride: u32, width: u32, height: u32, matrix: Matrix) -> Option<I420Buffer> {
+    let (w, h) = (width & !1, height & !1);
+    if w < 2 || h < 2 || data.len() < (stride as usize) * (h as usize - 1) + w as usize * 4 {
         return None;
     }
     let mut full = I420Buffer::new(w, h);
-    let (sy, su, sv) = full.strides();
-    let (y, u, v) = full.data_mut();
-    yuv_helper::argb_to_i420(frame.data(), frame.stride(), y, sy, u, su, v, sv, w as i32, h as i32);
+    match matrix {
+        Matrix::Bt601 => {
+            let (sy, su, sv) = full.strides();
+            let (y, u, v) = full.data_mut();
+            yuv_helper::argb_to_i420(data, stride, y, sy, u, su, v, sv, w as i32, h as i32);
+        }
+        Matrix::Bt709 => crate::colour::bgra_to_i420_709(data, stride as usize, w, h, &mut full),
+    }
     Some(full)
 }
 
@@ -198,10 +229,10 @@ fn thumbnail(kind: Kind, id: u64) -> Option<(u32, u32, Vec<u8>)> {
     let g = got.clone();
     capturer.start_capture(Some(source), move |result| {
         if let Ok(frame) = result
-            && let Some(mut i420) = frame_to_i420(&frame)
+            && let Some(mut i420) = frame_to_i420(&frame, Matrix::Bt601)
             && let Ok(mut slot) = g.lock()
         {
-            *slot = Some(to_bgra(&mut i420, THUMB_WIDTH));
+            *slot = Some(to_bgra(&mut i420, THUMB_WIDTH, Matrix::Bt601));
         }
     });
     // the first frames of a new capture may be empty: a few tries
@@ -280,12 +311,14 @@ struct Sender {
     /// Your own tile's picture: every few frames, small
     preview: Option<(Arc<Videos>, String)>,
     count: u32,
+    /// The colour matrix of the codec (your own tile reads it back the same way)
+    matrix: Matrix,
 }
 
 impl Sender {
     /// One frame from the screen into the call
     fn send(&mut self, frame: &DesktopFrame) {
-        let Some(mut full) = frame_to_i420(frame) else { return };
+        let Some(mut full) = frame_to_i420(frame, self.matrix) else { return };
         let (w, h) = (full.width(), full.height());
         let (tw, th) = fit(w, h, self.limit);
         let mut buffer = if (tw, th) == (w, h) { full } else { full.scale(tw as i32, th as i32) };
@@ -298,7 +331,7 @@ impl Sender {
             && self.count % (self.limit.fps / 30).max(1) == 0
         {
             // as wide as your own tile is drawn (full size focused or full screen)
-            let (pw, ph, px) = to_bgra(&mut buffer, videos.width_for(me, VideoSource::Screen));
+            let (pw, ph, px) = to_bgra(&mut buffer, videos.width_for(me, VideoSource::Screen), self.matrix);
             videos.put(me, VideoSource::Screen, pw, ph, px);
         }
         let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };
@@ -352,7 +385,7 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
                 let _ = ready_tx.send(Err("No screen found to share.".into()));
                 return;
             }
-            let sender = Arc::new(Mutex::new(Sender { source, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0 }));
+            let sender = Arc::new(Mutex::new(Sender { source, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0, matrix: content.matrix() }));
             let failed = Arc::new(AtomicBool::new(false));
             let fresh = Arc::new(AtomicBool::new(false));
             let (f, fr, s) = (failed.clone(), fresh.clone(), sender.clone());
@@ -440,13 +473,10 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
         // hardware encoder on Windows (NVENC is Linux only in its build.rs),
         // so every share fell back to OpenH264 in software at up to 1080p60,
         // which also mistook the frame timing ("framerate 0") and starved its
-        // rate control. libwebrtc's own encoders, as Chrome shares a screen:
-        // VP9 for text and slides (screen-content coding, sharp edges), VP8
-        // for games and video (lighter, keeps 60 fps). Every client decodes both.
-        video_codec: match content {
-            Content::Detail => VideoCodec::VP9,
-            Content::Motion => VideoCodec::VP8,
-        },
+        // rate control. Now libwebrtc's own (`Content::codec`), and each
+        // frame in the colour matrix viewers read that codec with
+        // (`Content::matrix`, Maher 2026-12-18 "the colours are wrong").
+        video_codec: content.codec(),
         video_encoder: VideoEncoderBackend::Software,
         video_encoding: Some(VideoEncoding { max_bitrate: limit.bitrate(), max_framerate: limit.fps as f64 }),
         // one layer, the chosen one, as the web (screenShare.ts
@@ -473,6 +503,19 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn each_share_is_sent_in_the_matrix_its_codec_is_read_with() {
+        use crate::colour::Matrix;
+        assert_eq!(Content::Detail.matrix(), Matrix::Bt709);
+        assert_eq!(Content::Motion.matrix(), Matrix::Bt601);
+        // a captured red pixel: BT.709 values for VP9, BT.601 for VP8
+        let red: Vec<u8> = (0..4).flat_map(|_| [0, 0, 255, 255]).collect();
+        let y = |m| bgra_to_i420(&red, 8, 2, 2, m).unwrap().data().0[0];
+        assert_eq!(y(Matrix::Bt709), 63);
+        assert_eq!(y(Matrix::Bt601), 82);
+        assert!(bgra_to_i420(&red[..8], 8, 2, 2, Matrix::Bt709).is_none());
+    }
+
     use super::*;
 
     /// `screenShare.test.ts` "capShareLimits"
