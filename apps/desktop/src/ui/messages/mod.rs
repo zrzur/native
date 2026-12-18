@@ -32,6 +32,7 @@ pub mod hover;
 pub mod media;
 pub mod media_picker;
 pub mod recorder;
+pub mod reminders;
 pub mod reply_preview;
 pub mod shield;
 pub mod slowmode;

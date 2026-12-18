@@ -64,6 +64,24 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| crate::overlay::dev(&rest, cx));
                     continue;
                 }
+                // (G-042) `reminder-due <channel> <message>`: a reminder coming
+                // due for that message, made up here (nothing goes to the
+                // server); a message id that is not loaded shows the gone line
+                if cmd == "reminder-due" {
+                    let mut words = rest.split_whitespace();
+                    let (channel, message) = (words.next().unwrap_or_default().to_owned(), words.next().unwrap_or_default().to_owned());
+                    let event = serde_json::json!({
+                        "type": "MessageReminderDue",
+                        "reminder": {
+                            "_id": "dev-reminder", "message": message, "channel": channel,
+                            "due_at": 0, "created_at": 0, "available": true
+                        }
+                    });
+                    if let Ok(e) = serde_json::from_value::<zrzur_core::types::EventV1>(event) {
+                        let _ = cx.update(|cx| crate::ui::messages::reminders::on_gateway(&e, &state, cx));
+                    }
+                    continue;
+                }
                 // (lane polish3) `link-open <url> <shown text>`: as a click on a
                 // message link (the link warning for a look-alike link)
                 if cmd == "link-open" {
