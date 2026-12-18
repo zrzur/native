@@ -6,9 +6,14 @@
 //!   opens the image viewer, a right click the file menu;
 //! - a video (and a website's own video): `MediaPlayer` on the app's player
 //!   engine (`messages::media::video_player`), played in place;
-//! - a website or a bot's text embed: the card (`TextEmbed`), whose site
-//!   player (YouTube, Spotify, …) shows as its picture with a play mark that
-//!   opens the page, as there are no web frames here.
+//! - a site's own player (`SpecialEmbed`: YouTube, Twitch, Kick, Spotify,
+//!   …): on its own, without the card, at the size of the web's player
+//!   (`getSize` through `fitMessageMedia`); a video site as its picture with
+//!   the play button, a music site as its player card (cover, title, words,
+//!   play). There are no web frames here: a click opens the page through the
+//!   link rules. Apple Music and a listed site off the SDK's host list sit
+//!   inside the card, as on the web;
+//! - a website or a bot's text embed: the card (`TextEmbed`).
 //!
 //! With them: the remove-previews X (`MessageEmbeds` `Corner`) and Save
 //! data's tap-to-load tiles (`HeldMedia`, `saveData.ts` `holdsLinkMedia`).
@@ -17,9 +22,9 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit, ParentElement,
-    Pixels, Point, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
-    prelude::FluentBuilder, px,
+    AnyElement, App, BoxShadow, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
+    ParentElement, Pixels, Point, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
+    linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{Icon, h_flex, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -278,14 +283,14 @@ fn fit(w: f32, h: f32) -> (f32, f32) {
     (w * scale, h * scale)
 }
 
-/// `isPlayerEmbed`: the site plays in its own frame.
+/// `isPlayerEmbed` (`PLAYER_PROVIDERS`): the site plays in its own frame.
+/// Lightspeed and X posts are plain cards, as on the web.
 fn is_player(special: Option<&v0::Special>) -> bool {
     matches!(
         special,
         Some(
             v0::Special::YouTube { .. }
                 | v0::Special::Twitch { .. }
-                | v0::Special::Lightspeed { .. }
                 | v0::Special::Spotify { .. }
                 | v0::Special::Soundcloud
                 | v0::Special::Bandcamp { .. }
@@ -379,16 +384,164 @@ fn video_box(cx: &EmbedCtx, id: String, link: String, (w, h): (f32, f32)) -> Any
         .into_any_element()
 }
 
-/// A site player (YouTube, Vimeo, Spotify, …): the web shows the site's own
-/// frame; here its picture with the play mark, and a click opens the page
-/// through the link rules (no web frames in the native app).
-fn player_box(cx: &EmbedCtx, id: String, shown_url: String, image: String, page: String, (w, h): (f32, f32)) -> AnyElement {
-    let (fw, fh) = fit(w, h);
-    let on_menu = cx.on_menu.clone();
-    let held = cx.holds(&image).then(|| held_tile(cx, format!("{id}:held"), image.clone(), false, false, None));
-    let open = page.clone();
+// -------------------------------------------------------- SpecialEmbed
+
+/// How a site's player is drawn here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlayerLook {
+    /// a video or a stream: the picture with the play button
+    Video,
+    /// a song, album or playlist: the player card (cover, title, words)
+    Music,
+}
+
+/// The sites of the "Player" kind that play sound, not pictures.
+const MUSIC_SITES: &[&str] = &["Deezer", "Apple Podcasts", "Mixcloud", "Tidal"];
+
+/// The SDK's `PLAYERS` hosts (`playerAddress`): only these "Player"
+/// addresses become a player of their own; any other stays in the card.
+const PLAYER_HOSTS: &[&str] = &[
+    "player.vimeo.com",
+    "www.dailymotion.com",
+    "www.tiktok.com",
+    "www.instagram.com",
+    "widget.deezer.com",
+    "embed.podcasts.apple.com",
+    "player.kick.com",
+    "www.mixcloud.com",
+    "embed.tidal.com",
+    "www.loom.com",
+    "player.bilibili.com",
+    "embed.ted.com",
+    "coub.com",
+    "store.steampowered.com",
+    "www.facebook.com",
+];
+
+/// `playerProvider(playerKey(special)).name`: the site's name.
+fn player_name(special: &v0::Special) -> Option<String> {
+    Some(
+        match special {
+            v0::Special::YouTube { .. } => "YouTube",
+            v0::Special::Twitch { .. } => "Twitch",
+            v0::Special::Spotify { .. } => "Spotify",
+            v0::Special::Soundcloud => "SoundCloud",
+            v0::Special::Bandcamp { .. } => "Bandcamp",
+            v0::Special::AppleMusic { .. } => "Apple Music",
+            v0::Special::Streamable { .. } => "Streamable",
+            v0::Special::Player { provider, .. } => return Some(provider.clone()).filter(|p| !p.is_empty()),
+            _ => return None,
+        }
+        .to_owned(),
+    )
+}
+
+/// `playerAddress`: https on a listed player host, nothing else.
+fn player_host_ok(address: &str) -> bool {
+    url::Url::parse(address).is_ok_and(|u| {
+        u.scheme() == "https"
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.port().is_none()
+            && u.host_str().is_some_and(|h| PLAYER_HOSTS.contains(&h))
+    })
+}
+
+/// `Embed`'s player match: a player with an address (`embedURL`) shows on
+/// its own; Apple Music (no address in the SDK) and a "Player" off the
+/// host list show inside the card.
+pub(crate) fn player_alone(special: &v0::Special) -> bool {
+    match special {
+        v0::Special::AppleMusic { .. } => false,
+        v0::Special::Player { embed_url, .. } => player_host_ok(embed_url),
+        s => is_player(Some(s)),
+    }
+}
+
+/// `SpecialEmbed.getSize` (the player's own size, before
+/// `fitMessageMedia`) and how it is drawn.
+pub(crate) fn player_layout(special: &v0::Special, video: Option<&v0::Video>) -> Option<(PlayerLook, f32, f32)> {
+    let wide = (1280., 720.);
+    let own = video.filter(|v| v.width > 0 && v.height > 0).map(|v| (v.width as f32, v.height as f32)).unwrap_or(wide);
+    let (look, (w, h)) = match special {
+        v0::Special::YouTube { .. } | v0::Special::Streamable { .. } => (PlayerLook::Video, own),
+        v0::Special::Twitch { .. } => (PlayerLook::Video, wide),
+        v0::Special::Spotify { .. } => (PlayerLook::Music, (420., 355.)),
+        v0::Special::Soundcloud => (PlayerLook::Music, (480., 460.)),
+        v0::Special::Bandcamp { .. } => (PlayerLook::Music, own),
+        v0::Special::AppleMusic { track_id, .. } => (PlayerLook::Music, (450., if track_id.is_some() { 175. } else { 450. })),
+        v0::Special::Player { provider, width, height, .. } => {
+            let look = if MUSIC_SITES.contains(&provider.as_str()) { PlayerLook::Music } else { PlayerLook::Video };
+            (look, if *width > 0 && *height > 0 { (*width as f32, *height as f32) } else { wide })
+        }
+        _ => return None,
+    };
+    Some((look, w, h))
+}
+
+/// The picture of a player: the embed's own, else (YouTube) the video's
+/// still. Always through our link proxy, never the site's address.
+fn player_picture(w: &v0::WebsiteMetadata) -> Option<String> {
+    w.image.as_ref().map(|i| i.url.clone()).or_else(|| match &w.special {
+        Some(v0::Special::YouTube { id, .. }) if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') => {
+            Some(format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"))
+        }
+        _ => None,
+    })
+}
+
+/// The play button of the app's own video player (`media::player`):
+/// 60, accent, radius 12, never a circle.
+fn play_button(p: &Palette, size: f32, group: SharedString) -> gpui::Div {
+    let (accent, hover) = (p.accent, p.accent_hover);
     div()
+        .flex_none()
+        .size(px(size))
+        .rounded(px(size / 5.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(accent)
+        .group_hover(group, move |d| d.bg(hover))
+        .shadow(vec![BoxShadow {
+            color: gpui::black().opacity(0.45),
+            offset: point(px(0.), px(8.)),
+            blur_radius: px(28.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .child(super::menus::icons::filled("play", size * 0.43, gpui::white()))
+}
+
+/// `SpecialEmbed`: the site's player at the web's size. No web frames
+/// here, so nothing loads from the site: its picture comes through our
+/// proxy (none while saving data, as the web's placeholder), and a click
+/// opens the page through the link rules. Returns the player and the
+/// direction its own words read in.
+fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata) -> Option<(AnyElement, bool)> {
+    let special = w.special.as_ref()?;
+    let (look, pw, ph) = player_layout(special, w.video.as_ref())?;
+    let (fw, fh) = fit(pw, ph);
+    let page = w.original_url.clone().filter(|u| !u.is_empty()).or_else(|| w.url.clone())?;
+    let p = cx.p;
+    let name = player_name(special).or_else(|| w.site_name.clone()).unwrap_or_default();
+    let picture = player_picture(w);
+    let shown = picture.as_deref().filter(|u| !cx.holds(u)).and_then(|u| proxied(cx.s, u));
+    let title = w.title.clone().filter(|t| !t.is_empty());
+    let words = match special {
+        v0::Special::YouTube { creator_name: Some(c), .. } if !c.is_empty() => Some(c.clone()),
+        _ => w.description.clone().filter(|d| !d.is_empty()),
+    };
+    let rtl = card_rtl(&format!("{} {}", title.as_deref().unwrap_or(""), words.as_deref().unwrap_or(""))).unwrap_or_else(super::is_rtl);
+    let group = SharedString::from(format!("player:{id}"));
+    let on_menu = cx.on_menu.clone();
+    let menu_file = w.image.as_ref().map(|i| i.url.clone());
+    let open = page.clone();
+    let tip = zrzur_i18n::t("Open in your browser").into_owned();
+
+    let frame = div()
         .id(SharedString::from(id))
+        .group(group.clone())
         .relative()
         .flex_none()
         .w(px(fw))
@@ -396,29 +549,138 @@ fn player_box(cx: &EmbedCtx, id: String, shown_url: String, image: String, page:
         .max_w_full()
         .rounded(px(10.))
         .overflow_hidden()
-        .bg(gpui::black())
         .cursor_pointer()
+        .tooltip(crate::ui::kit::tooltip::tooltip(tip))
         .on_click(move |_, window, cx| super::link_open::open_user_link(&open, &open, window, cx))
-        .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
-            cx.stop_propagation();
-            on_menu(MenuFile::Embed(image.clone()), ev.position, window, cx);
-        })
-        .map(|d| match held {
-            Some(tile) => d.child(tile),
-            None => d.child(img(SharedString::from(shown_url)).size_full().rounded(px(10.)).object_fit(ObjectFit::Cover)).child(
-                div().absolute().inset_0().flex().items_center().justify_center().child(
+        .when_some(menu_file, |d, file| {
+            d.on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                on_menu(MenuFile::Embed(file.clone()), ev.position, window, cx);
+            })
+        });
+    let align = move |d: gpui::Div| if rtl { d.items_end().text_right() } else { d.items_start().text_left() };
+
+    let el = match look {
+        // the player before it plays: its picture across the whole frame,
+        // the site and the title along the top, the play button centred
+        PlayerLook::Video => frame
+            .bg(tokens::hex(0x080A10))
+            .when_some(shown, |d, src| d.child(img(SharedString::from(src)).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+            .child(
+                align(
                     div()
-                        .size(px(56.))
-                        .rounded(px(12.)) // (lane buttons) no icon in a circle
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
                         .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(gpui::black().opacity(0.55))
-                        .child(Icon::new(L::Play).size(px(26.)).text_color(gpui::white())),
-                ),
-            ),
-        })
-        .into_any_element()
+                        .flex_col()
+                        .gap(px(2.))
+                        .pt(px(12.))
+                        .px(px(14.))
+                        .pb(px(28.))
+                        .bg(linear_gradient(
+                            180.,
+                            linear_color_stop(tokens::rgba(8, 10, 18, 0.88), 0.),
+                            linear_color_stop(gpui::transparent_black(), 1.),
+                        )),
+                )
+                .when(!name.is_empty(), |d| {
+                    d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(gpui::white().opacity(0.78)).child(name.clone()))
+                })
+                .when_some(title.clone(), |d, t| {
+                    d.child(
+                        div()
+                            .w_full()
+                            .text_size(px(15.))
+                            .line_height(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(gpui::white())
+                            .text_ellipsis()
+                            .line_clamp(2)
+                            .child(t),
+                    )
+                }),
+            )
+            .child(div().absolute().inset_0().flex().items_center().justify_center().child(play_button(p, 60., group)))
+            .into_any_element(),
+        // the music player: cover, site, title and words, play
+        PlayerLook::Music => {
+            let short = fh < 260.;
+            let cover_size = if short { fh - 32. } else { (fw * 0.42).min(fh - 32. - 64.).max(96.) };
+            let cover = div()
+                .flex_none()
+                .size(px(cover_size))
+                .rounded(px(8.))
+                .overflow_hidden()
+                .bg(tokens::bg_raised())
+                .when_some(shown, |d, src| d.child(img(SharedString::from(src)).size_full().object_fit(ObjectFit::Cover)));
+            let heading = align(div().flex().flex_col().min_w_0().gap(px(4.)))
+                .when(!name.is_empty(), |d| {
+                    d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(name.clone()))
+                })
+                .when_some(title.clone(), |d, t| {
+                    d.child(
+                        div()
+                            .w_full()
+                            .text_size(px(16.))
+                            .line_height(px(22.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.fg_primary)
+                            .text_ellipsis()
+                            .line_clamp(2)
+                            .child(t),
+                    )
+                });
+            let words_el = move |lines: usize| {
+                words.clone().map(|w| {
+                    div()
+                        .w_full()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .text_color(p.fg_secondary)
+                        .text_ellipsis()
+                        .line_clamp(lines)
+                        .map(|d| if rtl { d.text_right() } else { d.text_left() })
+                        .child(w)
+                })
+            };
+            // the play button at the end of the line (the left in Arabic)
+            let play_row = div().w_full().flex().when(rtl, |d| d.justify_start()).when(!rtl, |d| d.justify_end()).child(play_button(p, 44., group));
+            let row = move || h_flex().w_full().gap(px(16.)).items_start().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: the player's own direction
+            let body = if short {
+                row().h_full().child(cover).child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .gap(px(4.))
+                        .child(heading.w_full())
+                        .children(words_el(2))
+                        .child(div().flex_1())
+                        .child(play_row),
+                )
+            } else {
+                div().size_full().child(
+                    v_flex()
+                        .size_full()
+                        .gap(px(12.))
+                        .child(row().child(cover).child(v_flex().flex_1().min_w_0().child(heading.w_full())))
+                        .children(words_el(3))
+                        .child(div().flex_1())
+                        .child(play_row),
+                )
+            };
+            frame
+                .p(px(16.))
+                .bg(tokens::box_bg())
+                .border_1()
+                .border_color(tokens::box_border())
+                .child(body)
+                .into_any_element()
+        }
+    };
+    Some((el, rtl))
 }
 
 // --------------------------------------------------------------- Embed
@@ -525,6 +787,17 @@ fn embed(cx: &EmbedCtx, ix: usize, e: &v0::Embed) -> Option<(AnyElement, Option<
     }
     if let Some(v) = video {
         return Some((video_box(cx, key, v.url.clone(), (v.width as f32, v.height as f32)), None));
+    }
+    // a site's own player shows alone, not in our card (`Embed`'s match)
+    if let v0::Embed::Website(w) = e
+        && let Some(special) = w.special.as_ref()
+        && is_player(Some(special))
+        && player_alone(special)
+        && let Some((el, _)) = special_box(cx, key.clone(), w)
+    {
+        // no direction of its own: the remove X stays at the frame's end
+        // side of the message (a card's own direction hid it in Arabic)
+        return Some((el, None));
     }
     match e {
         v0::Embed::Website(_) | v0::Embed::Text(_) => Some(text_embed(cx, &key, e)),
@@ -741,21 +1014,19 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         });
     }
 
-    // the site's media
+    // the site's media: its player (Apple Music, a site off the player
+    // list), else its video, else its large picture
     if let Some(w) = website {
-        if is_player(w.special.as_ref()) || w.video.is_some() || w.image.as_ref().is_some_and(|i| matches!(i.size, v0::ImageSize::Large)) {
-            if let Some(i) = w.image.as_ref().filter(|i| is_player(w.special.as_ref()) || matches!(i.size, v0::ImageSize::Large) || w.video.is_some())
-                && let Some(shown) = proxied(cx.s, &i.url)
-                && (w.video.is_none() || is_player(w.special.as_ref()))
-            {
-                let dims = (i.width as f32, i.height as f32);
-                content = content.child(match w.url.clone().filter(|_| is_player(w.special.as_ref())) {
-                    Some(page) => player_box(cx, format!("{key}:player"), shown, i.url.clone(), page, dims),
-                    None => media_box(cx, format!("{key}:media"), shown, i.url.clone(), dims, false),
-                });
-            } else if let Some(v) = w.video.as_ref() {
-                content = content.child(video_box(cx, format!("{key}:video"), v.url.clone(), (v.width as f32, v.height as f32)));
+        if is_player(w.special.as_ref()) {
+            if let Some((el, _)) = special_box(cx, format!("{key}:player"), w) {
+                content = content.child(el);
             }
+        } else if let Some(v) = w.video.as_ref() {
+            content = content.child(video_box(cx, format!("{key}:video"), v.url.clone(), (v.width as f32, v.height as f32)));
+        } else if let Some(i) = w.image.as_ref().filter(|i| matches!(i.size, v0::ImageSize::Large))
+            && let Some(shown) = proxied(cx.s, &i.url)
+        {
+            content = content.child(media_box(cx, format!("{key}:media"), shown, i.url.clone(), (i.width as f32, i.height as f32), false));
         }
     }
 
@@ -883,5 +1154,56 @@ mod tests {
         assert!(!is_gif(&image("https://example.com/x.gif")));
         assert!(is_only_media("https://example.com/x.png", Some(&[image("https://example.com/x.png")])));
         assert!(!is_only_media("look https://example.com/x.png", Some(&[image("https://example.com/x.png")])));
+    }
+
+    fn player(provider: &str, embed_url: &str, width: u32, height: u32) -> v0::Special {
+        v0::Special::Player { provider: provider.into(), embed_url: embed_url.into(), width, height }
+    }
+
+    #[test]
+    fn player_sizes_as_the_web() {
+        use PlayerLook::*;
+        let yt = v0::Special::YouTube { id: "x".into(), creator_name: None, creator_url: None, timestamp: None };
+        assert_eq!(player_layout(&yt, None), Some((Video, 1280., 720.)));
+        let tall = v0::Video { url: String::new(), width: 720, height: 1280 };
+        assert_eq!(player_layout(&yt, Some(&tall)), Some((Video, 720., 1280.)));
+        let twitch = v0::Special::Twitch { content_type: v0::TwitchType::Channel, id: "x".into() };
+        assert_eq!(player_layout(&twitch, Some(&tall)), Some((Video, 1280., 720.)));
+        assert_eq!(player_layout(&v0::Special::Streamable { id: "x".into() }, None), Some((Video, 1280., 720.)));
+        assert_eq!(player_layout(&v0::Special::Spotify { content_type: "track".into(), id: "x".into() }, None), Some((Music, 420., 355.)));
+        assert_eq!(player_layout(&v0::Special::Soundcloud, None), Some((Music, 480., 460.)));
+        let bandcamp = v0::Special::Bandcamp { content_type: v0::BandcampType::Album, id: "x".into() };
+        assert_eq!(player_layout(&bandcamp, None), Some((Music, 1280., 720.)));
+        let song = v0::Special::AppleMusic { album_id: "1".into(), track_id: Some("2".into()) };
+        let album = v0::Special::AppleMusic { album_id: "1".into(), track_id: None };
+        assert_eq!(player_layout(&song, None), Some((Music, 450., 175.)));
+        assert_eq!(player_layout(&album, None), Some((Music, 450., 450.)));
+        let kick = player("Kick", "https://player.kick.com/maherco", 1280, 720);
+        assert_eq!(player_layout(&kick, None), Some((Video, 1280., 720.)));
+        assert_eq!(player_layout(&player("Deezer", "https://widget.deezer.com/widget/dark/track/1", 420, 152), None), Some((Music, 420., 152.)));
+        assert_eq!(player_layout(&player("Vimeo", "https://player.vimeo.com/video/1", 0, 0), None), Some((Video, 1280., 720.)));
+        // plain cards on the web
+        let ls = v0::Special::Lightspeed { content_type: v0::LightspeedType::Channel, id: "x".into() };
+        assert!(!is_player(Some(&ls)));
+        assert_eq!(player_layout(&ls, None), None);
+        assert_eq!(player_layout(&v0::Special::GIF, None), None);
+        // fitted as `fitMessageMedia`: a 16:9 player is 420 x 236
+        let (w, h) = fit(1280., 720.);
+        assert_eq!((w.round(), h.round()), (420., 236.));
+        assert_eq!(fit(420., 355.), (420., 355.));
+    }
+
+    #[test]
+    fn player_alone_or_in_the_card() {
+        let yt = v0::Special::YouTube { id: "x".into(), creator_name: None, creator_url: None, timestamp: None };
+        assert!(player_alone(&yt));
+        assert!(player_alone(&v0::Special::Spotify { content_type: "track".into(), id: "x".into() }));
+        assert!(player_alone(&player("Kick", "https://player.kick.com/maherco", 1280, 720)));
+        // no address in the SDK: inside the card
+        assert!(!player_alone(&v0::Special::AppleMusic { album_id: "1".into(), track_id: None }));
+        assert!(!player_alone(&player("Kick", "https://evil.example/maherco", 1280, 720)));
+        assert!(!player_alone(&player("Kick", "http://player.kick.com/maherco", 1280, 720)));
+        assert_eq!(player_name(&player("Kick", "https://player.kick.com/x", 1, 1)).as_deref(), Some("Kick"));
+        assert_eq!(player_name(&v0::Special::Soundcloud).as_deref(), Some("SoundCloud"));
     }
 }
