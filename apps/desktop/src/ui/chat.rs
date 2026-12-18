@@ -588,6 +588,11 @@ impl ChatView {
                             return;
                         }
                     }
+                    // (G-038) too long to send: Enter turns it into message.txt
+                    if this.too_long(&text, cx) {
+                        this.send_as_file(window, cx);
+                        return;
+                    }
                     this.submit(&text, cx);
                     input.update(cx, |s, cx| s.set_value("", window, cx));
                 }
@@ -808,14 +813,72 @@ impl ChatView {
         .detach();
     }
 
-    /// A paste with pictures or files adds them; text is left to the box.
+    /// A paste with pictures or files adds them; text is left to the box,
+    /// unless it would take the message over the limit (G-038: then it
+    /// becomes `message.txt`, `onPasteText`).
     fn paste_files(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(item) = cx.read_from_clipboard() else { return false };
         let files = composer_files::from_clipboard(&item);
         if files.is_empty() {
-            return false;
+            let Some(pasted) = item.text() else { return false };
+            let (value, range) = {
+                let c = self.composer.read(cx);
+                (c.value().to_string(), c.selected_range())
+            };
+            let before = value.get(..range.start).unwrap_or(&value);
+            let after = value.get(range.end..).unwrap_or_default();
+            let rules = self.long_rules(cx);
+            if !crate::ui::messages::long_message::paste_becomes_file(&pasted, before, after, &rules) {
+                return false;
+            }
+            self.files.push(crate::ui::messages::long_message::file(&pasted));
+            cx.notify();
+            return true;
         }
         self.add_files(files, cx);
+        true
+    }
+
+    /// (G-038) `longMessageRules`: what decides whether text may become
+    /// `message.txt` here.
+    fn long_rules(&self, cx: &gpui::App) -> crate::ui::messages::long_message::Rules {
+        let s = self.state.read(cx);
+        let (max_file_size, max_files) = s.attachment_limits();
+        let can_upload = self
+            .channel
+            .as_ref()
+            .is_some_and(|c| can(&s.store, c, Permission::SendMessage) && can(&s.store, c, Permission::UploadFiles));
+        crate::ui::messages::long_message::Rules {
+            max_length: crate::ui::messages::long_message::max_length(s.config.as_ref(), cx),
+            can_upload,
+            max_file_size,
+            files_in_draft: self.files.len(),
+            max_files,
+        }
+    }
+
+    /// `isTooLong`: the text is over the message limit.
+    fn too_long(&self, text: &str, cx: &gpui::App) -> bool {
+        crate::ui::messages::long_message::message_length(text) > self.long_rules(cx).max_length
+    }
+
+    /// `sendAsFile`: the whole message, too long to send, becomes
+    /// `message.txt`; the box is emptied and the file waits to be sent (or
+    /// removed) like any other. False when it cannot be a file here.
+    fn send_as_file(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let text = self.composer.read(cx).value().to_string();
+        if !crate::ui::messages::long_message::can_become_file(&text, &self.long_rules(cx)) {
+            return false;
+        }
+        self.files.push(crate::ui::messages::long_message::file(&text));
+        if let Some(c) = self.channel.clone() {
+            crate::logic::stores().lock().update("draft", |st| st.draft.clear_draft(&c));
+        }
+        self.composer.update(cx, |s, cx| {
+            s.set_value("", window, cx);
+            s.focus(window, cx);
+        });
+        cx.notify();
         true
     }
 
@@ -3241,7 +3304,71 @@ impl ChatView {
                     move |_, _, cx| crate::ui::messages::recorder::open(&ch, cx)
                 })))
         });
-        let ready = has_text || has_files;
+        // (G-038) Composition.tsx: the counter from 200 characters before the
+        // limit, the "too long" note with "Send as a file" past it
+        let typed_text = self.composer.read(cx).value().to_string();
+        let long_rules = self.long_rules(cx);
+        let typed_len = crate::ui::messages::long_message::message_length(&typed_text);
+        let too_long = typed_len > long_rules.max_length;
+        let counter = crate::ui::messages::long_message::almost_too_long(typed_len, long_rules.max_length).then(|| {
+            div()
+                .flex_none()
+                .w(px(40.))
+                .pt(px(4.))
+                .flex()
+                .justify_center()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if too_long { p.error } else { p.fg_muted })
+                .child(crate::ui::messages::long_message::counter(typed_len, long_rules.max_length))
+        });
+        let too_long_bar = too_long.then(|| {
+            let as_file = crate::ui::messages::long_message::can_become_file(&typed_text, &long_rules).then(|| {
+                let w = weak.clone();
+                div()
+                    .id("composer-send-as-file")
+                    .flex_none()
+                    .px(px(10.))
+                    .py(px(4.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(p.fg_primary)
+                    .text_color(p.fg_primary)
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .cursor_pointer()
+                    .hover(|d| d.bg(p.boxed))
+                    .on_click(move |_, window, cx| {
+                        w.update(cx, |this, cx| {
+                            this.send_as_file(window, cx);
+                        })
+                        .ok();
+                    })
+                    .child(t("Send as a file").into_owned())
+            });
+            crate::ui::kit::hrow()
+                .mb(px(8.))
+                .px(px(12.))
+                .py(px(8.))
+                .gap(px(8.))
+                .items_center()
+                .rounded(px(10.))
+                .bg(p.bg_input)
+                .text_color(p.error)
+                .child(crate::ui::kit::icon::icon("warning", 18., p.error))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .child(crate::ui::messages::long_message::too_long_text(typed_len, long_rules.max_length)),
+                )
+                .children(as_file)
+        });
+        let ready = (has_text || has_files) && !too_long;
         let send = can_send.then(|| {
             let w = weak.clone();
             let btn = IconBtn::new("composer-send", "paper-plane-tilt", 40., 22.).tooltip(t("Send message").into_owned());
@@ -3257,6 +3384,11 @@ impl ChatView {
                         .on_click(move |_, window, cx| {
                             w.update(cx, |this, cx| {
                                 let text = this.composer.read(cx).value().to_string();
+                                // (G-038) too long: it becomes message.txt first
+                                if this.too_long(&text, cx) {
+                                    this.send_as_file(window, cx);
+                                    return;
+                                }
                                 this.submit(&text, cx);
                                 this.composer.update(cx, |s, cx| s.set_value("", window, cx));
                             })
@@ -3264,6 +3396,7 @@ impl ChatView {
                         }),
                 )
         });
+        let send = send.map(|send| v_flex().flex_none().child(send).children(counter));
 
         // the picker floats above the box, at its end; a reaction's beside
         // its message (`top-end`, 6 px off, below it when there is no room)
@@ -3361,6 +3494,7 @@ impl ChatView {
             .pb(px(8.))
             .children(typing_bar)
             .children(file_error)
+            .children(too_long_bar)
             .children(reply_strip)
             .when_some(banner, |d, (text, editing)| {
                 d.child(
