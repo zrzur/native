@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled,
@@ -20,6 +20,8 @@ struct Change {
     was: u64,
     up: Option<bool>,
     generation: u64,
+    /// when the value last changed: the roll plays only right after it
+    at: Option<Instant>,
 }
 
 static COUNTS: Mutex<Option<HashMap<String, Change>>> = Mutex::new(None);
@@ -32,14 +34,21 @@ pub fn rolling_count(id: &str, value: u64, size: f32, line: f32, color: Hsla, cx
     let (now, was, up, generation) = {
         let mut guard = COUNTS.lock().unwrap();
         let map = guard.get_or_insert_with(HashMap::new);
-        let c = map.entry(id.to_owned()).or_insert(Change { now: value, was: value, up: None, generation: 0 });
+        let c = map.entry(id.to_owned()).or_insert(Change { now: value, was: value, up: None, generation: 0, at: None });
         if c.now != value {
             c.was = c.now;
             c.up = Some(value > c.now);
             c.now = value;
             c.generation += 1;
+            c.at = Some(Instant::now());
         }
-        (c.now.to_string(), c.was.to_string(), c.up, c.generation)
+        // A roll belongs to the change, not to every later draw: GPUI keeps
+        // an animation's clock in element state, so a redraw that lost it
+        // (the pointer over a reaction chip, the row scrolled back in, the
+        // list measuring rows again) replayed the roll and the number
+        // jumped. Past its time the digits are drawn still.
+        let live = c.at.is_some_and(|at| at.elapsed() < Duration::from_millis(motion::slow(ROLL_MS) + 50));
+        (c.now.to_string(), if live { c.was } else { c.now }.to_string(), c.up.filter(|_| live), c.generation)
     };
     let still = motion::still(cx);
     let width = now.len().max(was.len());

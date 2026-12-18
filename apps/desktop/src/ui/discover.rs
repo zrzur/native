@@ -178,10 +178,12 @@ impl Listing {
             verified: if bot {
                 v.get("verified").and_then(|x| x.as_bool()).unwrap_or(false)
             } else {
-                // ServerFlags.Verified (1) | Official (2)
+                // ServerFlags.Official (1) | Verified (2), as `fromServer`
                 v.get("flags").and_then(|x| x.as_i64()).unwrap_or(0) & 3 != 0
             },
-            official: !bot && v.get("flags").and_then(|x| x.as_i64()).unwrap_or(0) & 2 != 0,
+            // ServerFlags.Official is bit 1 (2 is Verified): reading bit 2
+            // gave Zrzur's own server the verified seal instead of its mark
+            official: !bot && v.get("flags").and_then(|x| x.as_i64()).unwrap_or(0) & 1 != 0,
             featured: v.get("featured").and_then(|x| x.as_bool()).unwrap_or(false),
             promoted: v.get("promoted").and_then(|x| x.as_bool()).unwrap_or(false),
             link: if bot { None } else { s("link") },

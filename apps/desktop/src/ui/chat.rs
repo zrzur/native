@@ -3967,6 +3967,29 @@ impl Render for ChatView {
         let (split_panel, beside) = if split { (beside, None) } else { (None, beside) };
         let kit_tokens = crate::ui::kit::tokens(cx);
         let column_radius = px(16.);
+        // GPUI clips children to a rectangle, never to the card's rounded
+        // corners: the header's fill painted the channel card's top corner
+        // beside the panel square while the panel's facing corner was
+        // round. A mask in the gap's colour, drawn over both cards, rounds
+        // the two facing corners (top and bottom) the same way.
+        let rail = kit_tokens.bg_rail;
+        let facing_mask = move |left: bool| {
+            const BLEED: f32 = 16.;
+            let r = px(16. + BLEED);
+            let mask = div()
+                .absolute()
+                .top(px(-BLEED))
+                .left(px(-BLEED))
+                .right(px(-BLEED))
+                .bottom(px(-BLEED))
+                .border(px(BLEED))
+                .border_color(rail);
+            if left { mask.rounded_tl(r).rounded_bl(r) } else { mask.rounded_tr(r).rounded_br(r) }
+        };
+        let split_panel = split_panel.map(|b| {
+            // the panel sits at the end: its facing side is the start
+            div().relative().flex_none().h_full().overflow_hidden().child(b).child(facing_mask(!rtl)).into_any_element()
+        });
         let column = v_flex()
             .relative()
             .flex_1()
@@ -4051,7 +4074,9 @@ impl Render for ChatView {
                     )
                     .children(beside.filter(|_| !bare))
                     .children(members.filter(|_| !bare)),
-            );
+            )
+            // the channel card's facing side is its end
+            .when(split, |d| d.child(facing_mask(rtl)));
         crate::ui::kit::hrow()
             .relative()
             .child(view_probe)

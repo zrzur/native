@@ -40,7 +40,7 @@ mod tone;
 
 pub use card::{close as close_card, is_open as card_is_open, overlay as card_overlay};
 #[allow(unused_imports)]
-pub use marks::{bot_label, official_label, server_status_badges, server_tag};
+pub use marks::{bot_label, official_label, server_mark_id, server_status_badges, server_tag};
 
 use std::cell::RefCell;
 use std::collections::HashSet;

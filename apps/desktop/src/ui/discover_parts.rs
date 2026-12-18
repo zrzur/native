@@ -474,28 +474,31 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     // (lane detailA) the band takes the card's top corners: GPUI clips square
     let top = tk.shape_card() - 1.;
     let mut banner = div().relative().h(px(100.)).flex_none().overflow_hidden().rounded_t(px(top));
-    banner = match input.art {
-        Some(art) => banner.child(art),
-        None => banner.bg(super::discover_art::sky(&item.id)).child(super::discover_art::listing_art(
-            item.bot,
-            item.category.as_deref(),
-            &item.id,
-            item.count,
-            item.online,
-            top,
-            0.,
-        )),
+    let drawn = {
+        let (bot, category, id, count, online) =
+            (item.bot, item.category.clone(), item.id.clone(), item.count, item.online);
+        move || {
+            super::discover_art::listing_art(bot, category.as_deref(), &id, count, online, top, 0.)
+                .into_any_element()
+        }
     };
-    if let Some(url) = input.banner {
-        banner = banner.child(
+    banner = match (input.art, input.banner) {
+        (Some(art), url) => banner.child(art).when_some(url, |d, url| {
+            d.child(img(url).absolute().inset_0().size_full().rounded_t(px(top)).object_fit(ObjectFit::Cover))
+        }),
+        // the uploaded banner alone, the drawn art only if it fails: with the
+        // sky under it, its anti-aliased corners showed a coloured fringe
+        (None, Some(url)) => banner.bg(dz::page()).child(
             img(url)
                 .absolute()
                 .inset_0()
                 .size_full()
                 .rounded_t(px(top))
-                .object_fit(ObjectFit::Cover),
-        );
-    }
+                .object_fit(ObjectFit::Cover)
+                .with_fallback(drawn),
+        ),
+        (None, None) => banner.bg(super::discover_art::sky(&item.id)).child(drawn()),
+    };
     // `MarkSlot`: the paid mark, then the caller's labels, at the top end
     let mut slot: Vec<AnyElement> = Vec::new();
     if is_paid(item)

@@ -77,29 +77,43 @@ fn banner_area(s: &AppState, item: Option<&Listing>, compact: bool) -> AnyElemen
         .overflow_hidden();
     // phones (600 and below): edge to edge, no corners, no side or top edge
     let phone = PHONE.with(std::cell::Cell::get);
+    // `--dz-edge`, as the web's BannerArea
+    let edge = super::discover_parts::dz::edge();
     area = if phone {
-        area.mx(px(-16.)).border_b_1().border_color(tok::card_border())
+        area.mx(px(-16.)).border_b_1().border_color(edge)
     } else {
-        area.rounded(px(crate::ui::kit::shape::card())).border_1().border_color(tok::card_border())
+        area.rounded(px(crate::ui::kit::shape::card())).border_1().border_color(edge)
     };
+    let inner = if phone { 0. } else { crate::ui::kit::shape::card() - 1. };
     match item {
         None => area = area.bg(tok::box_bg()),
         Some(item) => {
             let banner = item.banner.as_ref().and_then(|f| kit::file_url_of(s, f, "banners"));
-            area = area
-                .bg(super::discover_art::sky(&item.id))
-                .child(super::discover_art::listing_art(
-                    item.bot,
-                    item.category.as_deref(),
-                    &item.id,
-                    item.count,
-                    item.online,
-                    if phone { 0. } else { crate::ui::kit::shape::card() - 1. },
-                    if phone { 0. } else { crate::ui::kit::shape::card() - 1. },
-                ))
-                .when_some(banner, |d, url| {
-                    d.child(img(url).absolute().inset_0().size_full().when(!phone, |i| i.rounded(px(crate::ui::kit::shape::card() - 1.))).object_fit(ObjectFit::Cover))
-                });
+            let art = {
+                let (bot, category, id, count, online) =
+                    (item.bot, item.category.clone(), item.id.clone(), item.count, item.online);
+                move || {
+                    super::discover_art::listing_art(bot, category.as_deref(), &id, count, online, inner, inner)
+                        .into_any_element()
+                }
+            };
+            area = match banner {
+                // The picture alone, covering the box and clipped to its
+                // corners. No sky or drawn art under it: GPUI anti-aliases
+                // the picture's rounded edge against what lies beneath, and
+                // the listing's sky (orange for some) showed through as a
+                // coloured outline. The drawn art only if it fails to load.
+                Some(url) => area.bg(super::discover_parts::dz::page()).child(
+                    img(url)
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .rounded(px(inner))
+                        .object_fit(ObjectFit::Cover)
+                        .with_fallback(art),
+                ),
+                None => area.bg(super::discover_art::sky(&item.id)).child(art()),
+            };
         }
     }
     area.into_any_element()
@@ -233,6 +247,10 @@ fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool
     } else {
         crate::ui::frame::server_icon(icon_url, &item.name, 104.)
     };
+    // `IconFrame`: 6 of the page's own colour (`--dz-page`) around the
+    // picture, its corner the picture's plus 6 so the ring is even (the
+    // fixed 28 was tighter than the server shape's 30 and left dark corners)
+    let frame_radius = if round { px(999.) } else { crate::ui::frame::server_radius(104.) + px(6.) };
     let rtl = super::is_rtl();
     let frame = if compact {
         v_flex().mt(px(-48.)).gap(px(12.)).when(!rtl, |d| d.items_start()).when(rtl, |d| d.items_end())
@@ -249,8 +267,8 @@ fn identity(s: &AppState, p: &crate::theme::Palette, item: &Listing, round: bool
             div()
                 .flex_none()
                 .p(px(6.))
-                .rounded(if round { px(999.) } else { px(28.) })
-                .bg(tok::bg_page())
+                .rounded(frame_radius)
+                .bg(super::discover_parts::dz::page())
                 .child(picture),
         )
         .child(

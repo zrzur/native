@@ -235,13 +235,8 @@ impl Render for ServerInfo {
         let icon = sv.icon.as_ref().and_then(|f| file_url(s, f));
         // server icons: the one helper (a rounded square)
         let icon_el = div().flex_none().size(px(48.)).child(crate::ui::frame::server_icon_on(icon, &sv.name, 48., frame::card()));
-        let mut badge_ids = vec![];
-        if sv.flags & 1 != 0 {
-            badge_ids.push("server_official");
-        }
-        if sv.flags & 2 != 0 {
-            badge_ids.push("server_verified");
-        }
+        // the one mark: official wins over verified, never both
+        let badge_ids: Vec<&str> = crate::ui::profile::server_mark_id(sv.flags as u32).into_iter().collect();
         let badges = hrow().flex_none().gap(px(4.)).children(
             badge_ids
                 .into_iter()
