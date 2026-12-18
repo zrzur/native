@@ -574,6 +574,25 @@ impl Api {
         self.get(&format!("/servers/{}/members?exclude_offline={exclude_offline}", seg(server))).await
     }
 
+    /// `GET /servers/{s}/members?limit=&after=&exclude_offline=`: one page
+    /// of members by user id; `next` is the next page's `after`.
+    pub async fn members_page_of(
+        &self,
+        server: &str,
+        limit: u32,
+        after: Option<&str>,
+        exclude_offline: bool,
+    ) -> Result<v0::AllMemberResponse> {
+        let mut path = format!("/servers/{}/members?limit={limit}", seg(server));
+        if let Some(a) = after {
+            path.push_str(&format!("&after={}", seg(a)));
+        }
+        if exclude_offline {
+            path.push_str("&exclude_offline=true");
+        }
+        self.get(&path).await
+    }
+
     pub async fn member(&self, server: &str, user: &str) -> Result<v0::Member> {
         self.get(&format!("/servers/{}/members/{}", seg(server), seg(user))).await
     }

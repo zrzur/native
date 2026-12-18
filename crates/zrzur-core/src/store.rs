@@ -109,6 +109,19 @@ impl Changes {
 /// How long a typing notice lasts without a stop (web: 3 s refreshes).
 pub const TYPING_TIMEOUT: Duration = Duration::from_secs(6);
 
+/// How far a server's member list is loaded on this connection (the web's
+/// `Server.#synced` / `#syncing`). Ready empties it, as the web's
+/// `resetSyncStatus` on a reconnect: the list is loaded again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberSync {
+    /// A load is running (`full`: offline members too)
+    Loading { full: bool },
+    /// The online members are here (a large server)
+    Online,
+    /// Every member is here
+    Full,
+}
+
 #[derive(Default)]
 pub struct Store {
     pub me: Option<String>,
@@ -134,11 +147,49 @@ pub struct Store {
     /// `policyChanges` event): each as the server's JSON (`description`,
     /// `url`, `effective_time`, `translations`); the app takes them once.
     pub policy_changes: Vec<serde_json::Value>,
+    /// server → how far its member list is loaded ([`MemberSync`])
+    pub member_sync: HashMap<String, MemberSync>,
 }
 
 impl Store {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Whether the member list of `server` still has to be loaded
+    /// (`syncMembers(excludeOffline)`): once per connection; a full load
+    /// after an online-only one; never twice at the same time.
+    pub fn needs_member_sync(&self, server: &str, exclude_offline: bool) -> bool {
+        match self.member_sync.get(server) {
+            None => true,
+            Some(MemberSync::Full) | Some(MemberSync::Loading { full: true }) => false,
+            Some(MemberSync::Online) => !exclude_offline,
+            // an online-only load runs: a full one waits for it
+            Some(MemberSync::Loading { full: false }) => false,
+        }
+    }
+
+    /// Starts a member load if one is needed; `true`: the caller loads it.
+    pub fn begin_member_sync(&mut self, server: &str, exclude_offline: bool) -> bool {
+        if !self.needs_member_sync(server, exclude_offline) {
+            return false;
+        }
+        self.member_sync.insert(server.to_owned(), MemberSync::Loading { full: !exclude_offline });
+        true
+    }
+
+    /// A member load ended (`ok`: every page came); a failed one may be tried again.
+    pub fn end_member_sync(&mut self, server: &str, full: bool, ok: bool) {
+        // Ready in between emptied the map: that load's answer is not the
+        // new connection's, so it marks nothing
+        if self.member_sync.get(server) != Some(&MemberSync::Loading { full }) {
+            return;
+        }
+        if ok {
+            self.member_sync.insert(server.to_owned(), if full { MemberSync::Full } else { MemberSync::Online });
+        } else {
+            self.member_sync.remove(server);
+        }
     }
 
     // ------------------------------------------------------------ queries
@@ -344,12 +395,21 @@ impl Store {
     }
 
     /// A page of a server's member list (`GET /servers/:id/members`).
+    /// A page of a server's members, added as the web's `syncMembers` does
+    /// (`hydrateIfNotHas`): who is known already stays as the events keep
+    /// them (our own user is never swapped for the list's copy).
+    /// A member whose user the page lacks (a deleted account) is skipped,
+    /// as the web does, so no "Unknown user" row shows.
     pub fn apply_members(&mut self, page: crate::models::AllMemberResponse) {
+        let listed: HashSet<String> = page.users.iter().map(|u| u.id.clone()).collect();
         for user in page.users {
-            self.upsert_user(user);
+            self.users.entry(user.id.clone()).or_insert(user);
         }
         for member in page.members {
-            self.members.insert((member.id.server.clone(), member.id.user.clone()), member);
+            if !listed.contains(&member.id.user) {
+                continue;
+            }
+            self.members.entry((member.id.server.clone(), member.id.user.clone())).or_insert(member);
         }
     }
 
@@ -880,4 +940,44 @@ pub fn event_name(e: &EventV1) -> &'static str {
     let leaked: &'static str = Box::leak(name.to_owned().into_boxed_str());
     set.insert(leaked);
     leaked
+}
+
+#[cfg(test)]
+mod member_sync_tests {
+    use super::{MemberSync, Store};
+
+    #[test]
+    fn a_member_list_loads_once_per_connection() {
+        let mut s = Store::default();
+        assert!(s.begin_member_sync("S", false));
+        // not twice at the same time
+        assert!(!s.begin_member_sync("S", false));
+        assert!(!s.begin_member_sync("S", true));
+        s.end_member_sync("S", true, true);
+        assert_eq!(s.member_sync.get("S"), Some(&MemberSync::Full));
+        assert!(!s.needs_member_sync("S", false));
+        // a failed load may be tried again
+        assert!(s.begin_member_sync("T", false));
+        s.end_member_sync("T", true, false);
+        assert!(s.needs_member_sync("T", false));
+    }
+
+    #[test]
+    fn an_online_only_list_is_loaded_in_full_when_asked() {
+        let mut s = Store::default();
+        assert!(s.begin_member_sync("S", true));
+        s.end_member_sync("S", false, true);
+        assert_eq!(s.member_sync.get("S"), Some(&MemberSync::Online));
+        assert!(!s.needs_member_sync("S", true));
+        assert!(s.begin_member_sync("S", false));
+    }
+
+    #[test]
+    fn an_answer_from_before_a_reconnect_marks_nothing() {
+        let mut s = Store::default();
+        assert!(s.begin_member_sync("S", false));
+        s.member_sync.clear(); // Ready
+        s.end_member_sync("S", true, true);
+        assert!(s.needs_member_sync("S", false));
+    }
 }

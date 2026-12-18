@@ -3797,6 +3797,14 @@ impl Render for ChatView {
         let p = colors(cx);
         // lane msgx: the voice recorder sends through this view (sendVoice)
         crate::ui::messages::recorder::register(cx.weak_entity(), cx);
+        // (members) the server's member list loads when its channel opens
+        // (TextChannel.tsx `syncMembers`), here too for a side window's
+        // channel and again after a reconnect
+        if let Some(ch) = self.channel.clone()
+            && self.state.read(cx).member_sync_wanted(&ch).is_some()
+        {
+            self.state.update(cx, |s, _| s.sync_members_for(&ch));
+        }
         let viewer = self.viewer.as_ref().map(|v| {
             let weak = cx.weak_entity();
             image_viewer::render(v, &self.viewer_focus, &p, window, move |window, cx| {
@@ -3945,7 +3953,7 @@ impl Render for ChatView {
             cx,
         )
         .and_then(|(_, frame)| {
-            let panel = super::members::panel(&self.state, cx)?;
+            let panel = super::members::panel(&self.state, &channel, cx)?;
             Some(frame.apply(div().flex_none().h_full().flex()).child(panel).into_any_element())
         });
         let rtl = super::is_rtl();

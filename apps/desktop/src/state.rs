@@ -304,6 +304,7 @@ impl AppState {
                 self.navigate(Route::Conversation(id), cx);
             }
             CoreEvent::Members(page) => self.store.apply_members(page),
+            CoreEvent::MembersSynced { server, full, ok } => self.store.end_member_sync(&server, full, ok),
             CoreEvent::Error(f) => self.fail(failure_text(&f), cx),
         }
         cx.notify();
@@ -831,6 +832,7 @@ impl AppState {
         }
         self.save_known_encrypted();
         if let Some(c) = self.current_channel() {
+            self.sync_members_for(&c);
             self.load_messages(c, cx);
         }
         // (lane features) a group is read again when it opens, so its
@@ -841,6 +843,25 @@ impl AppState {
             self.refresh_group(id.clone(), cx);
         }
         cx.notify();
+    }
+
+    /// (members) The member list load `channel`'s server still needs:
+    /// (server, online only). TextChannel.tsx `syncMembers(isLargeServer)`.
+    pub fn member_sync_wanted(&self, channel: &str) -> Option<(String, bool)> {
+        let Some(v0::Channel::TextChannel { server, .. }) = self.store.channels.get(channel) else { return None };
+        // largeServer.ts: above 1000 members only the online ones load
+        let large = self.store.servers.get(server).is_some_and(|s| s.approximate_member_count > 1000);
+        self.store.needs_member_sync(server, large).then(|| (server.clone(), large))
+    }
+
+    /// (members) Loads the member list of `channel`'s server once per
+    /// connection (Ready starts it over), as the web does on opening a channel.
+    pub fn sync_members_for(&mut self, channel: &str) {
+        if let Some((server, large)) = self.member_sync_wanted(channel)
+            && self.store.begin_member_sync(&server, large)
+        {
+            self.core.sync_members(&server, large);
+        }
     }
 
     /// Opens a server at its last channel, else its first text channel.
@@ -1185,7 +1206,10 @@ impl AppState {
         });
         self.open_server(&id, cx);
         // our own membership (roles, permissions) and the member list
-        self.core.fetch_members(&id);
+        // (opening its channel may have started that load already)
+        if self.store.begin_member_sync(&id, false) {
+            self.core.sync_members(&id, false);
+        }
     }
 
     /// Marks one channel read up to its last message (menu "Mark as read").

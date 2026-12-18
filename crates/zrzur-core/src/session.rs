@@ -71,8 +71,11 @@ pub enum CoreEvent {
     User(Box<v0::User>),
     /// A direct message opened (or created) by [`AppCore::open_dm`].
     DmOpened(Box<v0::Channel>),
-    /// The members of a server (after joining it).
+    /// A page of a server's members ([`AppCore::sync_members`], after joining it).
     Members(v0::AllMemberResponse),
+    /// A member load of [`AppCore::sync_members`] ended (`ok`: every page
+    /// came): [`crate::store::Store::end_member_sync`].
+    MembersSynced { server: String, full: bool, ok: bool },
     /// An action failed; show it.
     Error(Failure),
 }
@@ -337,6 +340,11 @@ pub struct AppCore {
 /// Messages per page, as the web.
 pub const PAGE: usize = 50;
 
+/// Members a page when the member list loads (the web's `Server.MEMBER_PAGE`).
+pub const MEMBER_PAGE: u32 = 1000;
+/// Pages a member list load takes at most (`Server.MAX_SYNC_PAGES`).
+pub const MAX_MEMBER_PAGES: usize = 10;
+
 impl AppCore {
     /// A core with no session yet, and the stream of its events (one
     /// reader: the app's bridge).
@@ -434,6 +442,7 @@ impl AppCore {
                 store.channels.insert(c.id().to_owned(), (**c).clone());
             }
             CoreEvent::Members(page) => store.apply_members(page.clone()),
+            CoreEvent::MembersSynced { server, full, ok } => store.end_member_sync(server, *full, *ok),
             _ => {}
         }
     }
@@ -1182,13 +1191,43 @@ impl AppCore {
 
     /// The members of a server (our own membership after joining it).
     pub fn fetch_members(&self, server: &str) {
-        let Some(api) = self.api() else { return };
+        self.sync_members(server, false);
+    }
+
+    /// Loads a server's member list a page at a time (the web's
+    /// `Server.syncMembers`): [`MEMBER_PAGE`] members a page, at most
+    /// [`MAX_MEMBER_PAGES`] pages; `exclude_offline` (a large server) only
+    /// the online ones. Each page comes as [`CoreEvent::Members`], then
+    /// [`CoreEvent::MembersSynced`]. Call it after
+    /// [`crate::store::Store::begin_member_sync`] said so.
+    pub fn sync_members(&self, server: &str, exclude_offline: bool) {
+        let full = !exclude_offline;
         let generation = self.generation();
         let (core, s) = (self.clone(), server.to_owned());
+        let Some(api) = self.api() else {
+            core.emit(generation, CoreEvent::MembersSynced { server: s, full, ok: false });
+            return;
+        };
         runtime::spawn(async move {
-            if let Ok(page) = api.members(&s, false).await {
-                core.emit(generation, CoreEvent::Members(page));
+            let mut after: Option<String> = None;
+            let mut ok = true;
+            for _ in 0..MAX_MEMBER_PAGES {
+                match api.members_page_of(&s, MEMBER_PAGE, after.as_deref(), exclude_offline).await {
+                    Ok(mut page) => {
+                        after = page.next.take();
+                        core.emit(generation, CoreEvent::Members(page));
+                        if after.is_none() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("member list of {s}: {e}");
+                        ok = false;
+                        break;
+                    }
+                }
             }
+            core.emit(generation, CoreEvent::MembersSynced { server: s, full, ok });
         });
     }
 }

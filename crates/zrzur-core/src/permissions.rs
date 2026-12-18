@@ -82,11 +82,21 @@ pub struct Perms<'a> {
     store: &'a Store,
     view_as: Option<ViewAs>,
     now: SystemTime,
+    /// Whose permissions: another member's (`as_user`), else ours
+    subject: Option<String>,
 }
 
 impl<'a> Perms<'a> {
     pub fn new(store: &'a Store) -> Self {
-        Self { store, view_as: None, now: SystemTime::now() }
+        Self { store, view_as: None, now: SystemTime::now(), subject: None }
+    }
+
+    /// Another person's permissions instead of ours (the web's
+    /// `member.hasPermission(channel, ...)`, e.g. who may see a channel in
+    /// the member list): their roles, ownership, overrides and timeout.
+    pub fn as_user(mut self, user_id: impl Into<String>) -> Self {
+        self.subject = Some(user_id.into());
+        self
     }
 
     /// Show `server_id` as members with these roles see it.
@@ -142,8 +152,11 @@ impl<'a> Perms<'a> {
     fn query(&self) -> Query<'a> {
         Query {
             store: self.store,
-            me: self.store.me.clone().unwrap_or_default(),
-            me_user: self.store.me(),
+            me: self.subject.clone().or_else(|| self.store.me.clone()).unwrap_or_default(),
+            me_user: match &self.subject {
+                Some(id) => self.store.users.get(id),
+                None => self.store.me(),
+            },
             view_as: self.view_as.clone(),
             now: self.now,
             user: None,
