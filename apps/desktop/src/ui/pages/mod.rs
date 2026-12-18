@@ -384,7 +384,8 @@ pub fn problem_box() -> gpui::Div {
 
 /// `Note`: 13/20 secondary.
 pub fn note(text: impl Into<SharedString>) -> gpui::Div {
-    super::home_kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(text.into()))
+    // a sentence: its own direction, wrapped per line before reordering
+    super::home_kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(text.into().to_string())))
 }
 
 /// `PromoteCta` of `settings/shared/Discoverable.tsx`: megaphone, title and

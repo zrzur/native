@@ -16,6 +16,10 @@ Upstream works this code is ported from or uses:
     from stoatchat/stoatchat (used as dependencies, under their own licence)
   Original authors: Paul (Pawel) Makles and the Stoat/Revolt contributors.
 
+vendor/ holds modified copies of upstream Rust crates (Apache-2.0, their
+own LICENSE files and copyright notices kept); the changes are listed in
+vendor/README.md.
+
 Translations in apps/desktop/assets/i18n come from the Zrzur web client and
 include work by Stoat/Revolt translators.
 

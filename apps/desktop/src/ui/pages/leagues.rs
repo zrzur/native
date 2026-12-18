@@ -617,7 +617,7 @@ fn point_line(place: String, value: String) -> impl IntoElement {
 }
 
 fn note(text: String) -> impl IntoElement {
-    kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(text)
+    kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(text))
 }
 
 /// `Empty`
