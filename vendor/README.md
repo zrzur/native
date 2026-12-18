@@ -42,3 +42,11 @@ on an upgrade and offered upstream.
   wrapped row in `src/input/base/element.rs` `layout_lines`. Checked against
   Chrome with "مرحبا Zrzur سلام 123" and "سلام 1ك23 و Zrzur 2026 نعم"; a click
   puts the caret in the clicked cluster.
+- An empty field puts its caret at the start edge of the field's own
+  direction (right in a right-to-left layout), not at offset 0 of the
+  placeholder: a Latin or digits-only placeholder (`you@example.com`,
+  `000000`) in an Arabic UI used to pull it to the left. An empty text area
+  also aligns its placeholder by the layout direction instead of the
+  placeholder's first strong letter. `empty_field_align` and
+  `empty_caret_x` in `src/input/base/element.rs` (`layout_cursors`,
+  `caret_for`, and the line-alignment loops in prepaint), with tests.

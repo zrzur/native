@@ -582,6 +582,37 @@ impl<M: InputModeKind> Element for EditorScrollbar<M> {
     }
 }
 
+/// (Zrzur) The edge an empty field starts at: its own direction, never the
+/// direction of its placeholder. A field (single line) and a code editor
+/// keep their `text_align`, which the `Input` sets from the layout
+/// direction; a text area starts at the layout's start edge.
+pub(super) fn empty_field_align(
+    single_line_or_code: bool,
+    text_align: TextAlign,
+    rtl_layout: bool,
+) -> TextAlign {
+    if single_line_or_code {
+        text_align
+    } else if rtl_layout {
+        TextAlign::Right
+    } else {
+        TextAlign::Left
+    }
+}
+
+/// (Zrzur) Where the caret of an empty field sits, from the left of its
+/// text: the start edge of the field (an empty line aligned like the field),
+/// so a Latin or digits-only placeholder in a right-to-left field does not
+/// pull it to the left, nor an Arabic one in a left-to-right field to the
+/// right.
+pub(super) fn empty_caret_x(align: TextAlign, content_width: Pixels) -> Pixels {
+    match align {
+        TextAlign::Left => px(0.),
+        TextAlign::Center => content_width.half().max(px(0.)),
+        TextAlign::Right => content_width.max(px(0.)),
+    }
+}
+
 // Prepaint and retained state must use the same range, including after content shrinks.
 pub(super) fn clamp_horizontal_scroll_offset(
     offset: Pixels,
@@ -1499,6 +1530,15 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         // stays unscrolled, so `y` is relative to the top of `bounds`).
         let visible_buffer_lines = &last_layout.visible_buffer_lines;
         let caret_for = |row: usize, offset: usize, affinity: bool| -> Point<Pixels> {
+            // (Zrzur) An empty field lays out its placeholder; the caret goes to
+            // the field's start edge, not to offset 0 of the placeholder.
+            if state.text.len() == 0 {
+                let align = lines.first().map_or(last_layout.text_align, |line| line.align);
+                return point(
+                    empty_caret_x(align, last_layout.content_width),
+                    last_layout.display_row_y(0),
+                );
+            }
             let line_first_display_row = state.display_map.buffer_line_to_display_row(row);
             if let Some(vi) = visible_buffer_lines.iter().position(|&bl| bl == row) {
                 let line = &lines[vi];
@@ -4403,8 +4443,17 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         // A text area starts each paragraph at the edge it reads from, the way
         // a native text view's natural alignment does; a field and a code
         // editor keep one alignment for the whole.
+        let empty_align = is_empty.then(|| {
+            empty_field_align(
+                state.is_single_line() || state.is_code_editor(),
+                state.text_align,
+                crate::LayoutDirection::global(cx).is_rtl(),
+            )
+        });
         for line in &mut lines {
-            line.align = if state.is_single_line() || state.is_code_editor() {
+            line.align = if let Some(align) = empty_align {
+                align
+            } else if state.is_single_line() || state.is_code_editor() {
                 state.text_align
             } else {
                 line.start_align()
@@ -4628,7 +4677,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                     window,
                 );
                 for line in &mut lines {
-                    line.align = if state.is_single_line() || state.is_code_editor() {
+                    line.align = if let Some(align) = empty_align {
+                        align
+                    } else if state.is_single_line() || state.is_code_editor() {
                         state.text_align
                     } else {
                         line.start_align()
@@ -11653,5 +11704,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    // (Zrzur) The caret of an empty field follows the field's direction,
+    // never its placeholder's script.
+    #[test]
+    fn empty_field_starts_at_its_own_edge() {
+        use TextAlign::{Center, Left, Right};
+        // A field (single line) or a code editor keeps its alignment, which
+        // the `Input` takes from the layout direction.
+        for rtl in [false, true] {
+            for align in [Left, Right, Center] {
+                assert_eq!(empty_field_align(true, align, rtl), align);
+            }
+        }
+        // A text area starts at the layout's start edge.
+        assert_eq!(empty_field_align(false, Left, true), Right);
+        assert_eq!(empty_field_align(false, Left, false), Left);
+
+        let width = px(300.);
+        assert_eq!(empty_caret_x(Left, width), px(0.));
+        assert_eq!(empty_caret_x(Right, width), width);
+        assert_eq!(empty_caret_x(Center, width), px(150.));
+        assert_eq!(empty_caret_x(Right, px(-4.)), px(0.));
     }
 }
