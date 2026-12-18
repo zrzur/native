@@ -383,9 +383,10 @@ pub fn callout(tone: Tone, title: Option<AnyElement>, body: Option<AnyElement>, 
         .rounded(px(r))
         .border_1()
         .border_color(crate::ui::modals::frame::box_border())
-        // `borderInlineStart: 3px`
-        .when(!rtl, |d| d.border_l(px(3.)))
-        .when(rtl, |d| d.border_r(px(3.)))
+        // `borderInlineStart: 3px`: the stripe overlay below; the content
+        // keeps its place 2 px further in
+        .when(!rtl, |d| d.pl(px(22.)))
+        .when(rtl, |d| d.pr(px(22.)))
         .bg(tok::box_bg())
         .child(div().flex_none().mt(px(2.)).child(crate::ui::kit::icon(icon, 20., icon_color)))
         .child(
@@ -399,16 +400,7 @@ pub fn callout(tone: Tone, title: Option<AnyElement>, body: Option<AnyElement>, 
         // the 3 px edge in its tone (GPUI draws one border colour: the
         // start edge is laid over the frame)
         .relative()
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .w(px(3.))
-                .when(!rtl, |d| d.left_0().rounded_l(px(r)))
-                .when(rtl, |d| d.right_0().rounded_r(px(r)))
-                .bg(edge),
-        )
+        .child(crate::ui::kit::shape::start_stripe(3., edge, r, 1.))
         .into_any_element()
 }
 

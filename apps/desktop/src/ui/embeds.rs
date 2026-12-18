@@ -847,24 +847,19 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     let Some(c) = accent else {
         return (card.rounded(radius).border_1().into_any_element(), dir);
     };
-    // the colour on the start edge, as Discord's embeds: the card sits on a
-    // box of that colour, 4 px in from its start, so the colour follows the
-    // rounded corners top and bottom instead of a straight bar inside them
-    let inner = if rtl {
-        card.rounded_l(radius).border_l_1().border_t_1().border_b_1()
-    } else {
-        card.rounded_r(radius).border_r_1().border_t_1().border_b_1()
-    };
-    let framed = div()
-        .flex_shrink(1.)
-        .min_w_0()
+    // the colour on the start edge, 4 px (`border-inline-start` of the
+    // web's TextEmbed): drawn as the card's own start edge, so it follows
+    // the card's rounded corners top and bottom (a coloured box behind the
+    // card left the card's square start corners standing in it); the
+    // content keeps its place 4 px further in
+    let framed = card
+        .relative()
         .max_w(px(if wide { 524. } else { 424. }))
-        .flex()
         .rounded(radius)
-        .bg(c)
-        .when(!rtl, |d| d.pl(px(4.)))
-        .when(rtl, |d| d.pr(px(4.)))
-        .child(inner);
+        .border_1()
+        .when(!rtl, |d| d.pl(px(16.)))
+        .when(rtl, |d| d.pr(px(16.)))
+        .child(crate::ui::kit::shape::start_stripe_dir(4., c, crate::ui::kit::shape::card(), 1., rtl));
     (framed.into_any_element(), dir)
 }
 

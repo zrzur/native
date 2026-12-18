@@ -111,16 +111,20 @@ impl Detail {
                 .when(!first, |d| d.border_t_1().border_color(tok::border_subtle()))
                 .when(x.mine, |d| {
                     // `inset 3px 0 0 var(--z-accent)` on the start edge
+                    // inside the card's rounded corner, as the web's inset
+                    // shadow: the row's start border on an overlay with the
+                    // card's corner (a 3 px strip's own radius is clamped to
+                    // 1.5 px by GPUI, so it stood square in the curve)
                     d.child(
                         div()
                             .absolute()
                             .top_0()
                             .bottom_0()
-                            .w(px(3.))
-                            .bg(tok::accent())
-                            .when(rtl, |d| d.right_0())
-                            .when(!rtl, |d| d.left_0())
-                            // inside the card's rounded corner, as the web's inset shadow
+                            .left_0()
+                            .right_0()
+                            .border_color(tok::accent())
+                            .when(rtl, |d| d.border_r(px(3.)))
+                            .when(!rtl, |d| d.border_l(px(3.)))
                             .map(|d| match (first, rtl) {
                                 (true, false) => d.rounded_tl(px(r - 1.)),
                                 (true, true) => d.rounded_tr(px(r - 1.)),
@@ -571,10 +575,20 @@ impl Detail {
                         .font_weight(if won { FontWeight::EXTRA_BOLD } else { FontWeight::SEMIBOLD })
                         .text_color(if lost || sid.is_none() { tok::fg_muted() } else { tok::fg_primary() })
                         .when(k == 1, |d| d.border_t_1().border_color(tok::border_subtle()))
+                        // the winner's fill and start bar take the card's
+                        // corners (GPUI clips to a rectangle, not the curve)
                         .when(won, |d| {
-                            d.bg(tok::accent().opacity(0.18)).child(
-                                div().absolute().top_0().bottom_0().w(px(3.)).bg(tok::accent()).when(rtl, |d| d.right_0()).when(!rtl, |d| d.left_0()),
-                            )
+                            let edge = div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left_0()
+                                .right_0()
+                                .border_color(tok::accent())
+                                .when(rtl, |d| d.border_r(px(3.)))
+                                .when(!rtl, |d| d.border_l(px(3.)));
+                            let d = d.bg(tok::accent().opacity(0.18));
+                            if k == 0 { d.rounded_t(px(9.)).child(edge.rounded_t(px(9.))) } else { d.rounded_b(px(9.)).child(edge.rounded_b(px(9.))) }
                         })
                         .child(hrow().flex_1().min_w_0().items_center().gap(px(8.)).when(rtl, |d| d.pr(px(6.))).when(!rtl, |d| d.pl(px(6.))).child(pic).child(
                             div()
@@ -596,6 +610,13 @@ impl Detail {
                                 .text_size(px(14.))
                                 .font_weight(FontWeight::EXTRA_BOLD)
                                 .bg(if won { tok::accent() } else { tok::fg_primary().opacity(0.06) })
+                                // the score cell sits in the card's end corner
+                                .map(|d| match (k == 0, rtl) {
+                                    (true, false) => d.rounded_tr(px(9.)),
+                                    (true, true) => d.rounded_tl(px(9.)),
+                                    (false, false) => d.rounded_br(px(9.)),
+                                    (false, true) => d.rounded_bl(px(9.)),
+                                })
                                 .when(won, |d| d.text_color(gpui::white()))
                                 .child(score.map(|v| v.to_string()).unwrap_or_else(|| "\u{2013}".into())),
                         ),

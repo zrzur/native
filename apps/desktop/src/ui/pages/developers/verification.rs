@@ -746,13 +746,16 @@ impl VerificationTab {
             .map(|n| {
                 // `Note`: the reviewer's words, a 3px warning edge at the start
                 hrow()
+                    .relative()
                     .items_stretch()
                     .rounded(px(10.))
-                    .overflow_hidden()
                     .bg(crate::ui::modals::frame::box_bg()) // (lane sweep) real surface, not a pale wash
                     .border_1()
                     .border_color(crate::ui::modals::frame::box_border())
-                    .child(crate::ui::kit::shape::edge_start(div().flex_none().w(px(3.)).bg(p.warning), 9.))
+                    // the 3 px edge takes the box's rounded corners
+                    .child(crate::ui::kit::shape::start_stripe(3., p.warning, 10., 1.))
+                    // the content keeps its place beside the edge
+                    .child(div().flex_none().w(px(3.)))
                     .child(
                         v_flex()
                             .flex_1()

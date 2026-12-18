@@ -1929,19 +1929,23 @@ fn bullet(text: String) -> gpui::Div {
 /// `Notice` / `ErrorBox`: the box (`--z-box-*`) with a 4px line in `tone`
 /// at its start side.
 fn side_box(content: impl IntoElement, tone: gpui::Hsla) -> AnyElement {
+    let rtl = is_rtl();
     hrow()
+        .relative()
         .w_full()
         .rounded(px(crate::ui::kit::shape::card()))
-        .overflow_hidden()
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::rgba(160, 170, 255, 0.08))
-        .child(crate::ui::kit::shape::edge_start(div().w(px(4.)).flex_none().self_stretch().bg(tone), crate::ui::kit::shape::card() - 1.))
+        // the 4 px line takes the box's rounded corners
+        .child(crate::ui::kit::shape::start_stripe(4., tone, crate::ui::kit::shape::card(), 1.))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .p(px(12.))
+                .when(!rtl, |d| d.pl(px(16.)))
+                .when(rtl, |d| d.pr(px(16.)))
                 .text_size(px(14.))
                 .text_color(tok::fg_primary())
                 .child(content),

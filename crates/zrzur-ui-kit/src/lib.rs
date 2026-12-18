@@ -289,6 +289,34 @@ pub mod shape {
         e.rounded_b(gpui::px(r))
     }
 
+    /// A coloured stripe on a card's start edge (an embed's or a bot card's
+    /// colour, a notice's tone) that takes the card's rounded corners, as
+    /// the web's `border-inline-start` / clipped strip does. A narrow strip
+    /// child cannot: GPUI clamps a quad's radius to half its width (a 4 px
+    /// strip gets 2 px, square-looking ends) and clips children to a
+    /// rectangle. So the stripe is the start border of an overlay the size
+    /// of the card's border box, with the card's radius `r`; GPUI draws a
+    /// border that follows the corner and thins out along it. Add it as a
+    /// child of a `relative()` card; `border`: the card's own border width
+    /// (absolute children sit inside it). Takes no mouse; Arabic: right.
+    pub fn start_stripe(width: f32, colour: gpui::Hsla, r: f32, border: f32) -> gpui::Div {
+        start_stripe_dir(width, colour, r, border, super::rtl())
+    }
+    /// `start_stripe` for a card with its own direction (an embed written
+    /// in Arabic in an English app): `rtl` puts the stripe on the right.
+    pub fn start_stripe_dir(width: f32, colour: gpui::Hsla, r: f32, border: f32, rtl: bool) -> gpui::Div {
+        use gpui::{Styled as _, div, px};
+        let d = div()
+            .absolute()
+            .top(px(-border))
+            .left(px(-border))
+            .right(px(-border))
+            .bottom(px(-border))
+            .rounded(px(r))
+            .border_color(colour);
+        if rtl { d.border_r(px(width)) } else { d.border_l(px(width)) }
+    }
+
     /// (lane detailA) A panel's rounded top-start corner that its children
     /// cannot paint square: GPUI clips children to a rectangle, so a
     /// header's fill showed a small square corner over the panel's curve.

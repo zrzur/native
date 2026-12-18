@@ -323,17 +323,20 @@ fn block(
                 .and_then(crate::ui::chat::css_colour)
                 .unwrap_or(z::border_strong());
             let rtl = panels::rtl();
+            // the web's `Card`: the box with its border, the accent a 4 px
+            // strip on the start edge in the box's rounded corners
             v_flex()
+                .relative()
                 .gap(px(8.))
                 .max_w(px(520.))
                 .p(px(12.))
+                .when(rtl, |d| d.pr(px(16.)))
+                .when(!rtl, |d| d.pl(px(16.)))
                 .rounded(px(8.))
                 .bg(z::box_bg())
                 .border_1()
                 .border_color(z::box_border())
-                .when(rtl, |d| d.border_r_4())
-                .when(!rtl, |d| d.border_l_4())
-                .border_color(colour)
+                .child(crate::ui::kit::shape::start_stripe(4., colour, 8., 1.))
                 .children(
                     components
                         .iter()
