@@ -571,7 +571,10 @@ fn note(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
 }
 
 impl Render for ScreenLayoutPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // (lane tall) the window's shape and screen as they are now (the
+        // settings cover the shell, which reads them otherwise)
+        crate::ui::screen_parts::set_window(window, cx);
         let p = colors(cx);
         let l = get();
         let view = cx.entity().downgrade();
