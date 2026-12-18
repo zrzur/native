@@ -14,6 +14,9 @@ pub(crate) struct InlineFragment {
     /// For an inlay, whose `range` is empty: whether the caret at its offset is drawn
     /// before it rather than after.
     pub(crate) caret_before: bool,
+    /// (Zrzur) The fragment reads right to left (a token in an Arabic run):
+    /// the caret before it is on its right edge.
+    pub(crate) rtl: bool,
 }
 
 impl InlineFragment {
@@ -25,7 +28,7 @@ impl InlineFragment {
         }
         self.x
             + self.text.as_ref().map_or(
-                if ix <= self.range.start {
+                if (ix <= self.range.start) != self.rtl {
                     px(0.)
                 } else {
                     self.width
@@ -61,7 +64,13 @@ impl From<ShapedLine> for InputLine {
 }
 impl InputLine {
     pub(crate) fn inline(text: SharedString, fragments: Vec<InlineFragment>) -> Self {
-        let width = fragments.last().map_or(px(0.), |f| f.x + f.width);
+        // (Zrzur) fragments are in text order; in a row with right-to-left
+        // text their x is in visual order, so the widest edge is the width
+        let width = fragments
+            .iter()
+            .map(|f| f.x + f.width)
+            .max()
+            .unwrap_or(px(0.));
         Self {
             len: text.len(),
             text,
@@ -84,6 +93,7 @@ impl InputLine {
                 text: None,
                 cells: Some(cells.clone()),
                 caret_before: false,
+                rtl: false,
             });
         }
         let shaped_width = shaped.width;
@@ -95,6 +105,7 @@ impl InputLine {
             text: Some(shaped),
             cells: None,
             caret_before: false,
+            rtl: false,
         });
         if end < len {
             // Anchored on the cell grid (which the shaped window matches for a verified
@@ -107,6 +118,7 @@ impl InputLine {
                 text: None,
                 cells: Some(cells.clone()),
                 caret_before: false,
+                rtl: false,
             });
         }
         let width = fragments.last().map_or(px(0.), |f| f.x + f.width);
@@ -156,7 +168,12 @@ impl InputLine {
                         return f.x_for_index(ix);
                     }
                 }
-                self.width
+                // (Zrzur) the end of a row whose last text reads right to
+                // left is on that text's left edge
+                fragments
+                    .last()
+                    .filter(|f| f.rtl)
+                    .map_or(self.width, |f| f.x_for_index(ix))
             }
         }
     }
@@ -164,30 +181,49 @@ impl InputLine {
         match &self.content {
             Content::Text(line) => line.closest_index_for_x(x),
             Content::Inline(fragments) => {
-                for f in fragments {
-                    if let Some(cells) = &f.cells
-                        && x <= f.x + f.width
-                    {
+                // (Zrzur) the leftmost fragment reaching x: the one under it
+                // (fragments are in text order, their x in visual order)
+                let hit = fragments
+                    .iter()
+                    .filter(|f| x <= f.x + f.width)
+                    .min_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+                if let Some(f) = hit {
+                    if let Some(cells) = &f.cells {
                         let local = x - f.x + cells.x_for_byte(f.range.start);
                         return cells
                             .closest_byte_for_x(local)
                             .clamp(f.range.start, f.range.end);
                     }
-                    if x <= f.x + f.width {
-                        // A click on an inlay lands on its offset.
-                        return f.text.as_ref().filter(|_| !f.range.is_empty()).map_or(
-                            if x - f.x < f.width / 2. {
-                                f.range.start
-                            } else {
-                                f.range.end
-                            },
-                            |line| f.range.start + line.closest_index_for_x(x - f.x),
-                        );
-                    }
+                    // A click on an inlay lands on its offset.
+                    return f.text.as_ref().filter(|_| !f.range.is_empty()).map_or(
+                        if (x - f.x < f.width / 2.) != f.rtl {
+                            f.range.start
+                        } else {
+                            f.range.end
+                        },
+                        |line| f.range.start + line.closest_index_for_x(x - f.x),
+                    );
                 }
-                self.len
+                // Past the right edge: the end of the rightmost fragment
+                fragments
+                    .iter()
+                    .max_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal))
+                    .filter(|f| f.rtl)
+                    .map_or(self.len, |f| f.range.start)
             }
         }
+    }
+    /// (Zrzur) The left edge of a token that starts at `ix` (where its
+    /// picture is drawn, whichever way its run reads); else the caret x.
+    pub(crate) fn left_x_for_index(&self, ix: usize) -> Pixels {
+        if let Content::Inline(fragments) = &self.content
+            && let Some(f) = fragments
+                .iter()
+                .find(|f| f.range.start == ix && !f.range.is_empty() && f.text.is_none() && f.cells.is_none())
+        {
+            return f.x;
+        }
+        self.x_for_index(ix)
     }
     /// The left and right edges of the characters in `range`, which lie in one fragment.
     /// Unlike [`Self::x_for_index`], an inlay at either end is outside them.

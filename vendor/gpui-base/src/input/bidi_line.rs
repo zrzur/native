@@ -9,9 +9,130 @@
 //! `LineLayout::rtl` marks the right-to-left runs so GPUI's carets and hit
 //! tests map offsets and x correctly. Lines with no right-to-left letter are
 //! shaped as before.
+//!
+//! The direction of the text, not of the interface, decides where it starts
+//! (Maher 2026-12-18): Arabic typed in the English interface starts on the
+//! right and German in the Arabic interface on the left, each paragraph by
+//! its own first strong letter, as the web composer does (CodeMirror with
+//! `perLineTextDirection` and `dir="auto"`). The field around it (its
+//! buttons, its placeholder when empty) keeps the interface direction.
 
-use gpui::{LineLayout, Pixels, ShapedLine, ShapedRun, SharedString, TextRun, Window, px};
-use unicode_bidi::BidiInfo;
+use std::ops::Range;
+
+use gpui::{LineLayout, Pixels, ShapedLine, ShapedRun, SharedString, TextAlign, TextRun, Window, px};
+use unicode_bidi::{BidiClass, BidiInfo, Level};
+
+/// The direction of a paragraph from its first strong letter (UAX #9 P2/P3,
+/// as `dir="auto"`): `Some(true)` right to left, `Some(false)` left to right,
+/// `None` when it has no strong letter (only digits, emoji, punctuation or
+/// nothing). Looks at the first 4096 characters at most.
+pub fn first_strong_rtl(text: impl IntoIterator<Item = char>) -> Option<bool> {
+    text.into_iter()
+        .take(4096)
+        .find_map(|c| match unicode_bidi::bidi_class(c) {
+            BidiClass::L => Some(false),
+            BidiClass::R | BidiClass::AL => Some(true),
+            _ => None,
+        })
+}
+
+/// The edge a paragraph of a text area starts at: its own direction, or when
+/// it has no strong letter (an empty line, digits or emoji only) the
+/// direction of the whole text (`fallback_rtl`, itself the interface's when
+/// the text has no letter at all), as an empty line of a `dir="auto"` box.
+pub fn paragraph_align(para_rtl: Option<bool>, fallback_rtl: bool) -> TextAlign {
+    if para_rtl.unwrap_or(fallback_rtl) {
+        TextAlign::Right
+    } else {
+        TextAlign::Left
+    }
+}
+
+/// How a single-line field aligns what is typed in it. A field at the
+/// interface's start edge (`own`, which the `Input` takes from the layout
+/// direction) follows its text: right-to-left text starts on the right,
+/// left-to-right text on the left. Text with no strong letter (digits, a
+/// masked password) keeps the field's alignment, and so does a field set
+/// apart on purpose (centred, or `Field::ltr` on the left in the Arabic
+/// interface).
+pub fn content_text_align(own: TextAlign, rtl_layout: bool, content_rtl: Option<bool>) -> TextAlign {
+    let start = if rtl_layout { TextAlign::Right } else { TextAlign::Left };
+    match content_rtl {
+        Some(rtl) if own == start => {
+            if rtl {
+                TextAlign::Right
+            } else {
+                TextAlign::Left
+            }
+        }
+        _ => own,
+    }
+}
+
+/// A row that holds inline tokens (custom emoji drawn as pictures) in visual
+/// order: its pieces from left to right, each a byte range of `text` that is
+/// either one whole token or text of one direction, with whether it reads
+/// right to left. A token counts as a neutral object (U+FFFC) for the bidi
+/// algorithm, so its source text (a Latin id) does not turn the row around.
+/// `tokens` are byte ranges in `text`, sorted.
+pub fn visual_pieces(text: &str, tokens: &[Range<usize>], para_rtl: bool) -> Vec<(Range<usize>, bool)> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let tokens: Vec<Range<usize>> = tokens
+        .iter()
+        .map(|t| t.start.min(text.len())..t.end.min(text.len()))
+        .filter(|t| !t.is_empty())
+        .collect();
+    let split = |run: Range<usize>| -> Vec<Range<usize>> {
+        let mut cuts: Vec<usize> = tokens
+            .iter()
+            .flat_map(|t| [t.start, t.end])
+            .filter(|&c| c > run.start && c < run.end)
+            .collect();
+        cuts.sort_unstable();
+        cuts.dedup();
+        let mut parts = Vec::with_capacity(cuts.len() + 1);
+        let mut at = run.start;
+        for c in cuts {
+            parts.push(at..c);
+            at = c;
+        }
+        parts.push(at..run.end);
+        parts
+    };
+    let logical = || split(0..text.len()).into_iter().map(|r| (r, false)).collect();
+    // A token's bytes become '*' (a neutral, as U+FFFC), same length
+    let mut masked = text.as_bytes().to_vec();
+    for t in &tokens {
+        masked[t.clone()].fill(b'*');
+    }
+    let Ok(masked) = String::from_utf8(masked) else {
+        return logical();
+    };
+    if !para_rtl && !has_rtl(&masked) {
+        return logical();
+    }
+    let level = if para_rtl { Level::rtl() } else { Level::ltr() };
+    let info = BidiInfo::new(&masked, Some(level));
+    let Some(para) = info.paragraphs.first() else {
+        return logical();
+    };
+    let (levels, runs) = info.visual_runs(para, para.range.clone());
+    let mut out = Vec::new();
+    for run in runs {
+        if run.is_empty() {
+            continue;
+        }
+        let rtl = levels[run.start].is_rtl();
+        let mut parts = split(run);
+        if rtl {
+            parts.reverse();
+        }
+        out.extend(parts.into_iter().map(|p| (p, rtl)));
+    }
+    out
+}
 
 fn has_rtl(text: &str) -> bool {
     text.chars().any(|c| {
@@ -40,50 +161,150 @@ fn slice_runs(runs: &[TextRun], start: usize, end: usize) -> Vec<TextRun> {
     out
 }
 
-/// `shape_line` in visual order for a line with right-to-left text
-pub(crate) fn shape_line(window: &mut Window, text: SharedString, font_size: Pixels, runs: &[TextRun]) -> ShapedLine {
-    let shaped = window.text_system().shape_line(text.clone(), font_size, runs, None);
-    if !has_rtl(&text) || runs.iter().map(|r| r.len).sum::<usize>() != text.len() {
-        return shaped;
+/// `shape_line` in visual order for a line with right-to-left text.
+/// `para_rtl` is the direction of the paragraph the line is; `None` takes it
+/// from the line's own first strong letter.
+pub(crate) fn shape_line(
+    window: &mut Window,
+    text: SharedString,
+    font_size: Pixels,
+    runs: &[TextRun],
+    para_rtl: Option<bool>,
+) -> ShapedLine {
+    if !(has_rtl(&text) || para_rtl == Some(true)) {
+        return window.text_system().shape_line(text, font_size, runs, None);
     }
-    let info = BidiInfo::new(&text, None);
-    let Some(para) = info.paragraphs.first() else {
+    let owned = text.to_string();
+    let level = para_rtl.map(|rtl| if rtl { Level::rtl() } else { Level::ltr() });
+    let info = BidiInfo::new(&owned, level);
+    shape_row(window, text, font_size, runs, Some(&info), 0)
+}
+
+/// The bidi analysis of a whole paragraph (one logical line of a text area),
+/// made once and shared by its wrapped rows, so a neutral at a row's edge
+/// (the `/` of a wrapped link, a `»`) is resolved between its neighbours in
+/// the paragraph, as a browser does, not at the row's edge. `None` for a
+/// left-to-right paragraph without right-to-left letters.
+pub(crate) fn paragraph_bidi(text: &str, para_rtl: bool) -> Option<BidiInfo<'_>> {
+    (para_rtl || has_rtl(text)).then(|| {
+        BidiInfo::new(text, Some(if para_rtl { Level::rtl() } else { Level::ltr() }))
+    })
+}
+
+/// Swap a paired punctuation mark for its mirror image (Bidi_Mirrored), as
+/// in a right-to-left run: `»` reads `«`, `(` reads `)`. Same byte length.
+pub fn mirrored(c: char) -> char {
+    match c {
+        '(' => ')',
+        ')' => '(',
+        '[' => ']',
+        ']' => '[',
+        '{' => '}',
+        '}' => '{',
+        '<' => '>',
+        '>' => '<',
+        '«' => '»',
+        '»' => '«',
+        '‹' => '›',
+        '›' => '‹',
+        _ => c,
+    }
+}
+
+/// The pieces a right-to-left run of `t` is shaped in, left to right, as
+/// ranges of `t`. GPUI shapes a piece with a left-to-right base, so only the
+/// stretch from the first to the last right-to-left letter goes as one piece
+/// (the neutrals inside it fall between two such letters and read right to
+/// left there too); the neutrals at its ends (spaces, `**`, `#`, `»`, emoji)
+/// are shaped one grapheme each and placed in reverse: the run's logical end
+/// on its left, its start on its right.
+pub fn rtl_pieces(t: &str) -> Vec<(Range<usize>, bool)> {
+    use unicode_segmentation::UnicodeSegmentation as _;
+    let strong = |c: char| matches!(unicode_bidi::bidi_class(c), BidiClass::R | BidiClass::AL);
+    let first = t.char_indices().find(|&(_, c)| strong(c)).map(|(i, _)| i);
+    let last = t
+        .char_indices()
+        .rev()
+        .find(|&(_, c)| strong(c))
+        .map(|(i, c)| i + c.len_utf8());
+    let edge = |from: usize, to: usize| -> Vec<(Range<usize>, bool)> {
+        let mut v: Vec<(Range<usize>, bool)> = t[from..to]
+            .grapheme_indices(true)
+            .map(|(i, g)| (from + i..from + i + g.len(), true))
+            .collect();
+        v.reverse();
+        v
+    };
+    match (first, last) {
+        (Some(a), Some(b)) => {
+            // marks and joiners that follow the last letter stay on it
+            let b = b + t[b..]
+                .char_indices()
+                .find(|&(_, c)| !matches!(unicode_bidi::bidi_class(c), BidiClass::NSM | BidiClass::BN))
+                .map_or(t.len() - b, |(i, _)| i);
+            let mut v = edge(b, t.len());
+            v.push((a..b, false));
+            v.extend(edge(0, a));
+            v
+        }
+        _ => edge(0, t.len()),
+    }
+}
+
+/// `shape_line` for one row (`text`) of a paragraph analysed in `bidi`, the
+/// row starting at `row_start` in it. With no analysis, the row is shaped
+/// as GPUI does.
+pub(crate) fn shape_row(
+    window: &mut Window,
+    text: SharedString,
+    font_size: Pixels,
+    runs: &[TextRun],
+    bidi: Option<&BidiInfo<'_>>,
+    row_start: usize,
+) -> ShapedLine {
+    let shaped = window.text_system().shape_line(text.clone(), font_size, runs, None);
+    let Some(info) = bidi else {
         return shaped;
     };
-    let (levels, visual) = info.visual_runs(para, para.range.clone());
+    let row = row_start..row_start + text.len();
+    if runs.iter().map(|r| r.len).sum::<usize>() != text.len() || row.end > info.text.len() {
+        return shaped;
+    }
+    let Some(para) = info
+        .paragraphs
+        .iter()
+        .find(|p| p.range.start <= row.start && row.end <= p.range.end)
+    else {
+        return shaped;
+    };
+    let (levels, visual) = info.visual_runs(para, row.clone());
     let mut glyph_runs: Vec<ShapedRun> = Vec::new();
     let mut rtl = Vec::new();
     let (mut x, mut ascent, mut descent) = (px(0.), shaped.ascent, shaped.descent);
-    for range in visual {
-        if range.is_empty() {
+    for run in visual {
+        if run.is_empty() {
             continue;
         }
-        let is_rtl = levels[range.start].is_rtl();
+        let is_rtl = levels[run.start].is_rtl();
+        // in the row's own offsets from here
+        let range = run.start - row_start..run.end - row_start;
         if is_rtl {
             rtl.push(range.clone());
         }
-        // GPUI shapes a piece with a left-to-right base, so spaces at the
-        // ends of a right-to-left piece would land on the wrong side: shape
-        // them apart and place them where they belong (the piece's logical
-        // end on its left, its start on its right)
-        let pieces: Vec<std::ops::Range<usize>> = if is_rtl {
-            let t = &text[range.clone()];
-            let lead = t.len() - t.trim_start().len();
-            let trail = t.len() - t.trim_end().len();
-            if lead + trail >= t.len() {
-                vec![range.clone()]
-            } else {
-                let core = range.start + lead..range.end - trail;
-                [range.end - trail..range.end, core, range.start..range.start + lead]
-                    .into_iter()
-                    .filter(|r| !r.is_empty())
-                    .collect()
-            }
+        let pieces: Vec<(Range<usize>, bool)> = if is_rtl {
+            rtl_pieces(&text[range.clone()])
+                .into_iter()
+                .map(|(r, edge)| (range.start + r.start..range.start + r.end, edge))
+                .collect()
         } else {
-            vec![range.clone()]
+            vec![(range.clone(), false)]
         };
-        for part in pieces {
-            let piece: SharedString = text[part.clone()].to_string().into();
+        for (part, edge) in pieces {
+            let piece: SharedString = if edge {
+                text[part.clone()].chars().map(mirrored).collect::<String>().into()
+            } else {
+                text[part.clone()].to_string().into()
+            };
             let piece_runs = slice_runs(runs, part.start, part.end);
             let line = window.text_system().shape_line(piece, font_size, &piece_runs, None);
             for run in line.runs.iter() {

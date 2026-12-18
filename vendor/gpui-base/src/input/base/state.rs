@@ -539,6 +539,9 @@ pub struct InputBaseState<M: InputModeKind> {
     pub(crate) disabled: bool,
     pub(crate) readonly: bool,
     pub(crate) text_align: TextAlign,
+    /// (Zrzur) The alignment the field was given; `text_align` is this, or
+    /// the edge its text reads from (see [`Self::sync_content_align`]).
+    pub(crate) own_text_align: TextAlign,
     pub(super) masked: bool,
     pub(super) clean_on_escape: bool,
     pub(super) submit_on_enter: bool,
@@ -981,12 +984,44 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     pub fn set_text_align(&mut self, text_align: TextAlign, cx: &mut Context<Self>) {
-        if !self.is_single_line() || self.text_align == text_align {
+        if !self.is_single_line() || self.own_text_align == text_align {
             return;
         }
 
+        self.own_text_align = text_align;
         self.text_align = text_align;
         cx.notify();
+    }
+
+    /// (Zrzur) The direction of the whole text from its first strong letter,
+    /// the source text of inline tokens (custom emoji ids) not counted;
+    /// `None` when it has no letter.
+    pub(super) fn text_direction_rtl(&self) -> Option<bool> {
+        let spans = self.token_spans();
+        let mut at = 0;
+        crate::input::bidi_line::first_strong_rtl(self.text.chars().filter(|c| {
+            let here = at;
+            at += c.len_utf8();
+            spans.is_empty() || !spans.iter().any(|s| s.range().contains(&here))
+        }))
+    }
+
+    /// (Zrzur) A single-line field aligns what is typed in it by the text's
+    /// own direction (Arabic on the right in the English interface, German on
+    /// the left in the Arabic one), unless it is masked, has a mask pattern
+    /// or was set apart on purpose (see `content_text_align`). Its frame and
+    /// buttons are not touched.
+    pub(super) fn sync_content_align(&mut self, rtl_layout: bool) {
+        if !self.is_single_line() {
+            return;
+        }
+        let content_rtl = if self.masked || !self.mask_pattern.is_none() || self.text.len() == 0 {
+            None
+        } else {
+            self.text_direction_rtl()
+        };
+        self.text_align =
+            crate::input::bidi_line::content_text_align(self.own_text_align, rtl_layout, content_rtl);
     }
 
     /// Flip the password mask.
@@ -1108,6 +1143,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             disabled: false,
             readonly: false,
             text_align: TextAlign::Left,
+            own_text_align: TextAlign::Left,
             masked: false,
             clean_on_escape: false,
             submit_on_enter: false,

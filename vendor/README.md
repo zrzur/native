@@ -78,3 +78,21 @@ on an upgrade and offered upstream.
   placeholder's first strong letter. `empty_field_align` and
   `empty_caret_x` in `src/input/base/element.rs` (`layout_cursors`,
   `caret_for`, and the line-alignment loops in prepaint), with tests.
+- Text starts where it reads from, not where the interface does (Maher
+  2026-12-18): a single-line field at the interface's start edge aligns its
+  text by the text's first strong letter (`content_text_align`, synced in
+  prepaint; masked fields, mask patterns, centred fields and `Field::ltr` in
+  Arabic keep theirs; `own_text_align` keeps the given alignment). In a text
+  area every paragraph takes its own direction as before, a paragraph with
+  no letter (empty, digits, emoji) the whole text's, else the interface's
+  (`paragraph_align`, `LineLayout::start_align_or`). Wrapped rows share one
+  UAX #9 analysis of their paragraph (`paragraph_bidi`, `shape_row`), so a
+  row starting with a Latin word in an Arabic paragraph stays right to left
+  and a `/` at a row's edge is resolved in the paragraph. Neutrals at the
+  ends of a right-to-left run (`**`, `#`, `»`, emoji) are shaped one
+  grapheme each in reverse, paired marks mirrored (`»` reads `«`). Rows with
+  inline tokens (custom emoji) are laid out in visual order too
+  (`visual_pieces`; a token is a neutral, its Latin id not counted;
+  `InlineFragment::rtl`, `InputLine::left_x_for_index`,
+  `LineLayout::token_position_for_index`). Rules re-exported as `input::text_direction` (doc-hidden) and tested in
+  the app (`apps/desktop/src/ui/chat.rs`, `composer_direction_tests`).

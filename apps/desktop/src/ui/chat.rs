@@ -1205,6 +1205,17 @@ impl ChatView {
                 self.composer.update(cx, |s, cx| s.set_value("", window, cx));
             }
             "emoji-picker" => self.open_picker(PickerTarget::Composer, window, cx),
+            // `composer-set <text>`: puts the text in the composer to look at
+            // it (`\n` a new line); `composer-set` alone empties it. Nothing is
+            // sent, and the saved draft is not touched: text typed with keys
+            // afterwards is saved as usual, so clear that with keys too.
+            "composer-set" => {
+                let text = arg.replace("\\n", "\n");
+                self.composer.update(cx, |s, cx| {
+                    s.set_value(text, window, cx);
+                    s.focus(window, cx);
+                });
+            }
             "react-picker" => {
                 if let Some(id) = self.last_message_id() {
                     self.open_picker(PickerTarget::React(id), window, cx);
@@ -4500,5 +4511,100 @@ mod css_colour_tests {
         assert_eq!(g[0], css_colour("#ff0000").unwrap());
         assert_eq!(g[1], css_colour("#00ff00").unwrap());
         assert!(css_colours("red").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod composer_direction_tests {
+    //! (Zrzur 2026-12-18) The direction rules every input follows
+    //! (vendor/gpui-base/src/input/bidi_line.rs; the vendored crate is not a
+    //! workspace member, so its rules are checked here).
+    use gpui::TextAlign;
+    use gpui_base::input::text_direction::*;
+
+    #[test]
+    fn direction_comes_from_the_first_strong_letter() {
+        assert_eq!(first_strong_rtl("مرحبا Zrzur".chars()), Some(true));
+        assert_eq!(first_strong_rtl("Hallo مرحبا".chars()), Some(false));
+        assert_eq!(first_strong_rtl("Grüße aus Berlin".chars()), Some(false));
+        // digits, emoji, punctuation, markdown marks are not letters
+        assert_eq!(first_strong_rtl("123 😀 » **# > `".chars()), None);
+        assert_eq!(first_strong_rtl("> **مرحبا** world".chars()), Some(true));
+        assert_eq!(first_strong_rtl("12 שלום".chars()), Some(true));
+        assert_eq!(first_strong_rtl("".chars()), None);
+    }
+
+    #[test]
+    fn a_paragraph_without_letters_follows_the_whole_text() {
+        assert_eq!(paragraph_align(Some(true), false), TextAlign::Right);
+        assert_eq!(paragraph_align(Some(false), true), TextAlign::Left);
+        assert_eq!(paragraph_align(None, true), TextAlign::Right);
+        assert_eq!(paragraph_align(None, false), TextAlign::Left);
+    }
+
+    #[test]
+    fn a_field_follows_its_text_not_the_interface() {
+        use TextAlign::*;
+        // English interface: Arabic starts on the right, German on the left
+        assert_eq!(content_text_align(Left, false, Some(true)), Right);
+        assert_eq!(content_text_align(Left, false, Some(false)), Left);
+        // Arabic interface: German starts on the left, Arabic on the right
+        assert_eq!(content_text_align(Right, true, Some(false)), Left);
+        assert_eq!(content_text_align(Right, true, Some(true)), Right);
+        // no letter (digits, a password's dots): the field's own edge
+        assert_eq!(content_text_align(Right, true, None), Right);
+        assert_eq!(content_text_align(Left, false, None), Left);
+        // set apart on purpose: `Field::ltr` in Arabic, a centred number
+        assert_eq!(content_text_align(Left, true, Some(true)), Left);
+        assert_eq!(content_text_align(Center, false, Some(true)), Center);
+    }
+
+    #[test]
+    fn neutrals_at_the_ends_of_a_right_to_left_run_go_on_its_sides() {
+        let pieces = |t: &str| -> Vec<String> {
+            rtl_pieces(t).into_iter().map(|(r, _)| t[r].to_string()).collect()
+        };
+        // "**مرحبا** " : the logical end on the left, the start on the right
+        assert_eq!(pieces("**مرحبا** "), vec![" ", "*", "*", "مرحبا", "*", "*"]);
+        // neutrals inside, between two letters, stay in the piece
+        assert_eq!(pieces("# عنوان (نص) هنا"), vec!["عنوان (نص) هنا", " ", "#"]);
+        // no letter at all: every grapheme apart, reversed; an emoji with a
+        // skin tone stays whole
+        assert_eq!(pieces("» 👍🏽"), vec!["👍🏽", " ", "»"]);
+        // a mark after the last letter stays on it
+        assert_eq!(pieces("مرحباً!"), vec!["!", "مرحباً"]);
+        assert_eq!(mirrored('»'), '«');
+        assert_eq!(mirrored('('), ')');
+        assert_eq!(mirrored('→'), '→');
+        assert_eq!(mirrored('»').len_utf8(), '»'.len_utf8());
+    }
+
+    #[test]
+    fn tokens_are_neutral_and_pieces_come_in_visual_order() {
+        // "مرحبا <tok> سلام": one right-to-left row, the token between
+        let text = "مرحبا :01ABCDEF: سلام";
+        let a = "مرحبا ".len();
+        let tok = a..a + ":01ABCDEF:".len();
+        let pieces = visual_pieces(text, &[tok.clone()], true);
+        let ranges: Vec<_> = pieces.iter().map(|(r, _)| r.clone()).collect();
+        assert_eq!(ranges, vec![tok.end..text.len(), tok.clone(), 0..tok.start]);
+        assert!(pieces.iter().all(|(_, rtl)| *rtl));
+        // the token's Latin id does not make the paragraph left to right
+        assert_eq!(first_strong_rtl(text.replace(":01ABCDEF:", "\u{FFFC}").chars()), Some(true));
+        // a Latin row with a token keeps logical order
+        let latin = "hi :01ABCDEF: there";
+        let tok = 3..3 + ":01ABCDEF:".len();
+        let pieces = visual_pieces(latin, &[tok.clone()], false);
+        assert_eq!(
+            pieces,
+            vec![(0..3, false), (tok.clone(), false), (tok.end..latin.len(), false)]
+        );
+        // Latin inside an Arabic row stays left to right in its place
+        let mixed = "مرحبا Zrzur :01ABCDEF:";
+        let tok = mixed.len() - ":01ABCDEF:".len()..mixed.len();
+        let pieces = visual_pieces(mixed, &[tok.clone()], true);
+        assert_eq!(pieces.first().map(|p| p.0.clone()), Some(tok));
+        assert!(pieces.iter().any(|(r, rtl)| !rtl && &mixed[r.clone()] == "Zrzur"));
+        assert_eq!(visual_pieces("", &[], true), vec![]);
     }
 }

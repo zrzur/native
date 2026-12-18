@@ -3100,6 +3100,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         last_layout: &LastLayout,
         font_size: Pixels,
         runs: &[TextRun],
+        fallback_rtl: bool,
         window: &mut Window,
     ) -> Vec<LineLayout> {
         use crate::input::display_map::{InlineFragment, InputLine};
@@ -3125,67 +3126,83 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                         .wrapped_lines
                         .clone()
                 };
+                // (Zrzur) The paragraph reads by its first strong letter,
+                // a token's source text (a Latin id) not counted
+                let line_tokens: Vec<(Range<usize>, Pixels)> = {
+                    let first = spans.partition_point(|s| s.range().end <= line_start);
+                    spans[first..]
+                        .iter()
+                        .take_while(|s| s.range().start < line_start + text.len())
+                        .map(|s| {
+                            let local = s.range().start.saturating_sub(line_start)
+                                ..(s.range().end - line_start).min(text.len());
+                            (local, cache.widths.get(s.token()).copied().unwrap_or_default())
+                        })
+                        .collect()
+                };
+                let para_rtl = {
+                    let mut at = 0;
+                    crate::input::bidi_line::first_strong_rtl(text.chars().filter(|c| {
+                        let here = at;
+                        at += c.len_utf8();
+                        !line_tokens.iter().any(|(t, _)| t.contains(&here))
+                    }))
+                    .unwrap_or(fallback_rtl)
+                };
                 let mut lines: SmallVec<[InputLine; 1]> = SmallVec::new();
                 for range in ranges {
-                    let mut fragments = Vec::new();
-                    let mut offset = range.start;
-                    let mut x = px(0.);
-                    let first =
-                        spans.partition_point(|s| s.range().end <= line_start + range.start);
-                    for span in spans[first..]
+                    // The row's tokens, relative to the row
+                    let row_tokens: Vec<(Range<usize>, Pixels)> = line_tokens
                         .iter()
-                        .take_while(|s| s.range().start < line_start + range.end)
-                    {
-                        let local = span.range().start - line_start..span.range().end - line_start;
-                        if offset < local.start {
-                            let part = offset..local.start;
-                            let shaped = window.text_system().shape_line(
-                                text[part.clone()].to_owned().into(),
-                                font_size,
-                                &runs_for_range(runs, run_offset, &part),
-                                None,
-                            );
-                            let width = shaped.width;
+                        .filter(|(t, _)| t.start < range.end && t.end > range.start)
+                        .map(|(t, w)| {
+                            (t.start.max(range.start) - range.start..t.end.min(range.end) - range.start, *w)
+                        })
+                        .collect();
+                    let token_ranges: Vec<Range<usize>> =
+                        row_tokens.iter().map(|(t, _)| t.clone()).collect();
+                    // Pieces left to right; each fragment keeps its text range
+                    let mut fragments = Vec::new();
+                    let mut x = px(0.);
+                    for (piece, rtl) in crate::input::bidi_line::visual_pieces(
+                        &text[range.clone()],
+                        &token_ranges,
+                        para_rtl,
+                    ) {
+                        if let Some((_, width)) = row_tokens.iter().find(|(t, _)| *t == piece) {
                             fragments.push(InlineFragment {
-                                range: part.start - range.start..part.end - range.start,
+                                range: piece,
                                 x,
-                                width,
-                                text: Some(shaped),
+                                width: *width,
+                                text: None,
                                 cells: None,
                                 caret_before: false,
+                                rtl,
                             });
-                            x += width;
+                            x += *width;
+                            continue;
                         }
-                        let width = cache.widths.get(span.token()).copied().unwrap_or_default();
-                        fragments.push(InlineFragment {
-                            range: local.start - range.start..local.end - range.start,
-                            x,
-                            width,
-                            text: None,
-                            cells: None,
-                            caret_before: false,
-                        });
-                        x += width;
-                        offset = local.end;
-                    }
-                    if offset < range.end {
-                        let part = offset..range.end;
-                        let shaped = window.text_system().shape_line(
+                        let part = piece.start + range.start..piece.end + range.start;
+                        let shaped = crate::input::bidi_line::shape_line(
+                            window,
                             text[part.clone()].to_owned().into(),
                             font_size,
                             &runs_for_range(runs, run_offset, &part),
-                            None,
+                            Some(rtl),
                         );
                         let width = shaped.width;
                         fragments.push(InlineFragment {
-                            range: part.start - range.start..part.end - range.start,
+                            range: piece,
                             x,
                             width,
                             text: Some(shaped),
                             cells: None,
                             caret_before: false,
+                            rtl,
                         });
+                        x += width;
                     }
+                    fragments.sort_by_key(|f| f.range.start);
                     lines.push(InputLine::inline(text[range].to_owned().into(), fragments));
                 }
                 let indent = state.display_map.line(row).map_or(0, |line| line.indent);
@@ -3202,6 +3219,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 LineLayout::new()
                     .inline_lines(lines)
                     .wrap_indent(wrap_indent)
+                    .with_para_rtl(Some(para_rtl))
             })
             .collect()
     }
@@ -3301,7 +3319,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             let first = spans.partition_point(|s| s.range().end <= start);
             for span in spans[first..].iter().take_while(|s| s.range().start < end) {
                 if let Some(position) =
-                    layout.lines[ix].position_for_index(span.range().start - start, layout, false)
+                    layout.lines[ix].token_position_for_index(span.range().start - start, layout)
                 {
                     placements.push((
                         state.token_context(span, layout.line_height, width),
@@ -3357,11 +3375,12 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         runs: &[TextRun],
         bg_segments: &[(Range<usize>, Hsla)],
         whitespace_indicators: Option<WhitespaceIndicators>,
+        fallback_rtl: bool,
         window: &mut Window,
     ) -> Vec<LineLayout> {
         let is_single_line = state.is_single_line();
         if state.tokens_visible() {
-            return Self::layout_token_lines(state, last_layout, font_size, runs, window);
+            return Self::layout_token_lines(state, last_layout, font_size, runs, fallback_rtl, window);
         }
 
         let tab_stop = tab_stop_width(
@@ -3376,7 +3395,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             let aligned_runs = align_runs_to_char_boundaries(&text, runs);
             let line_runs = aligned_runs.as_deref().unwrap_or(runs);
             // (Zrzur) mixed Arabic/Latin in visual order
-            let mut shaped_line = crate::input::bidi_line::shape_line(window, text, font_size, line_runs);
+            let mut shaped_line = crate::input::bidi_line::shape_line(window, text, font_size, line_runs, None);
             expand_tabs(&mut shaped_line, tab_stop);
 
             let line_layout = LineLayout::new()
@@ -3394,7 +3413,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
 
             for (line, line_runs) in placeholder_line_runs(&placeholder_text, runs) {
                 // (Zrzur) mixed Arabic/Latin in visual order
-                let shaped_line = crate::input::bidi_line::shape_line(window, line.to_string().into(), font_size, &line_runs);
+                let shaped_line = crate::input::bidi_line::shape_line(window, line.to_string().into(), font_size, &line_runs, None);
                 line_has_background |= has_background(&line_runs);
                 placeholder_lines.push(shaped_line);
             }
@@ -3467,6 +3486,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 .expect("line should exists in wrapper");
 
             debug_assert_eq!(line_item.len(), line_text.len());
+            // (Zrzur) Every row of a wrapped paragraph reads in the
+            // paragraph's direction (its first strong letter, else the whole
+            // text's), not in the direction of the row's own first letter
+            let para_rtl = crate::input::bidi_line::first_strong_rtl(line_text.chars());
+            let bidi = crate::input::bidi_line::paragraph_bidi(&line_text, para_rtl.unwrap_or(fallback_rtl));
 
             let mut wrapped_lines: SmallVec<[InputLine; 1]> = SmallVec::with_capacity(1);
             let mut line_has_background = false;
@@ -3493,7 +3517,14 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 let line_runs =
                     align_runs_to_char_boundaries(&sub_line, &line_runs).unwrap_or(line_runs);
                 // (Zrzur) mixed Arabic/Latin in visual order
-                let mut shaped_line = crate::input::bidi_line::shape_line(window, sub_line, font_size, &line_runs);
+                let mut shaped_line = crate::input::bidi_line::shape_row(
+                    window,
+                    sub_line,
+                    font_size,
+                    &line_runs,
+                    bidi.as_ref(),
+                    range.start,
+                );
                 expand_tabs(&mut shaped_line, tab_stop);
 
                 line_has_background |= has_background(&line_runs);
@@ -3539,6 +3570,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                             text: Some(text),
                             caret_before: false,
                             cells: None,
+                            rtl: false,
                         });
                         x += width;
                         start = at;
@@ -3564,6 +3596,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                         text: Some(label),
                         caret_before: inlay.caret_before,
                         cells: None,
+                        rtl: false,
                     });
                     x += width;
                 }
@@ -3594,7 +3627,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 .inline_lines(wrapped_lines)
                 .wrap_indent(wrap_indent)
                 .with_background(line_has_background)
-                .with_whitespaces(whitespace_indicators.clone());
+                .with_whitespaces(whitespace_indicators.clone())
+                .with_para_rtl(para_rtl);
             lines.push(line_layout);
 
             // +1 for the `\n`
@@ -4166,7 +4200,10 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         // Text stretched past an end is drawn that far from where it scrolled
         // to, inside the frame that clips it, and springs back over the next
         // frames. Scrolling and everything measured from it stay exact.
+        let rtl_layout = crate::LayoutDirection::global(cx).is_rtl();
         let mut stretch = self.state.update(cx, |state, cx| {
+            // (Zrzur) a field starts its text at the edge the text reads from
+            state.sync_content_align(rtl_layout);
             state.display_map.set_font(font, text_size, cx);
             let tab_size = state.mode.tab_size().tab_size;
             state.display_map.set_tab_size(tab_size, cx);
@@ -4428,6 +4465,10 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             .deferred_scroll_offset
             .map_or_else(|| state.scroll_handle.offset().x, |offset| offset.x);
         let text_window = Self::text_window(&state, scroll_x, text_width, window);
+        // (Zrzur) A paragraph with no letter of its own reads like the whole
+        // text, and an empty text like the interface
+        let rtl_layout = crate::LayoutDirection::global(cx).is_rtl();
+        let fallback_rtl = state.text_direction_rtl().unwrap_or(rtl_layout);
         let mut lines = Self::layout_lines(
             &state,
             &display_text,
@@ -4438,6 +4479,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             &runs,
             &document_colors,
             whitespace_indicators.clone(),
+            fallback_rtl,
             window,
         );
         // A text area starts each paragraph at the edge it reads from, the way
@@ -4447,7 +4489,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             empty_field_align(
                 state.is_single_line() || state.is_code_editor(),
                 state.text_align,
-                crate::LayoutDirection::global(cx).is_rtl(),
+                rtl_layout,
             )
         });
         for line in &mut lines {
@@ -4456,7 +4498,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             } else if state.is_single_line() || state.is_code_editor() {
                 state.text_align
             } else {
-                line.start_align()
+                line.start_align_or(fallback_rtl)
             };
         }
 
@@ -4674,6 +4716,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                     &runs,
                     &document_colors,
                     whitespace_indicators,
+                    fallback_rtl,
                     window,
                 );
                 for line in &mut lines {
@@ -4682,7 +4725,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                     } else if state.is_single_line() || state.is_code_editor() {
                         state.text_align
                     } else {
-                        line.start_align()
+                        line.start_align_or(fallback_rtl)
                     };
                 }
                 last_layout.lines = Rc::new(lines);

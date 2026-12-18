@@ -1742,6 +1742,10 @@ pub(crate) struct LineLayout {
     pub(crate) longest_width: Pixels,
     /// The edge this line's rows are aligned to.
     pub(crate) align: TextAlign,
+    /// (Zrzur) The paragraph's direction when its rows' text is not what is
+    /// read (inline tokens keep their source text): `Some(rtl)` set by the
+    /// layout, `None` taken from the rows' first strong letter.
+    pub(crate) para_rtl: Option<bool>,
     pub(crate) whitespace_indicators: Option<WhitespaceIndicators>,
     /// Whitespace indicators: (line_index, x_position, the tab's width, or `None` for a space)
     pub(crate) whitespace_chars: Vec<(usize, Pixels, Option<Pixels>)>,
@@ -1756,6 +1760,7 @@ impl LineLayout {
             len: 0,
             longest_width: px(0.),
             align: TextAlign::Left,
+            para_rtl: None,
             wrapped_lines: SmallVec::new(),
             wrap_indent: px(0.),
             whitespace_chars: Vec::new(),
@@ -1790,16 +1795,29 @@ impl LineLayout {
     /// The edge a paragraph starts at: the right for one whose first strong
     /// character reads right to left (UAX #9, P2 and P3), else the left.
     pub(crate) fn start_align(&self) -> TextAlign {
-        let direction = self
-            .wrapped_lines
-            .iter()
-            .map(|row| unicode_bidi::get_base_direction(row.text.as_ref()))
-            .find(|direction| *direction != unicode_bidi::Direction::Mixed);
-        if direction == Some(unicode_bidi::Direction::Rtl) {
-            TextAlign::Right
-        } else {
-            TextAlign::Left
-        }
+        self.start_align_or(false)
+    }
+
+    /// (Zrzur) The paragraph's direction: set by the layout, or from the
+    /// first strong letter of its rows; `None` when it has no letter.
+    pub(crate) fn para_rtl(&self) -> Option<bool> {
+        self.para_rtl.or_else(|| {
+            self.wrapped_lines
+                .iter()
+                .find_map(|row| crate::input::bidi_line::first_strong_rtl(row.text.chars()))
+        })
+    }
+
+    /// (Zrzur) The edge this paragraph starts at: its own direction, or
+    /// `fallback_rtl` (the whole text's) when it has no letter.
+    pub(crate) fn start_align_or(&self, fallback_rtl: bool) -> TextAlign {
+        crate::input::bidi_line::paragraph_align(self.para_rtl(), fallback_rtl)
+    }
+
+    /// (Zrzur) Set the paragraph's direction (see [`Self::para_rtl`]).
+    pub(crate) fn with_para_rtl(mut self, para_rtl: Option<bool>) -> Self {
+        self.para_rtl = para_rtl;
+        self
     }
 
     /// Where the given visual line starts, from the left of a text area
@@ -1908,6 +1926,27 @@ impl LineLayout {
         last_layout: &LastLayout,
         line_end_affinity: bool,
     ) -> Option<Point<Pixels>> {
+        self.position_for_index_at(offset, last_layout, line_end_affinity, false)
+    }
+
+    /// (Zrzur) Where the token starting at `offset` is drawn: its left edge,
+    /// also when it sits in a right-to-left run (where the caret before it
+    /// is on its right).
+    pub(crate) fn token_position_for_index(
+        &self,
+        offset: usize,
+        last_layout: &LastLayout,
+    ) -> Option<Point<Pixels>> {
+        self.position_for_index_at(offset, last_layout, false, true)
+    }
+
+    fn position_for_index_at(
+        &self,
+        offset: usize,
+        last_layout: &LastLayout,
+        line_end_affinity: bool,
+        token_left_edge: bool,
+    ) -> Option<Point<Pixels>> {
         let mut acc_len = 0;
         let mut offset_y = px(0.);
 
@@ -1926,8 +1965,12 @@ impl LineLayout {
             };
 
             if matches {
-                let x = line.x_for_index(offset.saturating_sub(acc_len))
-                    + self.row_x(i, last_layout.content_width);
+                let local = offset.saturating_sub(acc_len);
+                let x = if token_left_edge {
+                    line.left_x_for_index(local)
+                } else {
+                    line.x_for_index(local)
+                } + self.row_x(i, last_layout.content_width);
                 return Some(point(x, offset_y));
             }
 
