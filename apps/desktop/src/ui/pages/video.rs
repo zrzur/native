@@ -753,7 +753,7 @@ impl Page {
             Shape::Audio | Shape::Post => 560.,
             Shape::Wide => 960.,
         };
-        // with the player here, the site's page is a small second way
+        // the browser button only shows when the player cannot play here
         let plays = crate::ui::web_player::supported() && !crate::ui::web_player::failed(&format!("video:{}:{}", video.site, video.id));
         let open = parts::icon_button(&p, "video-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), if plays { Variant::Outlined } else { Variant::Filled })
             .on_click(move |_, window, cx| crate::ui::interactions::open_link(&page, window, cx));
@@ -787,7 +787,6 @@ impl Page {
                                 .child(crate::ui::web_player::surface(key, address, None)),
                         ),
                     )
-                    .child(div().w_full().pb(px(12.)).flex().justify_center().child(open))
                     .into_any_element();
             }
         }
