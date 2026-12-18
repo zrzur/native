@@ -31,6 +31,8 @@ pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
         // soundboard sounds played in your call, and its list (ui/voice/soundboard.rs)
         let files = state.read(cx).config.as_ref().and_then(|c| c.files_url());
         crate::ui::voice::soundboard::on_gateway(e, files, cx);
+        // (G-039) the slowmode waits the server gives after a send
+        crate::ui::messages::slowmode::on_gateway(e, cx);
         // bots' answers, forms and progress (ui/interactions, lane panels)
         crate::ui::interactions::on_gateway(e, state.clone(), cx);
         // (lane feathers) billing on Ready and when your own badges change

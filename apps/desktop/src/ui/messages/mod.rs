@@ -34,6 +34,7 @@ pub mod media_picker;
 pub mod recorder;
 pub mod reply_preview;
 pub mod shield;
+pub mod slowmode;
 pub mod sticker;
 pub mod system;
 pub mod unread_callout;

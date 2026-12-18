@@ -19,7 +19,7 @@
 //! of a server).
 
 pub mod category;
-mod duration;
+pub(crate) mod duration;
 pub mod overview;
 pub mod perms;
 pub mod tags;

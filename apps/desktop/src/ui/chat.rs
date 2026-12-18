@@ -588,6 +588,10 @@ impl ChatView {
                             return;
                         }
                     }
+                    // (G-039) in slowmode: nothing is sent, the text stays
+                    if this.channel.as_deref().is_some_and(|c| crate::ui::messages::slowmode::blocked(&this.state.read(cx).store, c)) {
+                        return;
+                    }
                     // (G-038) too long to send: Enter turns it into message.txt
                     if this.too_long(&text, cx) {
                         this.send_as_file(window, cx);
@@ -672,6 +676,10 @@ impl ChatView {
                     .update(cx, |this, cx| {
                         let expired = this.state.update(cx, |s, _| s.store.expire_typing());
                         if this.channel.as_ref().is_some_and(|c| expired.contains(c)) {
+                            cx.notify();
+                        }
+                        // (G-039) the slowmode countdown
+                        if this.channel.as_deref().is_some_and(crate::ui::messages::slowmode::ticking) {
                             cx.notify();
                         }
                     })
@@ -3368,7 +3376,8 @@ impl ChatView {
                 )
                 .children(as_file)
         });
-        let ready = (has_text || has_files) && !too_long;
+        let slow_blocked = crate::ui::messages::slowmode::blocked(&self.state.read(cx).store, &channel);
+        let ready = (has_text || has_files) && !too_long && !slow_blocked;
         let send = can_send.then(|| {
             let w = weak.clone();
             let btn = IconBtn::new("composer-send", "paper-plane-tilt", 40., 22.).tooltip(t("Send message").into_owned());
@@ -3384,6 +3393,10 @@ impl ChatView {
                         .on_click(move |_, window, cx| {
                             w.update(cx, |this, cx| {
                                 let text = this.composer.read(cx).value().to_string();
+                                // (G-039) in slowmode: nothing is sent
+                                if this.channel.as_deref().is_some_and(|c| crate::ui::messages::slowmode::blocked(&this.state.read(cx).store, c)) {
+                                    return;
+                                }
                                 // (G-038) too long: it becomes message.txt first
                                 if this.too_long(&text, cx) {
                                     this.send_as_file(window, cx);
@@ -3432,7 +3445,22 @@ impl ChatView {
         });
 
         // CompositionInfo.tsx `Bar` (above the box, in the list's last 26 px)
-        let typing_bar = typing_text.map(|text| {
+        // (G-039) the slowmode timer at the line's end (`SlowmodeHolder`,
+        // margin-inline-start auto): clock, 12 px semibold, muted
+        let slowmode = crate::ui::messages::slowmode::label(&self.state.read(cx).store, &channel).map(|(text, tip)| {
+            crate::ui::kit::hrow()
+                .id("composer-slowmode")
+                .flex_none()
+                .when(rtl, |d| d.mr_auto())
+                .when(!rtl, |d| d.ml_auto())
+                .gap(px(6.))
+                .items_center()
+                .text_color(p.fg_muted)
+                .child(crate::ui::kit::icon::icon("clock", 16., p.fg_muted))
+                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(text))
+                .tooltip(move |window, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx))
+        });
+        let typing_bar = (typing_text.is_some() || slowmode.is_some()).then(|| {
             crate::ui::kit::hrow()
                 .absolute()
                 .bottom_full()
@@ -3446,16 +3474,19 @@ impl ChatView {
                 .text_color(p.fg_muted)
                 // CompositionInfo.tsx `Typing`: the flock rising and falling,
                 // the line rising in (zRiseIn 160ms)
-                .child(crate::ui::kit::presence::rise_in(
-                    crate::ui::kit::hrow()
-                        .min_w_0()
-                        .gap(px(8.))
-                        .items_center()
-                        .child(crate::ui::kit::presence::flock_dots("typing-flock", true, p.fg_muted))
-                        .child(div().min_w_0().truncate().child(text)),
-                    "typing-rise",
-                    160,
-                ))
+                .children(typing_text.map(|text| {
+                    crate::ui::kit::presence::rise_in(
+                        crate::ui::kit::hrow()
+                            .min_w_0()
+                            .gap(px(8.))
+                            .items_center()
+                            .child(crate::ui::kit::presence::flock_dots("typing-flock", true, p.fg_muted))
+                            .child(div().min_w_0().truncate().child(text)),
+                        "typing-rise",
+                        160,
+                    )
+                }))
+                .children(slowmode)
         });
 
         let paste_view = weak.clone();
