@@ -142,7 +142,10 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 crate::ui::menus::open_account_menu(&st, at, window, cx);
             }
         })
-        .child(avatar_in_dock(picture, presence, &p, tok::bg_dock()))
+        // the web's `AccountBar`: 40 px in the card (44 only when compact),
+        // so the round picture keeps 8 px of card around it and does not
+        // fill the card's rounded corner
+        .child(avatar_in_dock(picture, 40., presence, &p, tok::bg_dock()))
         .child(
             v_flex()
                 .min_w_0()
@@ -239,7 +242,7 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
                     }
                 })
                 // no card under it: the dot is cut out of the frame colour
-                .child(avatar_in_dock(picture, presence, &p, tok::bg_frame())),
+                .child(avatar_in_dock(picture, 44., presence, &p, tok::bg_frame())),
         )
         // the card sits over the channel list: a click on it never reaches
         // the row under it (the row's invite and settings buttons)
@@ -247,12 +250,12 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// The 44 px picture with its status dot cut out of the dock colour.
-fn avatar_in_dock(picture: Option<String>, presence: Option<super::avatar::Presence>, p: &crate::theme::Palette, cut: gpui::Hsla) -> AnyElement {
+/// The dock's picture (`size` px) with its status dot cut out of the dock colour.
+fn avatar_in_dock(picture: Option<String>, size: f32, presence: Option<super::avatar::Presence>, p: &crate::theme::Palette, cut: gpui::Hsla) -> AnyElement {
     // the status dot's cut-out matches what is under it, not the channel
     // list, and the card's hover fill over it
     let ring = super::avatar::Ring::on(cut).hover("dock-identity", tok::fg_primary().opacity(0.06));
-    super::avatar::avatar_on(picture, 44., p, presence, ring)
+    super::avatar::avatar_on(picture, size, p, presence, ring)
 }
 
 /// `controlButton`: 32 x 32, radius 8, `--z-icon-neutral`; hover only
