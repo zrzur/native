@@ -19,3 +19,26 @@ on an upgrade and offered upstream.
   Measured (debug build, home, 30 s): 1.9 % -> 0.8 % of a core shown,
   2.8 % -> 1.1 % minimised; the VSyncProvider thread idles.
   Files: `src/platform.rs`, `src/window.rs`, `src/events.rs`.
+
+## gpui 0.3.0 (Apache-2.0, Zed Industries)
+
+- `LineLayout::rtl`: byte ranges laid out right to left. Empty for GPUI's
+  own shaping (nothing changes then). When set, the glyphs are in visual
+  order and `x_for_index`, `index_for_x` and `closest_index_for_x` map
+  offsets and x per cluster (before a right-to-left cluster = its right
+  edge). `paint_line` looks a glyph's colour up again when the glyphs go back
+  to an earlier offset. `ShapedLine::with_layout` swaps in such a layout.
+  Every `LineLayout { .. }` literal in the vendored crates gained
+  `..Default::default()`.
+  Files: `src/text_system/line_layout.rs`, `src/text_system/line.rs`.
+
+## gpui-base 1.0.0 (Apache-2.0, Longbridge)
+
+- Inputs show mixed Arabic and Latin in visual order:
+  `src/input/bidi_line.rs` splits a line into UAX #9 visual runs (direction
+  from the first strong letter, like `dir="auto"`), shapes each on its own
+  (spaces at the ends of a right-to-left run apart, on the right side) and
+  sets `LineLayout::rtl`. Used for single-line inputs, placeholders and each
+  wrapped row in `src/input/base/element.rs` `layout_lines`. Checked against
+  Chrome with "مرحبا Zrzur سلام 123" and "سلام 1ك23 و Zrzur 2026 نعم"; a click
+  puts the caret in the clicked cluster.

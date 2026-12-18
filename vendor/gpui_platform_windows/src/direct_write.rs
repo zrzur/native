@@ -681,6 +681,7 @@ impl DirectWriteState {
                 descent,
                 runs,
                 len: text.len(),
+                ..Default::default()
             })
         }
     }

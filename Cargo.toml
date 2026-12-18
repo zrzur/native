@@ -120,4 +120,6 @@ codegen-units = 16
 # Our copies of upstream GPUI crates, same versions, with small fixes
 # (Maher 2026-12-18, K29). Notices: vendor/README.md.
 [patch.crates-io]
+gpui = { path = "vendor/gpui" }
+gpui-base = { path = "vendor/gpui-base" }
 gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
