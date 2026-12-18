@@ -2515,6 +2515,7 @@ impl ChatView {
         };
         // CommonHeader.tsx: the sidebar toggle (caret, quiet until hovered)
         // holding the channel's glyph
+        let side = self.fixed && !phone;
         let toggle = crate::ui::kit::hrow()
             .id("header-sidebar-toggle")
             .group("header-sidebar-toggle")
@@ -2525,15 +2526,27 @@ impl ChatView {
             .when(rtl, |d| d.mr(px(-6.)))
             .rounded(px(6.))
             .cursor_pointer()
-            .tooltip(crate::ui::kit::tooltip::tooltip(t("Toggle main sidebar").into_owned()))
+            // CommonHeader.tsx: in a view of its own (the split side, a
+            // screen part: `useSideView()`), the button shows or hides that
+            // view's own channel list instead of the main sidebar
+            .tooltip(crate::ui::kit::tooltip::tooltip(
+                if side { t("Show or hide the channel list") } else { t("Toggle main sidebar") }.into_owned(),
+            ))
             // (lane screens) phones: the back arrow to the menu; else the
             // channel list in or out, the caret pointing where it goes
-            .on_click(|_, _, cx| crate::ui::screens::toggle_sidebar(cx))
+            .on_click(move |_, _, cx| {
+                if side {
+                    crate::ui::tabs::side::toggle_list(cx)
+                } else {
+                    crate::ui::screens::toggle_sidebar(cx)
+                }
+            })
             .map(|d| {
                 if phone {
                     d.child(crate::ui::menus::icons::icon(if rtl { "arrow-right" } else { "arrow-left" }, 20., p.fg_muted))
                 } else {
-                    let left = crate::ui::screens::sidebar_shown() != rtl;
+                    let shown = if side { crate::ui::tabs::side::list_open() } else { crate::ui::screens::sidebar_shown() };
+                    let left = shown != rtl;
                     d.child(
                         div()
                             .opacity(0.45)

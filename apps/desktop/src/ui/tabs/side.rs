@@ -39,6 +39,11 @@ thread_local! {
     static VIEW: std::cell::RefCell<Option<Entity<PlaceView>>> = const { std::cell::RefCell::new(None) };
 }
 
+/// `SideViewContext.listOpen`
+pub fn list_open() -> bool {
+    LIST_OPEN.with(Cell::get)
+}
+
 /// `SideViewContext.toggleList`
 pub fn toggle_list(cx: &mut App) {
     LIST_OPEN.with(|l| l.set(!l.get()));
