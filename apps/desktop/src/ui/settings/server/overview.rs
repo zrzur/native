@@ -554,14 +554,14 @@ impl OverviewPage {
                         hrow().child(
                             div()
                                 .mt(px(-28.))
-                                // (lane detailA) server icons are round; the card's ring is a
-                                // padding of its colour (one clean edge, no border over a fill)
-                                .rounded_full()
+                                // the server's rounded square (as the rail's Zrzur button); the
+                                // card's ring is a padding of its colour (one clean edge)
+                                .rounded(crate::ui::frame::server_radius(56.) + px(3.))
                                 .p(px(3.))
                                 .bg(p.card)
-                                .child(div().size(px(56.)).rounded_full().overflow_hidden().bg(p.boxed).flex().items_center().justify_center().map(
+                                .child(div().size(px(56.)).rounded(crate::ui::frame::server_radius(56.)).overflow_hidden().bg(p.boxed).flex().items_center().justify_center().map(
                                     |d| match icon {
-                                        Some(i) => d.child(i.size_full().rounded_full().object_fit(ObjectFit::Cover)),
+                                        Some(i) => d.child(i.size_full().rounded(crate::ui::frame::server_radius(56.)).object_fit(ObjectFit::Cover)),
                                         None => d.child(text(initials, 18., 22., FontWeight::SEMIBOLD, p.fg_primary)),
                                     },
                                 )),

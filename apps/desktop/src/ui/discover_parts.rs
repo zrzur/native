@@ -526,7 +526,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .when(!rtl, |d| d.left(px(8.)))
         .when(rtl, |d| d.right(px(8.)))
         .p(px(4.))
-        .rounded(px(if item.bot { 999. } else { 18. }))
+        .rounded(if item.bot { px(999.) } else { super::frame::server_radius(52.) + px(4.) })
         .bg(tk.card_solid)
         .group_hover(group.clone(), move |d| d.bg(hover_ring))
         .child(match input.icon_el {

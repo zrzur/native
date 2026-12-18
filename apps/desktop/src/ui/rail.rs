@@ -61,7 +61,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 div()
                     .relative()
                     .size(px(48.))
-                    .rounded(px(14.))
+                    .rounded(super::frame::server_radius(48.))
                     .bg(crate::ui::kit::presence::lerp_color(tok::bg_sidebar(), tok::bg_raised(), if home_selected { 1. } else { hover_t }))
                     .flex()
                     .items_center()
@@ -131,15 +131,16 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         s.store.conversations().into_iter().filter(|c| s.store.is_unread(channel_id(c))).collect();
     for channel in unread.iter().take(9) {
         let id = channel_id(channel).to_owned();
-        let (name, url) = match channel {
+        let (name, url, person) = match channel {
             v0::Channel::DirectMessage { .. } => {
                 let partner = s.store.dm_partner(channel);
                 (
                     partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default(),
                     partner.and_then(|u| super::avatar::user_avatar(s, &u.id, None)),
+                    true,
                 )
             }
-            v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| file_url(s, f))),
+            v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| file_url(s, f)), false),
             _ => continue,
         };
         let mentions = s.store.mention_count(&id);
@@ -151,7 +152,16 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 .cursor_pointer()
                 .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(id.clone()), cx)))
-                .child(with_badge(super::frame::server_icon(url, &name, 48.), &key, mentions, true, rtl, cx)),
+                // a person stays round, as every avatar; a group takes the
+                // rail's rounded square
+                .child(with_badge(
+                    if person { super::frame::round_icon(url, &name, 48.) } else { super::frame::server_icon(url, &name, 48.) },
+                    &key,
+                    mentions,
+                    true,
+                    rtl,
+                    cx,
+                )),
         );
     }
 
@@ -205,7 +215,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             })
             .flex_none()
             .size(px(48.))
-            .rounded(px(14.))
+            .rounded(super::frame::server_radius(48.))
             .cursor_pointer()
             .flex()
             .items_center()
@@ -238,7 +248,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 crate::ui::kit::presence::hovered("rail-discover-hover", 120, move |hover_t| {
                 div()
                     .size(px(48.))
-                    .rounded(px(14.))
+                    .rounded(super::frame::server_radius(48.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -315,11 +325,11 @@ fn folder_entry(
         Bar::None
     };
 
-    // the picture: 48, rounded like a server (radius 15)
+    // the picture: 48, the rounded square of a server
     let picture = if collapsed && !servers.is_empty() {
         div()
             .size(px(48.))
-            .rounded(px(15.))
+            .rounded(super::frame::server_radius(48.))
             .overflow_hidden()
             .bg(colour.opacity(0.28))
             .p(px(6.))

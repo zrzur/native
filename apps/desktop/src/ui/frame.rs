@@ -71,27 +71,51 @@ pub fn square_avatar(url: Option<String>, name: &str, size: f32) -> AnyElement {
     square_avatar_on(url, name, size, tok::bg_sidebar())
 }
 
-/// (lane detailA) A server's icon, everywhere: a circle (Maher, 2026-12-15:
-/// server icons are round in the rail, tabs, headers, invites and cards),
-/// the image, else the initials on `surface-container-low`.
+/// The corner of a server's rounded square, as a share of its size: the
+/// Zrzur button at the top of the rail (48 px, radius 14). Maher,
+/// 2026-12-18: every server icon is shaped like that button, not a circle.
+pub const SERVER_CORNER: f32 = 14. / 48.;
+
+/// The corner radius of a server icon `size` px wide ([`SERVER_CORNER`]).
+pub fn server_radius(size: f32) -> gpui::Pixels {
+    px(size * SERVER_CORNER)
+}
+
+/// A server's icon, everywhere (rail, tabs, headers, invites, cards): a
+/// rounded square like the Zrzur button at the top of the rail
+/// ([`server_radius`]), the image clipped to it, else the initials on
+/// `surface-container-low`.
 pub fn server_icon(url: Option<String>, name: &str, size: f32) -> AnyElement {
     server_icon_on(url, name, size, tok::bg_sidebar())
 }
 
 /// [`server_icon`] on another fallback colour.
 pub fn server_icon_on(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla) -> AnyElement {
+    picture(url, name, size, fallback_bg, server_radius(size))
+}
+
+/// A person's (or a chat's) picture where it sits among server icons (the
+/// rail's unread conversations, a DM's place in the title bar): it stays a
+/// circle, as every user avatar.
+pub fn round_icon(url: Option<String>, name: &str, size: f32) -> AnyElement {
+    picture(url, name, size, tok::bg_sidebar(), px(size / 2.))
+}
+
+/// The image clipped to `radius`, else the initials on `fallback_bg`.
+fn picture(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla, radius: gpui::Pixels) -> AnyElement {
     let k = size / 32.;
     match url {
         Some(u) => img(SharedString::from(u))
             .size(px(size))
             .flex_none()
-            .rounded_full()
+            .rounded(radius)
             .object_fit(gpui::ObjectFit::Cover)
             .into_any_element(),
         None => div()
             .size(px(size))
             .flex_none()
-            .rounded_full()
+            .rounded(radius)
+            .overflow_hidden()
             .bg(fallback_bg)
             .flex()
             .items_center()
@@ -142,7 +166,7 @@ use gpui::StyledImage as _;
 /// What the centre of the title bar shows for the current route (the web's
 /// `usePlaceLabel`): a picture or an icon, and a name.
 enum Place {
-    Picture { url: Option<String>, name: String },
+    Picture { url: Option<String>, name: String, round: bool },
     /// (lane rtlfix) a group: `GroupPicture` (initials on primary)
     Group { id: String, url: Option<String>, name: String },
     Icon { icon: &'static str, name: String },
@@ -151,7 +175,7 @@ enum Place {
 fn place(s: &AppState) -> Place {
     if let Some(server) = s.current_server().and_then(|id| s.store.servers.get(id)) {
         let url = server.icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
-        return Place::Picture { url, name: server.name.clone() };
+        return Place::Picture { url, name: server.name.clone(), round: false };
     }
     match &s.route {
         Route::Conversation(id) => match s.store.channels.get(id) {
@@ -160,7 +184,7 @@ fn place(s: &AppState) -> Place {
                 let partner = s.store.dm_partner(ch);
                 let name = partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
                 let url = partner.and_then(|u| super::avatar::user_avatar(s, &u.id, None));
-                Place::Picture { url, name }
+                Place::Picture { url, name, round: true }
             }
             Some(v0::Channel::Group { id, name, icon, .. }) => {
                 let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
@@ -208,7 +232,8 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
             .into_any_element(),
         (None, Some(s)) => {
             let (pic, name): (AnyElement, String) = match place(s) {
-                Place::Picture { url, name } => (server_icon(url, &name, 18.), name),
+                Place::Picture { url, name, round: false } => (server_icon(url, &name, 18.), name),
+                Place::Picture { url, name, round: true } => (round_icon(url, &name, 18.), name),
                 Place::Group { id, url, name } => (super::avatar::chat_picture(s, &id, url, &name, 18.), name),
                 Place::Icon { icon: i, name } => {
                     (div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(), name)
@@ -272,7 +297,10 @@ pub fn window_options(options: gpui::WindowOptions) -> gpui::WindowOptions {
 pub fn place_centre(s: &AppState, path: &str) -> AnyElement {
     let l = crate::ui::tabs::label(s, path, false);
     let pic: AnyElement = match (&l.image, l.icon) {
-        (Some(url), _) => server_icon(url.clone(), &l.name, 18.),
+        (Some(url), _) if l.server_name.is_some() || matches!(crate::ui::tabs::path_route(path), Route::Server(_)) => {
+            server_icon(url.clone(), &l.name, 18.)
+        }
+        (Some(url), _) => round_icon(url.clone(), &l.name, 18.),
         (None, Some(i)) => div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(),
         (None, None) => div().into_any_element(),
     };

@@ -337,7 +337,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             // (lane dnd) the web's <Picture>: a 20 px box with the 16 px icon
             // in its middle, so Home lines up with the tabs that show an avatar
             (None, Some(i)) => div().size(px(20.)).flex_none().flex().items_center().justify_center().child(icon(i, 16., fg)).into_any_element(),
-            // a server's page: its icon, round like every server icon (lane detailA)
+            // a server's page: its icon, the rounded square of every server icon
             (None, None) if l.server_name.is_some() || matches!(super::path_route(tab_path(tab)), crate::state::Route::Server(_)) => {
                 crate::ui::frame::server_icon(None, &l.name, 20.)
             }

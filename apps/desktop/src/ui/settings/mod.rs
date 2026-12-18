@@ -752,7 +752,7 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
     let s = state.read(cx);
     let srv = s.store.servers.get(server);
     let name = srv.map(|s| s.name.clone()).unwrap_or_default();
-    // (lane detailA) server icons are round everywhere: the one helper
+    // server icons are one rounded square everywhere: the one helper
     let url = srv.and_then(|v| v.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f));
     let icon = crate::ui::frame::server_icon_on(url, &name, 36., p.boxed);
     hrow()

@@ -1004,8 +1004,8 @@ impl DiscoveryPage {
                     .top(px(70.))
                     .left(px(14.))
                     .size(px(60.))
-                    // server icons are round, the ring a circle of the card colour
-                    .rounded_full()
+                    // the server's rounded square, the ring 4 px of the card colour
+                    .rounded(crate::ui::frame::server_radius(52.) + px(4.))
                     .bg(ring)
                     .flex()
                     .items_center()

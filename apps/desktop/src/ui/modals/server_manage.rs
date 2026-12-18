@@ -233,7 +233,7 @@ impl Render for ServerInfo {
         // ------------------------------------------------ identity
         let banner = sv.banner.as_ref().and_then(|f| file_url(s, f));
         let icon = sv.icon.as_ref().and_then(|f| file_url(s, f));
-        // (lane detailA) server icons are round: the one helper
+        // server icons: the one helper (a rounded square)
         let icon_el = div().flex_none().size(px(48.)).child(crate::ui::frame::server_icon_on(icon, &sv.name, 48., frame::card()));
         let mut badge_ids = vec![];
         if sv.flags & 1 != 0 {

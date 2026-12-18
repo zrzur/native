@@ -335,7 +335,7 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
                     super::close_shown(window, cx);
                     st.update(cx, |s, cx| s.open_server(&sid, cx));
                 })
-                // server icons are round (Maher 2026-12-15), 16 px as the web
+                // the server's rounded square (Maher 2026-12-18), 16 px as the web
                 .child(crate::ui::frame::server_icon(icon, &sv.name, 16.))
                 .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&sv.name)))
         }));
