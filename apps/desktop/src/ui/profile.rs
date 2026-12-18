@@ -1364,7 +1364,8 @@ impl Render for ProfileView {
             .child(close)
             .when_some(self.viewer.as_ref(), |d, v| {
                 let weak = cx.weak_entity();
-                d.child(super::image_viewer::render(v, &self.viewer_focus, &p, window, move |_, cx| {
+                // the full profile is a dialog: the viewer goes above it
+                d.child(super::image_viewer::render_over_dialog(v, &self.viewer_focus, &p, window, move |_, cx| {
                     let _ = weak.update(cx, |this, cx| {
                         this.viewer = None;
                         cx.notify();
