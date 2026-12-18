@@ -13,7 +13,7 @@ use gpui::{
 use gpui_component::v_flex;
 use zrzur_i18n::t;
 
-use super::avatar::{avatar, presence_of, user_avatar};
+use super::avatar::{Ring, avatar_on, presence_of, user_avatar};
 use super::chat::tokens;
 use super::colors;
 use crate::state::AppState;
@@ -401,6 +401,7 @@ fn member_row(
     );
     crate::ui::kit::hrow()
         .id(gpui::SharedString::from(format!("member:{uid}")))
+        .group(gpui::SharedString::from(format!("member-row:{uid}")))
         .relative()
         .h(px(sizes::MEMBER_ROW))
         .flex_none()
@@ -457,11 +458,13 @@ fn member_row(
                 )
             },
         )
-        .child(div().when(!is_online, |d| d.opacity(0.3)).child(avatar(
+        .child(div().when(!is_online, |d| d.opacity(0.3)).child(avatar_on(
             user_avatar(s, &uid, server),
             32.,
             &p,
             Some(presence_of(&p, user)),
+            // the list's own surface, and the row's hover fill over it
+            Ring::on(p.bg_chat).hover(gpui::SharedString::from(format!("member-row:{uid}")), p.hover),
         )))
         .child(
             v_flex()

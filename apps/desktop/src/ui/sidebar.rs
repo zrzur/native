@@ -12,7 +12,7 @@ use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, Perms};
 use zrzur_i18n::t;
 
-use super::avatar::{avatar, presence_of, user_avatar};
+use super::avatar::{presence_of, user_avatar};
 use super::frame::{icon, tok};
 use super::rail::DOCK_SPACE;
 use crate::state::{AppState, Route};
@@ -67,6 +67,12 @@ pub enum Attention {
 /// `--z-nav-selected`, 600, with a small accent bar at its start. Icons take
 /// `--z-nav-icon` (`--z-icon-hover` when chosen) unless `icon_follows_text`
 /// (the channel glyphs, `SidebarIcon`: currentColor).
+/// The hover group of a `menu_button` (its avatar's status dot follows
+/// the row's hover fill).
+pub fn menu_button_group(id: &gpui::ElementId) -> SharedString {
+    format!("mb:{id:?}").into()
+}
+
 pub fn menu_button(
     id: impl Into<gpui::ElementId>,
     attention: Attention,
@@ -74,7 +80,7 @@ pub fn menu_button(
     icon_follows_text: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let id: gpui::ElementId = id.into();
-    let group: SharedString = format!("mb:{id:?}").into();
+    let group = menu_button_group(&id);
     let rtl = super::is_rtl();
     let color = match attention {
         Attention::Muted => tok::fg_muted(),
@@ -449,8 +455,14 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
     // `isOfficialChannel`: a DM with an official account says so
     let official = !group && s.store.dm_partner(channel).is_some_and(|u| u.official);
     // (lane rtlfix) a group: `GroupPicture` (icon, else initials on primary)
-    let picture = if group { super::avatar::chat_picture(s, &id, url, &name, 32.) } else { avatar(url, 32., &p, presence) };
-    menu_button(SharedString::from(format!("conv:{id}")), attention, picture, true)
+    let row_id = gpui::ElementId::Name(SharedString::from(format!("conv:{id}")));
+    // the dot's hole: the channel list, with the row's own fill over it
+    let ring = match attention {
+        Attention::Selected => super::avatar::Ring::on(tok::bg_sidebar()).tint(tok::nav_selected()),
+        _ => super::avatar::Ring::on(tok::bg_sidebar()).hover(menu_button_group(&row_id), tok::nav_hover()),
+    };
+    let picture = if group { super::avatar::chat_picture(s, &id, url, &name, 32.) } else { super::avatar::avatar_on(url, 32., &p, presence, ring) };
+    menu_button(row_id, attention, picture, true)
         .h(px(44.))
         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(open.clone()), cx)))
         .child(

@@ -80,7 +80,7 @@ use zrzur_i18n::{t, t_ctx};
 use super::colors;
 use crate::state::{AppState, SettingsTarget, StateEvent};
 use crate::theme::Palette;
-use crate::ui::avatar::{avatar, presence_of, user_avatar};
+use crate::ui::avatar::{avatar_on, presence_of, user_avatar};
 use crate::ui::is_rtl;
 use parts::{hrow, text};
 
@@ -710,6 +710,7 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
     let ring = if selected { p.accent } else { gpui::transparent_black() };
     hrow()
         .id("settings-account-card")
+        .group("settings-account-card")
         .min_h(px(56.))
         .p(px(8.))
         .when(rtl, |d| d.ml(px(12.)))
@@ -731,7 +732,7 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
                 .p(px(2.))
                 .rounded_full()
                 .shadow(vec![BoxShadow { color: ring, offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(2.), inset: false }])
-                .child(avatar(pic, 36., p, Some(presence))),
+                .child(avatar_on(pic, 36., p, Some(presence), crate::ui::avatar::Ring::on(p.bg_app).hover("settings-account-card", hover))),
         )
         .child(
             v_flex()

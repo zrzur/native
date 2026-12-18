@@ -18,7 +18,7 @@ use serde_json::Value;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_args, t_ctx};
 
-use super::avatar::{avatar, presence_of, user_avatar};
+use super::avatar::{Ring, avatar, avatar_on, presence_of, user_avatar};
 use super::frame::square_avatar;
 use super::home_kit::{self as kit, hrow, icon, tok};
 use crate::state::{AppState, Phase, Route, SettingsTarget, StateEvent};
@@ -507,11 +507,12 @@ impl Render for HomeView {
                     .items_center()
                     .gap(px(16.))
                     .min_w_0()
-                    .child(avatar(
+                    .child(avatar_on(
                         me.as_ref().and_then(|u| user_avatar(s, &u.id, None)),
                         64.,
                         &p,
                         Some(presence_of(&p, me.as_ref())),
+                        Ring::on(tok::box_bg()),
                     ))
                     .child(
                         v_flex()
@@ -646,6 +647,7 @@ impl Render for HomeView {
                 row = row.child(
                     hrow()
                         .id(SharedString::from(format!("home-friend-{}", friend.id)))
+                        .group(SharedString::from(format!("home-friend-{}", friend.id)))
                         .max_w(px(220.))
                         .h(px(44.))
                         .gap(px(8.))
@@ -663,11 +665,13 @@ impl Render for HomeView {
                             move |window, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
                         })
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_dm(&fid, cx)))
-                        .child(avatar(
+                        .child(avatar_on(
                             user_avatar(s, &friend.id, None),
                             32.,
                             &p,
                             Some(presence_of(&p, Some(friend))),
+                            // the page under the chip, and its hover fill
+                            Ring::on(tok::bg_page()).hover(SharedString::from(format!("home-friend-{}", friend.id)), tok::bg_raised()),
                         ))
                         .child(
                             kit::auto_dir(&fname)

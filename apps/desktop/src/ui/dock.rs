@@ -12,7 +12,7 @@ use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
-use super::avatar::{avatar, presence_of, user_avatar};
+use super::avatar::{presence_of, user_avatar};
 use super::frame::{icon, tok};
 use crate::state::{AppState, SettingsTarget};
 
@@ -120,6 +120,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     // identity: picture, name and status; it opens the profile menu
     let identity = crate::ui::kit::hrow()
         .id("dock-identity")
+        .group("dock-identity")
         .flex_1()
         .min_w_0()
         .gap(px(8.))
@@ -220,6 +221,7 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .child(
             div()
                 .id("dock-identity")
+                .group("dock-identity")
                 .flex_none()
                 .p(px(4.))
                 .rounded(px(12.))
@@ -246,11 +248,11 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
 }
 
 /// The 44 px picture with its status dot cut out of the dock colour.
-fn avatar_in_dock(picture: Option<String>, presence: Option<gpui::Hsla>, p: &crate::theme::Palette, cut: gpui::Hsla) -> AnyElement {
-    let mut p = *p;
-    // the status dot's cut-out matches what is under it, not the channel list
-    p.bg_sidebar = cut;
-    avatar(picture, 44., &p, presence)
+fn avatar_in_dock(picture: Option<String>, presence: Option<super::avatar::Presence>, p: &crate::theme::Palette, cut: gpui::Hsla) -> AnyElement {
+    // the status dot's cut-out matches what is under it, not the channel
+    // list, and the card's hover fill over it
+    let ring = super::avatar::Ring::on(cut).hover("dock-identity", tok::fg_primary().opacity(0.06));
+    super::avatar::avatar_on(picture, 44., p, presence, ring)
 }
 
 /// `controlButton`: 32 x 32, radius 8, `--z-icon-neutral`; hover only

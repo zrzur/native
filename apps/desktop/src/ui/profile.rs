@@ -55,7 +55,7 @@ use gpui_component::{WindowExt as _, h_flex, v_flex};
 use zrzur_core::models::{self as v0, RelationshipStatus as R};
 use zrzur_i18n::t;
 
-use super::avatar::{avatar, file_url, presence_of, user_avatar};
+use super::avatar::{Ring, avatar_on, file_url, presence_of, user_avatar};
 use super::frame::tok;
 use super::menus::{UserMenuTarget, icons, open_user_menu};
 use super::{arg, colors, is_rtl, tf};
@@ -723,7 +723,8 @@ impl Render for ProfileView {
                     let _ = entity.update(cx, |this, cx| this.view(&file, window, cx));
                 })
             })
-            .child(avatar(avatar_url, pic_size, &p, (!no_dot).then(|| presence_of(&p, user.as_ref()))))
+            // the dot's hole in the card's own colour behind the picture
+            .child(avatar_on(avatar_url, pic_size, &p, (!no_dot).then(|| presence_of(&p, user.as_ref())), Ring::on(theme.map_or(card_bg, |t| t.top))))
             // AvatarDecoration: a creator's picture, 1.5x the avatar, centred on it
             .when_some(decoration, |d, url| {
                 let size = pic_size * 1.5;

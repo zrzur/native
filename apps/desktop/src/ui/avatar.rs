@@ -2,7 +2,7 @@
 //! `Avatar` and `ServerIcon`).
 
 use gpui::{
-    AnyElement, Hsla, IntoElement, ObjectFit, ParentElement, SharedString, Styled, StyledImage, div, img,
+    AnyElement, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString, Styled, StyledImage, div, img,
     prelude::FluentBuilder, px,
 };
 use zrzur_core::models as v0;
@@ -220,9 +220,16 @@ pub fn initials(name: &str) -> String {
 /// (in the kit: avatars draw at it)
 pub use zrzur_ui_kit::avatar::at_display_size;
 
-/// Round avatar with an optional presence dot.
-pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Hsla>) -> AnyElement {
-    let ring = p.bg_sidebar;
+/// Round avatar with an optional presence dot, its hole in the channel
+/// list's colour (`--z-bg-sidebar`, the web's default ring).
+pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Presence>) -> AnyElement {
+    avatar_on(url, size, p, presence, Ring::on(p.bg_sidebar))
+}
+
+/// Round avatar with an optional presence dot cut out of `ring` (the
+/// surface the avatar sits on, see `Ring`). Every status dot goes through
+/// here, so it has one size and one shape everywhere.
+pub fn avatar_on(url: Option<String>, size: f32, p: &Palette, presence: Option<Presence>, ring: Ring) -> AnyElement {
     let picture = match url.map(with_default_avatar) {
         Some(u) => img(SharedString::from(at_display_size(&u, size)))
             .size(px(size))
@@ -235,34 +242,111 @@ pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Hsla
             .into_any_element(),
         None => div().size(px(size)).rounded_full().bg(p.field).into_any_element(),
     };
-    let dot = (size * 0.32).max(10.);
     div()
         .relative()
         .flex_none()
         .size(px(size))
         .child(picture)
-        .when_some(presence, |d, c| {
-            d.child(
-                // one clean cut-out ring (lane detailA: a border over the
-                // fill left a second thin edge of the dot colour)
-                div().absolute().right(px(-2.)).bottom(px(-2.)).child(super::kit::badge::ringed(
-                    div().size(px(dot - 6.)).bg(c),
-                    3.,
-                    ring,
-                )),
-            )
-        })
+        .when_some(presence, |d, kind| d.child(status_dot(kind, size, p, &ring)))
         .into_any_element()
 }
 
-/// The presence colour of a user.
-pub fn presence_of(p: &Palette, user: Option<&v0::User>) -> Hsla {
+/// The presence of a user (`User.presence` of the SDK: their own choice
+/// while online, else `Invisible`, which the web draws as the offline ring).
+pub use zrzur_ui_kit::badge::Presence;
+
+/// What the status dot is cut out of. The web masks a hole into the
+/// picture, so the surface behind shows through whatever it is; GPUI has
+/// no masks, so the ring is painted in that surface: `under` (the panel),
+/// plus the row's own fill over it when the row is selected (`tint`) or
+/// hovered (`hover`: the row's `group` and its hover fill), exactly as the
+/// row paints them.
+#[derive(Clone)]
+pub struct Ring {
+    under: Hsla,
+    tint: Option<Hsla>,
+    hover: Option<(SharedString, Hsla)>,
+}
+
+impl Ring {
+    pub fn on(under: Hsla) -> Self {
+        Self { under, tint: None, hover: None }
+    }
+    /// A fill the row always has (selected).
+    pub fn tint(mut self, fill: Hsla) -> Self {
+        self.tint = Some(fill);
+        self
+    }
+    /// The fill the row (`.group(group)`) takes on hover.
+    pub fn hover(mut self, group: impl Into<SharedString>, fill: Hsla) -> Self {
+        self.hover = Some((group.into(), fill));
+        self
+    }
+}
+
+/// `Avatar holepunch="bottom-right"` + `UserStatus.Graphic`, 1:1 with the
+/// web: the dot `size ≤ 32 ? size×0.27 : 8.6 + (size−32)×0.16` across
+/// (8.6 px at 32, 9.9 at 40, 16.3 at 80), in the bottom-right corner of
+/// the picture's box (the SVG is not mirrored in right-to-left), the hole
+/// `clamp(size×0.05, 2, 4)` px wider than the dot all round, and the
+/// presence's own shape (online a dot, idle a crescent, busy a bar, focus a
+/// ring around a dot, offline a ring).
+fn status_dot(kind: Presence, size: f32, p: &Palette, ring: &Ring) -> AnyElement {
+    let (dot, gap) = zrzur_ui_kit::avatar::status_dot(size);
+    let outer = dot + gap * 2.;
+    let color = presence_color(p, kind);
+    let mut hole = div()
+        .absolute()
+        .size_full()
+        .rounded_full()
+        .bg(ring.under);
+    let mut layers = vec![];
+    if let Some(t) = ring.tint {
+        layers.push(div().absolute().size_full().rounded_full().bg(t).into_any_element());
+    }
+    if let Some((group, fill)) = ring.hover.clone() {
+        layers.push(
+            div()
+                .absolute()
+                .size_full()
+                .rounded_full()
+                .group_hover(group, move |s| s.bg(fill))
+                .into_any_element(),
+        );
+    }
+    hole = hole.children(layers);
+    div()
+        .absolute()
+        .bottom(px(-gap))
+        .right(px(-gap))
+        .size(px(outer))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(hole)
+        .child(zrzur_ui_kit::badge::user_status_in(kind, color, dot))
+        .into_any_element()
+}
+
+/// The colour of a presence in this palette (`--brand-presence-*`).
+pub fn presence_color(p: &Palette, kind: Presence) -> Hsla {
+    match kind {
+        Presence::Online => p.live,
+        Presence::Idle => p.idle,
+        Presence::Busy => p.dnd,
+        Presence::Focus => p.link,
+        Presence::Invisible | Presence::Offline => p.offline,
+    }
+}
+
+/// The presence of a user, for their status dot.
+pub fn presence_of(_p: &Palette, user: Option<&v0::User>) -> Presence {
     match user {
-        Some(u) => {
+        Some(u) if u.online => {
             let name = u.status.as_ref().and_then(|s| s.presence.as_ref()).map(|p| format!("{p:?}"));
-            p.presence(name.as_deref(), u.online)
+            name.as_deref().map_or(Presence::Online, Presence::from_api)
         }
-        None => p.offline,
+        _ => Presence::Invisible,
     }
 }
 

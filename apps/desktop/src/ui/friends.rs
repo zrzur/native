@@ -20,7 +20,7 @@ use gpui_component::{
 use zrzur_core::models::{Presence, RelationshipStatus, User};
 use zrzur_i18n::t;
 
-use super::avatar::{avatar, presence_of, user_avatar};
+use super::avatar::{Ring, avatar_on, presence_of, user_avatar};
 use super::home_kit::{self as kit, Art, hrow, icon, tok};
 use super::settings::parts::{self, Variant};
 use crate::state::{AppState, Phase, Relation, StateEvent};
@@ -651,7 +651,14 @@ impl FriendsView {
                         .bg(tok::border_subtle()),
                 )
             })
-            .child(avatar(user_avatar(s, &uid, None), 36., &p, presence))
+            .child(avatar_on(
+                user_avatar(s, &uid, None),
+                36.,
+                &p,
+                presence,
+                // the card under the row, and the row's hover fill over it
+                Ring::on(tok::box_bg()).hover(group.clone(), tok::card_bg_hover()),
+            ))
             .child(
                 v_flex()
                     .flex_1()

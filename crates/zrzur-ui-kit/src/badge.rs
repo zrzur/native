@@ -200,34 +200,42 @@ impl Presence {
     }
 }
 
-/// The presence shape in a 10×10 box (Masks.tsx, scaled from the 32 user
-/// mask: offline a ring r5−r3; idle minus a circle at the top start;
-/// busy minus a bar; focus a ring and a centre dot).
+/// The presence shape in a 10×10 box: `Masks.tsx` moved from the 32 box
+/// (the dot is `cx=27 cy=27 r=5`) to 0..10, so 1:1 with the web: offline
+/// and invisible a ring r5−r3; idle the dot minus a circle r4 at (3,3);
+/// busy the dot minus a bar 6×2 with square ends; focus a ring r5−r4
+/// around a centre dot r2; online the plain dot.
 pub fn presence_svg(p: Presence, color: Hsla) -> String {
     let (c, a) = css_hex(color);
     let body = match p {
         Presence::Online => format!(r#"<circle cx="5" cy="5" r="5" fill="{c}"/>"#),
         Presence::Idle => format!(
-            r##"<mask id="m"><rect width="10" height="10" fill="#fff"/><circle cx="2.5" cy="2.5" r="3.75" fill="#000"/></mask><circle cx="5" cy="5" r="5" fill="{c}" mask="url(#m)"/>"##
+            r##"<mask id="m"><rect width="10" height="10" fill="#fff"/><circle cx="3" cy="3" r="4" fill="#000"/></mask><circle cx="5" cy="5" r="5" fill="{c}" mask="url(#m)"/>"##
         ),
         Presence::Busy => format!(
-            r##"<mask id="m"><rect width="10" height="10" fill="#fff"/><rect x="2" y="4" width="6" height="2" rx="1" fill="#000"/></mask><circle cx="5" cy="5" r="5" fill="{c}" mask="url(#m)"/>"##
+            r##"<mask id="m"><rect width="10" height="10" fill="#fff"/><rect x="2" y="4" width="6" height="2" fill="#000"/></mask><circle cx="5" cy="5" r="5" fill="{c}" mask="url(#m)"/>"##
         ),
         Presence::Focus => format!(
-            r#"<circle cx="5" cy="5" r="4" fill="none" stroke="{c}" stroke-width="2"/><circle cx="5" cy="5" r="1.6" fill="{c}"/>"#
+            r#"<circle cx="5" cy="5" r="4.5" fill="none" stroke="{c}" stroke-width="1"/><circle cx="5" cy="5" r="2" fill="{c}"/>"#
         ),
         Presence::Invisible | Presence::Offline => {
             format!(r#"<circle cx="5" cy="5" r="4" fill="none" stroke="{c}" stroke-width="2"/>"#)
         }
     };
+    // drawn at 64 px so a profile's 16 px dot stays sharp at 2x and more
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 10 10" opacity="{a}">{body}</svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 10 10" opacity="{a}">{body}</svg>"#
     )
 }
 
 /// `<UserStatus status size>`: the presence shape, `size` px.
 pub fn user_status(p: Presence, size: f32, cx: &App) -> Img {
-    let color = p.color(cx);
+    user_status_in(p, p.color(cx), size)
+}
+
+/// The presence shape in a given colour (for callers with their own
+/// palette and no `App` at hand).
+pub fn user_status_in(p: Presence, color: Hsla, size: f32) -> Img {
     let (c, a) = css_hex(color);
     img(cached(format!("presence|{p:?}|{c}|{a}"), || {
         presence_svg(p, color)

@@ -20,7 +20,7 @@ use zrzur_i18n::t;
 
 use super::parts::{self, Variant, hrow, row, row_button, section, text};
 use crate::state::{AppState, SettingsTarget};
-use crate::ui::avatar::{avatar, presence_of, user_avatar};
+use crate::ui::avatar::{avatar_on, presence_of, user_avatar};
 use crate::ui::modals::{error_line, footer};
 use crate::ui::{api_call, colors, is_rtl, time};
 
@@ -468,7 +468,7 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
                 .pt(px(12.))
                 .px(px(20.))
                 .pb(px(16.))
-                .child(div().flex_none().mt(px(-50.)).p(px(4.)).rounded_full().bg(crate::ui::frame::tok::current().bg_popover).child(avatar(pic, 76., p, Some(presence))))
+                .child(div().flex_none().mt(px(-50.)).p(px(4.)).rounded_full().bg(crate::ui::frame::tok::current().bg_popover).child(avatar_on(pic, 76., p, Some(presence), crate::ui::avatar::Ring::on(crate::ui::frame::tok::current().bg_popover))))
                 .child(
                     v_flex()
                         .flex_1()

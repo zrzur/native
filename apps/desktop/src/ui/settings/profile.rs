@@ -21,7 +21,7 @@ use zrzur_i18n::t;
 
 use super::parts::{self, Variant, hrow, row, section, text};
 use crate::state::AppState;
-use crate::ui::avatar::{avatar, presence_of, user_avatar};
+use crate::ui::avatar::{avatar, avatar_on, presence_of, user_avatar};
 use crate::ui::{api_call, colors, is_rtl};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -624,7 +624,7 @@ impl Render for ProfilePage {
                             .bg(popover_bg())
                             .child(match &self.avatar_pick {
                                 Some(path) => img(path.clone()).size(px(80.)).rounded_full().object_fit(ObjectFit::Cover).into_any_element(),
-                                None => avatar(my_avatar, 80., &p, Some(presence)).into_any_element(),
+                                None => avatar_on(my_avatar, 80., &p, Some(presence), crate::ui::avatar::Ring::on(popover_bg())).into_any_element(),
                             }),
                     )
                     .child(name_el)
