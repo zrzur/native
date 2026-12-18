@@ -106,6 +106,8 @@ pub struct Inbox {
     /// Each load gets a number; an older, slower one never wins
     latest: u64,
     loading_more: bool,
+    /// (lane tall) shown as a part of the tall layout: fills it, no cap
+    pub(crate) fill: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -138,6 +140,7 @@ impl Inbox {
             state,
             view,
             more_lists,
+            fill: false,
             mentions: Load::Loading,
             saved: Load::Loading,
             reminders: Load::Loading,
@@ -473,8 +476,9 @@ impl Render for Inbox {
         };
         v_flex()
             .w_full()
-            .when(self.more_lists, |d| d.h(px(560.)))
-            .max_h(px(560.))
+            .when(self.more_lists && !self.fill, |d| d.h(px(560.)))
+            .when(!self.fill, |d| d.max_h(px(560.)))
+            .when(self.fill, |d| d.size_full().min_h_0())
             .pt(px(16.))
             .px(px(12.))
             .pb(px(12.))

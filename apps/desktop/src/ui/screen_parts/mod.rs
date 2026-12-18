@@ -878,11 +878,17 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                         m.borrow_mut()
                             .get_or_insert_with(|| {
                                 let st = state.clone();
-                                cx.new(|cx| crate::ui::inbox::Inbox::new(st, crate::ui::inbox::View::Mentions, window, cx))
+                                cx.new(|cx| {
+                                    let mut inbox = crate::ui::inbox::Inbox::new(st, crate::ui::inbox::View::Mentions, window, cx);
+                                    inbox.fill = true;
+                                    inbox
+                                })
                             })
                             .clone()
                     });
-                    div().id("part-mentions").size_full().overflow_y_scroll().child(view).into_any_element()
+                    // the inbox scrolls its own list (a scroll around it would
+                    // give it no height to scroll in)
+                    div().id("part-mentions").size_full().min_h_0().flex().flex_col().child(view).into_any_element()
                 }
                 _ => {
                     let open = state.read(cx).current_channel().is_some_and(|c| {
