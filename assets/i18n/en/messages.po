@@ -52021,3 +52021,143 @@ msgstr "Latin letters (a-z), numbers, _ and . (2 to 32). You can change it twice
 #: native/apps/desktop/src/ui
 msgid "Usernames use Latin letters (a-z), numbers, _ and ."
 msgstr "Usernames use Latin letters (a-z), numbers, _ and ."
+
+#: native/apps/desktop/src/ui
+msgid "A place of its own: channel or chat"
+msgstr "A place of its own: channel or chat"
+
+#: native/apps/desktop/src/ui
+msgid "Always the usual layout"
+msgstr "Always the usual layout"
+
+#: native/apps/desktop/src/ui
+msgid "Build your own"
+msgstr "Build your own"
+
+#: native/apps/desktop/src/ui
+msgid "Call chat"
+msgstr "Call chat"
+
+#: native/apps/desktop/src/ui
+msgid "Chat tower"
+msgstr "Chat tower"
+
+#: native/apps/desktop/src/ui
+msgid "Drag the part up or down"
+msgstr "Drag the part up or down"
+
+#: native/apps/desktop/src/ui
+msgid "Even on a wide screen"
+msgstr "Even on a wide screen"
+
+#: native/apps/desktop/src/ui
+msgid "For a monitor turned on its side or a window taller than wide. Saved on this device only."
+msgstr "For a monitor turned on its side or a window taller than wide. Saved on this device only."
+
+#: native/apps/desktop/src/ui
+msgid "Forum reader"
+msgstr "Forum reader"
+
+#: native/apps/desktop/src/ui
+msgid "Gamer second screen"
+msgstr "Gamer second screen"
+
+#: native/apps/desktop/src/ui
+msgid "Join a voice room: its chat shows here."
+msgstr "Join a voice room: its chat shows here."
+
+#: native/apps/desktop/src/ui
+msgid "Join a voice room: its shared screen and people show here."
+msgstr "Join a voice room: its shared screen and people show here."
+
+#: native/apps/desktop/src/ui
+msgid "People and buttons"
+msgstr "People and buttons"
+
+#: native/apps/desktop/src/ui
+msgid "Ready arrangement"
+msgstr "Ready arrangement"
+
+#: native/apps/desktop/src/ui
+msgid "Remember a layout per screen"
+msgstr "Remember a layout per screen"
+
+#: native/apps/desktop/src/ui
+msgid "Remove the part"
+msgstr "Remove the part"
+
+#: native/apps/desktop/src/ui
+msgid "Screen {0} · {1}"
+msgstr "Screen {0} · {1}"
+
+#: native/apps/desktop/src/ui
+msgid "Server and mine"
+msgstr "Server and mine"
+
+#: native/apps/desktop/src/ui
+msgid "Shows"
+msgstr "Shows"
+
+#: native/apps/desktop/src/ui
+msgid "Split the part"
+msgstr "Split the part"
+
+#: native/apps/desktop/src/ui
+msgid "Streamer"
+msgstr "Streamer"
+
+#: native/apps/desktop/src/ui
+msgid "Switches by itself when you turn it"
+msgstr "Switches by itself when you turn it"
+
+#: native/apps/desktop/src/ui
+msgid "Tall"
+msgstr "Tall"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout"
+msgstr "Tall layout"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout on: this screen is tall"
+msgstr "Tall layout on: this screen is tall"
+
+#: native/apps/desktop/src/ui
+msgid "The main screen stays wide, the side one tall."
+msgstr "The main screen stays wide, the side one tall."
+
+#: native/apps/desktop/src/ui
+msgid "This is how messages read from afar"
+msgstr "This is how messages read from afar"
+
+#: native/apps/desktop/src/ui
+msgid "Toggle wide and tall"
+msgstr "Toggle wide and tall"
+
+#: native/apps/desktop/src/ui
+msgid "Turn the screen on its side, or make the window taller than wide, and the tall layout appears at once. Turn it back and the usual layout returns."
+msgstr "Turn the screen on its side, or make the window taller than wide, and the tall layout appears at once. Turn it back and the usual layout returns."
+
+#: native/apps/desktop/src/ui
+msgid "Two channels stacked"
+msgstr "Two channels stacked"
+
+#: native/apps/desktop/src/ui
+msgid "Use wide"
+msgstr "Use wide"
+
+#: native/apps/desktop/src/ui
+msgid "Usual layout"
+msgstr "Usual layout"
+
+#: native/apps/desktop/src/ui
+msgid "Where I am (main page)"
+msgstr "Where I am (main page)"
+
+#: native/apps/desktop/src/ui
+msgid "Your screens"
+msgstr "Your screens"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur is open here"
+msgstr "Zrzur is open here"

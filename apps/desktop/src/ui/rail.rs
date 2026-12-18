@@ -555,7 +555,7 @@ fn entry(id: impl Into<gpui::ElementId>, bar: Bar, rtl: bool) -> gpui::Stateful<
 /// The mention count (or the unread dot) on the top-end corner of a 48 px
 /// picture (`Unreads.Graphic`: r 5 at 27,5 of 32 units, with the cut-out).
 /// (lane pagesx) `key` names the counter, so a new mention rolls it (`RollingCount` in `Unreads`).
-fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, _rtl: bool, cx: &App) -> AnyElement {
+pub(crate) fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, _rtl: bool, cx: &App) -> AnyElement {
     if mentions == 0 && !dot {
         return picture;
     }

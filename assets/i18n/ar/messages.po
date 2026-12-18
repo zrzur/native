@@ -52184,3 +52184,143 @@ msgstr "حروف إنجليزية (a-z) وأرقام و _ و . فقط (من 2 إ
 #: native/apps/desktop/src/ui
 msgid "Usernames use Latin letters (a-z), numbers, _ and ."
 msgstr "أسماء المستخدمين بحروف إنجليزية (a-z) وأرقام و _ و . فقط."
+
+#: native/apps/desktop/src/ui
+msgid "A place of its own: channel or chat"
+msgstr "مكان خاص به: قناة أو محادثة"
+
+#: native/apps/desktop/src/ui
+msgid "Always the usual layout"
+msgstr "التخطيط المعتاد دائمًا"
+
+#: native/apps/desktop/src/ui
+msgid "Build your own"
+msgstr "رتّبه بنفسك"
+
+#: native/apps/desktop/src/ui
+msgid "Call chat"
+msgstr "دردشة المكالمة"
+
+#: native/apps/desktop/src/ui
+msgid "Chat tower"
+msgstr "برج الدردشة"
+
+#: native/apps/desktop/src/ui
+msgid "Drag the part up or down"
+msgstr "اسحب الجزء للأعلى أو للأسفل"
+
+#: native/apps/desktop/src/ui
+msgid "Even on a wide screen"
+msgstr "حتى على شاشة عريضة"
+
+#: native/apps/desktop/src/ui
+msgid "For a monitor turned on its side or a window taller than wide. Saved on this device only."
+msgstr "لشاشة مقلوبة على جانبها أو نافذة أطول من عرضها. يُحفظ على هذا الجهاز فقط."
+
+#: native/apps/desktop/src/ui
+msgid "Forum reader"
+msgstr "قارئ المنتدى"
+
+#: native/apps/desktop/src/ui
+msgid "Gamer second screen"
+msgstr "الشاشة الثانية للاعبين"
+
+#: native/apps/desktop/src/ui
+msgid "Join a voice room: its chat shows here."
+msgstr "انضم إلى غرفة صوتية: تظهر دردشتها هنا."
+
+#: native/apps/desktop/src/ui
+msgid "Join a voice room: its shared screen and people show here."
+msgstr "انضم إلى غرفة صوتية: تظهر هنا شاشتها المشتركة والأشخاص فيها."
+
+#: native/apps/desktop/src/ui
+msgid "People and buttons"
+msgstr "الأشخاص والأزرار"
+
+#: native/apps/desktop/src/ui
+msgid "Ready arrangement"
+msgstr "ترتيب جاهز"
+
+#: native/apps/desktop/src/ui
+msgid "Remember a layout per screen"
+msgstr "تذكّر تخطيطًا لكل شاشة"
+
+#: native/apps/desktop/src/ui
+msgid "Remove the part"
+msgstr "إزالة الجزء"
+
+#: native/apps/desktop/src/ui
+msgid "Screen {0} · {1}"
+msgstr "الشاشة {0} · {1}"
+
+#: native/apps/desktop/src/ui
+msgid "Server and mine"
+msgstr "الخادم وما يخصّني"
+
+#: native/apps/desktop/src/ui
+msgid "Shows"
+msgstr "يعرض"
+
+#: native/apps/desktop/src/ui
+msgid "Split the part"
+msgstr "قسّم الجزء"
+
+#: native/apps/desktop/src/ui
+msgid "Streamer"
+msgstr "البثّاث"
+
+#: native/apps/desktop/src/ui
+msgid "Switches by itself when you turn it"
+msgstr "يتبدّل وحده عندما تقلب الشاشة"
+
+#: native/apps/desktop/src/ui
+msgid "Tall"
+msgstr "طولية"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout"
+msgstr "تخطيط الشاشة الطولية"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout on: this screen is tall"
+msgstr "التخطيط الطولي مفعّل: هذه الشاشة طولية"
+
+#: native/apps/desktop/src/ui
+msgid "The main screen stays wide, the side one tall."
+msgstr "تبقى الشاشة الرئيسية عريضة، والجانبية طولية."
+
+#: native/apps/desktop/src/ui
+msgid "This is how messages read from afar"
+msgstr "هكذا تُقرأ الرسائل من بعيد"
+
+#: native/apps/desktop/src/ui
+msgid "Toggle wide and tall"
+msgstr "التبديل بين العريض والطولي"
+
+#: native/apps/desktop/src/ui
+msgid "Turn the screen on its side, or make the window taller than wide, and the tall layout appears at once. Turn it back and the usual layout returns."
+msgstr "اقلب الشاشة على جانبها، أو اجعل النافذة أطول من عرضها، فيظهر التخطيط الطولي فورًا. أعِدها فيعود التخطيط المعتاد."
+
+#: native/apps/desktop/src/ui
+msgid "Two channels stacked"
+msgstr "قناتان فوق بعض"
+
+#: native/apps/desktop/src/ui
+msgid "Use wide"
+msgstr "استخدم العريض"
+
+#: native/apps/desktop/src/ui
+msgid "Usual layout"
+msgstr "التخطيط المعتاد"
+
+#: native/apps/desktop/src/ui
+msgid "Where I am (main page)"
+msgstr "حيث أنا (الصفحة الرئيسية)"
+
+#: native/apps/desktop/src/ui
+msgid "Your screens"
+msgstr "شاشاتك"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur is open here"
+msgstr "زرزور مفتوح هنا"

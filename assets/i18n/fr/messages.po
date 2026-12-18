@@ -50342,3 +50342,143 @@ msgstr "Lettres latines (a-z), chiffres, _ et . (2 à 32). Tu peux le changer de
 #: native/apps/desktop/src/ui
 msgid "Usernames use Latin letters (a-z), numbers, _ and ."
 msgstr "Les noms d’utilisateur utilisent des lettres latines (a-z), des chiffres, _ et ."
+
+#: native/apps/desktop/src/ui
+msgid "A place of its own: channel or chat"
+msgstr "Un lieu à part : salon ou discussion"
+
+#: native/apps/desktop/src/ui
+msgid "Always the usual layout"
+msgstr "Toujours la disposition habituelle"
+
+#: native/apps/desktop/src/ui
+msgid "Build your own"
+msgstr "À ta façon"
+
+#: native/apps/desktop/src/ui
+msgid "Call chat"
+msgstr "Discussion de l'appel"
+
+#: native/apps/desktop/src/ui
+msgid "Chat tower"
+msgstr "Tour de discussion"
+
+#: native/apps/desktop/src/ui
+msgid "Drag the part up or down"
+msgstr "Fais glisser la partie vers le haut ou le bas"
+
+#: native/apps/desktop/src/ui
+msgid "Even on a wide screen"
+msgstr "Même sur un écran large"
+
+#: native/apps/desktop/src/ui
+msgid "For a monitor turned on its side or a window taller than wide. Saved on this device only."
+msgstr "Pour un écran tourné à la verticale ou une fenêtre plus haute que large. Enregistré sur cet appareil uniquement."
+
+#: native/apps/desktop/src/ui
+msgid "Forum reader"
+msgstr "Lecteur de forum"
+
+#: native/apps/desktop/src/ui
+msgid "Gamer second screen"
+msgstr "Second écran de joueur"
+
+#: native/apps/desktop/src/ui
+msgid "Join a voice room: its chat shows here."
+msgstr "Rejoins un salon vocal : sa discussion s'affiche ici."
+
+#: native/apps/desktop/src/ui
+msgid "Join a voice room: its shared screen and people show here."
+msgstr "Rejoins un salon vocal : son écran partagé et ses membres s'affichent ici."
+
+#: native/apps/desktop/src/ui
+msgid "People and buttons"
+msgstr "Membres et boutons"
+
+#: native/apps/desktop/src/ui
+msgid "Ready arrangement"
+msgstr "Disposition prête"
+
+#: native/apps/desktop/src/ui
+msgid "Remember a layout per screen"
+msgstr "Retenir une disposition par écran"
+
+#: native/apps/desktop/src/ui
+msgid "Remove the part"
+msgstr "Retirer la partie"
+
+#: native/apps/desktop/src/ui
+msgid "Screen {0} · {1}"
+msgstr "Écran {0} · {1}"
+
+#: native/apps/desktop/src/ui
+msgid "Server and mine"
+msgstr "Serveur et moi"
+
+#: native/apps/desktop/src/ui
+msgid "Shows"
+msgstr "Affiche"
+
+#: native/apps/desktop/src/ui
+msgid "Split the part"
+msgstr "Diviser la partie"
+
+#: native/apps/desktop/src/ui
+msgid "Streamer"
+msgstr "Streamer"
+
+#: native/apps/desktop/src/ui
+msgid "Switches by itself when you turn it"
+msgstr "Bascule tout seul quand tu le tournes"
+
+#: native/apps/desktop/src/ui
+msgid "Tall"
+msgstr "Vertical"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout"
+msgstr "Disposition verticale"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout on: this screen is tall"
+msgstr "Disposition verticale activée : cet écran est vertical"
+
+#: native/apps/desktop/src/ui
+msgid "The main screen stays wide, the side one tall."
+msgstr "L'écran principal reste large, celui d'à côté vertical."
+
+#: native/apps/desktop/src/ui
+msgid "This is how messages read from afar"
+msgstr "Voici comment les messages se lisent de loin"
+
+#: native/apps/desktop/src/ui
+msgid "Toggle wide and tall"
+msgstr "Basculer entre large et vertical"
+
+#: native/apps/desktop/src/ui
+msgid "Turn the screen on its side, or make the window taller than wide, and the tall layout appears at once. Turn it back and the usual layout returns."
+msgstr "Tourne l'écran à la verticale, ou rends la fenêtre plus haute que large, et la disposition verticale apparaît aussitôt. Remets-le, et la disposition habituelle revient."
+
+#: native/apps/desktop/src/ui
+msgid "Two channels stacked"
+msgstr "Deux salons superposés"
+
+#: native/apps/desktop/src/ui
+msgid "Use wide"
+msgstr "Utiliser le large"
+
+#: native/apps/desktop/src/ui
+msgid "Usual layout"
+msgstr "Disposition habituelle"
+
+#: native/apps/desktop/src/ui
+msgid "Where I am (main page)"
+msgstr "Où je suis (page principale)"
+
+#: native/apps/desktop/src/ui
+msgid "Your screens"
+msgstr "Tes écrans"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur is open here"
+msgstr "Zrzur est ouvert ici"

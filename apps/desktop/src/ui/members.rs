@@ -222,6 +222,10 @@ fn item_row(state: &Entity<AppState>, item: &Item, server_id: &str, channel: &st
 /// as the web's virtual list, only the rows in sight, so a server with
 /// thousands of members costs what its visible rows cost.
 pub fn panel(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<gpui::AnyElement> {
+    // (lane tall) the tall layout: a slim column of pictures with status dots
+    if crate::ui::screen_parts::slim_members() {
+        return slim(state, channel, cx);
+    }
     let p = colors(cx);
     let rtl = super::is_rtl();
     let s = state.read(cx);
@@ -602,4 +606,93 @@ mod tests {
         let items = group(&[], vec![m("1", "a", true, &[]), hidden], "Online", "Offline", "en");
         assert_eq!(items, vec![Item::Title("Online".into(), 1), Item::Member("1".into(), true)]);
     }
+}
+
+/// (lane tall) The tall layout's member column (design 1, "Chat tower"):
+/// 64 px wide, each person a picture with the status dot, a group title as
+/// its short name and count. A click opens the person's card, a hover
+/// names them. Drawn as a virtual list, as the full list is.
+pub fn slim(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<gpui::AnyElement> {
+    let p = colors(cx);
+    let rtl = super::is_rtl();
+    let s = state.read(cx);
+    let (items, server_id): (std::rc::Rc<Vec<Item>>, Option<String>) = match s.store.channels.get(channel)? {
+        zrzur_core::models::Channel::TextChannel { server, .. } => (server_items(&s.store, server, channel), Some(server.clone())),
+        zrzur_core::models::Channel::Group { recipients, .. } => {
+            let mut ids = recipients.clone();
+            ids.sort_by_cached_key(|u| s.store.display_name(u, None).to_lowercase());
+            let online = |u: &String| s.store.users.get(u).is_some_and(|x| x.online);
+            (std::rc::Rc::new(ids.iter().map(|u| Item::Member(u.clone(), online(u))).collect()), None)
+        }
+        _ => return None,
+    };
+    let st = state.clone();
+    let list = gpui::uniform_list("members-slim-rows", items.len(), move |range, _window, cx| {
+        let p = colors(cx);
+        range
+            .map(|i| match &items[i] {
+                Item::Title(title, count) => div()
+                    .h(px(44.))
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_end()
+                    .pb(px(4.))
+                    .text_size(px(10.))
+                    .line_height(px(12.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.fg_muted)
+                    .child(div().max_w(px(58.)).truncate().child(title.to_uppercase()))
+                    .child(count.to_string())
+                    .into_any_element(),
+                Item::Member(uid, online) => {
+                    let s = st.read(cx);
+                    let user = s.store.user(uid);
+                    let name = crate::ui::people::name_in(&s.store, uid, server_id.as_deref());
+                    let picture = user_avatar(s, uid, server_id.as_deref());
+                    let presence = presence_of(&p, user);
+                    let (st2, open_uid, sid) = (st.clone(), uid.clone(), server_id.clone());
+                    div()
+                        .id(gpui::SharedString::from(format!("member-slim:{uid}")))
+                        .h(px(44.))
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .when(!*online, |d| d.opacity(0.55))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(name))
+                        .on_click(move |ev, window, cx| {
+                            super::profile::open_card_at(
+                                window,
+                                cx,
+                                &st2,
+                                &open_uid,
+                                sid.clone(),
+                                ev.position(),
+                                if rtl { gpui::Anchor::TopLeft } else { gpui::Anchor::TopRight },
+                            )
+                        })
+                        .child(super::avatar::avatar(picture, 36., &p, Some(presence)))
+                        .into_any_element()
+                }
+            })
+            .collect::<Vec<_>>()
+    })
+    .size_full();
+    Some(
+        v_flex()
+            .id("members-slim")
+            .w(px(64.))
+            .h_full()
+            .flex_none()
+            .pt(px(4.))
+            .bg(p.bg_chat)
+            .when(!rtl, |d| d.border_l_1())
+            .when(rtl, |d| d.border_r_1())
+            .border_color(tokens::border_subtle())
+            .child(list)
+            .into_any_element(),
+    )
 }

@@ -279,8 +279,17 @@ impl Render for Shell {
         // (lane screens) the web's phone / tablet / desktop layouts, read once
         // per frame; a phone shows the page or the menu (ui/screens)
         crate::ui::screens::set_window(window);
-        crate::ui::screen_parts::set_window(window);
+        crate::ui::screen_parts::set_window(window, cx);
         let phone = crate::ui::screens::phone();
+        // (lane tall) Text size in the parts: the tall layout reads from afar
+        {
+            let want = self.state.read(cx).text_size * crate::ui::screen_parts::text_factor();
+            if (f32::from(gpui_component::Theme::global(cx).font_size) - want).abs() > 0.05 {
+                gpui_component::Theme::global_mut(cx).font_size = px(want);
+                gpui_component::Theme::sync_base(cx);
+                window.refresh();
+            }
+        }
         {
             let s = self.state.read(cx);
             let server = s.current_server().unwrap_or("home").to_owned();
@@ -390,7 +399,7 @@ impl Render for Shell {
         let on_call_page = matches!(&route_now, Route::Channel { channel, .. } if crate::voice::current_channel(cx).as_deref() == Some(channel.as_str()));
         let float = crate::ui::voice::float::render(&self.state, on_call_page, window, cx);
         // (lane voicex) Screen layout's parts on a tall window, else split view's side
-        crate::ui::screen_parts::set_window(window);
+        crate::ui::screen_parts::set_window(window, cx);
         crate::ui::tabs::set_wide(window.viewport_size().width >= px(crate::ui::tabs::WIDE));
         // the call's card lives in the page's top-end corner (as on the web),
         // never over the sidebar, nor over split view's side or another part
@@ -410,7 +419,10 @@ impl Render for Shell {
         // (lane detailA) the channel list folded away: the page takes the
         // list's rounded top-start corner and its hairline, as the list had
         // (the video tab, no list beside it, takes the same corner)
+        // (lane tall) the tall layout brings its own frame: no rail beside it
+        let tall = crate::ui::screen_parts::on_for(&route_now);
         let folded = !phone
+            && !tall
             && (matches!(route_now, Route::Video { .. })
                 || (!full_page && !matches!(route_now, Route::Badges) && !(list_shown && !crate::ui::screen_parts::list_in_parts())));
         let main = div()
@@ -432,7 +444,7 @@ impl Render for Shell {
         // the channel list is folded away or a full page has none: one
         // straight 1 px divider down the whole height, at every width
         let list_beside = !full_page && list_shown && !crate::ui::screen_parts::list_in_parts();
-        let divider = (!phone && !list_beside && !folded && !matches!(route_now, Route::Badges))
+        let divider = (!phone && !tall && !list_beside && !folded && !matches!(route_now, Route::Badges))
             .then(|| div().flex_none().w(px(1.)).h_full().bg(super::frame::tok::border_subtle()));
         let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
         div()
@@ -455,6 +467,12 @@ impl Render for Shell {
                     cx.stop_propagation();
                     return;
                 }
+                // (lane tall) Ctrl+Shift+Y: wide to tall or back on this screen
+                if crate::ui::screen_parts::is_toggle_key(&ev.keystroke) {
+                    crate::ui::screen_parts::toggle(cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 if ev.keystroke.key == "escape" && crate::ui::voice::room::on_escape(cx) {
                     cx.stop_propagation();
                 }
@@ -465,7 +483,7 @@ impl Render for Shell {
                     .bg(super::frame::tok::bg_frame())
                     // (lane screens) phones: the menu or the page, not both
                     // (lane badges) `/badges` sits outside the app (app.tsx): no rail
-                    .when((!phone || menu) && !matches!(route_now, Route::Badges), |d| d.child(main_bar))
+                    .when((!phone || menu) && !tall && !matches!(route_now, Route::Badges), |d| d.child(main_bar))
                     .children(divider)
                     .when(!phone || !menu, |d| d.child(main))
                     .when(!phone, |d| d.children(members)),

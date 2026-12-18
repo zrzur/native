@@ -110,7 +110,7 @@ pub struct Inbox {
 }
 
 impl Inbox {
-    fn new(state: Entity<AppState>, view: View, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(state: Entity<AppState>, view: View, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let more_lists = state.read(cx).config.as_ref().is_some_and(|c| c.feature("saved_reminders"));
         let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search saved messages").into_owned()));
         let subs = vec![
