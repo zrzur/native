@@ -68,6 +68,17 @@ impl Limit {
         list
     }
 
+    /// `capShareLimits`: a commentary room's cap (720 = 720p 30, 1080 =
+    /// 1080p 60) comes last, never above it: the size stays when it fits
+    /// in the cap's, else the cap's; the lower frame rate
+    pub fn capped(self, cap: Option<u32>) -> Limit {
+        let Some(cap) = cap else { return self };
+        let (w, h, fps) = if cap == 720 { (1280, 720, 30) } else { (1920, 1080, 60) };
+        let fits = self.width != 0 && self.height != 0 && self.width * self.height <= w * h;
+        let (width, height) = if fits { (self.width, self.height) } else { (w, h) };
+        Limit { width, height, fps: self.fps.min(fps) }
+    }
+
     /// The web's quality name: "720p30", "1080p60"…
     pub fn name(self) -> String {
         format!("{}p{}", self.height, self.fps)
@@ -463,6 +474,16 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `screenShare.test.ts` "capShareLimits"
+    #[test]
+    fn the_commentary_cap_comes_last() {
+        let big = Limit { width: 2560, height: 1440, fps: 120 };
+        assert_eq!(big.capped(None), big);
+        assert_eq!(big.capped(Some(720)), Limit { width: 1280, height: 720, fps: 30 });
+        assert_eq!(big.capped(Some(1080)), Limit { width: 1920, height: 1080, fps: 60 });
+        assert_eq!(Limit::BASIC.capped(Some(1080)), Limit::BASIC);
+    }
 
     #[test]
     fn a_big_screen_is_made_to_fit() {

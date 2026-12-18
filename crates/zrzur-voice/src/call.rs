@@ -83,6 +83,10 @@ pub enum CallEvent {
     Quality { id: String, signal: Signal },
     /// (security M1) How the call's end-to-end encryption stands
     Encryption(CallEncryption),
+    /// What the API said to the join, sent first (`joinCall`'s answer):
+    /// `video` false = the voice only (a commentary room with too many
+    /// watching), `screen_cap` a commentator's highest share (720 / 1080)
+    Answer { video: Option<bool>, screen_cap: Option<u32> },
 }
 
 /// An end-to-end encrypted call (0029), as the web's `callEncryption()`:

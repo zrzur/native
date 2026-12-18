@@ -137,6 +137,36 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         _ => name,
     };
     let in_server = server.is_some();
+    // CommentaryShareQuality: beside a commentator's share button, the
+    // quality the room allows, and on a free server what Level 3 gives
+    let share_quality = vs.share_cap.filter(|_| video_allowed).map(|cap| {
+        let label = |cap: u32| if cap == 720 { "720p · 30 FPS" } else { "1080p · 60 FPS" };
+        // `perks().top?.tournament_screen_quality`, 1080 when not known
+        let top = 1080;
+        crate::ui::kit::hrow()
+            .id("commentary-share-quality")
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .px(px(4.))
+            .text_size(px(12.))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(tok::fg_secondary())
+            .tooltip(crate::ui::kit::tooltip::tooltip(crate::ui::tf(
+                "Screen share in the commentary room: up to {0}",
+                &[crate::ui::arg(label(cap))],
+            )))
+            .child(div().child(format!("\u{2066}{}\u{2069}", label(cap))))
+            .when(cap < top, |d| {
+                d.child(
+                    div()
+                        .font_weight(gpui::FontWeight::NORMAL)
+                        .text_color(tok::fg_muted())
+                        .child(crate::ui::tf("{0} with Level 3", &[crate::ui::arg(label(top))])),
+                )
+                .child(crate::ui::pages::tournaments::parts::level_lock(state, server.as_ref().map(|(id, _)| id.clone()), 3))
+            })
+    });
     let st = state.clone();
     // voiceTarget: 4 px 6 px inside, pulled 6 px to the start
     let target = |id: &'static str| {
@@ -276,6 +306,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             }
                         }),
                     )
+                    .children(share_quality)
                     .when(in_server, |d| {
                         d.child(
                             action(

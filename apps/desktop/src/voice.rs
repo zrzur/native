@@ -107,6 +107,11 @@ pub fn get(cx: &App) -> Option<Entity<VoiceState>> {
     cx.try_global::<VoiceGlobal>().map(|g| g.0.clone())
 }
 
+/// `shareCap`: a commentator's highest screen share in this call
+pub fn share_cap(cx: &App) -> Option<u32> {
+    get(cx).and_then(|v| v.read(cx).share_cap)
+}
+
 /// The channel of the call you are in or joining, if any
 pub fn current_channel(cx: &App) -> Option<String> {
     get(cx).and_then(|v| v.read(cx).channel.clone())

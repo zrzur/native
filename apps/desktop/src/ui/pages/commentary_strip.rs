@@ -189,6 +189,8 @@ pub struct CommentaryStrip {
     pending: bool,
     error: Option<data::Fail>,
     refusal: Option<String>,
+    /// whether the room was switched off at the last tick (`on(.., { defer })`)
+    was_off: Option<bool>,
 }
 
 struct Strips(HashMap<String, Entity<CommentaryStrip>>);
@@ -232,6 +234,7 @@ impl CommentaryStrip {
             pending: false,
             error: None,
             refusal: None,
+            was_off: None,
         };
         this.find(cx);
         let server = this.server.clone();
@@ -250,6 +253,7 @@ impl CommentaryStrip {
                 let alive = this.update(cx, |v, cx| {
                     v.now = data::now_ms();
                     v.hear();
+                    v.leave_when_off(cx);
                     if ticks % 60 == 0 {
                         v.find(cx);
                     }
@@ -264,6 +268,20 @@ impl CommentaryStrip {
         })
         .detach();
         this
+    }
+
+    /// CommentaryRoom.tsx: the organisers switched the commentary off (or
+    /// moved it): its room goes away, so the call in it ends too instead of
+    /// showing "connected" to a room that is gone.
+    fn leave_when_off(&mut self, cx: &mut Context<Self>) {
+        let off = self.tournament.as_ref().is_some_and(|t| {
+            t.pointer("/commentary/enabled").and_then(Value::as_bool) == Some(false)
+                || (t.get("commentary").is_some_and(|c| !c.is_null()) && commentary_channel(t) != Some(self.channel.as_str()))
+        });
+        let before = self.was_off.replace(off);
+        if off && before == Some(false) && crate::voice::current_channel(cx).as_deref() == Some(self.channel.as_str()) {
+            cx.defer(crate::voice::leave);
+        }
     }
 
     /// The gateway's news for this room's tournament.
@@ -407,6 +425,16 @@ impl Render for CommentaryStrip {
                 l = l.child("·").child(crate::ui::home_kit::says(crate::ui::modals::plain(&words)));
             }
             col = col.child(l);
+            // `voiceOnly`: this listener gets the voice only
+            let voice_only = crate::voice::get(cx).is_some_and(|v| {
+                let v = v.read(cx);
+                v.voice_only && v.channel.as_deref() == Some(self.channel.as_str())
+            });
+            if voice_only {
+                col = col.child(calm().child(crate::ui::dir_text::says(t(
+                    "Zrzur is showing the voice only right now: too many people are watching.",
+                ))));
+            }
             if air.closing {
                 let mut c = calm().child(format!(
                     "{}{}",

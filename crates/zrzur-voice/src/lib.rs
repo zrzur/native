@@ -373,6 +373,7 @@ impl Joining {
         if !call_url_allowed(&answer.url) {
             anyhow::bail!("CallServerNotSecure");
         }
+        let _ = events.send(CallEvent::Answer { video: answer.video, screen_cap: answer.screen_quality });
         let connecting = Call::connect(
             self.channel,
             me,

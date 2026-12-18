@@ -38,8 +38,10 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
     let saved = crate::ui::modals::voice_dialogs::screen_share_saved();
     if !saved.ask {
         let api = state.read(cx).api.clone();
+        let cap = voice::share_cap(cx);
         cx.spawn(async move |cx| {
-            let limit = voice::share_limit(api).await;
+            // the commentary room's cap comes last
+            let limit = voice::share_limit(api).await.capped(cap);
             let offered = limit.offered();
             let quality = crate::ui::settings::voice_prefs::resolve_quality(&offered, &saved.quality).unwrap_or(Limit::BASIC);
             let content = match saved.content {
@@ -142,8 +144,10 @@ impl Picker {
         .detach();
         // the qualities your account allows
         let api = state.read(cx).api.clone();
+        let cap = voice::share_cap(cx);
         cx.spawn(async move |this, cx| {
-            let limit = voice::share_limit(api).await;
+            // the commentary room's cap comes last
+            let limit = voice::share_limit(api).await.capped(cap);
             let _ = this.update(cx, |p, cx| {
                 p.qualities = limit.offered();
                 // `offeredQuality`: the saved one when offered, else the
