@@ -4200,10 +4200,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         // Text stretched past an end is drawn that far from where it scrolled
         // to, inside the frame that clips it, and springs back over the next
         // frames. Scrolling and everything measured from it stay exact.
-        let rtl_layout = crate::LayoutDirection::global(cx).is_rtl();
         let mut stretch = self.state.update(cx, |state, cx| {
-            // (Zrzur) a field starts its text at the edge the text reads from
-            state.sync_content_align(rtl_layout);
             state.display_map.set_font(font, text_size, cx);
             let tab_size = state.mode.tab_size().tab_size;
             state.display_map.set_tab_size(tab_size, cx);
@@ -4482,9 +4479,9 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             fallback_rtl,
             window,
         );
-        // A text area starts each paragraph at the edge it reads from, the way
-        // a native text view's natural alignment does; a field and a code
-        // editor keep one alignment for the whole.
+        // (Zrzur, Maher 2026-12-18) A text area starts every paragraph at the
+        // interface's edge, each still ordered in its own direction; a field
+        // and a code editor keep one alignment for the whole.
         let empty_align = is_empty.then(|| {
             empty_field_align(
                 state.is_single_line() || state.is_code_editor(),
@@ -4498,7 +4495,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             } else if state.is_single_line() || state.is_code_editor() {
                 state.text_align
             } else {
-                line.start_align_or(fallback_rtl)
+                crate::input::bidi_line::start_edge(rtl_layout)
             };
         }
 
@@ -4725,7 +4722,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                     } else if state.is_single_line() || state.is_code_editor() {
                         state.text_align
                     } else {
-                        line.start_align_or(fallback_rtl)
+                        crate::input::bidi_line::start_edge(rtl_layout)
                     };
                 }
                 last_layout.lines = Rc::new(lines);

@@ -1172,11 +1172,10 @@ pub fn ephemeral_messages(
                 let header =
                     label.map(|l| interaction_header(state, &me, &l, server.as_deref(), false, cx));
                 let mut body = v_flex().gap(px(4.));
-                // (Maher 2026-12-18) the answer's direction: its words, else
-                // its cards', else the interface's (embeds::message_rtl)
+                // (Maher 2026-12-18) the answer's direction: the interface's
+                // (embeds::message_rtl)
                 let list: Vec<v0::Embed> = m.embeds.iter().map(sendable_embed).collect();
-                let text_rtl = m.content.as_ref().filter(|c| !c.is_empty()).and_then(|c| crate::ui::embeds::doc_rtl(docs.get(&m.id, c)));
-                let msg_rtl = text_rtl.or_else(|| crate::ui::embeds::embeds_rtl(&list)).unwrap_or_else(panels::rtl);
+                let msg_rtl = crate::ui::embeds::message_rtl(panels::rtl());
                 if let Some(content) = m.content.as_ref().filter(|c| !c.is_empty()) {
                     let doc = docs.get(&m.id, content);
                     let ctx = crate::ui::markdown::Ctx {
@@ -1185,7 +1184,9 @@ pub fn ephemeral_messages(
                         p: &p,
                         key: &m.id,
                     };
-                    body = body.child(crate::ui::markdown::with_block_dir(msg_rtl, || crate::ui::markdown::render(&ctx, doc)));
+                    body = body.child(crate::ui::markdown::with_start_side(msg_rtl, || {
+                        crate::ui::markdown::with_block_dir(msg_rtl, || crate::ui::markdown::render(&ctx, doc))
+                    }));
                 }
                 // a bot's answer is often an embed (EphemeralMessages.tsx
                 // draws them as a message's); a picture there opens nothing

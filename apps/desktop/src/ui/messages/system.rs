@@ -220,6 +220,8 @@ pub fn row(state: &Entity<AppState>, channel: &str, id: &str, p: &Palette, cx: &
             let (text, marks) = words(s, &sm, is_server, p);
             BidiText::new(SharedString::from(format!("sys:{id}")), SharedString::from(text))
                 .highlights(marks)
+                // on the interface's side, whatever word comes first (Maher 2026-12-18)
+                .align(Some(if rtl { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr }))
                 .into_any_element()
         }
     };

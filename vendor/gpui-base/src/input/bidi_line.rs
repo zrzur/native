@@ -10,12 +10,13 @@
 //! tests map offsets and x correctly. Lines with no right-to-left letter are
 //! shaped as before.
 //!
-//! The direction of the text, not of the interface, decides where it starts
-//! (Maher 2026-12-18): Arabic typed in the English interface starts on the
-//! right and German in the Arabic interface on the left, each paragraph by
-//! its own first strong letter, as the web composer does (CodeMirror with
-//! `perLineTextDirection` and `dir="auto"`). The field around it (its
-//! buttons, its placeholder when empty) keeps the interface direction.
+//! The interface, not the text, decides where a line starts (Maher
+//! 2026-12-18, evening: one side for everything, the eye does not jump):
+//! Arabic typed in the English interface starts at the left edge and
+//! English in the Arabic interface at the right edge ([`start_edge`]). Each
+//! paragraph is still shaped in its own reading order (its first strong
+//! letter, as `dir="auto"`), so Arabic words read right to left inside a
+//! left-aligned line.
 
 use std::ops::Range;
 
@@ -36,10 +37,11 @@ pub fn first_strong_rtl(text: impl IntoIterator<Item = char>) -> Option<bool> {
         })
 }
 
-/// The edge a paragraph of a text area starts at: its own direction, or when
-/// it has no strong letter (an empty line, digits or emoji only) the
-/// direction of the whole text (`fallback_rtl`, itself the interface's when
-/// the text has no letter at all), as an empty line of a `dir="auto"` box.
+/// The edge a paragraph reads from: its own direction, or when it has no
+/// strong letter (an empty line, digits or emoji only) the direction of the
+/// whole text (`fallback_rtl`, itself the interface's when the text has no
+/// letter at all), as an empty line of a `dir="auto"` box. Orders a line;
+/// where it is placed is [`start_edge`].
 pub fn paragraph_align(para_rtl: Option<bool>, fallback_rtl: bool) -> TextAlign {
     if para_rtl.unwrap_or(fallback_rtl) {
         TextAlign::Right
@@ -48,25 +50,13 @@ pub fn paragraph_align(para_rtl: Option<bool>, fallback_rtl: bool) -> TextAlign 
     }
 }
 
-/// How a single-line field aligns what is typed in it. A field at the
-/// interface's start edge (`own`, which the `Input` takes from the layout
-/// direction) follows its text: right-to-left text starts on the right,
-/// left-to-right text on the left. Text with no strong letter (digits, a
-/// masked password) keeps the field's alignment, and so does a field set
-/// apart on purpose (centred, or `Field::ltr` on the left in the Arabic
-/// interface).
-pub fn content_text_align(own: TextAlign, rtl_layout: bool, content_rtl: Option<bool>) -> TextAlign {
-    let start = if rtl_layout { TextAlign::Right } else { TextAlign::Left };
-    match content_rtl {
-        Some(rtl) if own == start => {
-            if rtl {
-                TextAlign::Right
-            } else {
-                TextAlign::Left
-            }
-        }
-        _ => own,
-    }
+/// The edge every paragraph of a text area starts at, whatever it reads
+/// in: the interface's start edge (left in a left-to-right layout, right in
+/// a right-to-left one). A single-line field keeps the alignment it was
+/// given (the `Input` takes it from the layout direction; `Field::ltr` and
+/// centred fields set theirs apart on purpose), its text does not move it.
+pub fn start_edge(rtl_layout: bool) -> TextAlign {
+    if rtl_layout { TextAlign::Right } else { TextAlign::Left }
 }
 
 /// A row that holds inline tokens (custom emoji drawn as pictures) in visual

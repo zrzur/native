@@ -1794,6 +1794,9 @@ impl LineLayout {
 
     /// The edge a paragraph starts at: the right for one whose first strong
     /// character reads right to left (UAX #9, P2 and P3), else the left.
+    /// (Zrzur) The edge it reads from; a text area places every paragraph at
+    /// the interface's edge (`bidi_line::start_edge`).
+    #[allow(dead_code)]
     pub(crate) fn start_align(&self) -> TextAlign {
         self.start_align_or(false)
     }
@@ -1810,6 +1813,7 @@ impl LineLayout {
 
     /// (Zrzur) The edge this paragraph starts at: its own direction, or
     /// `fallback_rtl` (the whole text's) when it has no letter.
+    #[allow(dead_code)]
     pub(crate) fn start_align_or(&self, fallback_rtl: bool) -> TextAlign {
         crate::input::bidi_line::paragraph_align(self.para_rtl(), fallback_rtl)
     }

@@ -15,12 +15,13 @@ mod auto_close;
 mod base;
 // (Zrzur) mixed Arabic/Latin lines in visual order
 mod bidi_line;
-/// (Zrzur) The direction rules inputs follow (text starts where it reads
-/// from), public so the app's tests can check them.
+/// (Zrzur) The direction rules inputs follow (text starts at the
+/// interface's edge, each line in its own reading order), public so the
+/// app's tests can check them.
 #[doc(hidden)]
 pub mod text_direction {
     pub use super::bidi_line::{
-        content_text_align, first_strong_rtl, mirrored, paragraph_align, rtl_pieces, visual_pieces,
+        first_strong_rtl, mirrored, paragraph_align, rtl_pieces, start_edge, visual_pieces,
     };
 }
 #[path = "base/blink_cursor.rs"]

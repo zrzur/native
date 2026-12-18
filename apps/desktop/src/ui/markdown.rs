@@ -330,8 +330,10 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         .objects(objects)
         .selectable(order)
         .base(base)
-        // a card's block: every line starts on the interface's side
-        .align(start_side().map(|r| if r { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr }))
+        // every line starts on the message's (or card's) side, the
+        // interface's: Arabic lines on the left in English, each read in
+        // its own order (Maher 2026-12-18)
+        .align(Some(side_dir()))
         .highlights(runs.styles)
         .chips(code_chips(runs.chips))
         .links(runs.links)
@@ -407,6 +409,7 @@ pub fn simple_line(cx: &Ctx, content: &str, limit: usize, tail: &str) -> AnyElem
     BidiText::new(SharedString::from(format!("reply-line:{}", cx.key)), SharedString::from(runs.text.replace('\n', " ")))
         .objects(objects)
         .base(zrzur_bidi::BaseDirection::Auto { fallback })
+        .align(Some(side_dir()))
         .highlights(runs.styles)
         .chips(code_chips(runs.chips))
         .into_any_element()
@@ -422,11 +425,11 @@ thread_local! {
     static BLOCK_SIDE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// Renders a card's text (embeds, bots' components) that starts on one
-/// side whatever its own words read (Maher 2026-12-18: in Arabic every
-/// card starts from the right, English words too): paragraphs, lists and
-/// tables line up on that side; each line is still ordered in its own
-/// direction.
+/// Renders text (a message, a card, a bot's components) that starts on one
+/// side whatever its own words read (Maher 2026-12-18: in Arabic everything
+/// starts from the right, English words too; in English from the left):
+/// paragraphs, lists, quotes and tables line up on that side; each line is
+/// still ordered in its own direction. Outside it: the interface's side.
 pub fn with_start_side<R>(rtl: bool, f: impl FnOnce() -> R) -> R {
     let before = BLOCK_SIDE.with(|d| d.replace(Some(rtl)));
     let out = f();
@@ -434,13 +437,17 @@ pub fn with_start_side<R>(rtl: bool, f: impl FnOnce() -> R) -> R {
     out
 }
 
-fn start_side() -> Option<bool> {
-    BLOCK_SIDE.with(|d| d.get())
+fn start_side() -> bool {
+    BLOCK_SIDE.with(|d| d.get()).unwrap_or_else(super::is_rtl)
 }
 
-/// The side lists and tables start on: the card's side, else the block's.
+fn side_dir() -> zrzur_bidi::Direction {
+    if start_side() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr }
+}
+
+/// The side lists, quotes and tables start on ([`start_side`]).
 fn layout_rtl() -> bool {
-    start_side().unwrap_or_else(fallback_rtl)
+    start_side()
 }
 
 /// A code span is isolated (FSI … PDI): letters or not, it reads as one
@@ -507,10 +514,10 @@ fn custom_emoji_object(range: Range<usize>, emoji: &str) -> Option<super::bidi_t
     Some(super::bidi_text::InlineObject { range, width: size + ml + mr, height: size, element })
 }
 
-fn aligned(dir: Direction, el: impl IntoElement) -> gpui::Div {
-    // Right-to-left paragraphs line up on the right, like `dir="auto"`;
-    // in a card, every paragraph on the card's side
-    let right = start_side().unwrap_or(dir == Direction::Rtl);
+fn aligned(el: impl IntoElement) -> gpui::Div {
+    // (Maher 2026-12-18, evening) every paragraph on one side, the
+    // message's or card's ([`start_side`]), whatever its words read
+    let right = start_side();
     div().w_full().when(right, |d| d.flex().justify_end().text_right()).child(el)
 }
 
@@ -521,10 +528,10 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
         Block::Paragraph { content, .. } if content.iter().all(|i| matches!(i, Inline::LineBreak)) => {
             div().h(gpui::rems(1.25 * content.len().max(1) as f32 - 0.5)).into_any_element()
         }
-        Block::Paragraph { dir, content } => aligned(*dir, text_element(cx, path, content, *dir)).into_any_element(),
-        Block::Subtext { dir, content } => aligned(*dir, text_element(cx, path, content, *dir)).text_xs().text_color(p.fg_muted).into_any_element(),
+        Block::Paragraph { dir, content } => aligned(text_element(cx, path, content, *dir)).into_any_element(),
+        Block::Subtext { dir, content } => aligned(text_element(cx, path, content, *dir)).text_xs().text_color(p.fg_muted).into_any_element(),
         Block::Heading { dir, level, content } => {
-            let el = aligned(*dir, text_element(cx, path, content, *dir)).font_weight(FontWeight::BOLD).text_color(p.header_primary);
+            let el = aligned(text_element(cx, path, content, *dir)).font_weight(FontWeight::BOLD).text_color(p.header_primary);
             match level {
                 1 => el.text_2xl(),
                 2 => el.text_xl(),

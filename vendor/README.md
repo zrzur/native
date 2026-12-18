@@ -88,14 +88,16 @@ on an upgrade and offered upstream.
   placeholder's first strong letter. `empty_field_align` and
   `empty_caret_x` in `src/input/base/element.rs` (`layout_cursors`,
   `caret_for`, and the line-alignment loops in prepaint), with tests.
-- Text starts where it reads from, not where the interface does (Maher
-  2026-12-18): a single-line field at the interface's start edge aligns its
-  text by the text's first strong letter (`content_text_align`, synced in
-  prepaint; masked fields, mask patterns, centred fields and `Field::ltr` in
-  Arabic keep theirs; `own_text_align` keeps the given alignment). In a text
-  area every paragraph takes its own direction as before, a paragraph with
-  no letter (empty, digits, emoji) the whole text's, else the interface's
-  (`paragraph_align`, `LineLayout::start_align_or`). Wrapped rows share one
+- Text starts at the interface's edge, each line in its own reading order
+  (Maher 2026-12-18, evening; replaces the per-text alignment of that
+  morning): Arabic typed in the English interface starts at the left edge,
+  English in the Arabic interface at the right edge. A single-line field
+  keeps the alignment the `Input` gave it (`Field::ltr`, centred fields
+  theirs); every paragraph of a text area is placed at `start_edge` (the
+  prepaint line-alignment loops). Each paragraph is still ordered by its
+  own first strong letter, a paragraph with no letter (empty, digits,
+  emoji) by the whole text's, else the interface's (`paragraph_align`,
+  `LineLayout::para_rtl`). Wrapped rows share one
   UAX #9 analysis of their paragraph (`paragraph_bidi`, `shape_row`), so a
   row starting with a Latin word in an Arabic paragraph stays right to left
   and a `/` at a row's edge is resolved in the paragraph. Neutrals at the

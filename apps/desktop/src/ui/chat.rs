@@ -1821,16 +1821,16 @@ impl ChatView {
         // `isOnlyGIF()`: a message that is one GIF or media link shows only it
         let only_media = super::embeds::is_only_media(&content, m.embeds.as_deref());
         // (Maher 2026-12-18) one direction for the whole message: its text,
-        // files, cards and bot components start on its language's side
-        let text_doc = (gift.is_none() && !content.is_empty() && !only_media).then_some(doc);
-        let msg_rtl = super::embeds::message_rtl(text_doc, m.embeds.as_deref(), rtl);
+        // files, cards and bot components start on the interface's side
+        let msg_rtl = super::embeds::message_rtl(rtl);
         let body = if gift.is_some() {
             gift
         } else if content.is_empty() || only_media {
             None
         } else {
-            // letterless paragraphs and lists follow the message
-            Some(markdown::with_block_dir(msg_rtl, || markdown::render(&ctx, doc)))
+            // every paragraph, list and quote starts on the message's side
+            // (letterless ones read in its direction too)
+            Some(markdown::with_start_side(msg_rtl, || markdown::with_block_dir(msg_rtl, || markdown::render(&ctx, doc))))
         };
         // (lane e2ee) `EncryptedPlaceholder`: an encrypted message this device has not read (yet)
         let body = if body.is_none() && content.is_empty() && m.e2ee.is_some() { Some(crate::e2ee::placeholder(id, cx)) } else { body };
@@ -4560,7 +4560,8 @@ mod css_colour_tests {
 
 #[cfg(test)]
 mod composer_direction_tests {
-    //! (Zrzur 2026-12-18) The direction rules every input follows
+    //! (Zrzur 2026-12-18) The direction rules every input follows: lines
+    //! at the interface's edge, each read in its own direction
     //! (vendor/gpui-base/src/input/bidi_line.rs; the vendored crate is not a
     //! workspace member, so its rules are checked here).
     use gpui::TextAlign;
@@ -4587,20 +4588,15 @@ mod composer_direction_tests {
     }
 
     #[test]
-    fn a_field_follows_its_text_not_the_interface() {
-        use TextAlign::*;
-        // English interface: Arabic starts on the right, German on the left
-        assert_eq!(content_text_align(Left, false, Some(true)), Right);
-        assert_eq!(content_text_align(Left, false, Some(false)), Left);
-        // Arabic interface: German starts on the left, Arabic on the right
-        assert_eq!(content_text_align(Right, true, Some(false)), Left);
-        assert_eq!(content_text_align(Right, true, Some(true)), Right);
-        // no letter (digits, a password's dots): the field's own edge
-        assert_eq!(content_text_align(Right, true, None), Right);
-        assert_eq!(content_text_align(Left, false, None), Left);
-        // set apart on purpose: `Field::ltr` in Arabic, a centred number
-        assert_eq!(content_text_align(Left, true, Some(true)), Left);
-        assert_eq!(content_text_align(Center, false, Some(true)), Center);
+    fn every_line_starts_at_the_interfaces_edge() {
+        // (Maher 2026-12-18, evening) Arabic typed in the English interface
+        // starts at the left edge, English in the Arabic one at the right
+        // edge; each line is still read in its own order (paragraph_align)
+        assert_eq!(start_edge(false), TextAlign::Left);
+        assert_eq!(start_edge(true), TextAlign::Right);
+        // the reading direction does not move the line
+        assert_eq!(paragraph_align(Some(true), false), TextAlign::Right);
+        assert_eq!(start_edge(false), TextAlign::Left);
     }
 
     #[test]
