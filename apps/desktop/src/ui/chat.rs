@@ -598,6 +598,13 @@ impl ChatView {
                         this.send_as_file(window, cx);
                         return;
                     }
+                    // (G-049) the app's own commands change the text first; one
+                    // that needs text and has none sends nothing
+                    let text = match crate::ui::interactions::builtins::apply(&text) {
+                        Some(own) if own.is_empty() => return,
+                        Some(own) => own,
+                        None => text,
+                    };
                     this.submit(&text, cx);
                     input.update(cx, |s, cx| s.set_value("", window, cx));
                 }
@@ -3419,6 +3426,12 @@ impl ChatView {
                                     this.send_as_file(window, cx);
                                     return;
                                 }
+                                // (G-049) /shrug, /me…: the text they make
+                                let text = match crate::ui::interactions::builtins::apply(&text) {
+                                    Some(own) if own.is_empty() => return,
+                                    Some(own) => own,
+                                    None => text,
+                                };
                                 this.submit(&text, cx);
                                 this.composer.update(cx, |s, cx| s.set_value("", window, cx));
                             })

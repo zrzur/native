@@ -19,6 +19,7 @@
 //! - `InteractionModal.tsx`, `InteractionModalForm.tsx`: a bot's form
 //!   (`modal.rs`)
 
+pub mod builtins;
 pub mod components;
 pub mod modal;
 
@@ -812,9 +813,15 @@ pub fn command_picker(
     if !rest.is_empty() || text.ends_with(' ') {
         return None;
     }
-    let key = commands_key(state.read(cx), channel)?;
+    let on_pick = std::rc::Rc::new(on_pick);
+    // (G-049) the app's own commands, in every chat, after the bots'
+    let builtins = builtins::matches(typed);
+    let Some(key) = commands_key(state.read(cx), channel) else {
+        return (!builtins.is_empty()).then(|| picker_panel(None, builtin_rows(&builtins, 0, active, &on_pick)));
+    };
     load_commands(state, channel, cx);
     let load = store(cx).and_then(|s| s.commands.get(&key).cloned());
+    let mut bot_count = 0;
     let note = |words: &str| {
         div()
             .px(px(12.))
@@ -831,10 +838,12 @@ pub fn command_picker(
         }
         Some(CommandsLoad::Ready(_)) => {
             let list = matching(cx, &key, typed);
-            if list.is_empty() {
+            bot_count = list.len().min(25);
+            if list.is_empty() && !builtins.is_empty() {
+                div().into_any_element()
+            } else if list.is_empty() {
                 note("No commands match").into_any_element()
             } else {
-                let on_pick = std::rc::Rc::new(on_pick);
                 // Discord: each command beside its app's picture
                 let pictures: Vec<Option<String>> = list
                     .iter()
@@ -917,31 +926,100 @@ pub fn command_picker(
             }
         }
     };
-    Some(
-        v_flex()
-            .id("command-picker")
-            .mx(px(16.))
-            .mb(px(8.))
-            .max_h(px(360.))
-            .overflow_y_scroll()
-            .rounded(px(10.))
-            .border_1()
-            .border_color(z::popover_border())
-            .bg(z::popover_bg())
-            .shadow_lg()
-            .child(
-                div()
-                    .px(px(12.))
-                    .pt(px(10.))
-                    .pb(px(4.))
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(z::fg_muted())
-                    .child(t("Commands").into_owned()),
-            )
-            .child(body)
-            .into_any_element(),
-    )
+    Some(picker_panel(Some(body), builtin_rows(&builtins, bot_count, active, &on_pick)))
+}
+
+/// The picker's box: "Commands", the bots' list, then the app's own.
+fn picker_panel(body: Option<AnyElement>, builtins: Vec<AnyElement>) -> AnyElement {
+    v_flex()
+        .id("command-picker")
+        .mx(px(16.))
+        .mb(px(8.))
+        .max_h(px(360.))
+        .overflow_y_scroll()
+        .rounded(px(10.))
+        .border_1()
+        .border_color(z::popover_border())
+        .bg(z::popover_bg())
+        .shadow_lg()
+        .child(
+            div()
+                .px(px(12.))
+                .pt(px(10.))
+                .pb(px(4.))
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(z::fg_muted())
+                .child(t("Commands").into_owned()),
+        )
+        .children(body)
+        .when(!builtins.is_empty(), |d| d.child(v_flex().px(px(4.)).pb(px(4.)).children(builtins)))
+        .into_any_element()
+}
+
+/// (G-049) The app's own commands in the picker (CommandPicker.tsx
+/// `kind: "builtin"`): its mark where a bot's picture goes (bare, no disc),
+/// `/name`, what it does, and "Zrzur". A click writes `/name ` and the text
+/// follows (`pickBuiltin`).
+fn builtin_rows(
+    list: &[builtins::Builtin],
+    first: usize,
+    active: usize,
+    on_pick: &std::rc::Rc<impl Fn(String, &mut Window, &mut App) + 'static>,
+) -> Vec<AnyElement> {
+    list.iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let pick = on_pick.clone();
+            let insert = format!("/{} ", b.name);
+            row()
+                .id(SharedString::from(format!("builtin-command-{}", b.name)))
+                .items_center()
+                .gap(px(12.))
+                .min_h(px(44.))
+                .px(px(12.))
+                .py(px(6.))
+                .rounded(px(8.))
+                .cursor_pointer()
+                .when(first + i == active, |d| d.bg(z::float_hover()))
+                .hover(|s| s.bg(z::float_hover()))
+                .on_click(move |_, window, cx| pick(insert.clone(), window, cx))
+                .child(
+                    div()
+                        .size(px(32.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(crate::ui::kit::icon::icon(b.icon(), 18., z::fg_secondary())),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(z::fg_primary())
+                                // LRMs: "/shrug" reads "/shrug" in Arabic too
+                                .child(format!("\u{200E}/{}\u{200E}", b.name)),
+                        )
+                        // laid out with its own direction: the face reads
+                        // as typed inside an Arabic sentence
+                        .child(
+                            panels::start_text(div()).text_size(px(13.)).text_color(z::fg_secondary()).child(
+                                crate::ui::bidi_text::BidiText::new(
+                                    SharedString::from(format!("builtin-text-{}", b.name)),
+                                    b.description(),
+                                ),
+                            ),
+                        ),
+                )
+                .child(div().flex_none().text_size(px(12.)).text_color(z::fg_muted()).child("Zrzur"))
+                .into_any_element()
+        })
+        .collect()
 }
 
 // ------------------------------------------------------------ header
