@@ -1087,7 +1087,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
             let doc = zrzur_markdown::parse(&d);
             let ctx = Ctx { store: &cx.s.store, server: cx.server, p, key: &format!("{key}:desc") };
             let el = markdown::with_start_side(rtl, || markdown::with_block_dir(words_rtl, || markdown::render(&ctx, &doc)));
-            div().w_full().text_size(px(14.)).line_height(px(20.)).child(el).into_any_element()
+            long_description(cx, key, &d, el)
         } else {
             align(div().w_full().text_size(px(14.)).line_height(px(20.))).child(crate::ui::dir_text::auto_at(&d, rtl)).into_any_element()
         };
@@ -1298,6 +1298,72 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     (framed.into_any_element(), dir)
 }
 
+/// `LongDescription`: a bot's description longer than this starts folded.
+const FOLD_AT: usize = 600;
+/// Folded: about twelve lines (`maxHeight: 240px`), fading out over the
+/// last 30 % (`mask-image: linear-gradient(black 70%, transparent)`).
+const FOLD_HEIGHT: f32 = 240.;
+
+thread_local! {
+    /// Long descriptions opened with "Show more" in this session.
+    static OPEN_DESCRIPTIONS: std::cell::RefCell<HashSet<String>> = Default::default();
+}
+
+fn folds(text: &str) -> bool {
+    text.chars().count() > FOLD_AT
+}
+
+/// `LongDescription` (TextEmbed.tsx): 14/20; a long one (bots may send up
+/// to 4096 characters) starts folded so one card never fills the channel,
+/// with "Show more" / "Show less" (12/600, the link colour, 4 above).
+fn long_description(cx: &EmbedCtx, key: &str, text: &str, body: AnyElement) -> AnyElement {
+    let p = cx.p;
+    let body = div().w_full().text_size(px(14.)).line_height(px(20.)).child(body);
+    if !folds(text) {
+        return body.into_any_element();
+    }
+    let id = format!("{key}:desc");
+    let open = OPEN_DESCRIPTIONS.with(|o| o.borrow().contains(&id));
+    let card = tokens::box_bg();
+    let label = if open { zrzur_i18n::t("Show less") } else { zrzur_i18n::t("Show more") }.into_owned();
+    let link = p.link;
+    v_flex()
+        .w_full()
+        .gap(px(4.))
+        .child(body.when(!open, |d| {
+            d.relative().max_h(px(FOLD_HEIGHT)).overflow_hidden().child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(FOLD_HEIGHT * 0.3))
+                    .bg(linear_gradient(180., linear_color_stop(card.opacity(0.), 0.), linear_color_stop(card, 1.))),
+            )
+        }))
+        .child(
+            div()
+                .id(SharedString::from(format!("{id}:more")))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(link)
+                .cursor_pointer()
+                .hover(|d| d.underline())
+                .on_click(move |_, window, _| {
+                    OPEN_DESCRIPTIONS.with(|o| {
+                        let mut o = o.borrow_mut();
+                        if !o.remove(&id) {
+                            o.insert(id.clone());
+                        }
+                    });
+                    window.refresh();
+                })
+                .child(label),
+        )
+        .into_any_element()
+}
+
 /// `renderSimpleMarkdown` for titles and field names: emoji shortcodes.
 fn markdown_shortcodes(text: &str) -> String {
     markdown::shortcodes(&zrzur_markdown::parse(text).plain_text()).into_owned()
@@ -1337,6 +1403,24 @@ mod tests {
 
     fn image(url: &str) -> v0::Embed {
         v0::Embed::Image(v0::Image { url: url.into(), width: 10, height: 10, size: v0::ImageSize::Large })
+    }
+
+    #[test]
+    fn long_descriptions_fold_as_the_web() {
+        assert!(!folds(&"a".repeat(600)));
+        assert!(folds(&"a".repeat(601)));
+        // characters, not bytes: 400 Arabic letters are 800 bytes
+        assert!(!folds(&"ب".repeat(400)));
+    }
+
+    #[test]
+    fn field_rows_as_the_web() {
+        let f = |name: &str, inline: bool| v0::EmbedField { name: name.into(), value: "v".into(), inline };
+        let fields = [f("a", true), f("b", true), f("c", true), f("d", true), f("e", false), f("g", true), f("h", true)];
+        let names: Vec<Vec<&str>> = field_rows(&fields).iter().map(|r| r.iter().map(|x| x.name.as_str()).collect()).collect();
+        // three inline at most, a non-inline field alone, inline after it starts a new row
+        assert_eq!(names, vec![vec!["a", "b", "c"], vec!["d"], vec!["e"], vec!["g", "h"]]);
+        assert!(field_rows(&[]).is_empty());
     }
 
     #[test]
