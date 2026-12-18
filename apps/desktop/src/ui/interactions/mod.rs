@@ -1172,6 +1172,11 @@ pub fn ephemeral_messages(
                 let header =
                     label.map(|l| interaction_header(state, &me, &l, server.as_deref(), false, cx));
                 let mut body = v_flex().gap(px(4.));
+                // (Maher 2026-12-18) the answer's direction: its words, else
+                // its cards', else the interface's (embeds::message_rtl)
+                let list: Vec<v0::Embed> = m.embeds.iter().map(sendable_embed).collect();
+                let text_rtl = m.content.as_ref().filter(|c| !c.is_empty()).and_then(|c| crate::ui::embeds::doc_rtl(docs.get(&m.id, c)));
+                let msg_rtl = text_rtl.or_else(|| crate::ui::embeds::embeds_rtl(&list)).unwrap_or_else(panels::rtl);
                 if let Some(content) = m.content.as_ref().filter(|c| !c.is_empty()) {
                     let doc = docs.get(&m.id, content);
                     let ctx = crate::ui::markdown::Ctx {
@@ -1180,12 +1185,11 @@ pub fn ephemeral_messages(
                         p: &p,
                         key: &m.id,
                     };
-                    body = body.child(crate::ui::markdown::render(&ctx, doc));
+                    body = body.child(crate::ui::markdown::with_block_dir(msg_rtl, || crate::ui::markdown::render(&ctx, doc)));
                 }
                 // a bot's answer is often an embed (EphemeralMessages.tsx
                 // draws them as a message's); a picture there opens nothing
                 if !m.embeds.is_empty() {
-                    let list: Vec<v0::Embed> = m.embeds.iter().map(sendable_embed).collect();
                     let on_view: crate::ui::embeds::OnView = std::rc::Rc::new(|_, _, _| {});
                     let on_menu: crate::ui::embeds::OnMenu = std::rc::Rc::new(|_, _, _, _| {});
                     let ectx = crate::ui::embeds::EmbedCtx {
@@ -1200,20 +1204,16 @@ pub fn ephemeral_messages(
                         held: crate::ui::embeds::held_set(cx),
                         can_remove: false,
                         app: cx,
+                        rtl: msg_rtl,
                     };
                     body = body.child(
                         v_flex().gap(px(4.)).mt(px(2.)).children(crate::ui::embeds::message_embeds(&ectx, Some(&list))),
                     );
                 }
                 if !m.components.is_empty() {
-                    body = body.child(v_flex().gap(px(8.)).mt(px(4.)).children(components::blocks(
-                        state,
-                        channel,
-                        &m.id,
-                        &m.components,
-                        server.as_deref(),
-                        cx,
-                    )));
+                    body = body.child(v_flex().gap(px(8.)).mt(px(4.)).children(components::with_dir(msg_rtl, || {
+                        components::blocks(state, channel, &m.id, &m.components, server.as_deref(), cx)
+                    })));
                 }
                 let (ch, id) = (channel.to_owned(), m.id.clone());
                 let only = row()

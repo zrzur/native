@@ -503,8 +503,9 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             .px(px(8.))
             .rounded(px(8.))
             .gap_1()
-            .when(!super::is_rtl(), |d| d.border_l_4())
-            .when(super::is_rtl(), |d| d.border_r_4())
+            // the start edge of its message (or card)
+            .when(!layout_rtl(), |d| d.border_l_4())
+            .when(layout_rtl(), |d| d.border_r_4())
             // (lane kit) secondary / secondary-container / on-secondary-container
             // of the theme in effect
             .border_color(crate::ui::frame::tok::current().md_secondary)

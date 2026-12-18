@@ -60,6 +60,9 @@ pub struct EmbedCtx<'a> {
     pub can_remove: bool,
     /// the video players read their engines from here
     pub app: &'a App,
+    /// The message's direction ([`message_rtl`]): every card, player and
+    /// remove X starts on this side (Maher 2026-12-18).
+    pub rtl: bool,
 }
 
 impl EmbedCtx<'_> {
@@ -562,7 +565,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
             .when(!painted, |d| d.bg(tokens::box_bg()).border_1().border_color(tokens::box_border()))
             .child(super::web_player::surface(id, a, corner))
             .into_any_element();
-        return Some((el, super::is_rtl()));
+        return Some((el, cx.rtl));
     }
     let p = cx.p;
     let name = player_name(special).or_else(|| w.site_name.clone()).unwrap_or_default();
@@ -573,8 +576,8 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
         v0::Special::YouTube { creator_name: Some(c), .. } if !c.is_empty() => Some(c.clone()),
         _ => w.description.clone().filter(|d| !d.is_empty()),
     };
-    // laid out from the interface's side, whatever language the site wrote in
-    let rtl = card_dir(super::is_rtl(), &format!("{} {}", title.as_deref().unwrap_or(""), words.as_deref().unwrap_or(""))).side_rtl;
+    // laid out from the message's side (its language), not the interface's
+    let rtl = card_dir(cx.rtl, &format!("{} {}", title.as_deref().unwrap_or(""), words.as_deref().unwrap_or(""))).side_rtl;
     let group = SharedString::from(format!("player:{id}"));
     let on_menu = cx.on_menu.clone();
     let menu_file = w.image.as_ref().map(|i| i.url.clone());
@@ -707,7 +710,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
             };
             // the play button at the end of the line (the left in Arabic)
             let play_row = div().w_full().flex().when(rtl, |d| d.justify_start()).when(!rtl, |d| d.justify_end()).child(play_button(p, 44., group));
-            let row = move || h_flex().w_full().gap(px(16.)).items_start().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the interface (card_dir)
+            let row = move || h_flex().w_full().gap(px(16.)).items_start().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the message (card_dir)
             let body = if short {
                 row().h_full().child(cover).child(
                     v_flex()
@@ -789,9 +792,9 @@ fn watch_large(cx: &EmbedCtx, ix: usize, special: &v0::Special, page: &str) -> O
 
 /// `MessageEmbeds`: every embed the message shows, in order.
 pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyElement> {
-    // each sits at the start side of the message (the right in Arabic),
-    // whatever direction its own words take
-    let rtl = super::is_rtl();
+    // each sits at the start side of the message (its language: the right
+    // for an Arabic message), whatever direction its own words take
+    let rtl = cx.rtl;
     shown(embeds.unwrap_or(&[]))
         .enumerate()
         .filter_map(|(ix, e)| {
@@ -844,7 +847,7 @@ fn remove_corner(cx: &EmbedCtx, ix: usize, at_start: bool, beside: bool) -> (Any
     let p = cx.p;
     let group = SharedString::from(format!("embed-frame:{}:{ix}", cx.key));
     let (state, channel, message) = (cx.state.clone(), cx.channel.to_owned(), cx.key.to_owned());
-    let rtl = super::is_rtl();
+    let rtl = cx.rtl;
     // margin-inline-start -38 (end side) or margin-inline-end -38 (start side)
     let pull_left = at_start == rtl;
     let (muted, primary) = (p.fg_muted, p.fg_primary);
@@ -940,12 +943,57 @@ struct CardDir {
     words_rtl: bool,
 }
 
-/// (Maher 2026-12-18) The interface decides where every card starts: in
-/// Arabic from the right, an English bot's card too; in English from the
-/// left, an Arabic card too. The card's own words only order its lines
-/// (the web's `dir="auto"` on the card made the side follow the words).
-fn card_dir(ui_rtl: bool, words: &str) -> CardDir {
-    CardDir { side_rtl: ui_rtl, words_rtl: card_rtl(words).unwrap_or(ui_rtl) }
+/// (Maher 2026-12-18) A card starts on its message's side
+/// ([`message_rtl`]): an English message's cards from the left, an Arabic
+/// message's from the right, whatever the interface's language. The card's
+/// own words only order its letterless lines ("0:44 / 3:39" stays as the
+/// bot wrote it).
+fn card_dir(message_rtl: bool, words: &str) -> CardDir {
+    CardDir { side_rtl: message_rtl, words_rtl: card_rtl(words).unwrap_or(message_rtl) }
+}
+
+/// (Maher 2026-12-18) The direction one message lays out in: its text,
+/// files, cards and bot components all start on this side (Discord's and
+/// the browser's `dir="auto"` per message). From the text's first strong
+/// letter; a message without letters in its text (a webhook's or a bot's
+/// card alone) takes it from its cards' words; files alone or no letters
+/// at all: the interface's. The chrome (avatar, name row, toolbar) stays
+/// the interface's.
+pub fn message_rtl(text: Option<&zrzur_markdown::Document>, embeds: Option<&[v0::Embed]>, ui_rtl: bool) -> bool {
+    text.and_then(doc_rtl).or_else(|| embeds_rtl(embeds.unwrap_or(&[]))).unwrap_or(ui_rtl)
+}
+
+/// The direction of a text's first block with letters (code and maths
+/// carry none of the message's language).
+pub fn doc_rtl(doc: &zrzur_markdown::Document) -> Option<bool> {
+    use zrzur_markdown::{Block, Direction};
+    doc.blocks.iter().filter(|b| !matches!(b, Block::CodeBlock { .. } | Block::MathBlock { .. })).find_map(|b| match b.direction() {
+        Direction::Rtl => Some(true),
+        Direction::Ltr => Some(false),
+        Direction::Auto => None,
+    })
+}
+
+/// The first card's words with letters: title and description first, then
+/// its author, fields and footer.
+pub fn embeds_rtl(embeds: &[v0::Embed]) -> Option<bool> {
+    let words = |parts: Vec<Option<&str>>| -> Option<bool> {
+        parts.into_iter().flatten().find_map(|w| zrzur_markdown::text_direction(w)).map(|d| d == zrzur_markdown::Direction::Rtl)
+    };
+    shown(embeds).find_map(|e| match e {
+        v0::Embed::Website(w) => words(vec![w.title.as_deref(), w.description.as_deref(), w.site_name.as_deref()]),
+        v0::Embed::Text(t) => {
+            let fields = t.fields.as_ref().map(|fs| fs.iter().map(|f| format!("{} {}", f.name, f.value)).collect::<Vec<_>>().join(" "));
+            words(vec![
+                t.title.as_deref(),
+                t.description.as_deref(),
+                t.author.as_ref().map(|a| a.name.as_str()),
+                fields.as_deref(),
+                t.footer.as_ref().map(|f| f.text.as_str()),
+            ])
+        }
+        _ => None,
+    })
 }
 
 /// `direction`: the card reads in the direction of its first strong letter.
@@ -993,7 +1041,7 @@ fn link_text(id: String, text: String, url: Option<String>, size: f32, weight: F
     }
 }
 
-/// The card and the side it starts on (the interface's, [`card_dir`]).
+/// The card and the side it starts on (its message's, [`card_dir`]).
 fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bool>) {
     let p = cx.p;
     let (website, rich) = match e {
@@ -1020,9 +1068,9 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     .flatten()
     .collect::<Vec<_>>()
     .join(" ");
-    let CardDir { side_rtl: rtl, words_rtl } = card_dir(super::is_rtl(), &words);
+    let CardDir { side_rtl: rtl, words_rtl } = card_dir(cx.rtl, &words);
     let dir = Some(rtl);
-    let row = move || h_flex().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the interface (card_dir)
+    let row = move || h_flex().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the message (card_dir)
     let align = move |d: gpui::Div| if rtl { d.text_right() } else { d.text_left() };
 
     let mut content = v_flex().flex_1().min_w_0().gap(px(8.)).when(rtl, |d| d.items_end());
@@ -1294,20 +1342,61 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_interface_decides_where_a_card_starts() {
-        // an English bot's card in the Arabic interface starts on the right,
-        // its letterless lines ("0:44 / 3:39", the progress bar) stay in
-        // the bot's left-to-right order
+    fn the_message_decides_where_a_card_starts() {
+        // a card in an Arabic message starts on the right; its English
+        // letterless lines ("0:44 / 3:39", the progress bar) stay in the
+        // bot's left-to-right order
         assert_eq!(card_dir(true, "Now playing Requested by Volume Loop 0:44 / 3:39"), CardDir { side_rtl: true, words_rtl: false });
-        // an Arabic card in the English interface starts on the left and
+        // an Arabic card in an English message starts on the left and
         // reads right to left
         assert_eq!(card_dir(false, "الأذكار: حصن المسلم"), CardDir { side_rtl: false, words_rtl: true });
         // same language: nothing to choose
         assert_eq!(card_dir(true, "مرحبا"), CardDir { side_rtl: true, words_rtl: true });
         assert_eq!(card_dir(false, "Hello"), CardDir { side_rtl: false, words_rtl: false });
-        // no letters at all: the interface's direction for both
+        // no letters at all: the message's direction for both
         assert_eq!(card_dir(true, "0:44 / 3:39 ▬▬●▬▬"), CardDir { side_rtl: true, words_rtl: true });
         assert_eq!(card_dir(false, "▬●▬"), CardDir { side_rtl: false, words_rtl: false });
+    }
+
+    fn rich(title: Option<&str>, description: Option<&str>) -> v0::Embed {
+        v0::Embed::Text(v0::Text {
+            icon_url: None,
+            url: None,
+            title: title.map(Into::into),
+            description: description.map(Into::into),
+            media: None,
+            colour: None,
+            author: None,
+            fields: None,
+            thumbnail: None,
+            footer: None,
+            timestamp: None,
+            image_url: None,
+            thumbnail_url: None,
+        })
+    }
+
+    #[test]
+    fn a_message_takes_its_direction_from_its_words() {
+        let parse = zrzur_markdown::parse;
+        // the text's first strong letter decides, whatever the interface
+        let en = parse("Zrzur 26.5.0\nOur biggest security update yet");
+        assert!(!message_rtl(Some(&en), Some(&[rich(Some("Release"), None)]), true));
+        let ar = parse("زرزور 26.5.0\nأكبر تحديث للأمان");
+        assert!(message_rtl(Some(&ar), Some(&[rich(Some("Release Zrzur 26.5.0"), None)]), false));
+        // a mention, an emoji or numbers first carry no language
+        assert!(message_rtl(Some(&parse("<@01ABCDEFGHJKMNPQRSTVWXYZ00> :smile: 12 مرحبا")), None, false));
+        // code carries none either: the next words decide
+        assert!(message_rtl(Some(&parse("```\nlet x = 1;\n```\nمرحبا")), None, false));
+        // a card alone: its title, then its description
+        assert!(!message_rtl(None, Some(&[rich(Some("Now playing"), Some("0:44 / 3:39"))]), true));
+        assert!(message_rtl(None, Some(&[rich(Some("📿 ٣"), Some("الأذكار: حصن المسلم"))]), false));
+        assert!(message_rtl(Some(&parse("12 :smile:")), Some(&[rich(None, Some("سورة الفاتحة"))]), false));
+        // files alone, or no letters anywhere: the interface's
+        assert!(message_rtl(None, None, true));
+        assert!(!message_rtl(None, None, false));
+        assert!(message_rtl(Some(&parse("12:30 👍")), Some(&[rich(Some("▬▬●▬▬"), None)]), true));
+        assert!(!message_rtl(Some(&parse("12:30 👍")), None, false));
     }
 
     fn image(url: &str) -> v0::Embed {

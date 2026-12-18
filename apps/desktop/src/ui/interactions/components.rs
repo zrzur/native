@@ -21,11 +21,44 @@ use zrzur_i18n::t;
 use super::{store, use_component};
 use crate::state::AppState;
 use crate::ui::colors;
-use crate::ui::panels::{self, icon, row, z};
+use crate::ui::panels::{self, icon, z};
 
 thread_local! {
     /// Parsed text blocks, by content (parsing is the slow part)
     static DOCS: RefCell<HashMap<String, Rc<zrzur_markdown::Document>>> = RefCell::new(HashMap::new());
+    /// The direction of the message being drawn ([`with_dir`]).
+    static MESSAGE_RTL: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// (Maher 2026-12-18) Draws a message's components from the message's side
+/// (`crate::ui::embeds::message_rtl`): an English bot's buttons, cards and
+/// words from the left, an Arabic one's from the right, whatever the
+/// interface's language.
+pub fn with_dir<R>(rtl: bool, f: impl FnOnce() -> R) -> R {
+    let before = MESSAGE_RTL.with(|d| d.replace(Some(rtl)));
+    let out = f();
+    MESSAGE_RTL.with(|d| d.set(before));
+    out
+}
+
+/// The message's direction while [`with_dir`] runs, else the interface's.
+fn rtl() -> bool {
+    MESSAGE_RTL.with(|d| d.get()).unwrap_or_else(panels::rtl)
+}
+
+/// A row from the start side ([`rtl`]).
+fn row() -> gpui::Div {
+    gpui_component::h_flex().when(rtl(), |d| d.flex_row_reverse()) // ltr-ok: mirrored by the message (rtl)
+}
+
+/// Text from the start side ([`rtl`]).
+fn start_text(d: gpui::Div) -> gpui::Div {
+    d.when(rtl(), |d| d.text_right())
+}
+
+/// A block narrower than the message (at most 400 / 520) on its start side.
+fn at_start(d: gpui::Div) -> gpui::Div {
+    d.w_full().when(rtl(), |d| d.self_end())
 }
 
 fn doc(content: &str) -> Rc<zrzur_markdown::Document> {
@@ -53,11 +86,10 @@ struct Menus {
     room: HashMap<String, f32>,
 }
 
-/// A choice's row, from the interface's side (Maher 2026-12-18: in Arabic
-/// every bot card starts from the right, English words too); its words
-/// keep their own order ([`crate::ui::dir_text::auto_line`]).
+/// A choice's row, from the message's side ([`with_dir`]); its words keep
+/// their own order ([`crate::ui::dir_text::auto_line`]).
 fn text_row(_text: &str) -> (gpui::Div, bool) {
-    let r = panels::rtl();
+    let r = rtl();
     (div().flex().when(r, |d| d.flex_row_reverse()).when(!r, |d| d.flex_row()), r)
 }
 
@@ -179,6 +211,7 @@ fn allowed(
 pub fn message_components(
     state: &Entity<AppState>,
     message: &v0::Message,
+    rtl: bool,
     cx: &App,
 ) -> Option<AnyElement> {
     let list = message.components.as_ref().filter(|c| !c.is_empty())?;
@@ -190,14 +223,9 @@ pub fn message_components(
         v_flex()
             .gap(px(8.))
             .mt(px(4.))
-            .children(blocks(
-                state,
-                &message.channel,
-                &message.id,
-                list,
-                server.as_deref(),
-                cx,
-            ))
+            .children(with_dir(rtl, || {
+                blocks(state, &message.channel, &message.id, list, server.as_deref(), cx)
+            }))
             .into_any_element(),
     )
 }
@@ -240,7 +268,7 @@ fn block(
             text: lines,
             button,
             thumbnail,
-        } => row()
+        } => at_start(row())
             .items_start()
             .gap(px(12.))
             .max_w(px(520.))
@@ -262,7 +290,7 @@ fn block(
                     .and_then(|m| media(state, message, m, 80., cx)),
             )
             .into_any_element(),
-        v0::ComponentBlock::Gallery { items } => row()
+        v0::ComponentBlock::Gallery { items } => at_start(row())
             .flex_wrap()
             .gap(px(4.))
             .max_w(px(520.))
@@ -283,7 +311,7 @@ fn block(
             let name = file_of(state, message, attachment, cx)
                 .map(|f| f.filename)
                 .unwrap_or_else(|| attachment.clone());
-            row()
+            at_start(row())
                 .items_center()
                 .gap(px(8.))
                 .max_w(px(400.))
@@ -323,10 +351,10 @@ fn block(
                 .as_deref()
                 .and_then(crate::ui::chat::css_colour)
                 .unwrap_or(z::border_strong());
-            let rtl = panels::rtl();
+            let rtl = rtl();
             // the web's `Card`: the box with its border, the accent a 4 px
             // strip on the start edge in the box's rounded corners
-            v_flex()
+            at_start(v_flex())
                 .relative()
                 .gap(px(8.))
                 .max_w(px(520.))
@@ -337,7 +365,7 @@ fn block(
                 .bg(z::box_bg())
                 .border_1()
                 .border_color(z::box_border())
-                .child(crate::ui::kit::shape::start_stripe(4., colour, 8., 1.))
+                .child(crate::ui::kit::shape::start_stripe_dir(4., colour, 8., 1., rtl))
                 .children(
                     components
                         .iter()
@@ -352,14 +380,14 @@ fn block(
         } => v_flex()
             .gap(px(4.))
             .child(
-                panels::start_text(div())
+                start_text(div())
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(z::fg_secondary())
                     .child(label.clone()),
             )
             .children(description.as_ref().map(|d| {
-                panels::start_text(div())
+                start_text(div())
                     .text_size(px(12.))
                     .text_color(z::fg_muted())
                     .child(d.clone())
@@ -379,9 +407,9 @@ fn text(state: &Entity<AppState>, content: &str, server: Option<&str>, cx: &App)
         p: &p,
         key: content,
     };
-    // a bot's words start on the interface's side, each line in its own order
-    let el = crate::ui::markdown::with_start_side(panels::rtl(), || crate::ui::markdown::render(&ctx, &d));
-    div().max_w(px(520.)).child(el).into_any_element()
+    // a bot's words start on the message's side, each line in its own order
+    let el = crate::ui::markdown::with_start_side(rtl(), || crate::ui::markdown::render(&ctx, &d));
+    at_start(div()).max_w(px(520.)).child(el).into_any_element()
 }
 
 fn file_of(state: &Entity<AppState>, message: &str, id: &str, cx: &App) -> Option<v0::File> {

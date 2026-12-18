@@ -1729,6 +1729,9 @@ impl ChatView {
     }
 
     fn render_message(&mut self, id: &str, head: bool, p: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // the content column's widest: text, files, cards and components
+        // (the web has no cap for text; its cards stop at 420 / 520)
+        const MESSAGE_MAX_W: f32 = 800.;
         let state = self.state.clone();
         let channel = self.channel.clone().unwrap_or_default();
         let content = {
@@ -1817,7 +1820,18 @@ impl ChatView {
         let ctx = Ctx { store: &s.store, server: server.as_deref(), p, key: id };
         // `isOnlyGIF()`: a message that is one GIF or media link shows only it
         let only_media = super::embeds::is_only_media(&content, m.embeds.as_deref());
-        let body = if gift.is_some() { gift } else if content.is_empty() || only_media { None } else { Some(markdown::render(&ctx, doc)) };
+        // (Maher 2026-12-18) one direction for the whole message: its text,
+        // files, cards and bot components start on its language's side
+        let text_doc = (gift.is_none() && !content.is_empty() && !only_media).then_some(doc);
+        let msg_rtl = super::embeds::message_rtl(text_doc, m.embeds.as_deref(), rtl);
+        let body = if gift.is_some() {
+            gift
+        } else if content.is_empty() || only_media {
+            None
+        } else {
+            // letterless paragraphs and lists follow the message
+            Some(markdown::with_block_dir(msg_rtl, || markdown::render(&ctx, doc)))
+        };
         // (lane e2ee) `EncryptedPlaceholder`: an encrypted message this device has not read (yet)
         let body = if body.is_none() && content.is_empty() && m.e2ee.is_some() { Some(crate::e2ee::placeholder(id, cx)) } else { body };
         // `EditMessage` in place of the text while this message is edited
@@ -1943,7 +1957,7 @@ impl ChatView {
                     cx.stop_propagation();
                     fa.open_menu(Some(crate::ui::menus::message::MenuFile::Attachment(file.clone())), ev.position, window, cx);
                 };
-                Some(div().flex_none().when(!rtl, |d| d.self_start()).when(rtl, |d| d.self_end()).flex().on_mouse_down(MouseButton::Right, on_menu).child(if matches!(f.metadata, v0::Metadata::Image { .. }) || f.content_type.starts_with("image/") {
+                Some(div().flex_none().when(!msg_rtl, |d| d.self_start()).when(msg_rtl, |d| d.self_end()).flex().on_mouse_down(MouseButton::Right, on_menu).child(if matches!(f.metadata, v0::Metadata::Image { .. }) || f.content_type.starts_with("image/") {
                     let (w, h) = fit_message_media(&f.metadata);
                     let viewer = viewer_for(s, f, &channel);
                     let picture = div()
@@ -2279,7 +2293,7 @@ impl ChatView {
         let line = if rtl { 26. } else { 24. };
         // other lanes' parts of a message: bot components, a game invite,
         // the thread started here, a bot answer's header, selection
-        let components = crate::ui::interactions::message_components(&self.state, m, cx);
+        let components = crate::ui::interactions::message_components(&self.state, m, msg_rtl, cx);
         let invite = crate::ui::message_extras::game_invite_card(&self.state, m, p, cx);
         let thread = crate::ui::panels::threads::thread_chip(&self.state, &channel, &m.id, cx);
         let bot_header = crate::ui::interactions::message_header(&self.state, m, server.as_deref(), cx);
@@ -2311,13 +2325,19 @@ impl ChatView {
                 held: super::embeds::held_set(cx),
                 can_remove,
                 app: cx,
+                rtl: msg_rtl,
             };
             super::embeds::message_embeds(&ectx, m.embeds.as_deref())
         };
         // Message.tsx order: text, files, embeds; then the poll, a game
         // invite and the bot components
+        // (Maher 2026-12-18) a comfortable reading width on a wide window,
+        // from the message's start side
         let inner = v_flex()
             .min_w_0()
+            .w_full()
+            .max_w(px(MESSAGE_MAX_W))
+            .when(msg_rtl, |d| d.self_end())
             .gap(px(4.))
             .children(body)
             .children(crate::ui::messages::sticker::view(&self.state, id, m.sticker.as_ref(), p, cx))
