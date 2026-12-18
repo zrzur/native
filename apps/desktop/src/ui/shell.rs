@@ -348,7 +348,9 @@ impl Render for Shell {
         let rtl = super::is_rtl();
         // MainBar (the web's Sidebar.tsx): the rail and the channel list,
         // with the account card floating over both, 8 px from their edges
-        let full_page = matches!(route_now, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Badges);
+        // (Maher 2026-12-18) the video tab is the video alone: no channel
+        // or conversation list beside it
+        let full_page = matches!(route_now, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Badges | Route::Video { .. });
         let main_bar = div()
             .relative()
             .flex()
@@ -407,7 +409,10 @@ impl Render for Shell {
         };
         // (lane detailA) the channel list folded away: the page takes the
         // list's rounded top-start corner and its hairline, as the list had
-        let folded = !phone && !full_page && !matches!(route_now, Route::Badges) && !(list_shown && !crate::ui::screen_parts::list_in_parts());
+        // (the video tab, no list beside it, takes the same corner)
+        let folded = !phone
+            && (matches!(route_now, Route::Video { .. })
+                || (!full_page && !matches!(route_now, Route::Badges) && !(list_shown && !crate::ui::screen_parts::list_in_parts())));
         let main = div()
             .relative()
             .flex_1()

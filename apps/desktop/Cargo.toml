@@ -84,6 +84,12 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Wind
 # time since the last input (the version and features the workspace already builds)
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Graphics_Gdi", "Data_Xml_Dom", "UI_Notifications", "Win32_UI_Notifications", "Foundation", "Foundation_Collections", "Win32_Globalization", "Win32_Networking_WindowsWebServices"] }
 # (lane select added Win32_Globalization: the system spell checker, ui/spellcheck.rs)
+# (web players) sites' own players (YouTube, Kick, Spotify, ...) in a WebView2
+# child window, as the web's iframe (ui/web_player). Windows only, no default
+# features (those are the Linux WebKitGTK backend); both MIT OR Apache-2.0,
+# on the windows 0.62 the workspace already builds
+wry = { version = "=0.58.2", default-features = false }
+webview2-com = "=0.39.1"
 # (lane media) Opus voice notes decoded by the libopus already linked in webrtc.lib
 zrzur-media = { path = "../../crates/zrzur-media", features = ["libopus"] }
 

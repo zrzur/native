@@ -59,6 +59,16 @@ on an upgrade and offered upstream.
   Every `LineLayout { .. }` literal in the vendored crates gained
   `..Default::default()`.
   Files: `src/text_system/line_layout.rs`, `src/text_system/line.rs`.
+- `Hitbox::covered_in(area, window)` and `Hitbox::was_drawn(window)`: what
+  hitboxes drawn after an element cover of it in the last frame (later
+  siblings, menus, popovers, dialogs): each one's bounds (clipped to its own
+  content mask) and corner radius. A div records its hitbox's radius
+  (`Window::set_hitbox_radius`, a side table of the frame, so the
+  `Hitbox` struct and its literals in gpui-base stay as they are). The
+  app's web players are native child windows that the system draws above
+  GPUI's content, so they cut these shapes out (or hide) to keep menus and
+  dialogs visible with their rounded corners (shadows are not cut: no
+  shadow falls on a player). Files: `src/window.rs`, `src/elements/div.rs`.
 
 ## gpui-base 1.0.0 (Apache-2.0, Longbridge)
 

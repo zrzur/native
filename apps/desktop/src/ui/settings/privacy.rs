@@ -491,10 +491,33 @@ impl PrivacyPage {
             .row(row("pv-m-friends", t("Direct messages from friends")).icon(L::Users).text_width(424.).control(self.media("pv-m-friends-s", "friends", "Show", cx)))
             .row(row("pv-m-others", t("Direct messages from others")).icon(L::User).text_width(424.).control(self.media("pv-m-others-s", "others", "Blur", cx)))
             .row(row("pv-m-servers", t("Servers")).icon(L::Hash).text_width(424.).control(self.media("pv-m-servers-s", "servers", "Blur", cx)));
-        // (privacy lane) the web's "Always load media players from other
-        // sites" is not shown: the native app never loads a site's player
-        // (a player is its picture through the proxy; a click opens the page
-        // in the browser), so the switch would promise nothing.
+        // (web players) the web's "Media from other sites": players load in
+        // the message (WebView2, ui/web_player) after a press, or at once
+        // with this switch or for a site allowed before. Only where players
+        // can play here (elsewhere a press opens the browser).
+        let always = crate::ui::web_player::always_load();
+        let mut players = section(t("Media from other sites")).row(
+            row("pv-players", t("Always load media players from other sites"))
+                .icon(L::Play)
+                .description(t("Players load right away, and their sites see your IP address."))
+                .control(toggle(&p, "pv-players-t", always, |on, _, cx| {
+                    crate::ui::web_player::set_always_load(on);
+                    cx.refresh_windows();
+                })),
+        );
+        let allowed = crate::ui::web_player::allowed_players();
+        if !allowed.is_empty() {
+            let names = allowed.iter().map(|k| crate::ui::web_player::provider(k).0).collect::<Vec<_>>().join(" · ");
+            players = players.row(
+                row("pv-players-allowed", t("Sites you allowed")).icon(L::Shield).description(names).control(
+                    row_button(&p, "pv-players-forget", t("Forget"), Variant::Outlined).on_click(|_, _, cx| {
+                        crate::ui::web_player::forget_players();
+                        cx.refresh_windows();
+                    }),
+                ),
+            );
+        }
+        let show_players = crate::ui::web_player::supported();
 
         parts::page()
             .child(top.render(&p))
@@ -502,6 +525,7 @@ impl PrivacyPage {
             .child(games.render(&p))
             .child(see.render(&p))
             .when(show_media, |d| d.child(media.render(&p)))
+            .when(show_players, |d| d.child(players.render(&p)))
     }
 }
 

@@ -899,6 +899,48 @@ impl Hitbox {
     pub fn should_handle_scroll(&self, window: &Window) -> bool {
         self.id.should_handle_scroll(window)
     }
+
+    /// (Zrzur) What hitboxes inserted after this one (drawn over it: later
+    /// siblings, popovers, menus, dialogs) cover of `area` in the last drawn
+    /// frame: each one's own bounds (clipped to its content mask only, not
+    /// to `area`) with its corner radius. A native child window placed over
+    /// this element (a web player) cuts them out in their own rounded
+    /// shape, since the system draws it above everything GPUI draws.
+    /// A hitbox that takes no mouse (`HitboxBehavior::Normal`) and holds the
+    /// whole of `area` is a layer around it (a drop zone, a page's frame), not
+    /// something drawn over it, and is left out; a dialog's backdrop blocks
+    /// the mouse and stays.
+    pub fn covered_in(&self, area: Bounds<Pixels>, window: &Window) -> Vec<(Bounds<Pixels>, Pixels)> {
+        let frame = &window.rendered_frame;
+        let Some(ix) = frame.hitboxes.iter().position(|h| h.id == self.id) else {
+            return Vec::new();
+        };
+        frame.hitboxes[ix + 1..]
+            .iter()
+            .filter_map(|h| {
+                let b = h.bounds.intersect(&h.content_mask.bounds);
+                let over = b.intersect(&area);
+                if over.size.width <= px(0.) || over.size.height <= px(0.) {
+                    return None;
+                }
+                if h.behavior == HitboxBehavior::Normal && over == area {
+                    return None;
+                }
+                // only an unclipped element keeps its rounded corners
+                let radius = if b == h.bounds {
+                    frame.hitbox_radii.iter().find(|(id, _)| *id == h.id).map_or(px(0.), |(_, r)| *r)
+                } else {
+                    px(0.)
+                };
+                Some((b, radius))
+            })
+            .collect()
+    }
+
+    /// (Zrzur) Whether this hitbox is in the last drawn frame.
+    pub fn was_drawn(&self, window: &Window) -> bool {
+        window.rendered_frame.hitboxes.iter().any(|h| h.id == self.id)
+    }
 }
 
 /// How the hitbox affects mouse behavior.
@@ -1059,6 +1101,8 @@ pub(crate) struct Frame {
     pub(crate) dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
     pub(crate) hitboxes: Vec<Hitbox>,
+    /// (Zrzur) the corner radius of a rounded element's hitbox
+    pub(crate) hitbox_radii: Vec<(HitboxId, Pixels)>,
     pub(crate) window_control_hitboxes: Vec<(WindowControlArea, Hitbox)>,
     pub(crate) deferred_draws: Vec<DeferredDraw>,
     pub(crate) input_handlers: Vec<Option<PlatformInputHandler>>,
@@ -1117,6 +1161,7 @@ impl Frame {
             dispatch_tree,
             scene: Scene::default(),
             hitboxes: Vec::new(),
+            hitbox_radii: Vec::new(),
             window_control_hitboxes: Vec::new(),
             deferred_draws: Vec::new(),
             input_handlers: Vec::new(),
@@ -1149,6 +1194,7 @@ impl Frame {
         self.cursor_styles.clear();
         self.painted_images.clear();
         self.hitboxes.clear();
+        self.hitbox_radii.clear();
         self.window_control_hitboxes.clear();
         self.deferred_draws.clear();
         self.tab_stops.clear();
@@ -6293,6 +6339,14 @@ impl Window {
         let snapped_offset = self.pixel_snap_point(self.element_offset());
         bounds.origin += snapped_offset;
         bounds
+    }
+
+    /// (Zrzur) Records the corner radius of a hitbox of this frame (a rounded
+    /// element), for [`Hitbox::covered_in`].
+    pub fn set_hitbox_radius(&mut self, id: HitboxId, radius: Pixels) {
+        if radius > px(0.) {
+            self.next_frame.hitbox_radii.push((id, radius));
+        }
     }
 
     /// This method should be called during `prepaint`. You can use

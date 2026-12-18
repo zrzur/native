@@ -2478,7 +2478,11 @@ impl Interactivity {
                         style.overflow_mask(bounds, window.rem_size()),
                         |window| {
                             let hitbox = if self.should_insert_hitbox(&style, window, cx) {
-                                Some(window.insert_hitbox(bounds, self.hitbox_behavior))
+                                let hitbox = window.insert_hitbox(bounds, self.hitbox_behavior);
+                                // (Zrzur) its rounded corners, for covered_in
+                                let radius = style.corner_radii.to_pixels(window.rem_size()).max();
+                                window.set_hitbox_radius(hitbox.id, radius);
+                                Some(hitbox)
                             } else {
                                 None
                             };

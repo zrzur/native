@@ -16,6 +16,8 @@ pub mod dnd;
 pub use zrzur_ui_kit::emoji_data; // (K38 split) in the kit crate
 // lane chatfx: message embeds
 pub mod embeds;
+// sites' own players playing in the message (WebView2 on Windows)
+pub mod web_player;
 pub mod emoji_picker;
 // (lane parity) favourites, most used, skin tone
 pub mod emoji_prefs;
@@ -219,6 +221,8 @@ impl Render for ZrzurApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let phase = self.state.read(cx).phase.clone();
+        // players not drawn in this frame hide (web_player)
+        web_player::after_frame(window);
         // start-up timing (startup.rs)
         crate::startup::mark("first render"); crate::startup::count_render();
         if !std::mem::replace(&mut self.startup_frame, true) {

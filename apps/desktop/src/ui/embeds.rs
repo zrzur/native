@@ -8,11 +8,13 @@
 //!   engine (`messages::media::video_player`), played in place;
 //! - a site's own player (`SpecialEmbed`: YouTube, Twitch, Kick, Spotify,
 //!   …): on its own, without the card, at the size of the web's player
-//!   (`getSize` through `fitMessageMedia`); a video site as its picture with
-//!   the play button, a music site as its player card (cover, title, words,
-//!   play). There are no web frames here: a click opens the page through the
-//!   link rules. Apple Music and a listed site off the SDK's host list sit
-//!   inside the card, as on the web;
+//!   (`getSize` through `fitMessageMedia`). The site's own player plays in
+//!   place (WebView2, ui/web_player) once it may load; before that, and
+//!   without WebView2, a video site is its picture with the play button and
+//!   a music site its player card (cover, title, words, play): a press loads
+//!   the player (without WebView2: opens the page through the link rules).
+//!   Apple Music and a listed site off the SDK's host list sit inside the
+//!   card, as on the web;
 //! - a website or a bot's text embed: the card (`TextEmbed`).
 //!
 //! With them: the remove-previews X (`MessageEmbeds` `Corner`) and Save
@@ -513,16 +515,55 @@ fn play_button(p: &Palette, size: f32, group: SharedString) -> gpui::Div {
         .child(super::menus::icons::filled("play", size * 0.43, gpui::white()))
 }
 
-/// `SpecialEmbed`: the site's player at the web's size. No web frames
-/// here, so nothing loads from the site: its picture comes through our
-/// proxy (none while saving data, as the web's placeholder), and a click
-/// opens the page through the link rules. Returns the player and the
-/// direction its own words read in.
-fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata) -> Option<(AnyElement, bool)> {
+/// `SpecialEmbed`: the site's player at the web's size. Where WebView2 is
+/// there (ui/web_player) the site's own player plays in place once it may
+/// load (pressed, the site allowed before or "Always load", not while
+/// saving data), as the web's iframe; until then, and without WebView2,
+/// its picture comes through our proxy (none while saving data) with the
+/// play button: a press loads the player, or without WebView2 opens the
+/// page through the link rules. `corner`: the remove X stands over the
+/// player's top corner on this side (`true` = left). Returns the player
+/// and the direction its own words read in.
+fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Option<bool>) -> Option<(AnyElement, bool)> {
     let special = w.special.as_ref()?;
     let (look, pw, ph) = player_layout(special, w.video.as_ref())?;
     let (fw, fh) = fit(pw, ph);
     let page = w.original_url.clone().filter(|u| !u.is_empty()).or_else(|| w.url.clone())?;
+    // the site's own player (the SDK's `embedURL`), when it can play here
+    let consent_key = super::web_player::player_key(special);
+    let address = consent_key.as_ref().filter(|_| super::web_player::supported()).and_then(|_| {
+        let origin = super::modals::app_origin();
+        let parent = url::Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "zrzur.com".into());
+        super::web_player::address(special, w.url.as_deref(), &parent)
+    });
+    // a page that did not come keeps its picture, and a press opens it
+    let address = address.filter(|_| !super::web_player::failed(&id));
+    // the player plays here now: its page over its picture (the picture
+    // shows until the page has painted)
+    let live = match (consent_key.as_deref(), address.as_deref()) {
+        (Some(k), Some(a)) if super::web_player::loads(k, &id, cx.held.is_some()) => {
+            Some(if super::web_player::pressed(&id) { super::web_player::start_on_click(a) } else { a.to_owned() })
+        }
+        _ => None,
+    };
+    // (Maher 2026-12-18) the player at once, never the picture card first:
+    // its exact place on a plain surface until its page has painted
+    if let Some(a) = live {
+        let painted = super::web_player::painted(&id);
+        let el = div()
+            .relative()
+            .flex_none()
+            .w(px(fw))
+            .h(px(fh))
+            .max_w_full()
+            .rounded(px(super::web_player::RADIUS))
+            // nothing of ours around the page once it shows: a surface
+            // under it would show as a dark rim along its rounded corners
+            .when(!painted, |d| d.bg(tokens::box_bg()).border_1().border_color(tokens::box_border()))
+            .child(super::web_player::surface(id, a, corner))
+            .into_any_element();
+        return Some((el, super::is_rtl()));
+    }
     let p = cx.p;
     let name = player_name(special).or_else(|| w.site_name.clone()).unwrap_or_default();
     let picture = player_picture(w);
@@ -537,7 +578,19 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata) -> Option<(An
     let on_menu = cx.on_menu.clone();
     let menu_file = w.image.as_ref().map(|i| i.url.clone());
     let open = page.clone();
-    let tip = zrzur_i18n::t("Open in your browser").into_owned();
+    // a press loads the player (the web's "Load": the site is allowed from
+    // then on); the tooltip says who it connects to, as the web's note
+    let load = consent_key.filter(|_| address.is_some()).map(|k| (k, id.clone()));
+    let tip = match &load {
+        Some((k, _)) => {
+            let (_, company) = super::web_player::provider(k);
+            zrzur_i18n::t_args(
+                "Loading this connects to {0}. They get your IP address and may store cookies.",
+                &[("0", zrzur_i18n::Arg::Str(company.into()))],
+            )
+        }
+        None => zrzur_i18n::t("Open in your browser").into_owned(),
+    };
 
     let frame = div()
         .id(SharedString::from(id))
@@ -551,7 +604,13 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata) -> Option<(An
         .overflow_hidden()
         .cursor_pointer()
         .tooltip(crate::ui::kit::tooltip::tooltip(tip))
-        .on_click(move |_, window, cx| super::link_open::open_user_link(&open, &open, window, cx))
+        .on_click(move |_, window, cx| match &load {
+            Some((k, embed)) => {
+                super::web_player::press(k, embed);
+                window.refresh();
+            }
+            None => super::link_open::open_user_link(&open, &open, window, cx),
+        })
         .when_some(menu_file, |d, file| {
             d.on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
                 cx.stop_propagation();
@@ -683,6 +742,48 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata) -> Option<(An
     Some((el, rtl))
 }
 
+/// `WatchLarge` (proposal 0040), as a plain icon under the remove X
+/// (Maher 2026-12-18: not a boxed button under the player): for a video of
+/// a site the video page plays, while its switch (Advanced, "Video tab") is
+/// on. It opens large, in a new tab while tabs are on, else in place of the
+/// conversation; shown while the message or its player is hovered.
+fn watch_large(cx: &EmbedCtx, ix: usize, special: &v0::Special, page: &str) -> Option<AnyElement> {
+    let on = crate::logic::stores().lock().settings.get_bool("advanced:video_tab") == Some(true);
+    let video = on.then(|| super::pages::video::video_from_embed(special, Some(page))).flatten()?;
+    let p = cx.p;
+    let tabs = super::tabs::enabled();
+    let label = if tabs { zrzur_i18n::t("Watch in a new tab") } else { zrzur_i18n::t("Watch large") };
+    let state = cx.state.clone();
+    let (muted, primary) = (p.fg_muted, p.fg_primary);
+    // shown while the message is hovered (its row's group), as the X
+    let group = SharedString::from("msg");
+    let over_player = super::web_player::pointer_over(&format!("embed:{}:{ix}", cx.key));
+    Some(
+        div()
+            .id(SharedString::from(format!("watch-large:{}:{ix}", cx.key)))
+            .size(px(24.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .opacity(if over_player { 1. } else { 0. })
+            .group_hover(group, |d| d.opacity(1.))
+            .tooltip(crate::ui::kit::tooltip::tooltip(label.into_owned()))
+            .child(Icon::new(L::Play).size(px(16.)).text_color(muted))
+            .hover(move |d| d.text_color(primary))
+            .on_mouse_down(MouseButton::Left, move |_: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                let path = video.path();
+                super::pages::video::start_video(&path);
+                if !(tabs && super::tabs::open_path(&path, cx)) {
+                    let route = video.route();
+                    state.update(cx, |s, cx| s.navigate(route, cx));
+                }
+            })
+            .into_any_element(),
+    )
+}
+
 // --------------------------------------------------------------- Embed
 
 /// `MessageEmbeds`: every embed the message shows, in order.
@@ -694,7 +795,22 @@ pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyEle
         .enumerate()
         .filter_map(|(ix, e)| {
             let (el, card_rtl) = embed(cx, ix, e)?;
-            let corner = (cx.can_remove && !matches!(e, v0::Embed::Text(_))).then(|| remove_corner(cx, ix, card_rtl.is_some_and(|r| r != rtl)));
+            // (Maher 2026-12-18) beside a site's player, not over it
+            let beside = matches!(e, v0::Embed::Website(w) if w.special.as_ref().is_some_and(|sp| is_player(Some(sp)) && player_alone(sp)));
+            let mut corner = (cx.can_remove && !matches!(e, v0::Embed::Text(_))).then(|| remove_corner(cx, ix, card_rtl.is_some_and(|r| r != rtl), beside));
+            // beside a player: the X, then "Watch large" under it, one column
+            if let v0::Embed::Website(w) = e
+                && beside
+                && let Some(special) = w.special.as_ref()
+                && let Some(page) = w.original_url.as_deref().filter(|u| !u.is_empty()).or(w.url.as_deref())
+                && let Some(watch) = watch_large(cx, ix, special, page)
+            {
+                let (x, at_start) = match corner.take() {
+                    Some((x, at_start)) => (Some(x), at_start),
+                    None => (None, false),
+                };
+                corner = Some((v_flex().flex_none().gap(px(2.)).children(x).child(watch).into_any_element(), at_start));
+            }
             Some(match corner {
                 None => div().flex().w_full().min_w_0().when(rtl, |d| d.justify_end()).child(el).into_any_element(),
                 // `Frame`: a row, the X pulled back over the card's end
@@ -721,7 +837,9 @@ pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyEle
 /// shown while the card is hovered. A press asks first; with Shift the
 /// previews go at once. Returns the element and whether it stands at the
 /// card's start.
-fn remove_corner(cx: &EmbedCtx, ix: usize, at_start: bool) -> (AnyElement, bool) {
+/// `beside` (a site's player): a plain X just outside the player's top end
+/// corner, no box (Maher 2026-12-18: not over the video, not in a square).
+fn remove_corner(cx: &EmbedCtx, ix: usize, at_start: bool, beside: bool) -> (AnyElement, bool) {
     let p = cx.p;
     let group = SharedString::from(format!("embed-frame:{}:{ix}", cx.key));
     let (state, channel, message) = (cx.state.clone(), cx.channel.to_owned(), cx.key.to_owned());
@@ -729,26 +847,28 @@ fn remove_corner(cx: &EmbedCtx, ix: usize, at_start: bool) -> (AnyElement, bool)
     // margin-inline-start -38 (end side) or margin-inline-end -38 (start side)
     let pull_left = at_start == rtl;
     let (muted, primary) = (p.fg_muted, p.fg_primary);
+    // over a playing player the pointer is on the web page, which GPUI
+    // does not see: the player says so (ui/web_player)
+    let over_player = super::web_player::pointer_over(&format!("embed:{}:{ix}", cx.key));
     let el = div()
         .relative()
         .flex_none()
-        .mt(px(6.))
-        .when(pull_left, |d| d.ml(px(-38.)).mr(px(6.)))
-        .when(!pull_left, |d| d.mr(px(-38.)).ml(px(6.)))
+        .when(!beside, |d| d.mt(px(6.)))
+        .when(!beside && pull_left, |d| d.ml(px(-38.)).mr(px(6.)))
+        .when(!beside && !pull_left, |d| d.mr(px(-38.)).ml(px(6.)))
+        .when(beside, |d| d.mx(px(2.)))
         .child(
             div()
                 .id(SharedString::from(format!("embed-remove:{}:{ix}", cx.key)))
-                .size(px(32.))
+                .size(px(if beside { 24. } else { 32. }))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(8.))
-                .bg(tokens::bg_raised())
-                .border_1()
-                .border_color(tokens::border_subtle())
+                .when(!beside, |d| d.rounded(px(8.)).bg(tokens::bg_raised()).border_1().border_color(tokens::border_subtle()))
                 .cursor_pointer()
-                .opacity(0.)
-                .group_hover(group, |d| d.opacity(1.))
+                .opacity(if over_player { 1. } else { 0. })
+                // beside a player: while the message is hovered (its row)
+                .group_hover(if beside { SharedString::from("msg") } else { group }, |d| d.opacity(1.))
                 .tooltip(crate::ui::kit::tooltip::tooltip(zrzur_i18n::t("Remove link previews").into_owned()))
                 .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
@@ -793,7 +913,7 @@ fn embed(cx: &EmbedCtx, ix: usize, e: &v0::Embed) -> Option<(AnyElement, Option<
         && let Some(special) = w.special.as_ref()
         && is_player(Some(special))
         && player_alone(special)
-        && let Some((el, _)) = special_box(cx, key.clone(), w)
+        && let Some((el, _)) = special_box(cx, key.clone(), w, None)
     {
         // no direction of its own: the remove X stays at the frame's end
         // side of the message (a card's own direction hid it in Arabic)
@@ -1018,7 +1138,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     // list), else its video, else its large picture
     if let Some(w) = website {
         if is_player(w.special.as_ref()) {
-            if let Some((el, _)) = special_box(cx, format!("{key}:player"), w) {
+            if let Some((el, _)) = special_box(cx, format!("{key}:player"), w, None) {
                 content = content.child(el);
             }
         } else if let Some(v) = w.video.as_ref() {
