@@ -212,6 +212,10 @@ impl EmojiPicker {
                                     .into_any_element(),
                                 None => div().into_any_element(),
                             },
+                            // (G-004) flags as pictures, as in messages
+                            Pick::Unicode(text) if let Some(flag) = super::flag_emoji::key(text).and_then(super::flag_emoji::image) => {
+                                img(flag).size(px(28.)).object_fit(ObjectFit::Contain).into_any_element()
+                            }
                             Pick::Unicode(text) => div()
                                 .text_size(px(24.))
                                 .line_height(px(30.))

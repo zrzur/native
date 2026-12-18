@@ -19,6 +19,7 @@ pub mod embeds;
 // sites' own players playing in the message (WebView2 on Windows)
 pub mod web_player;
 pub mod emoji_picker;
+pub mod flag_emoji;
 // (lane parity) favourites, most used, skin tone
 pub mod emoji_prefs;
 pub mod image_viewer;

@@ -132,6 +132,8 @@ enum Object {
     Emoji(String),
     /// a formula, laid out (ui/math.rs)
     Math(std::sync::Arc<super::math::Formula>),
+    /// (G-004) a flag emoji's picture (ui/flag_emoji.rs)
+    Flag(&'static str),
 }
 
 impl Runs {
@@ -153,7 +155,15 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
     for item in items {
         match item {
             Inline::Text(t) => out.push(&shortcodes(t), style),
-            Inline::Emoji(t) => out.push(t, style),
+            // (G-004) flags are pictures, as on the web: Windows' emoji font
+            // has none (it drew two letters)
+            Inline::Emoji(t) => {
+                let start = out.text.len();
+                out.push(t, style);
+                if let Some(flag) = super::flag_emoji::key(t) {
+                    out.objects.push((start..out.text.len(), Object::Flag(flag)));
+                }
+            }
             Inline::Strong(c) => inlines(cx, c, merge(style, HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() }), out),
             Inline::Emphasis(c) => inlines(cx, c, merge(style, HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() }), out),
             Inline::Underline(c) => inlines(
@@ -383,6 +393,7 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         .into_iter()
         .filter_map(|(range, o)| match o {
             Object::Emoji(emoji) => custom_emoji_object(range, &emoji),
+            Object::Flag(flag) => flag_object(range, flag),
             Object::Math(f) => Some(super::bidi_text::InlineObject {
                 range,
                 width: f.width,
@@ -485,6 +496,7 @@ pub fn simple_line(cx: &Ctx, content: &str, limit: usize, tail: &str) -> AnyElem
         .into_iter()
         .filter_map(|(range, o)| match o {
             Object::Emoji(emoji) => custom_emoji_object(range, &emoji),
+            Object::Flag(flag) => flag_object(range, flag),
             Object::Math(_) => None,
         })
         .collect();
@@ -593,6 +605,22 @@ fn custom_emoji_object(range: Range<usize>, emoji: &str) -> Option<super::bidi_t
                 // shows "◇" in its square
                 .with_fallback(move || div().size(px(size)).flex().items_center().justify_center().child("◇").into_any_element()),
         )
+        .into_any_element();
+    Some(super::bidi_text::InlineObject { range, width: size + ml + mr, height: size, element })
+}
+
+/// A flag emoji's picture in the emoji square (`EmojiBase`, as a custom
+/// emoji): the Twemoji file the web shows.
+fn flag_object(range: Range<usize>, flag: &'static str) -> Option<super::bidi_text::InlineObject> {
+    let image = super::flag_emoji::image(flag)?;
+    let big = BIG.with(|b| b.get());
+    let size = if big > 0. { big } else { EMOJI_SIZE };
+    let (ml, mr) = (size / 1.4 * 0.1, size / 1.4 * 0.05);
+    let element = div()
+        .w(px(size + ml + mr))
+        .h(px(size))
+        .pl(px(ml))
+        .child(gpui::img(image).size(px(size)).object_fit(gpui::ObjectFit::Contain))
         .into_any_element();
     Some(super::bidi_text::InlineObject { range, width: size + ml + mr, height: size, element })
 }

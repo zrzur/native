@@ -25,6 +25,9 @@ include work by Stoat/Revolt translators.
 
 Third-party components shipped in this repository:
   - Hugeicons icons (apps/desktop/assets/hugeicons): see the LICENSE.md there.
+  - Twemoji 14.0.2 flag pictures (apps/desktop/assets/flags), the set the
+    web client ships: Copyright Twitter, Inc. and other contributors,
+    CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
   - IBM Plex fonts and name-style fonts (apps/desktop/assets/fonts):
     SIL Open Font License 1.1, see OFL*.txt there.
   - GPUI (Apache-2.0), LiveKit Rust SDK (Apache-2.0) and the other Rust
