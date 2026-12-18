@@ -147,7 +147,8 @@ pub fn show(state: &AppState, title: String, body: String, message: &v0::Message
     let avatar = if streamer || message.masquerade.as_ref().is_some_and(|m| m.avatar.is_some()) {
         None
     } else {
-        crate::ui::avatar::user_avatar(state, &message.author, server.as_deref())
+        // a webhook's own picture (our file server) or its default face
+        crate::ui::avatar::message_avatar(state, message, server.as_deref())
     };
     let toast = Toast {
         title,

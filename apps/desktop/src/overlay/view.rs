@@ -535,10 +535,8 @@ impl OverlayView {
         for m in &msgs {
             let cont = last_author == Some(m.author.as_str());
             last_author = Some(m.author.as_str());
-            let name = match &m.masquerade {
-                Some(zrzur_core::models::Masquerade { name: Some(n), .. }) => n.clone(),
-                _ => st.store.display_name(&m.author, server.as_deref()),
-            };
+            // `Message.username`: masquerade, webhook, person
+            let name = crate::ui::people::message_name(&st.store, m, server.as_deref());
             let mine = me.as_deref() == Some(m.author.as_str());
             let text = m.content.clone().unwrap_or_default();
             rows.push(
@@ -552,7 +550,7 @@ impl OverlayView {
                     .child(if cont {
                         div().w(px(36.)).flex_none().into_any_element()
                     } else {
-                        Self::pic(crate::ui::avatar::user_avatar(st, &m.author, server.as_deref()).as_ref(), &name, 32., false)
+                        Self::pic(crate::ui::avatar::message_avatar(st, m, server.as_deref()).as_ref(), &name, 32., false)
                     })
                     .child(
                         div()

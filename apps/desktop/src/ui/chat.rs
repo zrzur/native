@@ -1773,20 +1773,13 @@ impl ChatView {
                 .into_any_element();
         }
 
-        let name = match &m.masquerade {
-            Some(v0::Masquerade { name: Some(n), .. }) => n.clone(),
-            _ => crate::ui::people::name_in(&s.store, &m.author, server.as_deref()),
-        };
+        // `Message.username`: masquerade, then the webhook, then the person
+        let name = crate::ui::people::message_name(&s.store, m, server.as_deref());
         let name_color = server.as_deref().and_then(|sv| role_colour(s, sv, &m.author)).unwrap_or(p.fg_primary);
         // a gradient role colour runs across the name (`ColouredText`)
         let role_inks = server.as_deref().map(|sv| crate::ui::panels::role_inks(s, sv, &m.author)).unwrap_or_default();
-        // `masqueradeAvatarURL`: an outside picture only through the proxy
-        let picture = m
-            .masquerade
-            .as_ref()
-            .and_then(|v| v.avatar.as_deref())
-            .and_then(|a| super::avatar::proxy_file(s, a))
-            .or_else(|| user_avatar(s, &m.author, server.as_deref()));
+        // `Message.avatarURL`: masquerade (through the proxy), webhook, person
+        let picture = super::avatar::message_avatar(s, m, server.as_deref());
         let doc = &self.parsed[id].1;
         let ctx = Ctx { store: &s.store, server: server.as_deref(), p, key: id };
         // `isOnlyGIF()`: a message that is one GIF or media link shows only it
@@ -1811,6 +1804,7 @@ impl ChatView {
         let hovered = self.hovered.as_deref() == Some(id) || key_focused;
         // "New to Zrzur": an account made in the last day (Message.tsx)
         let new_user = m.masquerade.is_none()
+            && m.webhook.is_none()
             && (chrono::Utc::now().timestamp_millis() - time::ulid_ms(&m.author)) < 24 * 3_600_000;
         let actions = MessageActions {
             view: cx.weak_entity(),
@@ -1864,9 +1858,10 @@ impl ChatView {
                 _ if blocked => line.child(t("Blocked user").into_owned()),
                 None => line.child(t("Message not loaded, click to jump").into_owned()),
                 Some(r) => {
-                    let who = crate::ui::people::name_in(&s.store, &r.author, server.as_deref());
+                    // `Message.username` / `Message.avatarURL`: masquerade, webhook, person
+                    let who = crate::ui::people::message_name(&s.store, r, server.as_deref());
                     let colour = server.as_deref().and_then(|sv| role_colour(s, sv, &r.author));
-                    let pic = user_avatar(s, &r.author, server.as_deref());
+                    let pic = super::avatar::message_avatar(s, r, server.as_deref());
                     // `renderReplyContent`: one line, at most 128 characters,
                     // drawn as simple markdown (markdown.rs `reply_line`)
                     let text = r.content.clone().unwrap_or_default();
@@ -2148,6 +2143,7 @@ impl ChatView {
         let user_card = card_for(name_box.clone());
         let user_card2 = card_for(avatar_box.clone());
         let author_official = s.store.users.get(&m.author).is_some_and(|u| u.official);
+        let is_webhook = m.webhook.is_some();
         let name_row = head.then(|| {
             crate::ui::kit::hrow()
                 .h(px(24.))
@@ -2162,11 +2158,14 @@ impl ChatView {
                         .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(name_color)
-                        .cursor_pointer()
                         .relative()
                         .child(probe(&name_box))
-                        .on_mouse_down(MouseButton::Left, user_card)
-                        .on_mouse_down(MouseButton::Right, user_menu)
+                        // `floatingUserMenusFromMessage`: a webhook is no person, nothing opens
+                        .when(!is_webhook, |d| {
+                            d.cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, user_card)
+                                .on_mouse_down(MouseButton::Right, user_menu)
+                        })
                         // their name style (lane profilex); own colour wins over a role colour
                         .child(crate::ui::profile::name_style::styled_name(
                             name,
@@ -2195,6 +2194,20 @@ impl ChatView {
                     (!author_official).then(|| s.store.user(&m.author)).flatten().filter(|u| u.bot.is_some()),
                     |d, u| d.child(crate::ui::profile::sections::bot_label_for(u)),
                 )
+                // Message.tsx: the webhook mark beside a webhook's name
+                .when(is_webhook && !author_official, |d| {
+                    d.child(
+                        div()
+                            .id(SharedString::from(format!("webhook:{id}")))
+                            .flex_none()
+                            .w(px(16.))
+                            .h(px(20.))
+                            .flex()
+                            .items_center()
+                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Webhook").into_owned()))
+                            .child(crate::ui::menus::icons::filled("webhook", 16., crate::ui::frame::tok::current().icon_muted)),
+                    )
+                })
                 .when(new_user, |d| {
                     d.child(
                         div()
@@ -2317,7 +2330,17 @@ impl ChatView {
                 .flex()
                 .justify_center()
                 .pt(px(2.))
-                .child(div().relative().child(probe(&avatar_box)).cursor_pointer().on_mouse_down(MouseButton::Left, user_card2).on_mouse_down(MouseButton::Right, user_menu2).child(avatar(picture, 36., p, None)))
+                .child(
+                    div()
+                        .relative()
+                        .child(probe(&avatar_box))
+                        .when(!is_webhook, |d| {
+                            d.cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, user_card2)
+                                .on_mouse_down(MouseButton::Right, user_menu2)
+                        })
+                        .child(avatar(picture, 36., p, None)),
+                )
         } else {
             div()
                 .w(px(60.))

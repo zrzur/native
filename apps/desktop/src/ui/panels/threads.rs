@@ -668,6 +668,33 @@ pub fn thread_for_message(
     })
 }
 
+thread_local! {
+    /// The newest message of threads not opened yet, asked for once each
+    /// (`None`: asked, no answer yet or none to give).
+    static NEWEST: std::cell::RefCell<std::collections::HashMap<String, Option<v0::Message>>> = Default::default();
+}
+
+/// `fetchMessage(lastMessageId)` for a thread chip whose thread was not
+/// opened: asked once per run, kept beside the store (the thread's own
+/// message list is not touched, so opening it still loads it in full).
+fn fetched_newest(state: &Entity<AppState>, thread: &str, message: &str, cx: &App) -> Option<v0::Message> {
+    let key = format!("{thread}/{message}");
+    if let Some(known) = NEWEST.with(|n| n.borrow().get(&key).cloned()) {
+        return known;
+    }
+    let api = super::api(state, cx)?;
+    NEWEST.with(|n| n.borrow_mut().insert(key.clone(), None));
+    let (c, m, st) = (thread.to_owned(), message.to_owned(), state.clone());
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        if let Ok(found) = call(async move { api.message(&c, &m).await }).await {
+            NEWEST.with(|n| n.borrow_mut().insert(key, Some(found)));
+            let _ = cx.update(|cx| st.update(cx, |_, cx| cx.notify()));
+        }
+    })
+    .detach();
+    None
+}
+
 /// `ThreadChip.tsx`: under a message that started a thread, the thread's
 /// name, how many messages it has and its newest one. Opens the thread
 /// beside the channel on desktop. `None` when the message started none.
@@ -689,6 +716,8 @@ pub fn thread_chip(
             .get(&id)
             .and_then(|list| list.by_id.get(l))
             .cloned()
+            // ThreadChip.tsx `newest`: `lastMessage ?? fetchMessage(id)`
+            .or_else(|| fetched_newest(state, &id, l, cx))
     });
     let server = info(s, &id).server;
     let st = state.clone();
@@ -705,7 +734,8 @@ pub fn thread_chip(
     let second: AnyElement = if th.message_count == 0 || last.is_none() {
         muted(t("There are no recent messages in this thread.").into_owned()).into_any_element()
     } else if let Some(m) = newest {
-        let author = crate::ui::people::name_in(&s.store, &m.author, server.as_deref());
+        // `Message.username`: a webhook's message is named after the webhook
+        let author = crate::ui::people::message_name(&s.store, &m, server.as_deref());
         let colour = server
             .as_deref()
             .and_then(|sv| super::role_colour(s, sv, &m.author))
@@ -728,7 +758,7 @@ pub fn thread_chip(
             .text_size(px(13.))
             .line_height(px(18.))
             .child(crate::ui::avatar::avatar(
-                crate::ui::avatar::user_avatar(s, &m.author, server.as_deref()),
+                crate::ui::avatar::message_avatar(s, &m, server.as_deref()),
                 16.,
                 &p,
                 None,

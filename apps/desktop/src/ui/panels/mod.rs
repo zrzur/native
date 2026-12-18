@@ -823,20 +823,14 @@ pub fn message_link(
         Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
         _ => None,
     };
-    let name = match &m.masquerade {
-        Some(v0::Masquerade { name: Some(n), .. }) => n.clone(),
-        _ => {
-            // (lane people) never the id
-            crate::ui::people::name(s, &m.author, server.as_deref())
-        }
+    // `Message.username` / `Message.avatarURL`: masquerade, webhook, person
+    // (lane people: never the id)
+    let name = match crate::ui::people::carried_name(m) {
+        Some(n) => n,
+        None if m.webhook.is_some() => crate::ui::people::message_name(&s.store, m, server.as_deref()),
+        None => crate::ui::people::name(s, &m.author, server.as_deref()),
     };
-    // `masqueradeAvatarURL`: an outside picture only through the proxy
-    let picture = m
-        .masquerade
-        .as_ref()
-        .and_then(|v| v.avatar.as_deref())
-        .and_then(|a| super::avatar::proxy_file(s, a))
-        .or_else(|| super::avatar::user_avatar(s, &m.author, server.as_deref()));
+    let picture = super::avatar::message_avatar(s, m, server.as_deref());
     let colour = server
         .as_deref()
         .and_then(|sv| role_colour(s, sv, &m.author))
@@ -901,6 +895,16 @@ pub fn message_link(
                                 .truncate()
                                 .child(name),
                         )
+                        // Message.tsx: the webhook mark beside a webhook's name
+                        .when(m.webhook.is_some(), |d| {
+                            d.child(
+                                div()
+                                    .id(SharedString::from(format!("result-webhook-{}", m.id)))
+                                    .flex_none()
+                                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Webhook").into_owned()))
+                                    .child(crate::ui::menus::icons::filled("webhook", 16., z::fg_muted())),
+                            )
+                        })
                         .child(
                             div()
                                 .flex_none()

@@ -15,7 +15,7 @@ use zrzur_i18n::t;
 
 use crate::state::AppState;
 use crate::theme::Palette;
-use crate::ui::avatar::{avatar, user_avatar};
+use crate::ui::avatar::avatar;
 use crate::ui::menus::icons;
 use crate::ui::is_rtl;
 
@@ -68,17 +68,9 @@ pub fn preview(
             div().child(t("Blocked user").into_owned()).into_any_element()
         }
         Some(m) => {
-            let name = match &m.masquerade {
-                Some(zrzur_core::models::Masquerade { name: Some(n), .. }) => n.clone(),
-                _ => crate::ui::people::name_in(&s.store, &m.author, server.as_deref()),
-            };
-            // `masqueradeAvatarURL`: an outside picture only through the proxy
-            let pic = m
-                .masquerade
-                .as_ref()
-                .and_then(|v| v.avatar.as_deref())
-                .and_then(|a| crate::ui::avatar::proxy_file(s, a))
-                .or_else(|| user_avatar(s, &m.author, server.as_deref()));
+            // `Message.username` / `Message.avatarURL`: masquerade, webhook, person
+            let name = crate::ui::people::message_name(&s.store, m, server.as_deref());
+            let pic = crate::ui::avatar::message_avatar(s, m, server.as_deref());
             // drawn as simple markdown, as the line above a reply
             let text = m.content.clone().unwrap_or_default();
             let text_el = (!text.trim().is_empty()).then(|| {

@@ -724,20 +724,13 @@ impl WebhooksPanel {
     fn hook_row(&self, p: &Palette, hook: &v0::Webhook, cx: &mut Context<Self>) -> gpui::AnyElement {
         let s = self.state.read(cx);
         let avatar = hook.avatar.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
-        let pic = match avatar {
-            Some(u) => img(SharedString::from(u)).size(px(32.)).rounded_full().object_fit(ObjectFit::Cover).into_any_element(),
-            None => div()
-                .size(px(32.))
-                .rounded_full()
-                .bg(p.field)
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(13.))
-                .text_color(p.fg_secondary)
-                .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&hook.name)))
-                .into_any_element(),
-        };
+        // its picture, else the same default face its messages show
+        let pic = crate::ui::kit::avatar::Avatar::new(
+            Some(avatar.unwrap_or_else(|| crate::ui::avatar::default_avatar_for(&hook.id))),
+            hook.name.clone(),
+            32.,
+        )
+        .into_any_element();
         let by_bot = Self::made_by_bot(s, &hook.creator_id);
         let creator = s.store.user(&hook.creator_id);
         let official = creator.is_some_and(|u| u.official_bot);

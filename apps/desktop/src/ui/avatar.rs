@@ -130,6 +130,31 @@ pub fn user_avatar(state: &AppState, user: &str, server: Option<&str>) -> Option
     }
 }
 
+/// `MessageWebhook.avatarURL`: the webhook's picture on the file server
+/// (`/avatars/<file>`), else the default face for the webhook's id (the
+/// SDK's `/users/<id>/default_avatar`, which `withDefaultAvatar` turns into
+/// our own pack).
+pub fn webhook_avatar_url(files_url: Option<&str>, webhook: &str, avatar: Option<&str>) -> String {
+    match (files_url, avatar.filter(|a| !a.trim().is_empty())) {
+        (Some(base), Some(file)) => format!("{}/avatars/{file}", base.trim_end_matches('/')),
+        _ => default_avatar_for(webhook),
+    }
+}
+
+/// The SDK's `Message.avatarURL`: the masquerade picture (outside pictures
+/// only through the proxy), else the webhook's picture, else the member's
+/// or person's own.
+pub fn message_avatar(state: &AppState, m: &v0::Message, server: Option<&str>) -> Option<String> {
+    if let Some(u) = m.masquerade.as_ref().and_then(|q| q.avatar.as_deref()).and_then(|a| proxy_file(state, a)) {
+        return Some(u);
+    }
+    if let Some(w) = &m.webhook {
+        let files = state.config.as_ref().and_then(|c| c.files_url());
+        return Some(webhook_avatar_url(files.as_deref(), &m.author, w.avatar.as_deref()));
+    }
+    user_avatar(state, &m.author, server)
+}
+
 /// Zrzur's own avatar pack (the web's `sampleAvatars.ts`, `public/avatars`):
 /// twenty faces built from the logo, the default picture of anyone without
 /// one. Nobody is ever a letter on a colour.
@@ -238,6 +263,27 @@ pub fn presence_of(p: &Palette, user: Option<&v0::User>) -> Hsla {
             p.presence(name.as_deref(), u.online)
         }
         None => p.offline,
+    }
+}
+
+#[cfg(test)]
+mod webhook_avatar_tests {
+    use super::*;
+
+    #[test]
+    fn a_webhook_picture_comes_from_the_file_server() {
+        assert_eq!(
+            webhook_avatar_url(Some("https://files.example/"), "01J0000000000000000000000W", Some("abc")),
+            "https://files.example/avatars/abc"
+        );
+    }
+
+    #[test]
+    fn a_webhook_without_a_picture_gets_its_default_face() {
+        let id = "01J0000000000000000000000W";
+        assert_eq!(webhook_avatar_url(Some("https://files.example"), id, None), default_avatar_for(id));
+        assert_eq!(webhook_avatar_url(Some("https://files.example"), id, Some("")), default_avatar_for(id));
+        assert_eq!(webhook_avatar_url(None, id, Some("abc")), default_avatar_for(id), "no file server known yet");
     }
 }
 

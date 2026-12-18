@@ -618,9 +618,13 @@ impl Inbox {
             .get("masquerade")
             .and_then(|q| kit::js(q, "name"))
             .or_else(|| m.get("webhook").and_then(|w| kit::js(w, "name")))
+            .filter(|n| !n.trim().is_empty())
             .map(str::to_owned)
             .unwrap_or_else(|| {
-                if s.store.users.contains_key(&author) {
+                if m.get("webhook").is_some_and(|w| w.is_object()) {
+                    // a webhook is no person: never asked for as one
+                    t("Webhook").into_owned()
+                } else if s.store.users.contains_key(&author) {
                     crate::ui::people::name_in(&s.store, &author, server.as_deref())
                 } else {
                     self.users
@@ -630,9 +634,20 @@ impl Inbox {
                         .to_owned()
                 }
             });
-        let picture = user_avatar(s, &author, server.as_deref()).or_else(|| {
-            let file = self.users.get(&author)?.get("avatar")?;
-            kit::file_url_of(s, file, "avatars")
+        // `Message.avatarURL`: masquerade (through the proxy), webhook, person
+        let masquerade_pic = m
+            .get("masquerade")
+            .and_then(|q| kit::js(q, "avatar"))
+            .and_then(|a| crate::ui::avatar::proxy_file(s, a));
+        let webhook_pic = m.get("webhook").filter(|w| w.is_object()).map(|w| {
+            let files = s.config.as_ref().and_then(|c| c.files_url());
+            crate::ui::avatar::webhook_avatar_url(files.as_deref(), &author, kit::js(w, "avatar"))
+        });
+        let picture = masquerade_pic.or(webhook_pic).or_else(|| {
+            user_avatar(s, &author, server.as_deref()).or_else(|| {
+                let file = self.users.get(&author)?.get("avatar")?;
+                kit::file_url_of(s, file, "avatars")
+            })
         });
         let place = place_of(s, &channel);
         let preview = preview_of(s, m);

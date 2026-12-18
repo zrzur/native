@@ -58,9 +58,9 @@ fn plain(content: &str) -> String {
     zrzur_markdown::parse(content).plain_text()
 }
 
-/// The author's name as a message shows it (masquerade first).
+/// The author's name as a message shows it (masquerade, webhook, person).
 fn author_name(state: &AppState, m: &v0::Message, server: Option<&str>) -> String {
-    m.masquerade.as_ref().and_then(|q| q.name.clone()).unwrap_or_else(|| crate::ui::people::name_in(&state.store, &m.author, server))
+    crate::ui::people::message_name(&state.store, m, server)
 }
 
 fn server_of(state: &AppState, channel: &str) -> Option<String> {
@@ -126,11 +126,8 @@ impl DeleteMessage {
         let m = find_message(s, &self.channel, &self.message)?;
         let server = server_of(s, &self.channel);
         let name = author_name(s, &m, server.as_deref());
-        let url = m
-            .masquerade
-            .as_ref()
-            .and_then(|q| q.avatar.clone())
-            .or_else(|| user_avatar(s, &m.author, server.as_deref()));
+        // `Message.avatarURL` (an outside masquerade picture only through the proxy)
+        let url = crate::ui::avatar::message_avatar(s, &m, server.as_deref());
         let words = m.content.as_deref().map(plain).unwrap_or_default();
         let files = m.attachments.as_ref().map(|a| a.len()).unwrap_or(0);
         Some(

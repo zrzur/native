@@ -217,8 +217,10 @@ pub fn decide(store: &Store, message: &v0::Message, cx: &NotifyContext<'_>) -> O
     };
     nc::should_notify(&facts).ok()?;
 
-    let username = match &message.masquerade {
-        Some(v0::Masquerade { name: Some(name), .. }) => name.clone(),
+    // `Message.username`: masquerade, then the webhook, then the person
+    let username = match (&message.masquerade, &message.webhook) {
+        (Some(v0::Masquerade { name: Some(name), .. }), _) if !name.trim().is_empty() => name.clone(),
+        (_, Some(w)) if !w.name.trim().is_empty() => w.name.clone(),
         _ => store.display_name(&message.author, server_id),
     };
     let (channel_name, server_name) = match channel {

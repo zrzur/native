@@ -177,6 +177,30 @@ pub fn name_in(store: &zrzur_core::store::Store, id: &str, server: Option<&str>)
     t("Loading…").into_owned()
 }
 
+/// The name a message carries itself, before any person (`Message.username`):
+/// the masquerade name, then the webhook's name. Blank names do not count.
+pub fn carried_name(m: &zrzur_core::models::Message) -> Option<String> {
+    let usable = |n: &String| !n.trim().is_empty();
+    m.masquerade
+        .as_ref()
+        .and_then(|q| q.name.clone())
+        .filter(usable)
+        .or_else(|| m.webhook.as_ref().map(|w| w.name.clone()).filter(usable))
+}
+
+/// The SDK's `Message.username`: masquerade name, else the webhook's name,
+/// else the person (nickname, display name, username). A webhook is never
+/// asked for as a person (its id is no user: that gave "Unknown user").
+pub fn message_name(store: &zrzur_core::store::Store, m: &zrzur_core::models::Message, server: Option<&str>) -> String {
+    if let Some(n) = carried_name(m) {
+        return n;
+    }
+    if m.webhook.is_some() {
+        return t("Webhook").into_owned();
+    }
+    name_in(store, &m.author, server)
+}
+
 /// `Reactions.tsx` `peopleList`: who reacted, by username (two at most),
 /// the rest counted; unknown people are asked for.
 pub fn reacted<'a>(s: &AppState, users: impl IntoIterator<Item = &'a String>) -> String {
@@ -378,4 +402,55 @@ pub fn dev_user(state: &Entity<AppState>, arg: &str, cx: &App) -> String {
         }
     }
     arg.to_owned()
+}
+
+#[cfg(test)]
+mod message_name_tests {
+    use super::*;
+    use zrzur_core::models::Message;
+
+    fn msg(extra: serde_json::Value) -> Message {
+        let mut v = serde_json::json!({ "_id": "01J0000000000000000000000A", "channel": "01J0000000000000000000000C", "author": "01J0000000000000000000000W" });
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn a_webhook_message_is_named_after_the_webhook() {
+        let store = zrzur_core::store::Store::default();
+        let m = msg(serde_json::json!({ "webhook": { "name": "Lounge Updates", "avatar": "file1" } }));
+        assert_eq!(carried_name(&m).as_deref(), Some("Lounge Updates"));
+        assert_eq!(message_name(&store, &m, Some("srv")), "Lounge Updates");
+    }
+
+    #[test]
+    fn a_masquerade_name_wins_over_the_webhook() {
+        let store = zrzur_core::store::Store::default();
+        let m = msg(serde_json::json!({ "webhook": { "name": "Lounge Updates" }, "masquerade": { "name": "Release bot" } }));
+        assert_eq!(message_name(&store, &m, None), "Release bot");
+    }
+
+    #[test]
+    fn a_webhook_without_a_name_is_never_an_unknown_user() {
+        let store = zrzur_core::store::Store::default();
+        let m = msg(serde_json::json!({ "webhook": { "name": "  " }, "masquerade": { "name": "" } }));
+        assert_eq!(carried_name(&m), None);
+        let n = message_name(&store, &m, None);
+        assert_eq!(n, t("Webhook").into_owned());
+        assert_ne!(n, t("Unknown user").into_owned());
+    }
+
+    #[test]
+    fn a_person_is_named_from_the_store() {
+        let mut store = zrzur_core::store::Store::default();
+        store.upsert_user(
+            serde_json::from_value(serde_json::json!({ "_id": "01J0000000000000000000000W", "username": "maher", "discriminator": "0001", "display_name": "Maher", "relationship": "None", "online": false }))
+                .unwrap(),
+        );
+        let m = msg(serde_json::json!({}));
+        assert_eq!(carried_name(&m), None);
+        assert_eq!(message_name(&store, &m, None), "Maher");
+    }
 }
