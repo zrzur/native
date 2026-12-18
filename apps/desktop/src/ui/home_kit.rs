@@ -226,75 +226,6 @@ pub fn popover_lift() -> Vec<BoxShadow> {
 
 // --------------------------------------------------------------- icons
 
-macro_rules! drawing {
-    ($name:literal) => {
-        ($name, include_str!(concat!("../../assets/home/icons/", $name, ".svg")))
-    };
-}
-
-const DRAWINGS: &[(&str, &str)] = &[
-    drawing!("arrow-square-out"),
-    drawing!("at"),
-    drawing!("books"),
-    drawing!("bookmark-simple"),
-    drawing!("calendar"),
-    drawing!("caret-down"),
-    drawing!("caret-left"),
-    drawing!("caret-right"),
-    drawing!("caret-up"),
-    drawing!("chat-centered-text"),
-    drawing!("chat-circle"),
-    drawing!("chats-circle"),
-    drawing!("check"),
-    drawing!("clock"),
-    drawing!("code"),
-    drawing!("compass"),
-    drawing!("confetti"),
-    drawing!("cpu"),
-    drawing!("dots-three-vertical"),
-    drawing!("eye-slash"),
-    drawing!("flask"),
-    drawing!("game-controller"),
-    drawing!("gear-six"),
-    drawing!("globe"),
-    drawing!("heart"),
-    drawing!("house"),
-    drawing!("lightning"),
-    drawing!("link"),
-    drawing!("magnifying-glass"),
-    drawing!("medal"),
-    drawing!("megaphone"),
-    drawing!("music-note"),
-    drawing!("note-pencil"),
-    drawing!("paint-brush"),
-    drawing!("paperclip"),
-    drawing!("pencil-simple"),
-    drawing!("plus"),
-    drawing!("robot"),
-    drawing!("seal-check"),
-    drawing!("shield-check"),
-    drawing!("smiley"),
-    drawing!("sparkle"),
-    drawing!("squares-four"),
-    drawing!("translate"),
-    drawing!("trophy"),
-    drawing!("user-plus"),
-    drawing!("users"),
-    drawing!("users-three"),
-    drawing!("warning"),
-    drawing!("warning-circle"),
-    drawing!("warning-octagon"),
-    drawing!("wrench"),
-    drawing!("x"),
-    drawing!("arrow-left"),
-    drawing!("crown"),
-    drawing!("feather"),
-    drawing!("lock-simple"),
-    drawing!("upload-simple"),
-    drawing!("info"),
-    drawing!("image"),
-    drawing!("gif"),
-];
 
 macro_rules! mood_file {
     ($name:literal) => {
@@ -354,16 +285,9 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
     } else {
         name
     };
-    let (c, alpha) = css_hex(color);
-    let pic = cached(format!("icon|{name}|{size}|{c}|{alpha}"), || {
-        let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
-        let body = inner(drawing).replace("currentColor", &c);
-        let s = size; // GPUI draws an SVG picture at 2x its own size already
-        format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="1.5">{body}</g></svg>"#
-        )
-    });
-    img(pic).size(px(size)).flex_none()
+    // the app's one icon registry (the same drawings; reply, send, sign-in…
+    // mirror in right-to-left like the web's styles.css)
+    crate::ui::menus::icons::icon(name, size, color)
 }
 
 /// An empty place's mood, painted in `color` (the web masks the white

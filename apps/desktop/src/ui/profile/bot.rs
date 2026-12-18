@@ -8,7 +8,7 @@ use gpui::{
     Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{WindowExt as _, v_flex};
+use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::t;
 
