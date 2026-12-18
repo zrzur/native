@@ -598,6 +598,30 @@ fn localized(name: &str, l: &Option<HashMap<String, String>>) -> String {
         .unwrap_or_else(|| name.to_owned())
 }
 
+thread_local! {
+    /// (G-036) a command mention that was clicked (commands.tsx
+    /// `requestedCommand`): its id and its words, for the open chat
+    static REQUESTED: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A command mention in a message was clicked: the open chat starts it.
+pub fn request_command(id: &str, name: &str) {
+    REQUESTED.with(|r| *r.borrow_mut() = Some((id.to_owned(), name.to_owned())));
+}
+
+/// The clicked command for `channel`'s message box (`pick(command, path)`):
+/// remembered as picked, and the text `/name sub ` to put in the box.
+pub fn take_requested_command(channel: &str, cx: &mut App) -> Option<String> {
+    let (id, name) = REQUESTED.with(|r| r.borrow_mut().take())?;
+    store_mut(cx).picked.insert(channel.to_owned(), id);
+    Some(command_start(&name))
+}
+
+/// `commandStart`: `/` and the command's words, then a space.
+pub fn command_start(name: &str) -> String {
+    format!("/{} ", name.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
 /// The typed `/name` at the start of the message box, if any.
 pub fn typed_command(text: &str) -> Option<(&str, &str)> {
     let rest = text.strip_prefix('/')?;

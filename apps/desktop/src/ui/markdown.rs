@@ -61,6 +61,70 @@ thread_local! {
     static REVEALED: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
 }
 const SPOILER_LINK: &str = "zrzur-spoiler:";
+/// (G-036) a user mention (`zrzur-user:<id>` with `\u{1f}<server>` when
+/// in a server): opens the user card (mentions.tsx `userCard`)
+const USER_LINK: &str = "zrzur-user:";
+/// a channel mention (`<#id>`): opens the channel (channels.tsx, a link to
+/// `/channel/<id>`)
+const CHANNEL_LINK: &str = "zrzur-channel:";
+/// a command mention (`</name:id>`): starts the command in the message
+/// box (commands.tsx `setRequestedCommand`)
+const COMMAND_LINK: &str = "zrzur-command:";
+
+/// The pill of a channel we can see (anchors.tsx `internalLink`): `#name`,
+/// `🔊 name` for voice, `@name` for a DM; `None` for one we cannot see.
+fn channel_label(cx: &Ctx, channel: &str) -> Option<String> {
+    match cx.store.channels.get(channel) {
+        Some(v0::Channel::TextChannel { name, voice, .. }) => Some(format!("{}{name}", if voice.is_some() { "🔊 " } else { "#" })),
+        Some(v0::Channel::Group { name, .. }) => Some(format!("#{name}")),
+        Some(v0::Channel::DirectMessage { recipients, .. }) => {
+            let me = cx.store.me.as_deref().unwrap_or_default();
+            let other = recipients.iter().find(|r| r.as_str() != me).or(recipients.first());
+            Some(format!("@{}", other.map(|u| crate::ui::people::name_in(cx.store, u, None)).unwrap_or_default()))
+        }
+        Some(_) => Some(zrzur_i18n::t("Notes").into_owned()),
+        None => None,
+    }
+}
+
+/// The link a user mention carries ([`USER_LINK`]), and back.
+fn user_link(user: &str, server: Option<&str>) -> String {
+    match server {
+        Some(s) => format!("{USER_LINK}{user}\u{1f}{s}"),
+        None => format!("{USER_LINK}{user}"),
+    }
+}
+
+fn parse_user_link(url: &str) -> Option<(String, Option<String>)> {
+    let rest = url.strip_prefix(USER_LINK)?;
+    let mut parts = rest.splitn(2, '\u{1f}');
+    let user = parts.next().filter(|u| !u.is_empty())?.to_owned();
+    Some((user, parts.next().filter(|s| !s.is_empty()).map(str::to_owned)))
+}
+
+/// A click on one of the mention links above; false when `url` is not one.
+fn open_mention(url: &str, window: &mut gpui::Window, cx: &mut App) -> bool {
+    if let Some((user, server)) = parse_user_link(url) {
+        if let Some(state) = super::link_open::app_state(cx) {
+            let at = window.mouse_position();
+            super::profile::open_card(window, cx, &state, &user, server, at);
+        }
+        return true;
+    }
+    if let Some(channel) = url.strip_prefix(CHANNEL_LINK) {
+        if let Some(state) = super::link_open::app_state(cx) {
+            super::app_links::open_channel(channel, &state, cx);
+        }
+        return true;
+    }
+    if let Some(rest) = url.strip_prefix(COMMAND_LINK) {
+        let (id, name) = rest.split_once('\u{1f}').unwrap_or((rest, rest));
+        super::interactions::request_command(id, name);
+        cx.refresh_windows();
+        return true;
+    }
+    false
+}
 
 /// What an inline picture stands for
 enum Object {
@@ -131,20 +195,7 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
             // channels shows as a pill, `#name` (voice: 🔊), "› 💬" for a
             // message; a channel we cannot see is "Private channel", unlinked
             Inline::Link { url, .. } if let Some((channel, message)) = super::app_links::channel_link(url) => {
-                let label = match cx.store.channels.get(&channel) {
-                    Some(v0::Channel::TextChannel { name, voice, .. }) => {
-                        Some(format!("{}{name}", if voice.is_some() { "🔊 " } else { "#" }))
-                    }
-                    Some(v0::Channel::Group { name, .. }) => Some(format!("#{name}")),
-                    Some(v0::Channel::DirectMessage { recipients, .. }) => {
-                        let me = cx.store.me.as_deref().unwrap_or_default();
-                        let other = recipients.iter().find(|r| r.as_str() != me).or(recipients.first());
-                        Some(format!("@{}", other.map(|u| crate::ui::people::name_in(&cx.store, u, None)).unwrap_or_default()))
-                    }
-                    Some(_) => Some(zrzur_i18n::t("Notes").into_owned()),
-                    None => None,
-                };
-                match label {
+                match channel_label(cx, &channel) {
                     Some(label) => {
                         let start = out.text.len();
                         let label = if message.is_some() { format!("{label} › 💬") } else { label };
@@ -162,27 +213,43 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 out.links.push((start..out.text.len(), url.clone()));
                 out.shown.push((url.clone(), out.text[start..].to_owned()));
             }
-            // (lane people) never "@" alone or the id
-            Inline::UserMention(id) => out.push(&format!("@{}", crate::ui::people::name_in(cx.store, id, cx.server)), mention(p, style)),
+            // (lane people) never "@" alone or the id; (G-036) a click opens
+            // the person's card; someone unknown is "Unknown user", unlinked
+            Inline::UserMention(id) => {
+                let name = crate::ui::people::name_in(cx.store, id, cx.server);
+                if name == zrzur_i18n::t("Unknown user") {
+                    out.push(&name, mention(p, style));
+                } else {
+                    let start = out.text.len();
+                    out.push(&format!("@{name}"), mention(p, style));
+                    out.links.push((start..out.text.len(), user_link(id, cx.server)));
+                }
+            }
+            // mentions.tsx `RoleMention`: a role this server lacks is "Unknown role"
             Inline::RoleMention(id) => {
-                let name = cx
-                    .server
-                    .and_then(|s| cx.store.servers.get(s))
-                    .and_then(|s| s.roles.get(id))
-                    .map(|r| r.name.clone())
-                    .unwrap_or_else(|| "role".into());
-                out.push(&format!("@{name}"), mention(p, style))
+                match cx.server.and_then(|s| cx.store.servers.get(s)).and_then(|s| s.roles.get(id)) {
+                    Some(r) => out.push(&format!("@{}", r.name), mention(p, style)),
+                    None => out.push(&zrzur_i18n::t("Unknown role"), mention(p, style)),
+                }
             }
             Inline::EveryoneMention => out.push("@everyone", mention(p, style)),
             Inline::HereMention => out.push("@here", mention(p, style)),
-            Inline::ChannelMention(id) => {
-                let name = match cx.store.channels.get(id) {
-                    Some(v0::Channel::TextChannel { name, .. }) | Some(v0::Channel::Group { name, .. }) => name.clone(),
-                    _ => "channel".into(),
-                };
-                out.push(&format!("#{name}"), mention(p, style))
+            // channels.tsx: `<#id>` is a link to the channel, drawn as the
+            // channel pill above; one we cannot see is "Private channel"
+            Inline::ChannelMention(id) => match channel_label(cx, id) {
+                Some(label) => {
+                    let start = out.text.len();
+                    out.push(&label, mention(p, style));
+                    out.links.push((start..out.text.len(), format!("{CHANNEL_LINK}{id}")));
+                }
+                None => out.push(&format!("#{}", zrzur_i18n::t("Private channel")), mention(p, style)),
+            },
+            // commands.tsx: a click starts the command in the message box
+            Inline::CommandMention { name, id } => {
+                let start = out.text.len();
+                out.push(&format!("\u{200E}/{name}\u{200E}"), mention(p, style));
+                out.links.push((start..out.text.len(), format!("{COMMAND_LINK}{id}\u{1f}{name}")));
             }
-            Inline::CommandMention { name, .. } => out.push(&format!("\u{200E}/{name}\u{200E}"), mention(p, style)),
             // elements.ts `time`: the code chip's colours and padding, in
             // the text's own font
             Inline::Timestamp { unix, style: ts } => {
@@ -346,12 +413,28 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
                 cx.refresh_windows();
                 return;
             }
+            if open_mention(url, window, cx) {
+                return;
+            }
             if zrzur_markdown::is_allowed_link(url) {
                 let display = shown.iter().find(|(u, _)| u == url).map(|(_, d)| d.as_str()).unwrap_or(url);
                 super::link_open::open_user_link(url, display, window, cx);
             }
         })
         .into_any_element()
+}
+
+#[cfg(test)]
+mod mention_link_tests {
+    use super::*;
+
+    #[test]
+    fn user_link_round_trips_with_and_without_server() {
+        assert_eq!(parse_user_link(&user_link("01U", Some("01S"))), Some(("01U".into(), Some("01S".into()))));
+        assert_eq!(parse_user_link(&user_link("01U", None)), Some(("01U".into(), None)));
+        assert_eq!(parse_user_link("zrzur-user:"), None);
+        assert_eq!(parse_user_link("https://zrzur.com"), None);
+    }
 }
 
 /// `renderSimpleMarkdown` (MessageReply.tsx `renderReplyContent`): a

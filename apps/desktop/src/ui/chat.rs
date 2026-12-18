@@ -3916,6 +3916,13 @@ impl Render for ChatView {
         let rules_locked = server.as_deref().is_some_and(|sv| crate::ui::gates::must_accept_rules(self.state.read(cx), sv));
         let rules = server.as_deref().and_then(|sv| crate::ui::gates::rules_gate(&self.state, sv, cx));
         let start_bar = crate::ui::interactions::bot_start_bar(&self.state, &channel, cx);
+        // (G-036) a command mention was clicked: start it in the message box
+        if let Some(text) = crate::ui::interactions::take_requested_command(&channel, cx) {
+            self.composer.update(cx, |s, cx| {
+                s.set_value(text, window, cx);
+                s.focus(window, cx);
+            });
+        }
         let typed = self.composer.read(cx).value().to_string();
         let picker = {
             let composer = self.composer.downgrade();
