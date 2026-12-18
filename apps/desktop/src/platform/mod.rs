@@ -37,6 +37,9 @@ pub fn early() -> bool {
     // (lane infra) native faults leave a minidump in the data folder
     minidump::start();
     identity::register();
+    // a toast clicked after Zrzur closed starts it and is answered here
+    #[cfg(windows)]
+    crate::parity::toast_activator::start();
     true
 }
 

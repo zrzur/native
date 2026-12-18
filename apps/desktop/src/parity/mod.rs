@@ -24,6 +24,8 @@ pub mod popout;
 pub mod shortcuts;
 pub mod taskbar;
 pub mod toast;
+#[cfg(windows)]
+pub mod toast_activator;
 pub mod window_place;
 pub mod zoom;
 

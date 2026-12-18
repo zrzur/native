@@ -51,6 +51,15 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| cx.refresh_windows());
                     continue;
                 }
+                // `toast-test [channel]`: a message toast for that conversation
+                // (the open one when none is given)
+                #[cfg(windows)]
+                if cmd == "toast-test" {
+                    let channel = if rest.is_empty() { cx.update(|cx| state.read(cx).current_channel()).unwrap_or_default() } else { rest };
+                    log::warn!("dev toast-test: {channel}");
+                    crate::parity::toast::show_test(&channel);
+                    continue;
+                }
                 if cmd == "overlay" {
                     let _ = cx.update(|cx| crate::overlay::dev(&rest, cx));
                     continue;

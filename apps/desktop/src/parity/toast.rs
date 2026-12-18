@@ -27,6 +27,24 @@ pub enum Activation {
 
 static SENDER: OnceLock<futures::channel::mpsc::UnboundedSender<Activation>> = OnceLock::new();
 
+/// Activations from before the window was up (a toast that started Zrzur),
+/// and the last one handed on (both Windows paths may report one click)
+static WAITING: Mutex<(Vec<Activation>, Option<(Activation, std::time::Instant)>)> = Mutex::new((Vec::new(), None));
+
+/// Hands a toast's activation to the app: now, or once the window is up.
+/// The same activation twice within 2 s is one click.
+pub fn deliver(action: Activation) {
+    let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+    if w.1.as_ref().is_some_and(|(last, at)| *last == action && at.elapsed() < std::time::Duration::from_secs(2)) {
+        return;
+    }
+    w.1 = Some((action.clone(), std::time::Instant::now()));
+    match SENDER.get() {
+        Some(tx) => drop(tx.unbounded_send(action)),
+        None => w.0.push(action),
+    }
+}
+
 /// One toast to show
 struct Toast {
     title: String,
@@ -56,7 +74,13 @@ pub fn parse_arguments(arguments: &str, reply: Option<String>) -> Option<Activat
 /// After the window opened: carry out what the person does with a toast.
 pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<Activation>();
-    let _ = SENDER.set(tx);
+    {
+        let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+        for action in w.0.drain(..) {
+            let _ = tx.unbounded_send(action);
+        }
+        let _ = SENDER.set(tx);
+    }
     cx.spawn(async move |cx: &mut AsyncApp| {
         while let Some(action) = rx.next().await {
             cx.update(|cx| act(&state, window, action, cx));
@@ -69,17 +93,20 @@ fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Activation, cx
     match action {
         Activation::Open(channel) => {
             crate::desktop::tray::show(window, cx);
-            let route = match state.read(cx).store.channels.get(&channel) {
-                Some(v0::Channel::TextChannel { server, .. }) => Route::Channel { server: server.clone(), channel },
-                Some(_) => Route::Conversation(channel),
-                None => return,
-            };
-            state.update(cx, |s, cx| {
-                if s.settings.is_some() {
-                    s.close_settings(cx);
-                }
-                s.navigate(route, cx)
-            });
+            if !open(state, &channel, cx) {
+                // a toast that started Zrzur: the conversation once the
+                // account has loaded
+                let state = state.clone();
+                cx.spawn(async move |cx: &mut AsyncApp| {
+                    for _ in 0..60 {
+                        cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                        if cx.update(|cx| open(&state, &channel, cx)) {
+                            break;
+                        }
+                    }
+                })
+                .detach();
+            }
         }
         Activation::Reply(channel, text) => {
             let allowed = can(&state.read(cx).store, &channel, Permission::SendMessage);
@@ -88,6 +115,22 @@ fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Activation, cx
             }
         }
     }
+}
+
+/// Opens the conversation; false while it is not known yet.
+fn open(state: &Entity<AppState>, channel: &str, cx: &mut App) -> bool {
+    let route = match state.read(cx).store.channels.get(channel) {
+        Some(v0::Channel::TextChannel { server, .. }) => Route::Channel { server: server.clone(), channel: channel.to_owned() },
+        Some(_) => Route::Conversation(channel.to_owned()),
+        None => return false,
+    };
+    state.update(cx, |s, cx| {
+        if s.settings.is_some() {
+            s.close_settings(cx);
+        }
+        s.navigate(route, cx)
+    });
+    true
 }
 
 /// Shows the notification for `message` (`title` and `body` from
@@ -130,6 +173,15 @@ pub fn show(state: &AppState, title: String, body: String, message: &v0::Message
         #[allow(unreachable_code)]
         crate::notify::show(toast.title, toast.body);
     });
+}
+
+/// (dev command `toast-test <channel>`) a toast for that conversation
+#[cfg(windows)]
+pub fn show_test(channel: &str) {
+    let toast = Toast { title: "Zrzur".into(), body: "Toast activation test".into(), channel: channel.to_owned(), avatar: None, reply: true };
+    if let Err(e) = imp::show(&toast) {
+        log::warn!("toast-test: {e}");
+    }
 }
 
 /// `&`, `<`, `>`, quotes: the text goes into the toast's XML
@@ -256,9 +308,7 @@ mod imp {
             if let Ok(args) = args.ok().and_then(|a| a.cast::<ToastActivatedEventArgs>()) {
                 let arguments = args.Arguments().map(|a| a.to_string_lossy()).unwrap_or_default();
                 if let Some(action) = parse_arguments(&arguments, reply_text(&args)) {
-                    if let Some(tx) = SENDER.get() {
-                        let _ = tx.unbounded_send(action);
-                    }
+                    deliver(action);
                 }
             }
             Ok(())
