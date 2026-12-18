@@ -769,8 +769,9 @@ impl Render for ProfileView {
             let public_bot = bot::is_public(&self.bot);
             if public_bot {
                 let (st, u) = (state.clone(), uid.clone());
-                // (Maher 2026-12-17) Add bot in our accent
-                actions = actions.child(text_button("add-bot", None, t("Add bot").into_owned(), true, move |_, window, cx| {
+                // (Maher 2026-12-18) Add bot in the profile's own colours on a
+                // coloured profile, our accent on a plain one
+                actions = actions.child(text_button("add-bot", Some("plus"), t("Add bot").into_owned(), tone::current().is_none(), move |_, window, cx| {
                     crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
                 }));
             }
@@ -821,20 +822,10 @@ impl Render for ProfileView {
                 }));
             }
         }
-        // (Maher 2026-12-17) a bot's Add bot: small, in our accent, on the
-        // name's line at its far end (was a full-width grey button under
-        // the name, then on the edge under the banner)
-        let add_bot = (card && bot && !is_self && bot::is_public(&self.bot)).then(|| {
-            let (st, u) = (state.clone(), uid.clone());
-            text_button("add-bot", None, t("Add bot").into_owned(), true, move |_, window, cx| {
-                crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
-            })
-            .h(px(28.))
-            .px(px(10.))
-            .gap(px(4.))
-            .text_size(px(12.))
-            .flex_none()
-        });
+        // (Maher 2026-12-18) a bot's Add bot is in the card's foot, full
+        // width over Message (was a small pink pill at the end of the name's
+        // line, before that a grey button under the name and on the edge)
+        let add_bot = card && bot && !is_self && bot::is_public(&self.bot);
         let edge = crate::ui::kit::hrow()
             .w_full()
             .items_start()
@@ -917,10 +908,6 @@ impl Render for ProfileView {
                         .when(rtl, |d| d.mr_auto())
                         .children(badge_list.iter().filter_map(|id| badges::mark(id, 20., "profile"))),
                 )
-            })
-            .when_some(add_bot, |d, button| {
-                let alone = badge_list.is_empty();
-                d.child(button.when(alone && !rtl, |b| b.ml_auto()).when(alone && rtl, |b| b.mr_auto()))
             });
         let server_tag = if locked { None } else { user.as_ref().and_then(|u| u.server_tag.clone()).filter(|w| !w.tag.is_empty()) };
         let handle = user.as_ref().map(|u| (u.username.clone(), zrzur_logic::common::user_tag::user_tag(Some(u.discriminator.as_str()), false))).unwrap_or_default();
@@ -1188,10 +1175,25 @@ impl Render for ProfileView {
             .pt(px(12.))
             .px(px(16.))
             .pb(px(16.))
+            // (Maher 2026-12-18) Add bot: full width, in the profile's own
+            // colours on a coloured card (the chip made solid, its ink), our
+            // accent only on a plain card
+            .when(add_bot, |d| {
+                let (st, u) = (self.state.clone(), uid.clone());
+                d.child(
+                    text_button("add-bot", Some("plus"), t("Add bot").into_owned(), tone::current().is_none(), move |_, window, cx| {
+                        crate::ui::modals::bots::open_add_bot(window, cx, &st, &u, None);
+                    })
+                    .w_full()
+                    .min_h(px(36.))
+                    .justify_center(),
+                )
+            })
             .when(bot_dm, |d| {
                 let (st, u) = (self.state.clone(), uid.clone());
                 d.child(
-                    text_button("bot-dm", Some("chat-circle"), t("Message").into_owned(), true, move |_, window, cx| {
+                    // beside Add bot the bot's own action is tonal (web)
+                    text_button("bot-dm", Some("chat-circle"), t("Message").into_owned(), !add_bot, move |_, window, cx| {
                         close_profile(card, window, cx);
                         st.update(cx, |s, cx| s.open_dm(&u, cx));
                     })
@@ -1273,7 +1275,7 @@ impl Render for ProfileView {
                     .when(copied_id, |d| d.child(t("Copied!").into_owned())),
             ));
         // your own card has no foot (Edit profile is in its "..." menu)
-        let show_foot = !card || (!is_self && relation != R::Blocked);
+        let show_foot = !card || add_bot || (!is_self && relation != R::Blocked);
 
         // `cornerButton`: white on dark glass, readable on any banner
         // (lane profile) round smoked glass, never a square
