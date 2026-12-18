@@ -191,7 +191,12 @@ impl Render for AppearancePage {
                 row("ap-screen", t("Screen layout"))
                     .icon(L::Columns2)
                     .description(t("Parts on top of each other for a tall screen, each showing what you choose."))
-                    .navigational(),
+                    .navigational()
+                    // (lane tall) it opened nothing: the row goes to its page
+                    .on_click({
+                        let st = st.clone();
+                        move |_, cx| st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("screen-layout".into()), cx))
+                    }),
             )
             .row(row("ap-density", t("Density")).icon(L::List).description(t("How much space lists and messages use.")).control(segmented(
                 &p,

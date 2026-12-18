@@ -147,6 +147,8 @@ fn user_groups() -> Vec<Group> {
                 entry("data", &[], L::CloudDownload, t("Save data")),
                 // `native` (Native.tsx): the desktop app's own settings
                 entry("native", &[], L::Monitor, t("Desktop")),
+                // (lane tall) the tall screen, where people look for it
+                entry("screen-layout", &[], L::Smartphone, t("Screen layout")),
                 entry("advanced", &[], L::FlaskConical, t("Advanced")),
             ],
         },

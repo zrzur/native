@@ -35,7 +35,8 @@ use crate::ui::colors;
 
 pub const MAX_SETUPS: usize = 6;
 pub const MAX_SETUP_NAME: usize = 32;
-pub const MIN_PARTS: usize = 2;
+/// (lane tall, Maher 2026-12-18) one to four: nothing is forced
+pub const MIN_PARTS: usize = 1;
 pub const MAX_PARTS: usize = 4;
 
 /// What a part can show: where I am, a place of its own, the channel list,
@@ -87,6 +88,16 @@ pub struct Layout {
     /// The first switch to tall showed its note
     #[serde(default)]
     pub noted: bool,
+    /// The server strip of the tall layout: "top", "bottom" or "off"
+    #[serde(default = "top")]
+    pub strip: String,
+    /// The account card at the bottom of the tall layout
+    #[serde(default = "yes")]
+    pub account: bool,
+}
+
+fn top() -> String {
+    "top".into()
 }
 
 fn tower() -> String {
@@ -148,6 +159,8 @@ impl Default for Layout {
             per_screen: true,
             screens: BTreeMap::new(),
             noted: false,
+            strip: top(),
+            account: true,
         }
     }
 }
@@ -302,6 +315,9 @@ fn clean(mut l: Layout) -> Layout {
         *parts = clean_parts(std::mem::take(parts));
     }
     l.screens.retain(|_, v| v == WIDE || ARRANGEMENTS.contains(&v.as_str()));
+    if !matches!(l.strip.as_str(), "top" | "bottom" | "off") {
+        l.strip = top();
+    }
     l.setups.truncate(MAX_SETUPS);
     l
 }
@@ -667,6 +683,7 @@ impl Render for ScreenLayoutPage {
         // Ready arrangement: a small picture of each, the one in use with
         // the accent border
         let accent = p.accent;
+        let hover = p.fg_muted;
         let mut grid = hrow().w_full().flex_wrap().items_start().gap(px(12.));
         for id in ARRANGEMENTS {
             let sizes: Vec<f64> = if id == TOWER { vec![8., 6., 86.] } else { arrangement_parts(id, None).iter().map(|x| x.size).collect() };
@@ -704,13 +721,53 @@ impl Render for ScreenLayoutPage {
                             .rounded(px(10.))
                             .border_2()
                             .border_color(if chosen { accent } else { border_subtle() })
-                            .hover(move |d| d.border_color(accent))
+                            .when(!chosen, |d| d.hover(move |d| d.border_color(hover)))
                             .child(mini_tall(&p, &sizes)),
                     )
                     .child(div().text_center().child(text(arrangement_name(id), 13., 18., if chosen { FontWeight::BOLD } else { FontWeight::NORMAL }, if chosen { p.fg_primary } else { p.fg_secondary }))),
             );
         }
         let ready = section(t("Ready arrangement")).bare().child(grid);
+
+        // (lane tall) the frame around the parts: nothing is forced
+        let strip_now = l.strip.clone();
+        let frame = section(t("Around the parts"))
+            .row(
+                row("sl-strip", t("Server strip"))
+                    .icon(L::Columns2)
+                    .description(t("The servers as one line. Hidden, the ☰ button still opens the servers and channels."))
+                    .control(parts::segmented(
+                        &p,
+                        "sl-strip-s",
+                        &strip_now,
+                        vec![
+                            ("top".to_owned(), t("On top").into_owned().into(), None),
+                            ("bottom".to_owned(), t("At the bottom").into_owned().into(), None),
+                            ("off".to_owned(), t("Hidden").into_owned().into(), None),
+                        ],
+                        {
+                            let view = view.clone();
+                            move |v, _, cx| {
+                                change(|l| l.strip = v);
+                                cx.refresh_windows();
+                                let _ = view.update(cx, |_, cx| cx.notify());
+                            }
+                        },
+                    )),
+            )
+            .row(
+                row("sl-account", t("Account bar at the bottom"))
+                    .icon(L::CircleUser)
+                    .description(t("Your picture, status, microphone and headphones."))
+                    .control(parts::toggle(&p, "sl-account-t", l.account, {
+                        let view = view.clone();
+                        move |on, _, cx| {
+                            change(|l| l.account = on);
+                            cx.refresh_windows();
+                            let _ = view.update(cx, |_, cx| cx.notify());
+                        }
+                    })),
+            );
 
         // Text size in the parts, and the shortcut
         let sample = match text_size.as_str() {
@@ -854,7 +911,7 @@ impl Render for ScreenLayoutPage {
             }));
         }
         let own = (l.arrangement != TOWER).then(|| list.render(&p));
-        v_flex().w_full().gap(px(24.)).child(first).child(ready.render(&p)).children(own).child(setups.render(&p))
+        v_flex().w_full().gap(px(24.)).child(first).child(ready.render(&p)).child(frame.render(&p)).children(own).child(setups.render(&p))
     }
 }
 

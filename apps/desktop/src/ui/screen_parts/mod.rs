@@ -480,11 +480,16 @@ fn shows_menu(state: &Entity<AppState>, part: &Part) -> Build {
             kind("members", t("Members").into_owned(), "users-three"),
             kind("mentions", t("Mentions").into_owned(), "at"),
         ];
-        if crate::logic::stores().lock().settings.get_bool("advanced:video_tab") == Some(true) {
+        // (lane tall) a video (YouTube and the other players of the video
+        // tab) in a part of its own: watch on the tall screen
+        {
             let id = id.clone();
+            let video = part.kind == "place" && part.path.as_deref().is_some_and(|p| p.starts_with("/video"));
+            e.push(Entry::Heading(t("Watch").into_owned().into()));
             e.push(Entry::Item(
-                Item::new("part-video", t("A video…").into_owned())
+                Item::new("part-video", t("Video (YouTube and more)").into_owned())
                     .icon("play")
+                    .selected(video)
                     .on(move |_, cx| save(set_kind(&store::get().parts, &id, "place", Some("/video".into())), cx)),
             ));
         }
@@ -1246,16 +1251,16 @@ mod tests {
     }
 
     #[test]
-    fn split_and_remove_keep_two_to_four() {
+    fn split_and_remove_keep_one_to_four() {
         let mut p = parts(&["here", "members"]);
         for _ in 0..5 {
             p = split_part(&p, &p[0].id.clone(), "call", None);
         }
         assert_eq!(p.len(), MAX_PARTS);
-        for _ in 0..5 {
-            let last = p.iter().rev().find(|x| x.kind != "here").unwrap().id.clone();
+        while let Some(last) = p.iter().rev().find(|x| x.kind != "here").map(|x| x.id.clone()) {
             p = remove_part(&p, &last);
         }
+        // "where I am" alone: the page itself, nothing forced around it
         assert_eq!(p.len(), MIN_PARTS);
         assert_eq!(remove_part(&p, &p[0].id.clone()).len(), MIN_PARTS);
     }

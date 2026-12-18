@@ -37,6 +37,9 @@ thread_local! {
     /// The chips' scroll, brought to the open channel when it changes
     static CHIPS: gpui::ScrollHandle = gpui::ScrollHandle::new();
     static CHIPS_AT: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// The chips dragged sideways: where the press started, the offset
+    /// then, and whether it moved enough to be a drag
+    static DRAG: Cell<Option<(f32, f32, bool)>> = const { Cell::new(None) };
 }
 
 /// How long the first switch's note stays
@@ -54,17 +57,37 @@ fn route_key(s: &AppState) -> String {
 
 // ---------------------------------------------------------------- the frame
 
-/// The tall frame: the server strip, `body`, the account card.
+/// The tall frame: the server strip (on top, at the bottom or hidden, as
+/// the person chose), `body`, the account card (or not), and the server
+/// and channel lists over them while the ☰ button is on.
 pub fn frame(state: &Entity<AppState>, body: AnyElement, window: &mut Window, cx: &mut App) -> AnyElement {
     let note = note(state, window, cx);
+    let list = list_over(state, cx);
+    let l = crate::ui::settings::screen_layout::get();
+    let strip_at = l.strip.clone();
+    let strip_el = (strip_at != "off").then(|| strip(state, cx));
+    let (top, bottom) = if strip_at == "bottom" { (None, strip_el) } else { (strip_el, None) };
     v_flex()
         .id("tall-frame")
         .size_full()
         .min_w_0()
         .bg(tok::bg_frame())
-        .child(strip(state, cx))
-        .child(div().relative().flex_1().min_h_0().flex().px(px(8.)).child(body).children(note))
-        .child(div().flex_none().p(px(8.)).child(crate::ui::dock::render(state, cx)))
+        .children(top)
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .px(px(8.))
+                .when(strip_at != "top", |d| d.pt(px(8.)))
+                .child(body)
+                .children(note)
+                .children(list),
+        )
+        .children(bottom)
+        .when(l.account, |d| d.child(div().flex_none().p(px(8.)).child(crate::ui::dock::render(state, cx))))
+        .when(!l.account, |d| d.child(div().flex_none().h(px(8.))))
         .into_any_element()
 }
 
@@ -262,31 +285,71 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
 
 // ---------------------------------------------------------------- the tower
 
-/// One chip: the channel's glyph and name, the accent border when open,
-/// brighter with news, the mention count.
-fn chip(id: SharedString, glyph: &'static str, name: String, open: bool, unread: bool, mentions: usize) -> gpui::Stateful<gpui::Div> {
-    hrow()
-        .id(id)
-        .flex_none()
-        .h(px(30.))
-        .gap(px(6.))
-        .px(px(12.))
-        .rounded_full()
-        .border_1()
-        .border_color(if open { tok::accent() } else { gpui::transparent_black() })
-        .bg(tok::bg_raised())
-        .cursor_pointer()
-        .text_size(px(13.5))
+/// The chips row's own scrolling: the wheel scrolls it sideways (a
+/// mouse has no sideways wheel), and it drags like a strip
+fn sideways(row: gpui::Stateful<gpui::Div>, handle: gpui::ScrollHandle) -> gpui::Stateful<gpui::Div> {
+    let (wheel, down, drag) = (handle.clone(), handle.clone(), handle);
+    row.on_scroll_wheel(move |ev, window, cx| {
+        let d = ev.delta.pixel_delta(px(40.));
+        if d.y.abs() <= d.x.abs() {
+            return;
+        }
+        let max = wheel.max_offset().x;
+        let mut o = wheel.offset();
+        // in Arabic the row starts on the right: down still goes on
+        let step = if crate::ui::is_rtl() { -d.y } else { d.y };
+        o.x = (o.x + step).clamp(-max, px(0.));
+        wheel.set_offset(o);
+        cx.stop_propagation();
+        window.refresh();
+    })
+    .on_mouse_down(MouseButton::Left, move |ev, _, _| {
+        DRAG.with(|d| d.set(Some((f32::from(ev.position.x), f32::from(down.offset().x), false))));
+    })
+    .on_mouse_move(move |ev, window, _| {
+        let Some((x0, o0, moved)) = DRAG.with(Cell::get) else { return };
+        if !ev.dragging() {
+            DRAG.with(|d| d.set(None));
+            return;
+        }
+        let dx = f32::from(ev.position.x) - x0;
+        if !moved && dx.abs() < 6. {
+            return;
+        }
+        let max = f32::from(drag.max_offset().x);
+        let mut o = drag.offset();
+        o.x = px((o0 + dx).clamp(-max, 0.));
+        drag.set_offset(o);
+        DRAG.with(|d| d.set(Some((x0, o0, true))));
+        window.refresh();
+    })
+}
+
+/// A chip was dragged, not clicked
+fn dragged() -> bool {
+    DRAG.with(|d| d.take()).is_some_and(|(_, _, moved)| moved)
+}
+
+/// One chip: the channel list's own row (`menu_button`: the same shape,
+/// font, hover and selected look, the accent bar on the open one), on one
+/// line, with the mention count.
+fn chip(id: SharedString, glyph: &'static str, name: String, open: bool, unread: bool, mentions: usize, in_call: bool) -> gpui::Stateful<gpui::Div> {
+    use crate::ui::sidebar::Attention;
+    let attention = if open {
+        Attention::Selected
+    } else if unread || in_call {
+        Attention::Active
+    } else {
+        Attention::Normal
+    };
+    crate::ui::sidebar::menu_button(id, attention, div().when(in_call, |d| d.text_color(tok::presence_online())).child(icon(glyph, 18., tok::fg_muted())), true)
+        .mx_0()
         .whitespace_nowrap()
-        .text_color(if open || unread { tok::fg_primary() } else { tok::fg_muted() })
-        .when(unread && !open, |d| d.font_weight(FontWeight::SEMIBOLD))
-        .hover(|d| d.text_color(tok::fg_primary()).bg(tok::nav_hover()))
-        .child(icon(glyph, 15., if open || unread { tok::fg_secondary() } else { tok::fg_muted() }))
-        .child(name)
-        .when(unread && mentions == 0 && !open, |d| d.child(div().size(px(6.)).rounded_full().bg(tok::fg_primary())))
+        .child(div().flex_none().child(crate::ui::dir_text::auto_one(&name)))
         .when(mentions > 0, |d| {
             d.child(crate::ui::kit::badge::count_pill(if mentions > 99 { "99+".into() } else { mentions.to_string() }, tok::mention_badge(), 18., 5., 10.5))
         })
+        .when(unread && mentions == 0 && !open, |d| d.child(div().flex_none().size(px(6.)).rounded_full().bg(tok::fg_primary())))
 }
 
 /// The tower's chips: the open server's channels (the conversations off a
@@ -295,29 +358,40 @@ fn chips(state: &Entity<AppState>, cx: &App) -> AnyElement {
     let s = state.read(cx);
     let here = s.current_channel();
     let list_open = LIST.with(|l| l.borrow().is_some());
-    let key = route_key(s);
-    let mut row = hrow().id("tall-chips").flex_1().min_w_0().gap(px(8.)).overflow_x_scroll();
+    let in_call = crate::voice::current_channel(cx);
+    let mut row = hrow().id("tall-chips").flex_1().min_w_0().gap(px(4.)).overflow_x_scroll();
     let mut open_at = None;
     let mut n = 0usize;
     match s.current_server().map(str::to_owned) {
         Some(server) => {
             for id in crate::ui::sidebar::visible_channels(s, &server) {
                 let Some(v0::Channel::TextChannel { name, .. }) = s.store.channels.get(&id) else { continue };
-                let glyph = if crate::ui::voice_channel::is_voice(s, &id) { "speaker-high" } else { "hash" };
+                let voice = crate::ui::voice_channel::is_voice(s, &id);
+                let glyph = if voice { "speaker-high" } else { "hash" };
                 let open = here.as_deref() == Some(id.as_str());
                 if open {
                     open_at = Some(n);
                 }
                 n += 1;
                 let (st, sv, ch) = (state.clone(), server.clone(), id.clone());
+                let calling = in_call.as_deref() == Some(id.as_str());
                 row = row.child(
-                    chip(SharedString::from(format!("tall-chip:{id}")), glyph, name.clone(), open, s.store.is_unread(&id), s.store.mention_count(&id))
-                        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Channel { server: sv.clone(), channel: ch.clone() }, cx))),
+                    chip(SharedString::from(format!("tall-chip:{id}")), glyph, name.clone(), open, s.store.is_unread(&id), s.store.mention_count(&id), calling)
+                        .on_click(move |_, _, cx| {
+                            if dragged() {
+                                return;
+                            }
+                            st.update(cx, |s, cx| s.navigate(Route::Channel { server: sv.clone(), channel: ch.clone() }, cx));
+                            // a voice room joins as in the channel list
+                            if voice && crate::voice::current_channel(cx).as_deref() != Some(ch.as_str()) {
+                                crate::voice::join(&st, &ch, cx);
+                            }
+                        }),
                 );
             }
         }
         None => {
-            for c in s.store.conversations().into_iter().take(12) {
+            for c in s.store.conversations().into_iter().take(16) {
                 let id = channel_id(c).to_owned();
                 let name = crate::ui::tabs::label(s, &format!("/channel/{id}"), false).name;
                 let glyph = if matches!(c, v0::Channel::SavedMessages { .. }) { "note-pencil" } else { "chat-circle" };
@@ -329,8 +403,13 @@ fn chips(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 let st = state.clone();
                 let ch = id.clone();
                 row = row.child(
-                    chip(SharedString::from(format!("tall-chip:{id}")), glyph, name, open, s.store.is_unread(&id), s.store.mention_count(&id))
-                        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(ch.clone()), cx))),
+                    chip(SharedString::from(format!("tall-chip:{id}")), glyph, name, open, s.store.is_unread(&id), s.store.mention_count(&id), false).on_click(
+                        move |_, _, cx| {
+                            if !dragged() {
+                                st.update(cx, |s, cx| s.navigate(Route::Conversation(ch.clone()), cx));
+                            }
+                        },
+                    ),
                 );
             }
         }
@@ -345,82 +424,103 @@ fn chips(state: &Entity<AppState>, cx: &App) -> AnyElement {
     if changed && let Some(i) = open_at {
         handle.scroll_to_item(i);
     }
-    let row = row.track_scroll(&handle);
+    let row = sideways(row.track_scroll(&handle), handle);
     hrow()
         .flex_none()
         .w_full()
-        .gap(px(8.))
-        .px(px(10.))
-        .py(px(8.))
+        .gap(px(6.))
+        .px(px(8.))
+        .py(px(6.))
         .border_b_1()
         .border_color(tok::border_subtle())
         .child(
-            div()
-                .id("tall-list-button")
-                .flex_none()
-                .size(px(30.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(8.))
-                .cursor_pointer()
-                .when(list_open, |d| d.bg(tok::nav_selected()))
-                .hover(|d| d.bg(tok::nav_hover()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Channel list").into_owned()))
-                .on_click(move |_, _, cx| {
-                    LIST.with(|l| {
-                        let mut l = l.borrow_mut();
-                        *l = if l.is_some() { None } else { Some(key.clone()) };
-                    });
-                    cx.refresh_windows();
-                })
-                .child(icon("list", 20., tok::fg_secondary())),
+            crate::ui::sidebar::menu_button(
+                "tall-list-button",
+                if list_open { crate::ui::sidebar::Attention::Selected } else { crate::ui::sidebar::Attention::Normal },
+                icon("list", 20., tok::fg_secondary()),
+                true,
+            )
+            .mx_0()
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Servers and channels").into_owned()))
+            .on_click(|_, _, cx| toggle_list(cx)),
         )
         .child(row)
         .into_any_element()
 }
 
-/// The chat tower: chips over the page, the whole channel list over the
-/// page while its button is on (it closes when a channel is picked).
-pub fn body(state: &Entity<AppState>, page: AnyElement, cx: &mut App) -> AnyElement {
+/// The ☰ button, and the header's sidebar button while tall: the server
+/// list and the channel list over the page, in and out
+pub fn toggle_list(cx: &mut App) {
+    LIST.with(|l| {
+        let mut l = l.borrow_mut();
+        *l = if l.is_some() { None } else { Some(String::new()) };
+    });
+    cx.refresh_windows();
+}
+
+/// Escape: the lists over the page close first (true when they were open)
+pub fn close_list(cx: &mut App) -> bool {
+    let was = LIST.with(|l| l.borrow_mut().take()).is_some();
+    if was {
+        cx.refresh_windows();
+    }
+    was
+}
+
+/// The server list and the channel list over the page while the ☰ button
+/// is on; picking a channel closes them.
+fn list_over(state: &Entity<AppState>, cx: &mut App) -> Option<AnyElement> {
     let key = route_key(state.read(cx));
-    // a page picked in the list closes it
     let open = LIST.with(|l| {
         let mut l = l.borrow_mut();
-        if l.as_deref().is_some_and(|k| k != key) {
-            *l = None;
+        match l.as_deref() {
+            // just opened: remember the page it opened on
+            Some("") => *l = Some(key.clone()),
+            Some(k) if k != key => *l = None,
+            _ => {}
         }
         l.is_some()
     });
+    if !open {
+        return None;
+    }
     let server = state.read(cx).current_server().map(str::to_owned);
     let rtl = crate::ui::is_rtl();
-    let list = open.then(|| {
+    Some(
         div()
             .absolute()
             .inset_0()
             .child(
-                div().id("tall-list-scrim").absolute().inset_0().on_mouse_down(MouseButton::Left, |_, _, cx| {
+                div().id("tall-list-scrim").absolute().inset_0().bg(gpui::black().opacity(0.35)).on_mouse_down(MouseButton::Left, |_, _, cx| {
                     LIST.with(|l| l.borrow_mut().take());
                     cx.refresh_windows();
                 }),
             )
             .child(
-                div()
+                crate::ui::kit::hrow()
                     .id("tall-list")
                     .absolute()
                     .top_0()
                     .bottom_0()
                     .when(!rtl, |d| d.left_0().border_r_1())
                     .when(rtl, |d| d.right_0().border_l_1())
-                    .w(px(300.))
-                    .flex()
-                    .flex_col()
-                    .bg(tok::bg_sidebar())
+                    .w(px(crate::theme::sizes::RAIL + 290.))
+                    .items_start()
+                    .rounded(px(10.))
+                    .overflow_hidden()
+                    .bg(tok::bg_frame())
                     .border_color(tok::border_subtle())
                     .occlude()
-                    .child(crate::ui::sidebar::channel_list(state, server.as_deref(), cx)),
+                    .child(div().h_full().flex().child(crate::ui::rail::render(state, cx)))
+                    .child(div().h_full().flex_1().min_w_0().flex().flex_col().bg(tok::bg_sidebar()).child(crate::ui::sidebar::channel_list(state, server.as_deref(), cx))),
             )
-    });
+            .into_any_element(),
+    )
+}
+
+/// The chat tower: chips over the page, the whole channel list over the
+/// page while its button is on (it closes when a channel is picked).
+pub fn body(state: &Entity<AppState>, page: AnyElement, cx: &mut App) -> AnyElement {
     v_flex()
         .size_full()
         .min_w_0()
@@ -430,7 +530,7 @@ pub fn body(state: &Entity<AppState>, page: AnyElement, cx: &mut App) -> AnyElem
         .border_color(tok::border_subtle())
         .bg(tok::bg_sidebar())
         .child(chips(state, cx))
-        .child(div().relative().flex_1().min_h_0().flex().child(page).children(list))
+        .child(div().relative().flex_1().min_h_0().flex().child(page))
         .into_any_element()
 }
 

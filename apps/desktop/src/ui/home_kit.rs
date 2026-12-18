@@ -390,6 +390,9 @@ pub fn page_header(icon_name: &'static str) -> gpui::Div {
         .rounded(px(6.))
         .cursor_pointer()
         .tooltip(crate::ui::kit::tooltip::tooltip(t("Toggle main sidebar").into_owned()))
+        // (lane tall) it had no click: the list in or out (the tall
+        // layout's lists over the page)
+        .on_click(|_, _, cx| crate::ui::screens::toggle_sidebar(cx))
         .child(
             div()
                 .opacity(0.45)

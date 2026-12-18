@@ -52161,3 +52161,39 @@ msgstr "Your screens"
 #: native/apps/desktop/src/ui
 msgid "Zrzur is open here"
 msgstr "Zrzur is open here"
+
+#: native/apps/desktop/src/ui
+msgid "Account bar at the bottom"
+msgstr "Account bar at the bottom"
+
+#: native/apps/desktop/src/ui
+msgid "Around the parts"
+msgstr "Around the parts"
+
+#: native/apps/desktop/src/ui
+msgid "At the bottom"
+msgstr "At the bottom"
+
+#: native/apps/desktop/src/ui
+msgid "On top"
+msgstr "On top"
+
+#: native/apps/desktop/src/ui
+msgid "Server strip"
+msgstr "Server strip"
+
+#: native/apps/desktop/src/ui
+msgid "Servers and channels"
+msgstr "Servers and channels"
+
+#: native/apps/desktop/src/ui
+msgid "The servers as one line. Hidden, the ☰ button still opens the servers and channels."
+msgstr "The servers as one line. Hidden, the ☰ button still opens the servers and channels."
+
+#: native/apps/desktop/src/ui
+msgid "Video (YouTube and more)"
+msgstr "Video (YouTube and more)"
+
+#: native/apps/desktop/src/ui
+msgid "Your picture, status, microphone and headphones."
+msgstr "Your picture, status, microphone and headphones."

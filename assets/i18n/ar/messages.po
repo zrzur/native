@@ -52324,3 +52324,39 @@ msgstr "شاشاتك"
 #: native/apps/desktop/src/ui
 msgid "Zrzur is open here"
 msgstr "زرزور مفتوح هنا"
+
+#: native/apps/desktop/src/ui
+msgid "Account bar at the bottom"
+msgstr "شريط الحساب في الأسفل"
+
+#: native/apps/desktop/src/ui
+msgid "Around the parts"
+msgstr "حول الأقسام"
+
+#: native/apps/desktop/src/ui
+msgid "At the bottom"
+msgstr "في الأسفل"
+
+#: native/apps/desktop/src/ui
+msgid "On top"
+msgstr "في الأعلى"
+
+#: native/apps/desktop/src/ui
+msgid "Server strip"
+msgstr "شريط الخوادم"
+
+#: native/apps/desktop/src/ui
+msgid "Servers and channels"
+msgstr "الخوادم والقنوات"
+
+#: native/apps/desktop/src/ui
+msgid "The servers as one line. Hidden, the ☰ button still opens the servers and channels."
+msgstr "الخوادم في سطر واحد. إن أخفيته، يفتح زر ☰ الخوادم والقنوات."
+
+#: native/apps/desktop/src/ui
+msgid "Video (YouTube and more)"
+msgstr "فيديو (يوتيوب وغيره)"
+
+#: native/apps/desktop/src/ui
+msgid "Your picture, status, microphone and headphones."
+msgstr "صورتك وحالتك والميكروفون والسماعات."

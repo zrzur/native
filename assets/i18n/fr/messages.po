@@ -50482,3 +50482,39 @@ msgstr "Tes écrans"
 #: native/apps/desktop/src/ui
 msgid "Zrzur is open here"
 msgstr "Zrzur est ouvert ici"
+
+#: native/apps/desktop/src/ui
+msgid "Account bar at the bottom"
+msgstr "Barre du compte en bas"
+
+#: native/apps/desktop/src/ui
+msgid "Around the parts"
+msgstr "Autour des parties"
+
+#: native/apps/desktop/src/ui
+msgid "At the bottom"
+msgstr "En bas"
+
+#: native/apps/desktop/src/ui
+msgid "On top"
+msgstr "En haut"
+
+#: native/apps/desktop/src/ui
+msgid "Server strip"
+msgstr "Bande des serveurs"
+
+#: native/apps/desktop/src/ui
+msgid "Servers and channels"
+msgstr "Serveurs et salons"
+
+#: native/apps/desktop/src/ui
+msgid "The servers as one line. Hidden, the ☰ button still opens the servers and channels."
+msgstr "Les serveurs sur une ligne. Masquée, le bouton ☰ ouvre toujours les serveurs et les salons."
+
+#: native/apps/desktop/src/ui
+msgid "Video (YouTube and more)"
+msgstr "Vidéo (YouTube et plus)"
+
+#: native/apps/desktop/src/ui
+msgid "Your picture, status, microphone and headphones."
+msgstr "Ta photo, ton statut, ton micro et ton casque."

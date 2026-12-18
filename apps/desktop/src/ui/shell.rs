@@ -473,6 +473,10 @@ impl Render for Shell {
                     cx.stop_propagation();
                     return;
                 }
+                if ev.keystroke.key == "escape" && crate::ui::screen_parts::tower::close_list(cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 if ev.keystroke.key == "escape" && crate::ui::voice::room::on_escape(cx) {
                     cx.stop_propagation();
                 }
