@@ -869,7 +869,7 @@ fn with_bars(cx: &Ctx, blocks: &[Block]) -> Option<Vec<AnyElement>> {
                 LineKind::Consumed => {}
                 LineKind::Bar(bar) => {
                     flush(&mut run, &mut part, &mut out);
-                    out.extend(super::progress_bar::text_bar(cx.p, bar));
+                    out.extend(super::progress_bar::text_bar(cx.p, bar, start_side()));
                 }
             }
         }

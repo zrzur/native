@@ -447,8 +447,12 @@ impl SettingsView {
             .flex_basis(px(218.))
             .h_full()
             .items_start()
-            .when(rtl, |d| d.pr(px(8.)).justify_end())
-            .when(!rtl, |d| d.pl(px(8.)).justify_end())
+            // the list at the row's end, beside the page (`justify-content:
+            // flex-end`), so list and page stay one group in the middle of a
+            // wide window in both directions
+            .when(rtl, |d| d.pr(px(8.)))
+            .when(!rtl, |d| d.pl(px(8.)))
+            .map(crate::ui::kit::justify_row_end)
             .overflow_y_scroll()
             // (lane screens) phones: the list is the screen (`width: 100%`, 12 px in)
             .map(|d| {
@@ -777,7 +781,6 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
 /// The `append` under the user settings list: app version with its
 /// release badge, then the source and notices links, half strong.
 fn version_lines(p: &Palette) -> impl IntoElement {
-    let rtl = is_rtl();
     let link = |id: &'static str, label: String, url: &'static str| {
         div()
             .id(id)
@@ -815,10 +818,13 @@ fn version_lines(p: &Palette) -> impl IntoElement {
         )
         .child(hrow().gap(px(4.)).child(t("Zrzur for Desktop").into_owned()).child(env!("CARGO_PKG_VERSION")))
         .child(
+            // on the start side like the lines above (a physical
+            // `justify_start` put it on the left in Arabic), wrapping
+            // inside the list's width
             hrow()
+                .flex_wrap()
                 .gap(px(6.))
                 .opacity(0.5)
-                .when(rtl, |d| d.justify_start())
                 .child(link("settings-source", t("Source code").into_owned(), "https://github.com/zrzur"))
                 .child(link("settings-notices", t("Third-party notices").into_owned(), "https://github.com/zrzur")),
         )

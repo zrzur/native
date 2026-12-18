@@ -1,6 +1,6 @@
 //! A real progress bar for bot cards, design C (Maher 2026-12-18): a row of
 //! 14 rounded segments, filled ones in the card's colour, with the current
-//! time on the left and the total on the right.
+//! time at the start and the total at the end.
 //!
 //! - Music bots write their bar as text (`▬▬▬🔘▬▬▬▬`, `━━━●───`, `▰▰▱▱▱`),
 //!   often in inline code, with `0:44 / 3:39` on the same or the next line.
@@ -9,15 +9,17 @@
 //!   `zrzur_core::embed_progress`): the bar moves by itself, redrawn once
 //!   a second while it is on screen, no message edits.
 //!
-//! The bar and its times read left to right in both interfaces (Maher: times
-//! and progress bars are never reversed); the block still starts on the
-//! interface's side.
+//! (Maher 2026-12-18, replacing "bars are never reversed") The bar starts
+//! on the interface's side like everything else: in English the current
+//! time is on the left and the fill grows to the right; in Arabic the
+//! current time is on the right and the fill grows to the left, the total
+//! on the left. The times themselves stay readable digits (`0:44`).
 
 use std::cell::Cell;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{AnyElement, App, FontFeatures, Hsla, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, FontFeatures, Hsla, IntoElement, ParentElement, Styled, div, px};
 
 use crate::theme::Palette;
 
@@ -281,15 +283,27 @@ fn accent(p: &Palette) -> Hsla {
 
 // ------------------------------------------------------------- drawing
 
-/// Design C: the times (if any) around 14 rounded segments.
-pub fn bar(p: &Palette, ratio: f32, times: Option<(String, String)>, paused: bool) -> AnyElement {
+/// The segments from left to right: filled or not. The fill grows from
+/// the start side: the left in English, the right in Arabic.
+pub fn segments_left_to_right(ratio: f32, rtl: bool) -> Vec<bool> {
     let on = filled(ratio);
+    (0..SEGMENTS).map(|i| if rtl { i >= SEGMENTS - on } else { i < on }).collect()
+}
+
+/// The times from left to right: the current one on the start side.
+pub fn times_left_to_right<T>(current: T, total: T, rtl: bool) -> (T, T) {
+    if rtl { (total, current) } else { (current, total) }
+}
+
+/// Design C: the times (if any) around 14 rounded segments, starting on
+/// the `rtl` side (the interface's, [`crate::ui::embeds::message_rtl`]).
+pub fn bar(p: &Palette, ratio: f32, times: Option<(String, String)>, paused: bool, rtl: bool) -> AnyElement {
     let fill = accent(p);
     let fill = if paused { fill.opacity(0.5) } else { fill };
     // a real surface of the theme, a step above the card
     let track = p.slate2;
     let segments = div().flex_1().min_w(px(SEGMENTS as f32 * SEGMENT_MIN + (SEGMENTS - 1) as f32 * SEGMENT_GAP)).flex().flex_row().items_center().gap(px(SEGMENT_GAP)).children(
-        (0..SEGMENTS).map(|i| div().flex_1().h(px(SEGMENT_HEIGHT)).rounded(px(SEGMENT_HEIGHT / 2.)).bg(if i < on { fill } else { track })),
+        segments_left_to_right(ratio, rtl).into_iter().map(|on| div().flex_1().h(px(SEGMENT_HEIGHT)).rounded(px(SEGMENT_HEIGHT / 2.)).bg(if on { fill } else { track })),
     );
     let time = |t: String, colour: Hsla| {
         div()
@@ -301,20 +315,22 @@ pub fn bar(p: &Palette, ratio: f32, times: Option<(String, String)>, paused: boo
             .child(t)
     };
     let (current_colour, total_colour) = (if paused { p.fg_muted } else { p.fg_secondary }, p.fg_secondary);
-    // left to right in both interfaces: never mirrored
+    // laid out left to right in the order the interface reads: mirrored in Arabic
     let mut row = div().w_full().min_w_0().flex().flex_row().items_center().gap(px(TIME_GAP)).py(px(2.));
     match times {
         Some((c, t)) => {
-            row = row.child(time(c, current_colour)).child(segments).child(time(t, total_colour));
+            let (left, right) = times_left_to_right(time(c, current_colour), time(t, total_colour), rtl);
+            row = row.child(left).child(segments).child(right);
         }
         None => row = row.child(segments),
     }
     row.into_any_element()
 }
 
-/// A text bar (or nothing, when the card's live bar replaces it).
-pub fn text_bar(p: &Palette, b: &TextBar) -> Option<AnyElement> {
-    text_bars_shown().then(|| bar(p, b.ratio, b.times.clone(), false))
+/// A text bar (or nothing, when the card's live bar replaces it), starting
+/// on the `rtl` side.
+pub fn text_bar(p: &Palette, b: &TextBar, rtl: bool) -> Option<AnyElement> {
+    text_bars_shown().then(|| bar(p, b.ratio, b.times.clone(), false, rtl))
 }
 
 // ------------------------------------------------------------- live bar
@@ -330,10 +346,10 @@ fn now_ms() -> i64 {
 
 /// A live bar where it stands now; while it moves, a redraw comes at the
 /// next whole second, asked for only when the bar is painted (on screen).
-pub fn live(p: &Palette, progress: zrzur_core::embed_progress::Progress) -> AnyElement {
+pub fn live(p: &Palette, progress: zrzur_core::embed_progress::Progress, rtl: bool) -> AnyElement {
     let now = now_ms();
     let at = progress.at(now);
-    let el = bar(p, at.ratio(), Some((clock(at.elapsed_ms), clock(at.duration_ms))), at.paused);
+    let el = bar(p, at.ratio(), Some((clock(at.elapsed_ms), clock(at.duration_ms))), at.paused, rtl);
     if !at.running() {
         return el;
     }
@@ -482,5 +498,25 @@ mod tests {
         assert_eq!(filled(1.), 14);
         assert_eq!(filled(44. / 219.), 3);
         assert_eq!(filled(0.5), 7);
+    }
+
+    #[test]
+    fn mirrored_in_arabic() {
+        // English: current time on the left, the fill grows to the right
+        let ltr = segments_left_to_right(0.25, false);
+        assert_eq!(ltr.len(), SEGMENTS);
+        assert!(ltr[0] && ltr[3] && !ltr[4] && !ltr[SEGMENTS - 1]);
+        assert_eq!(times_left_to_right("0:44", "3:39", false), ("0:44", "3:39"));
+        // Arabic: current time on the right, the fill grows to the left
+        let rtl = segments_left_to_right(0.25, true);
+        assert_eq!(rtl.iter().filter(|x| **x).count(), 4);
+        assert!(!rtl[0] && !rtl[SEGMENTS - 5] && rtl[SEGMENTS - 4] && rtl[SEGMENTS - 1]);
+        assert_eq!(times_left_to_right("0:44", "3:39", true), ("3:39", "0:44"));
+        // the mirror of each other, empty and full alike
+        for r in [0., 0.1, 0.5, 0.93, 1.] {
+            let mut l = segments_left_to_right(r, false);
+            l.reverse();
+            assert_eq!(l, segments_left_to_right(r, true), "{r}");
+        }
     }
 }

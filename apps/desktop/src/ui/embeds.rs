@@ -943,7 +943,8 @@ struct CardDir {
     /// footer line up here, the picture goes to the other end.
     side_rtl: bool,
     /// The direction a line without letters of its own reads in ("0:44 /
-    /// 3:39", a progress bar): the card's own words, as the bot wrote them.
+    /// 3:39"): the card's own words, as the bot wrote them. (A progress bar
+    /// drawn as a bar starts on `side_rtl`, the interface's side.)
     words_rtl: bool,
 }
 
@@ -1106,7 +1107,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
 
     // the live bar, under the words; it moves by itself
     if let Some(progress) = live {
-        content = content.child(bars(&mut || super::progress_bar::live(p, progress)));
+        content = content.child(bars(&mut || super::progress_bar::live(p, progress, rtl)));
     }
 
     // `FieldRow`s: gap 8 between rows, 16 between fields

@@ -211,6 +211,24 @@ pub fn hrow() -> gpui::Div {
     h_flex().when(rtl(), |d| d.flex_row_reverse())
 }
 
+/// `justify-content: flex-end` (and [`justify_row_start`]): the children
+/// packed at the row's own end, which is the left of an [`hrow`] in
+/// right-to-left. GPUI's `justify_end()` / `justify_start()` are `end` /
+/// `start`: physical sides that do not turn with a reversed row (Maher
+/// 2026-12-18: the Arabic settings list sat on the far right edge, away
+/// from its page, on a wide window).
+pub fn justify_row_end<D: gpui::Styled>(mut d: D) -> D {
+    d.style().justify_content = Some(gpui::JustifyContent::FlexEnd);
+    d
+}
+
+/// `justify-content: flex-start`: packed at the row's own start (the right
+/// of an [`hrow`] in right-to-left).
+pub fn justify_row_start<D: gpui::Styled>(mut d: D) -> D {
+    d.style().justify_content = Some(gpui::JustifyContent::FlexStart);
+    d
+}
+
 /// Text aligned to the reading start (`text-align: start`).
 pub fn start(d: gpui::Div) -> gpui::Div {
     if rtl() { d.text_right() } else { d }
