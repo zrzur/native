@@ -438,6 +438,11 @@ fn preview_text(text: &str) -> TextPreview {
     TextPreview::Ready { foldable: all.len() > PREVIEW_LINES || head.len() > PREVIEW_LINES * 80, lines: all.len(), head, full }
 }
 
+/// A thread's notice beside the message box (`ThreadBeside.tsx` `Notice`).
+fn box_notice(text: String, below: f32) -> AnyElement {
+    div().flex_none().mx(px(16.)).mb(px(below)).child(crate::ui::panels::notice_box(text)).into_any_element()
+}
+
 pub struct ChatView {
     state: Entity<AppState>,
     channel: Option<String>,
@@ -488,6 +493,11 @@ pub struct ChatView {
     /// (lane voicex) the room chat beside a call: no header and no member
     /// list (the room chat panel has its own head), the box full width
     bare: bool,
+    /// A thread beside its channel (`ThreadBeside.tsx`): a notice above
+    /// the message box (archived) and one in its place (locked, threads
+    /// off, no permission to write there)
+    above_box: Option<String>,
+    box_off: Option<String>,
     /// (lane voicex) the message box's width, last drawn: below
     /// `COMPOSER_COMPACT_WIDTH` the poll, GIF, sticker and voice buttons wait
     /// in the "+" menu (MessageBox.tsx)
@@ -527,6 +537,16 @@ impl ChatView {
         let mut view = Self::for_channel(state, channel, window, cx);
         view.bare = true;
         view
+    }
+
+    /// `ThreadBeside.tsx`: the thread's notices around the message box;
+    /// `off` takes the box's place. Redraws only when they change.
+    pub fn set_box_notices(&mut self, above: Option<String>, off: Option<String>, cx: &mut Context<Self>) {
+        if self.above_box != above || self.box_off != off {
+            self.above_box = above;
+            self.box_off = off;
+            cx.notify();
+        }
     }
 
     pub fn for_channel(state: Entity<AppState>, channel: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -685,6 +705,8 @@ impl ChatView {
             forum: None,
             fixed: fixed.is_some(),
             bare: false,
+            above_box: None,
+            box_off: None,
             composer_w: Default::default(),
             view_w: Default::default(),
             age_asked: false,
@@ -3920,6 +3942,7 @@ impl Render for ChatView {
             // box was
             None if request.is_some() => div().into_any_element(),
             None if rules_locked => div().into_any_element(),
+            None if self.box_off.is_some() => box_notice(self.box_off.clone().unwrap_or_default(), 16.),
             // VoiceRecorder docked in the message box's place (messages/recorder.rs)
             None if crate::ui::messages::recorder::is_open(&channel, cx) => {
                 crate::ui::messages::recorder::dock(&self.state, &channel, &p, cx).unwrap_or_else(|| div().into_any_element())
@@ -4153,6 +4176,7 @@ impl Render for ChatView {
                                     }))
                                     .children(ac_popup)
                                     .children(e2ee_bar)
+                                    .children(self.above_box.clone().map(|n| box_notice(n, 12.)))
                                     .child(composer)
                             }),
                     )

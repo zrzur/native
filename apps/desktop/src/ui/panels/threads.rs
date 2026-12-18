@@ -10,20 +10,17 @@
 //!   [`write_access`])
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Task, WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{
-    input::{Input, InputEvent, InputState},
-    v_flex,
-};
+use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, can};
 use zrzur_i18n::t;
 
-use super::{Docs, Failure, call, icon, notice_box, row, start_text, z};
+use super::{Failure, call, icon, notice_box, row, start_text, z};
 use crate::state::{AppState, Route};
 use crate::ui::{arg, colors, tf};
 
@@ -418,15 +415,13 @@ impl Render for ThreadsPanel {
 /// `ThreadBeside.tsx`: a thread beside its channel (desktop); the channel
 /// stays on screen, the thread reads and writes here.
 ///
-/// The message list and composer are the chat view's: give it one for the
-/// thread with [`ThreadBeside::set_body`]. Until then a plain list of the
-/// thread's messages and a one-line composer stand in.
+/// The message list and the message box are the chat view's own
+/// (`Messages` and `MessageComposition` on the web): the very box of the
+/// channel beside it, with its buttons, bars and narrow layout.
 pub struct ThreadBeside {
     state: Entity<AppState>,
     thread: String,
-    body: Option<AnyView>,
-    docs: Docs,
-    input: Entity<InputState>,
+    body: Entity<crate::ui::chat::ChatView>,
     _subs: Vec<Subscription>,
 }
 
@@ -437,36 +432,12 @@ impl ThreadBeside {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = cx.new(|cx| {
-            let placeholder = tf(
-                "Message {0}",
-                &[arg(crate::ui::chat::channel_name(state.read(cx), &thread))],
-            );
-            InputState::new(window, cx).placeholder(placeholder)
-        });
-        let subs = vec![
-            cx.observe(&state, |_, _, cx| cx.notify()),
-            cx.subscribe_in(
-                &input,
-                window,
-                |this: &mut Self, input, ev: &InputEvent, window, cx| {
-                    if let InputEvent::PressEnter { shift: false, .. } = ev {
-                        let text = input.read(cx).value().trim().to_owned();
-                        if text.is_empty() {
-                            return;
-                        }
-                        let th = this.thread.clone();
-                        this.state
-                            .update(cx, |s, cx| s.send_message(&th, &text, vec![], cx));
-                        input.update(cx, |i, cx| i.set_value("", window, cx));
-                    }
-                },
-            ),
-        ];
-        // the thread's messages (and the thread itself, when it is not known)
+        // the chat view loads the thread's messages itself
+        let (st, th) = (state.clone(), thread.clone());
+        let body = cx.new(|cx| crate::ui::chat::ChatView::room_chat(st, th, window, cx));
+        let subs = vec![cx.observe(&state, |_, _, cx| cx.notify())];
+        // the thread itself, when it is not known
         let st = state.clone();
-        let th = thread.clone();
-        state.update(cx, |s, cx| s.load_messages(th.clone(), cx));
         if !st.read(cx).store.channels.contains_key(&thread)
             && let Some(api) = super::api(&state, cx)
         {
@@ -481,50 +452,13 @@ impl ThreadBeside {
         Self {
             state,
             thread,
-            body: None,
-            docs: Docs::default(),
-            input,
+            body,
             _subs: subs,
         }
     }
 
     pub fn thread(&self) -> &str {
         &self.thread
-    }
-
-    /// The thread's own message list and composer (the chat view's).
-    pub fn set_body(&mut self, body: AnyView, cx: &mut Context<Self>) {
-        self.body = Some(body);
-        cx.notify();
-    }
-
-    fn fallback_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let _ = window;
-        let p = colors(cx);
-        let messages: Vec<v0::Message> = self
-            .state
-            .read(cx)
-            .store
-            .messages
-            .get(&self.thread)
-            .map(|l| l.by_id.values().cloned().collect())
-            .unwrap_or_default();
-        let mut list = v_flex().py(px(8.));
-        for m in &messages {
-            list = list.child(super::message_link(&self.state, m, &mut self.docs, &p, cx));
-        }
-        v_flex()
-            .flex_1()
-            .min_h_0()
-            .child(
-                div()
-                    .id("thread-beside-messages")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .child(list),
-            )
-            .into_any_element()
     }
 }
 
@@ -582,47 +516,21 @@ impl Render for ThreadBeside {
             .child(page)
             .into_any_element();
 
-        let body: AnyElement = match &self.body {
-            Some(v) => v.clone().into_any_element(),
-            None => self.fallback_body(window, cx),
+        // ThreadBeside.tsx: archived above the box; locked, threads off or
+        // no permission in the box's place
+        let above = (archived && !locked_flag && access == Access::Allowed)
+            .then(|| t("This thread is archived. A new message reopens it.").into_owned());
+        let off = if locked {
+            Some(t("This thread is locked. Only moderators can write.").into_owned())
+        } else if access == Access::SwitchedOff {
+            Some(t("Threads are off in this server. This thread can only be read.").into_owned())
+        } else if access == Access::NoPermission {
+            Some(t("You can't write in this thread.").into_owned())
+        } else {
+            None
         };
-        let notice = |text: &str| {
-            div()
-                .flex_none()
-                .mx(px(16.))
-                .mb(px(16.))
-                .child(notice_box(t(text).into_owned()))
-        };
-        let mut main = v_flex().flex_1().min_h_0().child(body);
-        if self.body.is_none() {
-            if archived && !locked_flag && access == Access::Allowed {
-                main = main.child(div().mx(px(16.)).mb(px(12.)).child(notice_box(
-                    t("This thread is archived. A new message reopens it.").into_owned(),
-                )));
-            }
-            main = if locked {
-                main.child(notice("This thread is locked. Only moderators can write."))
-            } else if access == Access::SwitchedOff {
-                main.child(notice(
-                    "Threads are off in this server. This thread can only be read.",
-                ))
-            } else if access == Access::NoPermission {
-                main.child(notice("You can't write in this thread."))
-            } else {
-                main.child(
-                    div().flex_none().px(px(16.)).pb(px(16.)).child(
-                        div()
-                            .rounded(px(10.))
-                            .border_1()
-                            .border_color(crate::ui::chat::tokens::dock_border())
-                            .bg(crate::ui::chat::tokens::dock_bg())
-                            .px(px(12.))
-                            .py(px(6.))
-                            .child(Input::new(&self.input).appearance(false)),
-                    ),
-                )
-            };
-        }
+        self.body.update(cx, |v, cx| v.set_box_notices(above, off, cx));
+        let main = div().size_full().child(self.body.clone());
 
         // the frame is SidePanel's, wider: clamp(380px, 30vw, 560px)
         let vw = f32::from(window.viewport_size().width);
