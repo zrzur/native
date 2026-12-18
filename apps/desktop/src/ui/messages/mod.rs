@@ -29,6 +29,7 @@ pub mod drop;
 pub mod folds;
 pub mod long_message;
 pub mod hover;
+pub mod load_failure;
 pub mod media;
 pub mod media_picker;
 pub mod recorder;

@@ -270,6 +270,7 @@ impl AppState {
             }
             CoreEvent::Page { channel, page, newest } => {
                 self.loading_older = None;
+                crate::ui::messages::load_failure::clear(&channel);
                 let (messages, users, members) = match page {
                     v0::BulkMessageResponse::JustMessages(m) => (m, vec![], vec![]),
                     v0::BulkMessageResponse::MessagesAndUsers { messages, users, members } => {
@@ -283,6 +284,7 @@ impl AppState {
                 }
             }
             CoreEvent::PageFailed { channel, error } => {
+                let older = self.loading_older.as_deref() == Some(channel.as_str()) && self.store.messages.contains_key(&channel);
                 self.loading_older = None;
                 // (lane people) a channel that is gone (404: a remembered
                 // last channel, a deleted DM) is forgotten and left quietly,
@@ -294,7 +296,15 @@ impl AppState {
                         self.forget_channel(&channel, cx);
                     }
                     Failure::Api(e) if e.status() == Some(403) => {}
-                    _ => self.fail(failure_text(&error), cx),
+                    // (G-043) Messages.tsx: "Couldn't load messages." with
+                    // "Try again" where the page is missing (was a passing
+                    // error line, and the list stayed grey placeholders)
+                    _ => {
+                        log::warn!("a page of messages failed: {}", failure_text(&error));
+                        use crate::ui::messages::load_failure::{Side, set};
+                        set(&channel, if older { Side::Older } else { Side::Initial });
+                        cx.notify();
+                    }
                 }
             }
             CoreEvent::User(user) => self.store.upsert_user(*user),

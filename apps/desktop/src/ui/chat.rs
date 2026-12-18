@@ -1343,6 +1343,14 @@ impl ChatView {
                 self.hovered = self.last_message_id();
                 cx.notify();
             }
+            // (G-043) `history-fail initial|older`: as if that page had failed
+            "history-fail" => {
+                if let Some(c) = &self.channel {
+                    use crate::ui::messages::load_failure::{Side, set};
+                    set(c, if arg.trim() == "older" { Side::Older } else { Side::Initial });
+                    cx.notify();
+                }
+            }
             // `hover <n>`: the n-th message from the end (1 = last)
             "hover" => {
                 let n: usize = arg.trim().parse().unwrap_or(1).max(1);
@@ -4082,6 +4090,19 @@ impl Render for ChatView {
             None
         };
         let loading = self.state.read(cx).store.messages.get(&channel).is_none();
+        // (G-043) a page that failed: "Couldn't load messages." and "Try again"
+        let failure = crate::ui::messages::load_failure::get(&channel);
+        let initial_failure = (failure == Some(crate::ui::messages::load_failure::Side::Initial))
+            .then(|| crate::ui::messages::load_failure::element(&self.state, &channel, true));
+        let older_failure = (failure == Some(crate::ui::messages::load_failure::Side::Older)).then(|| {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .bg(p.bg_chat)
+                .child(crate::ui::messages::load_failure::element(&self.state, &channel, false))
+        });
         let header = self.render_header(&p, window, cx);
         let server = self.state.read(cx).current_server().map(str::to_owned);
         // MessageBox's neighbours: the rules gate, a bot's Start bar, the
@@ -4337,6 +4358,7 @@ impl Render for ChatView {
                                     .into_any_element()
                             } else {
                                 div()
+                                    .relative()
                                     .flex_1()
                                     .min_h_0()
                                     .w_full()
@@ -4360,6 +4382,7 @@ impl Render for ChatView {
                                         .flex_1()
                                         .w_full(),
                                     )
+                                    .children(older_failure)
                                     .into_any_element()
                             })
                             .when(!is_forum, |d| {
@@ -4377,6 +4400,7 @@ impl Render for ChatView {
                                     }))
                                     .children(ac_popup)
                                     .children(e2ee_bar)
+                                    .children(initial_failure)
                                     .children(self.above_box.clone().map(|n| box_notice(n, 12.)))
                                     .child(composer)
                             }),
