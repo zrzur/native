@@ -18,9 +18,9 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, CursorStyle, DispatchPhase, Element, ElementId, FontStyle, GlobalElementId, HighlightStyle,
-    Hitbox, HitboxBehavior, InspectorElementId, LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, ShapedLine, SharedString, TextAlign, TextRun, Window, point, px, size,
+    AnyElement, App, AvailableSpace, Bounds, CursorStyle, DispatchPhase, Element, ElementId, Font, FontFallbacks, FontStyle, GlobalElementId,
+    HighlightStyle, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, ShapedLine, SharedString, TextAlign, TextRun, Window, fill, point, px, size,
 };
 use zrzur_bidi::{BaseDirection, Direction, LayoutOptions, Line, ParagraphLayout, layout_paragraph};
 
@@ -40,6 +40,33 @@ pub struct InlineObject {
     pub width: f32,
     pub height: f32,
     pub element: AnyElement,
+}
+
+/// Chips: inline code and timestamps (the web's `code`, `time`: padding
+/// 1px 4px; Discord's inline code: monospace at 85 %). Each range is laid
+/// out with `pad` of room at its two ends, inside its background; a
+/// monospace range is shaped in `family` (with `fallbacks` for the symbols
+/// the family lacks: a progress bar's `▬ ●`) at `scale` of the paragraph's
+/// size, on the paragraph's baseline.
+#[derive(Clone, PartialEq)]
+pub struct Chips {
+    /// The ranges and whether each is monospace (code) or not (a time).
+    pub ranges: Vec<(Range<usize>, bool)>,
+    pub family: SharedString,
+    pub fallbacks: Vec<String>,
+    pub scale: f32,
+    pub pad: f32,
+}
+
+/// Corner radius of every text background (code, mention, time, spoiler):
+/// Discord's 4 px; never a square box.
+pub const CHIP_RADIUS: f32 = 4.;
+
+/// Height of a text background for text `font_size` high in a line
+/// `line_height` high: the text's own box (1.3 em) and 1 px above and
+/// below, so the backgrounds of two lines never touch.
+pub fn chip_height(font_size: f32, line_height: f32) -> f32 {
+    (font_size * 1.3 + 2.).round().min((line_height - 2.).max(font_size)).min(line_height)
 }
 
 /// A paragraph of text with highlights and clickable links, laid out with
@@ -63,6 +90,8 @@ pub struct BidiText {
     /// The side every line starts on, whatever its own direction
     /// ([`BidiText::align`]); `None`: the paragraph's direction decides.
     align: Option<Direction>,
+    /// Code and time chips ([`Chips`]).
+    chips: Option<Chips>,
 }
 
 /// `x` of `line`'s content origin in a box `available` wide: on the side
@@ -90,7 +119,15 @@ impl BidiText {
             objects: Vec::new(),
             placed: Vec::new(),
             align: None,
+            chips: None,
         }
+    }
+
+    /// Code and time chips, see [`Chips`].
+    pub fn chips(mut self, mut chips: Chips) -> Self {
+        chips.ranges.retain(|(r, _)| !r.is_empty());
+        self.chips = (!chips.ranges.is_empty()).then_some(chips);
+        self
     }
 
     /// Lines start on this side whatever their own direction reads: an
@@ -151,6 +188,9 @@ struct Key {
     line_height: Pixels,
     /// Inline objects' ranges and widths.
     objects: Vec<(Range<usize>, f32)>,
+    chips: Option<Chips>,
+    /// The paragraph's own font: the baseline a code chip sits on.
+    base_font: Font,
 }
 
 /// One shaped piece of a visual run: one style, one link at most.
@@ -167,6 +207,15 @@ pub struct Piece {
     /// Index into the key's objects: this piece is an inline picture (its
     /// `shaped` is one invisible space, for the selection's positions).
     pub object: Option<usize>,
+    /// Drawn this much lower (a smaller code font on the paragraph's
+    /// baseline).
+    pub dy: f32,
+    /// Room inside its chip left and right of the glyphs (`x` and `width`
+    /// are the glyphs').
+    pub pad: (f32, f32),
+    /// Its font size and background (painted as a rounded chip).
+    pub font_size: f32,
+    pub background: Option<Hsla>,
 }
 
 /// A layout for one width, shaped and ready to paint.
@@ -319,8 +368,10 @@ impl Element for BidiText {
             let line = &prepared.layout.lines[piece.line];
             point(bounds.origin.x + px(line_x(line, available, align) + piece.x), bounds.origin.y + line_height * piece.line as f32)
         };
-        for piece in prepared.pieces.iter() {
-            let _ = piece.shaped.paint_background(origin_of(piece), line_height, TextAlign::Left, None, window, cx);
+        for (line, left, right, colour, height) in chip_rects(&prepared.pieces, f32::from(line_height)) {
+            let x = bounds.origin.x + px(line_x(&prepared.layout.lines[line], available, align) + left);
+            let y = bounds.origin.y + line_height * line as f32 + px((f32::from(line_height) - height) / 2.);
+            window.paint_quad(fill(Bounds::new(point(x, y), size(px(right - left), px(height))), colour).corner_radii(px(CHIP_RADIUS)));
         }
         if self.selectable.is_some()
             && let Some(id) = id
@@ -328,7 +379,8 @@ impl Element for BidiText {
             super::selection::paint(id, &state.hitbox, bounds, &prepared.geometry(available, align), window, cx);
         }
         for piece in prepared.pieces.iter().filter(|p| p.object.is_none()) {
-            let _ = piece.shaped.paint(origin_of(piece), line_height, TextAlign::Left, None, window, cx);
+            let origin = origin_of(piece) + point(px(0.), px(piece.dy));
+            let _ = piece.shaped.paint(origin, line_height, TextAlign::Left, None, window, cx);
         }
         for ix in std::mem::take(&mut self.placed) {
             if let Some(object) = self.objects.get_mut(ix) {
@@ -421,20 +473,28 @@ impl BidiText {
         let line_height = if f32::from(line_height) < tallest { window.pixel_snap(px(tallest.ceil())) } else { line_height };
         let objects = self.objects.iter().map(|o| (o.range.clone(), o.width)).collect();
         let link_ranges: Vec<Range<usize>> = self.links.iter().map(|(r, _)| r.clone()).collect();
-        let highlight_ranges: Vec<Range<usize>> = self.highlights.iter().map(|(r, _)| r.clone()).collect();
+        let mut highlight_ranges: Vec<Range<usize>> = self.highlights.iter().map(|(r, _)| r.clone()).collect();
+        highlight_ranges.extend(self.chips.iter().flat_map(|c| c.ranges.iter().map(|(r, _)| r.clone())));
         let points = split_points(&self.text, &highlight_ranges, &link_ranges);
         let spans = points
             .windows(2)
             .map(|w| {
                 let range = w[0]..w[1];
-                let run = match self.highlights.iter().find(|(r, _)| r.start <= range.start && range.end <= r.end) {
+                let mut run = match self.highlights.iter().find(|(r, _)| r.start <= range.start && range.end <= r.end) {
                     Some((_, h)) => style.clone().highlight(*h).to_run(range.len()),
                     None => style.to_run(range.len()),
                 };
+                // code: its own font, and system fonts for what it lacks
+                if let Some(c) = &self.chips
+                    && c.ranges.iter().any(|(r, mono)| *mono && r.start <= range.start && range.end <= r.end)
+                {
+                    run.font.family = c.family.clone();
+                    run.font.fallbacks = Some(FontFallbacks::from_fonts(c.fallbacks.clone()));
+                }
                 (range, run)
             })
             .collect();
-        Key { text: self.text.clone(), spans, base: self.base, font_size, line_height, objects }
+        Key { text: self.text.clone(), spans, base: self.base, font_size, line_height, objects, chips: self.chips.clone(), base_font: style.font() }
     }
 }
 
@@ -442,6 +502,12 @@ impl BidiText {
 fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
     let text_system = window.text_system().clone();
     let text = key.text.as_ref();
+    let size_of = |range: &Range<usize>| -> Pixels {
+        match &key.chips {
+            Some(c) if c.ranges.iter().any(|(r, mono)| *mono && r.start <= range.start && range.end <= r.end) => key.font_size * c.scale,
+            _ => key.font_size,
+        }
+    };
     let shape = |range: Range<usize>, run: &TextRun, rtl: bool| -> ShapedLine {
         let (s, extra) = shaping_text(&text[range.clone()], rtl);
         let mut run = run.clone();
@@ -452,10 +518,22 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
         if rtl {
             run.font.style = FontStyle::Normal;
         }
-        text_system.shape_line(SharedString::from(s), key.font_size, &[run], None)
+        // backgrounds are painted as chips (`chip_rects`), not by the shaper
+        run.background_color = None;
+        text_system.shape_line(SharedString::from(s), size_of(&range), &[run], None)
     };
+    let pads = |range: &Range<usize>| -> f32 { key.chips.as_ref().map_or(0., |c| chip_pads(&c.ranges, range, c.pad)) };
     let text_width = |range: Range<usize>| -> f32 {
-        spans_in(&key.spans, range).map(|(r, run)| f32::from(shape(r, run, false).width())).sum()
+        spans_in(&key.spans, range.clone()).map(|(r, run)| f32::from(shape(r, run, false).width())).sum::<f32>() + pads(&range)
+    };
+    // the paragraph's baseline in a line, for code in a smaller font
+    let baseline = |s: &ShapedLine| -> f32 {
+        let (ascent, descent) = (f32::from(s.ascent), f32::from(s.descent));
+        (f32::from(key.line_height) - ascent - descent) / 2. + ascent
+    };
+    let reference = {
+        let run = TextRun { len: 1, font: key.base_font.clone(), color: gpui::black(), background_color: None, underline: None, strikethrough: None };
+        baseline(&text_system.shape_line(SharedString::from(" "), key.font_size, &[run], None))
     };
     // inline pictures count their own width (atoms are never cut)
     let width_of = |range: Range<usize>| -> f32 { measure_with_objects(&key.objects, range, &text_width) };
@@ -478,19 +556,87 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
                 space.underline = None;
                 space.strikethrough = None;
                 let shaped = text_system.shape_line(SharedString::from(" "), key.font_size, &[space], None);
-                pieces.push(Piece { line: line_ix, x: run.x, width: key.objects[ix].1, range: run.range.clone(), rtl: false, shaped, object: Some(ix) });
+                pieces.push(Piece {
+                    line: line_ix,
+                    x: run.x,
+                    width: key.objects[ix].1,
+                    range: run.range.clone(),
+                    rtl: false,
+                    shaped,
+                    object: Some(ix),
+                    dy: 0.,
+                    pad: (0., 0.),
+                    font_size: f32::from(key.font_size),
+                    background: None,
+                });
                 continue;
             }
-            let shaped: Vec<(Range<usize>, ShapedLine)> =
-                spans_in(&key.spans, run.range.clone()).map(|(r, tr)| (r.clone(), shape(r, tr, run.is_rtl))).collect();
-            let widths: Vec<f32> = shaped.iter().map(|(_, s)| f32::from(s.width())).collect();
+            let shaped: Vec<(Range<usize>, ShapedLine, Option<Hsla>)> =
+                spans_in(&key.spans, run.range.clone()).map(|(r, tr)| (r.clone(), shape(r, tr, run.is_rtl), tr.background_color)).collect();
+            // a chip's room at its ends: the start is on the right in a
+            // right-to-left run
+            let edges: Vec<(f32, f32)> = shaped
+                .iter()
+                .map(|(r, _, _)| {
+                    let (start, end) = key.chips.as_ref().map_or((0., 0.), |c| chip_edges(&c.ranges, r, c.pad));
+                    if run.is_rtl { (end, start) } else { (start, end) }
+                })
+                .collect();
+            let widths: Vec<f32> = shaped.iter().zip(&edges).map(|((_, s, _), (l, r))| f32::from(s.width()) + l + r).collect();
             let xs = place_pieces(run.x, run.width, run.is_rtl, &widths);
-            for ((range, shaped), (x, width)) in shaped.into_iter().zip(xs.into_iter().zip(widths)) {
-                pieces.push(Piece { line: line_ix, x, width, range, rtl: run.is_rtl, shaped, object: None });
+            for (((range, shaped, background), x), pad) in shaped.into_iter().zip(xs).zip(edges) {
+                let font_size = f32::from(size_of(&range));
+                let dy = if font_size == f32::from(key.font_size) { 0. } else { (reference - baseline(&shaped)).round() };
+                let width = f32::from(shaped.width());
+                pieces.push(Piece { line: line_ix, x: x + pad.0, width, range, rtl: run.is_rtl, shaped, object: None, dy, pad, font_size, background });
             }
         }
     }
     Prepared { key: key.clone(), max_width: width, layout: Rc::new(layout), pieces: Rc::new(pieces) }
+}
+
+/// Room a chip adds at the start and the end of `range` (a piece inside
+/// one chip): `pad` where the range starts or ends one.
+fn chip_edges(chips: &[(Range<usize>, bool)], range: &Range<usize>, pad: f32) -> (f32, f32) {
+    let start = if chips.iter().any(|(c, _)| c.start == range.start) { pad } else { 0. };
+    let end = if chips.iter().any(|(c, _)| c.end == range.end) { pad } else { 0. };
+    (start, end)
+}
+
+/// Room the chips add inside `range`: `pad` for each chip start and each
+/// chip end in it (so the parts of a range add up to the whole).
+fn chip_pads(chips: &[(Range<usize>, bool)], range: &Range<usize>, pad: f32) -> f32 {
+    chips
+        .iter()
+        .map(|(c, _)| {
+            let start = range.start <= c.start && c.start < range.end;
+            let end = range.start < c.end && c.end <= range.end;
+            pad * (start as u8 + end as u8) as f32
+        })
+        .sum()
+}
+
+/// The rounded backgrounds of a layout: (line, left, right, colour,
+/// height), one per run of touching pieces of one colour on a line, so a
+/// code span or a mention is one chip even where the bidi layout or the
+/// font fallback split it into pieces.
+fn chip_rects(pieces: &[Piece], line_height: f32) -> Vec<(usize, f32, f32, Hsla, f32)> {
+    let mut sorted: Vec<&Piece> = pieces.iter().filter(|p| p.background.is_some() && p.object.is_none()).collect();
+    sorted.sort_by(|a, b| a.line.cmp(&b.line).then(a.x.total_cmp(&b.x)));
+    let mut out: Vec<(usize, f32, f32, Hsla, f32)> = Vec::new();
+    for p in sorted {
+        let Some(colour) = p.background else { continue };
+        let (left, right) = (p.x - p.pad.0, p.x + p.width + p.pad.1);
+        let height = chip_height(p.font_size.max(0.), line_height);
+        match out.last_mut() {
+            Some(last) if last.0 == p.line && last.3 == colour && (left - last.2).abs() < 1. => {
+                last.2 = right;
+                last.4 = last.4.max(height);
+            }
+            _ => out.push((p.line, left, right, colour, height)),
+        }
+    }
+    out
 }
 
 /// Width of `range`: its text, plus each inline object wholly inside it.
@@ -624,6 +770,77 @@ mod tests {
         assert_eq!(measure_with_objects(&objects, 0..7, w), 2.0 + 20.0 + 2.0);
         assert_eq!(measure_with_objects(&objects, 2..5, w), 20.0);
         assert_eq!(measure_with_objects(&objects, 5..7, w), 2.0);
+    }
+
+    #[test]
+    fn chips_pad_their_ends_and_parts_add_up() {
+        let chips = vec![(2..6, true), (8..10, false)];
+        // the whole paragraph: two chips, four ends
+        assert_eq!(chip_pads(&chips, &(0..12), 4.), 16.);
+        // any cut adds up to the whole
+        for cut in 0..=12 {
+            assert_eq!(chip_pads(&chips, &(0..cut), 4.) + chip_pads(&chips, &(cut..12), 4.), 16., "cut at {cut}");
+        }
+        // a piece: its own ends only
+        assert_eq!(chip_edges(&chips, &(2..6), 4.), (4., 4.));
+        assert_eq!(chip_edges(&chips, &(2..4), 4.), (4., 0.));
+        assert_eq!(chip_edges(&chips, &(4..6), 4.), (0., 4.));
+        assert_eq!(chip_edges(&chips, &(0..2), 4.), (0., 0.));
+        assert_eq!(chip_edges(&chips, &(6..8), 4.), (0., 0.));
+    }
+
+    #[test]
+    fn chip_heights_leave_room_between_lines() {
+        // message text 16 / 22, card text 14 / 20, code at 85 %
+        assert_eq!(chip_height(16., 22.), 20.);
+        assert_eq!(chip_height(14., 20.), 18.);
+        assert_eq!(chip_height(14. * 0.85, 20.), 17.);
+        // a tall line (an emoji in it): the text's own height
+        assert_eq!(chip_height(14., 40.), 20.);
+        // never taller than the line
+        assert_eq!(chip_height(20., 20.), 20.);
+    }
+
+    fn piece(line: usize, x: f32, width: f32, pad: (f32, f32), background: Option<Hsla>) -> Piece {
+        Piece {
+            line,
+            x,
+            width,
+            range: 0..1,
+            rtl: false,
+            shaped: ShapedLine::default(),
+            object: None,
+            dy: 0.,
+            pad,
+            font_size: 14.,
+            background,
+        }
+    }
+
+    #[test]
+    fn touching_pieces_of_one_colour_are_one_chip() {
+        let code = Some(gpui::black());
+        let mention = Some(gpui::white());
+        // a code span split in three by the font fallback (`▬▬●▬`), then
+        // plain text, then a mention on the next line
+        let pieces = vec![
+            piece(0, 4., 30., (4., 0.), code),
+            piece(0, 34., 8., (0., 0.), code),
+            piece(0, 42., 20., (0., 4.), code),
+            piece(0, 66., 40., (0., 0.), None),
+            piece(1, 0., 50., (0., 0.), mention),
+        ];
+        let rects = chip_rects(&pieces, 20.);
+        assert_eq!(rects.len(), 2);
+        assert_eq!((rects[0].0, rects[0].1, rects[0].2), (0, 0., 66.));
+        assert_eq!((rects[1].0, rects[1].1, rects[1].2), (1, 0., 50.));
+        assert_eq!(rects[0].4, 18.);
+        // a gap between two spans: two chips
+        let apart = vec![piece(0, 4., 20., (4., 4.), code), piece(0, 40., 20., (4., 4.), code)];
+        assert_eq!(chip_rects(&apart, 20.).len(), 2);
+        // a right-to-left run gives its pieces right to left: still one chip
+        let rtl = vec![piece(0, 42., 20., (0., 4.), code), piece(0, 4., 38., (4., 0.), code)];
+        assert_eq!(chip_rects(&rtl, 20.).len(), 1);
     }
 
     #[test]

@@ -51,6 +51,8 @@ struct Runs {
     objects: Vec<(Range<usize>, Object)>,
     /// spoilers met so far in this paragraph (their keys)
     spoilers: usize,
+    /// code (monospace) and timestamp chips (`BidiText::chips`)
+    chips: Vec<(Range<usize>, bool)>,
 }
 
 thread_local! {
@@ -114,10 +116,17 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                     out.links.push((start..out.text.len(), format!("{SPOILER_LINK}{key}")));
                 }
             }
-            // elements.ts `inlineCodeStyles`: fg-primary on fg-primary 10%
-            // a code span keeps its own direction: `/quran start` inside an
-            // Arabic line stays `/quran start`, not `quran start/` (FSI … PDI)
-            Inline::Code(code) => out.push(&isolated_code(code), merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.10)), color: Some(p.fg_primary), ..Default::default() })),
+            // elements.ts `inlineCodeStyles` + `code`: #c9d1d9 on #0d1117,
+            // monospace, padding 4 at the ends; Discord's 85 % size and
+            // 4 px corners. One chip per line however the font fallback or
+            // the bidi layout split it (`BidiText::chips`). A code span
+            // keeps its own direction: `/quran start` inside an Arabic line
+            // stays `/quran start`, not `quran start/` (FSI … PDI)
+            Inline::Code(code) => {
+                let start = out.text.len();
+                out.push(&isolated_code(code), merge(style, code_style()));
+                out.chips.push((start..out.text.len(), true));
+            }
             // (lane routes) anchors.tsx `internalLink`: a link to one of our
             // channels shows as a pill, `#name` (voice: 🔊), "› 💬" for a
             // message; a channel we cannot see is "Private channel", unlinked
@@ -174,8 +183,12 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                 out.push(&format!("#{name}"), mention(p, style))
             }
             Inline::CommandMention { name, .. } => out.push(&format!("\u{200E}/{name}\u{200E}"), mention(p, style)),
+            // elements.ts `time`: the code chip's colours and padding, in
+            // the text's own font
             Inline::Timestamp { unix, style: ts } => {
-                out.push(&super::time::timestamp(*unix, *ts), merge(style, HighlightStyle { background_color: Some(p.fg_primary.opacity(0.10)), color: Some(p.fg_primary), ..Default::default() }))
+                let start = out.text.len();
+                out.push(&super::time::timestamp(*unix, *ts), merge(style, code_style()));
+                out.chips.push((start..out.text.len(), false));
             }
             Inline::CustomEmoji(id) => {
                 let name = cx.store.emojis.get(id).map(|e| e.name.clone()).unwrap_or_else(|| "emoji".into());
@@ -243,6 +256,30 @@ pub fn shortcodes(text: &str) -> std::borrow::Cow<'_, str> {
     if changed { std::borrow::Cow::Owned(out) } else { std::borrow::Cow::Borrowed(text) }
 }
 
+/// elements.ts `inlineCodeStyles`: #c9d1d9 on #0d1117 (the code block's).
+fn code_style() -> HighlightStyle {
+    HighlightStyle {
+        color: Some(super::chat::tokens::hex(0xC9D1D9)),
+        background_color: Some(super::chat::tokens::hex(0x0D1117)),
+        ..Default::default()
+    }
+}
+
+/// Inline code at 85 % in the code font, with the system's monospace
+/// fonts for the symbols it lacks (`▬ ● ▶` of a bot's progress bar: in the
+/// text font they fell back to tall boxes), 4 px inside each end.
+pub const CODE_SCALE: f32 = 0.85;
+pub const CODE_PAD: f32 = 4.;
+fn code_chips(ranges: Vec<(Range<usize>, bool)>) -> super::bidi_text::Chips {
+    super::bidi_text::Chips {
+        ranges,
+        family: SharedString::from(MONO_FONT),
+        fallbacks: ["Consolas", "Cascadia Mono", "Segoe UI Symbol"].map(String::from).to_vec(),
+        scale: CODE_SCALE,
+        pad: CODE_PAD,
+    }
+}
+
 /// plugins/mentions.tsx `mention`: --z-mention-text on --z-mention-pill, 600.
 fn mention(p: &Palette, style: HighlightStyle) -> HighlightStyle {
     merge(
@@ -296,6 +333,7 @@ fn text_element(cx: &Ctx, id: String, items: &[Inline], dir: Direction) -> AnyEl
         // a card's block: every line starts on the interface's side
         .align(start_side().map(|r| if r { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr }))
         .highlights(runs.styles)
+        .chips(code_chips(runs.chips))
         .links(runs.links)
         // every link goes through link_safety::link_click and the web's
         // link warning (LinkWarning.tsx, "You clicked on" when the words
@@ -370,6 +408,7 @@ pub fn simple_line(cx: &Ctx, content: &str, limit: usize, tail: &str) -> AnyElem
         .objects(objects)
         .base(zrzur_bidi::BaseDirection::Auto { fallback })
         .highlights(runs.styles)
+        .chips(code_chips(runs.chips))
         .into_any_element()
 }
 
@@ -404,13 +443,11 @@ fn layout_rtl() -> bool {
     start_side().unwrap_or_else(fallback_rtl)
 }
 
-fn isolated_code(code: &str) -> std::borrow::Cow<'_, str> {
-    use zrzur_bidi::{Direction, has_letter_of};
-    if has_letter_of(code, Direction::Ltr) || has_letter_of(code, Direction::Rtl) {
-        std::borrow::Cow::Owned(format!("\u{2068}{code}\u{2069}"))
-    } else {
-        std::borrow::Cow::Borrowed(code)
-    }
+/// A code span is isolated (FSI … PDI): letters or not, it reads as one
+/// unit in its own order (`0:44 / 3:39` in an Arabic line stayed split by
+/// the line's direction into `3:39 / 0:44`).
+fn isolated_code(code: &str) -> String {
+    format!("\u{2068}{code}\u{2069}")
 }
 
 /// Renders a block whose lines all read in one direction (`dir="auto"` on
