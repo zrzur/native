@@ -429,8 +429,41 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
         .into_any_element()
 }
 
+/// Which of the call's button rows goes under the call (one at most, so
+/// the buttons never show twice)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum CallRow {
+    /// none: the voice panel on the left carries the buttons
+    None,
+    /// a shared screen in focus: mute, deafen, "More", hang up
+    Essentials,
+    /// every button (`VoiceCallCardActions`)
+    Actions,
+}
+
+/// The row for the call view: the call's own window (`own_window`), full
+/// screen and phones have no voice panel beside them, so the view carries
+/// the buttons itself; a shared screen in focus always gets the short row.
+pub(crate) fn call_row(screen_focus: bool, fullscreen: bool, phone: bool, own_window: bool) -> CallRow {
+    if screen_focus {
+        CallRow::Essentials
+    } else if fullscreen || phone || own_window {
+        CallRow::Actions
+    } else {
+        CallRow::None
+    }
+}
+
 /// The active call: what goes in the voice channel's stage
 pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &mut Window, cx: &App) -> AnyElement {
+    render_in(state, vs, p, false, window, cx)
+}
+
+/// The active call; `own_window`: drawn in the call's own window
+/// (`parity/popout.rs`), which has no voice panel, so the one row of call
+/// buttons is always here (the window adds none of its own: it showed the
+/// buttons twice, Maher 2026-12-18)
+pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_window: bool, window: &mut Window, cx: &App) -> AnyElement {
     let list = tiles(state, vs, cx);
     let fullscreen = vs.fullscreen;
     let server_call = vs
@@ -453,10 +486,11 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
         // edge on black, pressed against the window's sides and corners
         const GAP: f32 = 16.;
         let (w, h) = fit_in((aw - 2. * GAP).max(1.), (ah - 2. * GAP).max(1.), r.unwrap_or(16. / 9.));
-        return div()
+        let picture = div()
             .id("vc-screen-full")
             .relative()
-            .size_full()
+            .w_full()
+            .flex_1()
             .min_w_0()
             .min_h_0()
             .overflow_hidden()
@@ -464,7 +498,14 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
             .items_center()
             .justify_center()
             .child(measure_into(&FULL_AREA))
-            .child(tile::render(d, w, h, p))
+            .child(tile::render(d, w, h, p));
+        // the call's own window keeps its one row of buttons under the
+        // picture (Escape brings the rest back)
+        return v_flex()
+            .size_full()
+            .min_h_0()
+            .child(picture)
+            .when(own_window, |v| v.child(crate::ui::kit::hrow().flex_none().w_full().justify_center().pb(px(12.)).child(actions(state, vs, server_call, cx))))
             .into_any_element();
     }
     let others_label = if vs.show_bar { t("Hide others") } else { t("Show others") }.into_owned();
@@ -475,14 +516,14 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
     // fading in while the pointer moves (ui/screens/call_bar.rs)
     let screen_focus = crate::ui::screens::call_bar::screen_in_focus(vs);
     let fade = if screen_focus { crate::ui::screens::call_bar::opacity(window, cx) } else { 1. };
-    let middle = if screen_focus {
-        crate::ui::screens::call_bar::faded(crate::ui::screens::call_bar::essentials(state, vs, server_call, cx), fade)
-    } else {
-        // (lane screens) phones: the dock with the call buttons is behind
-        // the menu, so the call view carries them, as the web's phone call
-        (fullscreen || crate::ui::screens::phone()).then(|| actions(state, vs, server_call, cx))
-    };
     let phone = crate::ui::screens::phone();
+    // (lane screens) phones: the dock with the call buttons is behind the
+    // menu, so the call view carries them, as the web's phone call
+    let middle = match call_row(screen_focus, fullscreen, phone, own_window) {
+        CallRow::Essentials => crate::ui::screens::call_bar::faded(crate::ui::screens::call_bar::essentials(state, vs, server_call, cx), fade),
+        CallRow::Actions => Some(actions(state, vs, server_call, cx)),
+        CallRow::None => None,
+    };
     let end = crate::ui::kit::hrow()
         .flex_1()
         .self_center()
@@ -577,5 +618,26 @@ pub fn call_encryption_text(e: zrzur_voice::CallEncryption, warnings_only: bool)
         E::Partial => Some((t("Not everyone in this call is encrypted").into_owned(), false)),
         E::Failing => Some((t("Can't decrypt someone in this call. They may need to update the app.").into_owned(), false)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CallRow, call_row};
+
+    #[test]
+    fn the_call_window_carries_one_row_of_buttons() {
+        // the call's own window: every button, or the short row on a shared screen
+        assert_eq!(call_row(false, false, false, true), CallRow::Actions);
+        assert_eq!(call_row(true, false, false, true), CallRow::Essentials);
+        assert_eq!(call_row(true, true, false, true), CallRow::Essentials);
+    }
+
+    #[test]
+    fn the_channel_page_leaves_the_buttons_to_the_voice_panel() {
+        assert_eq!(call_row(false, false, false, false), CallRow::None);
+        assert_eq!(call_row(false, true, false, false), CallRow::Actions);
+        assert_eq!(call_row(false, false, true, false), CallRow::Actions);
+        assert_eq!(call_row(true, false, false, false), CallRow::Essentials);
     }
 }
