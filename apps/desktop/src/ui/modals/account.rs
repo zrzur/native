@@ -106,7 +106,7 @@ fn with_error(field: AnyElement, error: Option<String>, cx: &App) -> AnyElement 
                     .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(p.error)
-                    .child(e),
+                    .child(crate::ui::dir_text::says(e)),
             )
             .into_any_element(),
     }
@@ -303,7 +303,9 @@ impl Render for AddFriend {
             .error(self.refused.clone().or(self.error.clone()))
             .child(
                 kit::field("add-friend-username", &self.username)
+                    .ltr()
                     .label(t("Username").into_owned())
+                    .helper(t("Usernames use Latin letters (a-z), numbers, _ and .").into_owned())
                     .render(window, cx),
             )
     }
@@ -766,24 +768,9 @@ impl Render for CustomStatus {
 
 // --------------------------------------------------------- EditUsername
 
-/// `usernameProblem`: Latin letters, digits, `_` and `.`, no two dots in a
-/// row, at least two characters.
-fn username_problem(value: &str) -> Option<&'static str> {
-    if value.is_empty()
-        || !value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
-    {
-        return Some("Use Latin letters (a-z), numbers, underscores (_) or dots (.).");
-    }
-    if value.contains("..") {
-        return Some("No two dots in a row.");
-    }
-    if value.chars().count() < 2 {
-        return Some("Use at least 2 characters.");
-    }
-    None
-}
+/// `usernameProblem`: the server's rule (Latin letters, digits, `_` and
+/// `.`, 2 to 32, no two dots, not a kept name), shared with the onboarding.
+use super::switcher::username_problem;
 
 /// `EditUsernameModal`: a username that is this account's alone, with the
 /// current password.
@@ -859,11 +846,13 @@ impl EditUsername {
 
     fn username_error(&self, cx: &App) -> Option<String> {
         let v = self.typed(cx);
-        // isDirty: only once it differs from what was there
-        if v.is_empty() || value(&self.username, cx) == self.current {
+        // isDirty: only once it differs from what was there; a name kept from
+        // before the number tags went (perhaps not in Latin letters) is
+        // checked as it stands, since saving it is allowed
+        if v.is_empty() || (value(&self.username, cx) == self.current && !self.had_old_tag) {
             return None;
         }
-        username_problem(&v).map(|m| t(m).into_owned())
+        username_problem(&v)
     }
 
     fn can_submit(&self, cx: &App) -> bool {
@@ -911,12 +900,15 @@ impl Render for EditUsername {
         };
         let error = self.username_error(cx);
         let mut field = kit::field("edit-username", &self.username)
+            .ltr()
             .label(t("Username").into_owned())
             .counter(32)
             .invalid(error.is_some());
         if error.is_none() {
-            field =
-                field.helper(t("2 to 32 characters. You can change it twice a day.").into_owned());
+            field = field.helper(
+                t("Latin letters (a-z), numbers, _ and . (2 to 32). You can change it twice a day.")
+                    .into_owned(),
+            );
         }
         Frame::new("edit-username")
             .title(title.into_owned())

@@ -41871,7 +41871,7 @@ msgstr "إعدادات المستخدم"
 
 #: components/modal/modals/AddFriend.tsx
 msgid "username"
-msgstr "اسم_المستخدم"
+msgstr "username"
 
 #: components/app/interface/settings/user/Account.tsx
 #: components/app/interface/settings/user/bots/ViewBot.tsx
@@ -49071,7 +49071,7 @@ msgstr "يظهر ملفه الشخصي لمن يشاركه سيرفرًا أو �
 
 #: components/modal/modals/EditUsername.tsx
 msgid "Use Latin letters (a-z), numbers, underscores (_) or dots (.)."
-msgstr "استخدم أحرفًا لاتينية (a-z) وأرقامًا وشرطة سفلية (_) أو نقطة (.)."
+msgstr "استخدم حروفًا إنجليزية (a-z) وأرقامًا و _ و . فقط."
 
 #: components/modal/modals/EditUsername.tsx
 msgid "No two dots in a row."
@@ -49079,11 +49079,11 @@ msgstr "لا يجوز وضع نقطتين متتاليتين."
 
 #: components/modal/modals/Onboarding.tsx
 msgid "Latin letters, numbers, _ and . (2 to 32)."
-msgstr "أحرف لاتينية وأرقام و_ و. (من 2 إلى 32)."
+msgstr "حروف إنجليزية (a-z) وأرقام و _ و . فقط (من 2 إلى 32)."
 
 #: components/i18n/errors.tsx
 msgid "This username is not allowed. Use Latin letters (a-z), numbers, underscores (_) or dots (.)."
-msgstr "اسم المستخدم هذا غير مسموح. استخدم أحرفًا لاتينية (a-z) وأرقامًا وشرطة سفلية (_) أو نقطة (.)."
+msgstr "اسم المستخدم هذا غير مسموح. استخدم حروفًا إنجليزية (a-z) وأرقامًا و _ و . فقط."
 
 #: components/ui/components/features/profiles/ServerTagCard.tsx
 msgid "{0, plural, one {# online} other {# online}}"
@@ -52168,3 +52168,19 @@ msgstr "مع زرزور بلس يمكنك الاحتفاظ بما يصل إلى 
 #: native/apps/desktop/src/ui
 msgid "You keep {0} stickers already. Remove one first."
 msgstr "لديك {0} ملصقًا بالفعل. أزِل واحدًا أولًا."
+
+#: native/apps/desktop/src/ui
+msgid "Use at most 32 characters."
+msgstr "استخدم 32 حرفًا على الأكثر."
+
+#: native/apps/desktop/src/ui
+msgid "This username is reserved. Choose another one."
+msgstr "اسم المستخدم هذا محجوز. اختر اسمًا آخر."
+
+#: native/apps/desktop/src/ui
+msgid "Latin letters (a-z), numbers, _ and . (2 to 32). You can change it twice a day."
+msgstr "حروف إنجليزية (a-z) وأرقام و _ و . فقط (من 2 إلى 32). يمكنك تغييره مرتين في اليوم."
+
+#: native/apps/desktop/src/ui
+msgid "Usernames use Latin letters (a-z), numbers, _ and ."
+msgstr "أسماء المستخدمين بحروف إنجليزية (a-z) وأرقام و _ و . فقط."

@@ -40348,7 +40348,7 @@ msgstr "Настройки пользователя"
 
 #: components/modal/modals/AddFriend.tsx
 msgid "username"
-msgstr "имя_пользователя"
+msgstr "username"
 
 #: components/app/interface/settings/user/Account.tsx
 #: components/app/interface/settings/user/bots/ViewBot.tsx
@@ -50326,3 +50326,19 @@ msgstr "С Zrzur Plus Вы можете хранить до {0} стикеров
 #: native/apps/desktop/src/ui
 msgid "You keep {0} stickers already. Remove one first."
 msgstr "У Вас уже {0} стикеров. Сначала удалите один."
+
+#: native/apps/desktop/src/ui
+msgid "Use at most 32 characters."
+msgstr "Используйте не более 32 символов."
+
+#: native/apps/desktop/src/ui
+msgid "This username is reserved. Choose another one."
+msgstr "Это имя пользователя зарезервировано. Выберите другое."
+
+#: native/apps/desktop/src/ui
+msgid "Latin letters (a-z), numbers, _ and . (2 to 32). You can change it twice a day."
+msgstr "Латинские буквы (a-z), цифры, _ и . (от 2 до 32). Менять можно дважды в день."
+
+#: native/apps/desktop/src/ui
+msgid "Usernames use Latin letters (a-z), numbers, _ and ."
+msgstr "Имена пользователей пишутся латинскими буквами (a-z), цифрами, _ и ."

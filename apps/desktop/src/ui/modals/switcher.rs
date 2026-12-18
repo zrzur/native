@@ -805,8 +805,9 @@ impl Render for QuickSwitcher {
 /// in after success).
 pub type OnboardingDone = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// `usernameProblem` (`zrzur_logic::common::username_rule`) in words.
-fn username_problem(value: &str) -> Option<String> {
+/// `usernameProblem` (`zrzur_logic::common::username_rule`, the server's
+/// rule) in words: the onboarding and the edit-username dialog both use it.
+pub(crate) fn username_problem(value: &str) -> Option<String> {
     Some(
         match username_rule::username_problem(value)? {
             UsernameProblem::Characters => {
@@ -814,12 +815,14 @@ fn username_problem(value: &str) -> Option<String> {
             }
             UsernameProblem::Dots => t("No two dots in a row."),
             UsernameProblem::Short => t("Use at least 2 characters."),
+            UsernameProblem::Long => t("Use at most 32 characters."),
+            UsernameProblem::Reserved => t("This username is reserved. Choose another one."),
         }
         .into_owned(),
     )
 }
 
-const USERNAME_MAX: usize = 32;
+const USERNAME_MAX: usize = username_rule::USERNAME_MAX;
 
 /// "Choose username": the name a new account picks (`POST /onboard/complete`).
 pub fn open_onboarding(
@@ -953,6 +956,7 @@ impl Render for Onboarding {
         let can = self.can_submit(cx) && problem.is_none();
         let view = cx.entity().downgrade();
         let field = kit::field("onboarding-username", &self.username)
+            .ltr()
             .label(t("Username").into_owned())
             .counter(USERNAME_MAX)
             .disabled(self.pending)
@@ -964,7 +968,7 @@ impl Render for Onboarding {
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .text_color(p.error)
-                .child(e.clone()),
+                .child(crate::ui::dir_text::says(e.clone())),
             None => div()
                 .text_size(px(12.))
                 .line_height(px(16.))
@@ -1558,5 +1562,7 @@ mod tests {
         assert!(username_problem("a").is_some());
         assert!(username_problem("a..b").is_some());
         assert!(username_problem("أحمد").is_some());
+        assert!(username_problem("zrzur").is_some());
+        assert!(username_problem(&"a".repeat(33)).is_some());
     }
 }

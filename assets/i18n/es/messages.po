@@ -50326,3 +50326,19 @@ msgstr "Con Zrzur Plus puedes guardar hasta {0} stickers."
 #: native/apps/desktop/src/ui
 msgid "You keep {0} stickers already. Remove one first."
 msgstr "Ya tienes {0} stickers. Quita uno primero."
+
+#: native/apps/desktop/src/ui
+msgid "Use at most 32 characters."
+msgstr "Usa 32 caracteres como máximo."
+
+#: native/apps/desktop/src/ui
+msgid "This username is reserved. Choose another one."
+msgstr "Este nombre de usuario está reservado. Elige otro."
+
+#: native/apps/desktop/src/ui
+msgid "Latin letters (a-z), numbers, _ and . (2 to 32). You can change it twice a day."
+msgstr "Letras latinas (a-z), números, _ y . (de 2 a 32). Puedes cambiarlo dos veces al día."
+
+#: native/apps/desktop/src/ui
+msgid "Usernames use Latin letters (a-z), numbers, _ and ."
+msgstr "Los nombres de usuario usan letras latinas (a-z), números, _ y ."

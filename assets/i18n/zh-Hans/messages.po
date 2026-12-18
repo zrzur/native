@@ -40348,7 +40348,7 @@ msgstr "用户设置"
 
 #: components/modal/modals/AddFriend.tsx
 msgid "username"
-msgstr "用户名"
+msgstr "username"
 
 #: components/app/interface/settings/user/Account.tsx
 #: components/app/interface/settings/user/bots/ViewBot.tsx
@@ -50326,3 +50326,19 @@ msgstr "有了 Zrzur Plus，你最多可以保留 {0} 个贴纸。"
 #: native/apps/desktop/src/ui
 msgid "You keep {0} stickers already. Remove one first."
 msgstr "你已有 {0} 个贴纸。请先移除一个。"
+
+#: native/apps/desktop/src/ui
+msgid "Use at most 32 characters."
+msgstr "最多使用 32 个字符。"
+
+#: native/apps/desktop/src/ui
+msgid "This username is reserved. Choose another one."
+msgstr "此用户名已被保留，请换一个。"
+
+#: native/apps/desktop/src/ui
+msgid "Latin letters (a-z), numbers, _ and . (2 to 32). You can change it twice a day."
+msgstr "拉丁字母 (a-z)、数字、_ 和 .（2 到 32 个）。每天可以更改两次。"
+
+#: native/apps/desktop/src/ui
+msgid "Usernames use Latin letters (a-z), numbers, _ and ."
+msgstr "用户名只能使用拉丁字母 (a-z)、数字、_ 和 .。"

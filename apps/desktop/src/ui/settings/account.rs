@@ -550,6 +550,14 @@ impl FormDialog {
             cx.notify();
             return;
         }
+        // the server's username rule, before it refuses
+        if self.form == Form::Username {
+            if let Some(problem) = crate::ui::modals::switcher::username_problem(&value) {
+                self.error = Some(problem);
+                cx.notify();
+                return;
+            }
+        }
         self.busy = true;
         self.error = None;
         cx.notify();
