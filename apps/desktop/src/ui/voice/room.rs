@@ -522,38 +522,6 @@ pub(crate) fn call_row(screen_focus: bool) -> CallRow {
     if screen_focus { CallRow::Essentials } else { CallRow::Actions }
 }
 
-/// (fixK) Discord's "Invite to Voice" while you are alone in a server
-/// call: the invite dialog for the room
-fn invite_alone(state: &Entity<AppState>, channel: &str) -> AnyElement {
-    let (st, ch) = (state.clone(), channel.to_owned());
-    crate::ui::kit::hrow()
-        .flex_none()
-        .w_full()
-        .justify_center()
-        .child(
-            crate::ui::kit::hrow()
-                .id("vc-invite-alone")
-                .h(px(40.))
-                .px(px(16.))
-                .gap(px(8.))
-                .rounded(px(10.))
-                .border_1()
-                .border_color(tok::border_subtle())
-                .bg(tok::bg_input())
-                .text_size(px(15.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(tok::fg_primary())
-                .cursor_pointer()
-                .hover(|d| d.bg(tok::nav_hover()))
-                .child(icon("user-plus", 18., tok::fg_primary()))
-                .child(t("Invite to voice").into_owned())
-                .on_click(move |_, window, cx| {
-                    crate::ui::modals::create_invite(window, cx, &st, &ch);
-                }),
-        )
-        .into_any_element()
-}
-
 /// The active call: what goes in the voice channel's stage
 pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &mut Window, cx: &App) -> AnyElement {
     render_in(state, vs, p, false, window, cx)
@@ -640,7 +608,6 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         let st = state.clone();
         toolbar_button("vc-popout", "arrow-square-out", t("Open in a new window").into_owned(), move |_, cx| crate::parity::popout::open(&st, cx))
     });
-    let alone = server_call && !fullscreen && vs.focus.is_none() && vs.people.is_empty() && can_invite;
     let end = crate::ui::kit::hrow()
         .flex_1()
         .self_center()
@@ -675,7 +642,6 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
             }
             participants(&list, &gone, vs, p)
         })
-        .when(alone, |v| v.children(channel.as_deref().map(|c| invite_alone(state, c))))
         .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
         })
