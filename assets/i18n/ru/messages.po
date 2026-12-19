@@ -50630,3 +50630,55 @@ msgstr "Большая карточка"
 #: native/apps/desktop/src/ui
 msgid "Card size"
 msgstr "Размер карточки"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur closed unexpectedly"
+msgstr "Zrzur неожиданно закрылся"
+
+#: native/apps/desktop/src/ui
+msgid "Send the crash log to the Zrzur team? It holds the app version, your system and where in the code it stopped, never your messages."
+msgstr "Отправить журнал сбоя команде Zrzur? В нём версия приложения, Ваша система и место в коде, где произошла остановка, но никогда не Ваши сообщения."
+
+#: native/apps/desktop/src/ui
+msgid "Show log"
+msgstr "Показать журнал"
+
+#: native/apps/desktop/src/ui
+msgid "Send log"
+msgstr "Отправить журнал"
+
+#: native/apps/desktop/src/ui
+msgid "Sign in to send the crash log."
+msgstr "Войдите, чтобы отправить журнал сбоя."
+
+#: native/apps/desktop/src/ui
+msgid "There is no crash log on this computer."
+msgstr "На этом компьютере нет журнала сбоев."
+
+#: native/apps/desktop/src/ui
+msgid "Crash log sent. Thank you!"
+msgstr "Журнал сбоя отправлен. Спасибо!"
+
+#: native/apps/desktop/src/ui
+msgid "The crash log could not be sent. Try again later."
+msgstr "Не удалось отправить журнал сбоя. Попробуйте позже."
+
+#: native/apps/desktop/src/ui
+msgid "Send crash log"
+msgstr "Отправить журнал сбоя"
+
+#: native/apps/desktop/src/ui
+msgid "Sends the crash log with the app version and your system to the Zrzur team as a bug report. It holds no messages. Nothing is sent until you click."
+msgstr "Отправляет журнал сбоя с версией приложения и сведениями о Вашей системе команде Zrzur как отчёт об ошибке. Сообщений в нём нет. Ничего не отправляется, пока Вы не нажмёте."
+
+#: native/apps/desktop/src/ui
+msgid "Crash reports"
+msgstr "Отчёты о сбоях"
+
+#: native/apps/desktop/src/ui
+msgid "Welcome to the new Zrzur app"
+msgstr "Добро пожаловать в новое приложение Zrzur"
+
+#: native/apps/desktop/src/ui
+msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
+msgstr "Оно заменяет прежнее настольное приложение. Ваши настройки перенесены; войдите ещё раз, чтобы продолжить."

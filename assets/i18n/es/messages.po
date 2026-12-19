@@ -50630,3 +50630,55 @@ msgstr "Tarjeta grande"
 #: native/apps/desktop/src/ui
 msgid "Card size"
 msgstr "Tamaño de la tarjeta"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur closed unexpectedly"
+msgstr "Zrzur se cerró de forma inesperada"
+
+#: native/apps/desktop/src/ui
+msgid "Send the crash log to the Zrzur team? It holds the app version, your system and where in the code it stopped, never your messages."
+msgstr "¿Enviar el registro del fallo al equipo de Zrzur? Incluye la versión de la app, tu sistema y el punto del código donde se detuvo, nunca tus mensajes."
+
+#: native/apps/desktop/src/ui
+msgid "Show log"
+msgstr "Mostrar registro"
+
+#: native/apps/desktop/src/ui
+msgid "Send log"
+msgstr "Enviar registro"
+
+#: native/apps/desktop/src/ui
+msgid "Sign in to send the crash log."
+msgstr "Inicia sesión para enviar el registro del fallo."
+
+#: native/apps/desktop/src/ui
+msgid "There is no crash log on this computer."
+msgstr "No hay ningún registro de fallos en este ordenador."
+
+#: native/apps/desktop/src/ui
+msgid "Crash log sent. Thank you!"
+msgstr "Registro del fallo enviado. ¡Gracias!"
+
+#: native/apps/desktop/src/ui
+msgid "The crash log could not be sent. Try again later."
+msgstr "No se pudo enviar el registro del fallo. Inténtalo de nuevo más tarde."
+
+#: native/apps/desktop/src/ui
+msgid "Send crash log"
+msgstr "Enviar registro de fallos"
+
+#: native/apps/desktop/src/ui
+msgid "Sends the crash log with the app version and your system to the Zrzur team as a bug report. It holds no messages. Nothing is sent until you click."
+msgstr "Envía el registro del fallo con la versión de la app y tu sistema al equipo de Zrzur como informe de error. No incluye mensajes. No se envía nada hasta que hagas clic."
+
+#: native/apps/desktop/src/ui
+msgid "Crash reports"
+msgstr "Informes de fallos"
+
+#: native/apps/desktop/src/ui
+msgid "Welcome to the new Zrzur app"
+msgstr "Te damos la bienvenida a la nueva app de Zrzur"
+
+#: native/apps/desktop/src/ui
+msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
+msgstr "Sustituye a la antigua app de escritorio. Tus ajustes se han conservado; inicia sesión una vez más para continuar."

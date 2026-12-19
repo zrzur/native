@@ -12,6 +12,8 @@ pub mod instance;
 pub mod links;
 // (lane infra) native crash dumps (local only)
 pub mod minidump;
+// (release 27, B1) moving from the 26.5 (Tauri) app: settings, one note
+pub mod moved;
 // lane passkey: the system's passkey dialog (Windows WebAuthn)
 pub mod passkey;
 /// (secfix) owner-only named pipes, the client at the other end
@@ -34,6 +36,9 @@ pub fn early() -> bool {
     if !instance::acquire() {
         return false;
     }
+    // (release 27, B1) the installer replaced the 26.5 app: its settings
+    // first, before the language and the window's settings are read
+    moved::import();
     // (lane infra) native faults leave a minidump in the data folder
     minidump::start();
     identity::register();

@@ -50630,3 +50630,55 @@ msgstr "大卡片"
 #: native/apps/desktop/src/ui
 msgid "Card size"
 msgstr "卡片大小"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur closed unexpectedly"
+msgstr "Zrzur 意外关闭"
+
+#: native/apps/desktop/src/ui
+msgid "Send the crash log to the Zrzur team? It holds the app version, your system and where in the code it stopped, never your messages."
+msgstr "要将崩溃日志发送给 Zrzur 团队吗？其中包含应用版本、你的系统以及代码中停止的位置，绝不包含你的消息。"
+
+#: native/apps/desktop/src/ui
+msgid "Show log"
+msgstr "显示日志"
+
+#: native/apps/desktop/src/ui
+msgid "Send log"
+msgstr "发送日志"
+
+#: native/apps/desktop/src/ui
+msgid "Sign in to send the crash log."
+msgstr "登录后即可发送崩溃日志。"
+
+#: native/apps/desktop/src/ui
+msgid "There is no crash log on this computer."
+msgstr "此电脑上没有崩溃日志。"
+
+#: native/apps/desktop/src/ui
+msgid "Crash log sent. Thank you!"
+msgstr "崩溃日志已发送。谢谢！"
+
+#: native/apps/desktop/src/ui
+msgid "The crash log could not be sent. Try again later."
+msgstr "无法发送崩溃日志。请稍后再试。"
+
+#: native/apps/desktop/src/ui
+msgid "Send crash log"
+msgstr "发送崩溃日志"
+
+#: native/apps/desktop/src/ui
+msgid "Sends the crash log with the app version and your system to the Zrzur team as a bug report. It holds no messages. Nothing is sent until you click."
+msgstr "将崩溃日志连同应用版本和你的系统信息作为错误报告发送给 Zrzur 团队。其中不含任何消息。在你点击之前不会发送任何内容。"
+
+#: native/apps/desktop/src/ui
+msgid "Crash reports"
+msgstr "崩溃报告"
+
+#: native/apps/desktop/src/ui
+msgid "Welcome to the new Zrzur app"
+msgstr "欢迎使用全新的 Zrzur 应用"
+
+#: native/apps/desktop/src/ui
+msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
+msgstr "它取代了旧的桌面应用。你的设置已一并保留；请再登录一次以继续。"

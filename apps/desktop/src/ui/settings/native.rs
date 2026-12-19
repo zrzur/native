@@ -274,7 +274,7 @@ const NATIVE_STRINGS: [(&str, &str); 6] = [
     ("Open where it was", "The window opens at its last size and place."),
     ("Flash the taskbar button", "The button flashes when a notification comes while Zrzur is in the background."),
     ("Unread count on the taskbar", "A red badge with the number of unread conversations and mentions."),
-    ("Notice after a crash", "The next start says so and offers the crash log. Nothing is sent."),
+    ("Notice after a crash", "The next start says so and offers to send the crash log. Nothing is sent without your click."),
     ("Idle when away", "After ten minutes without a key or the mouse, Online becomes Idle, and Online again when you are back."),
     ("Step aside for games", "While a full-screen game is in front, Zrzur runs at a lower priority. Calls keep going."),
 ];

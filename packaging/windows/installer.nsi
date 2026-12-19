@@ -34,6 +34,16 @@ RequestExecutionLevel user
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define SCHEME "zrzur"
 
+; (release 27, B1) the 26.5 desktop app (Tauri, cc.zrzur.ZrzurDesktop) that
+; this app replaces: its NSIS uninstall key (tauri-bundler: Uninstall\<product
+; name>), its exe, its "open at login" value (tauri-plugin-autostart: the
+; product name under Run) and Task Manager's switch for it
+!define TAURI_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Zrzur"
+!define TAURI_EXE "zrzur-desktop.exe"
+!define TAURI_RUNVALUE "Zrzur"
+!define STARTUPAPPROVED "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+!define UNINSTROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall"
+
 !include MUI2.nsh
 !include LogicLib.nsh
 !include x64.nsh
@@ -123,6 +133,13 @@ Var Dpi
 ; 1 on a first install (a desktop entry is made then, never again: one the
 ; person deleted stays deleted across updates)
 Var Fresh
+
+; (B1) 1 when a 26.5 (Tauri) copy was found and removed; 1 when it opened
+; at login (and Task Manager did not turn it off); 1 when it had a desktop
+; shortcut
+Var Moved
+Var TauriAuto
+Var HadDesktop
 
 ; 1 when started by the app's "Restart now" (apps/desktop/src/platform/update.rs
 ; runs setup.exe /S /relaunch, no shell in between)
@@ -289,6 +306,110 @@ Function SplashShow
   System::Call 'user32::SetWindowRgn(p r9, p r2, i 1)'
 FunctionEnd
 
+; (release 27, B1) Moving from the 26.5 desktop app (Tauri). Before this
+; installer writes its own shortcuts and link scheme: note whether the old
+; app opened at login and had a desktop shortcut, then run its own
+; uninstaller silently. Its uninstaller keeps the data (no /DELETEAPPDATA):
+; the settings file %APPDATA%\Zrzur\zrzur-desktop.json stays for the new
+; app to read (apps/desktop/src/platform/moved.rs). It removes the old
+; shortcuts (only those pointing at its own exe), its Apps entry, its Run
+; value and its zrzur:// key (only while it points at its own exe); this
+; installer then writes its own. A per-machine copy (the MSI, or an NSIS
+; per-machine install) needs the administrator: Windows asks once, never
+; in a silent install; when the person says no, it stays.
+Function MoveFromTauri
+  StrCpy $Moved 0
+  StrCpy $TauriAuto 0
+  StrCpy $HadDesktop 0
+  ${If} ${FileExists} "$DESKTOP\${NAME}.lnk"
+    StrCpy $HadDesktop 1
+  ${EndIf}
+
+  ; open at login: the Run value names the old exe, and Task Manager's
+  ; StartupApproved entry (when there is one) is not "off" (odd first byte)
+  ReadRegStr $R0 HKCU "${RUNKEY}" "${TAURI_RUNVALUE}"
+  ${If} $R0 != ""
+    ClearErrors
+    ${WordFind} "$R0" "${TAURI_EXE}" "E#" $R1
+    ${IfNot} ${Errors}
+      StrCpy $TauriAuto 1
+      System::Alloc 64
+      Pop $R2
+      System::Call 'advapi32::RegGetValueW(p 0x80000001, w "${STARTUPAPPROVED}", w "${TAURI_RUNVALUE}", i 0x8, p 0, p R2, *i 64) i .R3'
+      ${If} $R3 = 0
+        System::Call '*$R2(&i1 .R4)'
+        IntOp $R4 $R4 & 1
+        ${If} $R4 = 1
+          StrCpy $TauriAuto 0
+        ${EndIf}
+      ${EndIf}
+      System::Free $R2
+    ${EndIf}
+  ${EndIf}
+
+  ; per user (the released NSIS installer): its uninstaller in place
+  ; (_?=: ExecWait then waits for it), then what it cannot remove itself
+  ReadRegStr $R0 HKCU "${TAURI_UNINSTKEY}" "InstallLocation"
+  ${WordReplace} "$R0" '"' "" "+" $R0
+  ${If} $R0 != ""
+  ${AndIf} ${FileExists} "$R0\${TAURI_EXE}"
+  ${AndIf} ${FileExists} "$R0\uninstall.exe"
+    StrCpy $Moved 1
+    ExecWait '"$R0\uninstall.exe" /S _?=$R0' $R1
+    Delete "$R0\uninstall.exe"
+    RMDir "$R0"
+  ${EndIf}
+
+  ; per machine (64-bit registry view: the x64 installers write there)
+  SetRegView 64
+  ReadRegStr $R0 HKLM "${TAURI_UNINSTKEY}" "InstallLocation"
+  ${WordReplace} "$R0" '"' "" "+" $R0
+  ${If} $R0 != ""
+  ${AndIf} ${FileExists} "$R0\${TAURI_EXE}"
+  ${AndIf} ${FileExists} "$R0\uninstall.exe"
+    StrCpy $Moved 1
+    ${IfNot} ${Silent}
+      ExecShellWait "runas" "$R0\uninstall.exe" "/S"
+    ${EndIf}
+  ${EndIf}
+  ; the MSI: an entry named Zrzur by Zrzur, made by Windows Installer,
+  ; installed where the old exe is
+  StrCpy $R5 0
+  ${Do}
+    EnumRegKey $R6 HKLM "${UNINSTROOT}" $R5
+    ${If} $R6 == ""
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R5 $R5 + 1
+    ReadRegStr $R7 HKLM "${UNINSTROOT}\$R6" "DisplayName"
+    ${If} $R7 == "${NAME}"
+      ReadRegStr $R8 HKLM "${UNINSTROOT}\$R6" "Publisher"
+      ReadRegDWORD $R9 HKLM "${UNINSTROOT}\$R6" "WindowsInstaller"
+      ReadRegStr $R0 HKLM "${UNINSTROOT}\$R6" "InstallLocation"
+      ${If} $R8 == "Zrzur"
+      ${AndIf} $R9 = 1
+        ${If} $R0 == ""
+        ${OrIf} ${FileExists} "$R0\${TAURI_EXE}"
+          StrCpy $Moved 1
+          ${IfNot} ${Silent}
+            ExecShellWait "runas" "$SYSDIR\msiexec.exe" "/x $R6 /qb- /norestart"
+          ${EndIf}
+          ${ExitDo}
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  ${Loop}
+  SetRegView lastused
+
+  ; the new app shows one note and carries the old settings over
+  ${If} $Moved == 1
+    CreateDirectory "$APPDATA\Zrzur Native"
+    FileOpen $0 "$APPDATA\Zrzur Native\moved-from-tauri" w
+    FileWrite $0 "26.5"
+    FileClose $0
+  ${EndIf}
+FunctionEnd
+
 Section "Install"
   SetShellVarContext current
   StrCpy $Fresh 1
@@ -296,6 +417,8 @@ Section "Install"
     StrCpy $Fresh 0
   ${EndIf}
   !insertmacro StopRunning
+  ; (B1) the 26.5 app goes first: its shortcuts and keys are replaced below
+  Call MoveFromTauri
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File "/oname=zrzur.exe" "${EXE}"
@@ -305,7 +428,11 @@ Section "Install"
   ; Start menu
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\zrzur.exe" "" "$INSTDIR\zrzur.exe" 0
   !insertmacro SetShortcutAppId "$SMPROGRAMS\${NAME}.lnk"
-  ; the desktop, as Discord: on a first install only
+  ; the desktop, as Discord: on a first install only; when replacing the
+  ; 26.5 app, only if it had one (B1)
+  ${If} $Moved == 1
+    StrCpy $Fresh $HadDesktop
+  ${EndIf}
   ${If} $Fresh == 1
     CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\zrzur.exe" "" "$INSTDIR\zrzur.exe" 0
     !insertmacro SetShortcutAppId "$DESKTOP\${NAME}.lnk"
@@ -336,6 +463,10 @@ Section "Install"
 
   ; an existing "open when the computer starts" follows the new exe
   ReadRegStr $0 HKCU "${RUNKEY}" "${APPID}"
+  ; (B1) or the 26.5 app opened at login: this one does now
+  ${If} $TauriAuto == 1
+    StrCpy $0 "1"
+  ${EndIf}
   ${If} $0 != ""
     WriteRegStr HKCU "${RUNKEY}" "${APPID}" '"$INSTDIR\zrzur.exe" --autostart'
   ${EndIf}

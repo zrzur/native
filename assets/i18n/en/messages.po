@@ -52309,3 +52309,55 @@ msgstr "Large card"
 #: native/apps/desktop/src/ui
 msgid "Card size"
 msgstr "Card size"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur closed unexpectedly"
+msgstr "Zrzur closed unexpectedly"
+
+#: native/apps/desktop/src/ui
+msgid "Send the crash log to the Zrzur team? It holds the app version, your system and where in the code it stopped, never your messages."
+msgstr "Send the crash log to the Zrzur team? It holds the app version, your system and where in the code it stopped, never your messages."
+
+#: native/apps/desktop/src/ui
+msgid "Show log"
+msgstr "Show log"
+
+#: native/apps/desktop/src/ui
+msgid "Send log"
+msgstr "Send log"
+
+#: native/apps/desktop/src/ui
+msgid "Sign in to send the crash log."
+msgstr "Sign in to send the crash log."
+
+#: native/apps/desktop/src/ui
+msgid "There is no crash log on this computer."
+msgstr "There is no crash log on this computer."
+
+#: native/apps/desktop/src/ui
+msgid "Crash log sent. Thank you!"
+msgstr "Crash log sent. Thank you!"
+
+#: native/apps/desktop/src/ui
+msgid "The crash log could not be sent. Try again later."
+msgstr "The crash log could not be sent. Try again later."
+
+#: native/apps/desktop/src/ui
+msgid "Send crash log"
+msgstr "Send crash log"
+
+#: native/apps/desktop/src/ui
+msgid "Sends the crash log with the app version and your system to the Zrzur team as a bug report. It holds no messages. Nothing is sent until you click."
+msgstr "Sends the crash log with the app version and your system to the Zrzur team as a bug report. It holds no messages. Nothing is sent until you click."
+
+#: native/apps/desktop/src/ui
+msgid "Crash reports"
+msgstr "Crash reports"
+
+#: native/apps/desktop/src/ui
+msgid "Welcome to the new Zrzur app"
+msgstr "Welcome to the new Zrzur app"
+
+#: native/apps/desktop/src/ui
+msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
+msgstr "It replaces the old desktop app. Your settings came along; sign in once more to continue."

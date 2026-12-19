@@ -68,8 +68,10 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     toast::start(state.clone(), window, cx);
     #[cfg(debug_assertions)]
     let state_for_dev = state.clone();
+    // (release 27, B1) the installer replaced the 26.5 app: one note
+    crate::platform::moved::notice(cx);
+    crash_notice::start(state.clone(), window, cx);
     idle::start(state, cx);
-    crash_notice::start(window, cx);
     #[cfg(debug_assertions)]
     dev::start(state_for_dev, window, cx);
 }

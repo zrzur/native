@@ -599,7 +599,19 @@ impl StaticPage {
                 cx,
             ));
         let dev = section(t("Developer tools")).row(setting("copy_id", L::Copy, "Show “Copy ID” in context menus", "Copy the ID of a user, message, channel or server.", cx));
-        parts::page().child(display.render(&p)).child(tabs.render(&p)).child(features.render(&p)).child(dev.render(&p))
+        // (release 27, B8) the crash log to the team, on a click only
+        // (parity/crash_notice.rs `send`, the bug report channel)
+        let crash_row = row("adv-crash-send", t("Send crash log")).icon(L::Bug);
+        let crash_row = if crate::platform::crash::has_log() {
+            let st = self.state.clone();
+            crash_row
+                .description(t("Sends the crash log with the app version and your system to the Zrzur team as a bug report. It holds no messages. Nothing is sent until you click."))
+                .control(parts::button(&p, "adv-crash-send-b", t("Send"), Variant::Tonal).on_click(move |_, _, cx| crate::parity::crash_notice::send(&st, cx)))
+        } else {
+            crash_row.description(t("There is no crash log on this computer."))
+        };
+        let crash = section(t("Crash reports")).row(crash_row);
+        parts::page().child(display.render(&p)).child(tabs.render(&p)).child(features.render(&p)).child(crash.render(&p)).child(dev.render(&p))
     }
 
     /// `support/ContactSupport.tsx`
