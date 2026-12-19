@@ -27,15 +27,23 @@ use super::plus::{
 };
 use crate::state::{AppState, SettingsTarget};
 use crate::ui::home_kit::n;
-use crate::ui::kit::icon::{DrawnTone, FeatherTone, drawn_feather, feather_field, feather_icon};
+use crate::ui::kit::icon::{DrawnTone, FeatherTone, drawn_feather_turned, feather_field, feather_icon};
+use gpui::StyledImage as _;
 use crate::ui::settings::parts::hrow;
 use crate::ui::{arg, colors, tf};
 
 /// `BASE_VOICE_BITRATE`
 const BASE_VOICE_BITRATE: u32 = 64_000;
 
-/// `TAG_SAMPLE_BADGES`
-const TAG_SAMPLE_BADGES: [&str; 6] = ["crown", "flame", "bolt", "star", "heart", "diamond"];
+/// `TAG_SAMPLE_BADGES`: the badges shown on the tag card, a few of each kind
+const TAG_SAMPLE_BADGES: [&str; 16] = [
+    "crown", "flame", "bolt", "dragon", "cat", "fox", "panda", "owl", "pizza", "donut", "coffee", "guitar", "headphones",
+    "planet", "rainbow", "sun",
+];
+
+/// The strip above the page that keeps its top corners round (GPUI clips
+/// a scrolling page to a rectangle, never to the dialog's corners).
+const LIP: f32 = 16.;
 
 fn plain_feather(size: f32, color: Hsla) -> AnyElement {
     feather_icon(size, FeatherTone::Plain, color, color)
@@ -59,26 +67,111 @@ fn kbps(bitrate: u32) -> String {
     format!("{} kbps", (bitrate as f32 / 1000.).round() as u32)
 }
 
-/// `GiveButton`: the gold give button (`--z-wings-gradient`).
-fn give_button(id: impl Into<gpui::ElementId>, small: bool, disabled: bool) -> gpui::Stateful<gpui::Div> {
-    let tk = crate::theme::tokens::Tokens::default();
-    let (a, b) = (tk.wings_light, tk.wings_deep);
+/// `ZRZUR_WINGS.gradient` (135deg, #FFE7A3, #FFD66B 55%, #F5C24F) in the
+/// two stops GPUI draws; the middle stop falls on the line between them.
+fn wings_gradient() -> gpui::Background {
+    gpui::linear_gradient(
+        135.,
+        gpui::linear_color_stop(gpui::rgb(0xFFE7A3), 0.),
+        gpui::linear_color_stop(gpui::rgb(0xF5C24F), 1.),
+    )
+}
+
+/// `--z-wings-deep`: the dark ink on the gold.
+fn wings_deep() -> Hsla {
+    gpui::rgb(0x241C08).into()
+}
+
+/// `--z-wings-light`
+fn wings_light() -> Hsla {
+    gpui::rgb(0xFFF0C2).into()
+}
+
+fn shadow(color: Hsla, y: f32, blur: f32, spread: f32, inset: bool) -> gpui::BoxShadow {
+    gpui::BoxShadow {
+        color,
+        offset: gpui::point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(spread),
+        inset,
+    }
+}
+
+/// The page's own surfaces (`--wp-*` of the web's `layer`), from the theme.
+#[derive(Clone)]
+struct Wp {
+    /// `--wp-ink` (`--z-bg-frame`): the page
+    ink: Hsla,
+    /// `--wp-surface` (`--z-box-bg`)
+    surface: Hsla,
+    /// `--wp-surface-hi` (`--z-bg-raised`)
+    surface_hi: Hsla,
+    /// `--wp-line` (`--z-border-soft`)
+    line: Hsla,
+    /// `--wp-box-bg` (the menu surface)
+    box_bg: Hsla,
+    /// `--wp-box-border`
+    box_border: Hsla,
+    /// `--wp-line-strong`: the gold at 55 %
+    line_strong: Hsla,
+    /// `--wp-gold-text`: the gold mixed with the text colour, 72 %
+    gold_text: Hsla,
+}
+
+impl Wp {
+    fn of(p: &crate::theme::Palette, cx: &App) -> Self {
+        let tk = crate::ui::kit::tokens(cx);
+        let gold = wings();
+        Wp {
+            ink: tk.bg_frame,
+            surface: frame::box_bg(),
+            surface_hi: tk.bg_raised,
+            line: tk.border_soft,
+            box_bg: tk.popover_bg.flat(),
+            box_border: tk.popover_border,
+            line_strong: gold.opacity(0.55),
+            gold_text: crate::theme::tokens::mix(gold, p.fg_primary, 0.72),
+        }
+    }
+
+    /// `--wp-box-shadow`: a light top edge, a deep soft shadow
+    fn shadow(&self) -> Vec<gpui::BoxShadow> {
+        vec![
+            shadow(gpui::white().opacity(0.05), 1., 0., 0., true),
+            shadow(gpui::black().opacity(0.6), 18., 40., -12., false),
+            shadow(gpui::black().opacity(0.25), 2., 6., 0., false),
+        ]
+    }
+
+    /// a box of the page: `--wp-box-border`, `--wp-box-bg`, `--wp-box-shadow`
+    fn boxed(&self, d: gpui::Div, radius: f32) -> gpui::Div {
+        d.rounded(px(radius)).border_1().border_color(self.box_border).bg(self.box_bg).shadow(self.shadow())
+    }
+}
+
+/// `GiveButton`: the gold button, dark ink, 16/800, radius 14; `height`
+/// 50 (the hero and the payment window) or 42 (the bar at the bottom).
+fn give_button(id: impl Into<gpui::ElementId>, height: f32, disabled: bool) -> gpui::Stateful<gpui::Div> {
+    let gold = wings();
     hrow()
         .id(id)
-        .h(px(if small { 34. } else { 44. }))
-        .px(px(if small { 14. } else { 20. }))
-        .gap(px(8.))
+        .flex_none()
+        .h(px(height))
+        .px(px(if height < 50. { 18. } else { 22. }))
+        .gap(px(10.))
+        .items_center()
         .justify_center()
-        .rounded_full()
-        .text_size(px(if small { 13. } else { 15. }))
-        .font_weight(FontWeight::BOLD)
-        .text_color(gpui::rgb(0x191B27))
-        .bg(gpui::linear_gradient(135., gpui::linear_color_stop(a, 0.), gpui::linear_color_stop(b, 1.)))
-        .when(disabled, |d| d.opacity(0.5))
-        .when(!disabled, |d| d.cursor_pointer().hover(|d| d.opacity(0.92)))
+        .rounded(px(14.))
+        .text_size(px(if height < 50. { 15. } else { 16. }))
+        .font_weight(FontWeight::EXTRA_BOLD)
+        .text_color(wings_deep())
+        .bg(wings_gradient())
+        .shadow(vec![shadow(gold.opacity(0.35), 8., 24., 0., false), shadow(gpui::white().opacity(0.35), 1., 0., 0., true)])
+        .when(disabled, |d| d.opacity(0.6))
+        .when(!disabled, |d| d.cursor_pointer().hover(|d| d.opacity(0.94)))
         // (lane motion) `zShine 4.2s ease-in-out infinite`: a light passes
         // over the gold now and then (under the label; not when disabled)
-        .when(!disabled && !small, |d| d.relative().overflow_hidden().child(shine()))
+        .when(!disabled, |d| d.relative().overflow_hidden().child(shine()))
 }
 
 /// `IconFrame::before` (zHalo 4.5 s ease-in-out): a soft gold light
@@ -111,26 +204,80 @@ fn shine() -> AnyElement {
     looping(band, "wings-shine", 4200, Curve::Linear, 0., |d, t| d.left(relative(keyframes_eased(&STOPS, t, Curve::EaseInOut))))
 }
 
+/// `SectionHead`: centred, h2 30/800 and a line 15/22 in the secondary text.
 fn section_head(p: &crate::theme::Palette, title: String, text: Option<String>) -> gpui::Div {
     v_flex()
-        .gap(px(4.))
-        .child(div().text_size(px(20.)).font_weight(FontWeight::EXTRA_BOLD).text_color(p.fg_primary).child(title))
-        .when_some(text, |d, s| d.child(div().text_size(px(14.)).line_height(px(21.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(s))))
+        .w_full()
+        .items_center()
+        .gap(px(6.))
+        .child(
+            div()
+                .text_center()
+                .text_size(px(30.))
+                .line_height(px(38.))
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .text_color(p.fg_primary)
+                .child(crate::ui::dir_text::says(title)),
+        )
+        .when_some(text, |d, s| {
+            d.child(
+                div()
+                    .max_w(px(560.))
+                    .text_center()
+                    .text_size(px(15.))
+                    .line_height(px(22.))
+                    .text_color(p.fg_secondary)
+                    .child(crate::ui::dir_text::says(s)),
+            )
+        })
 }
 
+/// `ErrorLine`: an icon and a line in the app's box.
 fn error_line(p: &crate::theme::Palette, text: String, extra: Option<AnyElement>) -> gpui::Div {
     hrow()
         .w_full()
+        .items_center()
         .gap(px(8.))
         .px(px(12.))
-        .py(px(10.))
-        .rounded(px(10.))
-        .bg(p.danger.opacity(0.12))
+        .py(px(8.))
+        .rounded(px(frame::box_radius()))
+        .border_1()
+        .border_color(frame::box_border())
+        .bg(frame::box_bg())
         .text_size(px(13.))
         .text_color(p.fg_primary)
         .child(icon("warning-circle", 16., p.danger))
         .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(text)))
         .children(extra)
+}
+
+/// One, two or three drawn gold feathers fanned a little (`LevelFeathers`,
+/// the track's `Marker`): `spread` the overlap, `fan` the outer turns,
+/// grey and faint while not reached.
+fn feather_fan(count: u32, size: f32, overlap: f32, fan: [(f32, f32); 2], lit: bool, shade: (f32, f32, f32)) -> gpui::Div {
+    // drawn left to right in every language
+    let mut row = gpui_component::h_flex().items_end(); // ltr-ok: the fan is drawn left to right
+    for i in 0..count {
+        let (deg, lift) = match (count, i) {
+            (2, 0) => (fan[0].0, 0.),
+            (2, _) => (fan[0].1, 0.),
+            (3, 0) => (fan[1].0, 0.),
+            (3, 1) => (0., -4.),
+            (3, _) => (fan[1].1, 0.),
+            _ => (0., 0.),
+        };
+        let pic = drawn_feather_turned(DrawnTone::Gold, size, deg, Some(shade));
+        let pic = if lit { pic } else { pic.grayscale(true) };
+        row = row.child(
+            div()
+                .relative()
+                .top(px(lift))
+                .when(i > 0, |d| d.ml(px(-overlap)))
+                .when(!lit, |d| d.opacity(0.55))
+                .child(pic),
+        );
+    }
+    row
 }
 
 // ============================================================ server
@@ -308,16 +455,19 @@ pub fn open_supercharge_server(
         v
     });
     super::dev_view(cx, &view, SuperchargeServer::dev);
-    frame::open(window, cx, Size::Xl, false, view.clone());
+    // the web's page over the whole window: here the widest dialog, as tall
+    // as the window allows
+    frame::open(window, cx, Size::Px(1180), false, view.clone());
     view
 }
 
 impl Render for SuperchargeServer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let _ = window;
         let p = colors(cx);
-        let tk = crate::ui::kit::tokens(cx);
+        let wp = Wp::of(&p, cx);
         let gold = wings();
+        let deep = wings_deep();
+        let rtl = crate::ui::is_rtl();
         let plans = billing::plans(cx);
         let store = billing::billing_available(cx);
         let levels: Vec<v0::SuperchargeLevelInfo> = plans.as_ref().map(|p| p.levels.clone()).unwrap_or_default();
@@ -345,16 +495,15 @@ impl Render for SuperchargeServer {
         let give_off = pending || (unplaced.is_empty() && !store);
         let price = plans.as_ref().map(|p| billing::format_price(p.supercharge_price, &p.currency)).unwrap_or_default();
         let load_failed = self.info_failed || (billing::billing(cx).is_some_and(|b| b.tried) && plans.is_none());
-
-        let mut body = v_flex().w_full().gap(px(32.));
-
-        // -------------------------------------------------------- hero
         let me = cx.entity().downgrade();
+        let give_label = || if unplaced.is_empty() { t("Give a Wing") } else { t("Give your free Wing") }.into_owned();
+
+        // ============================================================ hero
         let give_cta = {
             let me = me.clone();
-            give_button("wings-cta", false, give_off)
-                .child(plain_feather(18., gpui::rgb(0x191B27).into()))
-                .child(if unplaced.is_empty() { t("Give a Wing") } else { t("Give your free Wing") }.into_owned())
+            give_button("server-wings-cta", 50., give_off)
+                .child(plain_feather(18., deep))
+                .child(give_label())
                 .when(!give_off, |d| {
                     d.on_click(move |_, window, cx| {
                         let _ = me.update(cx, |v, cx| v.press_give(window, cx));
@@ -363,19 +512,17 @@ impl Render for SuperchargeServer {
         };
         let st = self.state.clone();
         let plus_cta = (!billing::plus_active(cx) && store).then(|| {
-            hrow()
-                .id("wings-plus")
-                .h(px(44.))
-                .px(px(18.))
+            wp.boxed(hrow(), 14.)
+                .id("server-wings-plus")
+                .h(px(50.))
+                .px(px(22.))
                 .gap(px(8.))
-                .rounded_full()
-                .border_1()
-                .border_color(gold.opacity(0.5))
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(gold)
+                .items_center()
+                .text_size(px(15.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(p.fg_primary)
                 .cursor_pointer()
-                .hover(move |d| d.bg(gold.opacity(0.1)))
+                .hover(|d| d.opacity(0.9))
                 .child(icon("gift", 16., gold))
                 .child(t("Get Plus with a free Wing").into_owned())
                 .on_click(move |_, window, cx| {
@@ -384,112 +531,188 @@ impl Render for SuperchargeServer {
                 })
         });
 
-        // the track: gold as far as the count reaches, a marker per level
+        // `Track`: the road to the top level, a groove with the gold in it
+        // and each level's feathers standing on its point of the line
         let fill = (level_count as f32 / top as f32).min(1.);
-        let mut track = div().relative().w_full().h(px(96.)).mt(px(8.));
-        track = track.child(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .top(px(44.))
-                .h(px(8.))
-                .rounded_full()
-                .bg(p.fg_primary.opacity(0.1))
-                .child(div().h_full().w(relative(fill)).rounded_full().bg(gold)),
-        );
+        let mut groove = div()
+            .relative()
+            .w_full()
+            .h(px(8.))
+            .rounded_full()
+            .bg(p.fg_primary.opacity(0.08))
+            .border_1()
+            .border_color(p.fg_primary.opacity(0.10))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .when(rtl, |d| d.right_0())
+                    .when(!rtl, |d| d.left_0())
+                    .w(relative(fill))
+                    .rounded_full()
+                    .bg(wings_gradient())
+                    .shadow(vec![shadow(gpui::rgba(0xFFD66BA6).into(), 0., 14., 0., false)]),
+            );
         for entry in &levels {
             let reached = level_count >= entry.supercharges;
             let at = entry.supercharges as f32 / top as f32;
-            let mut feathers = hrow().gap(px(-12.));
-            for _ in 0..entry.level {
-                feathers = feathers.child(drawn_feather(DrawnTone::Gold, 28., true));
-            }
-            track = track.child(
-                v_flex()
+            let n_f = entry.level.max(1);
+            let width = n_f as f32 * 36. - (n_f as f32 - 1.) * 6.;
+            let fan = feather_fan(entry.level, 36., 6., [(-12., 10.), (-18., 16.)], reached, (2., 4., 0.45));
+            // the level's feathers, centred on the point, standing on the line
+            groove = groove.child(
+                div()
                     .absolute()
-                    .top_0()
-                    .left(relative(at))
-                    .ml(px(-40.))
-                    .w(px(80.))
-                    .items_center()
-                    .gap(px(18.))
-                    .child(div().h(px(28.)).opacity(if reached { 1. } else { 0.35 }).child(feathers))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(if reached { gold } else { p.fg_muted })
-                            .child(crate::ui::dir_text::says_line(tf("Level {0}", &[n(entry.level as i64)]))),
-                    ),
+                    .bottom(px(-2.))
+                    .w(px(width))
+                    .when(rtl, |d| d.right(relative(at)).mr(px(-width / 2.)))
+                    .when(!rtl, |d| d.left(relative(at)).ml(px(-width / 2.)))
+                    .child(fan),
+            );
+            groove = groove.child(
+                div()
+                    .absolute()
+                    .top(px(25.))
+                    .w(px(120.))
+                    .when(rtl, |d| d.right(relative(at)).mr(px(-60.)))
+                    .when(!rtl, |d| d.left(relative(at)).ml(px(-60.)))
+                    .flex()
+                    .justify_center()
+                    .whitespace_nowrap()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(if reached { p.fg_primary } else { p.fg_muted })
+                    .child(crate::ui::dir_text::says_line(tf("Level {0}", &[n(entry.level as i64)]))),
             );
         }
-        let tally = hrow()
+        let track = div().w_full().max_w(px(720.)).mt(px(34.)).mb(px(40.)).px(px(48.)).child(groove);
+
+        // `Tally`: the Feathers, the ones on perks, how far the next level is
+        let dot = || div().text_color(p.fg_primary.opacity(0.55)).child("\u{b7}");
+        let mut tally = hrow()
             .flex_wrap()
-            .gap(px(12.))
+            .justify_center()
+            .items_baseline()
+            .gap(px(8.))
             .text_size(px(14.))
-            .text_color(p.fg_secondary)
             .child(
                 div()
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(p.fg_primary)
-                    .child(crate::ui::dir_text::says(t_args("{feathers, plural, one {# Feather} other {# Feathers}}", &[("feathers", n(count as i64))]))),
-            )
-            .when(perks_used > 0, |d| {
-                d.child(crate::ui::dir_text::says(tf("{0, plural, one {# on server perks} other {# on server perks}}", &[n(perks_used as i64)])))
-            })
-            .child(match &next {
-                Some(nx) => div().child(crate::ui::dir_text::says_line(tf(
-                    "{0} more for Level {1}",
-                    &[n((nx.supercharges - level_count) as i64), n(nx.level as i64)],
-                ))),
-                None => div().text_color(gold).font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says(t("Highest level!"))),
-            });
+                    .child(crate::ui::dir_text::says(t_args(
+                        "{feathers, plural, one {# Feather} other {# Feathers}}",
+                        &[("feathers", n(count as i64))],
+                    ))),
+            );
+        if perks_used > 0 {
+            tally = tally.child(dot()).child(div().text_color(p.fg_primary.opacity(0.75)).child(crate::ui::dir_text::says(tf(
+                "{0, plural, one {# on server perks} other {# on server perks}}",
+                &[n(perks_used as i64)],
+            ))));
+        }
+        tally = tally.child(dot()).child(match &next {
+            Some(nx) => div().text_color(p.fg_primary.opacity(0.75)).child(crate::ui::dir_text::says_line(tf(
+                "{0} more for Level {1}",
+                &[n((nx.supercharges - level_count) as i64), n(nx.level as i64)],
+            ))),
+            None => div().font_weight(FontWeight::BOLD).text_color(wings_light()).child(crate::ui::dir_text::says(t("Highest level!"))),
+        });
 
+        // `Hero`: onyx lit from above by one warm light, Zrzur's gold
+        // feathers drifting, a fine horizon where it ends
+        let horizon = gpui_component::h_flex() // ltr-ok: a symmetric line
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .h(px(1.))
+            .child(div().flex_1().h_full().bg(gpui::linear_gradient(
+                90.,
+                gpui::linear_color_stop(p.fg_primary.opacity(0.), 0.),
+                gpui::linear_color_stop(p.fg_primary.opacity(0.16), 1.),
+            )))
+            .child(div().flex_1().h_full().bg(gpui::linear_gradient(
+                90.,
+                gpui::linear_color_stop(p.fg_primary.opacity(0.16), 0.),
+                gpui::linear_color_stop(p.fg_primary.opacity(0.), 1.),
+            )));
         let hero = v_flex()
             .relative()
             .w_full()
-            .items_center()
-            .gap(px(10.))
-            .pt(px(28.))
-            .pb(px(20.))
-            .px(px(24.))
-            .rounded(px(16.))
+            .flex_none()
             .overflow_hidden()
-            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(gold.opacity(0.14), 0.), gpui::linear_color_stop(gold.opacity(0.0), 1.)))
-            .child(feather_field(DrawnTone::Gold, false).opacity(0.35))
+            .items_center()
+            .gap(px(6.))
+            // 76 at the top in all: the lip above the page holds the rest
+            .pt(px(76. - LIP))
+            .pb(px(56.))
+            .px(px(24.))
+            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(wp.surface, 0.), gpui::linear_color_stop(wp.ink, 1.)))
+            // the warm light from above (radial, 12 % gold)
+            .child(
+                div()
+                    .absolute()
+                    .top(px(-120.))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(gpui::img("frame/fx/wings-halo.png").size(px(420.)).opacity(0.35)),
+            )
+            .child(feather_field(DrawnTone::Gold, false))
+            .child(horizon)
             .child(
                 div()
                     .relative()
+                    .mb(px(8.))
                     .child(halo())
-                    .child(crate::ui::frame::server_icon(icon_url.clone(), &name, 60.))
+                    .child(
+                        div()
+                            .rounded(crate::ui::frame::server_radius(60.))
+                            .shadow(vec![shadow(gpui::black().opacity(0.4), 12., 28., 0., false)])
+                            .child(crate::ui::frame::server_icon(icon_url.clone(), &name, 60.)),
+                    )
                     .when(level > 0, |d| {
                         d.child(
                             hrow()
                                 .absolute()
-                                .bottom(px(-6.))
-                                .right(px(-10.))
+                                .bottom(px(-8.))
+                                .when(rtl, |d| d.left(px(-10.)))
+                                .when(!rtl, |d| d.right(px(-10.)))
+                                .items_center()
                                 .gap(px(2.))
-                                .px(px(6.))
-                                .py(px(1.))
+                                .pt(px(2.))
+                                .pb(px(2.))
+                                .pl(px(if rtl { 8. } else { 6. }))
+                                .pr(px(if rtl { 6. } else { 8. }))
                                 .rounded_full()
-                                .bg(gold)
+                                .bg(wings_gradient())
+                                .shadow(vec![shadow(gpui::black().opacity(0.35), 4., 12., 0., false)])
                                 .text_size(px(12.))
                                 .font_weight(FontWeight::EXTRA_BOLD)
-                                .text_color(gpui::rgb(0x191B27))
-                                .child(plain_feather(14., gpui::rgb(0x191B27).into()))
+                                .text_color(deep)
+                                .child(plain_feather(14., deep))
                                 .child(billing::digits(level as u64)),
                         )
                     }),
             )
-            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(name.clone()))
             .child(
                 div()
-                    .max_w(px(520.))
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.fg_primary.opacity(0.92))
+                    .child(crate::ui::dir_text::auto_line(name.clone())),
+            )
+            .child(
+                div()
+                    .mt(px(6.))
+                    .max_w(px(620.))
                     .text_center()
-                    .text_size(px(26.))
-                    .line_height(px(32.))
-                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_size(px(52.))
+                    .line_height(px(56.))
+                    .font_weight(FontWeight::BLACK)
                     .text_color(p.fg_primary)
                     .child(crate::ui::dir_text::says(t("Give this server Wings, unlock perks for everyone"))),
             )
@@ -497,29 +720,30 @@ impl Render for SuperchargeServer {
                 d.child(
                     div()
                         .text_size(px(14.))
-                        .text_color(gold)
+                        .text_color(p.fg_primary.opacity(0.82))
                         .child(crate::ui::dir_text::says_line(tf("Level {0} unlocked for everyone here", &[n(level as i64)]))),
                 )
             })
-            .child(hrow().flex_wrap().justify_center().gap(px(10.)).mt(px(6.)).child(give_cta).children(plus_cta))
-            .child(div().w_full().px(px(40.)).child(track))
+            .child(hrow().flex_wrap().justify_center().gap(px(10.)).mt(px(14.)).mb(px(26.)).child(give_cta).children(plus_cta))
+            .child(track)
             .child(tally);
-        body = body.child(hero);
 
+        // ========================================================= content
+        let mut content = v_flex().w_full().max_w(px(1120.)).mx_auto().gap(px(56.)).pt(px(8.)).px(px(24.)).pb(px(120.));
         if let Some(e) = self.error.clone() {
-            body = body.child(error_line(&p, e, None));
+            content = content.child(error_line(&p, e, None));
         }
         if load_failed {
             let me = me.clone();
-            body = body.child(error_line(
+            content = content.child(error_line(
                 &p,
                 t("Wings for this server couldn't be loaded.").into_owned(),
                 Some(
                     div()
                         .id("wings-retry")
                         .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.accent)
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(gold)
                         .cursor_pointer()
                         .child(t("Try again").into_owned())
                         .on_click(move |_, _, cx| {
@@ -536,23 +760,23 @@ impl Render for SuperchargeServer {
             ));
         }
 
-        // ------------------------------------------------------ levels
+        // ---------------------------------------------------------- levels
         let free_emoji = plans.as_ref().map(|p| p.free_server_emoji).unwrap_or(50);
         let emoji_is_perk = levels.iter().any(|l| l.server_emoji > free_emoji);
         let free_sounds = plans.as_ref().map(|p| p.free_soundboard_sounds).filter(|n| *n > 0).unwrap_or(8);
-        let mut free_line = hrow().flex_wrap().gap(px(12.)).text_size(px(13.)).text_color(p.fg_secondary).child(
-            div().font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(t("Without Feathers").into_owned()),
+        let mut free_line = hrow().w_full().flex_wrap().items_center().gap_x(px(12.)).gap_y(px(4.)).mt(px(4.)).text_size(px(12.)).text_color(p.fg_muted).child(
+            div().font_weight(FontWeight::BOLD).text_color(p.fg_secondary).child(t("Without Feathers").into_owned()),
         );
         if emoji_is_perk {
-            free_line = free_line.child(format!("{} {}", billing::digits(free_emoji as u64), t("Emoji")));
+            free_line = free_line.child(crate::ui::dir_text::says_line(format!("{} {}", billing::digits(free_emoji as u64), t("Emoji"))));
         }
-        free_line = free_line.child(format!("{} {}", billing::digits(free_sounds as u64), t("Sounds")));
+        free_line = free_line.child(crate::ui::dir_text::says_line(format!("{} {}", billing::digits(free_sounds as u64), t("Sounds"))));
         if let Some(pl) = &plans {
             free_line = free_line
-                .child(billing::format_megabytes(pl.free.attachments))
-                .child(stream(pl.free.video_resolution, pl.free.video_framerate));
+                .child(crate::ui::dir_text::says_line(billing::format_megabytes(pl.free.attachments)))
+                .child(crate::ui::dir_text::says_line(stream(pl.free.video_resolution, pl.free.video_framerate)));
         }
-        let mut cards = hrow().w_full().items_start().gap(px(12.));
+        let mut cards = hrow().w_full().items_stretch().gap(px(14.));
         for entry in &levels {
             let unlocked = level >= entry.level;
             let mut perks: Vec<(&str, String, String, bool)> = vec![];
@@ -569,72 +793,87 @@ impl Render for SuperchargeServer {
                 t("Invite link").into_owned(),
                 !entry.vanity_invite,
             ));
-            let mut feathers = hrow().gap(px(-10.));
-            for _ in 0..entry.level {
-                feathers = feathers.child(drawn_feather(DrawnTone::Gold, 30., true));
-            }
-            let mut list = v_flex().gap(px(10.));
+            let mut list = v_flex().gap(px(12.)).px(px(20.)).pt(px(4.)).pb(px(22.));
             for (glyph, value, label, off) in perks {
                 list = list.child(
                     hrow()
-                        .gap(px(10.))
-                        .text_size(px(13.))
+                        .items_center()
+                        .gap(px(12.))
+                        .text_size(px(14.))
+                        .line_height(px(20.))
                         .text_color(p.fg_secondary)
-                        .when(off, |d| d.opacity(0.45))
-                        .child(icon(glyph, 20., if unlocked { gold } else { p.fg_muted }))
-                        .child(div().font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(value))
-                        .child(label),
+                        .when(off, |d| d.opacity(0.4))
+                        .child(div().flex_none().child(icon(glyph, 20., p.fg_secondary)))
+                        .child(
+                            hrow()
+                                .min_w_0()
+                                .gap(px(4.))
+                                .child(div().font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(crate::ui::dir_text::says_line(value)))
+                                .child(label),
+                        ),
                 );
             }
-            cards = cards.child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(14.))
-                    .p(px(16.))
-                    .rounded(px(14.))
-                    .border_1()
-                    .border_color(if unlocked { gold.opacity(0.55) } else { tk.card_border })
-                    .bg(tk.card_bg)
-                    .child(
-                        hrow()
-                            .gap(px(10.))
-                            .child(feathers)
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .child(
-                                        div()
-                                            .text_size(px(15.))
-                                            .font_weight(FontWeight::EXTRA_BOLD)
-                                            .text_color(p.fg_primary)
-                                            .child(crate::ui::dir_text::says_line(tf("Level {0}", &[n(entry.level as i64)]))),
-                                    )
-                                    .child(
-                                        hrow()
-                                            .gap(px(4.))
-                                            .text_size(px(12.))
-                                            .text_color(gold)
-                                            .child(plain_feather(12., gold))
-                                            .child(crate::ui::dir_text::says(t_args(
-                                                "{feathers, plural, one {# Feather} other {# Feathers}}",
-                                                &[("feathers", n(entry.supercharges as i64))],
-                                            ))),
-                                    ),
-                            )
-                            .when(!unlocked, |d| {
-                                d.child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(tf(
-                                    "{0} more to unlock",
-                                    &[n(entry.supercharges.saturating_sub(level_count) as i64)],
-                                ))))
-                            }),
-                    )
-                    .child(list),
-            );
+            let head = v_flex()
+                .items_start()
+                .gap(px(4.))
+                .pt(px(20.))
+                .px(px(20.))
+                .pb(px(18.))
+                .mb(px(14.))
+                .border_b_1()
+                .border_color(wp.line)
+                .child(
+                    div()
+                        .h(px(40.))
+                        .mb(px(12.))
+                        .flex()
+                        .items_end()
+                        .child(feather_fan(entry.level, 34., 6., [(-10., 8.), (-16., 14.)], unlocked, (3., 6., 0.5))),
+                )
+                .child(
+                    hrow()
+                        .w_full()
+                        .min_w_0()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .text_size(px(20.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .text_color(p.fg_primary)
+                                .child(crate::ui::dir_text::says_line(tf("Level {0}", &[n(entry.level as i64)]))),
+                        )
+                        .child(
+                            hrow()
+                                .flex_none()
+                                .items_center()
+                                .gap(px(5.))
+                                .px(px(10.))
+                                .py(px(4.))
+                                .rounded(px(8.))
+                                .bg(wp.surface_hi)
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(p.fg_secondary)
+                                .child(feather_icon(12., FeatherTone::Plain, p.fg_muted, p.fg_muted))
+                                .child(crate::ui::dir_text::says(t_args(
+                                    "{feathers, plural, one {# Feather} other {# Feathers}}",
+                                    &[("feathers", n(entry.supercharges as i64))],
+                                ))),
+                        ),
+                )
+                .when(!unlocked, |d| {
+                    d.child(div().text_size(px(13.)).line_height(px(16.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(tf(
+                        "{0} more to unlock",
+                        &[n(entry.supercharges.saturating_sub(level_count) as i64)],
+                    ))))
+                });
+            cards = cards.child(wp.boxed(v_flex(), 16.).flex_1().flex_basis(px(0.)).min_w_0().overflow_hidden().child(head).child(list));
         }
-        body = body.child(
+        content = content.child(
             v_flex()
-                .gap(px(14.))
+                .gap(px(20.))
                 .child(section_head(
                     &p,
                     t("Levels").into_owned(),
@@ -644,27 +883,52 @@ impl Render for SuperchargeServer {
                 .child(cards),
         );
 
-        // --------------------------------------------------- server tag
+        // ------------------------------------------------------ server tag
         let catalog = self.perks.as_ref().map(|p| p.catalog.clone()).unwrap_or_else(tags::default_perks);
         let tag_wings = catalog.iter().find(|c| c.id == tags::PERK_SERVER_TAG).map(|c| c.wings).unwrap_or(1.);
         let tag_on = self.perks.as_ref().is_some_and(|p| p.active.iter().any(|a| a == tags::PERK_SERVER_TAG));
         let tag_free = self.perks.as_ref().is_some_and(|p| p.wings.free >= tag_wings);
         let can_turn_on = tag_free && can_manage;
         let look = crate::ui::settings::server::server_tag::Look { tag: "ZRZ".into(), badge: "shield".into(), colour: "#e0195f".into() };
-        let mut badges = hrow().gap(px(8.));
-        for b in TAG_SAMPLE_BADGES {
-            badges = badges.child(crate::ui::settings::server::server_tag::badge(b, None, 32.));
-        }
+        // `ServerTag` at twice its size (the web scales the pill by 2)
+        let big_tag = gpui_component::h_flex() // ltr-ok: the tag reads left to right, as the pill
+            .flex_none()
+            .items_center()
+            .gap(px(8.))
+            .h(px(40.))
+            .pl(px(8.))
+            .pr(px(14.))
+            .rounded(px(12.))
+            .bg(p.fg_primary.opacity(0.08))
+            .text_size(px(24.))
+            .line_height(px(24.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(p.fg_primary)
+            .child(crate::ui::settings::server::server_tag::badge(&look.badge, Some(&look.colour), 32.))
+            .child(look.tag.clone());
+        let badge_row = |names: &[&str]| {
+            let mut row = hrow().w_full().justify_between();
+            for b in names {
+                row = row.child(crate::ui::settings::server::server_tag::badge(b, None, 32.));
+            }
+            row
+        };
         let chip = hrow()
-            .gap(px(4.))
-            .px(px(8.))
-            .py(px(2.))
+            .flex_none()
+            .items_center()
+            .gap(px(5.))
+            .px(px(10.))
+            .py(px(4.))
             .rounded_full()
-            .bg(gold.opacity(0.14))
             .text_size(px(12.))
             .font_weight(FontWeight::BOLD)
-            .text_color(gold)
-            .child(plain_feather(14., gold))
+            .map(|d| {
+                if tag_on {
+                    d.bg(wings_gradient()).text_color(deep).child(plain_feather(14., deep))
+                } else {
+                    d.bg(p.fg_primary.opacity(0.06)).border_1().border_color(wp.line_strong).text_color(p.fg_primary).child(plain_feather(14., p.fg_primary))
+                }
+            })
             .child(if tag_on {
                 t("On").into_owned()
             } else if tag_wings > 0. {
@@ -675,8 +939,23 @@ impl Render for SuperchargeServer {
         let tag_button = (self.perks.is_some() && !tag_on).then(|| {
             let me = me.clone();
             let off = if can_turn_on { pending } else { give_off };
-            give_button("server-tag-action", true, off)
-                .when(!can_turn_on, |d| d.child(plain_feather(16., gpui::rgb(0x191B27).into())))
+            hrow()
+                .id(if can_turn_on { "server-tag-turn-on" } else { "server-tag-give" })
+                .w_full()
+                .h(px(40.))
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(wp.line_strong)
+                .bg(gold)
+                .text_size(px(14.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(deep)
+                .when(off, |d| d.opacity(0.55))
+                .when(!off, |d| d.cursor_pointer().hover(|d| d.opacity(0.94)))
+                .when(!can_turn_on, |d| d.child(plain_feather(16., deep)))
                 .child(if can_turn_on { t("Turn on") } else { t("Give a Wing") }.into_owned())
                 .when(!off, |d| {
                     d.on_click(move |_, window, cx| {
@@ -684,33 +963,48 @@ impl Render for SuperchargeServer {
                     })
                 })
         });
-        body = body.child(
+        let look_side = div()
+            .flex_none()
+            .w(relative(0.4))
+            .min_w(px(200.))
+            .min_h(px(150.))
+            .p(px(24.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(wp.ink.opacity(0.55))
+            .when(rtl, |d| d.border_l_1())
+            .when(!rtl, |d| d.border_r_1())
+            .border_color(wp.line)
+            .child(big_tag);
+        content = content.child(
             v_flex()
-                .gap(px(14.))
+                .gap(px(20.))
                 .child(section_head(
                     &p,
                     t("Server tag").into_owned(),
                     Some(t("Members wear the server's tag after their name, everywhere on Zrzur.").into_owned()),
                 ))
                 .child(
-                    hrow()
+                    wp.boxed(hrow(), 18.)
                         .w_full()
-                        .gap(px(20.))
-                        .p(px(18.))
-                        .rounded(px(14.))
-                        .border_1()
-                        .border_color(if tag_on { gold.opacity(0.55) } else { tk.card_border })
-                        .bg(tk.card_bg)
-                        .child(div().flex_none().p(px(16.)).rounded(px(12.)).bg(p.bg_chat).child(crate::ui::settings::server::server_tag::pill(&p, &look)))
+                        .items_stretch()
+                        .overflow_hidden()
+                        .child(look_side)
                         .child(
                             v_flex()
                                 .flex_1()
                                 .min_w_0()
-                                .gap(px(12.))
-                                .child(badges)
+                                .justify_center()
+                                .gap(px(16.))
+                                .px(px(24.))
+                                .py(px(22.))
+                                .child(v_flex().gap(px(12.)).child(badge_row(&TAG_SAMPLE_BADGES[..8])).child(badge_row(&TAG_SAMPLE_BADGES[8..])))
                                 .child(
                                     hrow()
                                         .flex_wrap()
+                                        .items_center()
+                                        .justify_between()
                                         .gap(px(10.))
                                         .text_size(px(13.))
                                         .text_color(p.fg_secondary)
@@ -725,55 +1019,76 @@ impl Render for SuperchargeServer {
                 ),
         );
 
-        // ------------------------------------------------------ compare
-        let border = tk.card_border;
-        let cell = |next_col: bool| {
+        // --------------------------------------------------------- compare
+        let line = wp.line;
+        let next_level_no = next.as_ref().map(|nx| nx.level);
+        let here = level;
+        // one cell; the next level's column wears a gold frame
+        let cell = |next_col: bool, first: bool, last_row: bool, head: bool| {
             div()
                 .flex_1()
-                .min_w(px(90.))
-                .p(px(10.))
-                .text_center()
-                .text_size(px(13.))
-                .when(next_col, |d| d.bg(gold.opacity(0.08)))
+                .min_w(px(96.))
+                .px(px(16.))
+                .py(px(14.))
+                .when(head, |d| d.pt(px(26.)))
+                .flex()
+                .flex_col()
+                .justify_end()
+                .when(!first, |d| d.items_center())
+                .when(!last_row, |d| d.border_b_1().border_color(line))
+                .when(next_col, |d| {
+                    d.border_l_2()
+                        .border_r_2()
+                        .border_color(gold)
+                        .bg(Hsla::from(gpui::rgba(0xFFD66B08)))
+                        .when(head, |d| d.border_t_2())
+                        .when(last_row, |d| d.border_b_2())
+                })
         };
-        let mut table = v_flex().w_full().rounded(px(14.)).border_1().border_color(border).overflow_hidden();
         let mut head = hrow()
-            .border_b_1()
-            .border_color(border)
-            .text_color(p.fg_primary)
-            .child(cell(false).text_color(p.fg_muted).child(t("Perks").into_owned()))
-            .child(cell(false).font_weight(FontWeight::BOLD).child(t("Without Wings").into_owned()));
+            .text_size(px(14.))
+            .child(cell(false, true, false, true).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(t("Perks").into_owned()))
+            .child(
+                cell(false, false, false, true)
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::EXTRA_BOLD).text_color(p.fg_primary).child(crate::ui::dir_text::says_line(t("Without Wings").into_owned()))),
+            );
         for entry in &levels {
-            let is_next = next.as_ref().is_some_and(|nx| nx.level == entry.level);
+            let is_next = next_level_no == Some(entry.level);
             head = head.child(
-                cell(is_next)
-                    .child(
-                        v_flex()
-                            .items_center()
-                            .gap(px(2.))
-                            .when(is_next, |d| {
-                                d.child(
-                                    div()
-                                        .px(px(6.))
-                                        .rounded_full()
-                                        .bg(gold)
-                                        .text_size(px(10.))
-                                        .font_weight(FontWeight::EXTRA_BOLD)
-                                        .text_color(gpui::rgb(0x191B27))
-                                        .child(t("Next").into_owned()),
-                                )
-                            })
-                            .child(div().font_weight(FontWeight::BOLD).child(crate::ui::dir_text::says_line(tf("Level {0}", &[n(entry.level as i64)]))))
-                            .child(
+                cell(is_next, false, false, true)
+                    .relative()
+                    .when(is_next, |d| {
+                        d.child(
+                            div().absolute().top(px(6.)).left_0().right_0().flex().justify_center().child(
                                 div()
+                                    .px(px(8.))
+                                    .py(px(1.))
+                                    .rounded_full()
+                                    .bg(wings_gradient())
                                     .text_size(px(11.))
-                                    .text_color(p.fg_muted)
-                                    .child(crate::ui::dir_text::says(tf("{0, plural, one {# Wing} other {# Wings}}", &[n(entry.supercharges as i64)]))),
+                                    .font_weight(FontWeight::EXTRA_BOLD)
+                                    .text_color(deep)
+                                    .child(t("Next").into_owned()),
                             ),
+                        )
+                    })
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(FontWeight::EXTRA_BOLD)
+                            .text_color(if here == entry.level { wp.gold_text } else { p.fg_primary })
+                            .child(crate::ui::dir_text::says_line(tf("Level {0}", &[n(entry.level as i64)]))),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(p.fg_muted)
+                            .child(crate::ui::dir_text::says(tf("{0, plural, one {# Wing} other {# Wings}}", &[n(entry.supercharges as i64)]))),
                     ),
             );
         }
-        table = table.child(head);
+        let mut table = v_flex().w_full().child(head);
         let free_attach = plans.as_ref().map(|p| billing::format_megabytes(p.free.attachments)).unwrap_or_else(|| "\u{2013}".into());
         let free_stream =
             plans.as_ref().map(|p| stream(p.free.video_resolution, p.free.video_framerate)).unwrap_or_else(|| "\u{2013}".into());
@@ -790,59 +1105,70 @@ impl Render for SuperchargeServer {
         rows.push((t("Custom invite link").into_owned(), None, Box::new(|e| e.vanity_invite.then(String::new))));
         let count_rows = rows.len();
         for (i, (label, free, of)) in rows.into_iter().enumerate() {
-            let dash = || div().text_color(p.fg_muted).child("\u{2013}").into_any_element();
+            let last = i + 1 == count_rows;
+            let dash = || div().font_weight(FontWeight::MEDIUM).text_color(p.fg_muted).child("\u{2013}").into_any_element();
             let mut r = hrow()
-                .when(i + 1 < count_rows, |d| d.border_b_1().border_color(border))
-                .text_color(p.fg_primary)
-                .child(cell(false).font_weight(FontWeight::SEMIBOLD).child(label))
-                .child(cell(false).text_color(p.fg_secondary).child(match free {
-                    Some(s) => div().child(crate::ui::dir_text::says(s)).into_any_element(),
+                .text_size(px(14.))
+                .child(cell(false, true, last, false).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(label))
+                .child(cell(false, false, last, false).font_weight(FontWeight::MEDIUM).text_color(p.fg_muted).child(match free {
+                    // "25 MB", "128 kbps" read left to right in Arabic too
+                    Some(s) => div().child(crate::ui::dir_text::says_line(s)).into_any_element(),
                     None => dash(),
                 }));
             for entry in &levels {
-                let is_next = next.as_ref().is_some_and(|nx| nx.level == entry.level);
+                let is_next = next_level_no == Some(entry.level);
                 let value: AnyElement = match of(entry) {
-                    Some(s) if !s.is_empty() => div().child(crate::ui::dir_text::says(s)).into_any_element(),
-                    Some(_) => hrow().justify_center().child(icon("check", 18., gold)).into_any_element(),
+                    Some(s) if !s.is_empty() => div().font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(crate::ui::dir_text::says_line(s)).into_any_element(),
+                    Some(_) => icon("check", 18., p.fg_primary),
                     None => dash(),
                 };
-                r = r.child(cell(is_next).child(value));
+                r = r.child(cell(is_next, false, last, false).child(value));
             }
             table = table.child(r);
         }
-        body = body.child(v_flex().gap(px(14.)).child(section_head(&p, t("Compare levels").into_owned(), None)).child(table));
+        content = content.child(
+            v_flex().gap(px(20.)).child(section_head(&p, t("Compare levels").into_owned(), None)).child(
+                div()
+                    .w_full()
+                    .rounded(px(18.))
+                    .border_1()
+                    .border_color(wp.line)
+                    .bg(wp.box_bg)
+                    .shadow(wp.shadow())
+                    .overflow_hidden()
+                    .child(table),
+            ),
+        );
 
-        // ------------------------------------------------------ reasons
+        // --------------------------------------------------------- reasons
         let reason = |glyph: Option<&str>, text: String| {
-            hrow()
+            wp.boxed(v_flex(), 12.)
                 .flex_1()
+                .flex_basis(px(0.))
                 .min_w(px(200.))
-                .items_start()
-                .gap(px(12.))
-                .p(px(14.))
-                .rounded(px(12.))
-                .bg(tk.card_bg)
-                .border_1()
-                .border_color(border)
+                .min_h(px(150.))
+                .items_center()
+                .justify_center()
+                .gap(px(14.))
+                .px(px(22.))
+                .py(px(26.))
                 .text_size(px(14.))
                 .line_height(px(20.))
                 .text_color(p.fg_secondary)
-                .child(
-                    div()
-                        .flex_none()
-                        .child(match glyph {
-                            Some(g) => icon(g, 26., gold),
-                            None => plain_feather(26., gold),
-                        }),
-                )
-                .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(text)))
+                // the icon alone, in gold, a little larger: no ring or tile
+                .child(match glyph {
+                    Some(g) => icon(g, 32., gold),
+                    None => plain_feather(32., gold),
+                })
+                .child(div().text_center().child(crate::ui::dir_text::says(text)))
         };
-        body = body.child(
-            v_flex().gap(px(14.)).child(section_head(&p, t("Why give Wings").into_owned(), None)).child(
-                div()
-                    .flex()
+        content = content.child(
+            v_flex().gap(px(20.)).child(section_head(&p, t("Why give Wings").into_owned(), None)).child(
+                hrow()
+                    .w_full()
                     .flex_wrap()
-                    .gap(px(10.))
+                    .items_stretch()
+                    .gap(px(16.))
                     .child(reason(Some("users-three"), t("Everyone in the server gets the perks, not only you.").into_owned()))
                     .child(reason(None, t("Your name shows on this page among those who gave.").into_owned()))
                     .child(reason(Some("arrows-clockwise"), t("Take a Wing back and give it elsewhere any time.").into_owned()))
@@ -850,34 +1176,48 @@ impl Render for SuperchargeServer {
             ),
         );
 
-        // ------------------------------------------------------- givers
+        // ---------------------------------------------------------- givers
         if let Some(info) = self.info.as_ref().filter(|i| !i.superchargers.is_empty()) {
             let s = self.state.read(cx);
-            let mut people = div().flex().flex_wrap().gap(px(8.));
+            let mut people = hrow().w_full().flex_wrap().justify_center().gap(px(10.));
             for entry in &info.superchargers {
                 let known = s.store.user(&entry.user_id).is_some();
                 let who = crate::ui::people::name_in(&s.store, &entry.user_id, None);
                 let uid = entry.user_id.clone();
                 let st = self.state.clone();
+                let hi = wp.surface_hi;
                 people = people.child(
-                    hrow()
+                    wp.boxed(hrow(), 12.)
                         .id(SharedString::from(format!("giver-{}", entry.user_id)))
-                        .gap(px(10.))
-                        .px(px(10.))
-                        .py(px(8.))
-                        .rounded(px(12.))
-                        .bg(tk.card_bg)
-                        .border_1()
-                        .border_color(border)
-                        .when(known, |d| d.cursor_pointer())
+                        .w(px(260.))
+                        .items_center()
+                        .gap(px(12.))
+                        .py(px(10.))
+                        .when(rtl, |d| d.pr(px(10.)).pl(px(14.)))
+                        .when(!rtl, |d| d.pl(px(10.)).pr(px(14.)))
+                        .when(known, |d| d.cursor_pointer().hover(move |d| d.bg(hi)))
                         .child(crate::ui::avatar::avatar(crate::ui::avatar::user_avatar(s, &entry.user_id, None), 40., &p, None))
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(who))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(p.fg_primary)
+                                .child(crate::ui::dir_text::auto_line(who)),
+                        )
                         .child(
                             hrow()
-                                .gap(px(3.))
-                                .text_size(px(12.))
-                                .text_color(gold)
-                                .child(plain_feather(12., gold))
+                                .flex_none()
+                                .items_center()
+                                .gap(px(4.))
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .text_color(wp.gold_text)
+                                .child(plain_feather(12., wp.gold_text))
                                 .child(billing::digits(entry.count as u64)),
                         )
                         .when(known, |d| {
@@ -887,10 +1227,10 @@ impl Render for SuperchargeServer {
                         }),
                 );
             }
-            body = body.child(v_flex().gap(px(14.)).child(section_head(&p, t("Gave Wings").into_owned(), None)).child(people));
+            content = content.child(v_flex().gap(px(20.)).child(section_head(&p, t("Gave Wings").into_owned(), None)).child(people));
         }
 
-        // ---------------------------------------------------------- faq
+        // ------------------------------------------------------------- faq
         let qa = [
             ("What is a Wing?", "A Wing is a monthly gift to a server or a team. The more Wings a server has, the higher its level, and everyone in it gets that level's perks."),
             ("How do I give one?", "Press Give a Wing on this page. A free Wing from Zrzur Plus goes here at once; otherwise you buy one for this server."),
@@ -905,74 +1245,194 @@ impl Render for SuperchargeServer {
                 "A bought Wing stays until the end of the month you paid for, then leaves the server. Cancel any time in Settings, Subscriptions.",
             ),
         ];
-        let mut faq = v_flex().w_full().rounded(px(14.)).border_1().border_color(border).overflow_hidden();
+        let mut faq = v_flex().w_full().max_w(px(860.)).mx_auto().gap(px(8.));
         for (i, (q, a)) in qa.iter().enumerate() {
             let open = self.faq[i];
             faq = faq.child(
                 v_flex()
-                    .when(i > 0, |d| d.border_t_1().border_color(border))
+                    .rounded(px(14.))
+                    .border_1()
+                    .border_color(if open { wp.line_strong } else { wp.line })
+                    .bg(wp.box_bg)
+                    .shadow(wp.shadow())
                     .child(
                         hrow()
                             .id(SharedString::from(format!("faq-{i}")))
                             .w_full()
+                            .items_center()
                             .justify_between()
-                            .px(px(16.))
+                            .gap(px(12.))
+                            .px(px(18.))
                             .py(px(14.))
                             .cursor_pointer()
-                            .text_size(px(14.))
+                            .text_size(px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.fg_primary)
-                            .child(t(q).into_owned())
-                            .child(icon(if open { "minus" } else { "plus" }, 16., p.fg_muted))
+                            .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(t(q))))
+                            .child(div().flex_none().child(icon(if open { "caret-up" } else { "caret-down" }, 16., p.fg_muted)))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.faq[i] = !this.faq[i];
                                 cx.notify();
                             })),
                     )
                     .when(open, |d| {
-                        d.child(div().px(px(16.)).pb(px(14.)).text_size(px(14.)).line_height(px(21.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(t(a))))
+                        d.child(div().px(px(18.)).pb(px(16.)).text_size(px(14.)).line_height(px(22.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(t(a))))
                     }),
             );
         }
-        body = body.child(v_flex().gap(px(14.)).child(section_head(&p, t("Questions about Wings").into_owned(), None)).child(faq));
+        content = content.child(v_flex().gap(px(20.)).child(section_head(&p, t("Questions about Wings").into_owned(), None)).child(faq));
 
-        // ---------------------------------------------------- give box
+        // ===================================================== the page
+        let radius = frame::dialog_radius();
+        let inner = crate::ui::kit::shape::inner_of(radius, 1.);
+        let height = (f32::from(window.viewport_size().height) - 80.).max(320.);
+        let scroller = div()
+            .id("server-wings-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(v_flex().w_full().child(hero).child(content));
+
+        // `Close`: always in reach, above the page as it scrolls
+        let close = div()
+            .id("server-wings-close")
+            .absolute()
+            .top(px(16.))
+            .when(rtl, |d| d.left(px(16.)))
+            .when(!rtl, |d| d.right(px(16.)))
+            .size(px(40.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(12.))
+            .bg(gpui::black().opacity(0.28))
+            .cursor_pointer()
+            .hover(|d| d.bg(gpui::black().opacity(0.42)))
+            .on_click(|_, window, cx| window.close_dialog(cx))
+            .child(icon("x", 20., p.fg_primary));
+
+        // `Sticky`: the server and the button, always at hand at the bottom
+        let sticky_btn = {
+            let me = me.clone();
+            give_button("server-wings-sticky", 42., give_off)
+                .child(plain_feather(16., deep))
+                .child(t("Give a Wing").into_owned())
+                .when(!give_off, |d| {
+                    d.on_click(move |_, window, cx| {
+                        let _ = me.update(cx, |v, cx| v.press_give(window, cx));
+                    })
+                })
+        };
+        let sticky = div().absolute().left_0().right_0().bottom(px(16.)).px(px(12.)).flex().justify_center().child(
+            wp.boxed(hrow(), 16.)
+                .max_w_full()
+                .items_center()
+                .gap(px(12.))
+                .py(px(8.))
+                .when(rtl, |d| d.pr(px(12.)).pl(px(8.)))
+                .when(!rtl, |d| d.pl(px(12.)).pr(px(8.)))
+                .child(crate::ui::frame::server_icon(icon_url.clone(), &name, 28.))
+                .child(
+                    div()
+                        .max_w(px(420.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(p.fg_primary)
+                        .child(crate::ui::dir_text::auto_line(name.clone())),
+                )
+                .child(sticky_btn),
+        );
+
+        let mut page = v_flex()
+            .id("server-wings-page")
+            .role(gpui::Role::Dialog)
+            .aria_label(tf("Wings for {0}", &[arg(crate::ui::pages::applications::isolate(&name))]))
+            .relative()
+            .w_full()
+            .h(px(height))
+            .rounded(px(inner))
+            .bg(wp.ink)
+            .text_color(p.fg_primary)
+            .when(rtl, |d| d.text_right())
+            // GPUI clips to rectangles only: a lip in the hero's top colour
+            // keeps the page's top corners round while the hero scrolls
+            .child(div().flex_none().h(px(LIP)).rounded_t(px(inner)).bg(wp.surface))
+            .child(scroller)
+            .child(close)
+            .child(sticky);
+
+        // ------------------------------------- the payment window (sheet)
         if self.sheet {
             let mut sheet = v_flex()
-                .w_full()
-                .gap(px(12.))
-                .p(px(18.))
-                .rounded(px(crate::ui::kit::shape::card()))
+                .id("server-wings-checkout")
+                .occlude()
+                .w(px(480.))
+                .max_w_full()
+                .max_h_full()
+                .overflow_y_scroll()
+                .gap(px(14.))
+                .p(px(22.))
+                .rounded(px(26.))
                 .border_1()
-                .border_color(gold.opacity(0.5))
-                .bg(tk.card_bg)
+                .border_color(gold.opacity(0.45))
+                .bg(wp.surface)
+                .shadow(vec![shadow(gpui::black().opacity(0.6), 40., 90., 0., false)])
+                .on_click(|_, _, cx| cx.stop_propagation())
                 .child(
                     hrow()
+                        .items_center()
                         .gap(px(12.))
+                        .pb(px(14.))
+                        .border_b_1()
+                        .border_color(wp.line)
                         .child(crate::ui::frame::server_icon(icon_url.clone(), &name, 44.))
                         .child(
                             v_flex()
                                 .flex_1()
                                 .min_w_0()
-                                .child(div().text_size(px(17.)).font_weight(FontWeight::EXTRA_BOLD).text_color(p.fg_primary).child(t("Give a Wing").into_owned()))
-                                .child(div().text_size(px(13.)).text_color(p.fg_secondary).child(name.clone())),
+                                .child(div().text_size(px(18.)).font_weight(FontWeight::EXTRA_BOLD).text_color(p.fg_primary).child(t("Give a Wing").into_owned()))
+                                .child(
+                                    div()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_ellipsis()
+                                        .text_size(px(13.))
+                                        .text_color(p.fg_muted)
+                                        .child(crate::ui::dir_text::auto_line(name.clone())),
+                                ),
                         )
                         .child(
                             div()
                                 .id("wings-sheet-close")
-                                .p(px(6.))
-                                .rounded_full()
+                                .flex_none()
+                                .size(px(34.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(10.))
+                                .border_1()
+                                .border_color(wp.box_border)
                                 .cursor_pointer()
-                                .hover(|d| d.opacity(0.7))
-                                .child(icon("x", 18., p.fg_muted))
+                                .hover(|d| d.bg(gpui::white().opacity(0.06)))
+                                .child(icon("x", 18., p.fg_secondary))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    cx.stop_propagation();
                                     this.sheet = false;
                                     cx.notify();
                                 })),
                         ),
                 );
+            if let Some(e) = self.error.clone() {
+                sheet = sheet.child(error_line(&p, e, None));
+            }
             if unplaced.is_empty() && !store {
-                sheet = sheet.child(div().text_size(px(13.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(t("Feathers come with Zrzur Plus, which opens soon."))));
+                // the store is closed: no dead button, no price, one calm line
+                sheet = sheet.child(
+                    div().text_center().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(t("Feathers come with Zrzur Plus, which opens soon."))),
+                );
             } else {
                 if unplaced.is_empty() && billing::checkout_available(cx) {
                     sheet = sheet.child(pay_picker(&p, &self.pay, pending, false, cx, |v: &mut Self| &mut v.pay));
@@ -980,11 +1440,11 @@ impl Render for SuperchargeServer {
                 let checkout_open = billing::checkout_available(cx);
                 let blocked = pending || (unplaced.is_empty() && (!checkout_open || plans.is_none() || !self.pay.consent));
                 let me = me.clone();
-                let mut btn = give_button("wings-give", false, blocked).child(plain_feather(18., gpui::rgb(0x191B27).into()));
+                let mut btn = give_button("wings-give", 50., blocked).w_full().child(plain_feather(18., deep));
                 btn = if unplaced.is_empty() {
                     btn.child(t("Give a Wing").into_owned())
-                        .child(div().w(px(1.)).h(px(16.)).bg(gpui::rgb(0x191B27)).opacity(0.3))
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(crate::ui::dir_text::says_line(tf("{0}/month", &[arg(price.clone())]))))
+                        .child(div().w(px(1.)).h(px(20.)).bg(p.fg_primary.opacity(0.45)))
+                        .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).opacity(0.95).child(crate::ui::dir_text::says_line(tf("{0}/month", &[arg(price.clone())]))))
                 } else {
                     btn.child(if free_wing { t("Give your free Wing") } else { t("Give your Wing") }.into_owned())
                 };
@@ -994,11 +1454,13 @@ impl Render for SuperchargeServer {
                     })
                 }));
                 if buying && plans.is_some() && !checkout_open {
-                    sheet = sheet.child(div().text_size(px(13.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(t("Purchases aren't open yet."))));
+                    sheet = sheet.child(div().text_center().text_size(px(13.)).text_color(p.fg_primary).child(crate::ui::dir_text::says(t("Purchases aren't open yet."))));
                 }
                 if buying && plans.is_some() {
                     sheet = sheet.child(
                         v_flex()
+                            .items_center()
+                            .text_center()
                             .text_size(px(12.))
                             .text_color(p.fg_muted)
                             .child(crate::ui::dir_text::says(tf(
@@ -1010,21 +1472,30 @@ impl Render for SuperchargeServer {
                 }
             }
             // (lane motion) `zPopIn .28s` (0.2, 0.8, 0.2, 1): rises 6 px and fades in (scale .96 waits for K29)
-            body = body.child(crate::ui::kit::presence::css_once(sheet, "wings-sheet-pop", 280, crate::ui::kit::presence::Curve::Micro, |d, t| {
+            let sheet = crate::ui::kit::presence::css_once(sheet, "wings-sheet-pop", 280, crate::ui::kit::presence::Curve::Micro, |d, t| {
                 d.opacity(t.clamp(0., 1.)).relative().top(px(6. * (1. - t)))
-            }));
+            });
+            page = page.child(
+                div()
+                    .id("server-wings-sheet-layer")
+                    .occlude()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(inner))
+                    .bg(Hsla::from(gpui::rgba(0x060402A8)))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .px(px(16.))
+                    .py(px(24.))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.sheet = false;
+                        cx.notify();
+                    }))
+                    .child(sheet),
+            );
         }
-
-        // the sticky bar of the web becomes the dialog's footer action
-        let me2 = me.clone();
-        Frame::new("supercharge-server")
-            .title(tf("Wings for {0}", &[arg(crate::ui::pages::applications::isolate(&name))]))
-            .max_height(820.)
-            .child(body)
-            // (lane giftupd) the title's X closes it: no "Close" beside it
-            .action(Action::new(t("Give a Wing").into_owned()).loading(pending).disabled(give_off).on_click(move |window, cx| {
-                let _ = me2.update(cx, |v, cx| v.press_give(window, cx));
-            }))
+        page
     }
 }
 

@@ -13,16 +13,16 @@ use gpui::{
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient,
     prelude::FluentBuilder, px, relative,
 };
-use gpui::StyledImage as _;
 use gpui_component::{Icon, WindowExt as _, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
 
-use super::frame::{self, Frame, Size};
+use super::frame::{self, Size};
 use crate::state::{AppState, SettingsTarget};
 use crate::ui::settings::parts::{self, hrow};
+use crate::ui::kit::icon::{DrawnTone, FeatherTone, drawn_feather_turned, feather_field, feather_icon};
 use crate::ui::{arg, colors, is_rtl, tf};
 
 // ------------------------------------------------------------- the data
@@ -341,8 +341,30 @@ enum Tone {
     Ok,
 }
 
+/// A sentence of the interface in the interface's direction: wrapped
+/// lines keep their order in Arabic (a plain string wrapped its first
+/// words onto the last line).
+fn say(s: impl AsRef<str>) -> AnyElement {
+    crate::ui::dir_text::says(s)
+}
+
+/// What a [`notice`] holds: a sentence, or a column of parts.
+trait NoticeBody {
+    fn into_body(self) -> AnyElement;
+}
+impl NoticeBody for String {
+    fn into_body(self) -> AnyElement {
+        say(self)
+    }
+}
+impl NoticeBody for gpui::Div {
+    fn into_body(self) -> AnyElement {
+        self.into_any_element()
+    }
+}
+
 /// `Notice`: an icon and a few lines in a box.
-fn notice(p: &crate::theme::Palette, tone: Tone, icon: L, body: impl IntoElement) -> gpui::Div {
+fn notice(p: &crate::theme::Palette, tone: Tone, icon: L, body: impl NoticeBody) -> gpui::Div {
     let (bg, border, icon_color) = match tone {
         Tone::Plain => (frame::box_bg(), frame::box_border(), p.fg_muted),
         Tone::Test => (frame::box_bg(), frame::box_border(), p.warning),
@@ -378,7 +400,7 @@ fn notice(p: &crate::theme::Palette, tone: Tone, icon: L, body: impl IntoElement
                     }
                 }),
         )
-        .child(div().flex_1().min_w_0().child(body))
+        .child(div().flex_1().min_w_0().child(body.into_body()))
 }
 
 /// `VatNote`: "incl. VAT" under a price.
@@ -453,7 +475,7 @@ fn link_button(
 }
 
 fn small(p: &crate::theme::Palette, s: String) -> gpui::Div {
-    div().text_size(px(11.)).text_color(p.fg_secondary).child(s)
+    div().text_size(px(11.)).text_color(p.fg_secondary).child(say(s))
 }
 
 // ------------------------------------------------------------- the view
@@ -805,11 +827,15 @@ impl Render for PromoteServer {
 
         // ---- hero
         let close_hover = p.fg_primary;
-        let icon_radius = if bot { 24. } else { 14. };
+        // the web clips the hero to the dialog's rounded corners; GPUI clips
+        // only to rectangles, so the hero rounds its own top corners and stays
+        // above the scrolling body (it scrolled away with square corners)
+        let top_radius = crate::ui::kit::shape::inner_of(frame::dialog_radius(), 1.);
         let hero = v_flex()
             .flex_none()
             .relative()
             .overflow_hidden()
+            .rounded_t(px(top_radius))
             .items_center()
             .gap(px(6.))
             .pt(px(30.))
@@ -824,6 +850,8 @@ impl Render for PromoteServer {
             ))
             .border_b_1()
             .border_color(p.border_soft)
+            // `<FeatherField />`: Zrzur's drawn white feathers drifting behind
+            .child(feather_field(DrawnTone::White, false))
             .child(
                 div()
                     .id("promote-close")
@@ -842,26 +870,30 @@ impl Render for PromoteServer {
                     .on_click(|_, window, cx| window.close_dialog(cx))
                     .child(Icon::new(L::X).size(px(18.))),
             )
-            .child(
+            // `HeroIcon`: the server (rounded square) or bot (circle) on its
+            // own, no ring or frame, lifted by a soft shadow. The picture is
+            // clipped to its own corners (a rounded box round an image left
+            // the image square).
+            .child({
+                let radius = if bot { 24. } else { f32::from(crate::ui::frame::server_radius(48.)) };
+                let pic = if bot {
+                    crate::ui::frame::round_icon(self.target.icon.clone(), &self.target.name, 48.)
+                } else {
+                    crate::ui::frame::server_icon_on(self.target.icon.clone(), &self.target.name, 48., p.field)
+                };
                 div()
+                    .flex_none()
                     .size(px(48.))
-                    .rounded(px(icon_radius))
-                    .overflow_hidden()
-                    .bg(p.field)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .map(|d| match &self.target.icon {
-                        Some(url) => d.child(
-                            gpui::img(SharedString::from(url.clone()))
-                                .size(px(48.))
-                                .object_fit(gpui::ObjectFit::Cover),
-                        ),
-                        None => d.child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&self.target.name))),
-                    }),
-            )
+                    .rounded(px(radius))
+                    .shadow(vec![gpui::BoxShadow {
+                        color: gpui::black().opacity(0.45),
+                        offset: gpui::point(px(0.), px(10.)),
+                        blur_radius: px(22.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    }])
+                    .child(pic)
+            })
             .child(
                 div()
                     .mt(px(8.))
@@ -878,7 +910,30 @@ impl Render for PromoteServer {
                     ),
             );
 
-        let frame = Frame::new("promote").bare().show_close(false).child(hero);
+        let title = if bot { t("Promote your bot") } else { t("Promote your server") }.into_owned();
+        let max_h = (f32::from(_window.viewport_size().height) - 96.).min(640.).max(160.);
+        let frame = |body: gpui::Div| {
+            v_flex()
+                .id("promote")
+                .role(gpui::Role::Dialog)
+                .aria_label(title.clone())
+                .relative()
+                .w_full()
+                .max_h(px(max_h))
+                .text_color(p.fg_primary)
+                .when(is_rtl(), |d| d.text_right())
+                .child(hero)
+                .child(
+                    div()
+                        .id("promote-body")
+                        .flex_shrink(1.)
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .text_size(px(15.))
+                        .line_height(px(24.))
+                        .child(body),
+                )
+        };
 
         let Some(s) = self.status.clone() else {
             // loading, or the offer could not be read
@@ -886,10 +941,9 @@ impl Render for PromoteServer {
                 .items_center()
                 .p(px(24.))
                 .text_color(p.fg_muted)
-                .bg(bg_raised())
                 .map(|d| match &self.load_error {
                     None => d.child(t("Loading…").into_owned()),
-                    Some(e) => d.child(div().child(e.clone())).child(
+                    Some(e) => d.child(div().child(say(e))).child(
                         div()
                             .id("promote-retry")
                             .mt(px(12.))
@@ -912,7 +966,7 @@ impl Render for PromoteServer {
                             .child(t("Try again").into_owned()),
                     ),
                 });
-            return frame.child(body);
+            return frame(body);
         };
 
         let busy = self.busy;
@@ -922,8 +976,7 @@ impl Render for PromoteServer {
             .gap(px(12.))
             .pt(px(18.))
             .px(px(20.))
-            .pb(px(22.))
-            .bg(bg_floating());
+            .pb(px(22.));
 
         if let Some(e) = &self.error {
             body = body.child(notice(&p, Tone::Warn, L::CircleAlert, e.clone()));
@@ -961,7 +1014,7 @@ impl Render for PromoteServer {
                 v_flex()
                     .items_start()
                     .gap(px(6.))
-                    .child(div().child(text))
+                    .child(div().child(say(text)))
                     .when(!bot, |d| {
                         d.child(
                             link_button(
@@ -1019,7 +1072,7 @@ impl Render for PromoteServer {
                 .items_center()
                 .gap(px(10.))
                 .mt(px(4.))
-                .child(Icon::new(L::Feather).size(px(20.)).text_color(premium()))
+                .child(feather_icon(20., FeatherTone::Plain, premium(), p.fg_muted))
                 .child(
                     div()
                         .flex_1()
@@ -1071,18 +1124,30 @@ impl Render for PromoteServer {
                 .border_b_1()
                 .border_color(p.border_soft)
                 .text_color(p.fg_primary)
-                .child(
-                    // one, two or three feathers, side by side
+                .child({
+                    // `Fan`: one, two or three of Zrzur's drawn crimson
+                    // feathers, fanned a little, drawn left to right always
+                    let count = feathers(&tier.kind);
                     h_row_ltr()
                         .items_end()
                         .h(px(36.))
                         .mb(px(10.))
-                        .children((0..feathers(&tier.kind)).map(|_| {
+                        .children((0..count).map(move |i| {
+                            let (deg, lift) = match (count, i) {
+                                (2, 0) => (-10., 0.),
+                                (2, _) => (8., 0.),
+                                (3, 0) => (-16., 0.),
+                                (3, 1) => (0., -4.),
+                                (3, _) => (14., 0.),
+                                _ => (0., 0.),
+                            };
                             div()
                                 .mx(px(-3.))
-                                .child(Icon::new(L::Feather).size(px(30.)).text_color(premium_fill()))
-                        })),
-                )
+                                .relative()
+                                .top(px(lift))
+                                .child(drawn_feather_turned(DrawnTone::Crimson, 30., deg, Some((3., 6., 0.45))))
+                        }))
+                })
                 .child(
                     hrow()
                         .w_full()
@@ -1187,6 +1252,7 @@ impl Render for PromoteServer {
                 });
             tiers = tiers.child(
                 v_flex()
+                    .id(SharedString::from(format!("promote-tier-{}", tier.kind)))
                     .flex_1()
                     .flex_basis(px(0.))
                     .min_w(px(170.))
@@ -1200,6 +1266,10 @@ impl Render for PromoteServer {
                         premium().opacity(0.55)
                     } else {
                         p.border_soft
+                    })
+                    .when(!active && !popular, |d| {
+                        let edge = p.fg_primary.opacity(0.16);
+                        d.hover(move |d| d.border_color(edge))
                     })
                     .when(active, |d| d.border_2())
                     .child(head)
@@ -1409,10 +1479,9 @@ impl Render for PromoteServer {
         body = body.child(section);
 
         body = body.child(
-            div().text_size(px(12.)).line_height(px(18.)).text_color(p.fg_muted).child(
-                t("Paid listings follow the same rules as everyone else. One that's locked, renamed to something blocked, or removed for breaking the rules stops showing, with no refund.")
-                    .into_owned(),
-            ),
+            div().text_size(px(12.)).line_height(px(18.)).text_color(p.fg_muted).child(say(
+                t("Paid listings follow the same rules as everyone else. One that's locked, renamed to something blocked, or removed for breaking the rules stops showing, with no refund."),
+            )),
         );
 
         // ---- the confirm bar
@@ -1420,7 +1489,7 @@ impl Render for PromoteServer {
             body = body.child(self.confirm_bar(&p, &pending, &s, cx));
         }
 
-        frame.child(body)
+        frame(body)
     }
 }
 
@@ -1455,7 +1524,7 @@ impl PromoteServer {
                 "If it hasn't started within {0} days, you get all your money back automatically.",
                 &[arg(s.max_wait_days.unwrap_or(14).to_string())],
             ));
-            text = text.child(div().child(line));
+            text = text.child(div().child(say(line)));
         } else {
             text = text.child(div().child(crate::ui::dir_text::says_line(tf(
                 "{0} for {1} days: {2}, paid once.",
@@ -1515,7 +1584,7 @@ impl PromoteServer {
                                 v_flex()
                                     .gap(px(2.))
                                     .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(title))
-                                    .child(div().text_size(px(13.)).line_height(relative(1.4)).text_color(p.fg_muted).child(line)),
+                                    .child(div().text_size(px(13.)).line_height(relative(1.4)).text_color(p.fg_muted).child(say(line))),
                             ),
                     );
                 }
@@ -1559,7 +1628,7 @@ impl PromoteServer {
                                 .text_size(px(13.))
                                 .line_height(relative(1.45))
                                 .text_color(p.fg_secondary)
-                                .child(label),
+                                .child(say(label)),
                         ),
                 )
             });

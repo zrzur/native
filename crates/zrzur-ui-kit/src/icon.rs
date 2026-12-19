@@ -304,6 +304,46 @@ pub fn drawn_feather(tone: DrawnTone, size: f32, crop: bool) -> Img {
     drawn_feather_art(art, size, crop)
 }
 
+/// A drawn feather turned by `deg` round the middle of its box (the web's
+/// `rotate` with the default `transform-origin`), with an optional
+/// `drop-shadow(0 dy blur rgb(0 0 0 / alpha))` drawn into the picture, as
+/// GPUI turns and shadows no picture by itself. Uncropped 48 box, as the
+/// web's `<DrawnFeather>` without `crop`.
+pub fn drawn_feather_turned(tone: DrawnTone, size: f32, deg: f32, shadow: Option<(f32, f32, f32)>) -> Img {
+    let art = match tone {
+        DrawnTone::White => "plus_6m",
+        DrawnTone::Gold => "plus_24m",
+        DrawnTone::Crimson => "plus",
+    };
+    let s = size;
+    let key = format!("turned|{art}|{size}|{deg}|{shadow:?}");
+    let pic = cached(key, || {
+        let src = FEATHER_ART
+            .iter()
+            .find(|(n, _)| *n == art)
+            .map(|(_, s)| *s)
+            .unwrap_or("<svg></svg>");
+        // px of the picture are 48/size units of the box
+        let k = 48. / size.max(1.);
+        let (filter, use_filter) = match shadow {
+            Some((dy, blur, alpha)) => (
+                format!(
+                    r##"<defs><filter id="zsh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="{}" stdDeviation="{}" flood-color="#000" flood-opacity="{alpha}"/></filter></defs>"##,
+                    dy * k,
+                    blur * k / 2.
+                ),
+                r#" filter="url(#zsh)""#,
+            ),
+            None => (String::new(), ""),
+        };
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 48 48">{filter}<g{use_filter}><g transform="rotate({deg} 24 24)">{}</g></g></svg>"#,
+            inner(src)
+        )
+    });
+    img(pic).size(px(size)).flex_none()
+}
+
 /// `DRIFT` of PremiumArt.tsx: x%, y%, size, rotation, opacity.
 const DRIFT: [(f32, f32, f32, f32, f32); 8] = [
     (4., 10., 40., -12., 0.55),
@@ -317,10 +357,10 @@ const DRIFT: [(f32, f32, f32, f32, f32); 8] = [
 ];
 
 /// `FeatherField`: drawn feathers scattered over a header (absolute, fills
-/// its parent). Rotation is not drawn (GPUI rotates only SVG icons).
+/// its parent), each turned as the web turns it.
 pub fn feather_field(tone: DrawnTone, end_only: bool) -> Div {
     let mut d = div().absolute().inset_0().overflow_hidden();
-    for (x, y, size, _rot, opacity) in DRIFT
+    for (x, y, size, rot, opacity) in DRIFT
         .iter()
         .copied()
         .filter(|(x, ..)| !end_only || *x >= 45.)
@@ -331,7 +371,7 @@ pub fn feather_field(tone: DrawnTone, end_only: bool) -> Div {
                 .left(relative(x / 100.))
                 .top(relative(y / 100.))
                 .opacity(opacity)
-                .child(drawn_feather(tone, size, false)),
+                .child(drawn_feather_turned(tone, size, rot, None)),
         );
     }
     d
