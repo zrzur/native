@@ -16,8 +16,8 @@
     },
     {
       "path": ".github/workflows/native-build.yml",
-      "sha256": "cd54b2dcb0f0e4571ff2c0c7e8842f5ae7a60b159f11c46c9e58569c251f3d20",
-      "bytes": 4675,
+      "sha256": "65c36a3204ca67cd550fa3d8af0a7655d135fca75b49296eb67ce9922a15e845",
+      "bytes": 5129,
       "category": "reviewed-build-and-ci"
     },
     {
@@ -9306,6 +9306,12 @@
       "path": "scripts/build.sh",
       "sha256": "a471bc3dd55fdbdb20869cf043e1f7c4c03feef3ebd779418ba05d4dda9df556",
       "bytes": 6162,
+      "category": "reviewed-build-and-ci"
+    },
+    {
+      "path": "scripts/fetch-webrtc.sh",
+      "sha256": "6dd34cc8c5fc14174c7988953a57fbc3025f2fd1d711ade89f01c192d6360b76",
+      "bytes": 1633,
       "category": "reviewed-build-and-ci"
     },
     {
