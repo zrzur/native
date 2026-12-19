@@ -4980,4 +4980,21 @@ mod composer_direction_tests {
         assert!(pieces.iter().any(|(r, rtl)| !rtl && &mixed[r.clone()] == "Zrzur"));
         assert_eq!(visual_pieces("", &[], true), vec![]);
     }
+
+    #[test]
+    fn a_command_typed_in_an_arabic_composer_row_keeps_its_slash() {
+        // "اكتب /play <tok>": "/play" is one left-to-right piece, slash first
+        // (alone the slash took the row's direction and read "play/")
+        let text = "اكتب /play :01ABCDEF:";
+        let tok = text.len() - ":01ABCDEF:".len()..text.len();
+        let pieces = visual_pieces(text, &[tok], true);
+        let slash = text.find('/').unwrap();
+        let (range, rtl) = pieces.iter().find(|(r, _)| r.contains(&slash)).unwrap();
+        assert!(!rtl, "{pieces:?}");
+        assert!(text[range.clone()].starts_with("/play"), "{pieces:?}");
+        // a path is not a command
+        let path = "افتح a/b";
+        let pieces = visual_pieces(path, &[], true);
+        assert!(pieces.iter().any(|(r, rtl)| !rtl && &path[r.clone()] == "a/b"), "{pieces:?}");
+    }
 }

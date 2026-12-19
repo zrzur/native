@@ -3633,6 +3633,7 @@ dependencies = [
  "unicode-segmentation",
  "web-time",
  "windows 0.62.2",
+ "zrzur-bidi",
 ]
 
 [[package]]

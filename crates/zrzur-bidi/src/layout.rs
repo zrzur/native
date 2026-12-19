@@ -9,7 +9,7 @@
 
 use std::ops::Range;
 
-use unicode_bidi::{Level, ParagraphBidiInfo};
+use unicode_bidi::{BidiInfo, Level, ParagraphBidiInfo};
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -382,7 +382,7 @@ fn after_leading_slash(text: &str, pos: usize) -> bool {
 /// (`/play`, `/quran start`): at the start of the text or after a space, an
 /// isolate mark or an opening bracket or quote, and followed by an ASCII
 /// letter or digit. Paths (`a/b`) and addresses (`https://`) are left alone.
-pub(crate) fn command_slashes(text: &str) -> impl Iterator<Item = usize> + '_ {
+pub fn command_slashes(text: &str) -> impl Iterator<Item = usize> + '_ {
     text.match_indices('/').map(|(i, _)| i).filter(move |&i| {
         let next_ok = text[i + 1..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric());
         let prev_ok = text[..i].chars().next_back().is_none_or(|c| {
@@ -390,6 +390,30 @@ pub(crate) fn command_slashes(text: &str) -> impl Iterator<Item = usize> + '_ {
         });
         next_ok && prev_ok
     })
+}
+
+/// UAX #9 analysis of `text` (`level`: the paragraph level, `None` from its
+/// first strong letter) in which every slash command's `/`
+/// ([`command_slashes`]) counts as a Latin letter, so it reads with its
+/// name: "اكتب /play" keeps "/play", not "play/". Same byte offsets as
+/// `text`; for code that reorders with `unicode_bidi` itself (the composer).
+pub fn command_bidi_info(text: &str, level: Option<Level>) -> BidiInfo<'_> {
+    let slashes: Vec<usize> = command_slashes(text).collect();
+    if slashes.is_empty() {
+        return BidiInfo::new(text, level);
+    }
+    let mut bytes = text.as_bytes().to_vec();
+    for i in slashes {
+        bytes[i] = b'a';
+    }
+    let proxy = String::from_utf8(bytes).expect("an ASCII byte for an ASCII byte");
+    let info = BidiInfo::new(&proxy, level);
+    BidiInfo {
+        text,
+        original_classes: info.original_classes,
+        levels: info.levels,
+        paragraphs: info.paragraphs,
+    }
 }
 
 /// Break one hard line into line ranges (each with "ends at a forced
@@ -711,6 +735,33 @@ mod slash_tests {
         assert!(found("https://x.y/path").is_empty());
         assert!(found("1 / 2").is_empty());
         assert!(found("/آية").is_empty());
+    }
+
+    #[test]
+    fn command_bidi_info_keeps_the_slash_with_its_name() {
+        use unicode_bidi::Level;
+        let visual = |text: &str| -> Vec<(String, bool)> {
+            let info = super::command_bidi_info(text, Some(Level::rtl()));
+            assert_eq!(info.text, text);
+            let para = &info.paragraphs[0];
+            let (levels, runs) = info.visual_runs(para, para.range.clone());
+            runs.into_iter()
+                .filter(|r| !r.is_empty())
+                .map(|r| (text[r.clone()].to_string(), levels[r.start].is_rtl()))
+                .collect()
+        };
+        // "/play" is one left-to-right run, slash first
+        let runs = visual("اكتب /play");
+        assert!(runs.contains(&("/play".to_string(), false)), "{runs:?}");
+        let runs = visual("/play شغّل");
+        assert!(runs.contains(&("/play".to_string(), false)), "{runs:?}");
+        // paths keep the plain analysis
+        let plain = unicode_bidi::BidiInfo::new("ملف a/b", Some(Level::rtl()));
+        assert_eq!(super::command_bidi_info("ملف a/b", Some(Level::rtl())).levels, plain.levels);
+        // offsets are the text's: the caret code reads the same bytes
+        let info = super::command_bidi_info("اكتب /play", None);
+        assert_eq!(info.levels.len(), "اكتب /play".len());
+        assert!(info.paragraphs[0].level.is_rtl());
     }
 
     #[test]

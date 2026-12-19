@@ -30,5 +30,6 @@ pub use direction::{
     has_letter_of, is_rtl_letter, isolate, isolated_for_shaping,
 };
 pub use layout::{
-    BaseDirection, Cluster, LayoutOptions, Line, ParagraphLayout, Run, layout_paragraph,
+    BaseDirection, Cluster, LayoutOptions, Line, ParagraphLayout, Run, command_bidi_info,
+    command_slashes, layout_paragraph,
 };

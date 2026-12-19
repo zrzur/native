@@ -97,6 +97,13 @@ pub fn visual_pieces(text: &str, tokens: &[Range<usize>], para_rtl: bool) -> Vec
     for t in &tokens {
         masked[t.clone()].fill(b'*');
     }
+    // (Zrzur) a slash command's `/` reads with its name ("/play", not
+    // "play/"): an 'a' stands for it, as in messages (zrzur-bidi)
+    for i in zrzur_bidi::command_slashes(text) {
+        if masked[i] == b'/' {
+            masked[i] = b'a';
+        }
+    }
     let Ok(masked) = String::from_utf8(masked) else {
         return logical();
     };
@@ -166,7 +173,7 @@ pub(crate) fn shape_line(
     }
     let owned = text.to_string();
     let level = para_rtl.map(|rtl| if rtl { Level::rtl() } else { Level::ltr() });
-    let info = BidiInfo::new(&owned, level);
+    let info = zrzur_bidi::command_bidi_info(&owned, level);
     shape_row(window, text, font_size, runs, Some(&info), 0)
 }
 
@@ -174,10 +181,12 @@ pub(crate) fn shape_line(
 /// made once and shared by its wrapped rows, so a neutral at a row's edge
 /// (the `/` of a wrapped link, a `»`) is resolved between its neighbours in
 /// the paragraph, as a browser does, not at the row's edge. `None` for a
-/// left-to-right paragraph without right-to-left letters.
+/// left-to-right paragraph without right-to-left letters. A slash command's
+/// `/` reads with its name (`zrzur_bidi::command_bidi_info`): "اكتب /play"
+/// shows "/play", not "play/"; offsets stay the text's.
 pub(crate) fn paragraph_bidi(text: &str, para_rtl: bool) -> Option<BidiInfo<'_>> {
     (para_rtl || has_rtl(text)).then(|| {
-        BidiInfo::new(text, Some(if para_rtl { Level::rtl() } else { Level::ltr() }))
+        zrzur_bidi::command_bidi_info(text, Some(if para_rtl { Level::rtl() } else { Level::ltr() }))
     })
 }
 

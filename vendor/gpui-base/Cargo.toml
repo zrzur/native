@@ -180,6 +180,10 @@ version = "0.1.41"
 [dependencies.unicode-bidi]
 version = "0.3.18"
 
+# (Zrzur) slash commands keep their "/" in right-to-left lines, as messages
+[dependencies.zrzur-bidi]
+path = "../../crates/zrzur-bidi"
+
 [dependencies.unicode-linebreak]
 version = "0.1.5"
 

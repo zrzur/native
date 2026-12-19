@@ -1036,26 +1036,29 @@ impl LineLayoutCache {
         }
     }
 
-    /// (Zrzur) [`reads_right_to_left`]: shaped between two RIGHT-TO-LEFT
-    /// MARKs (strong, zero width), so the neutrals at its ends resolve to
-    /// right to left instead of the left-to-right base every platform
-    /// shaper uses: "إصدار التطبيق:" ends in its colon on the left, an
-    /// Arabic sentence in its full stop on the left. Glyph indices are
-    /// mapped back to `text`.
+    /// (Zrzur) [`reads_right_to_left`]: shaped inside a RIGHT-TO-LEFT
+    /// EMBEDDING (RLE ... PDF, zero width), so the whole line reads as a
+    /// right-to-left paragraph instead of with the left-to-right base every
+    /// platform shaper uses: "إصدار التطبيق:" ends in its colon on the left,
+    /// and "مرحبا بك في Zrzur." puts "Zrzur." on the left of the Arabic, as
+    /// the web's `dir="auto"` (two RLMs only fixed the edge neutrals: the
+    /// Latin word stayed on the right). Glyph indices are mapped back to
+    /// `text`.
     fn layout_marked_rtl(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
-        const RLM: &str = "\u{200F}";
-        let marked = format!("{RLM}{text}{RLM}");
+        const RLE: &str = "\u{202B}";
+        const PDF: &str = "\u{202C}";
+        let marked = format!("{RLE}{text}{PDF}");
         let mut marked_runs: SmallVec<[FontRun; 4]> = SmallVec::from(runs);
         if let Some(first) = marked_runs.first_mut() {
-            first.len += RLM.len();
+            first.len += RLE.len();
         }
         if let Some(last) = marked_runs.last_mut() {
-            last.len += RLM.len();
+            last.len += PDF.len();
         }
         let mut layout = self
             .platform_text_system
             .layout_line(&marked, font_size, &marked_runs);
-        let start = RLM.len();
+        let start = RLE.len();
         let end = start + text.len();
         for run in &mut layout.runs {
             let glyphs = std::mem::take(&mut run.glyphs).into_vec();

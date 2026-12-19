@@ -2497,4 +2497,79 @@ mod tests {
         assert_eq!(converter.utf8_ix_for_utf16_ix(1), 2);
         assert_eq!(converter.utf16_to_utf8.capacity(), capacity);
     }
+
+    /// (Zrzur) A line whose first strong letter is right to left reads as a
+    /// right-to-left paragraph through GPUI's line cache (`layout_marked_rtl`):
+    /// its edge punctuation and any Latin word take their places as with the
+    /// web's `dir="auto"`, and every character keeps its glyph and offset.
+    #[test]
+    fn right_to_left_lines_read_as_right_to_left_paragraphs() -> Result<()> {
+        let platform_text_system = Arc::new(DirectWriteTextSystem::new()?);
+        let font = Font {
+            family: "Segoe UI".into(),
+            ..Default::default()
+        };
+        platform_text_system.font_id(&font)?;
+        let text_system = WindowTextSystem::new(Arc::new(TextSystem::new(platform_text_system)));
+        let shape = |text: &str| {
+            let runs = [TextRun {
+                len: text.len(),
+                font: font.clone(),
+                ..Default::default()
+            }];
+            text_system.shape_line(text.to_string().into(), px(14.0), &runs, None)
+        };
+        let x_of = |line: &gpui::ShapedLine, index: usize| {
+            line.runs
+                .iter()
+                .flat_map(|run| run.glyphs.iter())
+                .filter(|glyph| glyph.index == index)
+                .map(|glyph| glyph.position.x)
+                .next()
+                .unwrap_or_else(|| panic!("no glyph at {index}"))
+        };
+        let max_x = |line: &gpui::ShapedLine| {
+            line.runs
+                .iter()
+                .flat_map(|run| run.glyphs.iter())
+                .map(|glyph| glyph.position.x)
+                .fold(px(0.), |a, b| a.max(b))
+        };
+
+        // edge punctuation on the left (the line's logical end)
+        let text = "إصدار التطبيق:";
+        let line = shape(text);
+        let colon = text.find(':').unwrap();
+        assert!(x_of(&line, colon) < x_of(&line, 0), "{text}");
+        assert_eq!(x_of(&line, 0), max_x(&line), "{text}: first letter on the right");
+
+        // a Latin word at the end of an Arabic line goes on its left
+        let text = "مرحبا بك في Zrzur.";
+        let line = shape(text);
+        let z = text.find('Z').unwrap();
+        let dot = text.find('.').unwrap();
+        assert!(x_of(&line, z) < x_of(&line, 0), "{text}: Zrzur left of the Arabic");
+        assert!(x_of(&line, dot) < x_of(&line, z), "{text}: full stop at the far left");
+        assert_eq!(x_of(&line, 0), max_x(&line), "{text}: first letter on the right");
+        // Latin keeps its own order inside
+        assert!(x_of(&line, z) < x_of(&line, z + 1), "{text}");
+
+        // every character keeps a glyph at its own offset, none for the marks
+        for text in ["مرحبا", "إصدار التطبيق:", "مرحبا بك في Zrzur."] {
+            let line = shape(text);
+            assert_eq!(line.len(), text.len());
+            for glyph in line.runs.iter().flat_map(|run| run.glyphs.iter()) {
+                assert!(glyph.index < text.len() && text.is_char_boundary(glyph.index), "{text}");
+            }
+            assert!(line.runs.iter().flat_map(|run| run.glyphs.iter()).any(|g| g.index == 0), "{text}");
+            let last = text.char_indices().last().unwrap().0;
+            assert!(line.runs.iter().flat_map(|run| run.glyphs.iter()).any(|g| g.index == last), "{text}");
+        }
+
+        // Latin first: shaped as before
+        let text = "Zrzur مرحبا";
+        let line = shape(text);
+        assert_eq!(x_of(&line, 0), px(0.), "{text}");
+        Ok(())
+    }
 }

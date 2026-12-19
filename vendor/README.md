@@ -61,13 +61,18 @@ on an upgrade and offered upstream.
   Files: `src/text_system/line_layout.rs`, `src/text_system/line.rs`.
 - Right-to-left lines keep their edge punctuation (fixE, 2026-12-19): a
   line whose first strong letter (outside isolates) is right to left and
-  that carries no direction mark or embedding of its own is shaped between
-  two RIGHT-TO-LEFT MARKs and its glyph indices mapped back
+  that carries no direction mark or embedding of its own is shaped inside
+  a RIGHT-TO-LEFT EMBEDDING (RLE ... PDF) and its glyph indices mapped back
   (`reads_right_to_left`, `LineLayoutCache::layout_marked_rtl` in
   `src/text_system/line_layout.rs`). Every shaper lays a line out with a
   left-to-right base, so a plain Arabic string put its full stop or colon
-  on the right ("إصدار التطبيق:" read ":إصدار التطبيق"). Text the app
-  already arranged (marks, visual-order runs) is shaped as before.
+  on the right ("إصدار التطبيق:" read ":إصدار التطبيق") and a Latin word at
+  its end on the right ("مرحبا بك في Zrzur" began with "Zrzur"); the
+  embedding makes the whole line a right-to-left paragraph, as the web's
+  `dir="auto"` (fixF: two RLMs fixed only the edge neutrals). Text the app
+  already arranged (marks, visual-order runs) is shaped as before. Tested
+  against DirectWrite: `right_to_left_lines_read_as_right_to_left_paragraphs`
+  in `gpui_platform_windows` (`src/direct_write.rs`).
 - `Hitbox::covered_in(area, window)` and `Hitbox::was_drawn(window)`: what
   hitboxes drawn after an element cover of it in the last frame (later
   siblings, menus, popovers, dialogs): each one's bounds (clipped to its own
@@ -112,7 +117,11 @@ on an upgrade and offered upstream.
   sets `LineLayout::rtl`. Used for single-line inputs, placeholders and each
   wrapped row in `src/input/base/element.rs` `layout_lines`. Checked against
   Chrome with "مرحبا Zrzur سلام 123" and "سلام 1ك23 و Zrzur 2026 نعم"; a click
-  puts the caret in the clicked cluster.
+  puts the caret in the clicked cluster. A slash command's `/` reads with
+  its name, as in messages ("اكتب /play" shows "/play", not "play/"): the
+  analysis comes from `zrzur_bidi::command_bidi_info` (a path dependency on
+  the workspace crate `crates/zrzur-bidi`), and inline-token rows
+  (`visual_pieces`) use `zrzur_bidi::command_slashes`. Offsets are unchanged.
 - An empty field puts its caret at the start edge of the field's own
   direction (right in a right-to-left layout), not at offset 0 of the
   placeholder: a Latin or digits-only placeholder (`you@example.com`,
