@@ -16,8 +16,8 @@
     },
     {
       "path": ".github/workflows/native-build.yml",
-      "sha256": "1056a93ee6b4a8ef2dbba9e1b5ba5766861d786848c65248c372d61334f6432d",
-      "bytes": 4074,
+      "sha256": "cd54b2dcb0f0e4571ff2c0c7e8842f5ae7a60b159f11c46c9e58569c251f3d20",
+      "bytes": 4675,
       "category": "reviewed-build-and-ci"
     },
     {
