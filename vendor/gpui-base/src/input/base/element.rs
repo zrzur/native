@@ -1,3 +1,4 @@
+// Modified by Zrzur (2026): changes are marked "(Zrzur)" and listed in vendor/README.md.
 use crate::input::{
     DiagnosticColors, DiagnosticEntry, DiagnosticSeverity, DiagnosticTag, DisplayMap,
     EditorLineNumberRenderer, FoldRange, InputExtras as _, InputModeKind, OverviewRulerLane,

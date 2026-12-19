@@ -1,3 +1,4 @@
+// Modified by Zrzur (2026): changes are marked "(Zrzur)" and listed in vendor/README.md.
 //! Behavior and infrastructure foundations for GPUI applications.
 //!
 //! Primitives deliberately avoid presentation styles. Layout, positioning,

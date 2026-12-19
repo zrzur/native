@@ -1,3 +1,4 @@
+// Modified by Zrzur (2026): changes are marked "(Zrzur)" and listed in vendor/README.md.
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use std::{

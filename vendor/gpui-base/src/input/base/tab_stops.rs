@@ -1,3 +1,4 @@
+// Modified by Zrzur (2026): changes are marked "(Zrzur)" and listed in vendor/README.md.
 //! Tab stops for shaped lines.
 //!
 //! The platform shapers do not agree on what a `\t` is: DirectWrite gives it

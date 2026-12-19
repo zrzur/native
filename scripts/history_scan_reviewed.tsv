@@ -1,0 +1,16 @@
+# Reviewed findings of scripts/history_scan.py (2026-12-19): path, kind, first 4 characters, why.
+# Only harmless matches belong here; a real secret is removed, rotated and reported instead.
+[commit message]	internal-note	secu	commit subject names the security fixes, no review content
+apps/desktop/src/ui/own_links.rs	local-path	E:/z	maintainer notes path in a comment (removed 2026-12-19)
+crates/zrzur-core/examples/raw_ready.rs	local-path	E:/z	debug dump path in an example (now the temp dir)
+crates/zrzur-ffi/scripts/gen-bindings.ps1	local-path	E:/z	default build dir, overridden by CARGO_TARGET_DIR
+crates/zrzur-ffi/tests/smoke.py	local-path	E:/z	default build dir, overridden by CARGO_TARGET_DIR
+crates/zrzur-markdown/tests/fixtures/make-reference.mjs	local-path	E:/z	default web checkout path, overridden by WEB_CLIENT
+crates/zrzur-voice/tests/stack.rs	local-path	E:/z	example path of a local test-account file in a doc comment, no content
+docs/BUILD-ON-CORE.md	local-path	E:/z	example build dir (removed 2026-12-19)
+docs/WEB-PARITY.md	local-path	E:/z	maintainer notes path (removed 2026-12-19)
+packaging/build-windows.ps1	local-path	E:\z	default build and output dirs, overridable parameters
+crates/zrzur-core/tests/stack.rs	assignment-secret	pass	synthetic wrong password in a test
+crates/zrzur-logic/src/common/link_safety.rs	email	pass	look-alike link test input
+crates/zrzur-logic/src/common/link_safety.rs	url-with-password	http	look-alike link test input
+crates/zrzur-markdown/src/autolink.rs	email	a.b@	autolink test input

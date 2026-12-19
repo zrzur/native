@@ -1,3 +1,4 @@
+// Modified by Zrzur (2026): changes are marked "(Zrzur)" and listed in vendor/README.md.
 use std::{cell::Cell, ops::Deref, panic::Location, rc::Rc};
 
 use std::time::Duration;

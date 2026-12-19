@@ -8,27 +8,50 @@ This repository is new Rust code. Large parts of it are ports (translations
 into Rust) of the Zrzur web client, which is a modified version ("fork") of
 software from the Stoat project (formerly Revolt), https://github.com/stoatchat.
 It is NOT affiliated with, endorsed by, or sponsored by Stoat or Revolt
-Platforms Ltd.
+Platforms Ltd. What Zrzur changed is recorded in MODIFICATIONS.md.
 
 Upstream works this code is ported from or uses:
   - zrzur/web, forked from stoatchat/for-web (AGPL-3.0)
   - zrzur/backend crates revolt-models, revolt-permissions, revolt-result,
-    from stoatchat/stoatchat (used as dependencies, under their own licence)
+    from stoatchat/stoatchat (used as dependencies, under their own licence);
+    crates/zrzur-types vendors the events protocol enums from the same
+    backend (see the file headers)
+  - crates/zrzur-mls is a byte-for-byte copy of the web client's encryption
+    core (packages/e2ee-core of zrzur/web), see crates/zrzur-mls/UPSTREAM.md
   Original authors: Paul (Pawel) Makles and the Stoat/Revolt contributors.
 
-vendor/ holds modified copies of upstream Rust crates (Apache-2.0, their
-own LICENSE files and copyright notices kept); the changes are listed in
+vendor/ holds modified copies of upstream Rust crates, each under the Apache
+License 2.0 with its own LICENSE-APACHE file kept:
+  - gpui 0.3.0 and gpui_platform_windows 0.3.0, Copyright Zed Industries, Inc.
+  - gpui-base 1.0.0, Copyright Longbridge
+Every modified file carries a notice at its top; the changes are listed in
 vendor/README.md.
 
-Translations in apps/desktop/assets/i18n come from the Zrzur web client and
-include work by Stoat/Revolt translators.
+Translations in assets/i18n come from the Zrzur web client and include work
+by Stoat/Revolt translators.
 
 Third-party components shipped in this repository:
-  - Hugeicons icons (apps/desktop/assets/hugeicons): see the LICENSE.md there.
+  - Hugeicons icons (apps/desktop/assets/hugeicons, and copies in the
+    chat, frame/icons, login and panels folders beside it):
+    Copyright (c) 2025 Hugeicons, MIT licence, see LICENSE.md /
+    HUGEICONS-LICENSE.md in each folder. The drawings listed in
+    apps/desktop/assets/hugeicons/ZRZUR-OWN.md are Zrzur's own.
   - Twemoji 14.0.2 flag pictures (apps/desktop/assets/flags), the set the
     web client ships: Copyright Twitter, Inc. and other contributors,
     CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
-  - IBM Plex fonts and name-style fonts (apps/desktop/assets/fonts):
-    SIL Open Font License 1.1, see OFL*.txt there.
+  - Interface sounds (apps/desktop/assets/sounds): the web client's sounds,
+    from Stoat's for-web (assets_fallback/sounds), AGPL-3.0.
+  - Fonts (apps/desktop/assets/fonts), SIL Open Font License 1.1, each
+    licence file beside the font:
+      - "Zrzur Plex" and "Zrzur Plex Mono": IBM Plex Sans Arabic and IBM Plex
+        Mono, Copyright IBM Corp. (OFL.txt, OFL-PlexMono.txt)
+      - the display-name fonts in fonts/names (JetBrains Mono, Nunito,
+        Outfit, Poppins, Raleway, Montserrat, Lexend, Rubik, Bitter,
+        IBM Plex Serif, Comic Neue, Space Mono, Fira Code, Noto Sans Arabic),
+        subset and renamed "Zrzur Name <Id>"; see fonts/names/README.md
   - GPUI (Apache-2.0), LiveKit Rust SDK (Apache-2.0) and the other Rust
     crates listed in Cargo.lock, each under its own licence.
+
+Other artwork (badges, banners, avatars, camera backgrounds, frames, home
+art, app icons) is Zrzur's own unless a licence file beside it says
+otherwise, and falls under this repository's licence.

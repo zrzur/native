@@ -1,4 +1,4 @@
-// Vendored from zrzur/backend `crates/core/database/src/events/server.rs` at 40862b9a (MIT).
+// Vendored from zrzur/backend `crates/core/database/src/events/server.rs` at 40862b9a (AGPL-3.0-or-later, the database crate's licence).
 use serde::{Serialize, Deserialize};
 
 use super::events::Ping;

@@ -6,7 +6,7 @@ component file(s) named here (structure, style values, variants and states), not
 screenshot. Screenshots and layout dumps only check the result.
 
 Web source: `web-2651/packages/client` (release 26.5.2). Reference data, made from that source and
-the running local web (`E:/zrzur-work/native-test/webref/`):
+the running local web (kept outside the repository):
 
 - `styles/*.json`: every `styled()` / `css()` / `cva()` / `sva()` object, parsed from the web source
   with the TypeScript parser (`native-test/extract_styles.cjs`); 742 files, 5,424 objects.
@@ -74,7 +74,7 @@ from the source yet; **missing** = no native view yet.
 
 ## Coverage check
 
-`E:/zrzur-work/native-test/coverage.py` assigns every web `.ts/.tsx` file (1,489) to the agent
+A coverage script (kept outside the repository) assigns every web `.ts/.tsx` file (1,489) to the agent
 lane that owns it and lists unowned files (`coverage.json`). On 2026-12-15 all files are owned
 except web-only ones (service worker, offline page, PWA, Sentry, Android nag, site host) and
 `components/client/e2ee/*` (end-to-end encryption: whole release last). Lanes: frame, chat,

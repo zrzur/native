@@ -247,7 +247,7 @@ awaited there), state read from `client.with_store(..)`.
 ## Run the examples
 
 ```sh
-export CARGO_TARGET_DIR=E:/zrzur-work/core-target    # never inside the repository
+export CARGO_TARGET_DIR=../zrzur-target    # optional: keep build output outside the repository
 ZRZUR_TOKEN=... cargo run -p zrzur-core --example hello
 ZRZUR_BOT=1 ZRZUR_TOKEN=... cargo run -p zrzur-core --example echo_bot
 ZRZUR_TOKEN=... cargo run -p zrzur-core --example cli_chat -- <channel id>

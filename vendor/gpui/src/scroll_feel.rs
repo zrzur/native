@@ -1,3 +1,4 @@
+// Added by Zrzur (2026); not part of the upstream crate. See vendor/README.md.
 //! (Zrzur) How a scroll moves content, the same in every scroll area.
 //!
 //! Upstream GPUI turns a wheel notch into pixels with the line height of the

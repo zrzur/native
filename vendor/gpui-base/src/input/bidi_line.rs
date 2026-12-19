@@ -1,3 +1,4 @@
+// Added by Zrzur (2026); not part of the upstream crate. See vendor/README.md.
 //! (Zrzur) Shaping an input line in visual order.
 //!
 //! GPUI shapes a line as one left-to-right run, so a line that mixes Arabic

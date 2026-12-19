@@ -169,3 +169,38 @@ on an upgrade and offered upstream.
   mode, `Always` included. In hover mode the bar also shows while the pointer
   is anywhere over the scroll area (`area_hovered`), as Discord's lists do.
   File: `src/scrollbar.rs`.
+
+## Modified and added files (Apache-2.0 section 4(b))
+
+Every file below differs from the published crate and carries a one-line
+notice at its top. Compared with the crates.io sources (`gpui` 0.3.0,
+`gpui_platform_windows` 0.3.0, `gpui-base` 1.0.0).
+
+- `vendor/gpui/src/elements/div.rs`
+- `vendor/gpui/src/elements/img.rs`
+- `vendor/gpui/src/elements/list.rs`
+- `vendor/gpui/src/gpui.rs`
+- `vendor/gpui/src/platform.rs`
+- `vendor/gpui/src/scroll_feel.rs` (added by Zrzur)
+- `vendor/gpui/src/text_system/line.rs`
+- `vendor/gpui/src/text_system/line_layout.rs`
+- `vendor/gpui/src/window.rs`
+- `vendor/gpui_platform_windows/src/direct_write.rs`
+- `vendor/gpui_platform_windows/src/events.rs`
+- `vendor/gpui_platform_windows/src/platform.rs`
+- `vendor/gpui_platform_windows/src/window.rs`
+- `vendor/gpui-base/Cargo.toml`
+- `vendor/gpui-base/src/input/base/element.rs`
+- `vendor/gpui-base/src/input/base/state.rs`
+- `vendor/gpui-base/src/input/base/tab_stops.rs`
+- `vendor/gpui-base/src/input/bidi_line.rs` (added by Zrzur)
+- `vendor/gpui-base/src/input/editor/display_map/inline_line.rs`
+- `vendor/gpui-base/src/input/editor/display_map/text_wrapper.rs`
+- `vendor/gpui-base/src/input/mod.rs`
+- `vendor/gpui-base/src/lib.rs`
+- `vendor/gpui-base/src/scroll_bounce.rs`
+- `vendor/gpui-base/src/scrollable_mask.rs`
+- `vendor/gpui-base/src/scrollbar.rs`
+- `vendor/gpui-base/src/text/inline.rs`
+- `vendor/gpui-base/src/text_selection.rs`
+- `vendor/gpui-base/src/virtual_list.rs`

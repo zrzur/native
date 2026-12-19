@@ -1,3 +1,4 @@
+// Modified by Zrzur (2026): changes are marked "(Zrzur)" and listed in vendor/README.md.
 mod app_menu;
 mod keyboard;
 mod keystroke;

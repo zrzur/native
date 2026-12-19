@@ -1,5 +1,5 @@
 // Vendored from zrzur/backend `crates/core/database/src/events/{client,server}.rs`
-// at commit 40862b9a (MIT, Copyright (c) Revolt / Stoat contributors and Zrzur).
+// at commit 40862b9a (AGPL-3.0-or-later, the database crate's licence; Copyright (c) Revolt / Stoat contributors and Zrzur).
 // Only the wire types are kept; internal-only variants and server code are removed.
 // Regenerate with `scripts/vendor-events.py` when the backend changes.
 #![allow(clippy::large_enum_variant)]

@@ -10,7 +10,7 @@ async fn main() {
         let t = m.into_text().unwrap().to_string();
         match zrzur_types::parse_frame(&t) {
             Ok((e, s)) => println!("ok {:?} seq {s:?}", zrzur_core::store::event_name(&e)),
-            Err(e) => { println!("ERR {e}"); std::fs::write("E:/zrzur-work/scratch-models/frame.json", &t).unwrap(); }
+            Err(e) => { println!("ERR {e}"); std::fs::write(std::env::temp_dir().join("zrzur-frame.json"), &t).unwrap(); }
         }
     }
 }

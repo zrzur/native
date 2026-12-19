@@ -1,0 +1,39 @@
+# Modifications
+
+This file records how this repository relates to upstream software, as required by
+section 5(a) of the GNU Affero General Public License and section 4(b) of the Apache
+License 2.0. Latest summary: 2026-12-19.
+
+## Zrzur web client and Stoat (formerly Revolt)
+
+This repository is not a copy of an upstream repository. It is new Rust code, started in
+December 2026, that ports (translates into Rust) the behaviour, texts and layout of the
+Zrzur web client (`zrzur/web`), which is itself a modified version of `stoatchat/for-web`.
+The web client's own record of changes is its `MODIFICATIONS.md`.
+
+- The interface, logic, markdown dialect and translations follow the web client; the
+  translations in `assets/i18n` are the web client's, including work by Stoat/Revolt
+  translators.
+- The REST models and permissions come from the Zrzur backend's crates `revolt-models`,
+  `revolt-permissions` and `revolt-result` (derived from `stoatchat/stoatchat`), used as
+  pinned Git dependencies and not modified here. `crates/zrzur-types` copies the events
+  protocol enums from the backend's database crate; the file headers say so.
+- `crates/zrzur-mls` is an unmodified copy of the web client's encryption core
+  (`packages/e2ee-core`), with its source commit and hashes in `crates/zrzur-mls/UPSTREAM.md`.
+- The interface sounds in `apps/desktop/assets/sounds` are the web client's (from Stoat's
+  for-web), unmodified.
+- Product identity is Zrzur; nothing points at Stoat or Revolt services.
+
+## Vendored crates (Apache-2.0)
+
+`vendor/gpui`, `vendor/gpui_platform_windows` (Zed Industries) and `vendor/gpui-base`
+(Longbridge) are copies of the crates.io releases with Zrzur's changes. Each modified file
+carries a notice at its top, each change is marked `(Zrzur)` in the code, and every change
+and file is listed in `vendor/README.md`. Their `LICENSE-APACHE` files are kept.
+
+## Fonts
+
+The bundled fonts are IBM Plex Sans Arabic and IBM Plex Mono (renamed "Zrzur Plex" and
+"Zrzur Plex Mono") and fourteen display-name fonts subset from the `@fontsource` packages
+and renamed "Zrzur Name <Id>" (`apps/desktop/assets/fonts/names/README.md`). All are under
+the SIL Open Font License 1.1, with the licence file beside each font.

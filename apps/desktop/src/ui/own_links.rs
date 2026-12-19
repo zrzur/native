@@ -22,7 +22,7 @@
 //! web app ([`SHORT_SERVES_APP_PATHS`]); until then `https://app.zrzur.com`,
 //! the only address where they open today (zrzur.cc answered 404 on
 //! 2026-12-19; the Caddy change is written up in
-//! `E:/zrzur-work/native-test/inventory/zrzur-cc-links.md`).
+//! the maintainers' notes).
 //!
 //! **Reading.** [`parse`] knows every form we ever handed out: zrzur.cc (and
 //! `www.`), app.zrzur.com and beta.zrzur.com (old links, `/i/<host>/…`),
