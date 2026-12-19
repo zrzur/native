@@ -549,18 +549,25 @@ impl SettingsView {
             .when(rtl, |d| d.border_r_1().rounded_tr(px(10.)))
             .when(!rtl, |d| d.border_l_1().rounded_tl(px(10.)))
             .child(
+                // (scrolling) the page's scrollbar (ui/scrolling.rs)
                 div()
-                    .id("settings-content")
+                    .relative()
                     .w_full()
                     .max_w(px(920.))
                     .flex_shrink_1()
                     .min_w_0()
                     .h_full()
-                    .overflow_y_scroll()
-                    // lane setx: the dev command `settings-scroll` moves it
-                    .track_scroll(&setx_dev::content_scroll())
-                    // (lane screens) Content.tsx `_tablet: { padding: 16px }`
-                    .child(div().w_full().map(|d| if crate::ui::screens::desktop() { d.px(px(40.)).pt(px(32.)).pb(px(32.)) } else { d.p(px(16.)) }).child(column)),
+                    .child(
+                        div()
+                            .id("settings-content")
+                            .size_full()
+                            .overflow_y_scroll()
+                            // lane setx: the dev command `settings-scroll` moves it
+                            .track_scroll(&setx_dev::content_scroll())
+                            // (lane screens) Content.tsx `_tablet: { padding: 16px }`
+                            .child(div().w_full().map(|d| if crate::ui::screens::desktop() { d.px(px(40.)).pt(px(32.)).pb(px(32.)) } else { d.p(px(16.)) }).child(column)),
+                    )
+                    .child(crate::ui::scrolling::bar(&setx_dev::content_scroll(), "settings-bar")),
             )
             .child(
                 v_flex()

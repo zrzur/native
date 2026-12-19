@@ -52199,3 +52199,43 @@ msgstr "Video (YouTube und mehr)"
 #: native/apps/desktop/src/ui
 msgid "Your picture, status, microphone and headphones."
 msgstr "Dein Bild, Status, Mikrofon und Kopfhörer."
+
+#: native/apps/desktop/src/ui
+msgid "Scrolling"
+msgstr "Scrollen"
+
+#: native/apps/desktop/src/ui
+msgid "Scroll speed"
+msgstr "Scroll-Geschwindigkeit"
+
+#: native/apps/desktop/src/ui
+msgid "How far one turn of the mouse wheel or a touchpad swipe moves."
+msgstr "Wie weit eine Drehung am Mausrad oder ein Wischen auf dem Touchpad bewegt."
+
+#: native/apps/desktop/src/ui
+msgid "Slower"
+msgstr "Langsamer"
+
+#: native/apps/desktop/src/ui
+msgid "Faster"
+msgstr "Schneller"
+
+#: native/apps/desktop/src/ui
+msgid "Smooth scrolling"
+msgstr "Weiches Scrollen"
+
+#: native/apps/desktop/src/ui
+msgid "Each turn of the wheel glides instead of jumping. Off while motion is reduced."
+msgstr "Jede Drehung am Rad gleitet, statt zu springen. Aus, solange Bewegung reduziert ist."
+
+#: native/apps/desktop/src/ui
+msgid "Scrollbars"
+msgstr "Scrollleisten"
+
+#: native/apps/desktop/src/ui
+msgid "Drag one to move through a long chat. On hover, they show while you scroll or point at them."
+msgstr "Zieh daran, um durch einen langen Chat zu gehen. Bei „Beim Darüberfahren“ erscheinen sie beim Scrollen oder wenn du darauf zeigst."
+
+#: native/apps/desktop/src/ui
+msgid "On hover"
+msgstr "Beim Darüberfahren"

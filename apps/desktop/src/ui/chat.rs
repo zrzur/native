@@ -448,6 +448,9 @@ pub struct ChatView {
     state: Entity<AppState>,
     channel: Option<String>,
     rows: Vec<Row>,
+    /// (scrolling) what each row showed at the last rebuild, by key: a row
+    /// whose content changed is measured again, the others keep their height
+    row_sigs: HashMap<String, u64>,
     list: ListState,
     composer: Entity<TextareaState>,
     reply_to: Option<String>,
@@ -561,7 +564,9 @@ impl ChatView {
         super::embeds::init_save_data(cx);
         // (lane select) spell checking: ui/spellcheck.rs
         let composer = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 12).submit_on_enter(true).spell_checker(super::spellcheck::checker()));
-        let list = ListState::new(0, ListAlignment::Bottom, px(600.));
+        // (scrolling) rows not drawn yet count as the average row, so the
+        // scrollbar is sized for the whole history held
+        let list = ListState::new(0, ListAlignment::Bottom, px(600.)).estimate_unmeasured_heights(px(80.));
         list.set_follow_mode(FollowMode::Tail);
         let weak = cx.weak_entity();
         list.set_scroll_handler(move |ev, _window, cx| {
@@ -702,6 +707,7 @@ impl ChatView {
             state: state.clone(),
             channel: fixed.clone().or_else(|| state.read(cx).current_channel()),
             rows: Vec::new(),
+            row_sigs: HashMap::new(),
             list,
             composer,
             reply_to: None,
@@ -1110,6 +1116,22 @@ impl ChatView {
         if !in_chat {
             return;
         }
+        // (scrolling) Home: the oldest message held (older pages load on
+        // the way); End: the newest, as Jump to present
+        if plain && ks.key == "home" {
+            self.list.pause_following_tail();
+            self.list.scroll_to(gpui::ListOffset { item_ix: 0, offset_in_item: px(0.) });
+            self.load_older(cx);
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        if plain && ks.key == "end" {
+            self.jump_end(window, cx);
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
         if plain && matches!(ks.key.as_str(), "pageup" | "pagedown") {
             let code = if ks.key == "pageup" { "PageUp" } else { "PageDown" };
             if self.page_conversation(code, true, cx) {
@@ -1155,6 +1177,9 @@ impl ChatView {
             if let Some(at) = zrzur_logic::text::message_keys::move_message_focus(arrow, !plain, ids.len(), from, in_view) {
                 let (row_ix, id) = ids[at].clone();
                 self.focused_msg = Some(id);
+                // (scrolling) moving up from the newest leaves tail-follow,
+                // or the list would snap back to the end
+                self.list.pause_following_tail();
                 self.list.scroll_to_reveal_item(row_ix);
                 cx.notify();
             }
@@ -1654,55 +1679,65 @@ impl ChatView {
         cx.notify();
     }
 
-    /// Rebuilds the row list and tells the list what changed, so it keeps
-    /// the scroll place when older pages arrive at the top.
+    /// Rebuilds the row list and tells the list what changed, row by row
+    /// (messages/list_diff.rs), so it keeps the place being read and the
+    /// heights it measured: rows added or removed anywhere are spliced, rows
+    /// whose content changed are measured again, the rest stay as they were.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
         let new_rows = self.build_rows(cx);
         let old_keys: Vec<String> = self.rows.iter().map(Row::key).collect();
         let new_keys: Vec<String> = new_rows.iter().map(Row::key).collect();
-        let old_n = old_keys.len();
+        let new_sigs: HashMap<String, u64> = new_rows.iter().map(|r| (r.key(), self.row_sig(r, cx))).collect();
 
-        if old_n > 0 && new_keys.len() >= old_n && new_keys[..old_n] == old_keys[..] {
-            // appended at the end
-            let added = new_keys.len() - old_n;
-            self.rows = new_rows;
-            if added > 0 {
-                self.list.splice(old_n..old_n, added);
+        match (old_keys.is_empty(), crate::ui::messages::list_diff::diff(&old_keys, &new_keys)) {
+            (false, Some(ops)) => {
+                for op in ops.iter().rev() {
+                    self.list.splice(op.at..op.at + op.remove, op.insert);
+                }
+                // rows that stayed but show something else (an edit, a
+                // reaction, a bot's new card): measured again where they are
+                for (ix, key) in new_keys.iter().enumerate() {
+                    if let (Some(before), Some(now)) = (self.row_sigs.get(key), new_sigs.get(key))
+                        && before != now
+                    {
+                        self.list.remeasure_items(ix..ix + 1);
+                    }
+                }
             }
-            self.remeasure_changed(&old_keys, cx);
-        } else if old_n > 0
-            && let Some(first) = old_keys.iter().find(|k| !k.starts_with("start") && !k.starts_with("day:"))
-            && let Some(pos) = new_keys.iter().position(|k| k == first)
-            && let Some(old_pos) = old_keys.iter().position(|k| k == first)
-            && pos > old_pos
-            && new_keys[pos..].starts_with(&old_keys[old_pos..])
-        {
-            // older page prepended
-            let added = pos - old_pos;
-            self.rows = new_rows;
-            self.list.splice(old_pos..old_pos, added);
-            let tail = old_n - old_pos;
-            let after = self.rows.len() - (pos + tail);
-            if after > 0 {
-                let end = pos + tail;
-                self.list.splice(end..end, after);
-            }
-        } else {
-            self.rows = new_rows;
-            self.list.reset(self.rows.len());
+            _ => self.list.reset(new_rows.len()),
         }
+        self.rows = new_rows;
+        self.row_sigs = new_sigs;
         // (lane routes) a waiting jump scrolls to its row (ui/jump.rs)
         if let Some(ch) = self.channel.clone() {
-            let keys: Vec<String> = self.rows.iter().map(Row::key).collect();
-            crate::ui::jump::after_rebuild(&ch, &keys, &self.list, cx);
+            crate::ui::jump::after_rebuild(&ch, &new_keys, &self.list, cx);
         }
         cx.notify();
     }
 
-    fn remeasure_changed(&mut self, _old: &[String], _cx: &mut Context<Self>) {
-        // Edits and reactions change a row's height; measuring everything
-        // again is cheap with a virtual list (only visible rows lay out).
-        self.list.remeasure();
+    /// What a row shows that can change its height: a message's text, edit,
+    /// reactions, files, cards and whether it starts a group.
+    fn row_sig(&self, row: &Row, cx: &Context<Self>) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        if let Row::Message { id, head } = row {
+            head.hash(&mut h);
+            let s = self.state.read(cx);
+            if let Some(m) = self.channel.as_ref().and_then(|c| s.store.messages.get(c)).and_then(|l| l.by_id.get(id)) {
+                m.content.hash(&mut h);
+                format!("{:?}", m.edited).hash(&mut h);
+                // order-free: the reactions map may iterate in any order
+                let reactions = m.reactions.iter().fold(0u64, |acc, (emoji, users)| {
+                    let mut e = std::collections::hash_map::DefaultHasher::new();
+                    (emoji, users.len()).hash(&mut e);
+                    acc.wrapping_add(e.finish())
+                });
+                reactions.hash(&mut h);
+                m.attachments.as_ref().map(Vec::len).hash(&mut h);
+                m.embeds.as_ref().map(Vec::len).hash(&mut h);
+            }
+        }
+        h.finish()
     }
 
     fn build_rows(&mut self, cx: &mut Context<Self>) -> Vec<Row> {
@@ -4055,6 +4090,16 @@ fn system_text(s: &AppState, m: &v0::SystemMessage, server: Option<&str>) -> Str
 
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::messages::scroll_perf::frame_start();
+        // (scrolling) the scrollbar and the keys move the list without a wheel
+        // event: near the top the older page loads, as when scrolled there
+        // (not again after a failed page: that waits for "Try again")
+        if !self.rows.is_empty()
+            && self.list.logical_scroll_top().item_ix < 5
+            && self.channel.as_deref().is_none_or(|c| crate::ui::messages::load_failure::get(c).is_none())
+        {
+            self.load_older(cx);
+        }
         let p = colors(cx);
         // lane msgx: the voice recorder sends through this view (sendVoice)
         crate::ui::messages::recorder::register(cx.weak_entity(), cx);
@@ -4389,12 +4434,17 @@ impl Render for ChatView {
                                     .child(
                                         list(self.list.clone(), cx.processor(|this, ix, window, cx| {
                                             // the rows' pictures in the app's bounded cache (image_cache.rs)
-                                            let row = this.render_row(ix, window, cx);
-                                            crate::image_cache::held(row, cx)
+                                            crate::ui::messages::scroll_perf::row(|| {
+                                                let row = this.render_row(ix, window, cx);
+                                                crate::image_cache::held(row, cx)
+                                            })
                                         }))
                                         .flex_1()
                                         .w_full(),
                                     )
+                                    // (scrolling) the history's scrollbar: drag it through
+                                    // the whole history held (ui/scrolling.rs)
+                                    .child(crate::ui::scrolling::bar(&self.list, "chat-scrollbar"))
                                     .children(older_failure)
                                     .into_any_element()
                             })
@@ -4439,6 +4489,7 @@ impl Render for ChatView {
             .child(crate::ui::messages::drop::overlay(cx))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.add_paths(paths.paths().to_vec(), cx)))
             // the dimmed screen above is the only drag look, as the web
+            .children(crate::ui::messages::scroll_perf::probe())
             .into_any_element()
     }
 }

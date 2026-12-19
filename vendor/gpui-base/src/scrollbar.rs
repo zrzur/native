@@ -37,6 +37,22 @@ const THUMB_ACTIVE_INSET: Pixels = px(4.);
 /// could never reveal the scrollbar.
 const DEFAULT_IDLE: Duration = Duration::from_secs(2);
 
+thread_local! {
+    /// (Zrzur) The person chose no scrollbars: none is drawn or takes a press.
+    static HIDDEN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// (Zrzur) Hides every scrollbar of the app (a setting), or shows them again
+/// in the theme's mode.
+pub fn set_scrollbars_hidden(hidden: bool) {
+    HIDDEN.with(|h| h.set(hidden));
+}
+
+/// (Zrzur) Whether scrollbars are hidden by the person's setting.
+pub fn scrollbars_hidden() -> bool {
+    HIDDEN.with(|h| h.get())
+}
+
 fn clamp_thumb_radius(radius: Pixels, bounds: Bounds<Pixels>) -> Pixels {
     radius
         .min(bounds.size.width / 2.)
@@ -1460,6 +1476,10 @@ impl Element for Scrollbar {
             self.axis.has_vertical() && scroll_size.height > scroll_viewport_size.height;
 
         for axis in self.axis.all().into_iter() {
+            // (Zrzur) hidden by the person's setting
+            if scrollbars_hidden() {
+                continue;
+            }
             let is_vertical = axis.is_vertical();
             let viewport = if is_vertical {
                 hitbox.bounds

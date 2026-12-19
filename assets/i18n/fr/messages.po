@@ -50518,3 +50518,43 @@ msgstr "Vidéo (YouTube et plus)"
 #: native/apps/desktop/src/ui
 msgid "Your picture, status, microphone and headphones."
 msgstr "Ta photo, ton statut, ton micro et ton casque."
+
+#: native/apps/desktop/src/ui
+msgid "Scrolling"
+msgstr "Défilement"
+
+#: native/apps/desktop/src/ui
+msgid "Scroll speed"
+msgstr "Vitesse de défilement"
+
+#: native/apps/desktop/src/ui
+msgid "How far one turn of the mouse wheel or a touchpad swipe moves."
+msgstr "La distance parcourue par un cran de molette ou un glissement sur le pavé tactile."
+
+#: native/apps/desktop/src/ui
+msgid "Slower"
+msgstr "Plus lent"
+
+#: native/apps/desktop/src/ui
+msgid "Faster"
+msgstr "Plus rapide"
+
+#: native/apps/desktop/src/ui
+msgid "Smooth scrolling"
+msgstr "Défilement fluide"
+
+#: native/apps/desktop/src/ui
+msgid "Each turn of the wheel glides instead of jumping. Off while motion is reduced."
+msgstr "Chaque cran de molette glisse au lieu de sauter. Désactivé quand les animations sont réduites."
+
+#: native/apps/desktop/src/ui
+msgid "Scrollbars"
+msgstr "Barres de défilement"
+
+#: native/apps/desktop/src/ui
+msgid "Drag one to move through a long chat. On hover, they show while you scroll or point at them."
+msgstr "Fais-en glisser une pour parcourir une longue discussion. Au survol, elles apparaissent quand tu défiles ou pointes dessus."
+
+#: native/apps/desktop/src/ui
+msgid "On hover"
+msgstr "Au survol"

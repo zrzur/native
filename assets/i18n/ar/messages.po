@@ -52360,3 +52360,43 @@ msgstr "فيديو (يوتيوب وغيره)"
 #: native/apps/desktop/src/ui
 msgid "Your picture, status, microphone and headphones."
 msgstr "صورتك وحالتك والميكروفون والسماعات."
+
+#: native/apps/desktop/src/ui
+msgid "Scrolling"
+msgstr "التمرير"
+
+#: native/apps/desktop/src/ui
+msgid "Scroll speed"
+msgstr "سرعة التمرير"
+
+#: native/apps/desktop/src/ui
+msgid "How far one turn of the mouse wheel or a touchpad swipe moves."
+msgstr "المسافة التي تقطعها نقرة واحدة من عجلة الفأرة أو سحبة على لوحة اللمس."
+
+#: native/apps/desktop/src/ui
+msgid "Slower"
+msgstr "أبطأ"
+
+#: native/apps/desktop/src/ui
+msgid "Faster"
+msgstr "أسرع"
+
+#: native/apps/desktop/src/ui
+msgid "Smooth scrolling"
+msgstr "تمرير سلس"
+
+#: native/apps/desktop/src/ui
+msgid "Each turn of the wheel glides instead of jumping. Off while motion is reduced."
+msgstr "كل نقرة من العجلة تنزلق بنعومة بدل القفز. يتوقف عند تقليل الحركة."
+
+#: native/apps/desktop/src/ui
+msgid "Scrollbars"
+msgstr "أشرطة التمرير"
+
+#: native/apps/desktop/src/ui
+msgid "Drag one to move through a long chat. On hover, they show while you scroll or point at them."
+msgstr "اسحب الشريط للتنقل في محادثة طويلة. عند المرور، يظهر أثناء التمرير أو عند الإشارة إليه."
+
+#: native/apps/desktop/src/ui
+msgid "On hover"
+msgstr "عند المرور"

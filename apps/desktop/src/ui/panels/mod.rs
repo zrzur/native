@@ -743,15 +743,24 @@ pub fn frame(
         .when(r, |d| d.rounded_tr(radius).rounded_br(radius))
         .overflow_hidden()
         .child(top)
-        .child(
+        .child({
+            // (scrolling) the panel's scrollbar (ui/scrolling.rs)
+            let handle = crate::ui::scrolling::handle(&format!("{id}-body"));
             div()
-                .id(SharedString::from(format!("{id}-body")))
+                .relative()
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
-                .overflow_x_hidden()
-                .child(body),
-        )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("{id}-body")))
+                        .size_full()
+                        .overflow_y_scroll()
+                        .overflow_x_hidden()
+                        .track_scroll(&handle)
+                        .child(body),
+                )
+                .child(crate::ui::scrolling::bar(&handle, SharedString::from(format!("{id}-bar"))))
+        })
 }
 
 /// A centred notice: icon over words (`Empty` in TextSearchSidebar).

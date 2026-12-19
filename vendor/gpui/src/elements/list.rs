@@ -71,6 +71,10 @@ struct StateInner {
     measuring_behavior: ListMeasuringBehavior,
     item_measurement_ready: Option<Box<dyn Fn(usize, &App) -> bool>>,
     follow_state: FollowState,
+    /// (Zrzur) Items not measured yet count as the average measured height
+    /// (or this, before any is measured), so a scrollbar is sized for the
+    /// whole list instead of only what was drawn.
+    estimate: Option<Pixels>,
 }
 
 #[derive(Clone, Copy)]
@@ -321,7 +325,16 @@ impl ListState {
             measuring_behavior: ListMeasuringBehavior::default(),
             item_measurement_ready: None,
             follow_state: FollowState::default(),
+            estimate: None,
         })))
+    }
+
+    /// (Zrzur) Counts items that were not measured yet as the average height
+    /// of those that were (`default` before any is), for a scrollbar sized
+    /// for the whole list. Measuring replaces the guess as items show.
+    pub fn estimate_unmeasured_heights(self, default: Pixels) -> Self {
+        self.0.borrow_mut().estimate = Some(default);
+        self
     }
 
     fn unmeasured_items(count: usize, size_hint: Option<Size<Pixels>>) -> SumTree<ListItem> {
@@ -379,6 +392,8 @@ impl ListState {
 
     fn reset_with_size_hint(&self, count: usize, size_hint: Option<Size<Pixels>>) {
         let mut state = self.0.borrow_mut();
+        // (Zrzur) the guess for items not measured yet
+        let size_hint = size_hint.or_else(|| state.estimated_size());
         state.reset = true;
         state.measuring_behavior.reset();
         state.set_scroll_anchor(None);
@@ -497,11 +512,13 @@ impl ListState {
     ) {
         let state = &mut *self.0.borrow_mut();
 
+        // (Zrzur) the guess for items not measured yet
+        let size_hint = state.estimated_size();
         let mut spliced_count = 0;
         let replacements = focus_handles.into_iter().map(|focus_handle| {
             spliced_count += 1;
             ListItem::Unmeasured {
-                size_hint: None,
+                size_hint,
                 focus_handle,
             }
         });
@@ -836,6 +853,19 @@ fn replace_item_range(
 }
 
 impl StateInner {
+    /// (Zrzur) The height an item not measured yet is counted as: the
+    /// average of the items' heights so far, or the default.
+    fn estimated_size(&self) -> Option<Size<Pixels>> {
+        let default = self.estimate?;
+        let summary = self.items.summary();
+        let average = if summary.count > 0 && summary.height > px(0.) {
+            summary.height / summary.count as f32
+        } else {
+            default
+        };
+        Some(size(px(0.), average))
+    }
+
     fn max_scroll_offset(&self) -> Pixels {
         let bounds = self.last_layout_bounds.unwrap_or_default();
         let height = self
@@ -1551,9 +1581,12 @@ impl Element for List {
         if last_item_width
             .is_none_or(|width| width != bounds.size.width - padding.along(Axis::Horizontal))
         {
+            // (Zrzur) with estimates on, an item keeps its old height as the
+            // guess until it is measured at the new width
+            let keep_hint = state.estimate.is_some();
             let new_items = SumTree::from_iter(
                 state.items.iter().map(|item| ListItem::Unmeasured {
-                    size_hint: None,
+                    size_hint: if keep_hint { item.size_hint() } else { None },
                     focus_handle: item.focus_handle(),
                 }),
                 (),
@@ -1610,7 +1643,9 @@ impl Element for List {
         let mut accumulated_scroll_delta = ScrollDelta::default();
         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
-                accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
+                // (Zrzur) the app's wheel line and speed (scroll_feel.rs), not 20 px a line
+                accumulated_scroll_delta =
+                    accumulated_scroll_delta.coalesce(ScrollDelta::Pixels(event.felt_delta()));
                 let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
                 list_state.0.borrow_mut().scroll(
                     &scroll_top,

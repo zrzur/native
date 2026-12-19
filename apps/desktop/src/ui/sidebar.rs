@@ -240,7 +240,10 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     let title = move |text: String| div().flex_1().min_w_0().truncate().when(rtl, |d| d.text_right()).child(text);
 
     // List: a column, 4 px apart
-    let mut list = v_flex().id("home-list").flex_1().min_h_0().overflow_y_scroll().pt(px(4.)).gap(px(4.));
+    // (scrolling) a handle for the list's scrollbar (ui/scrolling.rs)
+    let scroll = super::scrolling::handle("home-list");
+    let mut list =
+        v_flex().id("home-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&scroll).pt(px(4.)).gap(px(4.));
     let spacer = || div().flex_none().h(px(5.));
 
     // Home (the web's /app page)
@@ -407,7 +410,14 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(t("Conversations").into_owned()),
         )
-        .child(list)
+        .child(
+            v_flex()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(list)
+                .child(super::scrolling::bar(&scroll, "home-list-bar")),
+        )
 }
 
 /// One conversation (`HomeSidebar` `Entry`): a 44 px row with the picture
@@ -805,6 +815,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                 .flex_1()
                 .min_h_0()
                 .child(list)
+                // (scrolling) the channel list's scrollbar (ui/scrolling.rs)
+                .child(super::scrolling::bar(&super::messages::unread_callout::handle(server_id), "channel-list-bar"))
                 .children(super::dnd::channels::controller(state, s, server_id))
                 .children(super::messages::unread_callout::callout(server_id, &super::colors(cx), cx)),
         )

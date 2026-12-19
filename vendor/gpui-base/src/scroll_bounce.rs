@@ -771,7 +771,7 @@ impl Element for ScrollBounce {
                 let takes = takes_wheel(
                     &state,
                     event,
-                    event.delta.pixel_delta(window.line_height()),
+                    event.felt_delta(), // (Zrzur) the app's wheel feel
                     handle.offset().y,
                     max_scroll_extent(handle.as_ref()),
                     bounces && !claimed_around,
@@ -958,7 +958,7 @@ impl Element for ScrollBounce {
                 let Some(start) = take_scroll(hitbox, event, cx) else {
                     return;
                 };
-                let mut delta = event.delta.pixel_delta(window.line_height());
+                let mut delta = event.felt_delta(); // (Zrzur) the app's wheel feel
                 let mut state = state.borrow_mut();
                 // This selected consumer applies the original phase and delta.
                 let _ = state.wheel_hold.take_end();

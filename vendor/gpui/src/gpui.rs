@@ -48,6 +48,8 @@ mod path_winding;
 mod platform;
 mod platform_scheduler;
 mod scene;
+// (Zrzur) one wheel line length, speed and smooth wheel for every scroll area
+mod scroll_feel;
 mod shared_uri;
 mod spring;
 mod style;
@@ -137,6 +139,7 @@ pub use platform::*;
 pub use profiler::*;
 pub use refineable::*;
 pub use scene::*;
+pub use scroll_feel::{ScrollFeel, scroll_feel, set_scroll_feel, smooth_portion, smooth_step, smooth_wheel_in_flight, SMOOTH_TIME};
 pub use shared_uri::*;
 pub use spring::*;
 pub use style::*;

@@ -1656,6 +1656,8 @@ pub struct Window {
     /// (Zrzur) A scroll moved content under a still pointer: after the next draw, hover
     /// listeners are re-run against the new frame.
     hover_resync_after_draw: bool,
+    /// (Zrzur) A wheel scroll being played over frames (scroll_feel.rs).
+    smooth_scroll: Option<SmoothScroll>,
     #[cfg(any(feature = "inspector", debug_assertions))]
     inspector: Option<Entity<Inspector>>,
     #[cfg(feature = "profiler")]
@@ -2858,6 +2860,7 @@ impl Window {
             captured_hitbox: None,
             last_pressed_button: None,
             hover_resync_after_draw: false,
+            smooth_scroll: None,
             #[cfg(any(feature = "inspector", debug_assertions))]
             inspector: None,
             #[cfg(feature = "profiler")]
@@ -2883,6 +2886,17 @@ impl Window {
 pub struct DispatchEventResult {
     pub propagate: bool,
     pub default_prevented: bool,
+}
+
+/// (Zrzur) A wheel scroll still being played (scroll_feel.rs).
+#[derive(Clone, Copy, Debug)]
+struct SmoothScroll {
+    /// The distance still to scroll.
+    left: Point<Pixels>,
+    /// When the last step was taken.
+    last: std::time::Instant,
+    /// A next-frame step is waiting.
+    scheduled: bool,
 }
 
 /// Indicates which region of the window is visible. Content falling outside of this mask will not be
@@ -6738,6 +6752,25 @@ impl Window {
                 self.mouse_position = scroll_wheel.position;
                 self.modifiers = scroll_wheel.modifiers;
                 self.hover_resync_after_draw = true;
+                // (Zrzur) smooth scrolling: a wheel notch is played over the next
+                // frames as small pixel steps (scroll_feel.rs); a turn the other
+                // way drops what was left
+                if let crate::ScrollDelta::Lines(lines) = scroll_wheel.delta
+                    && scroll_wheel.source == crate::ScrollSource::Pointer
+                    && lines.x.is_finite()
+                    && lines.y.is_finite()
+                    && !crate::smooth_wheel_in_flight()
+                {
+                    let feel = crate::scroll_feel();
+                    if feel.smooth && !cx.reduce_motion() {
+                        let add = scroll_wheel.felt_delta();
+                        self.queue_smooth_scroll(add);
+                        return DispatchEventResult {
+                            propagate: true,
+                            default_prevented: false,
+                        };
+                    }
+                }
                 PlatformInput::Scroll(scroll_wheel)
             }
             PlatformInput::Pinch(pinch) => {
@@ -6860,6 +6893,62 @@ impl Window {
             propagate: cx.propagate_event,
             default_prevented: self.default_prevented,
         }
+    }
+
+    /// (Zrzur) Adds a wheel notch's distance to the smooth scroll in play and
+    /// makes sure a frame steps it (scroll_feel.rs).
+    fn queue_smooth_scroll(&mut self, add: Point<Pixels>) {
+        let now = std::time::Instant::now();
+        let scroll = self.smooth_scroll.get_or_insert(SmoothScroll {
+            left: Point::default(),
+            last: now,
+            scheduled: false,
+        });
+        let against = |a: Pixels, b: Pixels| f32::from(a) * f32::from(b) < 0.;
+        if against(scroll.left.x, add.x) || against(scroll.left.y, add.y) {
+            scroll.left = Point::default();
+        }
+        scroll.left = scroll.left + add;
+        if !scroll.scheduled {
+            scroll.scheduled = true;
+            scroll.last = now;
+            self.on_next_frame(|window, cx| window.step_smooth_scroll(cx));
+        }
+    }
+
+    /// (Zrzur) One frame of a smooth wheel scroll: a pixel scroll event at the
+    /// pointer for part of what is left.
+    fn step_smooth_scroll(&mut self, cx: &mut App) {
+        let Some(mut scroll) = self.smooth_scroll.take() else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        let dt = now.saturating_duration_since(scroll.last);
+        scroll.last = now;
+        let step = point(
+            px(crate::smooth_step(f32::from(scroll.left.x), dt)),
+            px(crate::smooth_step(f32::from(scroll.left.y), dt)),
+        );
+        scroll.left = scroll.left - step;
+        if scroll.left != Point::default() {
+            self.smooth_scroll = Some(scroll);
+            self.on_next_frame(|window, cx| window.step_smooth_scroll(cx));
+        }
+        if step == Point::default() {
+            return;
+        }
+        crate::scroll_feel::set_smooth_wheel_in_flight(true);
+        self.dispatch_event(
+            PlatformInput::Scroll(crate::ScrollEvent {
+                position: self.mouse_position,
+                delta: crate::ScrollDelta::Pixels(step),
+                modifiers: self.modifiers,
+                touch_phase: crate::TouchPhase::Moved,
+                source: crate::ScrollSource::Pointer,
+            }),
+            cx,
+        );
+        crate::scroll_feel::set_smooth_wheel_in_flight(false);
     }
 
     fn promote_external_drag_to_platform(&mut self, event: &PlatformInput, cx: &mut App) {

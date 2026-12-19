@@ -50518,3 +50518,43 @@ msgstr "Видео (YouTube и другие)"
 #: native/apps/desktop/src/ui
 msgid "Your picture, status, microphone and headphones."
 msgstr "Ваше фото, статус, микрофон и наушники."
+
+#: native/apps/desktop/src/ui
+msgid "Scrolling"
+msgstr "Прокрутка"
+
+#: native/apps/desktop/src/ui
+msgid "Scroll speed"
+msgstr "Скорость прокрутки"
+
+#: native/apps/desktop/src/ui
+msgid "How far one turn of the mouse wheel or a touchpad swipe moves."
+msgstr "Насколько сдвигает один щелчок колёсика мыши или жест на тачпаде."
+
+#: native/apps/desktop/src/ui
+msgid "Slower"
+msgstr "Медленнее"
+
+#: native/apps/desktop/src/ui
+msgid "Faster"
+msgstr "Быстрее"
+
+#: native/apps/desktop/src/ui
+msgid "Smooth scrolling"
+msgstr "Плавная прокрутка"
+
+#: native/apps/desktop/src/ui
+msgid "Each turn of the wheel glides instead of jumping. Off while motion is reduced."
+msgstr "Каждый щелчок колёсика плавно прокручивает, а не прыгает. Отключено, пока движение уменьшено."
+
+#: native/apps/desktop/src/ui
+msgid "Scrollbars"
+msgstr "Полосы прокрутки"
+
+#: native/apps/desktop/src/ui
+msgid "Drag one to move through a long chat. On hover, they show while you scroll or point at them."
+msgstr "Перетащите полосу, чтобы пройти по длинному чату. При наведении — видны во время прокрутки или под указателем."
+
+#: native/apps/desktop/src/ui
+msgid "On hover"
+msgstr "При наведении"

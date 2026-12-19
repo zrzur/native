@@ -50518,3 +50518,43 @@ msgstr "视频（YouTube 等）"
 #: native/apps/desktop/src/ui
 msgid "Your picture, status, microphone and headphones."
 msgstr "你的头像、状态、麦克风和耳机。"
+
+#: native/apps/desktop/src/ui
+msgid "Scrolling"
+msgstr "滚动"
+
+#: native/apps/desktop/src/ui
+msgid "Scroll speed"
+msgstr "滚动速度"
+
+#: native/apps/desktop/src/ui
+msgid "How far one turn of the mouse wheel or a touchpad swipe moves."
+msgstr "鼠标滚轮转动一格或触控板滑动一次移动的距离。"
+
+#: native/apps/desktop/src/ui
+msgid "Slower"
+msgstr "较慢"
+
+#: native/apps/desktop/src/ui
+msgid "Faster"
+msgstr "较快"
+
+#: native/apps/desktop/src/ui
+msgid "Smooth scrolling"
+msgstr "平滑滚动"
+
+#: native/apps/desktop/src/ui
+msgid "Each turn of the wheel glides instead of jumping. Off while motion is reduced."
+msgstr "滚轮每转一格都会平滑滑动而不是跳动。减少动态效果时关闭。"
+
+#: native/apps/desktop/src/ui
+msgid "Scrollbars"
+msgstr "滚动条"
+
+#: native/apps/desktop/src/ui
+msgid "Drag one to move through a long chat. On hover, they show while you scroll or point at them."
+msgstr "拖动滚动条可浏览长聊天。悬停时显示：滚动或指向时出现。"
+
+#: native/apps/desktop/src/ui
+msgid "On hover"
+msgstr "悬停时"

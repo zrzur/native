@@ -251,14 +251,23 @@ pub fn panel(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<gpui::
     };
     let items = server_items(&s.store, &server_id, channel);
     let (st, ch) = (state.clone(), channel.to_owned());
+    // (scrolling) the member list's scrollbar (ui/scrolling.rs)
+    let handle = crate::ui::scrolling::list_handle("members-rows");
     let list = gpui::uniform_list("members-rows", items.len(), move |range, _window, cx| {
         // each row as wide as the list (a long status is cut, not spilled)
         range
             .map(|i| v_flex().w_full().min_w_0().child(item_row(&st, &items[i], &server_id, &ch, cx)))
             .collect::<Vec<_>>()
     })
+    .track_scroll(&handle)
     .size_full();
-    Some(container.child(list).into_any_element())
+    Some(
+        container
+            .relative()
+            .child(list)
+            .child(crate::ui::scrolling::bar(&handle, "members-bar"))
+            .into_any_element(),
+    )
 }
 
 /// (lane screens) The Members part of the Screen layout in columns: a wide

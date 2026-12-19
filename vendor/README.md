@@ -69,6 +69,22 @@ on an upgrade and offered upstream.
   GPUI's content, so they cut these shapes out (or hide) to keep menus and
   dialogs visible with their rounded corners (shadows are not cut: no
   shadow falls on a player). Files: `src/window.rs`, `src/elements/div.rs`.
+- Scrolling feel (Maher 2026-12-18, scroll fix): one wheel distance and
+  speed everywhere, and smooth wheel scrolling. `src/scroll_feel.rs` holds
+  the app's `ScrollFeel` (pixels per wheel line, 100/3 so a Windows notch is
+  100 px as in a browser; a speed factor; smooth on/off) and
+  `ScrollEvent::felt_delta`, used by `div` (`src/elements/div.rs`), `list`
+  (`src/elements/list.rs`) and gpui-base's scroll areas instead of each
+  element's own line height (20 px in `list`, the text line height in a
+  `div`). A wheel notch from a mouse (`ScrollDelta::Lines`) is played out
+  over a few frames (`Window::queue_smooth_scroll`, `step_smooth_scroll` in
+  `src/window.rs`, exponential with `SMOOTH_TIME` 30 ms) as pixel events at
+  the pointer; touchpads and reduced motion scroll directly.
+- `ListState::estimate_unmeasured_heights` (`src/elements/list.rs`): items not
+  measured yet count as the average measured height, items spliced in get
+  that guess, and a width change keeps each item's old height as its guess,
+  so a scrollbar over a long list has the right size and place before every
+  row was drawn.
 
 ## gpui-base 1.0.0 (Apache-2.0, Longbridge)
 
@@ -108,3 +124,8 @@ on an upgrade and offered upstream.
   `InlineFragment::rtl`, `InputLine::left_x_for_index`,
   `LineLayout::token_position_for_index`). Rules re-exported as `input::text_direction` (doc-hidden) and tested in
   the app (`apps/desktop/src/ui/chat.rs`, `composer_direction_tests`).
+- Scrollbars can be hidden by the person's setting
+  (`set_scrollbars_hidden`, `src/scrollbar.rs`), and scroll areas use
+  GPUI's `felt_delta` (`src/virtual_list.rs`, `src/scroll_bounce.rs`,
+  `src/scrollable_mask.rs`, which also lets smooth-wheel pixel steps count
+  as vertical wheel input).

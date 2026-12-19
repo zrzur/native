@@ -88,6 +88,8 @@ pub mod messages;
 pub mod panels;
 // lane kit: the shared design kit (one source of truth for every screen)
 pub mod kit;
+/// (scrolling) wheel speed, smooth scrolling, scrollbars: Settings › Accessibility
+pub mod scrolling;
 // (lane rtlfix) test: rows mirror in Arabic (kit::hrow, or `// ltr-ok`)
 #[cfg(test)]
 mod rtl_rows;
@@ -175,7 +177,13 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
         // `--z-shape-field` / `--z-shape-dialog`: follow the corner setting
         t.radius = px(tk.shape_field());
         t.radius_lg = px(tk.shape_dialog());
+        // (scrolling) the scrollbars: no track, a soft thumb in the text
+        // colour, stronger under the pointer (ui/scrolling.rs)
+        t.scrollbar = gpui::transparent_black();
+        t.scrollbar_thumb = p.fg_primary.opacity(0.22);
+        t.scrollbar_thumb_hover = p.fg_primary.opacity(0.4);
     });
+    scrolling::apply(cx);
     let dir = if rtl { gpui_base::LayoutDirection::Rtl } else { gpui_base::LayoutDirection::Ltr };
     dir.set_global(cx);
 }
@@ -227,6 +235,7 @@ impl Render for ZrzurApp {
         web_player::after_frame(window);
         // start-up timing (startup.rs)
         crate::startup::mark("first render"); crate::startup::count_render();
+        crate::ui::messages::scroll_perf::window_start();
         if !std::mem::replace(&mut self.startup_frame, true) {
             window.on_next_frame(|_, _| crate::startup::mark("first frame drawn"));
         }
@@ -391,6 +400,8 @@ impl Render for ZrzurApp {
             .child(menus::overlay(cx))
             // the snackbars (ui/kit): last, over everything
             .children(crate::ui::kit::snackbar::snackbar_host(cx))
+            // (perf) `ZRZUR_PERF_SCROLL`: the frame's end (messages/scroll_perf.rs)
+            .children(crate::ui::messages::scroll_perf::window_probe())
     }
 }
 

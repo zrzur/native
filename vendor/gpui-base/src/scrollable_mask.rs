@@ -506,16 +506,24 @@ impl<H: ScrollbarHandle + Clone> Element for ScrollableMask<H> {
                     }
 
                     let mut offset = scroll_handle.offset();
-                    let mut delta = event.delta.pixel_delta(line_height);
+                    // (Zrzur) the app's wheel line and speed (gpui scroll_feel.rs)
+                    let _ = line_height;
+                    let mut delta = event.felt_delta();
 
                     // A plain mouse wheel's vertical lines move the scroller
                     // sideways; once it is at its edge the parent scrolls
                     // instead, as for a vertical mask.
                     if vertical_wheel {
-                        let ScrollDelta::Lines(lines) = event.delta else {
-                            return;
+                        // (Zrzur) a smooth wheel arrives as pixel steps
+                        let wheel = match event.delta {
+                            ScrollDelta::Lines(lines) => {
+                                lines.x == 0. && lines.y != 0. && lines.y.is_finite()
+                            }
+                            ScrollDelta::Pixels(p) => {
+                                gpui::smooth_wheel_in_flight() && p.x.is_zero() && !p.y.is_zero()
+                            }
                         };
-                        if lines.x != 0. || lines.y == 0. || !lines.y.is_finite() {
+                        if !wheel {
                             return;
                         }
                         let axis_max = (scroll_handle.content_size().width
