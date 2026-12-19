@@ -69,7 +69,7 @@ pub fn small_client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
-            .user_agent(crate::api::USER_AGENT)
+            .user_agent(crate::api::USER_AGENT.as_str())
             .connect_timeout(std::time::Duration::from_secs(10))
             .timeout(std::time::Duration::from_secs(60))
             .redirect(same_origin_redirects())

@@ -48,7 +48,7 @@ pub struct ReqwestHttp {
 
 impl ReqwestHttp {
     pub fn new(rt: tokio::runtime::Handle) -> Arc<dyn HttpClient> {
-        let ua = zrzur_core::api::USER_AGENT;
+        let ua = zrzur_core::api::USER_AGENT.as_str();
         let build = |policy| {
             reqwest::Client::builder()
                 .user_agent(ua)

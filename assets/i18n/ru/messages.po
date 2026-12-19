@@ -50558,3 +50558,7 @@ msgstr "Перетащите полосу, чтобы пройти по длин
 #: native/apps/desktop/src/ui
 msgid "On hover"
 msgstr "При наведении"
+
+#: native/apps/desktop/src/ui
+msgid "More on the blog"
+msgstr "Больше в блоге"

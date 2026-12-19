@@ -663,17 +663,15 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
                 }
                 return;
             }
+            // (fixA) the blog's newest posts in a window of the app
+            if id == "whats-new" {
+                crate::ui::modals::misc::open_whats_new(window, cx, &state);
+                return;
+            }
             state.update(cx, |s, cx| match id {
                 "logout" => {
                     s.close_settings(cx);
                     s.sign_out(cx);
-                }
-                // (lane routes) `whatsNewUrl`: the blog in the reader's language
-                "whats-new" => {
-                    let code = zrzur_i18n::locale().code().to_ascii_lowercase();
-                    let base = code.split(['-', '_']).next().unwrap_or_default();
-                    let lang = if ["ar", "de", "fr", "es", "ru", "zh"].contains(&base) { format!("/{base}") } else { String::new() };
-                    cx.open_url(&format!("https://zrzur.com{lang}/blog"));
                 }
                 // (lane routes) the web navigates to /developers in the app
                 "developers" => {
@@ -808,8 +806,10 @@ fn version_lines(p: &Palette) -> impl IntoElement {
             hrow()
                 .gap(px(4.))
                 .items_center()
-                .child(div().font_weight(FontWeight::BOLD).child(t("App version:").into_owned()))
-                .child(env!("CARGO_PKG_VERSION"))
+                // (fixE) `line`: in Arabic the colon ends the label on the left
+                .child(div().font_weight(FontWeight::BOLD).child(crate::ui::dir_text::line(t("App version:"))))
+                // the product version (26.6.0-beta.1), left to right in every language
+                .child(format!("\u{2066}{}\u{2069}", crate::platform::identity::VERSION))
                 .child(
                     div()
                         .h(px(16.))
@@ -825,7 +825,12 @@ fn version_lines(p: &Palette) -> impl IntoElement {
                         .child(t("Beta").into_owned()),
                 ),
         )
-        .child(hrow().gap(px(4.)).child(t("Zrzur for Desktop").into_owned()).child(env!("CARGO_PKG_VERSION")))
+        .child(
+            hrow()
+                .gap(px(4.))
+                .child(t("Zrzur for Desktop").into_owned())
+                .child(format!("\u{2066}{}\u{2069}", crate::platform::identity::VERSION)),
+        )
         .child(
             // on the start side like the lines above (a physical
             // `justify_start` put it on the left in Arabic), wrapping

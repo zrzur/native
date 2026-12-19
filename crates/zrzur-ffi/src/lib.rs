@@ -655,7 +655,7 @@ impl ZrzurClient {
 /// The library's version and the user agent it sends.
 #[uniffi::export]
 pub fn core_version() -> String {
-    format!("zrzur-ffi {} ({})", env!("CARGO_PKG_VERSION"), zrzur_core::api::USER_AGENT)
+    format!("zrzur-ffi {} ({})", env!("CARGO_PKG_VERSION"), zrzur_core::api::USER_AGENT.as_str())
 }
 
 fn parse_permission(name: &str) -> Result<zrzur_core::permissions::Permission> {

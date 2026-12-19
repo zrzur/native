@@ -195,7 +195,7 @@ impl BugReportPage {
                     "actual": actual,
                     "platform": platform(),
                     "device": device,
-                    "app_version": env!("CARGO_PKG_VERSION"),
+                    "app_version": crate::platform::identity::VERSION,
                     "feature": feature,
                     "attachments": attachments,
                 }))

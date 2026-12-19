@@ -52239,3 +52239,7 @@ msgstr "Zieh daran, um durch einen langen Chat zu gehen. Bei „Beim Darüberfah
 #: native/apps/desktop/src/ui
 msgid "On hover"
 msgstr "Beim Darüberfahren"
+
+#: native/apps/desktop/src/ui
+msgid "More on the blog"
+msgstr "Mehr im Blog"

@@ -159,11 +159,21 @@ impl std::fmt::Debug for Api {
     }
 }
 
-pub const USER_AGENT: &str = concat!("ZrzurDesktop/", env!("CARGO_PKG_VERSION"), " (native)");
+/// The product version (`26.6.0-beta.1`) when the build sets `ZRZUR_VERSION`
+/// (the desktop release, packaging/build-windows.ps1; the app shows the same
+/// one, apps/desktop/build.rs), else this crate's version
+pub const PRODUCT_VERSION: &str = match option_env!("ZRZUR_VERSION") {
+    Some(v) if !v.is_empty() => v,
+    _ => env!("CARGO_PKG_VERSION"),
+};
+
+/// The `User-Agent` the app sends, with the product version
+pub static USER_AGENT: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!("ZrzurDesktop/{PRODUCT_VERSION} (native)"));
 
 impl Api {
     pub fn new(base: &str) -> Self {
-        Self::with_user_agent(base, USER_AGENT)
+        Self::with_user_agent(base, USER_AGENT.as_str())
     }
 
     /// [`Self::new`] with another `User-Agent` (a bot's or a tool's name and

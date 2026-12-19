@@ -52400,3 +52400,7 @@ msgstr "اسحب الشريط للتنقل في محادثة طويلة. عند 
 #: native/apps/desktop/src/ui
 msgid "On hover"
 msgstr "عند المرور"
+
+#: native/apps/desktop/src/ui
+msgid "More on the blog"
+msgstr "المزيد في المدونة"

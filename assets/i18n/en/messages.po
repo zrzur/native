@@ -52237,3 +52237,7 @@ msgstr "Drag one to move through a long chat. On hover, they show while you scro
 #: native/apps/desktop/src/ui
 msgid "On hover"
 msgstr "On hover"
+
+#: native/apps/desktop/src/ui
+msgid "More on the blog"
+msgstr "More on the blog"

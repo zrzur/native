@@ -248,7 +248,7 @@ impl Render for NativePage {
                     .on_click(self.go("notifications")),
             );
         // the version reads left to right in every language (`<bdi dir="ltr">`)
-        let version = format!("{} \u{2066}{}\u{2069}", t("Version:"), env!("CARGO_PKG_VERSION"));
+        let version = format!("{} \u{2066}{}\u{2069}", t("Version:"), crate::platform::identity::VERSION);
         let about = section(t("About")).row(row("native-about", t("Zrzur for Desktop")).icon(L::Monitor).description(version));
         // the game overlay's section (overlay/settings_rows.rs, Windows only)
         let overlay = crate::overlay::settings_rows::view(cx);

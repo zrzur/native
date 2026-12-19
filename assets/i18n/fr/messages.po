@@ -50558,3 +50558,7 @@ msgstr "Fais-en glisser une pour parcourir une longue discussion. Au survol, ell
 #: native/apps/desktop/src/ui
 msgid "On hover"
 msgstr "Au survol"
+
+#: native/apps/desktop/src/ui
+msgid "More on the blog"
+msgstr "Plus sur le blog"

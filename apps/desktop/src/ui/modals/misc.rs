@@ -215,9 +215,10 @@ impl Render for EmojiPreview {
 
 // ============================================================ changelog
 
-/// `ChangelogResponse`: what the window needs. The feed is off until
-/// Zrzur's changelog service exists (`CHANGELOG_ENDPOINT` is empty), so
-/// [`fetch_latest_changelog`] answers nothing, as the web's does.
+/// `ChangelogResponse`: what the window needs. The web's changelog service
+/// does not exist yet (`CHANGELOG_ENDPOINT` is empty), so
+/// [`fetch_latest_changelog`] answers nothing, as the web's does; "What's
+/// new" reads the blog's feed instead ([`open_whats_new`]).
 #[derive(Clone, Debug)]
 pub struct Changelog {
     pub published_at: i64,
@@ -227,6 +228,91 @@ pub struct Changelog {
 /// `fetchLatestChangelog`: off (no endpoint yet).
 pub fn fetch_latest_changelog() -> Option<Changelog> {
     None
+}
+
+/// The blog's languages besides English (`zrzur.com/<lang>/blog`), as the
+/// web's `whatsNew.ts`
+const BLOG_LANGUAGES: [&str; 6] = ["ar", "de", "fr", "es", "ru", "zh"];
+/// Posts shown in the window
+const WHATS_NEW_POSTS: usize = 3;
+
+/// `whatsNewUrl`: the blog in the app's language when the website has it,
+/// otherwise in English
+pub fn whats_new_url(lang: &str) -> String {
+    let code = lang.to_ascii_lowercase();
+    let base = code.split(['-', '_']).next().unwrap_or_default();
+    let prefix = if BLOG_LANGUAGES.contains(&base) { format!("/{base}") } else { String::new() };
+    format!("https://zrzur.com{prefix}/blog")
+}
+
+/// Text from the feed as plain Markdown text (no links, emphasis or code
+/// of its own)
+fn plain(s: &str) -> String {
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace('[', "(")
+        .replace(']', ")")
+        .chars()
+        .filter(|c| !matches!(c, '*' | '_' | '`' | '~' | '|' | '<' | '>' | '#'))
+        .collect()
+}
+
+/// The blog's RSS feed as the window's entry: the newest posts (title as a
+/// link to the post, the summary), dated by the newest. Only posts on
+/// zrzur.com are taken.
+pub fn changelog_from_feed(xml: &str, blog: &str) -> Option<Changelog> {
+    let doc = roxmltree::Document::parse(xml).ok()?;
+    let mut published_at = None;
+    let mut markdown = String::new();
+    let items = doc.descendants().filter(|n| n.has_tag_name("item"));
+    for item in items.take(WHATS_NEW_POSTS) {
+        let field = |name: &str| item.children().find(|c| c.has_tag_name(name)).and_then(|c| c.text()).map(str::trim);
+        let (Some(title), Some(link)) = (field("title"), field("link")) else { continue };
+        if !link.starts_with("https://zrzur.com/") || link.contains([' ', '(', ')']) {
+            continue;
+        }
+        if published_at.is_none() {
+            published_at = field("pubDate")
+                .and_then(|d| chrono::DateTime::parse_from_rfc2822(d).ok())
+                .map(|d| d.timestamp_millis());
+        }
+        markdown.push_str(&format!("### [{}]({link})\n", plain(title)));
+        if let Some(text) = field("description").filter(|d| !d.is_empty()) {
+            markdown.push_str(&plain(text));
+            markdown.push('\n');
+        }
+        markdown.push('\n');
+    }
+    if markdown.is_empty() {
+        return None;
+    }
+    markdown.push_str(&format!("[{}]({blog})", plain(&t("More on the blog"))));
+    Some(Changelog { published_at: published_at.unwrap_or_else(|| chrono::Utc::now().timestamp_millis()), markdown })
+}
+
+/// Settings > "What's New": the blog's newest posts in a window of the
+/// app (the web opens the blog in a tab of the same browser); the blog in
+/// the browser only when the feed cannot be read.
+pub fn open_whats_new(window: &mut Window, cx: &mut App, state: &Entity<AppState>) {
+    let blog = whats_new_url(zrzur_i18n::locale().code());
+    let feed = format!("{blog}/feed.xml");
+    let state = state.clone();
+    let handle = window.window_handle();
+    cx.spawn(async move |cx| {
+        let got = crate::runtime::run(async move { zrzur_core::net_policy::get_capped(&feed, 1_000_000).await }).await;
+        let changelog = match got {
+            Ok(Ok(bytes)) => String::from_utf8(bytes).ok().and_then(|xml| changelog_from_feed(&xml, &blog)),
+            _ => None,
+        };
+        let _ = handle.update(cx, |_, window, cx| match changelog {
+            Some(changelog) => {
+                open_changelog(window, cx, &state, changelog);
+            }
+            None => cx.open_url(&blog),
+        });
+    })
+    .detach();
 }
 
 /// "What's new": the date, then the entry's Markdown.
@@ -532,5 +618,36 @@ mod tests {
         assert_eq!(own_invite_code(&Url::parse("https://app.zrzur.com/invite/abc123").unwrap()).as_deref(), Some("abc123"));
         assert_eq!(own_invite_code(&Url::parse("https://zrzur.cc.evil.com/abc123").unwrap()), None);
         assert_eq!(own_invite_code(&Url::parse("https://example.com/invite/abc").unwrap()), None);
+    }
+}
+
+#[cfg(test)]
+mod whats_new_tests {
+    use super::*;
+
+    #[test]
+    fn blog_in_the_app_language() {
+        assert_eq!(whats_new_url("ar"), "https://zrzur.com/ar/blog");
+        assert_eq!(whats_new_url("zh-Hans"), "https://zrzur.com/zh/blog");
+        assert_eq!(whats_new_url("en"), "https://zrzur.com/blog");
+        assert_eq!(whats_new_url("pt-BR"), "https://zrzur.com/blog");
+    }
+
+    #[test]
+    fn feed_to_entry() {
+        let xml = r#"<?xml version="1.0"?><rss version="2.0"><channel><title>Blog</title>
+<item><title>Zrzur 26.3.3: everything [new]</title><link>https://zrzur.com/blog/zrzur-26-3-3</link>
+<pubDate>Sun, 29 Nov 2026 12:00:00 GMT</pubDate><description>Profiles *coloured* by their banner.</description></item>
+<item><title>Elsewhere</title><link>https://example.com/x</link></item>
+<item><title>Why</title><link>https://zrzur.com/blog/why</link></item>
+</channel></rss>"#;
+        let c = changelog_from_feed(xml, "https://zrzur.com/blog").unwrap();
+        assert_eq!(c.published_at, 1_795_953_600_000);
+        assert!(c.markdown.starts_with("### [Zrzur 26.3.3: everything (new)](https://zrzur.com/blog/zrzur-26-3-3)\nProfiles coloured by their banner.\n"));
+        assert!(c.markdown.contains("### [Why](https://zrzur.com/blog/why)"));
+        assert!(!c.markdown.contains("example.com"));
+        assert!(c.markdown.ends_with("(https://zrzur.com/blog)"));
+        assert!(changelog_from_feed("<rss><channel></channel></rss>", "https://zrzur.com/blog").is_none());
+        assert!(changelog_from_feed("not xml", "https://zrzur.com/blog").is_none());
     }
 }

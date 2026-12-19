@@ -24,6 +24,14 @@ const KEEP: usize = 5;
 /// (security L1) Dumps can hold private things of the crashed session
 /// (text on screen, a token): none is kept longer than this
 const KEEP_FOR: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+/// How long the app waits for the monitor's socket. The monitor is this
+/// same (big) exe started while the app itself starts: on a busy computer
+/// (a build running, an antivirus scan, several copies at once) that took
+/// more than the 2 s waited before, and the dumps stayed off. The wait is
+/// on a background thread, so a long one costs nothing.
+const ANSWER_WITHIN: Duration = Duration::from_secs(20);
+/// A monitor nobody connected to ends after this (longer than [`ANSWER_WITHIN`])
+const MONITOR_IDLE: Duration = Duration::from_secs(45);
 
 /// The folder the dumps go to (inside the data folder only)
 pub fn dir(data: &Path) -> PathBuf {
@@ -67,6 +75,7 @@ fn attach() -> Result<(), String> {
     owner_only(&dumps, true);
     // old dumps go at every start, not only when a new one is written
     prune(&dumps);
+    clear_stale_sockets(&dumps);
     let socket = dumps.join(format!("monitor-{}.sock", std::process::id()));
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
@@ -80,18 +89,31 @@ fn attach() -> Result<(), String> {
     }
     let mut monitor = cmd.spawn().map_err(|e| e.to_string())?;
     // the monitor needs a moment to open its socket
-    let mut client = None;
-    for _ in 0..50 {
-        if let Ok(c) = minidumper::Client::with_name(minidumper::SocketName::Path(&socket)) {
-            client = Some(c);
-            break;
+    let started = std::time::Instant::now();
+    let mut pause = Duration::from_millis(20);
+    let client = loop {
+        let last = match minidumper::Client::with_name(minidumper::SocketName::Path(&socket)) {
+            Ok(c) => break c,
+            Err(e) => e.to_string(),
+        };
+        // a monitor that ended (it could not open the socket) never answers
+        if let Ok(Some(status)) = monitor.try_wait() {
+            let _ = std::fs::remove_file(&socket);
+            return Err(format!("the monitor ended at start ({status}; {last})"));
         }
-        std::thread::sleep(Duration::from_millis(40));
-    }
-    let Some(client) = client else {
-        let _ = monitor.kill();
-        return Err("the monitor did not answer".into());
+        if started.elapsed() >= ANSWER_WITHIN {
+            let _ = monitor.kill();
+            let _ = monitor.wait();
+            // a killed monitor cannot remove its socket file: we do
+            let _ = std::fs::remove_file(&socket);
+            return Err(format!("the monitor did not answer within {} s ({last})", ANSWER_WITHIN.as_secs()));
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(Duration::from_millis(250));
     };
+    if started.elapsed() > Duration::from_secs(2) {
+        log::info!("crash monitor answered after {} ms", started.elapsed().as_millis());
+    }
     // SAFETY: the closure only asks the monitor (another process) for the
     // dump over an already open socket: no allocation-heavy work, no locks
     // held by the crashed state (crash-handler's `CrashEvent` rules)
@@ -156,7 +178,7 @@ fn serve(socket: &Path, data: &Path) {
     let Ok(mut server) = minidumper::Server::with_name(minidumper::SocketName::Path(socket)) else { return };
     // an app that never connects (it ended first) does not leave us running
     std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(15));
+        std::thread::sleep(MONITOR_IDLE);
         if !CONNECTED.load(Ordering::Relaxed) {
             STOP.store(true, Ordering::Relaxed);
         }
@@ -194,6 +216,59 @@ fn owner_only(path: &Path, folder: bool) {
     let _ = (path, folder);
 }
 
+/// The app's process id in a monitor socket's name (`monitor-<pid>.sock`)
+fn socket_pid(name: &str) -> Option<u32> {
+    name.strip_prefix("monitor-")?.strip_suffix(".sock")?.parse().ok()
+}
+
+/// Removes the socket files of monitors whose app is gone. A monitor that
+/// was killed (`taskkill /F`, a forced end of the app's process tree, the
+/// old 2 s give-up) cannot remove its own file, so they piled up in the
+/// folder. A live app's socket is never touched: its name carries that
+/// app's process id.
+fn clear_stale_sockets(dumps: &Path) {
+    let Ok(entries) = std::fs::read_dir(dumps) else { return };
+    let me = std::process::id();
+    for entry in entries.flatten() {
+        let Some(pid) = socket_pid(&entry.file_name().to_string_lossy()) else { continue };
+        // our own name: the new monitor replaces it
+        if pid != me && !process_alive(pid) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Whether a process with this id runs (when unsure: yes, so nothing of a
+/// live copy is removed)
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn process_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, GetLastError, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: plain calls; the handle is closed before returning
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            // it exists but is not ours to open
+            return GetLastError() == ERROR_ACCESS_DENIED;
+        }
+        let mut code = 0u32;
+        let ok = GetExitCodeProcess(handle, &mut code) != 0;
+        CloseHandle(handle);
+        !ok || code == STILL_ACTIVE as u32
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn process_alive(pid: u32) -> bool {
+    Path::new(&format!("/proc/{pid}")).exists()
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn process_alive(_pid: u32) -> bool {
+    true
+}
+
 /// Keeps the newest [`KEEP`] dumps, none older than [`KEEP_FOR`]
 fn prune(dumps: &Path) {
     let Ok(entries) = std::fs::read_dir(dumps) else { return };
@@ -227,5 +302,36 @@ pub fn dev_simulate() {
             let _ = g._handler.simulate_signal(14); // SIGALRM
         }
         None => log::warn!("crash-native: crash dumps are off"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn socket_names() {
+        assert_eq!(socket_pid("monitor-10236.sock"), Some(10236));
+        assert_eq!(socket_pid("monitor-.sock"), None);
+        assert_eq!(socket_pid("monitor-12.dmp"), None);
+        assert_eq!(socket_pid("zrzur-20261219T010000Z.dmp"), None);
+    }
+
+    #[test]
+    fn stale_sockets_go_live_ones_stay() {
+        let dir = std::env::temp_dir().join(format!("zrzur-minidump-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // no process has id 4294967291 (ids are multiples of 4 on Windows, small on Linux)
+        let stale = dir.join("monitor-4294967291.sock");
+        let mine = dir.join(format!("monitor-{}.sock", std::process::id()));
+        let dump = dir.join("zrzur-x.dmp");
+        for p in [&stale, &mine, &dump] {
+            std::fs::write(p, b"").unwrap();
+        }
+        clear_stale_sockets(&dir);
+        assert!(!stale.exists());
+        assert!(mine.exists());
+        assert!(dump.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

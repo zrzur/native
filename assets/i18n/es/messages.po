@@ -50558,3 +50558,7 @@ msgstr "Arrastra una para recorrer un chat largo. Al pasar el cursor, aparecen m
 #: native/apps/desktop/src/ui
 msgid "On hover"
 msgstr "Al pasar el cursor"
+
+#: native/apps/desktop/src/ui
+msgid "More on the blog"
+msgstr "Más en el blog"

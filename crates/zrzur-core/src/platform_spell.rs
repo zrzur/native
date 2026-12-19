@@ -81,6 +81,12 @@ fn tag_for(supported: &[String], lang: &str, preferred: &[&str]) -> Option<Strin
 /// against, the app's language (`app_lang`, "de", "zh-Hans") first. A word
 /// counts as misspelled only when every one of them flags it, so English in
 /// a German message is not marked.
+///
+/// Latin words are checked only in the app's language and in English, as
+/// the browser's checker follows its own language: never in another Latin
+/// dictionary the system happens to have (an English app on a German
+/// Windows with only German dictionaries marked every English word).
+/// Without one of those, Latin words are left alone.
 pub fn pick_tags(supported: &[String], app_lang: &str, script: Script) -> Vec<String> {
     let app = lang_of(app_lang);
     match script {
@@ -105,21 +111,6 @@ pub fn pick_tags(supported: &[String], app_lang: &str, script: Script) -> Vec<St
             }
             if !out.iter().any(|t| lang_of(t) == "en") {
                 out.extend(tag_for(supported, "en", &[]));
-            }
-            // no English or app-language dictionary on the system: the Latin
-            // one it has (the main region first: de-DE before de-AT)
-            if out.is_empty() {
-                let latin = |t: &&String| {
-                    !matches!(
-                        lang_of(t).as_str(),
-                        "ar" | "fa" | "ur" | "he" | "ru" | "uk" | "bg" | "sr" | "el" | "zh" | "ja" | "ko" | "th" | "hi"
-                    )
-                };
-                let main = |t: &&String| {
-                    let mut p = t.split(['-', '_']);
-                    matches!((p.next(), p.next()), (Some(l), Some(r)) if l.eq_ignore_ascii_case(r))
-                };
-                out.extend(supported.iter().filter(latin).find(main).or_else(|| supported.iter().find(latin)).cloned());
             }
             out.dedup();
             out
@@ -161,9 +152,19 @@ mod tests {
     }
 
     #[test]
-    fn falls_back_to_an_installed_latin_dictionary() {
-        let s = tags(&["de-AT", "de-CH", "de-DE"]);
-        assert_eq!(pick_tags(&s, "en", Script::Latin), vec!["de-DE"]);
+    fn follows_the_app_language_only() {
+        // a German Windows (only German dictionaries): an English, Arabic
+        // or French app does not check English text in German
+        let s = tags(&["de-AT", "de-CH", "de-DE", "de-LI", "de-LU"]);
+        assert!(pick_tags(&s, "en", Script::Latin).is_empty());
+        assert!(pick_tags(&s, "ar", Script::Latin).is_empty());
+        assert!(pick_tags(&s, "fr", Script::Latin).is_empty());
+        // a German app does
+        assert_eq!(pick_tags(&s, "de", Script::Latin), vec!["de-DE"]);
         assert!(pick_tags(&tags(&["ar-SA"]), "en", Script::Latin).is_empty());
+        // an English app with English: English only, never the German one
+        let s = tags(&["de-DE", "en-US"]);
+        assert_eq!(pick_tags(&s, "en", Script::Latin), vec!["en-US"]);
+        assert_eq!(pick_tags(&s, "zh-Hans", Script::Latin), vec!["en-US"]);
     }
 }

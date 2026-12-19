@@ -50558,3 +50558,7 @@ msgstr "拖动滚动条可浏览长聊天。悬停时显示：滚动或指向时
 #: native/apps/desktop/src/ui
 msgid "On hover"
 msgstr "悬停时"
+
+#: native/apps/desktop/src/ui
+msgid "More on the blog"
+msgstr "博客中的更多内容"

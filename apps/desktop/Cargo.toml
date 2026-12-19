@@ -25,6 +25,8 @@ parking_lot = { workspace = true }
 zrzur-i18n = { path = "../../crates/zrzur-i18n" }
 zrzur-cache = { path = "../../crates/zrzur-cache" }
 zrzur-markdown = { path = "../../crates/zrzur-markdown" }
+# "What's new" reads the blog's RSS feed (ui/modals/misc.rs; already in the tree via usvg)
+roxmltree = "0.21"
 sys-locale = "0.3"
 notify-rust = "4.19"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "unstable-locales"] }
