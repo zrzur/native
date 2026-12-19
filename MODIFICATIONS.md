@@ -33,7 +33,10 @@ and file is listed in `vendor/README.md`. Their `LICENSE-APACHE` files are kept.
 
 ## Fonts
 
-The bundled fonts are IBM Plex Sans Arabic and IBM Plex Mono (renamed "Zrzur Plex" and
-"Zrzur Plex Mono") and fourteen display-name fonts subset from the `@fontsource` packages
-and renamed "Zrzur Name <Id>" (`apps/desktop/assets/fonts/names/README.md`). All are under
+The bundled interface fonts are modified versions of IBM Plex Sans with IBM Plex Sans Arabic,
+and of IBM Plex Mono, named "Zrzur Sans" and "Zrzur Mono" (renamed from "Zrzur Plex" on
+2026-12-19: "Plex" is IBM's Reserved Font Name and no name record of a modified file uses it;
+`apps/desktop/assets/fonts/README.md`). The fourteen display-name fonts are subset from the
+`@fontsource` packages and renamed "Zrzur Name <Id>" (`apps/desktop/assets/fonts/names/README.md`);
+the one made from IBM Plex Serif carries no "Plex" in any name record either. All are under
 the SIL Open Font License 1.1, with the licence file beside each font.

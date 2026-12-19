@@ -1073,7 +1073,7 @@ impl Render for BotPage {
         if !commands.is_empty() {
             let code = |name: &str| {
                 div()
-                    .font_family("IBM Plex Mono")
+                    .font_family(crate::theme::MONO_FONT)
                     .text_size(px(14.))
                     .text_color(tok::fg_secondary())
                     .child(format!("\u{200E}/{name}\u{200E}"))

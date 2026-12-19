@@ -38,6 +38,9 @@ for fid, (pkg, w, subs) in FONTS.items():
     family = f"Zrzur Name {fid.capitalize()}"
     name = font["name"]
     for rec in list(name.names):
+        # (2026-12-19) no Reserved Font Name (e.g. IBM's "Plex") left in the unique id
+        if rec.nameID == 3:
+            name.setName("Zrzur;" + family.replace(" ", "") + "-Bold", 3, rec.platformID, rec.platEncID, rec.langID)
         if rec.nameID in (1, 4, 16, 6):
             v = family if rec.nameID in (1, 16) else (family.replace(" ", "") + "-Bold" if rec.nameID == 6 else family + " Bold")
             name.setName(v, rec.nameID, rec.platformID, rec.platEncID, rec.langID)

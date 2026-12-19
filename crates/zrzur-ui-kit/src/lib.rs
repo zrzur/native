@@ -372,7 +372,7 @@ pub mod shape {
 }
 
 /// `font-variant-numeric: tabular-nums` (review item 10; the web sets it in
-/// 61 places). Zrzur Plex's Latin digits are already one width (600 units)
+/// 61 places). Zrzur Sans's Latin digits are already one width (600 units)
 /// and its fonts carry no `tnum` feature, so this asks for it the way CSS
 /// does and changes nothing visible with the bundled fonts.
 pub fn tabular<E: Styled>(e: E) -> E {

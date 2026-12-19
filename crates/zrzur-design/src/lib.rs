@@ -135,22 +135,22 @@ impl Palette {
 /// (`--fonts-primary`), bundled as one family so Arabic needs no fallback
 /// (GPUI on Windows looks fallbacks up among system fonts only). Built from
 /// the web's own font packages; OFL, see `assets/fonts/OFL.txt`.
-pub const UI_FONT: &str = "Zrzur Plex";
+pub const UI_FONT: &str = "Zrzur Sans";
 
 pub const FONT_FILES: [&[u8]; 5] = [
-    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurPlex-Regular.ttf"),
-    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurPlex-Medium.ttf"),
-    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurPlex-SemiBold.ttf"),
-    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurPlex-Bold.ttf"),
+    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurSans-Regular.ttf"),
+    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurSans-Medium.ttf"),
+    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurSans-SemiBold.ttf"),
+    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurSans-Bold.ttf"),
     // (lane kit, review item 12) the web's monospace font
-    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurPlexMono-Regular.ttf"),
+    include_bytes!("../../../apps/desktop/assets/fonts/ZrzurMono-Regular.ttf"),
 ];
 
 /// Code font: the web's `DEFAULT_MONO_FONT` "IBM Plex Mono" 400
 /// (`components/ui/themes/fonts.ts`, `--fonts-monospace`), bundled on every
-/// system as "Zrzur Plex Mono" (latin, latin-ext, cyrillic, vietnamese from
+/// system as "Zrzur Mono" (latin, latin-ext, cyrillic, vietnamese from
 /// `@fontsource/ibm-plex-mono`; OFL, see `assets/fonts/OFL-PlexMono.txt`).
-pub const MONO_FONT: &str = "Zrzur Plex Mono";
+pub const MONO_FONT: &str = "Zrzur Mono";
 
 /// Layout sizes from the web app (ServerList, ServerSidebar, MemberSidebar).
 pub mod sizes {

@@ -43,8 +43,10 @@ Third-party components shipped in this repository:
     from Stoat's for-web (assets_fallback/sounds), AGPL-3.0.
   - Fonts (apps/desktop/assets/fonts), SIL Open Font License 1.1, each
     licence file beside the font:
-      - "Zrzur Plex" and "Zrzur Plex Mono": IBM Plex Sans Arabic and IBM Plex
-        Mono, Copyright IBM Corp. (OFL.txt, OFL-PlexMono.txt)
+      - "Zrzur Sans" and "Zrzur Mono": modified versions of IBM Plex Sans,
+        IBM Plex Sans Arabic and IBM Plex Mono, Copyright IBM Corp.
+        (OFL.txt, OFL-PlexMono.txt). "Plex" is IBM's Reserved Font Name, so
+        the modified fonts carry their own names (fonts/README.md).
       - the display-name fonts in fonts/names (JetBrains Mono, Nunito,
         Outfit, Poppins, Raleway, Montserrat, Lexend, Rubik, Bitter,
         IBM Plex Serif, Comic Neue, Space Mono, Fira Code, Noto Sans Arabic),

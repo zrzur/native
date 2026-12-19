@@ -11,7 +11,7 @@ client already ships (bold weight only, `*-normal.woff`), merged per font from
 the `latin`, `latin-ext`, `cyrillic` and (where the font has it) `arabic`
 subsets, hinting dropped, renamed "Zrzur Name <Id>" so they never clash with an
 installed copy (the OFL Reserved Font Name rule). CJK and any other script fall
-back to Zrzur Plex. Rebuild: `python build.py <web>/node_modules/@fontsource <out>`
+back to Zrzur Sans. Rebuild: `python build.py <web>/node_modules/@fontsource <out>`
 (fontTools).
 
 | file | font | package | weight | subsets |
@@ -32,4 +32,4 @@ back to Zrzur Plex. Rebuild: `python build.py <web>/node_modules/@fontsource <ou
 | name-kufi.ttf | Noto Sans Arabic | @fontsource/noto-sans-arabic 5.3.0 | 700 | arabic, latin |
 
 The web's system faces (serif: Georgia, script: Segoe Script, pixel: Courier
-New) are not bundled: they are asked for by name and fall back to Zrzur Plex.
+New) are not bundled: they are asked for by name and fall back to Zrzur Sans.
