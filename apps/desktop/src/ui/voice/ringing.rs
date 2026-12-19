@@ -121,7 +121,8 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Op
     let v = voice::get(cx)?;
     let rings: Vec<Ring> = {
         let vs = v.read(cx);
-        let in_call_here = |c: &str| vs.channel.as_deref() == Some(c) && vs.phase != Phase::Idle;
+        // (fixU) a Disconnected call there still shows a new ring
+        let in_call_here = |c: &str| vs.channel.as_deref() == Some(c) && vs.session.active();
         vs.rings.iter().filter(|r| !in_call_here(&r.channel)).cloned().collect()
     };
     let cards: Vec<AnyElement> = rings.iter().filter_map(|r| card(state, r, cx)).collect();

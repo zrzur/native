@@ -70,6 +70,11 @@ pub fn flash() {
     imp::flash(HWND.load(Ordering::Relaxed));
 }
 
+/// (fixU) Stops the flash (a call that rang stopped ringing)
+pub fn stop_flash() {
+    imp::stop_flash(HWND.load(Ordering::Relaxed));
+}
+
 /// Development command `parity-badge <n>`
 #[cfg(debug_assertions)]
 pub fn dev_badge(n: usize) {
@@ -215,6 +220,22 @@ mod imp {
         }
     }
 
+    pub fn stop_flash(h: isize) {
+        if h == 0 {
+            return;
+        }
+        let info = FLASHWINFO {
+            cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
+            hwnd: hwnd(h),
+            dwFlags: windows::Win32::UI::WindowsAndMessaging::FLASHW_STOP,
+            uCount: 0,
+            dwTimeout: 0,
+        };
+        unsafe {
+            let _ = FlashWindowEx(&info);
+        }
+    }
+
     fn icon(n: usize) -> Option<HICON> {
         // (lane icons) at the size the taskbar shows it (the small icon
         // size: drawn larger, Windows shrank the figures away)
@@ -270,6 +291,7 @@ mod imp {
 #[cfg(target_os = "linux")]
 mod imp {
     pub fn flash(_: isize) {}
+    pub fn stop_flash(_: isize) {}
     pub fn badge(_: isize, n: usize) {
         let props = format!("{{'count': <int64 {n}>, 'count-visible': <{}>}}", n > 0);
         let app = format!("application://{}.desktop", crate::platform::identity::APP_ID);
@@ -306,6 +328,8 @@ mod imp {
         }
     }
 
+    pub fn stop_flash(_: isize) {}
+
     pub fn badge(_: isize, n: usize) {
         if !main_thread() {
             return;
@@ -326,6 +350,7 @@ mod imp {
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod imp {
     pub fn flash(_: isize) {}
+    pub fn stop_flash(_: isize) {}
     pub fn badge(_: isize, _: usize) {}
 }
 

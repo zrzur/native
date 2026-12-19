@@ -18,6 +18,8 @@ pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
         // DM and group calls ringing (voice.rs)
         let me = state.read(cx).store.me.clone();
         crate::voice::on_gateway(e, me.as_deref(), cx);
+        // (fixU) moves, the network back, a ringing call's toast and flash
+        crate::voice::on_gateway_state(&state, e, cx);
         // team chats show their team (lane rtlfix, ui/avatar.rs `teamOfChat`)
         crate::ui::avatar::on_gateway(e, me.as_deref(), cx);
         // open profiles follow their person (lane pagesx, LiveProfiles)

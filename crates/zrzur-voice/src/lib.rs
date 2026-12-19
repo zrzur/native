@@ -28,6 +28,8 @@ pub mod camera;
 pub mod e2ee;
 pub mod keys;
 pub mod loopback;
+// (fixU) rejoining a dropped call, and what a failed join says
+pub mod rejoin;
 pub mod session;
 #[cfg(feature = "screen")]
 pub mod screen;
@@ -181,6 +183,8 @@ impl Voice {
             bitrate,
             headless: false,
             e2ee: None,
+            previous_session: None,
+            given: None,
         }
     }
 
@@ -324,9 +328,27 @@ pub struct Joining {
     /// (lane e2ee) Where the first call key comes from when the server
     /// says the call is end-to-end encrypted
     e2ee: Option<crate::e2ee::KeySource>,
+    /// (fixU) a rejoin after a dropped connection: the LiveKit session this
+    /// device had (the server refuses when the seat moved on meanwhile)
+    previous_session: Option<String>,
+    /// (fixU) a moderator's move: the new room's address and token came
+    /// with the event, no `join_call`
+    given: Option<(String, String)>,
 }
 
 impl Joining {
+    /// (fixU) Rejoin with the session of the call that dropped
+    pub fn rejoining(mut self, previous_session: String) -> Self {
+        self.previous_session = Some(previous_session);
+        self
+    }
+
+    /// (fixU) Join the room a move event names, with its token
+    pub fn moved(mut self, url: String, token: String) -> Self {
+        self.given = Some((url, token));
+        self
+    }
+
     /// (lane e2ee) An encrypted chat's call takes its first key from `source`
     pub fn with_e2ee(mut self, source: crate::e2ee::KeySource) -> Self {
         self.e2ee = Some(source);
@@ -345,18 +367,39 @@ impl Joining {
     /// then join the LiveKit room. `me` is your user id (the room's
     /// identity for you).
     pub async fn connect(
-        self,
+        mut self,
         api: zrzur_core::Api,
         me: String,
         events: tokio::sync::mpsc::UnboundedSender<CallEvent>,
     ) -> anyhow::Result<Call> {
-        let data = zrzur_core::models::DataJoinCall {
-            node: self.node.clone(),
-            force_disconnect: Some(true),
-            recipients: None,
-            previous_session: None,
+        let answer = match self.given.take() {
+            // (fixU) a move: the event's room and token (`voice.connect(channel,
+            // { url, token })`), never an encrypted chat's call
+            Some((url, token)) => serde_json::from_value::<zrzur_core::models::CreateVoiceUserResponse>(
+                serde_json::json!({ "token": token, "url": url }),
+            )?,
+            None => {
+                let data = zrzur_core::models::DataJoinCall {
+                    node: self.node.clone(),
+                    force_disconnect: Some(true),
+                    recipients: None,
+                    previous_session: self.previous_session.clone(),
+                };
+                match api.join_call(&self.channel, &data).await {
+                    Ok(a) => a,
+                    // (fixU) `rejoinCall`: for a rejoin, a refusal from the
+                    // server is final; no answer and rate limits are tried again
+                    Err(e)
+                        if self.previous_session.is_some()
+                            && !e.is_network()
+                            && !matches!(e.kind().as_deref(), Some("RateLimited" | "AlreadyConnected")) =>
+                    {
+                        anyhow::bail!("VoiceRejoinRefused")
+                    }
+                    Err(e) => return Err(anyhow::anyhow!("{e}")),
+                }
+            }
         };
-        let answer = api.join_call(&self.channel, &data).await.map_err(|e| anyhow::anyhow!("{e}"))?;
         // (lane e2ee) an encrypted chat's call: never a plain call instead,
         // no key, no join
         let keys = if crate::e2ee::join_says_encrypted(&answer) {

@@ -95,6 +95,16 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     crate::parity::toast::show_test(&channel);
                     continue;
                 }
+                // (fixU) `call-toast-test [channel]`: an incoming call's toast
+                // (Decline / Accept) for that conversation; nothing rings, so
+                // its buttons do nothing
+                #[cfg(windows)]
+                if cmd == "call-toast-test" {
+                    let channel = if rest.is_empty() { cx.update(|cx| state.read(cx).current_channel()).unwrap_or_default() } else { rest };
+                    let title = cx.update(|cx| state.read(cx).store.me().map(|u| u.username.clone())).unwrap_or_default();
+                    crate::parity::toast::show_call(&channel, title, zrzur_i18n::t("is calling you").into_owned(), None);
+                    continue;
+                }
                 if cmd == "overlay" {
                     let _ = cx.update(|cx| crate::overlay::dev(&rest, cx));
                     continue;
@@ -569,7 +579,23 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
         (me, ids)
     };
     let speaking = others.first().cloned();
-    let call = crate::voice::VoiceState::dev_fake(&channel, &me, &others, speaking.as_deref());
+    let mut call = crate::voice::VoiceState::dev_fake(&channel, &me, &others, speaking.as_deref());
+    // (fixU) `voice-fake <channel> <n> <chat|nochat|float> reconnecting|disconnected|refused`:
+    // the call after its connection dropped (getting back in, given up with
+    // Rejoin and a translated error, or refused without Rejoin)
+    match words.next() {
+        Some("reconnecting") => call.session.phase = crate::voice::Phase::Reconnecting,
+        Some("disconnected") => {
+            call.session.phase = crate::voice::Phase::Disconnected;
+            call.session.error = Some("CannotJoinCall (403)".into());
+        }
+        Some("refused") => {
+            call.session.phase = crate::voice::Phase::Disconnected;
+            call.session.can_rejoin = false;
+            call.session.error = Some("VoiceRejoinRefused".into());
+        }
+        _ => {}
+    }
     let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(1440.), gpui::px(860.)), cx);
     let options = gpui::WindowOptions { window_bounds: Some(gpui::WindowBounds::Windowed(bounds)), ..Default::default() };
     cx.open_window(options, move |window, cx| {

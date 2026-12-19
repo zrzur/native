@@ -130,6 +130,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         Phase::Connected if vs.signal == Some(Signal::Lost) => (t("Voice connected"), tok::danger()),
         Phase::Connected => (t("Voice connected"), tok::presence_online()),
         Phase::Reconnecting => (t("Reconnecting"), tok::status_warning()),
+        Phase::Disconnected => (t("Disconnected"), tok::danger()),
         _ => (t("Connecting"), tok::status_warning()),
     };
     let route = match &server {
@@ -281,7 +282,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             .child(crate::ui::kit::alive::sensor("voice-disconnect")),
                     ),
             )
-            .when_some(vs.error.clone(), |d, e| d.child(div().text_size(px(11.)).text_color(tok::danger()).child(e)))
+            // (fixU) in the person's language, never the raw error
+            .when_some(vs.error.as_deref().map(voice::error_text), |d, e| d.child(div().text_size(px(11.)).text_color(tok::danger()).child(e)))
             .child(
                 crate::ui::kit::hrow()
                     .gap(px(6.))
@@ -368,6 +370,7 @@ pub fn status(vs: &VoiceState, p: &Palette) -> (String, Hsla) {
     match vs.phase {
         Phase::Connecting | Phase::Idle => (t("Connecting").into_owned(), p.warning),
         Phase::Reconnecting => (t("Reconnecting…").into_owned(), p.warning),
+        Phase::Disconnected => (t("Disconnected").into_owned(), p.error),
         Phase::Connected => match vs.signal {
             Some(Signal::Poor) => (t("Voice connected").into_owned(), p.warning),
             Some(Signal::Lost) => (t("Voice connected").into_owned(), p.error),

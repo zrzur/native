@@ -69,7 +69,8 @@ fn rows(state: &Entity<AppState>, channel: &str, cx: &App) -> Vec<Row> {
     let from_server = |id: &str| server_list.and_then(|l| l.iter().find(|v| v.id == id));
     if let Some(v) = voice::get(cx) {
         let vs = v.read(cx);
-        if vs.in_call(channel) && vs.phase != Phase::Connecting {
+        // (fixU) a Disconnected call shows the server's list, not yours
+        if vs.in_call(channel) && matches!(vs.phase, Phase::Connected | Phase::Reconnecting) {
             let me = vs.me.clone().unwrap_or_default();
             let mut ids = vec![me.clone()];
             ids.extend(vs.people.iter().map(|p| p.id.clone()));

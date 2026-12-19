@@ -403,6 +403,7 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
     let status = match vs.phase {
         Phase::Connecting => t("Connecting…").into_owned(),
         Phase::Reconnecting => t("Reconnecting…").into_owned(),
+        Phase::Disconnected => t("Disconnected").into_owned(),
         _ if vs.outgoing.as_ref().is_some_and(|o| o.channel == channel && !o.ringing.is_empty()) => t("Ringing…").into_owned(),
         _ => vs.joined_at.map(|at| call_duration(at.elapsed().as_secs())).unwrap_or_default(),
     };

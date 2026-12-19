@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext, Context, Entity, Global, RenderImage, Task};
 use zrzur_core::models as v0;
-use zrzur_voice::session::{CallSound, Joined, VoiceSession};
+use zrzur_voice::session::{CallSound, EndAction, Joined, RejoinNext, VoiceSession};
 use zrzur_voice::{CallEvent, Settings, Signal, VideoSource, screen};
 
 /// The call's state without a UI lives in `zrzur_voice::session` (lane
@@ -75,6 +75,8 @@ pub struct VoiceState {
     pub soundboard_open: bool,
     /// The ringtone playing
     ringer: Option<zrzur_voice::sound::Sound>,
+    /// (fixU) the taskbar flashes for a ringing call
+    ringer_flash: bool,
     _video: Option<Task<()>>,
     _notice: Option<Task<()>>,
     /// Device names, read when the settings page opens
@@ -85,6 +87,8 @@ pub struct VoiceState {
     _events: Option<Task<()>>,
     _join: Option<Task<()>>,
     _meter: Option<Task<()>>,
+    /// (fixU) the wait before the next rejoin of a dropped call
+    _rejoin: Option<Task<()>>,
 }
 
 struct VoiceGlobal(Entity<VoiceState>);
@@ -144,6 +148,7 @@ impl VoiceState {
             _events: None,
             _join: None,
             _meter: None,
+            _rejoin: None,
             media: HashMap::new(),
             quality: HashMap::new(),
             focus: None,
@@ -164,6 +169,7 @@ impl VoiceState {
             seen: None,
             soundboard_open: false,
             ringer: None,
+            ringer_flash: false,
             _video: None,
             _notice: None,
         }
@@ -334,6 +340,14 @@ impl VoiceState {
         } else if !ring {
             self.ringer = None;
         }
+        // (fixU) a call toast whose ring ended goes too; no ring: the
+        // taskbar stops asking for attention (`callAttention(false)`)
+        let ringing: Vec<String> = self.session.rings.iter().map(|r| r.channel.clone()).collect();
+        crate::parity::toast::keep_call_toasts(&ringing);
+        if !ring && self.ringer_flash {
+            self.ringer_flash = false;
+            crate::parity::taskbar::stop_flash();
+        }
     }
 
     pub fn muted(&self) -> bool {
@@ -414,6 +428,61 @@ impl VoiceState {
         self.soundboard_open = false;
         self.seen = None;
         self._video = None;
+        self._rejoin = None;
+    }
+
+    /// (fixU) The call's media ends but the call stays on screen: getting
+    /// back in after a drop, or Disconnected with Rejoin. The channel, the
+    /// drop and when the call started are kept.
+    fn end_call_keep_channel(&mut self, cx: &mut Context<Self>) {
+        let s = &self.session;
+        let kept = (s.channel.clone(), s.me.clone(), s.phase, s.dropped.clone(), s.can_rejoin, s.lost_session.clone(), s.error.clone());
+        let joined_at = self.joined_at;
+        self.end_call(cx);
+        let (channel, me, phase, dropped, can_rejoin, lost, error) = kept;
+        let s = &mut self.session;
+        (s.channel, s.me, s.phase, s.dropped, s.can_rejoin, s.lost_session, s.error) = (channel, me, phase, dropped, can_rejoin, lost, error);
+        self.joined_at = joined_at;
+    }
+
+    /// (fixU) The room ended without you leaving it: a removal ends the
+    /// call (a move may follow), a lost connection joins the same room
+    /// again with this device's session, anything else stays Disconnected
+    fn on_room_ended(&mut self, reason: &str, app: &Entity<AppState>, cx: &mut Context<Self>) {
+        let session = self.session.voice.call().map(|c| c.room().local_participant().sid().to_string());
+        match self.session.on_ended(reason, session, Instant::now()) {
+            EndAction::Removed => self.end_call(cx),
+            EndAction::Rejoin(sid) => {
+                log::info!("voice: connection lost ({reason}), joining again");
+                self.end_call_keep_channel(cx);
+                if let Some(channel) = self.session.channel.clone() {
+                    let app = app.clone();
+                    cx.defer(move |cx| join_with(&app, &channel, How::Rejoin(sid), cx));
+                }
+            }
+            EndAction::Disconnected => self.end_call_keep_channel(cx),
+        }
+    }
+
+    /// (fixU) A rejoin failed: try again after the wait, or give up
+    fn after_failed_rejoin(&mut self, kind: &str, app: &Entity<AppState>, cx: &mut Context<Self>) {
+        match self.session.rejoin_failed(kind, Instant::now()) {
+            RejoinNext::Retry(wait, sid) => {
+                log::info!("voice: rejoin failed ({kind}), again in {} ms", wait.as_millis());
+                let Some(channel) = self.session.channel.clone() else { return };
+                let app = app.clone();
+                self._rejoin = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(wait).await;
+                    let _ = this.update(cx, |vs, _| vs._rejoin = None);
+                    let _ = cx.update(|cx| join_with(&app, &channel, How::Rejoin(sid), cx));
+                }));
+            }
+            RejoinNext::GiveUp => {
+                log::warn!("voice: rejoin gave up ({kind})");
+                self.end_call_keep_channel(cx);
+            }
+        }
+        cx.notify();
     }
 
     fn end_call(&mut self, cx: &mut App) {
@@ -490,10 +559,9 @@ impl VoiceState {
             }
             _ => {}
         }
-        if applied.ended.is_some() {
-            self.end_call(cx);
+        if let Some(reason) = &applied.ended {
+            self.on_room_ended(reason, app, cx);
         }
-        let _ = app;
         cx.notify();
     }
 
@@ -585,13 +653,35 @@ fn voice_bitrate(state: &Entity<AppState>, channel: &str, cx: &App) -> u64 {
 }
 
 pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
+    join_with(state, channel, How::Fresh, cx);
+}
+
+/// (fixU) How a join starts
+enum How {
+    /// The person joins (or presses Rejoin)
+    Fresh,
+    /// Back into the same room after a drop, with this device's session
+    Rejoin(String),
+    /// A moderator moved you: the room's address and token came with it
+    Moved { url: String, token: String },
+}
+
+fn join_with(state: &Entity<AppState>, channel: &str, how: How, cx: &mut App) {
     let v = entity(cx);
-    if v.read(cx).channel.as_deref() == Some(channel) {
-        return;
+    {
+        let vs = v.read(cx);
+        let here = vs.channel.as_deref() == Some(channel);
+        match how {
+            // already in it (a Disconnected call is joined again)
+            How::Fresh if here && vs.phase != Phase::Disconnected => return,
+            // the person left or went elsewhere while the rejoin waited
+            How::Rejoin(_) if !here || vs.session.dropped.is_none() => return,
+            _ => {}
+        }
     }
     // (lane features) web `Voice.connect`: a room maker is never joined
     // itself; it hands out a room of your own, which is opened and joined
-    if is_room_maker(state, channel, cx) {
+    if matches!(how, How::Fresh) && is_room_maker(state, channel, cx) {
         make_room_and_join(state, channel, cx);
         return;
     }
@@ -627,9 +717,21 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let channel = channel.to_owned();
     let app = state.clone();
     v.update(cx, |vs, cx| {
-        vs.end_call(cx);
+        match &how {
+            // the dead call's media already ended; a newer join wins
+            How::Rejoin(_) => {
+                vs._rejoin = None;
+                vs.session.detach_call();
+            }
+            _ => vs.end_call(cx),
+        }
         vs._meter = None;
         let (attempt, joining) = vs.session.begin_join(&channel, &me, node, bitrate);
+        let joining = match how {
+            How::Fresh => joining,
+            How::Rejoin(sid) => joining.rejoining(sid),
+            How::Moved { url, token } => joining.moved(url, token),
+        };
         // (lane e2ee) an encrypted chat's call takes its key from the chat's MLS group
         let joining = match &e2ee_source {
             Some(e2ee) => {
@@ -672,7 +774,8 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
                             });
                         }
                     }
-                    vs.joined_at = Some(Instant::now());
+                    // a rejoin after a drop is the same call: it keeps its start
+                    vs.joined_at.get_or_insert_with(Instant::now);
                     vs.sync_ringer();
                     vs.run_video(cx);
                     vs.report_state(&app, cx);
@@ -683,8 +786,14 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
                     true
                 }
                 Joined::Failed => {
-                    vs.reset();
+                    // (fixU) the call stays, Disconnected with the error
+                    vs.end_call_keep_channel(cx);
                     cx.notify();
+                    false
+                }
+                // (fixU) a rejoin after a drop failed: again, or give up
+                Joined::Dropped(kind) => {
+                    vs.after_failed_rejoin(&kind, &app, cx);
                     false
                 }
                 // a leave or another join came first
@@ -982,7 +1091,8 @@ pub fn start_share_with(kind: screen::Kind, id: Option<u64>, limit: screen::Limi
                     Ok(Err(e)) | Err(e) => {
                         follow_screen_share(false, cx);
                         log::warn!("screen share: {e:#}");
-                        vs.session.error = Some(e.to_string());
+                        // (fixU) shown in the person's language (`error_text`)
+                        vs.session.error = Some("ScreenShareFailed".to_owned());
                     }
                 }
                 cx.notify();
@@ -1043,7 +1153,7 @@ pub fn toggle_camera(cx: &mut App) {
                     Ok(Ok(camera)) => drop(camera),
                     Ok(Err(e)) | Err(e) => {
                         log::warn!("camera: {e:#}");
-                        vs.session.error = Some(e.to_string());
+                        vs.session.error = Some("CameraFailed".to_owned());
                     }
                 }
                 cx.notify();
@@ -1210,6 +1320,134 @@ impl VoiceState {
     }
 }
 
+/// (fixU) The text of a call error in the person's language (the web's
+/// `useVoiceError`); the raw error stays in the log
+pub fn error_text(e: &str) -> String {
+    zrzur_i18n::t(zrzur_voice::rejoin::error_key(&zrzur_voice::rejoin::error_kind(e))).into_owned()
+}
+
+/// (fixU) "Rejoin": join the same channel again after the call ended
+/// (`voice.rejoin()`)
+pub fn rejoin(state: &Entity<AppState>, cx: &mut App) {
+    let Some(v) = get(cx) else { return };
+    let (channel, ok) = {
+        let vs = v.read(cx);
+        (vs.channel.clone(), vs.phase == Phase::Disconnected && vs.session.can_rejoin)
+    };
+    if let (Some(channel), true) = (channel, ok) {
+        join_with(state, &channel, How::Fresh, cx);
+    }
+}
+
+/// (fixU) The events socket is connected again (`Ready`), so the network
+/// is back: a rejoin waiting tries now; a call that gave up while offline
+/// goes back into its room (`networkBack`)
+fn network_back(state: &Entity<AppState>, cx: &mut App) {
+    let Some(v) = get(cx) else { return };
+    let next = v.update(cx, |vs, _| {
+        let channel = vs.session.channel.clone()?;
+        if vs._rejoin.take().is_some() {
+            let sid = vs.session.dropped.as_ref()?.session.clone();
+            return Some((channel, sid));
+        }
+        vs.session.take_lost_session(Instant::now()).map(|sid| (channel, sid))
+    });
+    if let Some((channel, sid)) = next {
+        log::info!("voice: the network is back, joining again");
+        join_with(state, &channel, How::Rejoin(sid), cx);
+    }
+}
+
+/// (fixU) A moderator moved you to another voice channel
+/// (`UserMoveVoiceChannel`): the call follows into the new room with the
+/// token the event carries, keeping mute and deafen. A move that cannot be
+/// followed ends the call and says so. Like Discord, the page follows only
+/// when you were looking at the old room.
+fn on_move(state: &Entity<AppState>, node: &str, from: &str, to: &str, token: &str, cx: &mut App) {
+    let v = entity(cx);
+    if !v.read(cx).session.accepts_move_from(from, Instant::now()) {
+        return;
+    }
+    v.update(cx, |vs, _| vs.session.moved());
+    let s = state.read(cx);
+    let url = s.config.as_ref().and_then(|c| c.voice_nodes().into_iter().find(|n| n.name == node)).map(|n| n.public_url);
+    let server = match s.store.channels.get(to) {
+        Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
+        _ => None,
+    };
+    let looking = matches!(&s.route, crate::state::Route::Channel { channel, .. } if channel == from);
+    match (url, server) {
+        (Some(url), Some(server)) if !token.is_empty() => {
+            log::info!("voice: moved by a moderator, following");
+            join_with(state, to, How::Moved { url, token: token.to_owned() }, cx);
+            if looking {
+                let to = to.to_owned();
+                state.update(cx, |s, cx| s.navigate(crate::state::Route::Channel { server, channel: to }, cx));
+            }
+        }
+        _ => {
+            log::warn!("voice: a move without a destination, node or token");
+            leave(cx);
+            let text = error_text("MoveFailed");
+            state.update(cx, |s, cx| s.show_error(text, cx));
+        }
+    }
+}
+
+/// (fixU) Events that need the app state: moves, the socket back (the
+/// network is back), and a ringing call's toast and taskbar flash
+pub fn on_gateway_state(state: &Entity<AppState>, event: &zrzur_core::types::EventV1, cx: &mut App) {
+    use zrzur_core::types::EventV1;
+    match event {
+        EventV1::UserMoveVoiceChannel { node, from, to, token } => on_move(state, node, from, to, token, cx),
+        EventV1::Ready { .. } => network_back(state, cx),
+        EventV1::VoiceCallUpdate { channel_id, initiator_id, ended: false, .. } => {
+            ring_attention(state, channel_id, initiator_id, cx)
+        }
+        _ => {}
+    }
+}
+
+/// (fixU) Whether a ringing call asks for attention outside the app: the
+/// window is not in front, desktop notifications are on, and you are not
+/// on Do Not Disturb (CallRinging: a system notification when the page has
+/// no focus, `callAttention`)
+pub fn ring_wants_attention(notifications_on: bool, do_not_disturb: bool, window_in_front: bool) -> bool {
+    notifications_on && !do_not_disturb && !window_in_front
+}
+
+/// (fixU) A call rings: a system toast with Answer and Decline, and the
+/// taskbar button flashes
+fn ring_attention(state: &Entity<AppState>, channel: &str, initiator: &str, cx: &mut App) {
+    let Some(v) = get(cx) else { return };
+    if !v.read(cx).session.rings.iter().any(|r| r.channel == channel) {
+        return;
+    }
+    let s = state.read(cx);
+    let dnd = matches!(
+        s.store.me().and_then(|u| u.status.as_ref()).and_then(|st| st.presence.as_ref()),
+        Some(v0::Presence::Busy)
+    );
+    let in_front = cx.active_window().is_some();
+    if !ring_wants_attention(crate::notify::enabled(), dnd, in_front) {
+        return;
+    }
+    let caller = crate::ui::people::name_in(&s.store, initiator, None);
+    let streamer = crate::logic::stores().lock().settings.streamer_mode();
+    let (title, body, picture) = match s.store.channels.get(channel) {
+        Some(v0::Channel::Group { name, icon, .. }) => (
+            name.clone(),
+            crate::ui::tf("{0} is calling the group", &[crate::ui::arg(caller)]),
+            icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)),
+        ),
+        Some(_) => (caller, zrzur_i18n::t("is calling you").into_owned(), crate::ui::avatar::user_avatar(s, initiator, None)),
+        None => return,
+    };
+    crate::parity::toast::show_call(channel, title, body, if streamer { None } else { picture });
+    crate::parity::taskbar::flash();
+    v.update(cx, |vs, _| vs.ringer_flash = true);
+}
+
 /// Answer a ringing call: join it (the call you are in ends)
 pub fn accept_ring(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let v = entity(cx);
@@ -1287,5 +1525,30 @@ pub fn e2ee_call_key(channel: &str, epoch: u64, key: zrzur_cache::Zeroizing<Vec<
     }
     if let Some(call) = vs.session.voice.call() {
         call.set_call_key(key.to_vec(), epoch);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ring_wants_attention;
+
+    /// (fixU) a ringing call's toast and flash: only with notifications on,
+    /// not on Do Not Disturb, and only when the window is not in front
+    #[test]
+    fn a_ring_asks_for_attention_only_from_the_background() {
+        assert!(ring_wants_attention(true, false, false));
+        assert!(!ring_wants_attention(true, false, true));
+        assert!(!ring_wants_attention(true, true, false));
+        assert!(!ring_wants_attention(false, false, false));
+    }
+
+    /// (fixU) every call error in the person's language, never raw
+    #[test]
+    fn call_errors_are_never_raw() {
+        let raw = ["CannotJoinCall (403)", "network: dns error", "HTTP 502: <html>", "engine: signal failure", "CameraFailed", "MoveFailed"];
+        for e in raw {
+            let shown = super::error_text(e);
+            assert!(!shown.is_empty() && shown != e && !shown.contains("HTTP") && !shown.contains("network:"), "{e} -> {shown}");
+        }
     }
 }

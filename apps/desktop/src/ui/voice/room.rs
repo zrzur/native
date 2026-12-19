@@ -262,7 +262,7 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
         Phase::Connected => (t("Connected"), tok::presence_online()),
         Phase::Connecting => (t("Connecting"), tok::fg_muted()),
         Phase::Reconnecting => (t("Connection lost. Reconnecting…"), tok::fg_muted()),
-        Phase::Idle => (t("Disconnected"), tok::fg_muted()),
+        Phase::Idle | Phase::Disconnected => (t("Disconnected"), tok::fg_muted()),
     };
     let mut row = crate::ui::kit::hrow().flex_none().items_center().justify_center().min_w_0().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(color);
     if let Some(e) = &vs.error {
@@ -297,7 +297,19 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
             div().min_w_0().ml(px(8.)).text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_secondary()).child(notice_text(n)),
         );
     }
-    let _ = state;
+    // (fixU) after reconnecting failed (or the room closed): one press
+    // joins the same channel again (`RejoinSlot`)
+    if vs.phase == Phase::Disconnected && vs.channel.is_some() && vs.session.can_rejoin {
+        let st = state.clone();
+        row = row.child(
+            div().flex_none().when(!crate::ui::is_rtl(), |d| d.ml(px(8.))).when(crate::ui::is_rtl(), |d| d.mr(px(8.))).child(
+                crate::ui::kit::Button::new("voice-rejoin")
+                    .size(crate::ui::kit::ButtonSize::Sm)
+                    .label(t("Rejoin").into_owned())
+                    .on_click(move |_, _, cx| crate::voice::rejoin(&st, cx)),
+            ),
+        );
+    }
     row.into_any_element()
 }
 
@@ -707,13 +719,11 @@ fn id(s: String) -> SharedString {
 }
 
 /// A failed join in words (the kinds the call layer gives; anything else as it came)
+/// (fixU) every call error in the person's language (`voice::error_text`:
+/// the web's `useVoiceError`, and the native E2EE and address refusals);
+/// never the raw text
 fn call_error_text(e: &str) -> String {
-    match e.trim() {
-        "E2eeRequired" => t("This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join.").into_owned(),
-        "E2eeCallNotReady" => t("The call's encryption is not ready on this device yet. Unlock encryption and try again.").into_owned(),
-        "CallServerNotSecure" => t("The call server's address is not secure, so you did not join.").into_owned(),
-        other => other.to_owned(),
-    }
+    crate::voice::error_text(e)
 }
 
 /// `CallEncryptionLock`: what to say of the call's encryption, and whether

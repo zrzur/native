@@ -23,6 +23,9 @@ use crate::state::{AppState, Route};
 pub enum Activation {
     Open(String),
     Reply(String, String),
+    /// (fixU) a ringing call's toast: Answer / Decline
+    Answer(String),
+    Decline(String),
 }
 
 static SENDER: OnceLock<futures::channel::mpsc::UnboundedSender<Activation>> = OnceLock::new();
@@ -55,7 +58,8 @@ struct Toast {
 }
 
 /// Reads the arguments a toast comes back with: `open|<channel>` (the toast
-/// itself) or `reply|<channel>` (the reply box's button).
+/// itself), `reply|<channel>` (the reply box's button), or a call toast's
+/// `answer|<channel>` / `decline|<channel>`.
 pub fn parse_arguments(arguments: &str, reply: Option<String>) -> Option<Activation> {
     let (kind, channel) = arguments.split_once('|')?;
     if channel.is_empty() || !channel.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -63,6 +67,8 @@ pub fn parse_arguments(arguments: &str, reply: Option<String>) -> Option<Activat
     }
     match kind {
         "open" => Some(Activation::Open(channel.to_owned())),
+        "answer" => Some(Activation::Answer(channel.to_owned())),
+        "decline" => Some(Activation::Decline(channel.to_owned())),
         "reply" => {
             let text = reply?.trim().to_owned();
             (!text.is_empty()).then(|| Activation::Reply(channel.to_owned(), text))
@@ -114,7 +120,73 @@ fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Activation, cx
                 state.update(cx, |s, cx| s.send_message(&channel, &text, Vec::new(), cx));
             }
         }
+        // (fixU) only while it still rings here (a late click on an old
+        // toast does nothing)
+        Activation::Answer(channel) => {
+            if crate::voice::get(cx).is_some_and(|v| v.read(cx).rings.iter().any(|r| r.channel == channel)) {
+                crate::desktop::tray::show(window, cx);
+                crate::voice::accept_ring(state, &channel, cx);
+                state.update(cx, |s, cx| s.navigate(Route::Conversation(channel), cx));
+            }
+        }
+        Activation::Decline(channel) => crate::voice::decline_ring(state, &channel, cx),
     }
+}
+
+/// (fixU) A ringing call's toast (`CallRinging`'s system notification):
+/// who calls, with Answer and Decline; it stays until the ring ends
+/// ([`keep_call_toasts`]). The app plays its own ringtone, so the toast is
+/// silent.
+pub fn show_call(channel: &str, title: String, body: String, avatar: Option<String>) {
+    let toast = Toast { title, body, channel: channel.to_owned(), avatar, reply: false };
+    std::thread::spawn(move || {
+        #[cfg(windows)]
+        {
+            match imp::show_call(&toast) {
+                Ok(()) => return,
+                Err(e) => log::warn!("call toast not shown ({e}); plain notification instead"),
+            }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            linux::show(&toast);
+            return;
+        }
+        #[allow(unreachable_code)]
+        crate::notify::show(toast.title, toast.body);
+    });
+}
+
+/// (fixU) Call toasts whose ring ended are taken away; `ringing` are the
+/// channels still ringing
+pub fn keep_call_toasts(ringing: &[String]) {
+    #[cfg(windows)]
+    imp::keep_calls(ringing);
+    #[cfg(not(windows))]
+    let _ = ringing;
+}
+
+/// (fixU) A call toast's XML: on screen until answered (`incomingCall`),
+/// silent (the app rings), Decline and Accept as the in-app card
+fn call_xml(t: &Toast, picture: Option<&std::path::Path>) -> String {
+    use zrzur_i18n::t as tr;
+    let image = picture
+        .map(|p| {
+            let src = format!("file:///{}", p.to_string_lossy().replace('\\', "/"));
+            format!(r#"<image placement="appLogoOverride" hint-crop="circle" src="{}"/>"#, xml_escape(&src))
+        })
+        .unwrap_or_default();
+    let ch = xml_escape(&t.channel);
+    format!(
+        r#"<toast launch="open|{ch}" activationType="foreground" scenario="incomingCall" useButtonStyle="true"><visual><binding template="ToastGeneric"><text hint-maxLines="1">{}</text><text>{}</text>{}</binding></visual><actions><action content="{}" arguments="decline|{ch}" activationType="foreground" hint-buttonStyle="Critical"/><action content="{}" arguments="answer|{ch}" activationType="foreground" hint-buttonStyle="Success"/></actions><audio silent="true"/></toast>"#,
+        xml_escape(&t.title),
+        xml_escape(&t.body),
+        image,
+        // the in-app card's words and order ("Answer" is a question's
+        // answer in some languages); Windows marks the last one
+        xml_escape(&tr("Decline")),
+        xml_escape(&tr("Accept")),
+    )
 }
 
 /// Opens the conversation; false while it is not known yet.
@@ -323,6 +395,51 @@ mod imp {
         }
         Ok(())
     }
+
+    /// (fixU) The call toasts on screen, by channel
+    static CALLS: Mutex<Vec<(String, ToastNotification)>> = Mutex::new(Vec::new());
+
+    pub(super) fn show_call(t: &Toast) -> windows::core::Result<()> {
+        let picture = t.avatar.as_deref().and_then(picture);
+        let doc = XmlDocument::new()?;
+        doc.LoadXml(&HSTRING::from(call_xml(t, picture.as_deref())))?;
+        let toast = ToastNotification::CreateToastNotification(&doc)?;
+        // one toast per call: a second ring replaces the first
+        toast.SetTag(&HSTRING::from(format!("call-{}", t.channel)))?;
+        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(|_, args| {
+            if let Ok(args) = args.ok().and_then(|a| a.cast::<ToastActivatedEventArgs>()) {
+                let arguments = args.Arguments().map(|a| a.to_string_lossy()).unwrap_or_default();
+                if let Some(action) = parse_arguments(&arguments, None) {
+                    deliver(action);
+                }
+            }
+            Ok(())
+        }))?;
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(crate::platform::identity::APP_ID))?;
+        notifier.Show(&toast)?;
+        if let Ok(mut calls) = CALLS.lock() {
+            calls.retain(|(c, _)| *c != t.channel);
+            calls.push((t.channel.clone(), toast));
+        }
+        Ok(())
+    }
+
+    pub(super) fn keep_calls(ringing: &[String]) {
+        let gone: Vec<ToastNotification> = match CALLS.lock() {
+            Ok(mut calls) if calls.iter().any(|(c, _)| !ringing.contains(c)) => {
+                let (gone, keep): (Vec<_>, Vec<_>) = calls.drain(..).partition(|(c, _)| !ringing.contains(c));
+                *calls = keep;
+                gone.into_iter().map(|(_, t)| t).collect()
+            }
+            _ => return,
+        };
+        let Ok(notifier) = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(crate::platform::identity::APP_ID)) else {
+            return;
+        };
+        for toast in gone {
+            let _ = notifier.Hide(&toast);
+        }
+    }
 }
 
 /// (lane xplat) Linux: a freedesktop notification (notify-rust over
@@ -374,6 +491,25 @@ mod tests {
         assert_eq!(parse_arguments("reply|01ABC", Some("   ".into())), None);
         assert_eq!(parse_arguments("open|../x", None), None);
         assert_eq!(parse_arguments("delete|01ABC", None), None);
+        // (fixU) a call toast's buttons
+        assert_eq!(parse_arguments("answer|01ABC", None), Some(Activation::Answer("01ABC".into())));
+        assert_eq!(parse_arguments("decline|01ABC", None), Some(Activation::Decline("01ABC".into())));
+        assert_eq!(parse_arguments("answer|01 AB", None), None);
+    }
+
+    /// (fixU) the call toast: Answer and Decline for its channel, silent,
+    /// kept on screen, the names escaped
+    #[test]
+    fn call_toast_xml() {
+        let t = Toast { title: "A & B".into(), body: "is calling you".into(), channel: "01ABC".into(), avatar: None, reply: false };
+        let x = call_xml(&t, None);
+        assert!(x.contains(r#"arguments="answer|01ABC""#));
+        assert!(x.contains(r#"arguments="decline|01ABC""#));
+        assert!(x.contains(r#"scenario="incomingCall""#));
+        assert!(x.contains(r#"<audio silent="true"/>"#));
+        // Decline red, Accept green (`useButtonStyle` lets the hints apply)
+        assert!(x.contains(r#"useButtonStyle="true""#) && x.contains(r#"hint-buttonStyle="Success""#));
+        assert!(x.contains("A &amp; B"));
     }
 
     #[test]
