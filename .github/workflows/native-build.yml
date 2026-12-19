@@ -51,7 +51,12 @@ jobs:
           retention-days: 7
 
   macos:
-    runs-on: macos-14
+    # Apple silicon and Intel (the Tauri app's desktop-builds.yml uses macos-latest too)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Rust (rust-toolchain.toml)
@@ -63,7 +68,7 @@ jobs:
         run: OUT=dist bash scripts/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: zrzur-macos
+          name: zrzur-${{ matrix.os }}
           path: |
             dist/*.dmg
             dist/SHA256SUMS.txt

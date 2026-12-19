@@ -40,7 +40,7 @@ if (-not (Test-Path $exe)) { throw "no exe at $exe" }
 # the exe's version is the one the app shows and sends (identity::VERSION,
 # zrzur-core PRODUCT_VERSION): the installer must carry the same one
 $built = (Get-Item $exe).VersionInfo.ProductVersion
-if ($Version -and $built -ne $Version) { throw "the exe is $built, not $Version: build again without -NoBuild" }
+if ($Version -and $built -ne $Version) { throw "the exe is $built, not ${Version}: build again without -NoBuild" }
 if (-not $Version) { $Version = $built }
 if (-not $Version) { throw "no version" }
 if ($Version -eq "0.1.0") { throw "the exe has no product version (0.1.0 is the crate placeholder): pass -Version" }
