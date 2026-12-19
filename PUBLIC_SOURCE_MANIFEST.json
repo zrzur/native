@@ -16,8 +16,8 @@
     },
     {
       "path": ".github/workflows/native-build.yml",
-      "sha256": "925001c86afb648e37a185a9d500a84e9a58b4149b4126a3369582e351d1e374",
-      "bytes": 3361,
+      "sha256": "1056a93ee6b4a8ef2dbba9e1b5ba5766861d786848c65248c372d61334f6432d",
+      "bytes": 4074,
       "category": "reviewed-build-and-ci"
     },
     {
@@ -34,8 +34,8 @@
     },
     {
       "path": "BUILDING.md",
-      "sha256": "b984bdb4e00e9a1c10954454b5901f750dea5c8429afa56c8d43788fa75534c7",
-      "bytes": 13038,
+      "sha256": "123497949192e7b50933488a9a2cc984bdca974cfdd669f195d93bb30333f0fd",
+      "bytes": 15050,
       "category": "public-documentation"
     },
     {
@@ -46,14 +46,14 @@
     },
     {
       "path": "Cargo.lock",
-      "sha256": "002995b068226f6eaab7eca15d75233e9d907cec5c725ab5d84adc3702f89763",
-      "bytes": 349125,
+      "sha256": "9882b567f662332d563ca924f023d1c4ef0bced8fabeee32b57877312a67cd0d",
+      "bytes": 348839,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "Cargo.toml",
-      "sha256": "ea74f9686d71092f39cf9a12db037c7eb763d86c88da39a85098630ae4c5aee0",
-      "bytes": 4942,
+      "sha256": "9b7dbc6dd2dc489788a3a125fad7e1ebf4415aa62f0e4534e01e17ff1c83d646",
+      "bytes": 5189,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -64,14 +64,14 @@
     },
     {
       "path": "MODIFICATIONS.md",
-      "sha256": "e9a1cdb6a033f01f107d98a1e73718305078643b366ef04a0dad83ebbca9986a",
-      "bytes": 2524,
+      "sha256": "4f3822ae12dae9cae7a653373ab49cd562666f41dfcddf334311aef293ee064d",
+      "bytes": 2583,
       "category": "public-documentation"
     },
     {
       "path": "NOTICE",
-      "sha256": "adb72ce611293f4faaa7020cb540d057e507c3b0eb37c7e7a87aaf2d01cf47de",
-      "bytes": 3324,
+      "sha256": "cb7091c9712ebb27961abcde271292b15217ad01b407439b73ac85935462c07b",
+      "bytes": 3381,
       "category": "license-and-attribution"
     },
     {
@@ -9268,8 +9268,8 @@
     },
     {
       "path": "packaging/macos/Info.plist",
-      "sha256": "7232485e5e7964885bccd7250338ea9e826b11628e73788903302fa3a78e3875",
-      "bytes": 1174,
+      "sha256": "d3952d1c70589718e2912ab20a96081c8a851a562e7f39e045c4be559fa90c9d",
+      "bytes": 1584,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -9304,8 +9304,8 @@
     },
     {
       "path": "scripts/build.sh",
-      "sha256": "d379bc902c242ce2b4aff03074998654a11d51fd7bf0890d00a9cb6b5215d41f",
-      "bytes": 5118,
+      "sha256": "a471bc3dd55fdbdb20869cf043e1f7c4c03feef3ebd779418ba05d4dda9df556",
+      "bytes": 6162,
       "category": "reviewed-build-and-ci"
     },
     {
@@ -9460,8 +9460,8 @@
     },
     {
       "path": "vendor/README.md",
-      "sha256": "6f124645021ee1fcc59f5e730fd9fa95f8a7492146671abc353443b1115f6e8d",
-      "bytes": 12969,
+      "sha256": "f3948601b6e077e8db23d9ea90102dfc8b355447aa2945caea993e512e108dbd",
+      "bytes": 14052,
       "category": "public-documentation"
     },
     {
@@ -11943,6 +11943,90 @@
       "category": "synthetic-test-source-or-fixture"
     },
     {
+      "path": "vendor/gpui_platform_apple/Cargo.toml",
+      "sha256": "50fba43b73497a6ea846e9becbbfe10b31c48e24dbf9633218501d3a37cf93bb",
+      "bytes": 7586,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/Cargo.toml.orig",
+      "sha256": "21e69bc1c570248a4a6039119a91bf5c93f9ca44f311865ed8467094c17b2940",
+      "bytes": 3084,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/LICENSE-APACHE",
+      "sha256": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
+      "bytes": 10768,
+      "category": "license-and-attribution"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/build.rs",
+      "sha256": "3bb4abb47583251b862d67ea28f432a80d7fd4cd010cc1fe38cf68234284e9b9",
+      "bytes": 9587,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/dispatcher.rs",
+      "sha256": "21ec54613d48cd3c419f2f694f75460d1019491c2406a7ed4dfa3374c84824cf",
+      "bytes": 7007,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/display_link.rs",
+      "sha256": "f8baebea6e89f1081f2974e0494ef8ae9f373f0e32330a448ee944b30b01da0d",
+      "bytes": 11093,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/gpui_platform_apple.rs",
+      "sha256": "699d1bb1676ad55b8edca5020896b00c31c3de901a677227a102cdfcb5960563",
+      "bytes": 1321,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/keychain.rs",
+      "sha256": "636ce5b08fe6e939dfef73fafc3be719b21b35da356a7d7053afe4dbf4d6f71c",
+      "bytes": 10046,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/metal_atlas.rs",
+      "sha256": "330902c95333c4d6d69264a16cfb3cf1ddbd40743fcc8c41041825be29333573",
+      "bytes": 33599,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/metal_renderer.rs",
+      "sha256": "ecd821022594302219bf643340b323447d0be5e989d7b9716941457983e85a94",
+      "bytes": 74096,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/open_type.rs",
+      "sha256": "bc827c157fdce50125b158adb595b665d82f38b62fc6b3a9693c65abae640453",
+      "bytes": 6559,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/process_info.rs",
+      "sha256": "533288f7707bfeaeea53f753d25c7af676235ebff57910bb79331f68492be139",
+      "bytes": 5647,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/shaders.metal",
+      "sha256": "bb86d60f6e04c4ecf0994da41a9dfa4eb169679c6c93482b08fc956a28c292ec",
+      "bytes": 54849,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_platform_apple/src/text_system.rs",
+      "sha256": "4463e1ad3fcb17e4e7efbe2c78045f2b6670e42ae6c3f1b067ad00a970a448c3",
+      "bytes": 50919,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "vendor/gpui_platform_windows/Cargo.toml",
       "sha256": "1c36b745dcee013c0018d678ef575ae8988f922c70e336b4d9f6a6420f0b8b54",
       "bytes": 5171,
@@ -12066,6 +12150,78 @@
       "path": "vendor/gpui_platform_windows/src/wrapper.rs",
       "sha256": "a17bfb94697904d650a0db4007880262256d06bf96cb00af387e73fde7536c8b",
       "bytes": 940,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/Cargo.toml",
+      "sha256": "0a3f11d90276c9d3010f0207f9956d78c7f67eb2a862bc4e20a126d69384d7ab",
+      "bytes": 3724,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/Cargo.toml.orig",
+      "sha256": "dc71392a8eced66314e722261739ed4b94687dc14f7007aa83ded82bf36fb259",
+      "bytes": 1992,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/LICENSE-APACHE",
+      "sha256": "752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a",
+      "bytes": 10768,
+      "category": "license-and-attribution"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/src/cosmic_text_system.rs",
+      "sha256": "5a2d86bcf8d73dde600026e7d1cab2d480a0f15984215f49940c523a9ff73edf",
+      "bytes": 68857,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs",
+      "sha256": "b51033ac07d187c89c4079f208d3a557c6fff309b1cd403927ce8974e795afa0",
+      "bytes": 401,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/src/shaders.wgsl",
+      "sha256": "f317ef559b84966b989ca624b20544cfacc3a7406a2c24c31d955059d8281e92",
+      "bytes": 58202,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/src/shaders_storage.wgsl",
+      "sha256": "3a746a8291cfffc4da6023796ed4c6606474824d83b63014a4ef415d67fdd3cf",
+      "bytes": 1644,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/src/shaders_subpixel.wgsl",
+      "sha256": "823df95d11a73c4923e04eba01b0b1abba0613aec0afcc94e317438d5019dc60",
+      "bytes": 1018,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/src/shaders_webgl.wgsl",
+      "sha256": "65e3727f171445cfdab6ebc4ff312ed768ec353e1cfc9b7160bd26b2c1712d88",
+      "bytes": 9008,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/src/wgpu_atlas.rs",
+      "sha256": "20619c77163f02504677c34f7c830df9e5dbdf191a36d5eeb01c7fc2b1846fce",
+      "bytes": 38723,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/src/wgpu_context.rs",
+      "sha256": "d2750696106af310ce44c19206eb24f2aaec75cf0f4ac19840dc6dc01ba9b779",
+      "bytes": 32026,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "vendor/gpui_renderer_wgpu/src/wgpu_renderer.rs",
+      "sha256": "9104149fb207a97441f4b48ad3212e6e781845c1c2f18375813c7f72de1ffe65",
+      "bytes": 122507,
       "category": "product-source-or-build-manifest"
     }
   ],
