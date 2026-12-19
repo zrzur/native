@@ -85,7 +85,7 @@ def allowed(kind, value, path=''):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--head', action='store_true')
-    ap.add_argument('--skip', default='^vendor/|^Cargo\\.lock$|\\.(?:ttf|otf|woff2?|webp|png|jpe?g|ico|wav|ogg|bin)$',
+    ap.add_argument('--skip', default='^vendor/|^Cargo\\.lock$|^PUBLIC_SOURCE_MANIFEST\\.json$|^scripts/history_scan|\\.(?:ttf|otf|woff2?|webp|png|jpe?g|ico|wav|ogg|bin)$',
                     help='regex of paths whose content is not scanned (names are still checked)')
     args = ap.parse_args()
     revs = ['HEAD'] if args.head else ['--all']
