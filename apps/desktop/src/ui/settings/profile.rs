@@ -50,6 +50,8 @@ pub struct ProfilePage {
     banner_url: Option<String>,
     /// Profile sections and links under the editor (`ProfileExtras`)
     extras: Entity<super::profile_extras::ProfileExtras>,
+    /// The server tag you wear (`ServerTagSetting`), after the links
+    server_tag: Entity<super::server_tag_wear::ServerTagWear>,
     /// Look and Profile theme (`LookShelf`, `StyleEditors`)
     look: Entity<super::profile_look::ProfileLook>,
     _subs: Vec<Subscription>,
@@ -102,6 +104,7 @@ impl ProfilePage {
             cx.subscribe_in(&bio, window, move |this, _, ev: &InputEvent, _, cx| blur(this, ev, cx)),
         ];
         let extras = cx.new(|cx| super::profile_extras::ProfileExtras::new(state.clone(), cx));
+        let server_tag = cx.new(|cx| super::server_tag_wear::ServerTagWear::new(state.clone(), cx));
         let look = cx.new(|cx| super::profile_look::ProfileLook::new(state.clone(), cx));
         let look_sub = cx.observe(&look, |_, _, cx| cx.notify());
         let mut page = Self {
@@ -109,6 +112,7 @@ impl ProfilePage {
             banner_pick: None,
             banner_url: None,
             extras,
+            server_tag,
             look,
             state,
             display_name,
@@ -628,10 +632,12 @@ impl Render for ProfilePage {
         // `PreviewColumn`: 340 at the far side, no title of its own
         let aside = v_flex().w(px(340.)).flex_none().gap(px(8.)).child(card);
 
-        // `EditProfile`: the editor, then the sections and the links (gap xl)
+        // `EditProfile`: the editor, then the sections, the links and the
+        // server tag you wear (gap xl)
         v_flex()
             .gap(px(32.))
             .child(hrow().items_start().gap(px(24.)).child(column).child(aside))
             .child(self.extras.clone())
+            .child(self.server_tag.clone())
     }
 }

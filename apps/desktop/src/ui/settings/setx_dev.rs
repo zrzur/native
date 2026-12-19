@@ -6,7 +6,8 @@
 //! `setx-leave <page>` (the unsaved-changes guard, leave_guard.rs),
 //! `setx-channel <text|voice|forum|category> [page]`, `setx-name <text>`,
 //! `settings-scroll <px|bottom|top>` (scrolls the open settings page; any
-//! lane may use it).
+//! lane may use it), `setx-tag <user|me> <TAG|none> [badge] [#colour]` and
+//! `setx-tag-list demo|off` (server tags, in this copy only).
 
 use std::rc::Rc;
 
@@ -40,6 +41,42 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 }
             };
             h.set_offset(point(px(0.), -y));
+            cx.refresh_windows();
+        }
+        // `setx-tag <user|me> <TAG|none> [badge] [#colour]`: the server tag a
+        // person wears, in this copy only (nothing is sent), to look at names
+        "setx-tag" => {
+            let mut parts = rest.split_whitespace();
+            let who = parts.next().unwrap_or("me").to_owned();
+            let tag = parts.next().unwrap_or("none").to_owned();
+            let badge = parts.next().unwrap_or("shield").to_owned();
+            let colour = parts.next().unwrap_or("#ff6fae").to_owned();
+            let me = st.read(cx).store.me.clone();
+            let user = if who == "me" { me.unwrap_or_default() } else { who };
+            let server = st.read(cx).store.servers.keys().min().cloned().unwrap_or_default();
+            let worn = (tag != "none").then(|| zrzur_core::models::WornServerTag { server, tag, badge, colour });
+            super::server_tag_wear::set_worn(&st, &user, worn, cx);
+        }
+        // `setx-tag-list demo|off`: three made-up rows in Edit profile → Server
+        // tag (your first servers); choosing one changes this copy only
+        "setx-tag-list" => {
+            let list = (rest == "demo").then(|| {
+                let s = st.read(cx);
+                let mut servers: Vec<&zrzur_core::models::Server> = s.store.servers.values().collect();
+                servers.sort_by(|a, b| a.id.cmp(&b.id));
+                let looks = [("ZRZ", "shield", "#ff6fae"), ("زرز", "fox", "#ff9a3c"), ("GG", "cat", "#57c28b")];
+                servers
+                    .iter()
+                    .zip(looks)
+                    .map(|(sv, (tag, badge, colour))| zrzur_logic::client::server_tags::WearableServerTag {
+                        worn: zrzur_logic::client::server_tags::WornServerTag { server: sv.id.clone(), tag: tag.into(), badge: badge.into(), colour: colour.into() },
+                        server_name: sv.name.clone(),
+                        server_icon: sv.icon.as_ref().and_then(|f| serde_json::to_value(f).ok()),
+                    })
+                    .collect::<Vec<_>>()
+            });
+            super::server_tag_wear::set_fake_list(list);
+            st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("profile".into()), cx));
             cx.refresh_windows();
         }
         // `setx-dirty on|off`: a stand-in save bar with (or without) changes

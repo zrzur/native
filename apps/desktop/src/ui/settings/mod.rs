@@ -34,6 +34,7 @@ pub mod pages;
 pub mod privacy;
 pub mod profile;
 pub mod profile_extras;
+pub mod server_tag_wear;
 pub mod profile_look;
 pub mod server_profiles;
 pub mod server;

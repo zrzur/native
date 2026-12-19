@@ -307,8 +307,13 @@ fn entry(i: usize, m: &Match, selected: bool, p: &Palette, state: &Entity<AppSta
             crate::ui::poll::emoji(state.read(cx), id, 22.4),
             name(format!(":{shortcode}:")).into_any_element(),
         ],
-        Entry::User { name: n, handle, avatar: a, .. } => {
+        Entry::User { id, name: n, handle, avatar: a } => {
             let mut v = vec![avatar(a.clone(), 24., p, None), name(n.clone()).into_any_element()];
+            // `ServerTag userId inert spaced`: the server tag they wear
+            if let Some(w) = state.read(cx).store.users.get(id).and_then(|u| u.server_tag.as_ref()).filter(|w| !w.tag.is_empty()) {
+                let look = crate::ui::settings::server::server_tag::Look { tag: w.tag.clone(), badge: w.badge.clone(), colour: w.colour.clone() };
+                v.push(crate::ui::settings::server::server_tag::pill(p, &look).into_any_element());
+            }
             if let Some(h) = handle {
                 v.push(div().text_size(px(14.4)).text_color(p.fg_muted).child(format!("@{h}")).into_any_element());
             }
