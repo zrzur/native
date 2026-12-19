@@ -9286,8 +9286,8 @@
     },
     {
       "path": "scripts/history_scan.py",
-      "sha256": "782f3b535cf685285f20760a05445045881be8b0409c02991544e8f1397d17a9",
-      "bytes": 7732,
+      "sha256": "bf69e6394a07c8d997d7c6812bcb945821da455b3d45f23b16d77026bd7c341f",
+      "bytes": 7786,
       "category": "reviewed-build-and-ci"
     },
     {
