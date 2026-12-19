@@ -620,7 +620,11 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
             crate::ui::modals::create_invite(window, cx, &st, &ch);
         })
     });
-    let popout = (!own_window && !fullscreen && !crate::parity::popout::is_open()).then(|| {
+    // (fixS) in the tall layout the call sits in a part: the call in its
+    // own window and full screen (which filled only the part) are not
+    // designed there yet, so they wait (Maher 2026-12-19)
+    let in_parts = !own_window && crate::ui::screen_parts::on();
+    let popout = (!own_window && !in_parts && !fullscreen && !crate::parity::popout::is_open()).then(|| {
         let st = state.clone();
         toolbar_button("vc-popout", "arrow-square-out", t("Open in a new window").into_owned(), move |_, cx| crate::parity::popout::open(&st, cx))
     });

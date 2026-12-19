@@ -642,7 +642,14 @@ fn build(
         .with_visible(false)
         .with_focused(false)
         .with_devtools(false)
-        .with_autoplay(devplay)
+        // (fixS) the players' browser lets a page start with sound: a player
+        // the person pressed in the app (a press in GPUI is no press in the
+        // web view) started muted or silent (Kick: picture, no sound,
+        // Maher 2026-12-19). What may start is still decided here: only a
+        // pressed player's address asks for autoplay and only its frame
+        // allows it (`frame_page`); the first player made sets this for
+        // the shared environment, so it is the same for every player
+        .with_autoplay(true)
         .with_hotkeys_zoom(false)
         .with_back_forward_navigation_gestures(false)
         .with_general_autofill_enabled(false)

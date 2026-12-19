@@ -83,6 +83,46 @@ fn control_tip(key: &str, text: impl Into<SharedString>) -> impl Fn(&mut Window,
     crate::ui::kit::tooltip::tooltip_at(text, move || CONTROL_BOX.with(|m| m.borrow().get(&key).copied()))
 }
 
+/// (fixS) A part's rounded corners, painted over everything in it. GPUI
+/// clips a box's children to its rectangle, not to its rounding, so a
+/// square background inside (the part bar, a page header, the call's
+/// background, a composer) showed in the corners within the rounded border:
+/// "round and square at the same time" (Maher 2026-12-19). Over the
+/// box's inside (`radius`: the box's own, `border`: its border width), last
+/// child: the frame's colour outside the rounding, then the border's
+/// rounded corners again. Plain divs: no hitbox, the pointer goes through.
+pub fn round_corners(radius: f32, border: f32) -> AnyElement {
+    const RING: f32 = 16.;
+    // the box's inside (where its children paint) has the inner rounding
+    let inner = (radius - border).max(0.);
+    div()
+        .absolute()
+        .inset_0()
+        .child(
+            div()
+                .absolute()
+                .top(px(-RING))
+                .left(px(-RING))
+                .right(px(-RING))
+                .bottom(px(-RING))
+                .rounded(px(inner + RING))
+                .border(px(RING))
+                .border_color(tok::bg_frame()),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(px(-border))
+                .left(px(-border))
+                .right(px(-border))
+                .bottom(px(-border))
+                .rounded(px(radius))
+                .border(px(border))
+                .border_color(tok::border_subtle()),
+        )
+        .into_any_element()
+}
+
 /// (lane tall) Records where the control `key` is painted (see [`control_tip`])
 fn control_probe(key: &str) -> impl IntoElement {
     let key = key.to_owned();
@@ -962,7 +1002,7 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
         } else {
             crate::ui::screens::unique::Pane::Part(id.clone())
         };
-        let boxed = boxed.relative().children(crate::ui::screens::unique::overlay(&pane, window, cx));
+        let boxed = boxed.relative().children(crate::ui::screens::unique::overlay(&pane, window, cx)).child(round_corners(10., 1.));
         column = column.child(boxed);
         if index + 1 < count {
             let fold_id = id.clone();

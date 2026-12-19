@@ -535,8 +535,11 @@ pub fn body(state: &Entity<AppState>, page: AnyElement, cx: &mut App) -> AnyElem
         .border_1()
         .border_color(tok::border_subtle())
         .bg(tok::bg_sidebar())
+        .relative()
         .child(chips(state, cx))
         .child(div().relative().flex_1().min_h_0().flex().child(page))
+        // (fixS) the page's square backgrounds stay inside the rounding
+        .child(super::round_corners(10., 1.))
         .into_any_element()
 }
 
