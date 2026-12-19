@@ -44,7 +44,8 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $setup = Join-Path $Out "Zrzur-$Version-native-windows-x64-setup.exe"
 Push-Location (Join-Path $PSScriptRoot "windows")
 try {
-    & "$Nsis\makensis.exe" /V2 "/DVERSION=$Version" "/DEXE=$exe" "/DOUTFILE=$setup" installer.nsi
+    $viNum = ($Version -split '-')[0]
+    & "$Nsis\makensis.exe" /V2 "/DVERSION=$Version" "/DVINUM=$viNum" "/DEXE=$exe" "/DOUTFILE=$setup" installer.nsi
     if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
 } finally { Pop-Location }
 
