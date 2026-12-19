@@ -7072,8 +7072,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/room.rs",
-      "sha256": "c3c24ded09d00c8f32e3211ae82e7dd1020111ce787f14d354e488aff9952b48",
-      "bytes": 34325,
+      "sha256": "e85e11d09c53ca8a0caa32139e505bdc86dad181af04c0377781f1ab77e4f73b",
+      "bytes": 32943,
       "category": "product-source-or-build-manifest"
     },
     {
