@@ -792,7 +792,7 @@ impl Render for AssistantPage {
             0 => page_stack().child(kit::progress(&p)),
             1 => {
                 let bot = service().map(|s| s.1).unwrap_or_default();
-                let href = format!("{}/bot/{bot}", crate::ui::modals::app_origin());
+                let href = crate::ui::own_links::bot(&bot, None);
                 page_stack().child(
                     hrow()
                         .flex_wrap()

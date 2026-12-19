@@ -35,9 +35,9 @@ use url::Url;
 use crate::ui::pages::event_links::EventLink;
 
 /// zrzur.cc forwards the app's paths (`/server/…`, `/channel/…`, `/e/…`) to
-/// the web app. Off until that Caddy rule is live; then set it to `true` and
-/// every place link goes out on zrzur.cc (the parser already reads both).
-pub const SHORT_SERVES_APP_PATHS: bool = false;
+/// the web app. The Caddy rule went live on 2026-12-19, so every place link
+/// goes out on zrzur.cc (the parser still reads both hosts).
+pub const SHORT_SERVES_APP_PATHS: bool = true;
 
 /// Our short domain
 pub const SHORT_ORIGIN: &str = "https://zrzur.cc";

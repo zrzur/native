@@ -930,7 +930,7 @@ impl Page {
                 query.push(format!("permissions={}", self.signin_permissions));
             }
             query.extend(["state={state}".to_owned(), "code_challenge={code_challenge}".to_owned(), "code_challenge_method=S256".to_owned()]);
-            let url = format!("{}/oauth2/authorize?{}", super::super::modals::app_origin(), query.join("&"));
+            let url = crate::ui::own_links::web_page(&format!("/oauth2/authorize?{}", query.join("&")));
             self.copy_row("signin", L::Link, t("Link").into_owned(), url, None, cx)
         } else {
             row("developers-signin-none", t("Add a redirect to get the link.").into_owned()).icon(L::Link)
