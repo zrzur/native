@@ -1929,33 +1929,33 @@
       "category": "product-source-or-build-manifest"
     },
     {
-      "path": "apps/desktop/assets/fonts/ZrzurPlex-Bold.ttf",
+      "path": "apps/desktop/assets/fonts/ZrzurMono-Regular.ttf",
+      "sha256": "ea8e94c5ded7da902ab5870cbb7b0d3e077272dae9283465d3c4e103ea70075e",
+      "bytes": 92172,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "apps/desktop/assets/fonts/ZrzurSans-Bold.ttf",
       "sha256": "92609bf2233375d6c00a64426f07f18fcafc8704b322f109420d7eea707be1f8",
       "bytes": 236756,
       "category": "product-source-or-build-manifest"
     },
     {
-      "path": "apps/desktop/assets/fonts/ZrzurPlex-Medium.ttf",
+      "path": "apps/desktop/assets/fonts/ZrzurSans-Medium.ttf",
       "sha256": "129e129ec12c2d380731c96f1d5b4c815251797d4a137bae89eea7fb7882d2d0",
       "bytes": 237472,
       "category": "product-source-or-build-manifest"
     },
     {
-      "path": "apps/desktop/assets/fonts/ZrzurPlex-Regular.ttf",
+      "path": "apps/desktop/assets/fonts/ZrzurSans-Regular.ttf",
       "sha256": "2033d26e769be8d334b9f8c4d92e62fe5e0f18b16a7d0f54d6bfa248d16dc9eb",
       "bytes": 233448,
       "category": "product-source-or-build-manifest"
     },
     {
-      "path": "apps/desktop/assets/fonts/ZrzurPlex-SemiBold.ttf",
+      "path": "apps/desktop/assets/fonts/ZrzurSans-SemiBold.ttf",
       "sha256": "73362bd4e3e1fd35ff02af8049ce07932fa91d2f9ebbad9b08bf862d2bfe359e",
       "bytes": 237752,
-      "category": "product-source-or-build-manifest"
-    },
-    {
-      "path": "apps/desktop/assets/fonts/ZrzurPlexMono-Regular.ttf",
-      "sha256": "ea8e94c5ded7da902ab5870cbb7b0d3e077272dae9283465d3c4e103ea70075e",
-      "bytes": 92172,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5188,8 +5188,8 @@
     },
     {
       "path": "apps/desktop/src/ui/interactions/mod.rs",
-      "sha256": "a2851c1fbfe5c992b085c19f6f616ce4c13d5bd27fd192282f92284ab523514f",
-      "bytes": 64137,
+      "sha256": "0273addb90b949bc076b4572a515ee3b6953c3de2f76486f49e6630cc69c3406",
+      "bytes": 65949,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5386,8 +5386,8 @@
     },
     {
       "path": "apps/desktop/src/ui/messages/autocomplete.rs",
-      "sha256": "a259783b8bbeaabdf46a9e5e6dea204b80252acacee0ba842c82e96c59a0e43e",
-      "bytes": 13991,
+      "sha256": "98189ff64523a65e4b0596dd29ce12fc0f3e3899eeeecb7e5981d1bdda41138a",
+      "bytes": 14457,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6322,7 +6322,7 @@
     },
     {
       "path": "apps/desktop/src/ui/profile/name_style.rs",
-      "sha256": "b2b7d6861aac9719c399c269685146a1d95eeb536a52cbe0b2412a8bfa97de9a",
+      "sha256": "3fee9845fe12f8a057305385883530f4a64a49b180960d26c7471309c0371e7a",
       "bytes": 22575,
       "category": "product-source-or-build-manifest"
     },
@@ -6514,8 +6514,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/mod.rs",
-      "sha256": "55509531da3f828240cbf3a8fb6902fc73a31f5f71762488de260f59fadeaffb",
-      "bytes": 39274,
+      "sha256": "d32fc75abfb47d0cc112d0c41fc6b97b2ba3c0c53d6c64c7f5b280d96b5a52cc",
+      "bytes": 39299,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6574,8 +6574,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/profile.rs",
-      "sha256": "74fe160ffb6e585ff87066db41afc0dbe51dfe7882042b3fb65e63097fab0dc3",
-      "bytes": 29480,
+      "sha256": "9289bd7baa46c4a1d9f8fe71b705a1a1b6073224a4a230d0dd5145982039dfe0",
+      "bytes": 29824,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6885,6 +6885,12 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/src/ui/settings/server_tag_wear.rs",
+      "sha256": "cbb03b2b1ed3947cc5fbc77e2073ddfc86b91bbed7eebf69c86e30646e08c9c3",
+      "bytes": 11039,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/src/ui/settings/sessions.rs",
       "sha256": "cd1cb5eea9808b704d54bb3529780133477cd64be2330911f0d34d96df9f3fd7",
       "bytes": 11594,
@@ -6892,8 +6898,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/setx_dev.rs",
-      "sha256": "21485316e8e301189e0dc29b606c1ba20d6a1f9462ca5ae66e78fc9e6b73fb4b",
-      "bytes": 6033,
+      "sha256": "5c74fb4737410a09f0940439be18289922396170e2b4f9249a05999393017cef",
+      "bytes": 8456,
       "category": "product-source-or-build-manifest"
     },
     {
