@@ -332,7 +332,7 @@ impl LoginView {
     /// step is finished in the browser (the same page of the web app).
     fn captcha_in_browser(&self, path: &str, cx: &mut Context<Self>) -> bool {
         if self.captcha {
-            cx.open_url(&format!("{}{path}", crate::ui::modals::app_origin()));
+            cx.open_url(&crate::ui::own_links::web_page(path));
             return true;
         }
         false

@@ -1947,6 +1947,13 @@ impl ChatView {
             .or_else(|| {
                 crate::ui::messages::bot_invite::message_bot_link(&content)
                     .map(|(bot, perms)| crate::ui::messages::bot_invite::render(&self.state, &bot, perms, window, cx))
+            })
+            // (fixP) an event link alone: its event card (`EventLinkCard`), not the website's preview
+            .or_else(|| match crate::ui::own_links::message_link(&content) {
+                Some(crate::ui::own_links::OwnLink::Event(link)) => {
+                    Some(crate::ui::pages::event_links::event_link_card(&self.state, &link, cx))
+                }
+                _ => None,
             });
 
         let s = state.read(cx);

@@ -854,11 +854,7 @@ impl DiscoveryPage {
                         false,
                     )
                     .on_click(move |_, _, cx| {
-                        cx.open_url(&format!(
-                            "{}/discover/servers/{}",
-                            crate::ui::modals::app_origin(),
-                            id
-                        ))
+                        cx.open_url(&crate::ui::own_links::discover_server(&id))
                     }),
                 );
             }

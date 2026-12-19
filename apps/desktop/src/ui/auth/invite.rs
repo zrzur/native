@@ -116,7 +116,7 @@ impl LoginView {
         let Flow::Invite { code, .. } = &self.flow else { return };
         let code = code.clone();
         if self.join_by_link {
-            cx.open_url(&format!("{}/invite/{code}", crate::ui::modals::app_origin()));
+            cx.open_url(&crate::ui::own_links::web_page(&format!("/invite/{code}")));
             return;
         }
         remember_invite(&code);

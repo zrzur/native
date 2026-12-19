@@ -34,6 +34,14 @@ pub fn app_state(cx: &App) -> Option<Entity<AppState>> {
 /// A click on a link in a message (markdown, an embed, a file). `display`
 /// is the text the link showed (the address itself when it showed that).
 pub fn open_user_link(url: &str, display: &str, window: &mut Window, cx: &mut App) {
+    // (fixP) `zrzur://` places (invite, server, channel) open in the app;
+    // no other `zrzur://` link is taken from a message
+    if url.trim_start().starts_with("zrzur:") {
+        if let Some(state) = app_state(cx) {
+            crate::ui::app_links::open_in_app(url, &state, window, cx);
+        }
+        return;
+    }
     if !safety::is_allowed_link(url) {
         return;
     }

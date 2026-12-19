@@ -41,7 +41,12 @@ pub fn app_origin(s: &AppState) -> String {
         (lower.starts_with("https://") || lower.starts_with("http://"))
             && !["stoat.chat", "revolt.chat"].iter().any(|d| lower.contains(d))
     });
-    configured.unwrap_or_else(|| "https://zrzur.com".to_owned())
+    // (fixP) Zrzur's own links go out as own_links.rs builds them (zrzur.cc
+    // first); only another instance's app keeps its own address
+    match configured {
+        Some(a) if !crate::ui::own_links::is_zrzur_app(&a) => a,
+        _ => crate::ui::own_links::place_origin(),
+    }
 }
 
 /// `sharePath` + `shareLink`

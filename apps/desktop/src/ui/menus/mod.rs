@@ -884,9 +884,11 @@ pub fn copy(cx: &mut App, text: impl Into<String>) {
     cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.into()));
 }
 
-/// The web's `instance.href(path)`: this app's origin and a path.
+/// The web's `instance.href(path)`: a place in the app as we hand it out
+/// (own_links.rs: zrzur.cc once it serves app paths, the web app until then;
+/// never the website, where these paths are 404).
 pub fn href(path: &str) -> String {
-    format!("{}{}", crate::ui::modals::app_origin(), path)
+    crate::ui::own_links::place(path)
 }
 
 /// A right click's position, for the `open_*_menu` functions.

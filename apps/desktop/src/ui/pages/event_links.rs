@@ -96,6 +96,10 @@ pub fn own_event_link(url: &Url) -> Option<EventLink> {
             return Some(l);
         }
     }
+    // (fixP) the place form on the short domain too (zrzur.cc/server/…/events/…)
+    if short.contains(&host) && segments.len() == 4 && segments[0] == "server" && segments[2] == "events" && is_ulid(segments[1]) && is_ulid(segments[3]) {
+        return Some(EventLink { server: Some(segments[1].to_owned()), id: Some(segments[3].to_owned()), share: None });
+    }
     if !app.contains(&host) {
         return None;
     }
@@ -259,6 +263,8 @@ fn ensure_preview(state: &Entity<AppState>, link: &EventLink, cx: &mut App) {
                 c.previews.insert(key, load);
                 cx.notify();
             });
+            // (fixP) a card in a chat message draws again with what came
+            cx.refresh_windows();
         });
     })
     .detach();

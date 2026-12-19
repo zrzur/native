@@ -261,7 +261,7 @@ pub fn app_origin() -> String {
 
 /// The link of an invite code (the web's `getInviteLink`).
 pub fn invite_link(code: &str) -> String {
-    format!("{}/{}", invite_origin().trim_end_matches('/'), code)
+    crate::ui::own_links::invite(code)
 }
 
 fn is_invite_code(value: &str) -> bool {

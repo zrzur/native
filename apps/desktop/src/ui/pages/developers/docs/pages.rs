@@ -289,7 +289,7 @@ pub fn target(href: &str) -> Target {
     // `leavesHere`: files (the Bot API document, the feed) open in the browser
     let file = path.rsplit('/').next().is_some_and(|last| last.ends_with(".json") || last.ends_with(".xml"));
     if file {
-        return Target::Outside(format!("{}{}", crate::ui::modals::app_origin(), href));
+        return Target::Outside(crate::ui::own_links::web_page(href));
     }
     if let Some(rest) = path.strip_prefix("/developers/docs") {
         let page = rest.trim_start_matches('/').split('/').next().unwrap_or("").to_owned();
@@ -298,5 +298,5 @@ pub fn target(href: &str) -> Target {
     if let Some(rest) = path.strip_prefix("/developers") {
         return Target::Portal(rest.split('/').filter(|s| !s.is_empty()).map(str::to_owned).collect());
     }
-    Target::Outside(format!("{}{}", crate::ui::modals::app_origin(), href))
+    Target::Outside(crate::ui::own_links::web_page(href))
 }

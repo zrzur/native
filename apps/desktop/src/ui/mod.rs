@@ -41,6 +41,8 @@ pub mod language_names;
 pub mod link_open;
 // lane routes
 pub mod app_links;
+/// (fixP) our own links: one builder and one reader (zrzur.cc first)
+pub mod own_links;
 pub mod jump;
 pub mod discover_art;
 // lane listrules: K34 listing requirements (server Discovery, bot Discover)

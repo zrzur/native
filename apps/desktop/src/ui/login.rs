@@ -367,7 +367,7 @@ impl LoginView {
                         *state = auth::Verify::Success { ticket: None, login_error: Some(login_error(&e)) };
                     } else if auth::error_kind(&e).as_deref() == Some("CaptchaFailed") && this.captcha {
                         // the captcha the server now asks for is a web widget
-                        cx.open_url(&format!("{}/login", super::modals::app_origin()));
+                        cx.open_url(&super::own_links::web_page("/login"));
                         this.error = Some(login_error(&e));
                     } else {
                         this.error = Some(login_error(&e));

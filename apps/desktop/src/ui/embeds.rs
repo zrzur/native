@@ -306,9 +306,11 @@ fn is_player(special: Option<&v0::Special>) -> bool {
     )
 }
 
-/// The own-link rule: our invite links show their card instead.
+/// The own-link rule (`shownEmbeds`): our own links (invites, bots,
+/// events, servers, channels, messages, gifts) show their card or open in
+/// the app; the website's generic preview of them is never shown (fixP).
 fn own_link(url: &str) -> bool {
-    crate::ui::invite_card::message_invite_code(url).is_some()
+    crate::ui::own_links::parse(url).is_some() || crate::ui::gift_card::code_in_message(url).is_some()
 }
 
 /// `shownEmbeds`
