@@ -339,6 +339,37 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| cx.refresh_windows());
                     continue;
                 }
+                // (proposal 0052) `role-style-fake <server|here> <role|name|all> <json|none>` and
+                // `role-style-off <server> on|off`: a role's name style or the
+                // server's switch, set in this copy only (nothing is sent), to
+                // look at names in chat and the member list
+                if cmd == "role-style-fake" || cmd == "role-style-off" {
+                    let mut parts = rest.splitn(3, ' ');
+                    let (a, b, c) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+                    let (a, b, c) = (a.to_owned(), b.to_owned(), c.to_owned());
+                    let off = cmd == "role-style-off";
+                    let _ = cx.update(|cx| {
+                        // `here`: the server on screen
+                        let a = if a == "here" { state.read(cx).current_server().map(str::to_owned).unwrap_or_default() } else { a };
+                        if off {
+                            zrzur_core::role_name_style::set_switched_off(&a, b == "on");
+                        } else {
+                            // `all`: every role; else a role id or a role name
+                            let known = state.read(cx).store.servers.get(&a).map(|s| s.roles.iter().map(|(id, r)| (id.clone(), r.name.clone())).collect::<Vec<_>>()).unwrap_or_default();
+                            let roles: Vec<String> = if b == "all" {
+                                known.into_iter().map(|(id, _)| id).collect()
+                            } else {
+                                let named: Vec<String> = known.into_iter().filter(|(_, n)| n.eq_ignore_ascii_case(&b)).map(|(id, _)| id).collect();
+                                if named.is_empty() { vec![b.clone()] } else { named }
+                            };
+                            for role in roles {
+                                zrzur_core::role_name_style::set_role_style(&a, &role, serde_json::from_str(&c).ok());
+                            }
+                        }
+                        cx.refresh_windows();
+                    });
+                    continue;
+                }
                 // (lane infra) `crash-native`: a minidump without crashing (platform/minidump.rs)
                 if cmd == "crash-native" {
                     crate::platform::minidump::dev_simulate();

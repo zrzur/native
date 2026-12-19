@@ -50682,3 +50682,20 @@ msgstr "Te damos la bienvenida a la nueva app de Zrzur"
 #: native/apps/desktop/src/ui
 msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
 msgstr "Sustituye a la antigua app de escritorio. Tus ajustes se han conservado; inicia sesión una vez más para continuar."
+
+
+#: native/apps/desktop/src/ui
+msgid "Members with this role show this name style in this server instead of their own. Without a colour here, the role colour shows."
+msgstr "Los miembros con este rol muestran este estilo de nombre en este servidor en lugar del suyo. Sin un color aquí, se muestra el color del rol."
+
+#: native/apps/desktop/src/ui
+msgid "A server role with its own name style replaces yours in that server."
+msgstr "Si un rol de un servidor tiene su propio estilo de nombre, reemplaza el tuyo en ese servidor."
+
+#: native/apps/desktop/src/ui
+msgid "Role name styles"
+msgstr "Estilos de nombre de los roles"
+
+#: native/apps/desktop/src/ui
+msgid "Members show the name style of their highest role that has one, instead of their own. Off: everyone shows their own."
+msgstr "Los miembros muestran el estilo de nombre de su rol más alto que tenga uno, en lugar del suyo. Desactivado: cada uno muestra el suyo."

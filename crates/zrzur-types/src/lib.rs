@@ -9,6 +9,7 @@
 mod client_message;
 pub mod discord_move;
 pub mod embed_progress;
+pub mod role_name_style;
 mod events;
 
 pub use client_message::ClientMessage;
@@ -36,6 +37,10 @@ pub fn parse_frame(text: &str) -> Result<(EventV1, Option<u64>), FrameError> {
         .and_then(|t| t.as_str())
         .unwrap_or("?")
         .to_owned();
+    // role name styles (proposal 0052): fields the pinned models do not know yet
+    if role_name_style::frame_matters(&kind) {
+        role_name_style::note_value(&value);
+    }
     match serde_json::from_value::<EventV1>(value) {
         Ok(event) => Ok((event, seq)),
         Err(e) => Err(FrameError::Unknown { kind, error: e.to_string() }),

@@ -981,3 +981,58 @@ mod member_sync_tests {
         assert!(s.needs_member_sync("S", false));
     }
 }
+
+#[cfg(test)]
+mod room_update_tests {
+    use super::Store;
+    use crate::types::EventV1;
+    use zrzur_types::{models::Channel, parse_frame};
+
+    fn room() -> Store {
+        let mut s = Store::default();
+        let c: Channel = serde_json::from_value(serde_json::json!({
+            "channel_type": "TextChannel", "_id": "C", "server": "S", "name": "Maher",
+            "voice": { "temporary": "U" }
+        }))
+        .unwrap();
+        s.channels.insert("C".into(), c);
+        s
+    }
+
+    fn voice(s: &Store) -> serde_json::Value {
+        serde_json::to_value(s.channels.get("C").unwrap()).unwrap()["voice"].clone()
+    }
+
+    /// (fixV) what the server sends after `PATCH /channels/C/room`: the
+    /// room's lock and hidden state reach the store
+    #[test]
+    fn a_room_lock_from_the_socket_reaches_the_store() {
+        let mut s = room();
+        let (lock, _) = parse_frame(r#"{"type":"ChannelUpdate","id":"C","data":{"default_permissions":{"a":0,"d":1073741824},"voice":{"temporary":"U","locked":true}},"clear":[]}"#).unwrap();
+        s.apply(lock);
+        assert_eq!(voice(&s)["locked"], true);
+        assert_eq!(voice(&s)["temporary"], "U");
+        let (hide, _) = parse_frame(r#"{"type":"ChannelUpdate","id":"C","data":{"default_permissions":{"a":0,"d":1074790400},"voice":{"temporary":"U","locked":true,"hidden":true}},"clear":[]}"#).unwrap();
+        s.apply(hide);
+        assert_eq!(voice(&s)["hidden"], true);
+        // open again: `locked` false is left out, and the override cleared
+        let (open, _) = parse_frame(r#"{"type":"ChannelUpdate","id":"C","data":{"voice":{"temporary":"U"}},"clear":["DefaultPermissions"]}"#).unwrap();
+        s.apply(open);
+        assert!(voice(&s).get("locked").is_none_or(|v| *v == false));
+        assert!(voice(&s).get("hidden").is_none_or(|v| *v == false));
+    }
+
+    /// (fixV) the route's own answer (the whole channel) as an update
+    #[test]
+    fn a_room_answer_applies_as_a_channel_update() {
+        let mut s = room();
+        let mut c = s.channels.get("C").unwrap().clone();
+        if let Channel::TextChannel { voice: Some(v), .. } = &mut c {
+            v.locked = true;
+            v.max_users = Some(4);
+        }
+        s.apply(EventV1::ChannelCreate(c));
+        assert_eq!(voice(&s)["locked"], true);
+        assert_eq!(voice(&s)["max_users"], 4);
+    }
+}

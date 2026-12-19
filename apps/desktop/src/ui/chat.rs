@@ -2401,14 +2401,15 @@ impl ChatView {
                                 .on_mouse_down(MouseButton::Left, user_card)
                                 .on_mouse_down(MouseButton::Right, user_menu)
                         })
-                        // their name style (lane profilex); own colour wins over a role colour
+                        // their name style, or their highest role's (proposal 0052,
+                        // `member_look`); a masquerade keeps only the role colour
                         .child(crate::ui::profile::name_style::styled_name(
                             name,
-                            crate::ui::profile::name_style::NameLook::of(
-                                m.masquerade.is_none().then(|| s.store.user(&m.author).and_then(|u| u.style.as_ref())).flatten(),
-                                true,
-                            )
-                            .with_role_inks(&role_inks),
+                            if m.masquerade.is_none() {
+                                crate::ui::profile::name_style::member_look(s, server.as_deref(), &m.author)
+                            } else {
+                                crate::ui::profile::name_style::NameLook::default().with_role_inks(&role_inks)
+                            },
                             16.,
                             20.,
                             FontWeight::MEDIUM,

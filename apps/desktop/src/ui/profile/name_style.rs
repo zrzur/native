@@ -218,6 +218,66 @@ impl NameLook {
     }
 }
 
+// ------------------------------------------------- in a server (proposal 0052)
+
+use zrzur_logic::text::role_name_style::{self as rule, NameParts, RoleEntry};
+
+/// A person's own name style as the rule reads it
+fn own_parts(style: &zrzur_core::models::UserStyle) -> NameParts {
+    NameParts {
+        font: style.name_font.clone().filter(|f| !f.is_empty() && f != "default"),
+        colours: style.name_colour.iter().filter(|c| hex(c).is_some()).take(rule::MAX_COLOURS).cloned().collect(),
+        effect: style.name_effect.clone().filter(|e| !e.is_empty()),
+    }
+}
+
+impl NameLook {
+    /// A rule's answer as a look. With "Show name styles" off nothing chosen
+    /// is drawn; a gradient role colour still runs across the name (the
+    /// server's, not a name style).
+    pub fn of_resolved(r: &rule::Resolved) -> Self {
+        let role_inks: Vec<Hsla> = r.role_colour.as_deref().map(crate::ui::chat::css_colours).unwrap_or_default();
+        if !shown() {
+            return NameLook::default().with_role_inks(&role_inks);
+        }
+        NameLook {
+            font: r.font.as_deref().and_then(font),
+            inks: r.colours.iter().filter_map(|c| hex(c)).take(rule::MAX_COLOURS).collect(),
+            effect: effect_of(r.effect.as_deref()),
+            linear: false,
+        }
+        .with_role_inks(&role_inks)
+    }
+}
+
+/// A member's name in a server (`server: None` outside one): the highest
+/// role with a name style wins over their own style there, unless the
+/// server switched role name styles off; else their own font and effect,
+/// and their own colours when no role colour wins (the shared rule,
+/// `zrzur_logic::text::role_name_style`). Used by every place that draws
+/// a member's name in their style (message headers, the member list).
+pub fn member_resolved(s: &crate::state::AppState, server: Option<&str>, user: &str) -> rule::Resolved {
+    let own = s.store.user(user).and_then(|u| u.style.as_ref()).map(own_parts);
+    let mut styles: Vec<(i64, Option<String>, Option<NameParts>)> = Vec::new();
+    if let Some(server) = server
+        && let (Some(member), Some(srv)) = (s.store.member(server, user), s.store.servers.get(server))
+    {
+        for id in &member.roles {
+            let Some(role) = srv.roles.get(id) else { continue };
+            let style = zrzur_core::role_name_style::role_style(server, id).map(|v| NameParts::from_json(&v));
+            styles.push((role.rank, role.colour.clone(), style));
+        }
+    }
+    let entries: Vec<RoleEntry<'_>> = styles.iter().map(|(rank, colour, style)| RoleEntry { rank: *rank, colour: colour.as_deref(), style: style.as_ref() }).collect();
+    let off = server.is_some_and(zrzur_core::role_name_style::switched_off);
+    rule::resolve(own.as_ref(), &entries, off)
+}
+
+/// [`member_resolved`] as a look
+pub fn member_look(s: &crate::state::AppState, server: Option<&str>, user: &str) -> NameLook {
+    NameLook::of_resolved(&member_resolved(s, server, user))
+}
+
 // ------------------------------------------------------------------ colour
 
 use crate::theme::tokens::lerp as mix; // (lane infra) a toward b by `at`

@@ -560,6 +560,150 @@ pub fn open_room_controls(
     view
 }
 
+/// (fixV) One change to a temporary room, as the panel sends it (the web's
+/// `channel.edit` / `editRoom` / `addRoomGuest`…): built in one place, so it
+/// is logged and tested.
+#[derive(Clone, Debug, PartialEq)]
+enum RoomOp {
+    /// `PATCH /channels/:id { name }`
+    Rename(String),
+    /// `PATCH /channels/:id { voice: { max_users } }`, 0 takes it away
+    Limit(usize),
+    /// `PATCH /channels/:id/room { locked | hidden | owner }`
+    Edit(serde_json::Value),
+    /// `PUT` (let in) / `DELETE` (take back) `/channels/:id/room/guests/:user`
+    Guest(String, bool),
+    /// `PUT /channels/:id/room/removed/:user`
+    Remove(String),
+    /// `PUT` / `DELETE /channels/:id/room/muted/:user`
+    Mute(String, bool),
+}
+
+impl RoomOp {
+    /// What it sends as JSON (the routes are `zrzur-core`'s `edit_channel`
+    /// and `room_*`; screens hold no HTTP)
+    fn body(&self) -> Option<serde_json::Value> {
+        use serde_json::json;
+        match self {
+            Self::Rename(name) => Some(json!({ "name": name })),
+            Self::Limit(n) => Some(json!({ "voice": { "max_users": n } })),
+            Self::Edit(body) => Some(body.clone()),
+            Self::Guest(..) | Self::Remove(_) | Self::Mute(..) => None,
+        }
+    }
+
+    /// Sends it; the answer is the room as it is now.
+    async fn send(self, api: zrzur_core::Api, channel: String) -> Result<v0::Channel, zrzur_core::ApiError> {
+        match self {
+            Self::Rename(_) | Self::Limit(_) => {
+                let body = self.body().unwrap_or_default();
+                let data: v0::DataEditChannel = serde_json::from_value(body)
+                    .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                api.edit_channel(&channel, &data).await
+            }
+            Self::Edit(body) => api.room_edit(&channel, body).await,
+            Self::Guest(user, add) => api.room_guest(&channel, &user, add).await,
+            Self::Remove(user) => api.room_remove(&channel, &user).await,
+            Self::Mute(user, mute) => api.room_mute(&channel, &user, mute).await,
+        }
+    }
+
+    /// (development builds) What the server would answer for `c`, as its
+    /// route does (`voice_rooms.rs`); for the made-up room of `modal room-fake`
+    #[cfg(debug_assertions)]
+    fn fake(&self, c: &v0::Channel) -> Option<v0::Channel> {
+        const VIEW: i64 = 1 << 20;
+        let mut v = serde_json::to_value(c).ok()?;
+        let o = v.as_object_mut()?;
+        let voice = o.entry("voice").or_insert_with(|| serde_json::json!({}));
+        let over = |o: &mut serde_json::Map<String, serde_json::Value>, user: &str, f: &dyn Fn(i64, i64) -> (i64, i64)| {
+            let map = o.entry("member_permissions").or_insert_with(|| serde_json::json!({}));
+            let cur = map.get(user).cloned().unwrap_or_else(|| serde_json::json!({ "a": 0, "d": 0 }));
+            let (a, d) = f(cur["a"].as_i64().unwrap_or(0), cur["d"].as_i64().unwrap_or(0));
+            map[user] = serde_json::json!({ "a": a, "d": d });
+        };
+        match self {
+            Self::Rename(name) => {
+                o.insert("name".into(), name.clone().into());
+            }
+            Self::Limit(n) => {
+                voice["max_users"] = (*n).into();
+                if *n == 0 {
+                    voice.as_object_mut()?.remove("max_users");
+                }
+            }
+            Self::Edit(body) => {
+                for k in ["locked", "hidden"] {
+                    if let Some(b) = body.get(k) {
+                        voice[k] = b.clone();
+                    }
+                }
+                if let Some(owner) = body.get("owner") {
+                    voice["temporary"] = owner.clone();
+                }
+            }
+            Self::Guest(user, true) => over(o, user, &|a, d| (a | CONNECT | VIEW, d & !CONNECT)),
+            Self::Guest(user, false) => over(o, user, &|a, d| (a & !(CONNECT | VIEW), d)),
+            Self::Remove(user) => over(o, user, &|a, d| (a & !CONNECT, d | CONNECT)),
+            Self::Mute(user, mute) => {
+                let mute = *mute;
+                over(o, user, &move |a, d| (a, if mute { d | SPEAK } else { d & !SPEAK }))
+            }
+        }
+        serde_json::from_value(v).ok()
+    }
+}
+
+#[cfg(debug_assertions)]
+thread_local! {
+    /// the made-up room of `modal room-fake`
+    static FAKE_ROOM: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(debug_assertions)]
+fn is_fake_room(channel: &str) -> bool {
+    FAKE_ROOM.with(|f| f.borrow().as_deref() == Some(channel))
+}
+
+/// (fixV, development builds) `modal room-fake`: a made-up temporary room of
+/// yours in the open server, a made-up call in it, and the room's panel open
+/// above the call card. Nothing is joined, and what the panel changes is
+/// logged and made up here, never sent.
+#[cfg(debug_assertions)]
+fn dev_fake_room(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
+    const ID: &str = "01ZZZZZZZZZZZZZZZZFAKER00M";
+    let (me, name, server) = {
+        let s = state.read(cx);
+        let me = s.store.me.clone().unwrap_or_default();
+        let name = s.store.user(&me).map(|u| u.username.clone()).unwrap_or_default();
+        let server = s
+            .current_server()
+            .map(str::to_owned)
+            .or_else(|| s.store.servers.keys().min().cloned());
+        (me, name, server)
+    };
+    let Some(server) = server else {
+        log::warn!("room-fake: no server");
+        return;
+    };
+    let Ok(channel) = serde_json::from_value::<v0::Channel>(serde_json::json!({
+        "channel_type": "TextChannel", "_id": ID, "server": server, "name": name,
+        "voice": { "temporary": me },
+    })) else {
+        return;
+    };
+    FAKE_ROOM.with(|f| *f.borrow_mut() = Some(ID.to_owned()));
+    state.update(cx, |s, cx| s.apply_event(zrzur_core::types::EventV1::ChannelCreate(channel), cx));
+    let voice = crate::voice::entity(cx);
+    voice.update(cx, |v, cx| {
+        *v = crate::voice::VoiceState::dev_fake(ID, &me, &[], None);
+        cx.notify();
+    });
+    close_room_panel(cx);
+    toggle_room_panel(state, window, cx);
+    log::info!("room-fake: room {ID} in {server}, panel open {}", room_panel_open());
+}
+
 pub struct RoomControls {
     state: Entity<AppState>,
     channel: String,
@@ -697,20 +841,13 @@ impl RoomControls {
                     s.store.users.values().find(|u| u.username == arg.trim()).map(|u| u.id.clone())
                 };
                 let Some(user) = user else { return };
-                let ch = self.channel.clone();
                 match cmd {
                     "letin" => self.let_in(user, window, cx),
-                    "remove" => self.run(format!("remove-{user}"), None, window, cx, move |api| async move {
-                        api.room_remove(&ch, &user).await
-                    }),
-                    "takeback" => self.run(format!("out-{user}"), None, window, cx, move |api| async move {
-                        api.room_guest(&ch, &user, false).await
-                    }),
+                    "remove" => self.run(format!("remove-{user}"), None, RoomOp::Remove(user), window, cx),
+                    "takeback" => self.run(format!("out-{user}"), None, RoomOp::Guest(user, false), window, cx),
                     _ => {
                         let mute = cmd == "mute";
-                        self.run(format!("mute-{user}"), None, window, cx, move |api| async move {
-                            api.room_mute(&ch, &user, mute).await
-                        })
+                        self.run(format!("mute-{user}"), None, RoomOp::Mute(user, mute), window, cx)
                     }
                 }
             }
@@ -738,40 +875,84 @@ impl RoomControls {
         self.pending.is_some()
     }
 
-    fn run<Fut>(
+    /// Sends one change; one at a time. (fixV) Every step is logged, and the
+    /// server's answer (the room as it is now) goes into the store at once:
+    /// the switches, the limit and the lists no longer wait for the socket's
+    /// update, which never came when the socket was down or behind.
+    fn run(
         &mut self,
         key: String,
         done: Option<String>,
+        op: RoomOp,
         window: &mut Window,
         cx: &mut Context<Self>,
-        action: impl FnOnce(zrzur_core::Api) -> Fut,
-    ) where
-        Fut: std::future::Future<Output = Result<(), zrzur_core::ApiError>> + Send + 'static,
-    {
-        if self.pending.is_some() {
+    ) {
+        if let Some(running) = &self.pending {
+            log::info!("room panel: {key} skipped, {running} still running");
             return;
         }
-        self.pending = Some(key);
+        log::info!(
+            "room panel: {key} in {}: {op:?} {}",
+            self.channel,
+            op.body().map(|b| b.to_string()).unwrap_or_default()
+        );
+        #[cfg(debug_assertions)]
+        if is_fake_room(&self.channel) {
+            // the made-up room of `modal room-fake`: nothing is sent, the
+            // server's answer is made up here
+            let answer = self
+                .state
+                .read(cx)
+                .store
+                .channels
+                .get(&self.channel)
+                .and_then(|c| op.fake(c))
+                .ok_or_else(|| "no room".to_owned());
+            self.pending = Some(key.clone());
+            self.notice.clear();
+            cx.notify();
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(Duration::from_millis(300)).await;
+                let _ = this.update(cx, |this, cx| this.finish(&key, done, answer, cx));
+            })
+            .detach();
+            return;
+        }
+        if self.state.read(cx).api.is_none() {
+            log::warn!("room panel: {key}: not signed in");
+            return;
+        }
+        self.pending = Some(key.clone());
         self.notice.clear();
         cx.notify();
+        let channel = self.channel.clone();
         super::call(
             &self.state,
             window,
             cx,
-            action,
-            move |this: &mut Self, r: Result<(), String>, _, cx| {
-                this.pending = None;
-                match r {
-                    Ok(()) => {
-                        if let Some(done) = done {
-                            this.notice = done;
-                        }
-                    }
-                    Err(e) => this.state.update(cx, |s, cx| s.show_error(e, cx)),
-                }
-                cx.notify();
-            },
+            move |api| op.send(api, channel),
+            move |this: &mut Self, r: Result<v0::Channel, String>, _, cx| this.finish(&key, done, r, cx),
         );
+    }
+
+    fn finish(&mut self, key: &str, done: Option<String>, r: Result<v0::Channel, String>, cx: &mut Context<Self>) {
+        self.pending = None;
+        match r {
+            Ok(channel) => {
+                log::info!("room panel: {key} done");
+                self.state.update(cx, |s, cx| {
+                    s.apply_event(zrzur_core::types::EventV1::ChannelCreate(channel), cx)
+                });
+                if let Some(done) = done {
+                    self.notice = done;
+                }
+            }
+            Err(e) => {
+                log::warn!("room panel: {key} failed: {e}");
+                self.state.update(cx, |s, cx| s.show_error(e, cx));
+            }
+        }
+        cx.notify();
     }
 
     fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -786,19 +967,7 @@ impl RoomControls {
         if next.is_empty() || next == self.known_name {
             return;
         }
-        let Ok(body) =
-            serde_json::from_value::<v0::DataEditChannel>(serde_json::json!({ "name": next }))
-        else {
-            return;
-        };
-        let id = self.channel.clone();
-        self.run(
-            "rename".into(),
-            Some(t("Saved.").into_owned()),
-            window,
-            cx,
-            move |api| async move { api.edit_channel(&id, &body).await.map(|_| ()) },
-        );
+        self.run("rename".into(), Some(t("Saved.").into_owned()), RoomOp::Rename(next), window, cx);
     }
 
     fn limit(&self, cx: &App) -> usize {
@@ -809,15 +978,7 @@ impl RoomControls {
 
     /// 0 takes the limit away; the server caps the rest
     fn set_limit(&mut self, next: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok(body) = serde_json::from_value::<v0::DataEditChannel>(
-            serde_json::json!({ "voice": { "max_users": next.min(99) } }),
-        ) else {
-            return;
-        };
-        let id = self.channel.clone();
-        self.run("limit".into(), None, window, cx, move |api| async move {
-            api.edit_channel(&id, &body).await.map(|_| ())
-        });
+        self.run("limit".into(), None, RoomOp::Limit(next.min(99)), window, cx);
     }
 
     fn step(&mut self, more: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -842,22 +1003,12 @@ impl RoomControls {
         } else {
             ("room-hide", serde_json::json!({ "hidden": !r.hidden }))
         };
-        let id = self.channel.clone();
-        self.run(key.into(), None, window, cx, move |api| async move {
-            api.room_edit(&id, body).await
-        });
+        self.run(key.into(), None, RoomOp::Edit(body), window, cx);
     }
 
     fn let_in(&mut self, user: String, window: &mut Window, cx: &mut Context<Self>) {
         let done = tf("{0} can join now.", &[arg(self.name_of(&user, cx))]);
-        let id = self.channel.clone();
-        self.run(
-            format!("in-{user}"),
-            Some(done),
-            window,
-            cx,
-            move |api| async move { api.room_guest(&id, &user, true).await },
-        );
+        self.run(format!("in-{user}"), Some(done), RoomOp::Guest(user, true), window, cx);
     }
 
     /// Live search: runs after a short pause, and only the latest answer counts.
@@ -1064,10 +1215,11 @@ fn group_title(p: &crate::theme::Palette, s: impl Into<SharedString>) -> impl In
 }
 
 fn empty_line(p: &crate::theme::Palette, s: impl Into<SharedString>) -> gpui::Div {
+    let s: SharedString = s.into();
     div()
         .text_size(px(12.))
         .text_color(p.fg_secondary)
-        .child(s.into())
+        .child(crate::ui::dir_text::says_wrap(s.as_ref()))
 }
 
 /// `SwitchText`: a bold title over a quiet line.
@@ -1086,7 +1238,9 @@ fn switch_text(p: &crate::theme::Palette, title: String, line: String) -> impl I
             div()
                 .text_size(px(12.))
                 .text_color(p.fg_secondary)
-                .child(line),
+                // (fixV) in Arabic a wrapped line keeps its first words on
+                // the first line (they came out in reverse line order)
+                .child(crate::ui::dir_text::says_wrap(line)),
         )
 }
 
@@ -1412,20 +1566,10 @@ impl RoomControls {
                                     crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
                                 }
                             })
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    let (ch, user) = (this.channel.clone(), a.clone());
-                                    this.run(
-                                        format!("mute-{user}"),
-                                        None,
-                                        window,
-                                        cx,
-                                        move |api| async move {
-                                            api.room_mute(&ch, &user, !muted).await
-                                        },
-                                    );
-                                },
-                            )),
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                let user = a.clone();
+                                this.run(format!("mute-{user}"), None, RoomOp::Mute(user, !muted), window, cx);
+                            })),
                         )
                         .child(
                             icon_button(
@@ -1450,14 +1594,7 @@ impl RoomControls {
                                     "{0} was removed and can't come back until you let them in.",
                                     &[arg(this.name_of(&user, cx))],
                                 );
-                                let ch = this.channel.clone();
-                                this.run(
-                                    format!("remove-{user}"),
-                                    Some(done),
-                                    window,
-                                    cx,
-                                    move |api| async move { api.room_remove(&ch, &user).await },
-                                );
+                                this.run(format!("remove-{user}"), Some(done), RoomOp::Remove(user), window, cx);
                             })),
                         )
                         .child(
@@ -1468,17 +1605,9 @@ impl RoomControls {
                                 is(&format!("give-{id}")),
                             )
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                let (ch, user) = (this.channel.clone(), c.clone());
-                                this.run(
-                                    format!("give-{user}"),
-                                    None,
-                                    window,
-                                    cx,
-                                    move |api| async move {
-                                        api.room_edit(&ch, serde_json::json!({ "owner": user }))
-                                            .await
-                                    },
-                                );
+                                let user = c.clone();
+                                let op = RoomOp::Edit(serde_json::json!({ "owner": user }));
+                                this.run(format!("give-{user}"), None, op, window, cx);
                             }))
                             .child(Icon::new(L::Crown).size(px(14.)))
                             .child(t("Hand over").into_owned()),
@@ -1609,14 +1738,8 @@ impl RoomControls {
                             is(&format!("out-{id}")),
                         )
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            let (ch, user) = (this.channel.clone(), user.clone());
-                            this.run(
-                                format!("out-{user}"),
-                                None,
-                                window,
-                                cx,
-                                move |api| async move { api.room_guest(&ch, &user, false).await },
-                            );
+                            let user = user.clone();
+                            this.run(format!("out-{user}"), None, RoomOp::Guest(user, false), window, cx);
                         }))
                         .child(t("Take back").into_owned()),
                     ),
@@ -2033,6 +2156,11 @@ pub fn dev_open(
             }
             true
         }
+        #[cfg(debug_assertions)]
+        "room-fake" => {
+            dev_fake_room(state, window, cx);
+            true
+        }
         "screen-share-settings" => {
             let qualities = vec![
                 ("720p30".to_owned(), "720p · 30 FPS".to_owned()),
@@ -2057,5 +2185,71 @@ pub fn dev_open(
             true
         }
         _ => false,
+    }
+}
+
+
+#[cfg(test)]
+mod room_tests {
+    use super::{RoomOp, room};
+    use serde_json::json;
+    use zrzur_core::models as v0;
+    use zrzur_core::store::Store;
+
+    /// (fixV) each control sends a body the backend's routes read
+    /// (`crates/delta/src/routes/channels/voice_rooms.rs`, `channel_edit.rs`);
+    /// the routes themselves: `zrzur-core` `routes::tests::room_routes`
+    #[test]
+    fn the_room_panel_sends_bodies_the_server_reads() {
+        assert_eq!(RoomOp::Rename("Hi".into()).body(), Some(json!({ "name": "Hi" })));
+        assert_eq!(RoomOp::Limit(3).body(), Some(json!({ "voice": { "max_users": 3 } })));
+        assert_eq!(RoomOp::Limit(0).body(), Some(json!({ "voice": { "max_users": 0 } })));
+        assert_eq!(RoomOp::Edit(json!({ "locked": true })).body(), Some(json!({ "locked": true })));
+        assert_eq!(RoomOp::Guest("U".into(), true).body(), None);
+        for op in [RoomOp::Rename("Hi".into()), RoomOp::Limit(0), RoomOp::Limit(99)] {
+            let data: v0::DataEditChannel = serde_json::from_value(op.body().unwrap()).unwrap();
+            assert!(data.name.is_some() || data.voice.is_some_and(|v| v.max_users.is_some()));
+        }
+        for body in [json!({ "locked": true }), json!({ "hidden": true }), json!({ "owner": "U" })] {
+            assert!(serde_json::from_value::<v0::DataEditRoom>(body).is_ok());
+        }
+    }
+
+    /// (fixV) the answer reaches the store and the panel reads it: lock,
+    /// hide, limit, let in, remove, mute
+    #[test]
+    fn the_answer_shows_in_the_panel() {
+        let mut s = Store::default();
+        let c: v0::Channel = serde_json::from_value(json!({
+            "channel_type": "TextChannel", "_id": "C", "server": "S", "name": "Maher",
+            "voice": { "temporary": "ME" }
+        }))
+        .unwrap();
+        s.channels.insert("C".into(), c);
+        let mut apply = |s: &mut Store, op: RoomOp| {
+            let next = op.fake(s.channels.get("C").unwrap()).unwrap();
+            s.apply(zrzur_core::types::EventV1::ChannelCreate(next));
+        };
+        apply(&mut s, RoomOp::Edit(json!({ "locked": true })));
+        assert!(room(&s, "C").unwrap().locked);
+        apply(&mut s, RoomOp::Edit(json!({ "hidden": true })));
+        assert!(room(&s, "C").unwrap().hidden);
+        apply(&mut s, RoomOp::Edit(json!({ "locked": false })));
+        assert!(!room(&s, "C").unwrap().locked);
+        apply(&mut s, RoomOp::Limit(2));
+        assert_eq!(room(&s, "C").unwrap().max_users, Some(2));
+        apply(&mut s, RoomOp::Limit(0));
+        assert_eq!(room(&s, "C").unwrap().max_users, None);
+        apply(&mut s, RoomOp::Rename("Mine".into()));
+        assert_eq!(room(&s, "C").unwrap().name, "Mine");
+        apply(&mut s, RoomOp::Guest("U".into(), true));
+        assert_eq!(room(&s, "C").unwrap().guests(), vec!["U".to_owned()]);
+        apply(&mut s, RoomOp::Remove("U".into()));
+        assert_eq!(room(&s, "C").unwrap().removed(), vec!["U".to_owned()]);
+        assert!(room(&s, "C").unwrap().guests().is_empty());
+        apply(&mut s, RoomOp::Mute("V".into(), true));
+        assert!(room(&s, "C").unwrap().is_muted("V"));
+        apply(&mut s, RoomOp::Mute("V".into(), false));
+        assert!(!room(&s, "C").unwrap().is_muted("V"));
     }
 }

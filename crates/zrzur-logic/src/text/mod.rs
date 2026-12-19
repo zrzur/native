@@ -19,6 +19,7 @@ pub mod friend_profile_link;
 pub mod large_server;
 pub mod member_row_look;
 pub mod plate_ink;
+pub mod role_name_style;
 pub mod search_choices;
 pub mod search_labels;
 pub mod search_syntax;

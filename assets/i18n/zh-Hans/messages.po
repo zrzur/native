@@ -50682,3 +50682,20 @@ msgstr "欢迎使用全新的 Zrzur 应用"
 #: native/apps/desktop/src/ui
 msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
 msgstr "它取代了旧的桌面应用。你的设置已一并保留；请再登录一次以继续。"
+
+
+#: native/apps/desktop/src/ui
+msgid "Members with this role show this name style in this server instead of their own. Without a colour here, the role colour shows."
+msgstr "拥有此角色的成员在本服务器中显示此名称样式，而不是自己的。此处未选颜色时，显示角色颜色。"
+
+#: native/apps/desktop/src/ui
+msgid "A server role with its own name style replaces yours in that server."
+msgstr "如果服务器中的某个角色有自己的名称样式，它会在该服务器中替换你的样式。"
+
+#: native/apps/desktop/src/ui
+msgid "Role name styles"
+msgstr "角色名称样式"
+
+#: native/apps/desktop/src/ui
+msgid "Members show the name style of their highest role that has one, instead of their own. Off: everyone shows their own."
+msgstr "成员显示其拥有名称样式的最高角色的样式，而不是自己的。关闭时：每个人显示自己的样式。"

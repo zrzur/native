@@ -71,6 +71,11 @@ pub struct ProfileLook {
     shelves: HashMap<&'static str, Shelf>,
     /// names of worn designs that are not on a shelf (`useDesignName`)
     names: HashMap<String, String>,
+    /// a role's name style (proposal 0052), edited in Server settings ›
+    /// Roles with this same form: only the name part, its own note
+    role: bool,
+    /// the colour a name without colours of its own is drawn in (a role's)
+    pub ink: Option<Hsla>,
 }
 
 fn safe_id(id: &str) -> bool {
@@ -143,7 +148,7 @@ fn font_weight(font: &str) -> FontWeight {
 
 impl ProfileLook {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        let mut look = ProfileLook { state, saved: json!({}), style: json!({}), open: None, shelves: HashMap::new(), names: HashMap::new() };
+        let mut look = ProfileLook { state, saved: json!({}), style: json!({}), open: None, shelves: HashMap::new(), names: HashMap::new(), role: false, ink: None };
         look.load(cx);
         // debug builds: `ZRZUR_DEV_LOOK=<row>` opens that row (screenshots)
         #[cfg(debug_assertions)]
@@ -159,6 +164,22 @@ impl ProfileLook {
             look.set(patch, cx);
         }
         look
+    }
+
+    /// The name style form for a role (proposal 0052): `style` is the role's
+    /// `name_style` as saved (`{}` for none)
+    pub fn for_role(state: Entity<AppState>, style: Value) -> Self {
+        ProfileLook { state, saved: style.clone(), style, open: Some("name"), shelves: HashMap::new(), names: HashMap::new(), role: true, ink: None }
+    }
+
+    /// Replaces the style being edited and the saved one (a role's, after
+    /// it was saved or changed elsewhere)
+    pub fn replace(&mut self, saved: Value, keep_edits: bool, cx: &mut Context<Self>) {
+        if !keep_edits {
+            self.style = saved.clone();
+        }
+        self.saved = saved;
+        cx.notify();
     }
 
     /// The style you have on now (`userStyleOf`)
@@ -628,8 +649,8 @@ impl ProfileLook {
             .into_any_element()
     }
 
-    /// `NameStyleForm`
-    fn name_form(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// `NameStyleForm` (also a role's, [`ProfileLook::for_role`])
+    pub fn name_form(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = colors(cx);
         let rtl = is_rtl();
         let name = {
@@ -679,7 +700,7 @@ impl ProfileLook {
                     .min_w_0()
                     .flex()
                     .when(rtl, |d| d.justify_end())
-                    .child(name_style::styled_name(name.clone(), name_style::NameLook::of_value(&self.style), 20., 26., font_weight(&font), p.fg_primary).moving(true)),
+                    .child(name_style::styled_name(name.clone(), name_style::NameLook::of_value(&self.style), 20., 26., font_weight(&font), self.ink.unwrap_or(p.fg_primary)).moving(true)),
             )
             .child(
                 div()
@@ -864,10 +885,20 @@ impl ProfileLook {
                     .child(icon("sparkle", 18., p.fg_primary))
                     .on_click(cx.listener(|this, _, _, cx| this.surprise(cx))),
             )
-            .child(note(
-                t("In a server, a role colour wins over yours, but your font and effect stay. On light themes your colours are darkened a little so the name stays readable.")
-                    .into_owned(),
-            ))
+            .map(|d| {
+                if self.role {
+                    d.child(note(
+                        t("Members with this role show this name style in this server instead of their own. Without a colour here, the role colour shows.")
+                            .into_owned(),
+                    ))
+                } else {
+                    d.child(note(
+                        t("In a server, a role colour wins over yours, but your font and effect stay. On light themes your colours are darkened a little so the name stays readable.")
+                            .into_owned(),
+                    ))
+                    .child(note(t("A server role with its own name style replaces yours in that server.").into_owned()))
+                }
+            })
             .into_any_element()
     }
 

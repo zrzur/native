@@ -108,6 +108,8 @@ pub use zrzur_types as types;
 pub use zrzur_types::models;
 /// A bot embed's live progress bar (proposal 0050)
 pub use zrzur_types::embed_progress;
+/// Role name styles (proposal 0052)
+pub use zrzur_types::role_name_style;
 
 /// The names most programs need: `use zrzur_core::prelude::*;`.
 pub mod prelude {

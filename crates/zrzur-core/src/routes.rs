@@ -1112,25 +1112,26 @@ impl Api {
 // lane dlgsrv: voice_dialogs.rs (temporary rooms) and promote.rs (Discover promotion)
 impl Api {
     /// `PATCH /channels/:id/room` `{ locked?, hidden?, owner? }` (the web's `channel.editRoom`).
-    pub async fn room_edit(&self, channel: &str, body: Value) -> Result<()> {
-        self.send_empty(Method::PATCH, &format!("/channels/{}/room", seg(channel)), Some(body)).await
+    /// Answers the room as it is now.
+    pub async fn room_edit(&self, channel: &str, body: Value) -> Result<v0::Channel> {
+        self.request(Method::PATCH, &format!("/channels/{}/room", seg(channel)), Some(body), &Extra::default()).await
     }
 
     /// `PUT` / `DELETE /channels/:id/room/guests/:user`: let someone in, or take it back.
-    pub async fn room_guest(&self, channel: &str, user: &str, add: bool) -> Result<()> {
+    pub async fn room_guest(&self, channel: &str, user: &str, add: bool) -> Result<v0::Channel> {
         let method = if add { Method::PUT } else { Method::DELETE };
-        self.send_empty(method, &format!("/channels/{}/room/guests/{}", seg(channel), seg(user)), None).await
+        self.request(method, &format!("/channels/{}/room/guests/{}", seg(channel), seg(user)), None, &Extra::default()).await
     }
 
     /// `PUT /channels/:id/room/removed/:user`: out of the call, kept out until let in again.
-    pub async fn room_remove(&self, channel: &str, user: &str) -> Result<()> {
-        self.send_empty(Method::PUT, &format!("/channels/{}/room/removed/{}", seg(channel), seg(user)), None).await
+    pub async fn room_remove(&self, channel: &str, user: &str) -> Result<v0::Channel> {
+        self.request(Method::PUT, &format!("/channels/{}/room/removed/{}", seg(channel), seg(user)), None, &Extra::default()).await
     }
 
     /// `PUT` / `DELETE /channels/:id/room/muted/:user`: muted in this room only.
-    pub async fn room_mute(&self, channel: &str, user: &str, mute: bool) -> Result<()> {
+    pub async fn room_mute(&self, channel: &str, user: &str, mute: bool) -> Result<v0::Channel> {
         let method = if mute { Method::PUT } else { Method::DELETE };
-        self.send_empty(method, &format!("/channels/{}/room/muted/{}", seg(channel), seg(user)), None).await
+        self.request(method, &format!("/channels/{}/room/muted/{}", seg(channel), seg(user)), None, &Extra::default()).await
     }
 
     /// `GET /billing/discover/:server` or `/billing/discover/bots/:bot`: the promotion offer.
@@ -1565,5 +1566,71 @@ mod tests {
         assert_eq!(config("http://127.0.0.1:14704").files_url().as_deref(), Some("http://127.0.0.1:14704"));
         assert_eq!(config("http://files.example.com").files_url(), None);
         assert_eq!(config("http://files.example.com").proxy_url(), None);
+    }
+
+    /// (fixV) the room panel's routes, on the wire: method, path and body as
+    /// the backend's `voice_rooms.rs` takes them, and the answer (the room)
+    /// read back as a channel
+    #[tokio::test]
+    async fn room_routes() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = std::sync::Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
+        let seen2 = seen.clone();
+        tokio::spawn(async move {
+            let room = r#"{"channel_type":"TextChannel","_id":"C","server":"S","name":"Maher","voice":{"temporary":"ME","locked":true}}"#;
+            loop {
+                let Ok((mut s, _)) = listener.accept().await else { return };
+                // the head, then as much body as it announces
+                let mut got = Vec::new();
+                let mut buf = vec![0u8; 8192];
+                loop {
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    got.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&got).into_owned();
+                    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                        if n == 0 { break } else { continue }
+                    };
+                    let want = head
+                        .lines()
+                        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                        .unwrap_or(0);
+                    if n == 0 || body.len() >= want {
+                        break;
+                    }
+                }
+                let text = String::from_utf8_lossy(&got).into_owned();
+                let line = text.lines().next().unwrap_or_default().replace(" HTTP/1.1", "");
+                let body = text.split("\r\n\r\n").nth(1).unwrap_or_default().to_owned();
+                seen2.lock().push(format!("{line} {body}").trim().to_owned());
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{room}",
+                    room.len()
+                );
+                let _ = s.write_all(reply.as_bytes()).await;
+            }
+        });
+        let api = Api::new(&format!("http://127.0.0.1:{port}")).with_token(Some("T"));
+        let c = api.room_edit("C", json!({ "locked": true })).await.unwrap();
+        assert!(matches!(c, v0::Channel::TextChannel { voice: Some(v), .. } if v.locked));
+        api.room_edit("C", json!({ "hidden": false })).await.unwrap();
+        api.room_guest("C", "U", true).await.unwrap();
+        api.room_guest("C", "U", false).await.unwrap();
+        api.room_remove("C", "U").await.unwrap();
+        api.room_mute("C", "U", true).await.unwrap();
+        api.room_mute("C", "U", false).await.unwrap();
+        assert_eq!(
+            *seen.lock(),
+            vec![
+                r#"PATCH /channels/C/room {"locked":true}"#.to_owned(),
+                r#"PATCH /channels/C/room {"hidden":false}"#.to_owned(),
+                "PUT /channels/C/room/guests/U".to_owned(),
+                "DELETE /channels/C/room/guests/U".to_owned(),
+                "PUT /channels/C/room/removed/U".to_owned(),
+                "PUT /channels/C/room/muted/U".to_owned(),
+                "DELETE /channels/C/room/muted/U".to_owned(),
+            ]
+        );
     }
 }

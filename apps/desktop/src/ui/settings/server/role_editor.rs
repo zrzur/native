@@ -13,14 +13,16 @@ use gpui::{
 };
 use gpui_component::{Icon, input::InputState, v_flex};
 use gpui_kit_assets::IconName as L;
-use serde_json::json;
+use serde_json::{Value, json};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
+use zrzur_logic::text::role_name_style::NameParts;
 
 use super::layout::{self, field, form_panel, media_row, my_ranking, navigate, page_stack};
 use super::permissions::{self, PermEditor, Target};
 use crate::state::{AppState, Route};
 use crate::ui::settings::parts::{self, Variant, hrow, row};
+use crate::ui::settings::profile_look::ProfileLook;
 use crate::ui::{api_call, colors};
 
 /// `COLOUR_PALETTE`: three rows of eleven.
@@ -55,6 +57,15 @@ pub struct ServerRoleEditor {
     /// `None` while loading).
     linked: Option<String>,
     linked_error: Option<String>,
+    /// the role's name style (proposal 0052), in the profile's name style
+    /// form; `stored_style` is it as saved (`{}` for none)
+    look: Entity<ProfileLook>,
+    stored_style: Value,
+}
+
+/// A role's name style as saved: only the name fields, `{}` for none
+fn stored_style_of(server: &str, role: &str) -> Value {
+    NameParts::from_json(&zrzur_core::role_name_style::role_style(server, role).unwrap_or_else(|| json!({}))).to_json()
 }
 
 /// `LINKED_ROLE_SERVICES` with their proper names (the same in every language).
@@ -100,6 +111,9 @@ impl ServerRoleEditor {
         let perms = PermEditor::new(Target::ServerRole { server: server.clone(), role: role.clone() }, s);
         let name = cx.new(|cx| InputState::new(window, cx).default_value(stored_name.clone()));
         cx.observe(&name, |_, _, cx| cx.notify()).detach();
+        let stored_style = stored_style_of(&server, &role);
+        let look = cx.new(|_| ProfileLook::for_role(state.clone(), stored_style.clone()));
+        cx.observe(&look, |_, _, cx| cx.notify()).detach();
         cx.observe(&state, |this: &mut Self, _, cx| {
             this.follow(cx);
             cx.notify();
@@ -116,6 +130,15 @@ impl ServerRoleEditor {
                     "role-hoist" => {
                         this.hoist = !this.hoist;
                         cx.notify();
+                    }
+                    // `role-name-style <json>`: the form shows that style (not saved)
+                    "role-name-style" => {
+                        let style = serde_json::from_str::<Value>(&cmd.arg).map(|v| NameParts::from_json(&v).to_json()).unwrap_or_else(|_| json!({}));
+                        let saved = this.stored_style.clone();
+                        this.look.update(cx, |l, cx| {
+                            l.replace(style, false, cx);
+                            l.replace(saved, true, cx);
+                        });
                     }
                     "role-save" => this.save(window, cx),
                     "role-delete" => this.delete(window, cx),
@@ -152,6 +175,8 @@ impl ServerRoleEditor {
             perms,
             linked: None,
             linked_error: None,
+            look,
+            stored_style,
         }
         .load_linked(cx)
     }
@@ -227,6 +252,18 @@ impl ServerRoleEditor {
         }
         self.stored_icon = icon;
         self.stored_name = r.name;
+        // the name style follows too while it is not edited
+        let style = stored_style_of(&self.server, &self.role);
+        if style != self.stored_style {
+            let edited = self.style_value(cx) != self.stored_style;
+            self.stored_style = style.clone();
+            self.look.update(cx, |l, cx| l.replace(style, edited, cx));
+        }
+    }
+
+    /// The name style as edited now: only the name fields, `{}` for none
+    fn style_value(&self, cx: &App) -> Value {
+        NameParts::from_json(self.look.read(cx).style()).to_json()
     }
 
     fn name_value(&self, cx: &App) -> String {
@@ -234,7 +271,11 @@ impl ServerRoleEditor {
     }
 
     fn form_dirty(&self, cx: &App) -> bool {
-        self.name_value(cx) != self.stored_name || self.colour != self.stored_colour || self.hoist != self.stored_hoist || self.icon != self.stored_icon
+        self.name_value(cx) != self.stored_name
+            || self.colour != self.stored_colour
+            || self.hoist != self.stored_hoist
+            || self.icon != self.stored_icon
+            || self.style_value(cx) != self.stored_style
     }
 
     fn form_can_save(&self, cx: &App) -> bool {
@@ -248,6 +289,8 @@ impl ServerRoleEditor {
         self.colour = self.stored_colour.clone();
         self.hoist = self.stored_hoist;
         self.icon = self.stored_icon.clone();
+        let style = self.stored_style.clone();
+        self.look.update(cx, |l, cx| l.replace(style, false, cx));
         self.perms.reset();
         cx.notify();
     }
@@ -279,6 +322,12 @@ impl ServerRoleEditor {
                 None => remove.push("Colour"),
             }
         }
+        // a name style: `{}` takes it off (the server reads an empty one as
+        // `remove: ["NameStyle"]`, which the pinned models do not know yet)
+        let style = self.style_value(cx);
+        if style != self.stored_style {
+            body["name_style"] = style.clone();
+        }
         let picked = match &self.icon {
             IconValue::Picked(path) if self.icon != self.stored_icon => Some(path.clone()),
             IconValue::Stored(None) if self.icon != self.stored_icon => {
@@ -304,13 +353,19 @@ impl ServerRoleEditor {
                     let id = api.upload(&base, "icons", &filename, &bytes, mime_of(&filename)).await?;
                     body["icon"] = id.into();
                 }
-                let data: v0::DataEditRole = serde_json::from_value(body).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
-                api.edit_role(&server, &role, &data).await
+                // sent as it is: `name_style` is not in the pinned models
+                api.patch::<v0::Role>(&format!("/servers/{server}/roles/{role}"), &body).await
             },
-            |this: &mut Self, r, cx| {
+            move |this: &mut Self, r, cx| {
                 this.form_pending = false;
                 match r {
                     Ok(role) => {
+                        // the name style as the server took it (its event follows)
+                        let empty = style.as_object().is_none_or(|o| o.is_empty());
+                        zrzur_core::role_name_style::set_role_style(&this.server, &this.role, (!empty).then(|| style.clone()));
+                        this.stored_style = style.clone();
+                        let saved = style.clone();
+                        this.look.update(cx, |l, cx| l.replace(saved, false, cx));
                         this.stored_name = role.name.clone();
                         this.stored_colour = role.colour.clone();
                         this.stored_hoist = role.hoist;
@@ -443,6 +498,11 @@ impl ServerRoleEditor {
             let n = self.name_value(cx);
             if n.trim().is_empty() { t("Role name").into_owned() } else { n.trim().to_owned() }
         };
+        // the name in this role's name style (proposal 0052), as members
+        // with it show in the server; a style without colours takes the
+        // role colour
+        let role_inks = self.colour.as_deref().map(crate::ui::chat::css_colours).unwrap_or_default();
+        let look = crate::ui::profile::name_style::NameLook::of_value(&self.style_value(cx)).with_role_inks(&role_inks);
         let preview = |bg: Hsla, fg: Hsla, outline: Hsla| {
             v_flex()
                 .min_h(px(72.))
@@ -461,14 +521,14 @@ impl ServerRoleEditor {
                         .child(
                             v_flex()
                                 .min_w_0()
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(14.))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(colour_hsla.unwrap_or(fg))
-                                        .child(shown.clone()),
-                                )
+                                .child(div().min_w_0().overflow_hidden().child(crate::ui::profile::name_style::styled_name(
+                                    shown.clone(),
+                                    look.clone(),
+                                    14.,
+                                    20.,
+                                    FontWeight::MEDIUM,
+                                    colour_hsla.unwrap_or(fg),
+                                )))
                                 .child(div().text_size(px(15.)).text_color(fg).child(t("Zrzur rocks!").into_owned())),
                         ),
                 )
@@ -538,6 +598,14 @@ impl Render for ServerRoleEditor {
         let name_field = field(&p, "role-name", Some(t("Role name").into_owned().into()), &self.name, Some(32), window, cx);
         let picker_el = self.colour_picker(&p, cx);
         let role_sec = parts::section(t("Role").into_owned()).child(form_panel().child(name_field).child(picker_el)).render(&p);
+
+        // ------------------------------------------------ Name style (proposal 0052)
+        let ink = self.colour.as_deref().and_then(crate::ui::chat::css_colour);
+        let form = self.look.update(cx, |l, cx| {
+            l.ink = ink;
+            l.name_form(cx)
+        });
+        let name_sec = parts::section(t("Name style").into_owned()).child(form_panel().child(form)).render(&p);
 
         // ------------------------------------------------ Display
         let has_icon = !matches!(self.icon, IconValue::Stored(None));
@@ -658,7 +726,7 @@ impl Render for ServerRoleEditor {
             )
             .render(&p);
 
-        page_stack().child(role_sec).child(display).child(editor).child(manage).into_any_element()
+        page_stack().child(role_sec).child(name_sec).child(display).child(editor).child(manage).into_any_element()
     }
 }
 

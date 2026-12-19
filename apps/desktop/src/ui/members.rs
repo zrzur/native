@@ -402,6 +402,13 @@ fn member_row(
         .into_iter()
         .map(|c| if is_online { c } else { c.opacity(0.6) })
         .collect();
+    // a role's name style (proposal 0052): the highest role with one gives
+    // the font, effect and colours here, over the member's own style
+    let role_look = server
+        .map(|sv| crate::ui::profile::name_style::member_resolved(s, Some(sv), &uid))
+        .filter(|r| r.source == zrzur_logic::text::role_name_style::Source::Role)
+        .map(|r| crate::ui::profile::name_style::NameLook::of_resolved(&r));
+    let full_colour = role.unwrap_or(p.fg_primary);
     let (st, open_uid, sid) = (state.clone(), uid.clone(), server.map(str::to_owned));
     // the row's place on screen, for the card beside it
     let row_bounds = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
@@ -497,7 +504,16 @@ fn member_row(
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(colour)
                                 .map(|d| {
-                                    if inks.len() >= 2 && !crate::ui::dir_text::has_rtl(&name) {
+                                    if let Some(look) = role_look {
+                                        d.overflow_hidden().when(!is_online, |d| d.opacity(0.6)).child(crate::ui::profile::name_style::styled_name(
+                                            name.clone(),
+                                            look,
+                                            15.,
+                                            20.,
+                                            FontWeight::MEDIUM,
+                                            full_colour,
+                                        ))
+                                    } else if inks.len() >= 2 && !crate::ui::dir_text::has_rtl(&name) {
                                         d.child(crate::ui::settings::profile_look::painted_name(&name, &inks, colour))
                                     } else {
                                         d.child(crate::ui::dir_text::auto_one(&name))

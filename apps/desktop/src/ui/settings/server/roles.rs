@@ -152,6 +152,28 @@ impl RolesPage {
         });
     }
 
+    /// Role name styles on or off for the server (proposal 0052):
+    /// `role_name_styles_disabled` on `PATCH /servers/{id}`, sent as it is
+    /// (the pinned models do not know the field yet)
+    fn set_role_styles(&mut self, on: bool, cx: &mut Context<Self>) {
+        let server = self.server.clone();
+        zrzur_core::role_name_style::set_switched_off(&server, !on);
+        cx.notify();
+        let body = serde_json::json!({ "role_name_styles_disabled": !on });
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move { api.patch::<serde_json::Value>(&format!("/servers/{server}"), &body).await },
+            move |this: &mut Self, r, cx| {
+                if let Err(e) = r {
+                    zrzur_core::role_name_style::set_switched_off(&this.server, on);
+                    this.state.update(cx, |s, cx| s.show_error(e, cx));
+                }
+                cx.notify();
+            },
+        );
+    }
+
     fn turn_off_masquerade(&mut self, cx: &mut Context<Self>) {
         let s = self.state.read(cx);
         let Some(default) = s.store.servers.get(&self.server).map(|v| v.default_permissions as u64) else { return };
@@ -324,6 +346,36 @@ impl Render for RolesPage {
                 .on_click(move |_, cx| navigate(&state, &server, "roles/default", cx)),
         );
 
-        page_stack().child(anchor(&p, "roles", None, None, needs, v_flex().w_full().gap(px(32.)).child(order.render(&p)).child(defaults.render(&p))))
+        // ------------------------------------------------ Name styles (proposal 0052)
+        let styles_on = !zrzur_core::role_name_style::switched_off(&self.server);
+        let can_switch = have(s, &self.server, bits::MANAGE_SERVER);
+        let entity = cx.entity().downgrade();
+        let entity2 = entity.clone();
+        let mut styles_row = row("role-name-styles", t("Role name styles").into_owned())
+            .icon(L::Type)
+            .description(
+                t("Members show the name style of their highest role that has one, instead of their own. Off: everyone shows their own.")
+                    .into_owned(),
+            )
+            .control(parts::toggle(&p, "role-name-styles-toggle", styles_on, move |on, _, cx| {
+                if can_switch {
+                    let _ = entity2.update(cx, |this, cx| this.set_role_styles(on, cx));
+                }
+            }));
+        if can_switch {
+            styles_row = styles_row.on_click(move |_, cx| {
+                let _ = entity.update(cx, |this, cx| this.set_role_styles(!styles_on, cx));
+            });
+        }
+        let styles = parts::section(t("Name style").into_owned()).row(styles_row);
+
+        page_stack().child(anchor(
+            &p,
+            "roles",
+            None,
+            None,
+            needs,
+            v_flex().w_full().gap(px(32.)).child(order.render(&p)).child(styles.render(&p)).child(defaults.render(&p)),
+        ))
     }
 }

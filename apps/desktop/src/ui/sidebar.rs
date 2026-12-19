@@ -1051,7 +1051,9 @@ fn channel_entry(
     };
     // (lane features) channelGlyph.ts: a room maker shows "speaker-plus"
     let maker = is_voice && crate::voice::is_room_maker(state, id, cx);
-    let glyph = if maker { "speaker-plus" } else if is_voice { "speaker-high" } else { "hash" };
+    // (fixV) ServerSidebar.tsx: a locked room shows a lock instead of the speaker
+    let locked_room = voice.as_ref().is_some_and(|v| v.locked);
+    let glyph = if maker { "speaker-plus" } else if locked_room { "lock-simple" } else if is_voice { "speaker-high" } else { "hash" };
     let group: SharedString = format!("ch:{id}").into();
     let st = state.clone();
     let route = Route::Channel { server: server_id.to_owned(), channel: id.to_owned() };
