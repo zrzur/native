@@ -50574,3 +50574,43 @@ msgstr "Disposition verticale activée : la fenêtre est verticale"
 #: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "Plus sur le blog"
+
+#: native/apps/desktop/src/ui
+msgid "Custom"
+msgstr "Personnalisé"
+
+#: native/apps/desktop/src/ui
+msgid "Smoother video"
+msgstr "Vidéo plus fluide"
+
+#: native/apps/desktop/src/ui
+msgid "Stream mode"
+msgstr "Mode de diffusion"
+
+#: native/apps/desktop/src/ui
+msgid "Stream settings"
+msgstr "Paramètres de diffusion"
+
+#: native/apps/desktop/src/ui
+msgid "Choose the quality and what the picture is for."
+msgstr "Choisis la qualité et l'usage de l'image."
+
+#: native/apps/desktop/src/ui
+msgid "No capture devices to stream"
+msgstr "Aucun périphérique de capture à diffuser"
+
+#: native/apps/desktop/src/ui
+msgid "To show your camera, use the camera button in the call."
+msgstr "Pour montrer ta caméra, utilise le bouton caméra de l'appel."
+
+#: native/apps/desktop/src/ui
+msgid "HD streaming comes with Zrzur Plus."
+msgstr "Le streaming HD est inclus avec Zrzur Plus."
+
+#: native/apps/desktop/src/ui
+msgid "This room allows up to 720p."
+msgstr "Ce salon permet jusqu'à 720p."
+
+#: native/apps/desktop/src/ui
+msgid "Invite to voice"
+msgstr "Inviter dans le vocal"

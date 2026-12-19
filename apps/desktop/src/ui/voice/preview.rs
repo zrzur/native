@@ -131,6 +131,8 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
     let you_muted = |id: &str| voice::get(cx).is_some_and(|v| v.read(cx).volume(id) == 0.0);
     let hovered = HOVER.with(|h| h.borrow().clone());
     let previewable = may_preview(s, channel);
+    // (fixK) Discord's "Invite to Voice" under the people of your own call
+    let in_this_call = list.iter().any(|r| r.live);
     // Base: margin-block 4, inline-start 32 (gap-xl), inline-end 8; outline colour
     let mut col = v_flex().min_w_0().my(px(4.)).text_color(p.channels_default).rounded(px(10.));
     col = if is_rtl() { col.mr(px(32.)).ml(px(8.)) } else { col.ml(px(32.)).mr(px(8.)) };
@@ -228,7 +230,79 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                 .when(hover_card, |d| d.child(card(&key))),
         );
     }
+    if in_this_call && zrzur_core::permissions::can(&s.store, channel, zrzur_core::permissions::Permission::InviteOthers) {
+        let (st, ch) = (state.clone(), channel.to_owned());
+        col = col.child(
+            crate::ui::kit::hrow()
+                .id(SharedString::from(format!("vc-side-invite:{channel}")))
+                .min_w_0()
+                .min_h(px(34.))
+                .p(px(4.))
+                .gap(px(8.))
+                .rounded(px(10.))
+                .text_color(p.channels_default)
+                .hover(|d| d.bg(tok::nav_hover()).text_color(p.fg_primary))
+                .cursor_pointer()
+                .child(div().flex_none().size(px(24.)).flex().items_center().justify_center().child(super::icon("user-plus", 18., p.channels_default)))
+                .child(div().flex_1().min_w_0().truncate().text_size(px(15.)).line_height(px(22.4)).child(t("Invite to voice").into_owned()))
+                .child(super::icon(if is_rtl() { "caret-left" } else { "caret-right" }, 14., p.channels_default))
+                .on_click(move |_, window, cx| {
+                    crate::ui::modals::create_invite(window, cx, &st, &ch);
+                }),
+        );
+    }
     Some(col.into_any_element())
+}
+
+thread_local! {
+    /// (fixK) a redraw is on its way for the call timers on screen
+    static TICKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// (fixK) Discord's call timer on a voice channel's row: how long the call
+/// has been going, from the first person still in it (`joined_at` of the
+/// server's voice states); nothing while the room is empty. Redraws itself
+/// once a second while it is on screen.
+pub fn call_timer(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyElement> {
+    let s = state.read(cx);
+    let first = s.store.voice.get(channel)?.iter().map(|v| v.joined_at.to_unix_timestamp_ms()).min()?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    let ms = now.saturating_sub(first).max(0) as u64;
+    Some(timer_text(ms))
+}
+
+/// The timer's look, with its once-a-second redraw
+pub fn timer_text(ms: u64) -> AnyElement {
+    let tick = gpui::canvas(
+        |_, _, cx: &mut App| {
+            if !TICKING.with(|t| t.replace(true)) {
+                cx.spawn(async move |cx| {
+                    cx.background_executor().timer(Duration::from_millis(1000)).await;
+                    TICKING.with(|t| t.set(false));
+                    let _ = cx.update(|cx| cx.refresh_windows());
+                })
+                .detach();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_0();
+    crate::ui::kit::tabular(div())
+        .relative()
+        .flex_none()
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(tok::fg_muted())
+        .child(tick)
+        // digits read left to right in Arabic too
+        .child(format!("\u{2066}{}\u{2069}", call_time_text(ms)))
+        .into_any_element()
+}
+
+/// "0:18", "12:05", "790:39:28" (hours keep counting, as Discord)
+pub fn call_time_text(ms: u64) -> String {
+    crate::ui::tabs::strip::call_time(ms)
 }
 
 /// Ask the server for the still of `user`'s screen (once per 30 s)
@@ -360,6 +434,12 @@ fn base64(text: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn call_timer_reads_as_discord() {
+        assert_eq!(super::call_time_text(18_000), "0:18");
+        assert_eq!(super::call_time_text(2_846_368_000), "790:39:28");
+    }
+
     #[test]
     fn base64_decodes() {
         assert_eq!(super::base64("aGVsbG8=").unwrap(), b"hello");

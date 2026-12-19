@@ -52416,3 +52416,43 @@ msgstr "التخطيط الطولي مفعّل: النافذة طولية"
 #: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "المزيد في المدونة"
+
+#: native/apps/desktop/src/ui
+msgid "Custom"
+msgstr "مخصص"
+
+#: native/apps/desktop/src/ui
+msgid "Smoother video"
+msgstr "فيديو أكثر سلاسة"
+
+#: native/apps/desktop/src/ui
+msgid "Stream mode"
+msgstr "وضع البث"
+
+#: native/apps/desktop/src/ui
+msgid "Stream settings"
+msgstr "إعدادات البث"
+
+#: native/apps/desktop/src/ui
+msgid "Choose the quality and what the picture is for."
+msgstr "اختر الجودة والغرض من الصورة."
+
+#: native/apps/desktop/src/ui
+msgid "No capture devices to stream"
+msgstr "لا توجد أجهزة التقاط للبث"
+
+#: native/apps/desktop/src/ui
+msgid "To show your camera, use the camera button in the call."
+msgstr "لإظهار كاميرتك، استخدم زر الكاميرا في المكالمة."
+
+#: native/apps/desktop/src/ui
+msgid "HD streaming comes with Zrzur Plus."
+msgstr "البث بدقة عالية (HD) متاح مع Zrzur Plus."
+
+#: native/apps/desktop/src/ui
+msgid "This room allows up to 720p."
+msgstr "تسمح هذه الغرفة بدقة حتى 720p."
+
+#: native/apps/desktop/src/ui
+msgid "Invite to voice"
+msgstr "دعوة إلى المحادثة الصوتية"

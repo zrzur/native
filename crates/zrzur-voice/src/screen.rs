@@ -174,7 +174,9 @@ pub struct Source {
     pub thumb: Option<(u32, u32, Vec<u8>)>,
 }
 
-pub const THUMB_WIDTH: u32 = 320;
+/// (fixK) 480: the share window's previews are 440 px wide (Discord's), a
+/// 320 px picture was soft there
+pub const THUMB_WIDTH: u32 = 480;
 
 
 fn frame_to_i420(frame: &DesktopFrame, matrix: Matrix) -> Option<I420Buffer> {

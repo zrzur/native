@@ -1078,6 +1078,11 @@ fn channel_entry(
             .when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(rtl, |d| d.justify_end()))
             .child(crate::ui::dir_text::auto_one(&name)),
     )
+    // (fixK) Discord's call timer: how long the call has been going; the
+    // tools take its place too
+    .children(is_voice.then(|| super::voice::preview::call_timer(state, id, cx)).flatten().map(|timer| {
+        div().flex_none().when(tools && active, |d| d.opacity(0.)).group_hover(group.clone(), |d| d.opacity(0.)).child(timer)
+    }))
     // VoiceOccupancy: the people in it, and the limit; the tools take its place
     .children(voice.as_ref().and_then(|info| {
         let count = s.store.voice.get(id).map(|l| l.len()).unwrap_or(0);

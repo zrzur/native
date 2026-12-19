@@ -252,11 +252,21 @@ thread_local! {
 /// chat (the shell's chat view of this channel), drawn beside the call
 /// while open.
 pub fn render(state: &Entity<AppState>, channel: &str, chat: Option<AnyElement>, window: &mut Window, cx: &mut App) -> AnyElement {
+    render_with(state, channel, chat, None, window, cx)
+}
+
+/// The page; `fake`: (development) a made-up call drawn instead of yours,
+/// for looking at the call view without joining (`voice-fake`)
+pub fn render_with(state: &Entity<AppState>, channel: &str, chat: Option<AnyElement>, fake: Option<&voice::VoiceState>, window: &mut Window, cx: &mut App) -> AnyElement {
     let p = colors(cx);
     let name = match state.read(cx).store.channels.get(channel) {
         Some(v0::Channel::TextChannel { name, .. }) => name.clone(),
         _ => String::new(),
     };
+    if let Some(vs) = fake {
+        let stage = room::render(state, vs, &p, window, cx);
+        return page(state, channel, &name, stage, chat, cx);
+    }
     let in_call = voice::get(cx).is_some_and(|v| v.read(cx).in_call(channel) && v.read(cx).phase != Phase::Idle);
     if in_call {
         voice::mark_seen(cx);
@@ -275,6 +285,12 @@ pub fn render(state: &Entity<AppState>, channel: &str, chat: Option<AnyElement>,
     if fullscreen {
         return div().size_full().bg(tok::call_bg()).child(stage).into_any_element();
     }
+    page(state, channel, &name, stage, chat, cx)
+}
+
+/// The header, the call (or the lobby) and the room's chat beside it
+fn page(state: &Entity<AppState>, channel: &str, name: &str, stage: AnyElement, chat: Option<AnyElement>, cx: &mut App) -> AnyElement {
+    let p = colors(cx);
     // (lane pagesx) `CommentaryStrip`: a tournament's commentary room
     let strip = server_of(state.read(cx), channel).and_then(|sv| crate::ui::pages::commentary_strip::strip(state, &sv, channel, cx));
     // (lane voicex) the room chat beside the call only while the call keeps
@@ -302,7 +318,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, chat: Option<AnyElement>,
         .bg(tok::call_bg())
         .when(beside && !crate::ui::is_rtl(), |c| c.rounded_r(px(16.)).overflow_hidden())
         .when(beside && crate::ui::is_rtl(), |c| c.rounded_l(px(16.)).overflow_hidden())
-        .child(header(&name))
+        .child(header(name))
         .children(strip)
         .child(div().relative().flex().flex_1().min_h_0().min_w_0().bg(tok::call_bg()).child(stage));
     crate::ui::kit::hrow()

@@ -76,6 +76,11 @@ const DRAWINGS: &[(&str, &str)] = &[
     ("x", include_str!("../../../assets/hugeicons/x.svg")),
     // (lane screens) "More" under a shared screen in focus
     ("dots-three", include_str!("../../../assets/hugeicons/dots-three.svg")),
+    // (fixK) the share picker's settings, its window tab and the stream settings rows
+    ("gear-six", include_str!("../../../assets/hugeicons/gear-six.svg")),
+    ("app-window", include_str!("../../../assets/hugeicons/app-window.svg")),
+    ("caret-right", include_str!("../../../assets/hugeicons/caret-right.svg")),
+    ("caret-left", include_str!("../../../assets/hugeicons/caret-left.svg")),
 ];
 
 thread_local! {

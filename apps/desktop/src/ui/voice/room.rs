@@ -147,12 +147,15 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
     let call = v_flex().id("vc-call").relative().flex_1().min_h_0().gap(px(4.)).child(measure());
     match focused {
         None => {
-            // `max(250px, round(100 / n)% - gap)`, as wide as the height allows
-            let n = (list.len() + gone.len()).max(1) as f32;
-            let share = (100. / n).round() / 100.;
-            let w = (aw * share - gap).max(250.).min(ah * 16. / 9.).min(aw).max(1.);
+            // (fixK) Discord's grid: the rows and columns that give the
+            // largest 16:9 tiles in the place (two people in a tall call sit
+            // one above the other, not side by side and small)
+            let n = (list.len() + gone.len()).max(1);
+            let (cols, w) = best_grid(n, aw, ah, gap);
+            let w = w.max(160.).min(aw).max(1.);
             let h = w * 9. / 16.;
-            let mut grid = crate::ui::kit::hrow().flex_wrap().justify_center().content_center().min_h_full().gap(px(gap));
+            let grid_w = (cols as f32 * w + (cols as f32 - 1.) * gap + 1.).min(aw.max(1.));
+            let mut grid = crate::ui::kit::hrow().w(px(grid_w)).self_center().flex_wrap().justify_center().content_center().min_h_full().gap(px(gap));
             for d in list {
                 grid = grid.child(tile::render(d, w, h, p));
             }
@@ -196,6 +199,23 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
             call.child(focus_box).child(strip).into_any_element()
         }
     }
+}
+
+/// (fixK) The columns, and the tile width, that make `n` 16:9 tiles as
+/// large as `w` x `h` allows with `gap` between them
+pub(crate) fn best_grid(n: usize, w: f32, h: f32, gap: f32) -> (usize, f32) {
+    let n = n.max(1);
+    let mut best = (1, 0.);
+    for cols in 1..=n {
+        let rows = n.div_ceil(cols);
+        let by_w = (w - gap * (cols as f32 - 1.)) / cols as f32;
+        let by_h = (h - gap * (rows as f32 - 1.)) / rows as f32 * 16. / 9.;
+        let tile = by_w.min(by_h);
+        if tile > best.1 + 0.5 {
+            best = (cols, tile);
+        }
+    }
+    best
 }
 
 /// `WeakNetworkSign`: only on a weak or lost connection
@@ -469,25 +489,50 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
 /// the buttons never show twice)
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum CallRow {
-    /// none: the voice panel on the left carries the buttons
-    None,
     /// a shared screen in focus: mute, deafen, "More", hang up
     Essentials,
     /// every button (`VoiceCallCardActions`)
     Actions,
 }
 
-/// The row for the call view: the call's own window (`own_window`), full
-/// screen and phones have no voice panel beside them, so the view carries
-/// the buttons itself; a shared screen in focus always gets the short row.
-pub(crate) fn call_row(screen_focus: bool, fullscreen: bool, phone: bool, own_window: bool) -> CallRow {
-    if screen_focus {
-        CallRow::Essentials
-    } else if fullscreen || phone || own_window {
-        CallRow::Actions
-    } else {
-        CallRow::None
-    }
+/// The row for the call view: every call button under the call, as
+/// Discord's call bar (fixK, Maher 2026-12-19: the channel page too, not
+/// only the call's own window, full screen and phones); a shared screen in
+/// focus always gets the short row.
+pub(crate) fn call_row(screen_focus: bool) -> CallRow {
+    if screen_focus { CallRow::Essentials } else { CallRow::Actions }
+}
+
+/// (fixK) Discord's "Invite to Voice" while you are alone in a server
+/// call: the invite dialog for the room
+fn invite_alone(state: &Entity<AppState>, channel: &str) -> AnyElement {
+    let (st, ch) = (state.clone(), channel.to_owned());
+    crate::ui::kit::hrow()
+        .flex_none()
+        .w_full()
+        .justify_center()
+        .child(
+            crate::ui::kit::hrow()
+                .id("vc-invite-alone")
+                .h(px(40.))
+                .px(px(16.))
+                .gap(px(8.))
+                .rounded(px(10.))
+                .border_1()
+                .border_color(tok::border_subtle())
+                .bg(tok::bg_input())
+                .text_size(px(15.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .cursor_pointer()
+                .hover(|d| d.bg(tok::nav_hover()))
+                .child(icon("user-plus", 18., tok::fg_primary()))
+                .child(t("Invite to voice").into_owned())
+                .on_click(move |_, window, cx| {
+                    crate::ui::modals::create_invite(window, cx, &st, &ch);
+                }),
+        )
+        .into_any_element()
 }
 
 /// The active call: what goes in the voice channel's stage
@@ -555,11 +600,29 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
     let phone = crate::ui::screens::phone();
     // (lane screens) phones: the dock with the call buttons is behind the
     // menu, so the call view carries them, as the web's phone call
-    let middle = match call_row(screen_focus, fullscreen, phone, own_window) {
+    let middle = match call_row(screen_focus) {
         CallRow::Essentials => crate::ui::screens::call_bar::faded(crate::ui::screens::call_bar::essentials(state, vs, server_call, cx), fade),
         CallRow::Actions => Some(actions(state, vs, server_call, cx)),
-        CallRow::None => None,
     };
+    // (fixK) Discord's call bar ends: invite at the start, the call in a
+    // window of its own and full screen at the end
+    let can_invite = server_call && channel.as_deref().is_some_and(|c| zrzur_core::permissions::can(&state.read(cx).store, c, zrzur_core::permissions::Permission::InviteOthers));
+    let invite = can_invite.then(|| {
+        let (st, ch) = (state.clone(), channel.clone().unwrap_or_default());
+        toolbar_button("vc-invite", "user-plus", t("Invite to voice").into_owned(), move |cx| {
+            if let Some(w) = cx.active_window() {
+                let (st, ch) = (st.clone(), ch.clone());
+                let _ = w.update(cx, move |_, window, cx| {
+                    crate::ui::modals::create_invite(window, cx, &st, &ch);
+                });
+            }
+        })
+    });
+    let popout = (!own_window && !fullscreen && !crate::parity::popout::is_open()).then(|| {
+        let st = state.clone();
+        toolbar_button("vc-popout", "arrow-square-out", t("Open in a new window").into_owned(), move |cx| crate::parity::popout::open(&st, cx))
+    });
+    let alone = server_call && !fullscreen && vs.focus.is_none() && vs.people.is_empty() && can_invite;
     let end = crate::ui::kit::hrow()
         .flex_1()
         .self_center()
@@ -567,6 +630,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         .p(px(8.))
         .justify_end()
         .when(vs.focus.is_some(), |r| r.child(toolbar_button("vc-others", "users", others_label, |cx| voice::toggle_show_bar(cx))))
+        .children(popout)
         .child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |cx| voice::toggle_fullscreen(cx)))
         .into_any_element();
     let end = if screen_focus { crate::ui::screens::call_bar::faded(end, fade) } else { Some(end) };
@@ -593,6 +657,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
             }
             participants(&list, &gone, vs, p)
         })
+        .when(alone, |v| v.children(channel.as_deref().map(|c| invite_alone(state, c))))
         .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
         })
@@ -604,7 +669,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
                 .overflow_hidden()
                 .when(phone, |r| r.justify_center())
                 .when(!phone, |r| {
-                    r.child(crate::ui::kit::hrow().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).justify_start().child(status(vs, !fullscreen, state)))
+                    r.child(crate::ui::kit::hrow().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).justify_start().children(invite).child(status(vs, !fullscreen, state)))
                 })
                 .children(middle)
                 .when(!phone, |r| r.child(crate::ui::kit::hrow().flex_1().justify_end().children(end))),
@@ -659,21 +724,27 @@ pub fn call_encryption_text(e: zrzur_voice::CallEncryption, warnings_only: bool)
 
 #[cfg(test)]
 mod tests {
-    use super::{CallRow, call_row};
+    use super::{CallRow, best_grid, call_row};
 
     #[test]
-    fn the_call_window_carries_one_row_of_buttons() {
-        // the call's own window: every button, or the short row on a shared screen
-        assert_eq!(call_row(false, false, false, true), CallRow::Actions);
-        assert_eq!(call_row(true, false, false, true), CallRow::Essentials);
-        assert_eq!(call_row(true, true, false, true), CallRow::Essentials);
+    fn the_call_carries_one_row_of_buttons() {
+        // every button under the call (Discord's call bar), or the short row
+        // on a shared screen
+        assert_eq!(call_row(false), CallRow::Actions);
+        assert_eq!(call_row(true), CallRow::Essentials);
     }
 
     #[test]
-    fn the_channel_page_leaves_the_buttons_to_the_voice_panel() {
-        assert_eq!(call_row(false, false, false, false), CallRow::None);
-        assert_eq!(call_row(false, true, false, false), CallRow::Actions);
-        assert_eq!(call_row(false, false, true, false), CallRow::Actions);
-        assert_eq!(call_row(true, false, false, false), CallRow::Essentials);
+    fn tiles_take_the_largest_grid() {
+        // two people in a tall call (Discord at 1920 with the chat open): one
+        // above the other, 16:9 and as large as the height allows
+        let (cols, w) = best_grid(2, 1040., 860., 8.);
+        assert_eq!(cols, 1);
+        assert!((w - (860. - 8.) / 2. * 16. / 9.).abs() < 0.5);
+        // a wide, low place: side by side
+        assert_eq!(best_grid(2, 1600., 400., 8.).0, 2);
+        // four in a square place: two by two
+        assert_eq!(best_grid(4, 1000., 563., 8.).0, 2);
+        assert_eq!(best_grid(1, 800., 450., 8.).0, 1);
     }
 }

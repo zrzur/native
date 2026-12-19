@@ -137,6 +137,13 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         // `voice-full`, `voice-focus <user> [screen]`,
                         // `voice-others`, `voice-sounds`, `voice-call <dm>`
                         "voice-share" => crate::ui::voice::screen::toggle(&state, cx),
+                        // (fixK) the share picker with nothing behind its Start
+                        // button; `dlg tab window|screen|devices`, `dlg settings`,
+                        // `dlg mode custom`, `dlg hd on` drive it
+                        "voice-picker-preview" => crate::ui::voice::screen::open_preview(&state, cx),
+                        // (fixK) `voice-fake <channel> [people] [chat]`: the call view of
+                        // a made-up call in a window of its own (nothing is joined)
+                        "voice-fake" => voice_fake_preview(state.clone(), rest.clone(), cx),
                         // (lane perffix) `voice-share-now [w h fps]`: the first screen at that size
                         "voice-share-now" => crate::voice::start_share(
                             zrzur_voice::screen::Kind::Screen,
@@ -428,6 +435,89 @@ fn voice_preview(state: Entity<AppState>, channel: String, cx: &mut App) {
         },
         cx,
     );
+}
+
+/// (fixK) A made-up call in `channel` (you and the server's first members),
+/// drawn as the voice channel page with the room's chat beside it, and the
+/// channel's row with its call timer: nothing is joined or sent
+struct VoiceFake {
+    state: Entity<AppState>,
+    channel: String,
+    call: crate::voice::VoiceState,
+    chat: bool,
+    opened: std::time::Instant,
+}
+
+impl gpui::Render for VoiceFake {
+    fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{IntoElement as _, ParentElement as _, Styled as _};
+        let p = crate::ui::colors(cx);
+        let name = match self.state.read(cx).store.channels.get(&self.channel) {
+            Some(zrzur_core::models::Channel::TextChannel { name, .. }) => name.clone(),
+            _ => String::new(),
+        };
+        let tok = crate::ui::voice::tok::fg_muted();
+        let row = crate::ui::kit::hrow()
+            .mx(gpui::px(8.))
+            .mt(gpui::px(8.))
+            .h(gpui::px(34.))
+            .px(gpui::px(8.))
+            .gap(gpui::px(8.))
+            .rounded(gpui::px(8.))
+            .bg(crate::ui::voice::tok::nav_selected())
+            .child(crate::ui::voice::icon("speaker-high", 20., crate::ui::voice::tok::presence_online()))
+            .child(gpui::div().flex_1().min_w_0().truncate().text_size(gpui::px(15.)).child(name.clone()))
+            .child(crate::ui::voice::preview::timer_text(self.opened.elapsed().as_millis() as u64 + 18_000));
+        let side = gpui_component::v_flex().w(gpui::px(crate::theme::sizes::SIDEBAR)).h_full().bg(p.bg_sidebar).text_color(tok).child(row);
+        let chat = self.chat.then(|| {
+            gpui_component::v_flex()
+                .size_full()
+                .justify_end()
+                .p(gpui::px(16.))
+                .gap(gpui::px(6.))
+                .child(gpui::div().text_size(gpui::px(24.)).font_weight(gpui::FontWeight::BOLD).text_color(p.fg_primary).child(name.clone()))
+                .child(gpui::div().text_size(gpui::px(14.)).text_color(tok).child("(the room's chat)"))
+                .into_any_element()
+        });
+        let page = crate::ui::voice_channel::render_with(&self.state, &self.channel, chat, Some(&self.call), window, cx);
+        let page = gpui::div().flex_1().min_w_0().h_full().child(page);
+        let row = gpui_component::h_flex() // ltr-ok: dev preview window, mirrored by hand
+            .size_full()
+            .bg(crate::ui::voice::tok::bg_frame())
+            .text_color(p.fg_primary)
+            .font_family(crate::theme::UI_FONT);
+        if crate::ui::is_rtl() { row.child(page).child(side) } else { row.child(side).child(page) }
+    }
+}
+
+fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
+    use gpui::AppContext as _;
+    use gpui::prelude::*;
+    let mut words = rest.split_whitespace();
+    let channel = words.next().unwrap_or_default().to_owned();
+    let count: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1).clamp(1, 12);
+    let chat = words.next() != Some("nochat");
+    let (me, others) = {
+        let s = state.read(cx);
+        let me = s.store.me().map(|u| u.id.clone()).unwrap_or_default();
+        let server = match s.store.channels.get(&channel) {
+            Some(zrzur_core::models::Channel::TextChannel { server, .. }) => server.clone(),
+            _ => String::new(),
+        };
+        let mut ids: Vec<String> = s.store.members.keys().filter(|(sv, u)| *sv == server && *u != me).map(|(_, u)| u.clone()).collect();
+        ids.sort();
+        ids.truncate(count - 1);
+        (me, ids)
+    };
+    let speaking = others.first().cloned();
+    let call = crate::voice::VoiceState::dev_fake(&channel, &me, &others, speaking.as_deref());
+    let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(1440.), gpui::px(860.)), cx);
+    let options = gpui::WindowOptions { window_bounds: Some(gpui::WindowBounds::Windowed(bounds)), ..Default::default() };
+    cx.open_window(options, move |window, cx| {
+        let view = cx.new(|_| VoiceFake { state, channel, call, chat, opened: std::time::Instant::now() });
+        cx.new(|cx| gpui_component::Root::new(view, window, cx))
+    })
+    .detach_and_log_err(cx);
 }
 
 fn voice_settings_preview(state: Entity<AppState>, cx: &mut App) {

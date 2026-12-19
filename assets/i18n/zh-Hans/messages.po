@@ -50574,3 +50574,43 @@ msgstr "竖屏布局已开启：窗口为竖向"
 #: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "博客中的更多内容"
+
+#: native/apps/desktop/src/ui
+msgid "Custom"
+msgstr "自定义"
+
+#: native/apps/desktop/src/ui
+msgid "Smoother video"
+msgstr "更流畅的视频"
+
+#: native/apps/desktop/src/ui
+msgid "Stream mode"
+msgstr "直播模式"
+
+#: native/apps/desktop/src/ui
+msgid "Stream settings"
+msgstr "直播设置"
+
+#: native/apps/desktop/src/ui
+msgid "Choose the quality and what the picture is for."
+msgstr "选择画质和画面用途。"
+
+#: native/apps/desktop/src/ui
+msgid "No capture devices to stream"
+msgstr "没有可直播的采集设备"
+
+#: native/apps/desktop/src/ui
+msgid "To show your camera, use the camera button in the call."
+msgstr "要显示你的摄像头，请使用通话中的摄像头按钮。"
+
+#: native/apps/desktop/src/ui
+msgid "HD streaming comes with Zrzur Plus."
+msgstr "高清直播随 Zrzur Plus 提供。"
+
+#: native/apps/desktop/src/ui
+msgid "This room allows up to 720p."
+msgstr "此房间最高允许 720p。"
+
+#: native/apps/desktop/src/ui
+msgid "Invite to voice"
+msgstr "邀请加入语音"

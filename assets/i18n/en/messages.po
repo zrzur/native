@@ -52253,3 +52253,43 @@ msgstr "Tall layout on: the window is tall"
 #: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "More on the blog"
+
+#: native/apps/desktop/src/ui
+msgid "Custom"
+msgstr "Custom"
+
+#: native/apps/desktop/src/ui
+msgid "Smoother video"
+msgstr "Smoother video"
+
+#: native/apps/desktop/src/ui
+msgid "Stream mode"
+msgstr "Stream mode"
+
+#: native/apps/desktop/src/ui
+msgid "Stream settings"
+msgstr "Stream settings"
+
+#: native/apps/desktop/src/ui
+msgid "Choose the quality and what the picture is for."
+msgstr "Choose the quality and what the picture is for."
+
+#: native/apps/desktop/src/ui
+msgid "No capture devices to stream"
+msgstr "No capture devices to stream"
+
+#: native/apps/desktop/src/ui
+msgid "To show your camera, use the camera button in the call."
+msgstr "To show your camera, use the camera button in the call."
+
+#: native/apps/desktop/src/ui
+msgid "HD streaming comes with Zrzur Plus."
+msgstr "HD streaming comes with Zrzur Plus."
+
+#: native/apps/desktop/src/ui
+msgid "This room allows up to 720p."
+msgstr "This room allows up to 720p."
+
+#: native/apps/desktop/src/ui
+msgid "Invite to voice"
+msgstr "Invite to voice"

@@ -52255,3 +52255,43 @@ msgstr "Hochformat-Layout an: Das Fenster ist hoch"
 #: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "Mehr im Blog"
+
+#: native/apps/desktop/src/ui
+msgid "Custom"
+msgstr "Benutzerdefiniert"
+
+#: native/apps/desktop/src/ui
+msgid "Smoother video"
+msgstr "Flüssigeres Video"
+
+#: native/apps/desktop/src/ui
+msgid "Stream mode"
+msgstr "Streammodus"
+
+#: native/apps/desktop/src/ui
+msgid "Stream settings"
+msgstr "Streameinstellungen"
+
+#: native/apps/desktop/src/ui
+msgid "Choose the quality and what the picture is for."
+msgstr "Wähle die Qualität und wofür das Bild gedacht ist."
+
+#: native/apps/desktop/src/ui
+msgid "No capture devices to stream"
+msgstr "Keine Aufnahmegeräte zum Streamen"
+
+#: native/apps/desktop/src/ui
+msgid "To show your camera, use the camera button in the call."
+msgstr "Um deine Kamera zu zeigen, nutze die Kamerataste im Anruf."
+
+#: native/apps/desktop/src/ui
+msgid "HD streaming comes with Zrzur Plus."
+msgstr "HD-Streaming gibt es mit Zrzur Plus."
+
+#: native/apps/desktop/src/ui
+msgid "This room allows up to 720p."
+msgstr "Dieser Raum erlaubt bis zu 720p."
+
+#: native/apps/desktop/src/ui
+msgid "Invite to voice"
+msgstr "Zum Sprachkanal einladen"

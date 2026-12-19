@@ -376,6 +376,24 @@ impl VoiceState {
         self.session.speaking.contains(user)
     }
 
+    /// (fixK, development builds) A made-up call, connected in `channel`
+    /// with `others`, that nothing joins or sends: the call view drawn from
+    /// it can be looked at without being in a call (`voice-fake`)
+    #[cfg(debug_assertions)]
+    pub fn dev_fake(channel: &str, me: &str, others: &[String], speaking: Option<&str>) -> Self {
+        let mut v = Self::new();
+        v.session.phase = Phase::Connected;
+        v.session.channel = Some(channel.to_owned());
+        v.session.me = Some(me.to_owned());
+        v.session.people = others.iter().map(|id| zrzur_voice::session::InCall { id: id.clone(), muted: false }).collect();
+        v.session.signal = Some(Signal::Excellent);
+        if let Some(who) = speaking {
+            v.session.speaking.insert(who.to_owned());
+        }
+        v.joined_at = Some(Instant::now());
+        v
+    }
+
     fn reset(&mut self) {
         self.session.reset_call();
         self._events = None;
