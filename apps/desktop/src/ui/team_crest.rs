@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Hsla, Image, ImageFormat, IntoElement, ObjectFit, ParentElement, Styled, StyledImage, div, img, linear_color_stop,
-    linear_gradient, px,
+    AnyElement, Hsla, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement, Styled, StyledImage, div, img,
+    linear_color_stop, linear_gradient, px,
 };
 use serde_json::Value;
 
@@ -381,6 +381,71 @@ pub fn team_colour(team: &Value, colour_allowed: bool) -> Hsla {
 /// A team's logo or banner address (`teamFileUrl`): an id or a file object.
 pub fn team_file(s: &AppState, team: &Value, key: &str, bucket: &str) -> Option<String> {
     team.get(key).filter(|v| !v.is_null()).and_then(|f| kit::file_url_of(s, f, bucket))
+}
+
+/// Whether a team is drawn by its crest (no logo, a crest): the crest is
+/// its own shape, so it stands bare, without the frame a logo sits in.
+pub fn draws_crest(s: &AppState, team: &Value) -> bool {
+    team_file(s, team, "logo", "icons").is_none() && team.get("crest").and_then(Crest::from_value).is_some()
+}
+
+/// The team's picture over a banner's edge (`LogoRing` / `CardLogo`): a
+/// logo or monogram in a rounded frame of `frame` colour (4 px around it);
+/// a crest bare and as large as the frame would be, so it shows at its
+/// full size and no frame corner peeks out behind its shape.
+/// `hover`: the group name and frame colour of a card that lights up.
+pub fn team_logo_over_banner(
+    s: &AppState,
+    team: &Value,
+    size: f32,
+    radius: f32,
+    frame: Hsla,
+    hover: Option<(&'static str, Hsla)>,
+    colour_allowed: Option<bool>,
+) -> AnyElement {
+    if draws_crest(s, team) {
+        return div().flex_none().child(team_avatar(s, team, size + 8., colour_allowed)).into_any_element();
+    }
+    let ring = div().flex_none().p(px(4.)).rounded(px(radius)).bg(frame);
+    let ring = match hover {
+        Some((group, lit)) => ring.group_hover(group, move |d| d.bg(lit)),
+        None => ring,
+    };
+    ring.child(team_avatar(s, team, size, colour_allowed)).into_any_element()
+}
+
+/// Rounds a box's corners over what its children paint (GPUI clips
+/// children square): a ring of the `outside` colour covers the corners
+/// outside the rounding, and the box's border is drawn again on top.
+/// `hover`: the group name and border colour of a box that lights up.
+/// Put it last in a `relative` box with `overflow_hidden`.
+pub fn corner_mask(radius: f32, outside: Hsla, border: Hsla, hover: Option<(&'static str, Hsla)>) -> AnyElement {
+    const RING: f32 = 16.;
+    let inner = (radius - 1.).max(0.);
+    let line = div().absolute().top_0().left_0().right_0().bottom_0().rounded(px(radius)).border_1().border_color(border);
+    let line = match hover {
+        Some((group, lit)) => line.group_hover(group, move |d| d.border_color(lit)),
+        None => line,
+    };
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .bottom_0()
+        .child(
+            div()
+                .absolute()
+                .top(px(1. - RING))
+                .left(px(1. - RING))
+                .right(px(1. - RING))
+                .bottom(px(1. - RING))
+                .rounded(px(inner + RING))
+                .border(px(RING))
+                .border_color(outside),
+        )
+        .child(line)
+        .into_any_element()
 }
 
 /// `TeamAvatar`: the logo; else its crest; else the monogram on the team colour.

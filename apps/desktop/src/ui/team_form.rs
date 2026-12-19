@@ -47,6 +47,13 @@ mod limits {
 }
 
 /// `normaliseTag`: no spaces, upper case.
+/// Whether the crest in the form differs from the saved one, so the edit
+/// sends it. The second colour counts too: the web's `bodyOf` compares only
+/// shape, symbol and colour, so a new second colour alone was never saved.
+fn crest_changed(old: Option<&Crest>, new: &Crest) -> bool {
+    old != Some(new)
+}
+
 fn normalise_tag(tag: &str) -> String {
     tag.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_uppercase()
 }
@@ -379,7 +386,7 @@ impl TeamForm {
         });
         let mut remove: Vec<&str> = vec![];
         let old_crest = before.and_then(|t| t.get("crest")).and_then(Crest::from_value);
-        if old_crest.is_none_or(|c| c.shape != self.crest.shape || c.symbol != self.crest.symbol || c.colour != self.crest.colour) {
+        if crest_changed(old_crest.as_ref(), &self.crest) {
             body["crest"] = self.crest.to_value();
         }
         let old_server = before.and_then(|t| kit::js(t, "server")).unwrap_or_default();
@@ -1321,5 +1328,25 @@ mod crest_symbol_tests {
         assert!(!pickable(data::LEVANT, None).contains(&"khanjar"));
         let kept = pickable(data::ARENA, Some("crossed-swords"));
         assert!(kept.contains(&"crossed-swords") && !kept.contains(&"gamepad"));
+    }
+
+    #[test]
+    fn every_crest_part_counts_as_a_change() {
+        let saved = Crest::from_value(&serde_json::json!({ "shape": "blade", "symbol": "crossed-swords", "colour": "raspberry" })).unwrap();
+        assert!(!crest_changed(Some(&saved), &saved.clone()));
+        // a team without a crest sends the form's
+        assert!(crest_changed(None, &saved));
+        for edit in [
+            Crest { shape: "round".into(), ..saved.clone() },
+            Crest { symbol: "cup".into(), ..saved.clone() },
+            Crest { colour: "violet".into(), ..saved.clone() },
+            // the second colour alone (was never sent)
+            Crest { accent: Some("gold".into()), ..saved.clone() },
+        ] {
+            assert!(crest_changed(Some(&saved), &edit), "{edit:?}");
+        }
+        // and back to "Automatic"
+        let with_accent = Crest { accent: Some("gold".into()), ..saved.clone() };
+        assert!(crest_changed(Some(&with_accent), &saved));
     }
 }

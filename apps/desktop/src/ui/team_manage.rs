@@ -127,7 +127,7 @@ impl TeamManage {
         kit::js(&self.team, "_id").unwrap_or_default().to_owned()
     }
 
-    fn load_requests(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load_requests(&mut self, cx: &mut Context<Self>) {
         if !can_recruit(Some(&self.role)) {
             return;
         }
@@ -444,11 +444,8 @@ impl Render for TeamManage {
                     }),
                 );
             }
-            let subs = if captain && !self_row {
-                vec![]
-            } else {
-                vec![sub_line(&role_label(&role))]
-            };
+            // the role under the name on every row, as the web shows it
+            let subs = vec![sub_line(&role_label(&role))];
             list = list.child(person_row(
                 person_picture(&p, s, &user, 32.),
                 &name,

@@ -10,8 +10,8 @@
 //! `super::team_form`.
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, StyledImage, Task, Window, div, img, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -83,6 +83,69 @@ pub(crate) fn list_of(answer: &Value, keys: &[&str]) -> Vec<Value> {
 /// A team's logo or banner (`teamFileUrl`): an id or a file object.
 pub(crate) fn team_file(s: &AppState, team: &Value, key: &str, bucket: &str) -> Option<String> {
     super::team_page::crest::team_file(s, team, key, bucket)
+}
+
+/// A team card's banner (`MyTeams`): the uploaded one while the team's level
+/// allows a banner (`teamLimits(team).banner`), else none (the art is drawn).
+pub(crate) fn card_banner(s: &AppState, team: &Value) -> Option<String> {
+    banner_allowed(team).then(|| team_file(s, team, "banner", "banners")).flatten()
+}
+
+/// Whether a team shows its uploaded banner (`teamLimits(team).banner`).
+pub(crate) fn banner_allowed(team: &Value) -> bool {
+    super::team_page::crest::limits_of(team).banner
+}
+
+/// (debug) Teams made up for `teams-fake`: each picks other looks, so the
+/// list shows that what a team picked is what it draws.
+fn fake_teams() -> Vec<(Value, String)> {
+    let team = |id: &str, name: &str, tag: &str, crest: Value, colour: Option<&str>, level: i64| {
+        let mut t = serde_json::json!({
+            "_id": id, "name": name, "tag": tag, "crest": crest, "member_count": 3,
+            "recruiting": { "open": false }, "captain": "",
+            "perks": { "level": level, "wings": level * 2, "limits": { "team_banner": level > 0, "team_tag_colour": level > 0 } }
+        });
+        if let Some(c) = colour {
+            t["tag_colour"] = Value::String(c.into());
+        }
+        t
+    };
+    vec![
+        (team("DEVTEAM1", "Desert Falcons", "DF", serde_json::json!({ "shape": "hexagon", "symbol": "saker", "colour": "gold", "accent": "night" }), Some("#0f8a7e"), 1), "CoCaptain".into()),
+        (team("DEVTEAM2", "صقور الشمال", "صق", serde_json::json!({ "shape": "round", "symbol": "headset", "colour": "violet" }), Some("#c25a12"), 1), "Member".into()),
+        // below the level: its colour pauses, its own tone shows
+        (team("DEVTEAM3", "Night Owls", "NO", serde_json::json!({ "shape": "royal", "symbol": "moon", "colour": "cobalt", "accent": "silver" }), Some("#12ab34"), 0), "Member".into()),
+    ]
+}
+
+/// A team event from the socket, by the team it is about (`onTeamEvent`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TeamEvent {
+    /// The team changed (`TeamUpdate`), someone's place in it changed
+    /// (`TeamMemberUpdate`), or a request to it changed (`TeamRequestUpdate`)
+    Changed(String),
+    /// The team ended (`TeamDelete`)
+    Deleted(String),
+}
+
+impl TeamEvent {
+    pub(crate) fn team(&self) -> &str {
+        match self {
+            TeamEvent::Changed(t) | TeamEvent::Deleted(t) => t,
+        }
+    }
+}
+
+/// The team event in a socket event, if it is one.
+pub(crate) fn team_event(e: &zrzur_core::types::EventV1) -> Option<TeamEvent> {
+    use zrzur_core::types::EventV1;
+    match e {
+        EventV1::TeamUpdate(team) => Some(TeamEvent::Changed(team.id.clone())),
+        EventV1::TeamDelete { id } => Some(TeamEvent::Deleted(id.clone())),
+        EventV1::TeamMemberUpdate { team, .. } => Some(TeamEvent::Changed(team.clone())),
+        EventV1::TeamRequestUpdate(request) => Some(TeamEvent::Changed(request.team.clone())),
+        _ => None,
+    }
 }
 
 /// Which page of Teams to show: the list, a team (on a tab), or the form.
@@ -160,12 +223,37 @@ pub struct TeamsView {
 impl TeamsView {
     pub fn new(state: Entity<AppState>, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |this: &mut Self, _, cx| this.ensure_loaded(cx)).detach();
-        cx.subscribe(&state, |this: &mut Self, _, ev: &StateEvent, cx| {
-            if let StateEvent::Dev(d) = ev
-                && d.name == "teams-reload"
-            {
-                this.load(cx);
+        cx.subscribe(&state, |this: &mut Self, _, ev: &StateEvent, cx| match ev {
+            StateEvent::Dev(d) if d.name == "teams-reload" => this.load(cx),
+            // (debug) `teams-fake`: made-up teams with their own crests and
+            // colours join the list (nothing is sent); `team-event <id>`: a
+            // made-up socket event about that team, as another device's edit
+            StateEvent::Dev(d) if d.name == "teams-fake" => {
+                if let Some(teams) = &mut this.teams {
+                    teams.extend(fake_teams());
+                    cx.notify();
+                }
             }
+            StateEvent::Dev(d) if d.name == "team-event" => {
+                let event = zrzur_core::types::EventV1::TeamMemberUpdate { team: d.arg.trim().to_owned(), user: "dev".into(), member: None };
+                this.state.update(cx, |_, cx| cx.emit(StateEvent::Gateway(std::sync::Arc::new(event))));
+            }
+            // `onTeamEvent`: a team of yours changed, ended, or someone came
+            // or went; the list reads it again (a disbanded team leaves at once)
+            StateEvent::Gateway(e) => {
+                if let Some(ev) = team_event(e)
+                    && this.loaded
+                {
+                    if let TeamEvent::Deleted(id) = &ev
+                        && let Some(teams) = &mut this.teams
+                    {
+                        teams.retain(|(t, _)| kit::js(t, "_id") != Some(id.as_str()));
+                        cx.notify();
+                    }
+                    this.load(cx);
+                }
+            }
+            _ => {}
         })
         .detach();
         let mut this = Self {
@@ -496,9 +584,10 @@ impl Render for TeamsView {
                 )))
             }
             Some(list) => {
-                let cols = ((f32::from(window.viewport_size().width) - 332. - 48.) / 312.)
+                // large cards, two to a row at most (one on a narrow window)
+                let cols = ((f32::from(window.viewport_size().width) - 332. - 48.) / 432.)
                     .floor()
-                    .clamp(1., 3.) as u16;
+                    .clamp(1., 2.) as u16;
                 let mut grid = div().grid().grid_cols(cols).gap(px(12.));
                 for (team, role) in list {
                     grid = grid.child(self.team_card(team, role, cx));
@@ -552,21 +641,25 @@ impl Render for TeamsView {
 }
 
 impl TeamsView {
-    /// A team of yours: a 64 px banner, the 56 px logo, name and tag, your
-    /// role, its members, and a caret.
+    /// A team of yours: a 96 px banner, the 64 px logo (a crest bare at 72)
+    /// over its edge, name and tag, your role, its members, and a caret.
     fn team_card(&self, team: &Value, role: &str, cx: &Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
         let id = kit::js(team, "_id").unwrap_or_default().to_owned();
         let name = kit::js(team, "name").unwrap_or_default().to_owned();
-        let banner = team_file(s, team, "banner", "banners");
+        // `teamLimits(team).banner`: the banner is a paid look and pauses below its level
+        let banner = card_banner(s, team);
         let members = team.get("member_count").and_then(|m| m.as_i64()).unwrap_or(0);
         let home = team.get("home").and_then(|h| kit::js(h, "name")).map(str::to_owned);
         let tid = id.clone();
         let st = self.state.clone();
+        let radius = crate::ui::kit::shape::card();
         v_flex()
             .id(SharedString::from(format!("team-card-{id}")))
+            .group("team-card")
+            .relative()
             .overflow_hidden()
-            .rounded(px(crate::ui::kit::shape::card()))
+            .rounded(px(radius))
             .border_1()
             .border_color(tok::card_border())
             .bg(tok::box_bg())
@@ -574,24 +667,36 @@ impl TeamsView {
             .hover(|d| d.bg(tok::card_bg_hover()).border_color(tok::border_strong()))
             .on_click(move |_, _, cx| open_team(&st, cx, TeamsPage::Team(tid.clone())))
             .child(
+                // `CardBanner` with `TeamArt`: the uploaded banner, else one
+                // drawn from the team colour, as the team page draws it
                 div()
-                    .h(px(64.))
-                    // (lane detailA) the band takes the card's top corners (GPUI clips square)
-                    .rounded_t(px(crate::ui::kit::shape::card() - 1.))
-                    .bg(tok::hex(0x141B3A))
-                    .when_some(banner, |d, url| d.child(img(url).size_full().rounded_t(px(crate::ui::kit::shape::card() - 1.)).object_fit(ObjectFit::Cover))),
+                    .relative()
+                    .h(px(96.))
+                    .overflow_hidden()
+                    .child(super::team_page::crest::team_art(team, banner, None)),
             )
             .child(
                 hrow()
-                    .gap(px(12.))
-                    .items_center()
-                    .p(px(12.))
-                    .child(team_logo(s, Some(team), 56.))
+                    .gap(px(14.))
+                    .items_start()
+                    .px(px(16.))
+                    .pb(px(16.))
+                    // `CardLogo`: the crest over the banner's edge
+                    .child(div().flex_none().mt(px(-36.)).child(super::team_page::crest::team_logo_over_banner(
+                        s,
+                        team,
+                        64.,
+                        18.,
+                        tok::box_bg(),
+                        Some(("team-card", tok::card_bg_hover())),
+                        None,
+                    )))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .gap(px(4.))
+                            .pt(px(10.))
+                            .gap(px(6.))
                             .child(
                                 hrow()
                                     .gap(px(6.))
@@ -600,8 +705,9 @@ impl TeamsView {
                                         kit::auto_dir(&name)
                                             .min_w_0()
                                             .truncate()
-                                            .text_size(px(15.))
-                                            .font_weight(FontWeight::SEMIBOLD),
+                                            .text_size(px(17.))
+                                            .line_height(px(24.))
+                                            .font_weight(FontWeight::BOLD),
                                     )
                                     .children(short_tag(Some(team))),
                             )
@@ -631,8 +737,15 @@ impl TeamsView {
                                     .when_some(home, |d, h| d.child(kit::auto_dir(&h).truncate())),
                             ),
                     )
-                    .child(icon("caret-right", 18., tok::fg_muted())),
+                    .child(div().pt(px(24.)).child(icon("caret-right", 18., tok::fg_muted()))),
             )
+            // the card's corners stay round over the banner (GPUI clips square)
+            .child(super::team_page::crest::corner_mask(
+                radius,
+                tok::bg_page(),
+                tok::card_border(),
+                Some(("team-card", tok::border_strong())),
+            ))
             .into_any_element()
     }
 }
@@ -1155,4 +1268,75 @@ pub fn dev(cmd: &str, arg: &str, state: &Entity<AppState>, cx: &mut App) -> bool
     };
     open_team(state, cx, page);
     true
+}
+
+#[cfg(test)]
+mod look_tests {
+    use super::super::team_page::crest;
+    use super::*;
+    use serde_json::json;
+
+    /// A team as `GET /users/<id>/teams` sends it (the shape of a real answer)
+    fn answer_team() -> Value {
+        json!({
+            "_id": "01M9DT1K29YP85X07ZNR70AX9E",
+            "name": "Zrzur",
+            "tag": "ZR",
+            "crest": { "shape": "blade", "symbol": "headset", "colour": "violet", "accent": "gold" },
+            "server": "01M7AD5WEYHG4GVN2BP4PBQRN6",
+            "captain": "01M6XE37Y06843W5ZR54RFECDW",
+            "recruiting": { "open": true },
+            "record": { "tournaments": 0, "wins": 0, "matches_won": 0, "matches_lost": 0 },
+            "member_count": 2,
+            "perks": { "level": 1, "wings": 1, "limits": {
+                "team_banner": true, "team_tag_colour": true, "team_members": 50, "team_cocaptains": 5
+            } },
+            "created_at": "2026-12-09T16:26:34.441Z",
+            "updated_at": "2026-12-10T11:28:19.543Z"
+        })
+    }
+
+    #[test]
+    fn the_list_card_and_the_page_draw_one_team_alike() {
+        let team = answer_team();
+        // the card reads the perks the team carries; the page merges the
+        // perks route over them: both come to the same limits and colour
+        let card = crest::limits_of(&team);
+        let mut page_team = team.clone();
+        page_team["level"] = json!(1);
+        page_team["limits"] = json!({ "team_banner": true, "team_tag_colour": true });
+        let page = crest::limits_of(&page_team);
+        assert!(card.banner && page.banner);
+        assert_eq!(crest::team_colour(&team, card.tag_colour), crest::team_colour(&team, page.tag_colour));
+        // the crest is read whole, the second colour too
+        let c = crest::Crest::from_value(&team["crest"]).unwrap();
+        assert_eq!((c.shape.as_str(), c.symbol.as_str(), c.colour.as_str(), c.accent.as_deref()), ("blade", "headset", "violet", Some("gold")));
+    }
+
+    #[test]
+    fn the_team_colour_shows_while_its_level_allows_one() {
+        let mut team = answer_team();
+        team["tag_colour"] = json!("#12ab34");
+        assert!(banner_allowed(&team));
+        assert_eq!(crest::team_colour(&team, crest::limits_of(&team).tag_colour), crest::hex_colour("#12ab34"));
+        // below the level: no banner, and its own tone instead of the colour
+        team["perks"] = json!({ "level": 0, "wings": 0, "limits": { "team_banner": false, "team_tag_colour": false } });
+        assert!(!banner_allowed(&team));
+        assert_ne!(crest::team_colour(&team, crest::limits_of(&team).tag_colour), crest::hex_colour("#12ab34"));
+    }
+
+    #[test]
+    fn team_events_name_their_team() {
+        let read = |v: Value| serde_json::from_value::<zrzur_core::types::EventV1>(v).unwrap();
+        let mut update = answer_team();
+        update["type"] = json!("TeamUpdate");
+        assert_eq!(team_event(&read(update)), Some(TeamEvent::Changed("01M9DT1K29YP85X07ZNR70AX9E".into())));
+        assert_eq!(
+            team_event(&read(json!({ "type": "TeamDelete", "id": "T1" }))),
+            Some(TeamEvent::Deleted("T1".into()))
+        );
+        let left = read(json!({ "type": "TeamMemberUpdate", "team": "T2", "user": "U1" }));
+        assert_eq!(team_event(&left).map(|e| e.team().to_owned()), Some("T2".into()));
+        assert_eq!(team_event(&read(json!({ "type": "Bees" }))), None);
+    }
 }

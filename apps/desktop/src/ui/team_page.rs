@@ -454,12 +454,27 @@ impl TeamPageView {
         let subs = vec![
             cx.observe(&state, |this: &mut Self, _, cx| this.ensure_loaded(cx)),
             cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
-                if let StateEvent::Dev(d) = ev {
-                    match d.name.as_str() {
+                match ev {
+                    StateEvent::Dev(d) => match d.name.as_str() {
                         "team-apply" => this.start_apply(window, cx),
                         "team-reload" => this.load(cx),
                         _ => {}
-                    }
+                    },
+                    // `onTeamEvent`: this team changed (its looks, its people,
+                    // a request to it) — read it again; it ended — back to the list
+                    StateEvent::Gateway(e) => match super::teams::team_event(e) {
+                        Some(super::teams::TeamEvent::Deleted(id)) if id == this.id => {
+                            super::teams::open_team(&this.state, cx, super::teams::TeamsPage::List)
+                        }
+                        Some(ev) if ev.team() == this.id && this.loaded => {
+                            this.load(cx);
+                            if let Some(m) = &this.manage {
+                                m.update(cx, |m, cx| m.load_requests(cx));
+                            }
+                        }
+                        _ => {}
+                    },
+                    _ => {}
                 }
             }),
         ];
@@ -1088,13 +1103,11 @@ impl TeamPageView {
             );
         }
 
-        let logo = div()
-            .p(px(4.))
-            .rounded(px(18.))
-            .bg(tok::box_bg())
-            .child(crest::team_avatar(s, team, 72., Some(limits.tag_colour)));
+        // `LogoRing`: a logo in a rounded frame; a crest bare, at its full size
+        let logo = crest::team_logo_over_banner(s, team, 80., 20., tok::box_bg(), None, Some(limits.tag_colour));
         let mut head = boxed()
             .p_0()
+            .relative()
             .overflow_hidden()
             .child(
                 div()
@@ -1104,7 +1117,7 @@ impl TeamPageView {
                     .child(crest::team_art(team, banner, Some(limits.tag_colour))),
             )
             .child(
-                hrow().gap(px(16.)).items_end().px(px(16.)).mt(px(-36.)).child(logo).child(
+                hrow().gap(px(16.)).items_end().px(px(16.)).mt(px(-44.)).child(logo).child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
@@ -1166,7 +1179,10 @@ impl TeamPageView {
             );
         }
         let _ = rtl;
-        head.child(div().h(px(4.))).into_any_element()
+        head.child(div().h(px(4.)))
+            // the box's corners stay round over the banner (GPUI clips square)
+            .child(crest::corner_mask(crate::ui::kit::shape::card(), tok::bg_page(), tok::card_border(), None))
+            .into_any_element()
     }
 
     fn render_tabs(&self, tab: Tab, recruiter: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -1498,18 +1514,9 @@ impl TeamPageView {
                 hrow()
                     .gap(px(12.))
                     .items_center()
-                    .child(
-                        div()
-                            .size(px(44.))
-                            .flex_none()
-                            .rounded(px(12.)) // (lane buttons) no icon in a circle
-                            .border_2()
-                            .border_color(if on { tok::accent() } else { tok::border_strong() })
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(icon("feather", 22., if on { tok::accent() } else { tok::fg_muted() })),
-                    )
+                    // `Seal`: the feather, grey while off and the accent once on;
+                    // drawn bare (design rules: no icon in a tile or a circle)
+                    .child(icon("feather", 32., if on { tok::accent() } else { tok::fg_muted() }))
                     .child(
                         v_flex()
                             .flex_1()
