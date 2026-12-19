@@ -283,21 +283,22 @@ impl RenderOnce for IconButton {
                 // .z-control-feedback: 4% of the colour, eased in 120 ms
                 d.child(ripple(group.clone(), fg, false).group_hover(group.clone(), move |s| s.opacity(0.04 * ht)))
             })
-            .child(
-                div()
-                    .when(enabled && fg != hover_fg, |d| {
-                        d.group_hover(group.clone(), |s| s.hidden())
+            // (lane fixJ) a vector icon that gives in on a press; its hover
+            // colour eases in with the fill
+            .child(match super::icon::drawing(name).filter(|_| enabled) {
+                Some(drawing) => {
+                    let flip = super::icon::mirrored(name);
+                    super::alive::layer(group.clone(), super::alive::Feel::press(), move |pose| {
+                        let color = super::presence::lerp_color(fg, hover_fg, ht);
+                        super::alive::vector(drawing, icon_size, color, 1.5, flip)
+                            .with_transformation(pose.transformation())
+                            .into_any_element()
                     })
-                    .child(icon(name, icon_size, fg)),
-            )
-            .when(enabled && fg != hover_fg, |d| {
-                d.child(
-                    div()
-                        .hidden()
-                        .group_hover(group.clone(), |s| s.flex())
-                        .child(icon(name, icon_size, hover_fg)),
-                )
+                    .into_any_element()
+                }
+                None => icon(name, icon_size, fg),
             })
+            .when(enabled, |d| d.child(super::alive::sensor(group.clone())))
             .when_some(on_click.filter(|_| enabled), |d, f| {
                 d.on_click(move |e, w, cx| f(e, w, cx))
             })

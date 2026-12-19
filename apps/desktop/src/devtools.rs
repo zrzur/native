@@ -108,6 +108,16 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 }
                 // the design kit (ui/kit): `kit [section]`, `kit-theme <preset>`,
                 // `kit-motion on|off|reduced`
+                // (lane fixJ) button motion: `alive-preview` (the call buttons
+                // of a made-up call, nothing joined), `alive-hover <id part>`,
+                // `alive-press <id part>`, `alive-off`
+                if cmd.starts_with("alive-") {
+                    let _ = cx.update(|cx| match cmd {
+                        "alive-preview" => alive_preview(state.clone(), cx),
+                        _ => crate::ui::kit::alive::dev(cmd, &rest, cx),
+                    });
+                    continue;
+                }
                 if cmd == "kit" || cmd.starts_with("kit-") {
                     let _ = cx.update(|cx| crate::ui::kit::gallery::dev(cmd, &rest, cx));
                     continue;
@@ -341,6 +351,33 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// (lane fixJ) The call's buttons (`VoiceCallCardActions`, every tone) in a
+/// window of their own, to look at their motion with `alive-hover` /
+/// `alive-press`: nothing is joined and a click does nothing.
+struct AlivePreview;
+
+impl gpui::Render for AlivePreview {
+    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement as _, Styled as _};
+        use crate::ui::voice::room::{Tone, control};
+        let none = |_: &mut App| {};
+        crate::ui::kit::hrow()
+            .size_full()
+            .gap(gpui::px(8.))
+            .justify_center()
+            .bg(crate::ui::voice::tok::bg_frame())
+            .child(control("vc-mic", "microphone", "Mute".into(), Tone::Neutral, false, none))
+            .child(control("vc-deafen", "headphones-slash", "Undeafen".into(), Tone::Off, false, none))
+            .child(control("vc-camera", "video-camera-slash", "Start camera".into(), Tone::Neutral, false, none))
+            .child(control("vc-share", "monitor-arrow-up", "Stop sharing".into(), Tone::On, false, none))
+            .child(control("vc-leave", "phone-disconnect", "Disconnect".into(), Tone::Danger, false, none))
+    }
+}
+
+fn alive_preview(_state: Entity<AppState>, cx: &mut App) {
+    open_preview(|_: &mut gpui::Context<AlivePreview>| AlivePreview, cx);
 }
 
 /// A window with the voice views (call view, the people under the channel,

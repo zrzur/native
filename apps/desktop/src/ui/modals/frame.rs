@@ -578,7 +578,11 @@ impl RenderOnce for Frame {
                         .hover(move |d| d.bg(float_hover()).text_color(close_hover))
                         .active(|d| d.bg(float_button_hover()))
                         .on_click(|_, window, cx| window.close_dialog(cx))
-                        .child(Icon::new(L::X).size(px(18.))),
+                        // (lane fixJ) the X gives in on a press
+                        .child(crate::ui::kit::alive::layer("dialog-close", crate::ui::kit::alive::Feel::press(), |pose| {
+                            Icon::new(L::X).size(px(18.)).transform(pose.transformation()).into_any_element()
+                        }))
+                        .child(crate::ui::kit::alive::sensor("dialog-close")),
                 )
             })
             .child(

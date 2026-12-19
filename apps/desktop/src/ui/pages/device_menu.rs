@@ -46,6 +46,18 @@ pub fn open(kind: DeviceKind, at: Point<Pixels>, state: &Entity<AppState>, windo
     let st = state.clone();
     let build: menus::Build = Rc::new(move |_, cx| build(kind, &st, cx));
     menus::open_at(at, Some(state), build, window, cx);
+    // (lane fixJ) the chevron that opened it turns while it is open
+    OPENED.with(|o| o.set(menus::open_serial(cx).map(|s| (kind, s))));
+    menus::redraw_on_close();
+}
+
+thread_local! {
+    static OPENED: std::cell::Cell<Option<(DeviceKind, u64)>> = const { std::cell::Cell::new(None) };
+}
+
+/// (lane fixJ) Whether this kind's menu is the one open now.
+pub fn is_open(kind: DeviceKind, cx: &App) -> bool {
+    OPENED.with(|o| o.get()).is_some_and(|(k, s)| k == kind && menus::open_serial(cx) == Some(s))
 }
 
 fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {

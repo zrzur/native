@@ -86,7 +86,12 @@ fn action(id: &'static str, glyph: &'static str, label: String, disabled: bool, 
         })
         .when(!disabled && pressed, |d| d.cursor_pointer())
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
-        .child(icon(glyph, 20.))
+        // (lane fixJ) the icon rises on hover and gives in on a press
+        .relative()
+        .child(crate::ui::kit::alive::layer(id, crate::ui::kit::alive::Feel::lift(), move |pose| {
+            icon(glyph, 20.).transform(pose.transformation()).into_any_element()
+        }))
+        .when(!disabled, |d| d.child(crate::ui::kit::alive::sensor(id)))
 }
 
 /// The voice section, or nothing when not in a call. Goes inside the
@@ -258,6 +263,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                     .child(
                         div()
                             .id("voice-disconnect")
+                            .relative()
                             .flex_none()
                             .size(px(32.))
                             .rounded(px(8.))
@@ -268,7 +274,11 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             .text_color(tok::danger())
                             .tooltip(crate::ui::kit::tooltip::tooltip(t("Disconnect").into_owned()))
                             .on_click(|_, _, cx| voice::leave(cx))
-                            .child(icon("phone-disconnect-filled", 20.)),
+                            // (lane fixJ) Discord's hang up rocks as the pointer arrives
+                            .child(crate::ui::kit::alive::layer("voice-disconnect", crate::ui::kit::alive::Feel::wiggle(), |pose| {
+                                icon("phone-disconnect-filled", 20.).transform(pose.transformation()).into_any_element()
+                            }))
+                            .child(crate::ui::kit::alive::sensor("voice-disconnect")),
                     ),
             )
             .when_some(vs.error.clone(), |d, e| d.child(div().text_size(px(11.)).text_color(tok::danger()).child(e)))

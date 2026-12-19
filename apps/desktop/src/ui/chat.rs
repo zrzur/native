@@ -262,6 +262,13 @@ pub mod icons {
         })
     }
 
+    /// (lane fixJ) An outline icon as a vector (`kit::alive::vector`), so a
+    /// button's motion can turn and scale it; mirrored as [`icon`] is.
+    pub fn vector(name: &str, size: f32, color: Hsla) -> gpui::Svg {
+        let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
+        crate::ui::kit::alive::vector(drawing, size, color, 1.5, crate::ui::kit::icon::mirrored(name))
+    }
+
     /// An outline icon, `size` px, in `color`.
     pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
         img(picture(name, size, color, false)).size(px(size)).flex_none()
@@ -305,6 +312,8 @@ struct IconBtn {
     tooltip: Option<String>,
     /// what a screen reader says; the tooltip when not set
     label: Option<String>,
+    /// (lane fixJ) how the icon moves on hover and press
+    feel: crate::ui::kit::alive::Feel,
 }
 
 impl IconBtn {
@@ -320,7 +329,13 @@ impl IconBtn {
             hover_bg: None,
             tooltip: None,
             label: None,
+            feel: crate::ui::kit::alive::Feel::press(),
         }
+    }
+    /// (lane fixJ) How the icon moves (a press by default).
+    fn feel(mut self, feel: crate::ui::kit::alive::Feel) -> Self {
+        self.feel = feel;
+        self
     }
     fn aria_label(mut self, text: String) -> Self {
         self.label = Some(text);
@@ -343,22 +358,14 @@ impl IconBtn {
         self.tooltip = Some(text);
         self
     }
-    /// The icon in its two colours, the hover one shown while `group` is hovered.
+    /// The icon; its hover colour eases in (`--transitions-fast`) and it
+    /// moves as its [`crate::ui::kit::alive::Feel`] says (lane fixJ).
     fn glyph(&self) -> gpui::Div {
-        let group = self.id.clone();
-        div()
-            .relative()
-            .size(px(self.icon_size))
-            .flex_none()
-            .child(div().absolute().inset_0().child(icons::icon(self.icon, self.icon_size, self.color)))
-            // (lane motion) the hover colour eases in (`--transitions-fast`)
-            .child({
-                let _ = group;
-                let (icon, size, color) = (self.icon, self.icon_size, self.hover_color);
-                crate::ui::kit::presence::touch_layer(self.id.clone(), 120, crate::ui::kit::presence::Curve::Standard, move |t| {
-                    div().absolute().inset_0().opacity(t).child(icons::icon(icon, size, color)).into_any_element()
-                })
-            })
+        let (icon, size, rest, hover) = (self.icon, self.icon_size, self.color, self.hover_color);
+        div().relative().size(px(size)).flex_none().child(crate::ui::kit::alive::layer(self.id.clone(), self.feel, move |pose| {
+            let color = crate::ui::kit::presence::lerp_color(rest, hover, pose.hover.clamp(0., 1.));
+            icons::vector(icon, size, color).with_transformation(pose.transformation()).into_any_element()
+        }))
     }
     fn build(self) -> gpui::Stateful<gpui::Div> {
         self.build_glyph(|g| g.into_any_element())
@@ -2887,6 +2894,7 @@ impl ChatView {
         let settings = (can_settings).then(|| {
             let (st, ch) = (state.clone(), channel.clone());
             IconBtn::new("header-channel-settings", "gear-six", 32., 20.)
+                .feel(crate::ui::kit::alive::Feel::spin(90.))
                 .tooltip(t("Channel settings").into_owned())
                 .build()
                 .on_click(move |_, _, cx| {
@@ -3206,6 +3214,7 @@ impl ChatView {
             let add_box = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<Pixels>>));
             let (add_set, add_get) = (add_box.clone(), add_box);
             IconBtn::new("composer-add", "plus", 40., 22.)
+                .feel(crate::ui::kit::alive::Feel::lift())
                 .tooltip(t("Upload file").into_owned())
                 .build()
                 .relative()
@@ -3369,7 +3378,7 @@ impl ChatView {
             let w = weak.clone();
             let emoji_open = self.picker.as_ref().is_some_and(|(_, t, _)| *t == PickerTarget::Composer);
             // no tooltip while its picker is open: it would sit over the picker
-            let emoji = IconBtn::new("composer-emoji", "smiley", 40., 22.).aria_label(t("Open emoji picker").into_owned());
+            let emoji = IconBtn::new("composer-emoji", "smiley", 40., 22.).feel(crate::ui::kit::alive::Feel::lift()).aria_label(t("Open emoji picker").into_owned());
             let emoji = if emoji_open {
                 emoji.colors(tokens::icon_active(), tokens::icon_active())
             } else {
@@ -3408,11 +3417,11 @@ impl ChatView {
                 .children(silent)
                 .children(poll_button)
                 // GIF / sticker sides of the media picker (messages/media_picker.rs)
-                .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-gif", "gif", 40., 22.).tooltip(t("Open GIF picker").into_owned()).build().on_click({
+                .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-gif", "gif", 40., 22.).feel(crate::ui::kit::alive::Feel::lift()).tooltip(t("Open GIF picker").into_owned()).build().on_click({
                     let (st, ch) = (self.state.clone(), channel.clone());
                     move |_, window, cx| crate::ui::messages::media_picker::toggle(&st, &ch, crate::ui::messages::media_picker::Side::Gif, window, cx)
                 })))
-                .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-sticker", "sticker", 40., 22.).tooltip(t("Open sticker picker").into_owned()).build().on_click({
+                .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-sticker", "sticker", 40., 22.).feel(crate::ui::kit::alive::Feel::lift()).tooltip(t("Open sticker picker").into_owned()).build().on_click({
                     let (st, ch) = (self.state.clone(), channel.clone());
                     move |_, window, cx| crate::ui::messages::media_picker::toggle(&st, &ch, crate::ui::messages::media_picker::Side::Sticker, window, cx)
                 })))

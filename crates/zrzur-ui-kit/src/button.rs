@@ -442,6 +442,7 @@ impl RenderOnce for Button {
         let border = super::presence::lerp_color(lk.border, hover_border, ht);
         let fg_now = super::presence::lerp_color(fg, hover_fg, ht);
         let a11y_label = self.a11y_label.clone().or_else(|| self.label.clone());
+        let alive_id: SharedString = format!("kit-btn-alive-{:?}", self.id).into();
         hrow()
             .id(self.id.clone())
             // (lane infra) a button to screen readers, named by its label
@@ -484,6 +485,11 @@ impl RenderOnce for Button {
             })
             .when_some(on_click.filter(|_| enabled), |d, f| {
                 d.on_click(move |e, w, cx| f(e, w, cx))
+            })
+            // (lane fixJ) a press sinks the button a pixel; it springs back
+            .when(enabled, |d| {
+                let pose = super::alive::now(&alive_id, super::alive::Feel::soft(), window, cx);
+                d.top(px(pose.press.max(-0.4))).child(super::alive::sensor(alive_id.clone()))
             })
             .when(content_hidden, |d| {
                 d.child(spinner(

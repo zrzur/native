@@ -384,6 +384,22 @@ pub fn is_open(cx: &App) -> bool {
     cx.try_global::<HostGlobal>().is_some_and(|h| h.0.read(cx).open.is_some())
 }
 
+/// (lane fixJ) The open menu's number (each opening gets a new one), so a
+/// button can tell whether the open menu is the one it opened.
+pub fn open_serial(cx: &App) -> Option<u64> {
+    cx.try_global::<HostGlobal>().and_then(|h| h.0.read(cx).open.as_ref().map(|o| o.serial))
+}
+
+thread_local! {
+    static REDRAW_ON_CLOSE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// (lane fixJ) Draw the whole window again when the open menu closes (a
+/// chevron that turned as its menu opened turns back).
+pub fn redraw_on_close() {
+    REDRAW_ON_CLOSE.with(|c| c.set(true));
+}
+
 impl Focusable for MenuHost {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -432,6 +448,9 @@ impl Drop for Wearing {
 impl Render for MenuHost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         look::NOW.with(|c| c.set(self.tint));
+        if self.open.is_none() && REDRAW_ON_CLOSE.with(|c| c.replace(false)) {
+            window.refresh();
+        }
         let _wearing = Wearing;
         // FloatingManager's MotionPresence, area "contextMenus": the menu
         // fades in, and out with its last content (ignoring the pointer)

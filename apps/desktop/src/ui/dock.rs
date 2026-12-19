@@ -14,6 +14,7 @@ use zrzur_i18n::t;
 
 use super::avatar::{presence_of, user_avatar};
 use super::frame::{icon, tok};
+use crate::ui::kit::alive::{self, Feel};
 use crate::state::{AppState, SettingsTarget};
 
 /// `--z-dock-gap`
@@ -54,7 +55,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .flex_none()
         .gap(px(2.))
         .child(
-            control("dock-mentions", "at", t("Mentions").into_owned(), false, false)
+            control("dock-mentions", "at", t("Mentions").into_owned(), false, false, Feel::press())
                 .on_click({
                     let st = state.clone();
                     move |_, window, cx| super::inbox::open(window, cx, &st, super::inbox::View::Mentions)
@@ -91,10 +92,11 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                         mute_tip,
                         !off_call && muted,
                         !can_speak,
+                        Feel::press(),
                     )
                     .when(can_speak && !off_call, |d| d.on_click(move |_, _, cx| crate::voice::toggle_mute(&st, cx)))
                 })
-                .child(chevron("dock-mic-settings", t("Microphone settings").into_owned(), state)),
+                .child(chevron("dock-mic-settings", t("Microphone settings").into_owned(), state, cx)),
         )
         .child(
             crate::ui::kit::hrow()
@@ -106,14 +108,16 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                         deafen_tip,
                         !off_call && (deafened || !can_hear),
                         !can_hear,
+                        Feel::press(),
                     )
                     .when(can_hear && !off_call, |d| d.on_click(move |_, _, cx| crate::voice::toggle_deafen(&st, cx)))
                 })
-                .child(chevron("dock-sound-settings", t("Sound settings").into_owned(), state)),
+                .child(chevron("dock-sound-settings", t("Sound settings").into_owned(), state, cx)),
         )
         .child({
             let st = st.clone();
-            control("dock-settings", "gear-six", t("User settings").into_owned(), false, false)
+            // (lane fixJ) the gear turns as the pointer arrives, as Discord's
+            control("dock-settings", "gear-six", t("User settings").into_owned(), false, false, Feel::spin(90.))
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx)))
         });
 
@@ -261,7 +265,7 @@ fn avatar_in_dock(picture: Option<String>, size: f32, presence: Option<super::av
 /// `controlButton`: 32 x 32, radius 8, `--z-icon-neutral`; hover only
 /// brightens it; red when muted or deafened; half strength when not
 /// allowed.
-fn control(id: &'static str, glyph: &'static str, label: String, danger: bool, disabled: bool) -> gpui::Stateful<gpui::Div> {
+fn control(id: &'static str, glyph: &'static str, label: String, danger: bool, disabled: bool, feel: Feel) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .relative()
@@ -276,20 +280,34 @@ fn control(id: &'static str, glyph: &'static str, label: String, danger: bool, d
         .when(!disabled, |d| d.cursor_pointer())
         .when(!danger && !disabled, |d| d.hover(|d| d.text_color(tok::icon_active())))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
-        // a new glyph (muted, deafened) arrives with a small turn (zIconSwap)
-        .child(crate::ui::kit::presence::icon_swap(
-            icon(glyph, 20.),
-            gpui::ElementId::Name(format!("{id}-swap-{glyph}").into()),
-            |i, tr| i.transform(tr),
-        ))
+        // a new glyph (muted, deafened) arrives with a small turn
+        // (zIconSwap), inside the button's own press / spin (lane fixJ)
+        .child(alive::layer(id, feel, move |pose| {
+            crate::ui::kit::presence::css_once(
+                icon(glyph, 20.),
+                gpui::ElementId::Name(format!("{id}-swap-{glyph}").into()),
+                240,
+                crate::ui::kit::presence::Curve::Bouncy,
+                move |i, t| i.transform(alive::swap_pose(t).then(pose).transformation()),
+            )
+        }))
+        .when(!disabled, |d| d.child(alive::sensor(id)))
 }
 
 /// `chevronButton`: the 16 x 32 arrow beside the microphone and the
-/// headphones; it opens the voice settings.
-fn chevron(id: &'static str, label: String, state: &Entity<AppState>) -> gpui::Stateful<gpui::Div> {
+/// headphones; it opens the voice settings. (lane fixJ) It turns over
+/// while its menu is open and nudges toward the menu on hover.
+fn chevron(id: &'static str, label: String, state: &Entity<AppState>, cx: &App) -> gpui::Stateful<gpui::Div> {
     let st = state.clone();
+    let kind = if id == "dock-mic-settings" {
+        crate::ui::pages::device_menu::DeviceKind::Input
+    } else {
+        crate::ui::pages::device_menu::DeviceKind::Output
+    };
+    let open = crate::ui::pages::device_menu::is_open(kind, cx);
     div()
         .id(id)
+        .relative()
         .flex_none()
         .w(px(16.))
         .h(px(32.))
@@ -301,17 +319,20 @@ fn chevron(id: &'static str, label: String, state: &Entity<AppState>) -> gpui::S
         .cursor_pointer()
         .text_color(tok::fg_muted())
         .hover(|d| d.text_color(tok::fg_primary()).bg(tok::fg_primary().opacity(0.08)))
+        .when(open, |d| d.text_color(tok::fg_primary()).bg(tok::fg_primary().opacity(0.08)))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         // (lane pagesx) `DeviceMenu`: the device, the volume, the voice settings
         .on_click(move |ev, window, cx| {
-            let kind = if id == "dock-mic-settings" {
-                crate::ui::pages::device_menu::DeviceKind::Input
-            } else {
-                crate::ui::pages::device_menu::DeviceKind::Output
-            };
+            // a second click closes the open menu, as the arrow shows
+            if crate::ui::pages::device_menu::is_open(kind, cx) {
+                crate::ui::menus::close(cx);
+                window.refresh();
+                return;
+            }
             crate::ui::pages::device_menu::open(kind, ev.position(), &st, window, cx)
         })
-        .child(icon("caret-up", 12.))
+        .child(alive::layer(id, Feel::chevron(open), |pose| icon("caret-up", 12.).transform(pose.transformation()).into_any_element()))
+        .child(alive::sensor(id))
 }
 
 /// The status line: the person's own text, else their presence in words.

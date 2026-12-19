@@ -109,6 +109,13 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
     img(picture).size(px(size)).flex_none()
 }
 
+/// (lane fixJ) [`icon`] as a vector, which a button's motion can turn and
+/// scale (`kit::alive`): the same drawing and stroke.
+pub fn vector_icon(name: &str, size: f32, color: Hsla) -> gpui::Svg {
+    let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
+    crate::ui::kit::alive::vector(drawing, size, color, 1.5, false)
+}
+
 /// The web's colour tokens the call views use (dark theme)
 pub mod tok {
     pub use super::super::frame::tok::*;

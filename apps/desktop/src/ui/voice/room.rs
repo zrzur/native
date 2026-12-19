@@ -20,6 +20,7 @@ use zrzur_voice::{Signal, VideoSource};
 
 use super::tile::{self, TileData};
 use super::{icon, tok};
+use crate::ui::kit::alive;
 use crate::state::AppState;
 use crate::theme::Palette;
 use crate::ui::avatar::user_avatar;
@@ -289,10 +290,15 @@ fn toolbar_button(id: &'static str, glyph: &'static str, label: String, on: impl
         .flex_none()
         .items_center()
         .justify_center()
+        .relative()
         .rounded(px(10.))
         .cursor_pointer()
         .hover(|d| d.bg(tok::nav_hover()))
-        .child(icon(glyph, 20., tok::icon_neutral()))
+        // (lane fixJ) the icon gives in on a press
+        .child(crate::ui::kit::alive::layer(id, crate::ui::kit::alive::Feel::press(), move |pose| {
+            super::vector_icon(glyph, 20., tok::icon_neutral()).with_transformation(pose.transformation()).into_any_element()
+        }))
+        .child(crate::ui::kit::alive::sensor(id))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(move |_, _, cx| on(cx))
         .into_any_element()
@@ -315,8 +321,12 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
         Tone::On => (tok::on_accent(), crate::ui::frame::tok::current().accent_fill, tok::accent_hover()),
         Tone::Danger => (tok::on_accent(), tok::danger_strong(), crate::ui::frame::mix(gpui::black(), tok::danger_strong(), 0.12)),
     };
+    // (lane fixJ) Discord's call buttons: the tile gives in on a press and
+    // springs back, the icon rises a little on hover; hang up wiggles
+    let feel = if tone == Tone::Danger { alive::Feel::wiggle() } else { alive::Feel::lift() };
     div()
         .id(id)
+        .relative()
         .h(px(48.))
         // compoundVariants: sm + danger is 64 wide
         .w(px(if tone == Tone::Danger { 64. } else { 48. }))
@@ -325,10 +335,30 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
         .items_center()
         .justify_center()
         .rounded(px(14.))
-        .bg(bg)
         .when(disabled, |d| d.opacity(0.4).cursor_not_allowed())
-        .when(!disabled, |d| d.cursor_pointer().hover(move |d| d.bg(hover)))
-        .child(icon(glyph, 22., fg))
+        .when(!disabled, |d| d.cursor_pointer())
+        .child(alive::layer(id, feel, move |pose| {
+            let k = alive::give(48., pose.press);
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(k))
+                        .bottom(px(k))
+                        .left(px(k))
+                        .right(px(k))
+                        .rounded(px(14. - k))
+                        .bg(crate::ui::kit::presence::lerp_color(bg, hover, pose.hover)),
+                )
+                .child(super::vector_icon(glyph, 22., fg).with_transformation(pose.transformation()))
+                .into_any_element()
+        }))
+        .when(!disabled, |d| d.child(alive::sensor(id)))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(move |_, _, cx| {
             if !disabled {
@@ -412,6 +442,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
             r.child(
                 div()
                     .id("vc-room")
+                    .relative()
                     .size(px(48.))
                     .flex()
                     .flex_none()
@@ -420,7 +451,12 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
                     .rounded(px(14.))
                     .bg(bg)
                     .cursor_pointer()
-                    .child(icon(if locked { "lock-simple" } else { "lock-simple-open" }, 22., fg))
+                    .child(alive::layer("vc-room", alive::Feel::lift(), move |pose| {
+                        super::vector_icon(if locked { "lock-simple" } else { "lock-simple-open" }, 22., fg)
+                            .with_transformation(pose.transformation())
+                            .into_any_element()
+                    }))
+                    .child(alive::sensor("vc-room"))
                     .tooltip(crate::ui::kit::tooltip::tooltip(t("Room controls").into_owned()))
                     .on_click(move |_, window, cx| crate::ui::modals::voice_dialogs::open_call_room_controls(&st5, window, cx)),
             )

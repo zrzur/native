@@ -249,12 +249,18 @@ pub fn touch_sensor(id: impl Into<SharedString>) -> AnyElement {
         .top_0()
         .left_0()
         .size_full()
-        .on_hover(move |h, window, _| {
-            let changed = TOUCHED.with(|t| t.borrow_mut().insert(id.clone(), *h) != Some(*h));
-            if changed {
-                window.refresh();
+        .on_hover({
+            let id = id.clone();
+            move |h, window, _| {
+                let changed = TOUCHED.with(|t| t.borrow_mut().insert(id.clone(), *h) != Some(*h));
+                // (lane fixJ) the press and hover of `alive` layers too
+                let moved = super::alive::set_over(&id, *h);
+                if changed || moved {
+                    window.refresh();
+                }
             }
         })
+        .map(|d| super::alive::listen(d, id))
         .into_any_element()
 }
 

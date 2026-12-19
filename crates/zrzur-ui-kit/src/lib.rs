@@ -112,6 +112,7 @@ pub mod menu;
 pub mod motion;
 pub mod presence;
 pub mod pop; // (lane motion) live pops (reaction chips)
+pub mod alive; // (lane fixJ) press, lift, spin, wiggle and chevrons of buttons
 pub mod skeleton;
 pub mod navigation;
 pub mod progress;
