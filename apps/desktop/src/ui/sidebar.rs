@@ -423,8 +423,8 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 .relative()
                 .flex_1()
                 .min_h_0()
-                .child(list)
-                .child(super::scrolling::bar(&scroll, "home-list-bar")),
+                // (fixI) no scrollbar on the conversation list (ui/scrolling.rs)
+                .child(list),
         )
 }
 
@@ -827,8 +827,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                 .flex_1()
                 .min_h_0()
                 .child(list)
-                // (scrolling) the channel list's scrollbar (ui/scrolling.rs)
-                .child(super::scrolling::bar(&super::messages::unread_callout::handle(server_id), "channel-list-bar"))
+                // (fixI) no scrollbar on the channel list: bars are only on
+                // the chat and the member list (ui/scrolling.rs)
                 .children(super::dnd::channels::controller(state, s, server_id))
                 .children(super::messages::unread_callout::callout(server_id, &super::colors(cx), cx)),
         )

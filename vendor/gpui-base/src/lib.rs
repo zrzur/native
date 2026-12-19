@@ -191,7 +191,7 @@ pub use scrollable_mask::{
     HorizontalScrollClaim, RoundedFrameCover, ScrollableMask, last_horizontal_scroll_claim,
 };
 pub use scrollbar::{
-    scrollbars_hidden, set_scrollbars_hidden, Scrollbar, ScrollbarAxis, ScrollbarEntrance, ScrollbarHandle, ScrollbarMode, ScrollbarMotion,
+    overflows, scrollbars_hidden, set_scrollbars_hidden, shows_scrollbar, MIN_OVERFLOW, Scrollbar, ScrollbarAxis, ScrollbarEntrance, ScrollbarHandle, ScrollbarMode, ScrollbarMotion,
     ScrollbarPlacement, ScrollbarStyles, ScrollbarThumbStyle, ScrollbarTrackStyle,
 };
 pub use select::Select;

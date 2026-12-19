@@ -53,6 +53,24 @@ pub fn scrollbars_hidden() -> bool {
     HIDDEN.with(|h| h.get())
 }
 
+/// (Zrzur) How far content must reach past its viewport before a scrollbar
+/// is drawn at all. A pane that fits, or only spills a few pixels (rounding,
+/// a trailing margin), shows no scrollbar in any mode, `Always` included.
+pub const MIN_OVERFLOW: Pixels = px(8.);
+
+/// (Zrzur) Whether a scrollbar is drawn for this much content in this
+/// viewport: only when the content is longer by more than `min_overflow`.
+pub fn overflows(content: Pixels, viewport: Pixels, min_overflow: Pixels) -> bool {
+    content - viewport > min_overflow.max(px(0.))
+}
+
+/// (Zrzur) Whether a scrollbar is drawn: the content spills past the viewport
+/// by more than `min_overflow`, and is at least `min_ratio` times the
+/// viewport long (`0.` or `1.` for no ratio rule).
+pub fn shows_scrollbar(content: Pixels, viewport: Pixels, min_overflow: Pixels, min_ratio: f32) -> bool {
+    overflows(content, viewport, min_overflow) && content >= viewport * min_ratio.max(0.)
+}
+
 fn clamp_thumb_radius(radius: Pixels, bounds: Bounds<Pixels>) -> Pixels {
     radius
         .min(bounds.size.width / 2.)
@@ -168,6 +186,9 @@ struct ScrollbarState(Rc<Cell<ScrollbarStateInner>>);
 #[derive(Debug, Clone, Copy)]
 struct ScrollbarStateInner {
     hovered_axis: Option<Axis>,
+    /// (Zrzur) The pointer is over the scroll area (hover mode shows the bar
+    /// then, as Discord's lists do).
+    area_hovered: bool,
     hovered_on_thumb: Option<Axis>,
     dragged_axis: Option<Axis>,
     drag_pos: Point<Pixels>,
@@ -188,6 +209,7 @@ impl Default for ScrollbarState {
         let now = Instant::now();
         Self(Rc::new(Cell::new(ScrollbarStateInner {
             hovered_axis: None,
+            area_hovered: false,
             hovered_on_thumb: None,
             dragged_axis: None,
             drag_pos: point(px(0.), px(0.)),
@@ -887,6 +909,10 @@ pub struct Scrollbar {
     /// being dragged for some complex interactions for reducing CPU usage.
     max_fps: usize,
     styles: ScrollbarStyles,
+    /// (Zrzur) See [`MIN_OVERFLOW`].
+    min_overflow: Pixels,
+    /// (Zrzur) See [`Scrollbar::min_content_ratio`].
+    min_ratio: f32,
 }
 
 impl Scrollbar {
@@ -909,7 +935,25 @@ impl Scrollbar {
             horizontal_viewport_bounds: None,
             use_layout_bounds: false,
             styles: ScrollbarStyles::default(),
+            min_overflow: MIN_OVERFLOW,
+            min_ratio: 0.,
         }
+    }
+
+    /// (Zrzur) Draw the scrollbar only when the content is at least this many
+    /// times as long as the viewport (default `0.`: any real overflow).
+    pub fn min_content_ratio(mut self, ratio: f32) -> Self {
+        self.min_ratio = ratio;
+        self
+    }
+
+    /// (Zrzur) How far the content must reach past the viewport before the
+    /// scrollbar is drawn (default [`MIN_OVERFLOW`]). A pane whose content
+    /// ends in known empty space (bottom padding) passes that space, so the
+    /// bar comes only when real content is out of view.
+    pub fn min_overflow(mut self, min_overflow: impl Into<Pixels>) -> Self {
+        self.min_overflow = min_overflow.into();
+        self
     }
 
     /// Create with horizontal scrollbar.
@@ -1419,7 +1463,10 @@ impl Element for Scrollbar {
             inner = inner.with_last_scroll(current_offset, Some(now));
         }
 
-        let is_hovered = inner.hovered_axis.is_some() || inner.hovered_on_thumb.is_some();
+        let is_hovered = inner.hovered_axis.is_some()
+            || inner.hovered_on_thumb.is_some()
+            // (Zrzur) hover mode: over the whole area, not only the bar strip
+            || (mode.is_hover() && inner.area_hovered);
         let is_dragging = inner.dragged_axis.is_some();
         let is_currently_visible = inner.visibility.sample(now).opacity > 0.0;
         let visible = hover_keeps_visible(mode, is_hovered, is_currently_visible)
@@ -1472,8 +1519,13 @@ impl Element for Scrollbar {
         // vertical scrollbar is actually shown. Reserving its width otherwise
         // leaves a dead gap at the end of a horizontally overflowing area that
         // has nothing to scroll vertically.
-        let shows_vertical =
-            self.axis.has_vertical() && scroll_size.height > scroll_viewport_size.height;
+        let shows_vertical = self.axis.has_vertical()
+            && shows_scrollbar(
+                scroll_size.height,
+                scroll_viewport_size.height,
+                self.min_overflow,
+                self.min_ratio,
+            );
 
         for axis in self.axis.all().into_iter() {
             // (Zrzur) hidden by the person's setting
@@ -1513,7 +1565,8 @@ impl Element for Scrollbar {
             };
 
             // Hide scrollbar, if the scroll area is smaller than the container.
-            if scroll_area_size <= scroll_viewport_size {
+            // (Zrzur) or spills past it by no more than `min_overflow`.
+            if !shows_scrollbar(scroll_area_size, scroll_viewport_size, self.min_overflow, self.min_ratio) {
                 continue;
             }
 
@@ -1704,6 +1757,27 @@ impl Element for Scrollbar {
         let view_id = window.current_view();
         let hitbox_bounds = prepaint.hitbox.bounds;
         let is_hover_to_show = mode.is_hover();
+
+        // (Zrzur) hover mode: the bar shows while the pointer is anywhere over
+        // the area (Discord's channel and member lists), only when it is drawn
+        // at all (the content overflows).
+        if is_hover_to_show && !prepaint.states.is_empty() {
+            let area = prepaint.hitbox.clone();
+            let state = scrollbar_state.clone();
+            window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                if !phase.bubble() {
+                    return;
+                }
+                let hovered = area.is_hovered(window);
+                let inner = state.get();
+                if inner.area_hovered != hovered {
+                    state.set(ScrollbarStateInner { area_hovered: hovered, ..inner });
+                    cx.notify(view_id);
+                }
+            });
+        } else if scrollbar_state.get().area_hovered {
+            scrollbar_state.set(ScrollbarStateInner { area_hovered: false, ..scrollbar_state.get() });
+        }
 
         window.with_content_mask(
             Some(ContentMask {

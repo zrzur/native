@@ -155,3 +155,10 @@ on an upgrade and offered upstream.
   GPUI's `felt_delta` (`src/virtual_list.rs`, `src/scroll_bounce.rs`,
   `src/scrollable_mask.rs`, which also lets smooth-wheel pixel steps count
   as vertical wheel input).
+- A scrollbar is drawn only for real overflow: more than `MIN_OVERFLOW`
+  (8 px) past the viewport, and, when the caller sets
+  `Scrollbar::min_content_ratio`, content at least that many times the
+  viewport (`overflows`, `shows_scrollbar`); a short pane draws none in any
+  mode, `Always` included. In hover mode the bar also shows while the pointer
+  is anywhere over the scroll area (`area_hovered`), as Discord's lists do.
+  File: `src/scrollbar.rs`.

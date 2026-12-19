@@ -171,12 +171,42 @@ pub fn list_handle(id: &'static str) -> gpui::UniformListScrollHandle {
     HANDLES.with(|h| h.borrow_mut().entry(id).or_insert_with(gpui::UniformListScrollHandle::new).clone())
 }
 
+/// The slim, Discord-like scrollbar: a rounded thumb in the theme's colour,
+/// no track and no box, laid over the content (it takes no room, nothing
+/// shifts). 4 px wide, 6 px under the pointer or while dragged; the strip
+/// that takes the pointer is 10 px, so rows keep their own buttons.
+pub const TRACK: f32 = 10.;
+pub const THUMB: f32 = 4.;
+pub const THUMB_HOVER: f32 = 6.;
+
+/// Where scrollbars are drawn (Maher 2026-12-19): only on the chat's message
+/// list (threads included) and the member list, and only when the content is
+/// very long: at least this many times the visible height (what is out of
+/// view is more than twice what is shown). Everything else scrolls with the
+/// wheel and draws no bar; the Always / On hover / Hidden setting applies
+/// within this rule.
+pub const LONG_RATIO: f32 = 3.;
+
 /// A scrollbar over the box it is a child of (the box needs `.relative()`
 /// and must not scroll itself: the scrolling part is a sibling).
+///
+/// Used only by the chat and the member list. Drawn only when the content is
+/// at least [`LONG_RATIO`] times the visible height (and really spills past
+/// it, [`gpui_base::MIN_OVERFLOW`]): a shorter list never shows one, whatever
+/// the setting.
 pub fn bar<H: gpui_base::ScrollbarHandle + Clone>(handle: &H, id: impl Into<gpui::ElementId>) -> gpui_base::Scrollbar {
     let placement =
         if crate::ui::is_rtl() { gpui_base::ScrollbarPlacement::BottomLeft } else { gpui_base::ScrollbarPlacement::BottomRight };
-    gpui_base::Scrollbar::vertical(handle).id(id).placement(placement)
+    let round = px(999.);
+    let (normal_inset, hover_inset) = (px((TRACK - THUMB) / 2.), px((TRACK - THUMB_HOVER) / 2.));
+    gpui_base::Scrollbar::vertical(handle).id(id).placement(placement).min_content_ratio(LONG_RATIO).styles(|s| {
+        s.track(|t| t.width(px(TRACK)).bg(gpui::transparent_black()))
+            .track_hover(|t| t.width(px(TRACK)).bg(gpui::transparent_black()))
+            .track_active(|t| t.width(px(TRACK)).bg(gpui::transparent_black()).border_color(gpui::transparent_black()))
+            .thumb(|t| t.width(px(THUMB)).inset(normal_inset).radius(round).min_length(px(32.)))
+            .thumb_hover(|t| t.width(px(THUMB_HOVER)).inset(hover_inset).radius(round).min_length(px(32.)))
+            .thumb_active(|t| t.width(px(THUMB_HOVER)).inset(hover_inset).radius(round).min_length(px(32.)))
+    })
 }
 
 #[cfg(test)]
@@ -221,6 +251,51 @@ mod tests {
         assert!(gpui::smooth_step(100., Duration::from_millis(50)) > gpui::smooth_step(100., frame));
         // backwards the same
         assert!(gpui::smooth_step(-100., frame) < 0.);
+    }
+
+    /// A short pane never gets a scrollbar: no overflow, or only a few
+    /// pixels (rounding, a trailing margin), draws nothing; real overflow
+    /// does. A pane that passes its trailing space draws only past it.
+    #[test]
+    fn only_real_overflow_draws_a_bar() {
+        use gpui_base::{MIN_OVERFLOW, overflows};
+        let view = px(600.);
+        assert!(!overflows(px(300.), view, MIN_OVERFLOW));
+        assert!(!overflows(view, view, MIN_OVERFLOW));
+        assert!(!overflows(view + px(1.), view, MIN_OVERFLOW));
+        assert!(!overflows(view + MIN_OVERFLOW, view, MIN_OVERFLOW));
+        assert!(overflows(view + MIN_OVERFLOW + px(1.), view, MIN_OVERFLOW));
+        assert!(overflows(px(5000.), view, MIN_OVERFLOW));
+        // settings: 72 px of bottom padding is not content
+        assert!(!overflows(view + px(70.), view, px(72.)));
+        assert!(overflows(view + px(73.), view, px(72.)));
+        // a negative threshold is treated as none
+        assert!(!overflows(view, view, px(-5.)));
+    }
+
+    /// Chat and member list: a bar only for very long content, at least
+    /// three times the visible height.
+    #[test]
+    fn only_very_long_lists_draw_a_bar() {
+        use gpui_base::{MIN_OVERFLOW, shows_scrollbar};
+        let view = px(600.);
+        let shows = |content: f32| shows_scrollbar(px(content), view, MIN_OVERFLOW, LONG_RATIO);
+        assert!(!shows(300.));
+        assert!(!shows(600.));
+        assert!(!shows(1200.)); // one more screen below: wheel only
+        assert!(!shows(1799.));
+        assert!(shows(1800.)); // twice the visible height out of view
+        assert!(shows(20_000.));
+        // without a ratio any real overflow counts
+        assert!(shows_scrollbar(px(700.), view, MIN_OVERFLOW, 0.));
+        // a tiny viewport still needs real overflow
+        assert!(!shows_scrollbar(px(0.), px(0.), MIN_OVERFLOW, LONG_RATIO));
+    }
+
+    #[test]
+    fn the_bar_is_slim_and_fits_its_strip() {
+        assert!(THUMB < THUMB_HOVER && THUMB_HOVER < TRACK);
+        assert!(THUMB <= 4.);
     }
 
     #[test]

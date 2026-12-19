@@ -759,7 +759,8 @@ pub fn frame(
                         .track_scroll(&handle)
                         .child(body),
                 )
-                .child(crate::ui::scrolling::bar(&handle, SharedString::from(format!("{id}-bar"))))
+                // (fixI) no scrollbar on the panel itself: a thread's chat
+                // inside draws its own (ui/scrolling.rs, chat and members only)
         })
 }
 
