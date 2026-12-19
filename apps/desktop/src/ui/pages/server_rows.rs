@@ -204,7 +204,7 @@ pub fn tournaments_link(state: &Entity<AppState>, server: &str, cx: &App) -> Opt
         return None;
     }
     let live = live_now(state, server, cx);
-    let current = matches!(&s.route, Route::ServerTournaments { server: sv, .. } if sv == server);
+    let current = matches!(&crate::ui::sidebar::list_route(s), Route::ServerTournaments { server: sv, .. } if sv == server);
     let (st, sv) = (state.clone(), server.to_owned());
     let fg = if current { tok::fg_primary() } else { tok::fg_secondary() };
     Some(

@@ -298,7 +298,7 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
             .when(!rtl, |d| d.border_r_1())
             .when(rtl, |d| d.border_l_1())
             .border_color(tok::border_subtle())
-            .child(crate::ui::sidebar::channel_list(state, server_id.as_deref(), cx))
+            .child(crate::ui::sidebar::channel_list_at(state, server_id.as_deref(), &route, cx))
     });
     // the line between the views: 2 px in the accent, an 8 px grip; it
     // brightens over 120 ms ease when pointed at (lane motion)

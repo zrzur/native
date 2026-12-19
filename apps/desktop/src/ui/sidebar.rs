@@ -241,6 +241,8 @@ fn saved_notes(s: &AppState) -> Option<String> {
 fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     let p = super::colors(cx);
     let s = state.read(cx);
+    // the place this list marks as open (split view's side: its own)
+    let route = list_route(s);
     let attention = |selected: bool| if selected { Attention::Selected } else { Attention::Normal };
     let rtl = super::is_rtl();
     let title = move |text: String| div().flex_1().min_w_0().truncate().when(rtl, |d| d.text_right()).child(text);
@@ -256,7 +258,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     let st = state.clone();
     list = list
         .child(
-            menu_button("home-home", attention(matches!(s.route, Route::Home)), icon("house", 20.), false)
+            menu_button("home-home", attention(matches!(route, Route::Home)), icon("house", 20.), false)
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
                 .child(title(t("Home").into_owned())),
         )
@@ -267,7 +269,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     let st = state.clone();
     list = list
         .child(
-            menu_button("home-friends", attention(matches!(s.route, Route::Friends)), icon("users", 20.), false)
+            menu_button("home-friends", attention(matches!(route, Route::Friends)), icon("users", 20.), false)
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Friends, cx)))
                 .child(title(t("Friends").into_owned()))
                 .when(requests > 0, |d| {
@@ -296,7 +298,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         let st = state.clone();
         list = list
             .child(
-                menu_button("home-events", attention(matches!(s.route, Route::MyEvents)), icon("calendar", 20.), false)
+                menu_button("home-events", attention(matches!(route, Route::MyEvents)), icon("calendar", 20.), false)
                     .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::MyEvents, cx)))
                     .child(title(t("My events").into_owned())),
             )
@@ -307,7 +309,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     if s.config.as_ref().is_some_and(|c| c.feature("teams")) {
         list = list
             .child(
-                menu_button("home-teams", attention(matches!(s.route, Route::Teams)), icon("users-three", 20.), false)
+                menu_button("home-teams", attention(matches!(route, Route::Teams)), icon("users-three", 20.), false)
                     .on_click({
                         let st = state.clone();
                         move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Teams, cx))
@@ -319,7 +321,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
 
     list = list
         .child(
-            menu_button("home-designs", attention(matches!(s.route, Route::Designs { .. })), icon("palette", 20.), false)
+            menu_button("home-designs", attention(matches!(route, Route::Designs { .. })), icon("palette", 20.), false)
                 .on_click({
                     let st = state.clone();
                     move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Designs { path: Vec::new() }, cx))
@@ -330,7 +332,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
 
     // Saved notes
     let saved = saved_notes(s);
-    let saved_selected = matches!((&s.route, &saved), (Route::Conversation(c), Some(id)) if c == id);
+    let saved_selected = matches!((&route, &saved), (Route::Conversation(c), Some(id)) if c == id);
     let st = state.clone();
     list = list.child(
         menu_button("home-saved", attention(saved_selected), icon("notebook", 20.), false)
@@ -460,7 +462,7 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
         .and_then(|u| super::profile::activity::line(s, u))
     };
     let line = if activity.is_some() { String::new() } else { line };
-    let active = matches!(&s.route, Route::Conversation(c) if *c == id);
+    let active = matches!(&list_route(s), Route::Conversation(c) if *c == id);
     let unread = s.store.is_unread(&id);
     let mentions = s.store.mention_count(&id);
     let attention = if active { Attention::Selected } else if unread { Attention::Active } else { Attention::Normal };
@@ -534,7 +536,11 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     let s = state.read(cx);
     let rtl = super::is_rtl();
     let Some(server) = s.store.servers.get(server_id) else { return v_flex().into_any_element() };
-    let current = s.current_channel();
+    // the open channel as this list knows it (split view's side: its own)
+    let current = match list_route(s) {
+        Route::Conversation(c) | Route::Channel { channel: c, .. } => Some(c),
+        _ => None,
+    };
     let perms = view_perms(s, server_id);
     let viewing = perms_view(server_id).is_some();
     let manage = perms.can_in_server(server_id, Permission::ManageChannel);
@@ -1152,6 +1158,51 @@ thread_local! {
     static LIST_COLUMNS: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
     /// (lane tall) the banner's height in Screen layout's channel-list part
     static BANNER_H: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+    /// the place the list being drawn marks as open, when not the app's
+    static LIST_ROUTE: std::cell::RefCell<Option<Route>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The place the channel list being drawn marks as open (its selected row,
+/// and the pinned Events, Tournaments, Lobby and Rules rows): split view's
+/// side draws its list for the side's own place ([`channel_list_at`]);
+/// every other list follows the app's route.
+pub fn list_route(s: &AppState) -> Route {
+    list_route_or(&s.route)
+}
+
+fn list_route_or(app: &Route) -> Route {
+    LIST_ROUTE.with(|r| r.borrow().clone()).unwrap_or_else(|| app.clone())
+}
+
+/// `draw` with `route` as the open place of the lists it draws
+fn with_list_route<T>(route: &Route, draw: impl FnOnce() -> T) -> T {
+    let before = LIST_ROUTE.with(|r| r.borrow_mut().replace(route.clone()));
+    let out = draw();
+    LIST_ROUTE.with(|r| *r.borrow_mut() = before);
+    out
+}
+
+/// [`channel_list`] marking `route` as the open place (split view's side,
+/// whose place is not the app's route: the main view's #rules stayed
+/// selected, and its Rules row lit, while the side showed #changelog)
+pub fn channel_list_at(state: &Entity<AppState>, server: Option<&str>, route: &Route, cx: &App) -> AnyElement {
+    with_list_route(route, || channel_list(state, server, cx))
+}
+
+#[cfg(test)]
+mod list_route_tests {
+    use super::*;
+
+    #[test]
+    fn the_side_list_marks_its_own_place() {
+        let main = Route::Channel { server: "S".into(), channel: "rules".into() };
+        let side = Route::Channel { server: "S".into(), channel: "changelog".into() };
+        assert_eq!(list_route_or(&main), main);
+        let seen = with_list_route(&side, || list_route_or(&main));
+        assert_eq!(seen, side);
+        // after the side's list, the main list follows the app again
+        assert_eq!(list_route_or(&main), main);
+    }
 }
 
 /// (lane tall) The tallest the server banner gets in Screen layout's

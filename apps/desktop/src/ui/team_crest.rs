@@ -65,6 +65,18 @@ impl Crest {
     }
 }
 
+/// `TEAM_CREST_CROSS_SYMBOLS`: crest symbols whose art has a cross or an X
+/// in it (a + d-pad, crossed blades, a crossguard, a four-point star, an
+/// arrow across a bow). Maher's rule: no cross shapes anywhere, so these are
+/// never drawn: [`drawn_symbol`] puts the shield in their place, and the
+/// picker leaves them out. Server data is not changed.
+pub const CROSS_SYMBOLS: &[&str] = &["gamepad", "crossed-swords", "bow", "sword-shield", "north-star", "khanjar", "sword", "controller"];
+
+/// The symbol a crest or badge is drawn with: the shield for a cross shape.
+pub fn drawn_symbol(symbol: &str) -> &str {
+    if CROSS_SYMBOLS.contains(&symbol) { "shield" } else { symbol }
+}
+
 /// Whether `symbol` is a drawn emblem (`TEAM_CREST_FIGURES`).
 pub fn is_figure(symbol: &str) -> bool {
     data::EMBLEMS.iter().any(|e| e.0 == symbol)
@@ -128,7 +140,8 @@ fn crest_svg(c: &Crest, size: f32) -> String {
         "chevron" => o.push_str(&format!(r#"<path d="M7 44.6 32 61.5 57 44.6v-3.6L32 57.9 7 41z" fill="{glyph}"/>"#)),
         _ => {}
     }
-    if let Some(e) = data::EMBLEMS.iter().find(|e| e.0 == c.symbol) {
+    let symbol = drawn_symbol(&c.symbol);
+    if let Some(e) = data::EMBLEMS.iter().find(|e| e.0 == symbol) {
         let k = 0.9 * scale;
         o.push_str(&format!(
             r#"<g transform="translate({} {}) scale({k})">"#,
@@ -154,7 +167,7 @@ fn crest_svg(c: &Crest, size: f32) -> String {
         }
         o.push_str("</g>");
     } else {
-        let name = badge_of(&c.symbol);
+        let name = badge_of(symbol);
         let b = data::BADGES.iter().find(|b| b.0 == name).unwrap_or(&data::BADGES[0]);
         let k = 1.18 * scale;
         o.push_str(&format!(
@@ -183,7 +196,7 @@ fn crest_svg(c: &Crest, size: f32) -> String {
 
 /// A badge symbol alone (`TeamBadge`), in `color`, on the 24 grid.
 fn badge_svg(name: &str, size: f32, color: &str) -> String {
-    let b = data::BADGES.iter().find(|b| b.0 == badge_of(name)).unwrap_or(&data::BADGES[0]);
+    let b = data::BADGES.iter().find(|b| b.0 == badge_of(drawn_symbol(name))).unwrap_or(&data::BADGES[0]);
     let s = size; // GPUI draws an SVG picture at 2x its own size already
     let mut o = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="{color}"><path d="{}" fill-rule="evenodd"/>"#,
@@ -454,6 +467,26 @@ mod tests {
         let svg = crest_svg(&c, 32.);
         assert!(svg.contains("#d81b60"));
         assert!(svg.starts_with("<svg"));
+    }
+
+    #[test]
+    fn cross_symbols_are_drawn_as_the_shield() {
+        let shield = |symbol: &str| Crest {
+            shape: "blade".into(),
+            symbol: symbol.into(),
+            colour: "raspberry".into(),
+            accent: None,
+        };
+        let plain = crest_svg(&shield("shield"), 32.);
+        for symbol in CROSS_SYMBOLS {
+            assert_eq!(crest_svg(&shield(symbol), 32.), plain, "{symbol} is drawn");
+            assert_eq!(badge_svg(symbol, 20., "#ffffff"), badge_svg("shield", 20., "#ffffff"), "{symbol} badge");
+        }
+        let swords = data::EMBLEMS.iter().find(|e| e.0 == "crossed-swords").unwrap().1;
+        assert!(!crest_svg(&shield("crossed-swords"), 32.).contains(swords));
+        // other emblems keep their own art
+        assert_ne!(crest_svg(&shield("headset"), 32.), plain);
+        assert_eq!(drawn_symbol("wolf-head"), "wolf-head");
     }
 
     #[test]

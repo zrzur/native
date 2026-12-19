@@ -84,10 +84,10 @@ fn set_of(symbol: &str) -> &'static str {
     }
 }
 
-/// `TEAM_CREST_CROSS_SYMBOLS`: crest symbols drawn with a cross in them
-/// (+ or a crossguard), left out of the picker for new choices (no cross
-/// shapes, design rules). A team that already has one keeps it.
-const CROSS_SYMBOLS: &[&str] = &["gamepad", "crossed-swords", "bow", "sword-shield", "north-star", "khanjar", "sword", "controller"];
+/// Crest symbols with a cross in them ([`crest::CROSS_SYMBOLS`]) are left
+/// out of the picker for new choices (no cross shapes, design rules). A team
+/// that already has one keeps it (and it is drawn as the shield).
+use crest::CROSS_SYMBOLS;
 
 /// `pickableCrestSymbols`: the symbols of a list the picker offers, no
 /// cross shapes except `keep`, the symbol the team has saved

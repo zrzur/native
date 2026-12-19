@@ -197,7 +197,7 @@ pub fn lobby_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<An
     if !lobby_row_shown(s, server) {
         return None;
     }
-    let current = matches!(&s.route, Route::Lobby { server: sv } if sv == server);
+    let current = matches!(&crate::ui::sidebar::list_route(s), Route::Lobby { server: sv } if sv == server);
     let colour = if current {
         tok::fg_primary()
     } else {
@@ -230,7 +230,7 @@ pub fn rules_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<An
         .rules_channel
         .clone()
         .filter(|c| readable(s, c))?;
-    let current = matches!(&s.route, Route::Channel { channel, .. } if *channel == rules);
+    let current = matches!(&crate::ui::sidebar::list_route(s), Route::Channel { channel, .. } if *channel == rules);
     let colour = if current {
         tok::fg_primary()
     } else {

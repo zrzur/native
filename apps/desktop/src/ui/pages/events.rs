@@ -2212,7 +2212,7 @@ pub fn events_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<A
     let events = store.map(|st| st.for_server(server)).unwrap_or_default();
     let count = events.len();
     let live = events.iter().find(|e| status(e) == "Active").cloned();
-    let current = matches!(&s.route, Route::ServerEvents { server: sv, .. } if sv == server);
+    let current = matches!(&crate::ui::sidebar::list_route(s), Route::ServerEvents { server: sv, .. } if sv == server);
     let (st, sv) = (state.clone(), server.to_owned());
     let row = hrow()
         .id(SharedString::from(format!("events-link-{server}")))
