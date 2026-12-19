@@ -252,7 +252,6 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     let scroll = super::scrolling::handle("home-list");
     let mut list =
         v_flex().id("home-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&scroll).pt(px(4.)).gap(px(4.));
-    let spacer = || div().flex_none().h(px(5.));
 
     // Home (the web's /app page)
     let st = state.clone();
@@ -261,8 +260,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             menu_button("home-home", attention(matches!(route, Route::Home)), icon("house", 20.), false)
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
                 .child(title(t("Home").into_owned())),
-        )
-        .child(spacer());
+        );
 
     // Friends, with the pending requests
     let requests = s.store.incoming_requests().len();
@@ -290,8 +288,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                             .child(requests.to_string()),
                     )
                 }),
-        )
-        .child(spacer());
+        );
 
     // My events, when the node has server events
     if s.config.as_ref().is_some_and(|c| c.feature("server_events")) {
@@ -301,8 +298,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 menu_button("home-events", attention(matches!(route, Route::MyEvents)), icon("calendar", 20.), false)
                     .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::MyEvents, cx)))
                     .child(title(t("My events").into_owned())),
-            )
-            .child(spacer());
+            );
     }
 
     // Teams, when the server has them
@@ -315,8 +311,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                         move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Teams, cx))
                     })
                     .child(title(t("Teams").into_owned())),
-            )
-            .child(spacer());
+            );
     }
 
     list = list
@@ -327,8 +322,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                     move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Designs { path: Vec::new() }, cx))
                 })
                 .child(title(t("Designs").into_owned())),
-        )
-        .child(spacer());
+        );
 
     // Saved notes
     let saved = saved_notes(s);
@@ -345,11 +339,11 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     list = list.child(
         crate::ui::kit::hrow()
             .flex_none()
-            .items_start()
+            .items_center()
             .justify_between()
             .px(px(16.))
-            .pt(px(16.))
-            .pb(px(8.))
+            .pt(px(12.))
+            .pb(px(4.))
             .text_size(px(12.))
             .line_height(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
@@ -359,7 +353,6 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 div()
                     .id("create-group")
                     .p(px(2.))
-                    .pt(px(4.))
                     .flex()
                     .cursor_pointer()
                     .text_color(tok::icon_muted())

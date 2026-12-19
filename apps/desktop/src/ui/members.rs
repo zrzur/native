@@ -492,7 +492,7 @@ fn member_row(
                             div()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(14.))
+                                .text_size(px(15.))
                                 .line_height(px(20.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(colour)

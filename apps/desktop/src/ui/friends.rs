@@ -673,7 +673,7 @@ impl FriendsView {
                                     .flex_shrink_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(15.))
+                                    .text_size(px(16.))
                                     .line_height(px(20.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(tok::fg_primary()),
@@ -683,7 +683,7 @@ impl FriendsView {
                                     .flex_none()
                                     .opacity(0.)
                                     .group_hover(group, |d| d.opacity(1.))
-                                    .text_size(px(13.))
+                                    .text_size(px(14.))
                                     .text_color(tok::fg_muted())
                                     .child(user.username.clone()),
                             ),
@@ -691,7 +691,7 @@ impl FriendsView {
                     .child(
                         kit::auto_dir(&status)
                             .truncate()
-                            .text_size(px(13.))
+                            .text_size(px(14.))
                             .line_height(px(18.))
                             .text_color(tok::fg_muted()),
                     ),
