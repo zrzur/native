@@ -567,8 +567,12 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .max_h(px(56.))
         .overflow_hidden();
     for tag in item.tags.iter().take(5) {
+        // (qa27) `<bdi>#{tag}</bdi>`: the tag's own letters decide where the
+        // "#" goes ("#design" in Arabic too, "#ألعاب" with it on the right)
+        let tag_rtl = zrzur_bidi::first_strong_direction(tag).is_some_and(|d| d.is_rtl());
         tags = tags.child(
-            hrow()
+            gpui_component::h_flex() // ltr-ok: the tag's own direction, as the web's <bdi>
+                .when(tag_rtl, |d| d.flex_row_reverse())
                 .flex_none()
                 .h(px(24.))
                 .px(px(8.))

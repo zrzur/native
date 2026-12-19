@@ -140,7 +140,83 @@ pub fn says(s: impl AsRef<str>) -> AnyElement {
     if !is_rtl() && mixed(s) {
         return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Ltr)).into_any_element();
     }
+    // (qa27) a short Arabic sentence that wraps: GPUI breaks the shaped
+    // right-to-left line from its visual left, so the sentence's end came
+    // first ("ريشًا، وافتح الميزات للجميع" above "أهدِ هذا السيرفر"). Where it
+    // may wrap it is laid out by `BidiText`; in a one-line box the marked
+    // string stays (it truncates).
+    if has_rtl(s) && first_strong_direction(s).is_some_and(|d| d.is_rtl()) {
+        return Wraps { text: SharedString::from(s.to_owned()) }.into_any_element();
+    }
     line(s).into_any_element()
+}
+
+/// (qa27) [`says`] of a right-to-left sentence, decided where the parents'
+/// text style is known: in a box that keeps one line (`whitespace_nowrap`,
+/// `truncate`, `line_clamp`) the marked string of [`line`]; anywhere else
+/// [`BidiText`] with a right-to-left base, sized like the plain string
+/// ([`BidiText::plain_min_content`]) and centred in a `text_center` box.
+struct Wraps {
+    text: SharedString,
+}
+
+impl Element for Wraps {
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, AnyElement) {
+        let style = window.text_style();
+        let one_line = style.white_space == gpui::WhiteSpace::Nowrap || style.text_overflow.is_some() || style.line_clamp.is_some();
+        let mut child = if one_line {
+            line(&self.text).into_any_element()
+        } else {
+            BidiText::new(id_of(&self.text), self.text.clone())
+                .base(BaseDirection::Fixed(Direction::Rtl))
+                .plain_min_content()
+                .into_any_element()
+        };
+        let layout_id = child.request_layout(window, cx);
+        (layout_id, child)
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        child.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        child: &mut AnyElement,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        child.paint(window, cx);
+    }
 }
 
 /// (lane sweep) A short interface sentence that may wrap (a dialog title):

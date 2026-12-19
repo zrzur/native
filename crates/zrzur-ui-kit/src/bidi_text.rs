@@ -92,12 +92,28 @@ pub struct BidiText {
     align: Option<Direction>,
     /// Code and time chips ([`Chips`]).
     chips: Option<Chips>,
+    /// (qa27) The box's `text_center()`, read where the parents' text style
+    /// is in force: with no [`BidiText::align`], every line is centred
+    /// (`text-align: center`), as a plain string's lines are.
+    centre: bool,
+    /// (qa27) Min-content as GPUI's own text measures it: the unwrapped
+    /// width ([`BidiText::plain_min_content`]).
+    plain_min: bool,
 }
 
 /// `x` of `line`'s content origin in a box `available` wide: on the side
 /// `align` names (the block's `text-align`), else on the start side of the
 /// line's own direction.
 pub fn line_x(line: &Line, available: f32, align: Option<Direction>) -> f32 {
+    line_x_in(line, available, align, false)
+}
+
+/// [`line_x`] in a box that may centre its lines (`centre`: `text-align:
+/// center` and no side of its own).
+pub fn line_x_in(line: &Line, available: f32, align: Option<Direction>, centre: bool) -> f32 {
+    if centre && align.is_none() {
+        return ((available - line.width) / 2.0).max(0.0);
+    }
     match align {
         Some(Direction::Ltr) => 0.0,
         Some(Direction::Rtl) => (available - line.width).max(0.0),
@@ -120,7 +136,17 @@ impl BidiText {
             placed: Vec::new(),
             align: None,
             chips: None,
+            centre: false,
+            plain_min: false,
         }
+    }
+
+    /// (qa27) Min-content measured as GPUI's plain text does (the whole line,
+    /// unwrapped), so an interface sentence laid out here sizes its flex
+    /// boxes as the plain string did; it still wraps in a definite width.
+    pub fn plain_min_content(mut self) -> Self {
+        self.plain_min = true;
+        self
     }
 
     /// Code and time chips, see [`Chips`].
@@ -229,9 +255,10 @@ struct Prepared {
 
 impl Prepared {
     /// What the text selection reads (`selection.rs`), lines aligned in `available`.
-    fn geometry(&self, available: f32, align: Option<Direction>) -> super::selection::Geometry {
+    fn geometry(&self, available: f32, align: Option<Direction>, centre: bool) -> super::selection::Geometry {
         super::selection::Geometry {
             align,
+            centre,
             text: self.key.text.clone(),
             layout: self.layout.clone(),
             pieces: self.pieces.clone(),
@@ -285,11 +312,14 @@ impl Element for BidiText {
         _cx: &mut App,
     ) -> (LayoutId, ()) {
         let key = self.key(window);
+        self.centre = window.text_style().text_align == TextAlign::Center;
+        let plain_min = self.plain_min;
         let slot = self.measured.clone();
         let line_height = f32::from(key.line_height);
         let layout_id = window.request_keyed_measured_layout(gpui::Style::default(), key.clone(), move |known, available, window, _cx| {
             let width = match (known.width, available.width) {
                 (Some(w), _) | (None, AvailableSpace::Definite(w)) => f32::from(w),
+                (None, AvailableSpace::MinContent) if plain_min => f32::INFINITY,
                 (None, AvailableSpace::MinContent) => 0.0,
                 (None, AvailableSpace::MaxContent) => f32::INFINITY,
             };
@@ -330,7 +360,7 @@ impl Element for BidiText {
         });
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         if let Some(order) = self.selectable {
-            super::selection::register(id, order, &hitbox, bounds, &prepared.geometry(width, self.align), window, cx);
+            super::selection::register(id, order, &hitbox, bounds, &prepared.geometry(width, self.align, self.centre), window, cx);
         }
         // inline pictures: each laid out on its own at its atom's place
         self.placed.clear();
@@ -340,7 +370,7 @@ impl Element for BidiText {
             let Some(object) = self.objects.get_mut(ix) else { continue };
             let line = &prepared.layout.lines[piece.line];
             let origin = point(
-                bounds.origin.x + px(line_x(line, width, self.align) + piece.x),
+                bounds.origin.x + px(line_x_in(line, width, self.align, self.centre) + piece.x),
                 bounds.origin.y + px(line_height * piece.line as f32 + (line_height - object.height) / 2.),
             );
             let space = size(AvailableSpace::Definite(px(object.width)), AvailableSpace::Definite(px(object.height)));
@@ -364,19 +394,20 @@ impl Element for BidiText {
         let line_height = prepared.key.line_height;
         let available = f32::from(bounds.size.width);
         let align = self.align;
+        let centre = self.centre;
         let origin_of = |piece: &Piece| {
             let line = &prepared.layout.lines[piece.line];
-            point(bounds.origin.x + px(line_x(line, available, align) + piece.x), bounds.origin.y + line_height * piece.line as f32)
+            point(bounds.origin.x + px(line_x_in(line, available, align, centre) + piece.x), bounds.origin.y + line_height * piece.line as f32)
         };
         for (line, left, right, colour, height) in chip_rects(&prepared.pieces, f32::from(line_height)) {
-            let x = bounds.origin.x + px(line_x(&prepared.layout.lines[line], available, align) + left);
+            let x = bounds.origin.x + px(line_x_in(&prepared.layout.lines[line], available, align, centre) + left);
             let y = bounds.origin.y + line_height * line as f32 + px((f32::from(line_height) - height) / 2.);
             window.paint_quad(fill(Bounds::new(point(x, y), size(px(right - left), px(height))), colour).corner_radii(px(CHIP_RADIUS)));
         }
         if self.selectable.is_some()
             && let Some(id) = id
         {
-            super::selection::paint(id, &state.hitbox, bounds, &prepared.geometry(available, align), window, cx);
+            super::selection::paint(id, &state.hitbox, bounds, &prepared.geometry(available, align, centre), window, cx);
         }
         for piece in prepared.pieces.iter().filter(|p| p.object.is_none()) {
             let origin = origin_of(piece) + point(px(0.), px(piece.dy));
@@ -406,7 +437,7 @@ impl Element for BidiText {
                     return None;
                 }
                 let line = line as usize;
-                let aligned = line_x(prepared.layout.lines.get(line)?, available, align);
+                let aligned = line_x_in(prepared.layout.lines.get(line)?, available, align, centre);
                 let piece = prepared.pieces.iter().find(|p| p.line == line && x >= aligned + p.x && x < aligned + p.x + p.width)?;
                 link_at(&links, piece.range.start)
             }
@@ -729,6 +760,17 @@ mod tests {
         assert_eq!(line_x(line, 100.0, None), 0.0);
         assert_eq!(line_x(line, 100.0, Some(Direction::Rtl)), 100.0 - line.width);
         assert_eq!(line_x(line, 100.0, Some(Direction::Ltr)), 0.0);
+    }
+
+    /// (qa27) A `text_center()` box centres every line, unless a side is set.
+    #[test]
+    fn a_centred_box_centres_each_line() {
+        let options = LayoutOptions { base: BaseDirection::Fixed(Direction::Rtl), max_width: 100.0, atoms: &[] };
+        let layout = layout_paragraph("أهد هذا السيرفر", &options, |_, r| r.len() as f32);
+        let line = &layout.lines[0];
+        assert_eq!(line_x_in(line, 100.0, None, true), (100.0 - line.width) / 2.0);
+        assert_eq!(line_x_in(line, 100.0, None, false), 100.0 - line.width);
+        assert_eq!(line_x_in(line, 100.0, Some(Direction::Ltr), true), 0.0);
     }
 
     #[test]

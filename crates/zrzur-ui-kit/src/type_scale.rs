@@ -23,6 +23,8 @@ pub const PORTED: &[(&str, f32, &str)] = &[
     ("ui/messages/media.rs", 13.5, "messaging/elements/voice.css:242"),
     ("ui/messages/media.rs", 11.5, "messaging/elements/voice.css:247"),
     ("ui/modals/plus_wings.rs", 17., "voice/dmCall/dmCall.css:543 (check)"),
+    ("ui/modals/plus_wings.rs", 52., "SuperchargeServer.tsx:1431 headline clamp(30px, 5vw, 52px)"),
+    ("ui/modals/plus_wings.rs", 30., "SuperchargeServer.tsx:1596 section h2 clamp(22px, 3vw, 30px)"),
     ("ui/settings/plus_page.rs", 32., "PlusPage.tsx:590 clamp(26px, 3vw, 34px)"),
     ("ui/discover.rs", 36., "discover/Hero.tsx:114 clamp(30px, 3.8cqw, 48px)"),
 ];

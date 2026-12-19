@@ -1149,8 +1149,11 @@ impl Render for PromoteServer {
                         }))
                 })
                 .child(
+                    // (qa27) one height with or without the pill, so the
+                    // three cards' titles and bars line up
                     hrow()
                         .w_full()
+                        .h(px(20.))
                         .items_center()
                         .justify_between()
                         .gap(px(8.))
@@ -1165,6 +1168,7 @@ impl Render for PromoteServer {
                                     .py(px(2.))
                                     .rounded(px(6.))
                                     .text_size(px(11.))
+                                    .line_height(px(16.))
                                     .font_weight(FontWeight::EXTRA_BOLD)
                                     .text_color(premium())
                                     .bg(premium().opacity(0.14))

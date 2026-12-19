@@ -171,7 +171,11 @@ fn give_button(id: impl Into<gpui::ElementId>, height: f32, disabled: bool) -> g
         .when(!disabled, |d| d.cursor_pointer().hover(|d| d.opacity(0.94)))
         // (lane motion) `zShine 4.2s ease-in-out infinite`: a light passes
         // over the gold now and then (under the label; not when disabled)
-        .when(!disabled, |d| d.relative().overflow_hidden().child(shine()))
+        // (qa27) the band runs between the corners: GPUI clips to
+        // rectangles, so a band over a round corner showed square edges
+        .when(!disabled, |d| {
+            d.relative().child(div().absolute().top_0().bottom_0().left(px(14.)).right(px(14.)).overflow_hidden().child(shine()))
+        })
 }
 
 /// `IconFrame::before` (zHalo 4.5 s ease-in-out): a soft gold light
@@ -1023,9 +1027,12 @@ impl Render for SuperchargeServer {
         let line = wp.line;
         let next_level_no = next.as_ref().map(|nx| nx.level);
         let here = level;
-        // one cell; the next level's column wears a gold frame
+        // one cell; the next level's column wears a gold frame, round at its
+        // top and bottom (qa27: one border colour per box in GPUI, so the
+        // row line inside the frame is drawn as a child, not the gold border)
         let cell = |next_col: bool, first: bool, last_row: bool, head: bool| {
             div()
+                .relative()
                 .flex_1()
                 .min_w(px(96.))
                 .px(px(16.))
@@ -1035,17 +1042,23 @@ impl Render for SuperchargeServer {
                 .flex_col()
                 .justify_end()
                 .when(!first, |d| d.items_center())
-                .when(!last_row, |d| d.border_b_1().border_color(line))
+                .when(!last_row && !next_col, |d| d.border_b_1().border_color(line))
+                // the content keeps the other cells' baseline: their 1 px
+                // row line, or the frame's 2 px bottom in the last row
+                .when(!last_row && next_col, |d| d.pb(px(15.)).child(div().absolute().left_0().right_0().bottom_0().h(px(1.)).bg(line)))
+                .when(last_row && next_col, |d| d.pb(px(12.)))
                 .when(next_col, |d| {
                     d.border_l_2()
                         .border_r_2()
                         .border_color(gold)
                         .bg(Hsla::from(gpui::rgba(0xFFD66B08)))
-                        .when(head, |d| d.border_t_2())
-                        .when(last_row, |d| d.border_b_2())
+                        .when(head, |d| d.border_t_2().rounded_t(px(12.)))
+                        .when(last_row, |d| d.border_b_2().rounded_b(px(12.)))
                 })
         };
+        // rows stretch their cells, so every row line runs straight
         let mut head = hrow()
+            .items_stretch()
             .text_size(px(14.))
             .child(cell(false, true, false, true).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(t("Perks").into_owned()))
             .child(
@@ -1108,6 +1121,7 @@ impl Render for SuperchargeServer {
             let last = i + 1 == count_rows;
             let dash = || div().font_weight(FontWeight::MEDIUM).text_color(p.fg_muted).child("\u{2013}").into_any_element();
             let mut r = hrow()
+                .items_stretch()
                 .text_size(px(14.))
                 .child(cell(false, true, last, false).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(label))
                 .child(cell(false, false, last, false).font_weight(FontWeight::MEDIUM).text_color(p.fg_muted).child(match free {
