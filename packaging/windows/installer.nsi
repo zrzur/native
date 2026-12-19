@@ -50,7 +50,11 @@ ShowInstDetails nevershow
 ShowUninstDetails nevershow
 AutoCloseWindow true
 
-VIProductVersion "${VERSION}.0"
+; numeric X.X.X.X for Windows; a pre-release suffix (-beta.1) is dropped here
+!ifndef VINUM
+  !define VINUM "${VERSION}"
+!endif
+VIProductVersion "${VINUM}.0"
 VIAddVersionKey /LANG=1033 "ProductName" "${NAME}"
 VIAddVersionKey /LANG=1033 "FileDescription" "${NAME} Setup"
 VIAddVersionKey /LANG=1033 "CompanyName" "Zrzur"
