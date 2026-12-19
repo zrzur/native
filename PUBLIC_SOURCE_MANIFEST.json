@@ -64,14 +64,14 @@
     },
     {
       "path": "MODIFICATIONS.md",
-      "sha256": "72464329dde7c2a1d88d983cee45f8e48fcbc27284ee1975a4e155a97eba4053",
-      "bytes": 2232,
+      "sha256": "e9a1cdb6a033f01f107d98a1e73718305078643b366ef04a0dad83ebbca9986a",
+      "bytes": 2524,
       "category": "public-documentation"
     },
     {
       "path": "NOTICE",
-      "sha256": "0f3e4e28ae9d4ef3d648ddb02b504d98351745d7a4f3297cb00327d46ca0cbc5",
-      "bytes": 3177,
+      "sha256": "adb72ce611293f4faaa7020cb540d057e507c3b0eb37c7e7a87aaf2d01cf47de",
+      "bytes": 3324,
       "category": "license-and-attribution"
     },
     {
@@ -1929,38 +1929,44 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/fonts/README.md",
+      "sha256": "76bfbb54d5d505e043039092edd7e4975d945612aaea45315f3a600133d7f802",
+      "bytes": 860,
+      "category": "public-documentation"
+    },
+    {
       "path": "apps/desktop/assets/fonts/ZrzurMono-Regular.ttf",
-      "sha256": "ea8e94c5ded7da902ab5870cbb7b0d3e077272dae9283465d3c4e103ea70075e",
-      "bytes": 92172,
+      "sha256": "424a465b32b0558985facd3658820d612d6d3cb38880542ea9fa7939d567506b",
+      "bytes": 92132,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/assets/fonts/ZrzurSans-Bold.ttf",
-      "sha256": "92609bf2233375d6c00a64426f07f18fcafc8704b322f109420d7eea707be1f8",
-      "bytes": 236756,
+      "sha256": "7a412109ef0e375f9e247ba97d2606daf772be9bca5f05e983760058365efccb",
+      "bytes": 236736,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/assets/fonts/ZrzurSans-Medium.ttf",
-      "sha256": "129e129ec12c2d380731c96f1d5b4c815251797d4a137bae89eea7fb7882d2d0",
-      "bytes": 237472,
+      "sha256": "305aa9e9b8163f8a2c9d11ba9995780d285a52a75165d5139e82d513307eebe6",
+      "bytes": 237456,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/assets/fonts/ZrzurSans-Regular.ttf",
-      "sha256": "2033d26e769be8d334b9f8c4d92e62fe5e0f18b16a7d0f54d6bfa248d16dc9eb",
-      "bytes": 233448,
+      "sha256": "ff3a470e03dfdad42124c3a371a6861fb4033bff94b567b7fad160f11b7a52ab",
+      "bytes": 233436,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/assets/fonts/ZrzurSans-SemiBold.ttf",
-      "sha256": "73362bd4e3e1fd35ff02af8049ce07932fa91d2f9ebbad9b08bf862d2bfe359e",
-      "bytes": 237752,
+      "sha256": "85550dbd7519f37f61cba54f175b1e5beef063d5159d98e0f1522958224d59e9",
+      "bytes": 237740,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/assets/fonts/names/README.md",
-      "sha256": "99957d1c425704183a77b68ec8ac8f67887f880eea1f7642b2868eecc92e9b09",
+      "sha256": "8f19bf304f3c21b590b1aa4fe2ec079fbfd1db803c569ab6efe1902e09ce02e1",
       "bytes": 2337,
       "category": "public-documentation"
     },
@@ -1972,8 +1978,8 @@
     },
     {
       "path": "apps/desktop/assets/fonts/names/build.py",
-      "sha256": "deff0b97f6b66742f55489bb49cb37c6fb7c69e117d7a996c63cedc211aa4995",
-      "bytes": 2285,
+      "sha256": "3570b4043a081cb0d411a31b76340776bee58e09e0c794e5bdc014be6d1d80af",
+      "bytes": 2517,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -2014,7 +2020,7 @@
     },
     {
       "path": "apps/desktop/assets/fonts/names/name-classic.ttf",
-      "sha256": "b6957b6d46f3dd935278700428992b767b5f7c1bb0918f65cae7ba4b9076253b",
+      "sha256": "db5557829c664c4a84561a5d19eeea04d3dd02d1f6eef4e85db748e2e6d37278",
       "bytes": 76752,
       "category": "product-source-or-build-manifest"
     },
@@ -5050,8 +5056,8 @@
     },
     {
       "path": "apps/desktop/src/ui/discover_page.rs",
-      "sha256": "182f7cd6852bd46e58b795fdaacbf721d7f5e9f1384825b82aa8a7669b7d6b61",
-      "bytes": 49932,
+      "sha256": "ce2521829571b2ff8a63ed82b1c1f0185355d6c5c6d3585a5b9741a704fc2b80",
+      "bytes": 49940,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7570,8 +7576,8 @@
     },
     {
       "path": "crates/zrzur-design/src/lib.rs",
-      "sha256": "0ca54c36920824c544b207cd1566188a4970eaa100b8007c779f4cc66a765a9a",
-      "bytes": 5747,
+      "sha256": "3380ca64ff819add559314022086c724fc92a3a619a7b7b61bdc49075ab9e2d3",
+      "bytes": 5733,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -8884,7 +8890,7 @@
     },
     {
       "path": "crates/zrzur-ui-kit/src/lib.rs",
-      "sha256": "5292f37c35c21d4c86934be9a4595721eb4baa038ef3d57001c3e33d09d4c919",
+      "sha256": "a6a6e100e73e8ac78657646f8c16da75b0f262c00e986e4ed7f83b63c6ed6db3",
       "bytes": 16765,
       "category": "product-source-or-build-manifest"
     },
