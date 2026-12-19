@@ -1286,22 +1286,29 @@ fn quiet(id: &'static str, icon_name: &'static str, label: String) -> gpui::Stat
         .text_color(tok::fg_secondary())
         .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
         .active(|d| d.bg(tok::nav_selected()))
-        .child(
-            div()
-                .relative()
-                .size(px(16.))
-                .child(icon(icon_name, 16., tok::icon_neutral()))
-                .child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .opacity(0.)
-                        .group_hover(id, |s| s.opacity(1.))
-                        .child(icon(icon_name, 16., tok::icon_hover())),
-                ),
-        )
+        // (lane fixQ) the settings gear turns on hover, as every gear does
+        .when(crate::ui::kit::alive::is_gear(icon_name), |d| {
+            d.relative().child(crate::ui::kit::alive::gear(id, 16., tok::icon_neutral(), tok::icon_hover()))
+        })
+        .when(!crate::ui::kit::alive::is_gear(icon_name), |d| {
+            d.child(
+                div()
+                    .relative()
+                    .size(px(16.))
+                    .child(icon(icon_name, 16., tok::icon_neutral()))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .opacity(0.)
+                            .group_hover(id, |s| s.opacity(1.))
+                            .child(icon(icon_name, 16., tok::icon_hover())),
+                    ),
+            )
+        })
         .child(label)
+        .when(crate::ui::kit::alive::is_gear(icon_name), |d| d.child(crate::ui::kit::alive::sensor(id)))
 }
 
 /// Development commands for Home (debug builds): `home` opens it,

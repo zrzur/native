@@ -41,7 +41,8 @@ pub mod shared;
 pub mod user;
 pub mod voice_participant;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -295,6 +296,9 @@ struct Open {
     sub: Option<(usize, bool)>,
     /// Where the open submenu was last drawn, for clicks inside it
     sub_bounds: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
+    /// (lane fixQ) Where each submenu row was last drawn (window
+    /// coordinates): its submenu is placed next to it, outside the menu
+    sub_rows: Rc<RefCell<HashMap<usize, gpui::Bounds<Pixels>>>>,
     _watch: Option<gpui::Subscription>,
 }
 
@@ -338,6 +342,7 @@ pub fn open_at(at: Point<Pixels>, state: Option<&Entity<AppState>>, build: Build
             hovered: None,
             sub: None,
             sub_bounds: Rc::new(Cell::new(None)),
+            sub_rows: Rc::new(RefCell::new(HashMap::new())),
             _watch: watch,
         });
         cx.notify();
@@ -467,25 +472,18 @@ impl Render for MenuHost {
             return div().into_any_element();
         };
         let leaving = self.open.is_none();
-        let (hovered, sub, sub_bounds) = match self.open.as_ref() {
-            Some(open) => (open.hovered, open.sub, open.sub_bounds.clone()),
-            None => (None, None, Rc::new(Cell::new(None))),
+        let (hovered, sub, sub_bounds, sub_rows) = match self.open.as_ref() {
+            Some(open) => (open.hovered, open.sub, open.sub_bounds.clone(), open.sub_rows.clone()),
+            None => (None, None, Rc::new(Cell::new(None)), Rc::new(RefCell::new(HashMap::new()))),
         };
         let menu = build(window, cx);
         if menu.entries.is_empty() {
             return div().into_any_element();
         }
         let rtl = crate::ui::is_rtl();
-        let viewport = window.viewport_size();
         let menu_anchor = menu.anchor;
-        let width = menu.max_w.unwrap_or(menu.min_w);
-        // the submenu opens on the reading side and flips when there is no room
-        let sub_on_start_side = if rtl {
-            f32::from(at.x) - width - 5. - width < 8.
-        } else {
-            f32::from(at.x) + width + 5. + width > f32::from(viewport.width) - 8.
-        };
-        let sub_left = rtl != sub_on_start_side;
+        // (lane fixQ) the open submenu, drawn after the menu as its own layer
+        let mut sub_panel: Option<(usize, AnyElement)> = None;
 
         let mut rows: Vec<AnyElement> = Vec::new();
         for (ix, entry) in menu.entries.into_iter().enumerate() {
@@ -497,7 +495,15 @@ impl Render for MenuHost {
                 Entry::Sub(item, children) => {
                     let is_hovered = hovered == Some((None, ix));
                     let showing = sub.is_some_and(|(r, _)| r == ix);
-                    let mut row = div().relative().child(self.row(serial, (None, ix), item, is_hovered || showing, true, window, cx));
+                    let measured = sub_rows.clone();
+                    let row = div()
+                        .relative()
+                        .child(
+                            canvas(move |b, _, _| { measured.borrow_mut().insert(ix, b); }, |_, _, _, _| {})
+                                .absolute()
+                                .size_full(),
+                        )
+                        .child(self.row(serial, (None, ix), item, is_hovered || showing, true, window, cx));
                     if showing {
                         let mut sub_rows: Vec<AnyElement> = Vec::new();
                         for (j, child) in children.into_iter().enumerate() {
@@ -512,10 +518,7 @@ impl Render for MenuHost {
                         let cell = sub_bounds.clone();
                         let panel = surface(&menu.min_w, Some(280.))
                             .id(SharedString::from(format!("menu-sub-{ix}")))
-                            .absolute()
-                            .top(px(-7.))
-                            .map(|d| if sub_left { d.right(px(0.)).mr(gpui::relative(1.)) } else { d.left(gpui::relative(1.)) })
-                            .map(|d| if sub_left { d.mr(px(5.)) } else { d.ml(px(5.)) })
+                            .occlude()
                             .child(canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {}).absolute().size_full())
                             .children(sub_rows);
                         // the web's Motion wrapper: leaving the submenu closes it
@@ -531,7 +534,9 @@ impl Render for MenuHost {
                             }
                         }));
                         // ContextMenu.tsx: the submenu's <Motion> (opacity 0, x -4 →
-                        // 120ms ease-out; still when motion is still)
+                        // 120ms ease-out, mirrored in right-to-left; still when
+                        // motion is still). A relative nudge, not a margin: the
+                        // anchored layer measures its child without margins.
                         let panel = crate::ui::kit::presence::micro(
                             panel,
                             SharedString::from(format!("menu-sub-in-{serial}-{ix}")),
@@ -540,10 +545,10 @@ impl Render for MenuHost {
                             cx,
                             move |d, t| {
                                 let k = 1. - t;
-                                (if sub_left { d.mr(px(5. + 4. * k)) } else { d.ml(px(5. - 4. * k)) }).opacity(t)
+                                d.left(px(if rtl { 4. * k } else { -4. * k })).opacity(t)
                             },
                         );
-                        row = row.child(panel);
+                        sub_panel = Some((ix, panel.into_any_element()));
                     } else {
                         sub_bounds.set(None);
                     }
@@ -574,17 +579,55 @@ impl Render for MenuHost {
             .when_some(menu.max_h, |d, h| d.max_h(px(h)).overflow_y_scroll())
             .children(rows);
 
-        deferred(
-            anchored()
-                .anchor(menu_anchor)
-                .position(at)
-                .snap_to_window_with_margin(px(8.))
-                .child(frame.apply(div().relative()).occlude().child(body).when(leaving, |d| {
-                    d.child(div().id("context-menu-leaving").absolute().top_0().left_0().size_full().occlude())
-                })),
-        )
-        .with_priority(200)
-        .into_any_element()
+        // (lane fixQ) The submenu was an absolute child of its row, placed
+        // with `right: 0` plus a margin that a second margin call replaced:
+        // in right-to-left it sat right on top of the menu (owner's report
+        // 2026-12-19, the notification and mute submenus). Now it is its own
+        // layer attached to its row's outer side: the left in right-to-left,
+        // the right in left-to-right, 4 px clear of the menu's edge (the
+        // row sits 7 px in: 6 px padding, 1 px border), its first item level
+        // with the row; it moves to the other side when it does not fit,
+        // and up when it would run past the bottom of the window.
+        const SUB_OUT: f32 = 7. + 4.;
+        let sub_layer = sub_panel.and_then(|(ix, panel)| {
+            let Some(target) = sub_rows.borrow().get(&ix).copied() else {
+                // the row is measured as it is drawn: place it next frame
+                window.request_animation_frame();
+                return None;
+            };
+            let (corner, anchor, dx) = if rtl {
+                (gpui::Anchor::TopLeft, gpui::Anchor::TopRight, -SUB_OUT)
+            } else {
+                (gpui::Anchor::TopRight, gpui::Anchor::TopLeft, SUB_OUT)
+            };
+            Some(
+                deferred(
+                    anchored()
+                        .attach(target, corner)
+                        .anchor(anchor)
+                        .offset(point(px(dx), px(-7.)))
+                        .snap_to_window_with_margin(px(8.))
+                        .child(panel),
+                )
+                .with_priority(201),
+            )
+        });
+
+        div()
+            .child(
+                deferred(
+                    anchored()
+                        .anchor(menu_anchor)
+                        .position(at)
+                        .snap_to_window_with_margin(px(8.))
+                        .child(frame.apply(div().relative()).occlude().child(body).when(leaving, |d| {
+                            d.child(div().id("context-menu-leaving").absolute().top_0().left_0().size_full().occlude())
+                        })),
+                )
+                .with_priority(200),
+            )
+            .children(sub_layer)
+            .into_any_element()
     }
 }
 
@@ -672,12 +715,19 @@ impl MenuHost {
         let on_click = item.on_click.clone();
         let keep_open = item.keep_open;
         let disabled = item.disabled;
-        let icon = item.icon.as_ref().map(|g| glyph(g, 18., icon_color, window, cx));
+        // (lane fixQ) the settings gear turns on hover, as every gear does
+        let gear = matches!(&item.icon, Some(Glyph::Icon(n)) if crate::ui::kit::alive::is_gear(n)) && !item.disabled;
+        let icon = if gear {
+            Some(crate::ui::kit::alive::gear(id.clone(), 18., icon_color, icon_color).into_any_element())
+        } else {
+            item.icon.as_ref().map(|g| glyph(g, 18., icon_color, window, cx))
+        };
         let action = item.action.as_ref().map(|g| glyph(g, 16., icon_color, window, cx));
         let label = item.label.clone();
         let sub = item.sub.clone();
         crate::ui::kit::hrow()
-            .id(id)
+            .id(id.clone())
+            .relative()
             .gap(px(10.))
             .items_center()
             .min_h(px(36.))
@@ -742,6 +792,7 @@ impl MenuHost {
                     }),
             )
             .when_some(action, |d, g| d.child(g))
+            .when(gear, |d| d.child(crate::ui::kit::alive::sensor(id)))
     }
 }
 

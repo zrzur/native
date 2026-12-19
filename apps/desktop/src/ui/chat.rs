@@ -329,7 +329,8 @@ impl IconBtn {
             hover_bg: None,
             tooltip: None,
             label: None,
-            feel: crate::ui::kit::alive::Feel::press(),
+            // (lane fixQ) a gear turns, every other icon presses
+            feel: crate::ui::kit::alive::feel_for(icon),
         }
     }
     /// (lane fixJ) How the icon moves (a press by default).
@@ -2894,7 +2895,7 @@ impl ChatView {
         let settings = (can_settings).then(|| {
             let (st, ch) = (state.clone(), channel.clone());
             IconBtn::new("header-channel-settings", "gear-six", 32., 20.)
-                .feel(crate::ui::kit::alive::Feel::spin(90.))
+                .feel(crate::ui::kit::alive::GEAR)
                 .tooltip(t("Channel settings").into_owned())
                 .build()
                 .on_click(move |_, _, cx| {

@@ -117,7 +117,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .child({
             let st = st.clone();
             // (lane fixJ) the gear turns as the pointer arrives, as Discord's
-            control("dock-settings", "gear-six", t("User settings").into_owned(), false, false, Feel::spin(90.))
+            control("dock-settings", "gear-six", t("User settings").into_owned(), false, false, alive::GEAR)
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx)))
         });
 

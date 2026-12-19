@@ -828,7 +828,9 @@ impl Render for Picker {
             .bg(if open { crate::ui::settings::parts::tab_active_bg() } else { tok::bg_input() })
             .cursor_pointer()
             .hover(|d| d.bg(crate::ui::settings::parts::tab_active_bg()))
-            .child(vector_icon("gear-six", 20., tok::fg_primary()))
+            // (lane fixQ) the settings gear turns on hover, as every gear does
+            .child(crate::ui::kit::alive::gear("share-settings-open", 20., tok::fg_primary(), tok::fg_primary()))
+            .child(crate::ui::kit::alive::sensor("share-settings-open"))
             .tooltip(crate::ui::kit::tooltip::tooltip(t("Stream settings").into_owned()))
             .on_click(cx.listener(|p, _, _, cx| {
                 // the click that closed the card (outside it, on the gear) does not open it again

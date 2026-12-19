@@ -832,8 +832,10 @@ impl OverlayView {
             .child({
                 // its settings (the overlay page's gear)
                 let ov2 = self.overlay.clone();
+                let gear_id = SharedString::from(format!("overlay-gear-{name}"));
                 div()
                     .id(SharedString::from(format!("gear-{name}")))
+                    .relative()
                     .size(px(22.))
                     .rounded(px(6.)) // (lane buttons) no icon in a circle
                     .flex()
@@ -849,7 +851,11 @@ impl OverlayView {
                         let Some(v) = ov2.read(cx).view.clone() else { return };
                         v.update(cx, |v, cx| v.toggle_menu(name, window, cx));
                     })
-                    .child(Icon::new(L::Settings).size(px(13.)))
+                    // (lane fixQ) the settings gear turns on hover, as every gear does
+                    .child(crate::ui::kit::alive::layer(gear_id.clone(), crate::ui::kit::alive::GEAR, |pose| {
+                        Icon::new(L::Settings).size(px(13.)).transform(pose.transformation()).into_any_element()
+                    }))
+                    .child(crate::ui::kit::alive::sensor(gear_id))
             });
         let label = label.on_mouse_down(MouseButton::Left, grab(name, rx, ry));
         div()

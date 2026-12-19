@@ -435,6 +435,13 @@ fn action_row(
     disabled: bool,
     on: impl Fn(&mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
+    // (lane fixQ) the settings gear turns on hover, as every gear does
+    if crate::ui::kit::alive::is_gear(glyph) {
+        let picture = crate::ui::kit::alive::gear(id, 16., look::fg_secondary(), look::fg_primary()).into_any_element();
+        return row_with(SharedString::from(id), picture, words, disabled, on)
+            .relative()
+            .when(!disabled, |d| d.child(crate::ui::kit::alive::sensor(id)));
+    }
     let picture = icons::icon(glyph, 16., look::fg_secondary()).into_any_element();
     row_with(SharedString::from(id), picture, words, disabled, on)
 }

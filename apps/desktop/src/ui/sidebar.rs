@@ -913,8 +913,11 @@ fn view_as_banner(s: &AppState, server_id: &str) -> Option<AnyElement> {
 /// `ToolButtonBase`: 26 x 26, radius 6, `--z-fg-muted`; on hover the nav
 /// hover fill and the primary colour. Icons 16.
 fn tool_button(id: SharedString, glyph: &str, label: String) -> gpui::Stateful<gpui::Div> {
+    // (lane fixQ) the settings gear turns on hover, as every gear does
+    let gear = crate::ui::kit::alive::is_gear(glyph);
     div()
-        .id(id)
+        .id(id.clone())
+        .relative()
         .flex_none()
         .size(px(26.))
         .rounded(px(6.))
@@ -925,7 +928,16 @@ fn tool_button(id: SharedString, glyph: &str, label: String) -> gpui::Stateful<g
         .text_color(tok::fg_muted())
         .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
-        .child(icon(glyph, 16.))
+        .map(|d| {
+            if gear {
+                d.child(crate::ui::kit::alive::layer(id.clone(), crate::ui::kit::alive::GEAR, |pose| {
+                    icon("gear-six", 16.).transform(pose.transformation()).into_any_element()
+                }))
+                .child(crate::ui::kit::alive::sensor(id))
+            } else {
+                d.child(icon(glyph, 16.))
+            }
+        })
 }
 
 /// The channels of a server as the list shows them, top to bottom: a

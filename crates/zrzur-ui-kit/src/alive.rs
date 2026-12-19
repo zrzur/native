@@ -98,6 +98,39 @@ impl Feel {
     }
 }
 
+// ------------------------------------------------------------ the gear
+
+/// (lane fixQ) The settings gear, the same everywhere (Maher, 2026-12-19:
+/// every settings button turns, not only some): a quarter turn as the
+/// pointer arrives, the press while held. Buttons get it from their icon
+/// name ([`feel_for`]) or draw the gear with [`gear`], so a new gear turns
+/// without anyone remembering to ask for it.
+pub const GEAR: Feel = Feel::spin(90.);
+
+/// Whether an icon name is the settings gear (the registry's `gear-six`,
+/// the menus' `settings` / `settings-fill`).
+pub fn is_gear(icon: &str) -> bool {
+    matches!(icon, "gear-six" | "gear" | "settings" | "settings-fill")
+}
+
+/// How an icon button moves, by its icon: the gear turns, the rest press.
+pub fn feel_for(icon: &str) -> Feel {
+    if is_gear(icon) { GEAR } else { Feel::press() }
+}
+
+/// The settings gear of button `id`, `size` px (the web's outline) in
+/// `rest`, easing to `hover` as the pointer arrives, turning with the
+/// button: put [`sensor`]`(id)` as the last child of the `relative()`
+/// button (or let an existing `touch_sensor` with the same id do it).
+pub fn gear(id: impl Into<SharedString>, size: f32, rest: Hsla, hover: Hsla) -> Layer {
+    layer(id, GEAR, move |pose| {
+        let color = super::presence::lerp_color(rest, hover, pose.hover.clamp(0., 1.));
+        vector(super::icon::drawing("gear-six").unwrap_or("<svg></svg>"), size, color, 1.5, false)
+            .with_transformation(pose.transformation())
+            .into_any_element()
+    })
+}
+
 /// Where the icon is drawn now, relative to rest.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
@@ -454,6 +487,11 @@ mod tests {
         assert!((lift.dy + 1.5).abs() < 1e-5 && (lift.scale - 1.06).abs() < 1e-5);
         assert_eq!(pose(Feel::spin(90.), 1., 0., 1., 0.).turn, 90.);
         assert_eq!(pose(Feel::spin(90.), 0.5, 0., 1., 0.).turn, 45.);
+        // (lane fixQ) every gear turns the same, the other icons only press
+        assert_eq!(feel_for("gear-six"), GEAR);
+        assert_eq!(feel_for("settings"), GEAR);
+        assert_eq!(feel_for("microphone"), Feel::press());
+        assert_eq!(pose(GEAR, 1., 0., 1., 0.).turn, 90.);
     }
 
     #[test]

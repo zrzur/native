@@ -300,6 +300,8 @@ pub struct Row {
     text_basis: Option<f32>,
     /// (lane detailA) first / last row of a panel: its top / bottom corners
     corners: (bool, bool),
+    /// (lane fixQ) its icon is the settings gear (it turns on hover)
+    gear: bool,
 }
 
 pub fn row(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Row {
@@ -317,11 +319,13 @@ pub fn row(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Row {
         on_click: None,
         text_basis: None,
         corners: (false, false),
+        gear: false,
     }
 }
 
 impl Row {
     pub fn icon(mut self, icon: L) -> Self {
+        self.gear = matches!(icon, L::Settings);
         self.icon = Some(Icon::new(icon).size(px(20.)).into_any_element());
         self
     }
@@ -399,6 +403,17 @@ impl gpui::RenderOnce for RowEl {
         let hover = p.hover;
         let pressed = p.selected;
         let icon_color = if r.danger { danger(&p) } else { icon_neutral(&p) };
+        // (lane fixQ) the settings gear turns on hover, as every gear does
+        let gear_key = (r.gear && clickable).then(|| SharedString::from(format!("parts-row-gear-{:?}", r.id)));
+        let icon = match &gear_key {
+            Some(k) => Some(
+                zrzur_ui_kit::alive::layer(k.clone(), zrzur_ui_kit::alive::GEAR, |pose| {
+                    Icon::new(L::Settings).size(px(20.)).transform(pose.transformation()).into_any_element()
+                })
+                .into_any_element(),
+            ),
+            None => r.icon,
+        };
         let title_color = if r.danger { danger(&p) } else { p.fg_primary };
         let chevron = if is_rtl() { L::ChevronLeft } else { L::ChevronRight };
         let on_click = r.on_click.clone();
@@ -424,7 +439,7 @@ impl gpui::RenderOnce for RowEl {
                     }
                 })
             })
-            .when_some(r.icon, |d, icon| {
+            .when_some(icon, |d, icon| {
                 d.child(div().flex_none().min_w(px(20.)).size(px(24.)).flex().items_center().justify_center().text_color(icon_color).child(icon))
             })
             .child(
@@ -453,6 +468,7 @@ impl gpui::RenderOnce for RowEl {
                 None => d,
             })
             .children(touch.map(|(_, sensor)| sensor))
+            .when_some(gear_key, |d, k| d.child(zrzur_ui_kit::alive::sensor(k)))
     }
 }
 
@@ -589,6 +605,7 @@ pub fn toolbar_button(p: &Palette, id: impl Into<ElementId>, icon: L, size: f32)
     let (hover, hover_fg, rest_fg) = (p.hover, p.fg_primary, icon_muted());
     let id: ElementId = id.into();
     let key = SharedString::from(format!("parts-toolbar-{id:?}"));
+    let gear_key = key.clone();
     div()
         .id(id)
         .relative()
@@ -606,7 +623,16 @@ pub fn toolbar_button(p: &Palette, id: impl Into<ElementId>, icon: L, size: f32)
                 .justify_center()
                 .bg(lerp_color(gpui::transparent_black(), hover, t))
                 .text_color(lerp_color(rest_fg, hover_fg, t))
-                .child(Icon::new(icon).size(px(size)))
+                .map(|d| {
+                    // (lane fixQ) the settings gear turns on hover, as every gear does
+                    if matches!(icon, L::Settings) {
+                        d.child(zrzur_ui_kit::alive::layer(gear_key, zrzur_ui_kit::alive::GEAR, move |pose| {
+                            Icon::new(L::Settings).size(px(size)).transform(pose.transformation()).into_any_element()
+                        }))
+                    } else {
+                        d.child(Icon::new(icon).size(px(size)))
+                    }
+                })
                 .into_any_element()
         }))
         .child(touch_sensor(key))
