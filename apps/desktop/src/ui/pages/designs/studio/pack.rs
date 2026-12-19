@@ -15,7 +15,7 @@ use gpui::{
     PathPromptOptions, Render, StatefulInteractiveElement, Styled, StyledImage, WeakEntity, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     v_flex,
 };
 use serde_json::{Value, json};
@@ -782,7 +782,7 @@ impl Render for Pack {
                     .bg(tok::box_bg())
                     .when(!row.include, |d| d.opacity(0.55))
                     .child(picture)
-                    .child(field_box_small(Input::new(&row.name).appearance(false).into_any_element()))
+                    .child(crate::ui::kit::text_field::input_field(("pack-row-name", row.name.entity_id()), &row.name, crate::ui::kit::text_field::FieldLook::default().height(32.).text_size(13.), false, window, cx))
                     .child(kind_chip)
                     .child(div().min_h(px(20.)).text_size(px(12.)).text_color(tok::fg_muted()).child(state))
                     .into_any_element()
@@ -937,9 +937,6 @@ impl Render for Pack {
     }
 }
 
-fn field_box_small(input: AnyElement) -> AnyElement {
-    div().w_full().min_h(px(32.)).px(px(8.)).flex().items_center().rounded(px(8.)).border_1().border_color(tok::field_border()).bg(tok::bg_input()).text_size(px(13.)).child(div().flex_1().min_w_0().child(input)).into_any_element()
-}
 
 #[cfg(test)]
 mod tests {

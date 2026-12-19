@@ -21,7 +21,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, WindowExt as _,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -1121,14 +1121,14 @@ fn knob(p: &crate::theme::Palette, id: &'static str, on: bool) -> impl IntoEleme
 }
 
 impl Render for RoomControls {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let title = {
             let s = self.state.read(cx);
             let me = s.store.me.clone();
             if room_role(&s.store, &self.channel, me.as_deref()) == Some(RoomRole::Moderator) { t("Moderate room") } else { t("Your room") }
                 .into_owned()
         };
-        let body = self.body(cx);
+        let body = self.body(window, cx);
         if !self.panel {
             return body;
         }
@@ -1181,7 +1181,7 @@ impl Render for RoomControls {
 
 impl RoomControls {
     /// The controls; in a dialog `Frame`, or bare for the panel
-    fn body(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn body(&mut self, window: &Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         let p = colors(cx);
         let fg = p.fg_primary;
         let (r, role, inside) = {
@@ -1349,20 +1349,15 @@ impl RoomControls {
         let name_row = hrow()
             .items_center()
             .gap(px(8.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h(px(36.))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(8.))
-                    .bg(fg.opacity(0.07))
-                    .text_size(px(14.))
-                    .text_color(fg)
-                    .child(Input::new(&self.name).appearance(false).w_full()),
-            )
+            // (lane inputs) the app's one field look
+            .child(div().flex_1().min_w_0().child(crate::ui::kit::text_field::input_field(
+                "room-name",
+                &self.name,
+                crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.),
+                false,
+                window,
+                cx,
+            )))
             .child(
                 small_button(fg, "room-rename", save_off, is("rename"))
                     .on_click(cx.listener(|this, _, window, cx| this.rename(window, cx)))
@@ -1573,23 +1568,14 @@ impl RoomControls {
             v_flex()
                 .gap(px(8.))
                 .child(group_title(&p, t("Let someone in").into_owned()))
-                .child(
-                    hrow()
-                        .items_center()
-                        .gap(px(8.))
-                        .h(px(36.))
-                        .px(px(12.))
-                        .rounded(px(8.))
-                        .bg(fg.opacity(0.07))
-                        .child(Icon::new(L::Search).size(px(16.)).text_color(p.fg_secondary))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_size(px(14.))
-                                .child(Input::new(&self.query).appearance(false).w_full()),
-                        ),
-                )
+                .child(crate::ui::kit::text_field::input_field(
+                    "room-let-in",
+                    &self.query,
+                    crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.).icon("magnifying-glass"),
+                    false,
+                    window,
+                    cx,
+                ))
                 .child(empty_line(
                     &p,
                     t("The people you let in can join and see the room while it is locked or hidden.").into_owned(),

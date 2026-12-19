@@ -21,7 +21,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, v_flex,
-    input::{InputEvent, Textarea, TextareaState},
+    input::{InputEvent, TextareaState},
 };
 use gpui_kit_assets::IconName as L;
 use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
@@ -911,7 +911,7 @@ impl VerificationTab {
     }
 
     /// `RequestForm`
-    fn request_form(&self, stage: Stage, cx: &mut Context<Self>) -> AnyElement {
+    fn request_form(&self, stage: Stage, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let open = is_open(stage);
         let title = match stage {
@@ -925,7 +925,7 @@ impl VerificationTab {
         let field = v_flex()
             .gap(px(6.))
             .child(label(t("About your bot").into_owned(), &p))
-            .child(Textarea::new(&self.statement))
+            .child(crate::ui::kit::text_field::textarea_field("bot-statement", &self.statement, crate::ui::kit::text_field::FieldLook::default(), window, cx))
             .child(
                 hrow()
                     .gap(px(12.))
@@ -1111,7 +1111,7 @@ impl VerificationTab {
 }
 
 impl Render for VerificationTab {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = crate::ui::colors(cx);
         let mut col = v_flex().w_full().gap(px(32.));
         match &self.verification {
@@ -1150,7 +1150,7 @@ impl Render for VerificationTab {
                     col = col.child(self.requirements(&s, cx));
                 }
                 if self.form_open() {
-                    col = col.child(self.request_form(stage, cx));
+                    col = col.child(self.request_form(stage, window, cx));
                 } else if let Some(e) = self.error.clone() {
                     col = col.child(refused(e, &p));
                 }

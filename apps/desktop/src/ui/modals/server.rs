@@ -415,7 +415,7 @@ impl Render for JoinServer {
                     .child(frame::text_field_ltr(
                         window,
                         cx,
-                        Some(t("Code").into_owned().into()),
+                        Some(t("Invite code").into_owned().into()),
                         &self.link,
                         None,
                     )),

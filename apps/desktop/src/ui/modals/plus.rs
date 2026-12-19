@@ -13,13 +13,13 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Focusable as _, AsyncApp, ClickEvent, Context, Entity, FontWeight, Hsla, InteractiveElement,
+    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, Context, Entity, FontWeight, Hsla, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
     div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     WindowExt as _,
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use serde::Deserialize;
@@ -826,19 +826,8 @@ pub(crate) fn small_label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div 
 
 /// The gift note field (`Note` textarea: 8 10 padding, radius 8, field
 /// colours, accent border when focused).
-fn note_field(p: &Palette, window: &Window, cx: &App, input: &Entity<TextareaState>) -> gpui::Div {
-    let focused = input.read(cx).focus_handle(cx).is_focused(window);
-    div()
-        .w_full()
-        .px(px(10.))
-        .py(px(8.))
-        .rounded(px(8.))
-        .border_1()
-        .border_color(if focused { p.accent } else { parts::field_border() })
-        .bg(p.field)
-        .text_size(px(14.))
-        .text_color(p.fg_primary)
-        .child(Textarea::new(input).appearance(false).w_full())
+fn note_field(_p: &Palette, window: &Window, cx: &App, input: &Entity<TextareaState>) -> gpui::Div {
+    div().w_full().child(crate::ui::kit::text_field::textarea_field(("ta", (input).entity_id()), input, crate::ui::kit::text_field::FieldLook::default().text_size(14.), window, cx))
 }
 
 /// The friends to pick from (`users.filter(Friend, !bot)`, searched by
@@ -860,27 +849,17 @@ fn friends(state: &AppState, query: &str, keep: Option<&str>) -> Vec<(String, St
 }
 
 /// `Picker` + `SearchRow`: one box, the search on top.
-fn search_box(p: &Palette, input: &Entity<InputState>, list: impl IntoElement) -> gpui::Div {
-    v_flex()
+fn search_box(_p: &Palette, input: &Entity<InputState>, list: impl IntoElement, window: &Window, cx: &App) -> gpui::Div {
+    // (lane inputs) the search is the app's one field, over the list's box
+    let search = crate::ui::kit::text_field::input_field(("picker-search", input.entity_id()), input, crate::ui::kit::text_field::FieldLook::default().height(40.).text_size(14.).icon("magnifying-glass"), false, window, cx);
+    v_flex().w_full().gap(px(8.)).child(search).child(v_flex()
         .w_full()
         .overflow_hidden()
         .rounded(px(frame::BOX_RADIUS))
         .bg(frame::box_bg())
         .border_1()
         .border_color(frame::box_border())
-        .child(
-            hrow()
-                .w_full()
-                .items_center()
-                .gap(px(8.))
-                .px(px(12.))
-                .h(px(40.))
-                .border_b_1()
-                .border_color(p.fg_primary.opacity(0.07))
-                .child(icon("magnifying-glass", 16., p.fg_muted))
-                .child(div().flex_1().min_w_0().text_size(px(14.)).text_color(p.fg_primary).child(Input::new(input).appearance(false).w_full())),
-        )
-        .child(list)
+        .child(list))
 }
 
 /// The friend's name and user name (`FriendName`).
@@ -1550,7 +1529,7 @@ impl Render for GiftPlus {
             .w_full()
             .gap(px(8.))
             .child(small_label(&p, t("Who is it for?").into_owned()))
-            .child(search_box(&p, &self.filter, rows))
+            .child(search_box(&p, &self.filter, rows, window, cx))
             .child(small_label(&p, t("How long?").into_owned()))
             .child(choice_cards(&p, "gift-months", &months, options, cx, |v: &mut Self, m| v.set_months(m)))
             .child(small_label(&p, t("Note (optional)").into_owned()))
@@ -1851,7 +1830,7 @@ impl Render for GiftLinkBuy {
                             .child(crate::ui::dir_text::says_line(tf("Sent to {0}.", &[arg(n)]))),
                     )
                 })
-                .child(search_box(&p, &self.filter, rows));
+                .child(search_box(&p, &self.filter, rows, window, cx));
             return Frame::new("gift-link")
                 .title(t("Your gift link").into_owned())
                 .description(t("Anyone with this link can redeem it once. Send it to the person it is for.").into_owned())
@@ -2103,21 +2082,15 @@ impl Render for MoveSupercharge {
                 .collect()
         };
         servers.sort_by_key(|(_, name, _, _)| name.to_lowercase());
-        let focused = self.filter.read(cx).focus_handle(cx).is_focused(window);
-        let search = div()
-            .w_full()
-            .h(px(34.))
-            .mb(px(8.))
-            .px(px(10.))
-            .flex()
-            .items_center()
-            .rounded(px(8.))
-            .border_1()
-            .border_color(if focused { wings() } else { parts::field_border() })
-            .bg(p.field)
-            .text_size(px(14.))
-            .text_color(p.fg_primary)
-            .child(Input::new(&self.filter).appearance(false).w_full());
+        // (lane inputs) the app's one field look
+        let search = div().w_full().mb(px(8.)).child(crate::ui::kit::text_field::input_field(
+            "move-servers-search",
+            &self.filter,
+            crate::ui::kit::text_field::FieldLook::default().height(34.).text_size(14.),
+            false,
+            window,
+            cx,
+        ));
         let mut list = v_flex().id("move-servers").w_full().gap(px(2.)).max_h(px(300.)).overflow_y_scroll();
         if servers.is_empty() {
             list = list.child(empty(&p, t("No servers to show.").into_owned()));

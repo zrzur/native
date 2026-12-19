@@ -17,7 +17,7 @@ use gpui::{
     Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, WeakEntity, Window, div, img, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
-    input::{InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use serde_json::{Value, json};
@@ -1955,7 +1955,7 @@ impl Render for Editor {
                 let words = parts::panel(t("Name and words").into_owned())
                     .child(parts::panel_text(t("Write them in your own language. They show on the design's public page.")))
                     .child(field(t("Name").into_owned(), field_box("design-name", &self.name, window, cx), Some(counter(&name_v, 32))))
-                    .child(field(t("Description").into_owned(), Textarea::new(&self.description).into_any_element(), Some(counter(&desc_v, 280))))
+                    .child(field(t("Description").into_owned(), crate::ui::kit::text_field::textarea_field("design-description", &self.description, crate::ui::kit::text_field::FieldLook::default(), window, cx), Some(counter(&desc_v, 280))))
                     .child(field(t("Tags").into_owned(), field_box("design-tags", &self.tags, window, cx), Some(div().child(t("Up to 8, separated by commas").into_owned()).into_any_element())));
                 let first = places(&kind)[0];
                 let stage = self.stage_box().child(self.preview(Some(first), cx)).into_any_element();

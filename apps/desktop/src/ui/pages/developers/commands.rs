@@ -33,7 +33,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon,
-    input::{InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -874,7 +874,7 @@ impl CommandsTab {
     }
 
     /// `JsonTools`
-    fn json_tools(&self, list: &[Value], _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn json_tools(&self, list: &[Value], window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let summary = disclosure_summary(
@@ -965,22 +965,8 @@ impl CommandsTab {
                 v_flex()
                     .gap(px(8.))
                     .child(field_label(t("Import").into_owned()))
-                    .child(
-                        div()
-                            .w_full()
-                            .px(px(14.))
-                            .py(px(10.))
-                            .rounded(px(10.))
-                            .bg(p.field)
-                            .border_1()
-                            .border_color(if self.import_problem.is_some() {
-                                tok::danger()
-                            } else {
-                                parts::field_border()
-                            })
-                            .font_family(crate::theme::MONO_FONT)
-                            .child(Textarea::new(&self.import).appearance(false)),
-                    )
+                    // (lane inputs) the app's one field look
+                    .child(div().w_full().font_family(crate::theme::MONO_FONT).child(crate::ui::kit::text_field::textarea_field("cmd-import", &self.import, crate::ui::kit::text_field::FieldLook::default().invalid(self.import_problem.is_some()), window, cx)))
                     .children(self.import_problem.clone().map(field_error)),
             )
             .when(self.import_changed, |d| {

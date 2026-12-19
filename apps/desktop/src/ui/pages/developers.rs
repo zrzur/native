@@ -38,7 +38,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, v_flex,
-    input::{InputEvent, Textarea, TextareaState},
+    input::{InputEvent, TextareaState},
 };
 use gpui_kit_assets::IconName as L;
 
@@ -595,7 +595,7 @@ impl Page {
             "bot" => self.tab_access(&bot, cx),
             "commands" => self.command_editor.clone().map(|e| e.into_any_element()).unwrap_or_else(|| div().into_any_element()),
             "install" => self.tab_install(&bot, cx),
-            "oauth2" => self.tab_oauth(&bot, cx),
+            "oauth2" => self.tab_oauth(&bot, window, cx),
             "verification" => self.verification.clone().map(|e| e.into_any_element()).unwrap_or_else(|| div().into_any_element()),
             "discover" => self.discover.clone().map(|e| e.into_any_element()).unwrap_or_else(|| div().into_any_element()),
             _ => self.tab_general(&bot, cx),
@@ -771,7 +771,7 @@ impl Page {
     }
 
     /// `OAuth2`: the secret, where people come back to, the sign-in link.
-    fn tab_oauth(&mut self, bot: &Bot, cx: &mut Context<Self>) -> AnyElement {
+    fn tab_oauth(&mut self, bot: &Bot, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let has_secret = matches!(&self.oauth, Load::Done(v) if v.get("has_secret").and_then(Value::as_bool) == Some(true));
         let saved: Vec<String> = match &self.oauth {
@@ -842,15 +842,7 @@ impl Page {
                             .gap(px(8.))
                             .child(super::super::modals::frame::field_label(&p, t("Redirect URIs").into_owned()))
                             .child(
-                                div()
-                                    .rounded(px(crate::ui::kit::shape::field()))
-                                    .bg(p.field)
-                                    .border_1()
-                                    .border_color(parts::field_border())
-                                    .px(px(14.))
-                                    .py(px(10.))
-                                    .text_size(px(15.))
-                                    .child(Textarea::new(&self.redirects).appearance(false).w_full()),
+                                crate::ui::kit::text_field::textarea_field(("ta", (&self.redirects).entity_id()), &self.redirects, crate::ui::kit::text_field::FieldLook::default(), window, cx),
                             ),
                     )
                     // `Actions`: the form's one action, at its end

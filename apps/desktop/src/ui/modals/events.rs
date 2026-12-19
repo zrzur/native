@@ -25,7 +25,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, WindowExt as _,
-    input::{InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -97,7 +97,6 @@ fn textarea_field(
     let st = state.read(cx);
     let len = st.value().chars().count();
     let focused = st.focus_handle(cx).is_focused(window);
-    let hover_border = parts::field_border_hover();
     v_flex()
         .w_full()
         .gap(px(8.))
@@ -122,20 +121,7 @@ fn textarea_field(
                 ),
         )
         .child(
-            div()
-                .id(id)
-                .w_full()
-                .min_h(px(72.))
-                .px(px(14.))
-                .py(px(10.))
-                .rounded(px(crate::ui::kit::shape::field()))
-                .bg(p.field)
-                .border_1()
-                .border_color(if focused { p.accent } else { parts::field_border() })
-                .when(!focused, |d| d.hover(move |d| d.border_color(hover_border)))
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(Textarea::new(state).appearance(false).w_full()),
+            crate::ui::kit::text_field::textarea_field(id, state, crate::ui::kit::text_field::FieldLook::default(), window, cx),
         )
         .when_some(helper, |d, h| d.child(frame::helper(&p, h)))
         .into_any_element()

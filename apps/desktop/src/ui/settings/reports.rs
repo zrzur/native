@@ -15,7 +15,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon,
-    input::{Textarea, TextareaState},
+    input::TextareaState,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -377,7 +377,7 @@ impl ReportsPage {
         col.into_any_element()
     }
 
-    fn standing_row(&self, p: &Palette, e: &Value, out_of_court: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
+    fn standing_row(&self, p: &Palette, e: &Value, out_of_court: Option<&str>, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let id = kit::s(e, "action_id").to_owned();
         let mut head = hrow().items_center().gap(px(12.)).flex_wrap();
         head = head.child(text(action(kit::s(e, "kind")), 14., 20., FontWeight::BOLD, p.fg_primary)).child(pill(p, category(kit::s(e, "category")), None));
@@ -425,7 +425,7 @@ impl ReportsPage {
                             v_flex()
                                 .gap(px(5.))
                                 .child(start(text(t("Why should we look at this again?"), 12., 16., FontWeight::BOLD, p.fg_secondary)))
-                                .child(Textarea::new(b).w_full())
+                                .child(crate::ui::kit::text_field::textarea_field(("appeal", b.entity_id()), b, crate::ui::kit::text_field::FieldLook::default(), window, cx))
                                 .child(start(div().text_size(px(12.)).text_color(p.fg_muted)).child(crate::ui::dir_text::says(t("Appealing doesn't lift anything by itself. A person looks at the decision again; where we can, it is someone other than the person who made it.")))),
                         )
                         .when_some(self.errors.get(&id), |d, err| d.child(start(div().text_size(px(13.)).text_color(p.danger)).child(err.clone())))
@@ -501,7 +501,7 @@ impl ReportsPage {
                 let view = cx.entity().downgrade();
                 let sid = id.clone();
                 col = col
-                    .child(v_flex().gap(px(5.)).child(start(text(t("Your answer"), 12., 16., FontWeight::BOLD, p.fg_secondary))).child(Textarea::new(b).w_full()))
+                    .child(v_flex().gap(px(5.)).child(start(text(t("Your answer"), 12., 16., FontWeight::BOLD, p.fg_secondary))).child(crate::ui::kit::text_field::textarea_field(("answer", b.entity_id()), b, crate::ui::kit::text_field::FieldLook::default(), window, cx)))
                     .when_some(self.errors.get(&id), |d, err| d.child(start(div().text_size(px(13.)).text_color(p.danger)).child(err.clone())))
                     .child(hrow().justify_end().child(small_button(p, SharedString::from(format!("reply-{id}")), t("Send").into_owned(), true, self.busy || empty_text).on_click(
                         move |_, _, cx| {
@@ -584,7 +584,7 @@ impl Render for ReportsPage {
                 if entries.is_empty() {
                     stack = stack.child(notice(&p, t("No actions have been taken on your account.").into_owned()));
                 } else {
-                    let rows: Vec<AnyElement> = entries.iter().map(|e| self.standing_row(&p, e, occ.as_deref(), cx)).collect();
+                    let rows: Vec<AnyElement> = entries.iter().map(|e| self.standing_row(&p, e, occ.as_deref(), window, cx)).collect();
                     stack = stack.child(list(&p, rows));
                 }
                 standing_sec = standing_sec.child(stack);

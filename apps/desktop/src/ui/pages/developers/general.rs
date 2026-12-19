@@ -18,7 +18,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon,
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -497,10 +497,6 @@ fn inline(id: &'static str, small: bool) -> gpui::Stateful<gpui::Div> {
         .hover(|d| d.border_color(border_strong()))
 }
 
-/// `fieldBase`
-fn field(p: &crate::theme::Palette, m: f32) -> gpui::Div {
-    div().mx(px(-m)).rounded(px(6.)).bg(p.bg_input).border_2().border_color(p.accent)
-}
 
 impl Render for GeneralTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -765,7 +761,8 @@ impl Render for GeneralTab {
         // ---- the profile card, edited in place
         let editing = self.editing;
         let name_el = if editing == Some(Editing::Name) {
-            field(&p, 6.).px(px(4.)).text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight(650.)).child(Input::new(&self.display_name).appearance(false)).into_any_element()
+            // (lane inputs) the app's one field look
+            div().mx(px(-10.)).font_weight(FontWeight(650.)).child(crate::ui::kit::text_field::input_field("dev-edit-name", &self.display_name, crate::ui::kit::text_field::FieldLook::default().height(34.).text_size(18.), false, window, cx)).into_any_element()
         } else {
             inline("dev-card-name", false)
                 .on_click(cx.listener(|this, _, window, cx| this.edit(Editing::Name, window, cx)))
@@ -773,7 +770,7 @@ impl Render for GeneralTab {
                 .into_any_element()
         };
         let pronoun_el = if editing == Some(Editing::Pronouns) {
-            field(&p, 4.).w(px(150.)).px(px(2.)).text_size(px(13.)).line_height(px(18.)).child(Input::new(&self.pronouns).appearance(false)).into_any_element()
+            div().mx(px(-10.)).w(px(170.)).child(crate::ui::kit::text_field::input_field("dev-edit-pronouns", &self.pronouns, crate::ui::kit::text_field::FieldLook::default().height(28.).text_size(13.), false, window, cx)).into_any_element()
         } else {
             let empty = pronouns.is_empty();
             inline("dev-card-pronouns", true)
@@ -785,7 +782,7 @@ impl Render for GeneralTab {
                 .into_any_element()
         };
         let bio_el = if editing == Some(Editing::Bio) {
-            field(&p, 6.).px(px(4.)).py(px(2.)).text_size(px(13.)).line_height(px(19.)).child(Textarea::new(&self.bio).appearance(false).w_full()).into_any_element()
+            div().mx(px(-14.)).child(crate::ui::kit::text_field::textarea_field("dev-edit-bio", &self.bio, crate::ui::kit::text_field::FieldLook::default().height(60.).text_size(13.), window, cx)).into_any_element()
         } else {
             let empty = bio.is_empty();
             inline("dev-card-bio", false)

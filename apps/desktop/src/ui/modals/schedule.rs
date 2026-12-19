@@ -20,7 +20,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, WindowExt as _,
-    input::{InputEvent, Textarea, TextareaState},
+    input::{InputEvent, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -686,25 +686,14 @@ fn choice(p: &crate::theme::Palette, id: impl Into<gpui::ElementId>, name: Strin
 }
 
 impl Render for ScheduleMessage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let me = cx.entity();
         let weak = me.downgrade();
         let mut fields = v_flex().w_full().gap(px(12.));
         if self.editing.is_some() {
             fields = fields.child(
-                div()
-                    .w_full()
-                    .min_h(px(72.))
-                    .px(px(12.))
-                    .py(px(8.))
-                    .rounded(px(frame::BOX_RADIUS))
-                    .border_1()
-                    .border_color(frame::box_border())
-                    .bg(p.bg_input)
-                    .text_size(px(15.))
-                    .text_color(p.fg_primary)
-                    .child(Textarea::new(&self.text).appearance(false).w_full()),
+                crate::ui::kit::text_field::textarea_field(("ta", (&self.text).entity_id()), &self.text, crate::ui::kit::text_field::FieldLook::default(), window, cx),
             );
         } else {
             let text: String = self.text(cx).chars().take(280).collect();

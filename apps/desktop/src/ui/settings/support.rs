@@ -15,14 +15,14 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    input::{InputState, Textarea, TextareaState},
+    input::{InputState, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
 use zrzur_i18n::t;
 
-use super::parts::{self, Variant, card_border, field_border, hrow, row, section, select, text, untitled};
+use super::parts::{self, Variant, card_border, hrow, row, section, select, text, untitled};
 use super::server::layout;
 use super::setx_kit::{self as kit, Load, start};
 use crate::state::{AppState, SettingsTarget};
@@ -184,23 +184,13 @@ impl Render for ContactSupport {
 // ------------------------------------------------------- a new ticket
 
 /// A text area with its label (`TextField rows`).
-fn area_field(p: &crate::theme::Palette, label: String, state: &Entity<TextareaState>) -> AnyElement {
+fn area_field(p: &crate::theme::Palette, label: String, state: &Entity<TextareaState>, window: &Window, cx: &gpui::App) -> AnyElement {
     v_flex()
         .w_full()
         .gap(px(8.))
         .child(start(text(label, 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)))
         .child(
-            div()
-                .w_full()
-                .px(px(14.))
-                .py(px(10.))
-                .rounded(px(crate::ui::kit::shape::field()))
-                .bg(p.field)
-                .border_1()
-                .border_color(field_border())
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(Textarea::new(state).appearance(false).w_full()),
+            crate::ui::kit::text_field::textarea_field(("ta", (state).entity_id()), state, crate::ui::kit::text_field::FieldLook::default(), window, cx),
         )
         .into_any_element()
 }
@@ -293,7 +283,7 @@ impl Render for NewTicket {
         let form = untitled().child(
             layout::form_panel()
                 .child(layout::field(&p, "sup-subject", Some(t("Subject").into_owned().into()), &self.subject, Some(120), window, cx))
-                .child(area_field(&p, t("Your message").into_owned(), &self.body)),
+                .child(area_field(&p, t("Your message").into_owned(), &self.body, window, cx)),
         );
         let ready = self.ready(cx) && !self.busy;
         let st = self.state.clone();
@@ -451,7 +441,7 @@ impl Render for TicketPage {
         let messages = tk["messages"].as_array().cloned().unwrap_or_default();
         let mut page = parts::page().child(head.render(&p)).child(self.talk(&p, &messages));
         if can_reply {
-            page = page.child(untitled().child(layout::form_panel().child(area_field(&p, t("Reply").into_owned(), &self.body))).render(&p));
+            page = page.child(untitled().child(layout::form_panel().child(area_field(&p, t("Reply").into_owned(), &self.body, window, cx))).render(&p));
         } else {
             page = page.child(
                 untitled()

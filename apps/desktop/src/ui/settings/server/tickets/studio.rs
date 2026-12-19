@@ -5,7 +5,7 @@
 //! blocks one by one stays in the web's studio.
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement,
     Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
@@ -363,18 +363,7 @@ pub(super) fn area(p: &Palette, id: SharedString, label: String, input: &Entity<
                 .child(text(format!("{len}/{max}"), 12., 16., FontWeight::NORMAL, if len > max { p.danger } else { p.fg_muted })),
         )
         .child(
-            div()
-                .id(id)
-                .w_full()
-                .px(px(14.))
-                .py(px(10.))
-                .rounded(px(crate::ui::kit::shape::field()))
-                .bg(p.field)
-                .border_1()
-                .border_color(if focus { p.accent } else { parts::field_border() })
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(gpui_component::input::Textarea::new(input).appearance(false).w_full()),
+            crate::ui::kit::text_field::textarea_field(id, input, crate::ui::kit::text_field::FieldLook::default(), window, cx),
         )
         .into_any_element()
 }

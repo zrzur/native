@@ -18,7 +18,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, WindowExt as _,
-    input::{InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -1101,7 +1101,7 @@ impl ReportContent {
 }
 
 impl Render for ReportContent {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity();
         let p = colors(cx);
         let mut stack = v_flex().w_full().min_w_0().gap(px(12.));
@@ -1177,7 +1177,6 @@ impl Render for ReportContent {
                 let label =
                     if self.needs_description() { t("What happened? (required)") } else { t("Anything else we should know? (optional)") };
                 let len = self.description(cx).chars().count();
-                let focus_border = p.accent;
                 stack = stack
                     .child(
                         v_flex()
@@ -1185,19 +1184,7 @@ impl Render for ReportContent {
                             .gap(px(5.))
                             .child(div().text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(p.fg_secondary).child(label.into_owned()))
                             .child(
-                                div()
-                                    .w_full()
-                                    .min_h(px(84.))
-                                    .px(px(10.))
-                                    .py(px(8.))
-                                    .rounded(px(crate::ui::kit::shape::field()))
-                                    .border_1()
-                                    .border_color(parts::border_subtle())
-                                    .bg(p.bg_input)
-                                    .text_size(px(14.))
-                                    .text_color(p.fg_primary)
-                                    .when(len > DESCRIPTION_MAX, |d| d.border_color(focus_border))
-                                    .child(Textarea::new(&self.description).appearance(false).w_full()),
+                                crate::ui::kit::text_field::textarea_field(("ta", (&self.description).entity_id()), &self.description, crate::ui::kit::text_field::FieldLook::default().invalid(len > DESCRIPTION_MAX).height(84.).text_size(14.), window, cx),
                             )
                             .child(div().text_size(px(12.)).text_color(p.fg_muted).child(format!("{len} / {DESCRIPTION_MAX}"))),
                     )

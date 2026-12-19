@@ -12,7 +12,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, WindowExt as _,
-    input::{InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -261,26 +261,12 @@ fn timeouts() -> Vec<(u64, String)> {
 /// `TextField rows=…`: the label and a multi-line field box.
 fn area_field(p: &Palette, id: &'static str, label: String, input: &Entity<TextareaState>, window: &Window, cx: &App) -> gpui::Div {
     let focus = input.read(cx).focus_handle(cx).is_focused(window);
-    let hover = parts::field_border_hover();
     v_flex()
         .w_full()
         .gap(px(8.))
         .child(start(text(label, 13., 20., FontWeight::SEMIBOLD, if focus { p.fg_primary } else { p.fg_secondary })))
         .child(
-            div()
-                .id(id)
-                .w_full()
-                .min_h(px(64.))
-                .px(px(14.))
-                .py(px(10.))
-                .rounded(px(crate::ui::kit::shape::field()))
-                .bg(p.field)
-                .border_1()
-                .border_color(if focus { p.accent } else { parts::field_border() })
-                .when(!focus, |d| d.hover(move |d| d.border_color(hover)))
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(Textarea::new(input).appearance(false).w_full()),
+            crate::ui::kit::text_field::textarea_field(id, input, crate::ui::kit::text_field::FieldLook::default().height(64.), window, cx),
         )
 }
 

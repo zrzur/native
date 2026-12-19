@@ -15,14 +15,14 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    input::{InputState, Textarea, TextareaState},
+    input::{InputState, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::t;
 
-use super::parts::{self, Variant, field_border, hrow, row, section, select, text};
+use super::parts::{self, Variant, hrow, row, section, select, text};
 use super::server::layout;
 use super::setx_kit::{self as kit, Load, start, tn, tx};
 use crate::state::AppState;
@@ -222,23 +222,13 @@ impl BugReportPage {
 
 /// A labelled multi-line field (`TextField rows`): label 13/20 600, a box
 /// in the field colours, radius 10.
-fn area_field(p: &crate::theme::Palette, label: String, state: &Entity<TextareaState>) -> AnyElement {
+fn area_field(p: &crate::theme::Palette, label: String, state: &Entity<TextareaState>, window: &Window, cx: &gpui::App) -> AnyElement {
     v_flex()
         .w_full()
         .gap(px(8.))
         .child(start(text(label, 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)))
         .child(
-            div()
-                .w_full()
-                .px(px(14.))
-                .py(px(10.))
-                .rounded(px(crate::ui::kit::shape::field()))
-                .bg(p.field)
-                .border_1()
-                .border_color(field_border())
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(Textarea::new(state).appearance(false).w_full()),
+            crate::ui::kit::text_field::textarea_field(("ta", (state).entity_id()), state, crate::ui::kit::text_field::FieldLook::default(), window, cx),
         )
         .into_any_element()
 }
@@ -313,14 +303,14 @@ impl Render for BugReportPage {
 
         let form = layout::form_panel()
             .child(layout::field(&p, "bug-title", Some(t("Title").into_owned().into()), &self.title, Some(120), window, cx))
-            .child(area_field(&p, t("What happened?").into_owned(), &self.description))
-            .child(area_field(&p, t("Steps to reproduce").into_owned(), &self.steps))
+            .child(area_field(&p, t("What happened?").into_owned(), &self.description, window, cx))
+            .child(area_field(&p, t("Steps to reproduce").into_owned(), &self.steps, window, cx))
             .child(
                 hrow()
                     .w_full()
                     .gap(px(16.))
-                    .child(div().flex_1().child(area_field(&p, t("Expected").into_owned(), &self.expected)))
-                    .child(div().flex_1().child(area_field(&p, t("Actual").into_owned(), &self.actual))),
+                    .child(div().flex_1().child(area_field(&p, t("Expected").into_owned(), &self.expected, window, cx)))
+                    .child(div().flex_1().child(area_field(&p, t("Actual").into_owned(), &self.actual, window, cx))),
             )
             .child(layout::field(&p, "bug-device", Some(t("Device (optional)").into_owned().into()), &self.device, None, window, cx));
         let pick_view = view.clone();

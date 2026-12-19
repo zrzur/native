@@ -29,7 +29,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon,
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -673,25 +673,13 @@ fn label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
 }
 
 /// `TextField`'s look around a box.
-fn boxed(p: &Palette, title: String, inner: AnyElement, tall: bool) -> AnyElement {
+fn boxed(p: &Palette, title: String, inner: AnyElement, _tall: bool) -> AnyElement {
     v_flex()
         .w_full()
         .gap(px(6.))
         .child(label(p, title))
-        .child(
-            div()
-                .w_full()
-                .min_h(px(if tall { 80. } else { 40. }))
-                .px(px(12.))
-                .py(px(if tall { 8. } else { 0. }))
-                .flex()
-                .items_center()
-                .rounded(px(crate::ui::kit::shape::field()))
-                .bg(p.field)
-                .border_1()
-                .border_color(parts::field_border())
-                .child(inner),
-        )
+        // (lane inputs) `inner` is the whole field, in the app's one look
+        .child(inner)
         .into_any_element()
 }
 
@@ -1064,7 +1052,7 @@ impl AssistantPage {
             Rc::new(|this, v, cx| this.change_global(json!({ "language": v }), cx)),
         );
         let tz = self.input("g.timezone".into(), g["timezone"].as_str().unwrap_or_default().to_owned(), Commit::Timezone, window, cx);
-        let timezone = boxed(p, t("Time zone").into_owned(), Input::new(&tz).appearance(false).w_full().into_any_element(), false);
+        let timezone = boxed(p, t("Time zone").into_owned(), crate::ui::kit::text_field::input_field(("field", (&tz).entity_id()), &tz, crate::ui::kit::text_field::FieldLook::default().height(40.), false, window, cx), false);
         let hijri = g["hijri"].as_bool().unwrap_or(false);
         let w1 = w.clone();
         let hijri_row = parts::untitled()
@@ -1149,7 +1137,7 @@ impl AssistantPage {
                         let commit = Commit::Message { module: id.clone(), key: key.clone(), lang: lang.to_owned() };
                         let placeholder = m["defaults"][lang].as_str().unwrap_or_default().to_owned();
                         let area = self.area(format!("m.{id}.{key}.{lang}"), initial, placeholder, commit, window, cx);
-                        group = group.child(boxed(p, language.to_owned(), Textarea::new(&area).appearance(false).w_full().into_any_element(), true));
+                        group = group.child(boxed(p, language.to_owned(), crate::ui::kit::text_field::textarea_field(("area", (&area).entity_id()), &area, crate::ui::kit::text_field::FieldLook::default().height(80.), window, cx), true));
                     }
                     fields = fields.child(group);
                 }
@@ -1258,7 +1246,7 @@ impl AssistantPage {
             }
             "int" => {
                 let input = self.input(format!("f.{fid}"), value_text(&value), Commit::Int { module: module.to_owned(), key }, window, cx);
-                boxed(p, title, Input::new(&input).appearance(false).w_full().into_any_element(), false)
+                boxed(p, title, crate::ui::kit::text_field::input_field(("field", (&input).entity_id()), &input, crate::ui::kit::text_field::FieldLook::default().height(40.), false, window, cx), false)
             }
             "enum" => {
                 let items: Vec<(String, String)> = options.unwrap_or_default().iter().map(|o| (value_text(o), choice_name(o))).collect();
@@ -1278,11 +1266,11 @@ impl AssistantPage {
             }
             "list" => {
                 let area = self.area(format!("f.{fid}"), strings(&value).join("\n"), String::new(), Commit::Lines { module: module.to_owned(), key }, window, cx);
-                boxed(p, title, Textarea::new(&area).appearance(false).w_full().into_any_element(), true)
+                boxed(p, title, crate::ui::kit::text_field::textarea_field(("area", (&area).entity_id()), &area, crate::ui::kit::text_field::FieldLook::default().height(80.), window, cx), true)
             }
             _ => {
                 let input = self.input(format!("f.{fid}"), value_text(&value), Commit::Text { module: module.to_owned(), key }, window, cx);
-                boxed(p, title, Input::new(&input).appearance(false).w_full().into_any_element(), false)
+                boxed(p, title, crate::ui::kit::text_field::input_field(("field", (&input).entity_id()), &input, crate::ui::kit::text_field::FieldLook::default().height(40.), false, window, cx), false)
             }
         }
     }

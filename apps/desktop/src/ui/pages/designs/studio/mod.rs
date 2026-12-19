@@ -619,7 +619,7 @@ impl Studio {
     // ------------------------------------------------------- parts
 
     /// `CreatorSuspension`
-    fn render_suspension(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_suspension(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
         let standing = match &self.standing {
             Load::Done(v) => Some(v.clone()),
@@ -677,7 +677,7 @@ impl Studio {
                         v_flex()
                             .gap(px(6.))
                             .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_primary()).child(t("Why should this decision change?").into_owned()))
-                            .child(gpui_component::input::Textarea::new(&self.appeal))
+                            .child(crate::ui::kit::text_field::textarea_field("studio-appeal", &self.appeal, crate::ui::kit::text_field::FieldLook::default().invalid(self.short), window, cx))
                             .when(self.short, |d| d.child(div().text_color(tok::danger()).child(t("Say in a sentence why.").into_owned()))),
                     )
                     .children(self.appeal_error.clone().map(|e| div().text_color(tok::danger()).child(e)))
@@ -821,7 +821,7 @@ impl Render for Studio {
                 Some(parts::says(t("You're no longer a creator. Your published designs stay up, but you can't submit new ones."))),
                 None,
             )],
-            "Suspended" => vec![self.render_suspension(cx)],
+            "Suspended" => vec![self.render_suspension(window, cx)],
             _ => vec![],
         };
         let mine_loading = self.mine.is_loading();

@@ -14,7 +14,7 @@ use gpui::{
     StatefulInteractiveElement as _, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::input::{InputEvent, InputState};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::{Arg, t, t_args};
 
@@ -115,7 +115,7 @@ impl Render for ActivityPage {
         let p = colors(cx);
         let _ = window;
         let addable = self.activity.read(cx).addable.clone();
-        let add_box = self.adding.then(|| self.add_box(&addable, &p, cx));
+        let add_box = self.adding.then(|| self.add_box(&addable, &p, window, cx));
         let a = self.activity.read(cx);
         let shares = a.sharing == Some(true);
         let detection = a.choices.detection;
@@ -146,7 +146,7 @@ impl Render for ActivityPage {
                 .gap(px(8.))
                 .items_center()
                 .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
-                .child(div().w(px(280.)).rounded(px(10.)).bg(p.field).px(px(10.)).py(px(4.)).child(Input::new(&self.filter).appearance(false)))
+                .child(div().w(px(280.)).child(crate::ui::kit::text_field::input_field("act-filter", &self.filter, crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.), false, window, cx)))
                 .child(parts::button(&p, "act-add-open", t("Add a program"), Variant::Tonal).on_click(move |_, _, cx| {
                     let _ = me_add.update(cx, |this, cx| {
                         this.adding = !this.adding;
@@ -188,7 +188,7 @@ impl Render for ActivityPage {
             let mut tools = div().flex().flex_row().gap(px(6.)).items_center().when(crate::ui::is_rtl(), |d| d.flex_row_reverse());
             if let Some(field) = editing.clone() {
                 let (id2, act2, me2) = (id.clone(), act.clone(), me.clone());
-                tools = tools.child(div().w(px(200.)).rounded(px(8.)).bg(p.field).px(px(8.)).py(px(3.)).child(Input::new(&field).appearance(false))).child(
+                tools = tools.child(div().w(px(200.)).child(crate::ui::kit::text_field::input_field(("act-rename", field.entity_id()), &field, crate::ui::kit::text_field::FieldLook::default().height(32.).text_size(14.), false, window, cx))).child(
                     parts::button(&p, SharedString::from(format!("act-{}-save", e.id)), t("Save"), Variant::Tonal).on_click(move |_, _, cx| {
                         let text = field.read(cx).value().trim().to_owned();
                         act2.update(cx, |a, cx| a.set_entry(&id2, Some(&text), None, cx));
@@ -335,7 +335,7 @@ impl Render for ActivityPage {
 impl ActivityPage {
     /// "Add a program" (`AddBox`): a running program, the name others see,
     /// the kind, Cancel / Add
-    fn add_box(&self, addable: &[String], p: &crate::theme::Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn add_box(&self, addable: &[String], p: &crate::theme::Palette, window: &Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         let me = cx.entity().downgrade();
         let pick = self.pick.clone();
         let programs = addable.iter().take(40).map(|n| {
@@ -398,7 +398,7 @@ impl ActivityPage {
             .gap(px(10.))
             .child(div().text_size(px(12.)).text_color(p.fg_muted).child(t("Running program").into_owned()))
             .child(div().flex().flex_row().flex_wrap().gap(px(6.)).children(programs))
-            .child(div().w(px(280.)).rounded(px(10.)).bg(p.field).px(px(10.)).py(px(4.)).child(Input::new(&self.pick_name).appearance(false)))
+            .child(div().w(px(280.)).child(crate::ui::kit::text_field::input_field("act-pick-name", &self.pick_name, crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.), false, window, cx)))
             .child(div().text_size(px(12.)).text_color(p.fg_muted).child(t("Kind").into_owned()))
             .child(kind_row)
             .child(

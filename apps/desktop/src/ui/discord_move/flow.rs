@@ -20,7 +20,7 @@ use gpui::{
     Task, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    input::{InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use serde_json::Value;
@@ -2240,19 +2240,7 @@ impl MovePage {
                         .child(t("Your message").into_owned()),
                 )
                 .child(
-                    div()
-                        .id("dm-message")
-                        .w_full()
-                        .min_h(px(96.))
-                        .px(px(14.))
-                        .py(px(10.))
-                        .rounded(px(crate::ui::kit::shape::field()))
-                        .bg(p.field)
-                        .border_1()
-                        .border_color(if focused { p.accent } else { parts::field_border() })
-                        .text_size(px(15.))
-                        .text_color(p.fg_primary)
-                        .child(Textarea::new(&self.text).appearance(false).w_full()),
+                    crate::ui::kit::text_field::textarea_field("dm-message", &self.text, crate::ui::kit::text_field::FieldLook::default().height(96.), window, cx),
                 ),
         )
         .child(fine(t("Posted with every mention switched off, so nobody is pinged.")))

@@ -38,7 +38,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon,
-    input::{InputEvent, Textarea, TextareaState},
+    input::{InputEvent, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -622,23 +622,7 @@ pub(crate) fn area(
                 ),
         )
         .child(
-            div()
-                .id(id)
-                .w_full()
-                .min_h(px(72.))
-                .px(px(14.))
-                .py(px(10.))
-                .rounded(px(10.))
-                .bg(p.field)
-                .border_1()
-                .border_color(if focused {
-                    p.accent
-                } else {
-                    parts::field_border()
-                })
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(Textarea::new(state).appearance(false).w_full()),
+            crate::ui::kit::text_field::textarea_field(id, state, crate::ui::kit::text_field::FieldLook::default(), window, cx),
         )
         .into_any_element()
 }

@@ -14,11 +14,11 @@ use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use serde_json::{Value, json};
@@ -438,26 +438,13 @@ fn checkbox(_p: &Palette, id: &'static str, on: bool, disabled: bool, label: Str
 }
 
 /// A labelled field around any input element.
-fn labelled(p: &Palette, label: String, input: AnyElement, tall: bool, disabled: bool) -> AnyElement {
+fn labelled(p: &Palette, label: String, input: AnyElement, _tall: bool, _disabled: bool) -> AnyElement {
     v_flex()
         .w_full()
         .gap(px(6.))
         .child(start(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary)).child(label))
-        .child(
-            div()
-                .w_full()
-                .min_h(px(if tall { 80. } else { 40. }))
-                .px(px(12.))
-                .py(px(if tall { 8. } else { 0. }))
-                .flex()
-                .items_center()
-                .rounded(px(crate::ui::kit::shape::field()))
-                .bg(p.field)
-                .border_1()
-                .border_color(parts::field_border())
-                .when(disabled, |d| d.opacity(0.5))
-                .child(input),
-        )
+        // (lane inputs) `input` is the whole field, in the app's one look
+        .child(input)
         .into_any_element()
 }
 
@@ -902,7 +889,7 @@ impl Render for ProgramDialog {
                     grid = grid.child(div().min_w(px(180.)).flex_1().child(labelled(
                         &p,
                         t("Name of the platform").into_owned(),
-                        Input::new(&self.platform_name).appearance(false).disabled(!editable).w_full().into_any_element(),
+                        crate::ui::kit::text_field::input_field(("field", (&self.platform_name).entity_id()), &self.platform_name, crate::ui::kit::text_field::FieldLook::default().height(40.).disabled(!editable), false, window, cx),
                         false,
                         !editable,
                     )));
@@ -915,21 +902,21 @@ impl Render for ProgramDialog {
                     .child(labelled(
                         &p,
                         t("Address of the channel or profile").into_owned(),
-                        Input::new(&self.channel_url).appearance(false).disabled(!editable).w_full().into_any_element(),
+                        crate::ui::kit::text_field::input_field(("field", (&self.channel_url).entity_id()), &self.channel_url, crate::ui::kit::text_field::FieldLook::default().height(40.).disabled(!editable), true, window, cx),
                         false,
                         !editable,
                     ))
                     .child(labelled(
                         &p,
                         t("Links to at least 5 original works from the last 90 days, one per line").into_owned(),
-                        Textarea::new(&self.works).appearance(false).disabled(!editable).w_full().into_any_element(),
+                        crate::ui::kit::text_field::textarea_field(("area", (&self.works).entity_id()), &self.works, crate::ui::kit::text_field::FieldLook::default().height(80.).disabled(!editable), window, cx),
                         true,
                         !editable,
                     ))
                     .child(labelled(
                         &p,
                         t("Or, if you stream: your regular livestream schedule").into_owned(),
-                        Textarea::new(&self.schedule).appearance(false).disabled(!editable).w_full().into_any_element(),
+                        crate::ui::kit::text_field::textarea_field(("area", (&self.schedule).entity_id()), &self.schedule, crate::ui::kit::text_field::FieldLook::default().height(80.).disabled(!editable), window, cx),
                         true,
                         !editable,
                     ));
@@ -938,7 +925,7 @@ impl Render for ProgramDialog {
             body = body.child(labelled(
                 &p,
                 if creator { t("What do you make, and for whom?") } else { t("What is it, and why does it fit this program?") }.into_owned(),
-                Textarea::new(&self.statement).appearance(false).disabled(!editable).w_full().into_any_element(),
+                crate::ui::kit::text_field::textarea_field(("area", (&self.statement).entity_id()), &self.statement, crate::ui::kit::text_field::FieldLook::default().height(80.).disabled(!editable), window, cx),
                 true,
                 !editable,
             ));
@@ -946,7 +933,7 @@ impl Render for ProgramDialog {
                 body = body.child(labelled(
                     &p,
                     t("Public links, one per line (website, rules page)").into_owned(),
-                    Textarea::new(&self.links).appearance(false).disabled(!editable).w_full().into_any_element(),
+                    crate::ui::kit::text_field::textarea_field(("area", (&self.links).entity_id()), &self.links, crate::ui::kit::text_field::FieldLook::default().height(80.).disabled(!editable), window, cx),
                     true,
                     !editable,
                 ));
@@ -1044,7 +1031,7 @@ impl Render for ProgramDialog {
                             .items_end()
                             .gap(px(12.))
                             .child(v_flex().gap(px(6.)).child(start(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary)).child(t("How").into_owned())).child(how))
-                            .child(div().min_w(px(200.)).flex_1().child(labelled(&p, field, Input::new(&self.domain).appearance(false).w_full().into_any_element(), false, false))),
+                            .child(div().min_w(px(200.)).flex_1().child(labelled(&p, field, crate::ui::kit::text_field::input_field(("field", (&self.domain).entity_id()), &self.domain, crate::ui::kit::text_field::FieldLook::default().height(40.), true, window, cx), false, false))),
                     );
                     match self.method {
                         "discord" => {
@@ -1273,7 +1260,7 @@ impl AppealDialog {
 }
 
 impl Render for AppealDialog {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let ok = !self.busy && self.text.read(cx).value().trim().chars().count() >= 20;
         let w = cx.entity().downgrade();
@@ -1289,7 +1276,7 @@ impl Render for AppealDialog {
                     .w_full()
                     .gap(px(12.))
                     .child(hint(&p, t("You can appeal once. Say what the team missed or what changed; a person reads it.").into_owned()))
-                    .child(labelled(&p, t("Your appeal").into_owned(), Textarea::new(&self.text).appearance(false).w_full().into_any_element(), true, false)),
+                    .child(labelled(&p, t("Your appeal").into_owned(), crate::ui::kit::text_field::textarea_field(("area", (&self.text).entity_id()), &self.text, crate::ui::kit::text_field::FieldLook::default().height(80.), window, cx), true, false)),
             )
     }
 }

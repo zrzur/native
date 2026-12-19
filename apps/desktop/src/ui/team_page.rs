@@ -13,7 +13,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    input::{InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use serde_json::{Value, json};
@@ -77,7 +77,6 @@ pub(crate) fn textarea_field(
     let st = state.read(cx);
     let len = st.value().chars().count();
     let focused = st.focus_handle(cx).is_focused(window);
-    let hover_border = parts::field_border_hover();
     let invalid = problem.is_some() || len > max;
     v_flex()
         .w_full()
@@ -103,26 +102,7 @@ pub(crate) fn textarea_field(
                 ),
         )
         .child(
-            div()
-                .id(id)
-                .w_full()
-                .min_h(px(72.))
-                .px(px(14.))
-                .py(px(10.))
-                .rounded(px(10.))
-                .bg(p.field)
-                .border_1()
-                .border_color(if invalid {
-                    tok::danger()
-                } else if focused {
-                    p.accent
-                } else {
-                    parts::field_border()
-                })
-                .when(!focused && !invalid, |d| d.hover(move |d| d.border_color(hover_border)))
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(Textarea::new(state).appearance(false).w_full()),
+            crate::ui::kit::text_field::textarea_field(id, state, crate::ui::kit::text_field::FieldLook::default().invalid(invalid), window, cx),
         )
         .when_some(problem, |d, h| {
             d.child(kit::start(div().text_size(px(12.)).text_color(tok::danger()).child(h)))

@@ -16,7 +16,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    input::{Input, InputState},
+    input::{Input, InputState, Textarea, TextareaState},
     v_flex,
 };
 use zrzur_i18n::t;
@@ -43,13 +43,22 @@ pub const FIELD_FOCUS_MS: u32 = 150;
 pub const FIELD_PAD_X: f32 = 13.;
 
 /// What a field frame shows right now.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FieldLook {
     pub focused: bool,
     pub invalid: bool,
     pub disabled: bool,
     /// A textarea: at least 72 high, content at the top.
     pub multiline: bool,
+    /// The box holds a multi-line editor (`Textarea`), which pads its own
+    /// text by 10 / 8: the frame pads that much less.
+    pub editor: bool,
+    /// The (minimum) height, when not the 44 (72 multiline) of a form field.
+    pub height: Option<f32>,
+    /// The text size, when not 15.
+    pub text_size: Option<f32>,
+    /// A leading icon (it takes the accent text colour on focus).
+    pub icon: Option<&'static str>,
 }
 
 impl FieldLook {
@@ -66,6 +75,25 @@ impl FieldLook {
     }
     pub fn multiline(mut self, on: bool) -> Self {
         self.multiline = on;
+        self
+    }
+    pub fn editor(mut self, on: bool) -> Self {
+        self.editor = on;
+        if on {
+            self.multiline = true;
+        }
+        self
+    }
+    pub fn height(mut self, h: f32) -> Self {
+        self.height = Some(h);
+        self
+    }
+    pub fn text_size(mut self, s: f32) -> Self {
+        self.text_size = Some(s);
+        self
+    }
+    pub fn icon(mut self, name: &'static str) -> Self {
+        self.icon = Some(name);
         self
     }
 }
@@ -131,7 +159,13 @@ pub fn field_frame(
 /// `&mut Window`: pass 0 or 1).
 pub fn field_frame_at(id: impl Into<ElementId>, look: FieldLook, t: f32) -> Stateful<Div> {
     let tk = crate::tok::current();
-    let min_h = if look.multiline { 72. } else { 44. };
+    let min_h = look.height.unwrap_or(if look.multiline { 72. } else { 44. });
+    let radius_h = look.height.filter(|_| !look.multiline).unwrap_or(44.);
+    let text = look.text_size.unwrap_or(15.);
+    let line = (text * 1.34).round();
+    let small = min_h < 40.;
+    let pad_x = if small { 9. } else { FIELD_PAD_X };
+    let icon_colour = lerp_color(tk.icon_muted, tk.accent_text, t);
     let lit = if look.invalid { tk.danger } else { tk.accent };
     let rest = if look.invalid { tk.danger } else { tk.field_border };
     let hover = tk.field_border_hover;
@@ -141,10 +175,18 @@ pub fn field_frame_at(id: impl Into<ElementId>, look: FieldLook, t: f32) -> Stat
         .relative()
         .w_full()
         .min_h(px(min_h))
-        .gap(px(10.))
-        .px(px(FIELD_PAD_X))
-        .map(|d| if look.multiline { d.items_start().py(px(11.)) } else { d.items_center() })
-        .rounded(px(field_radius(44.)))
+        .gap(px(if small { 8. } else { 10. }))
+        .map(|d| {
+            if look.editor {
+                // the editor's own 10 / 8 make up the rest
+                d.items_start().px(px(pad_x - 10.)).py(px(3.))
+            } else if look.multiline {
+                d.items_start().px(px(pad_x)).py(px(11.))
+            } else {
+                d.items_center().px(px(pad_x))
+            }
+        })
+        .rounded(px(field_radius(radius_h)))
         .bg(tk.field_bg)
         .border_1()
         .border_color(lerp_color(rest, lit, t))
@@ -152,9 +194,12 @@ pub fn field_frame_at(id: impl Into<ElementId>, look: FieldLook, t: f32) -> Stat
         .when(calm, move |d| d.hover(move |s| s.border_color(hover)))
         .when(look.disabled, |d| d.opacity(tk.disabled_opacity))
         .when(!look.disabled, |d| d.cursor_text())
-        .text_size(px(15.))
-        .line_height(px(20.))
+        .text_size(px(text))
+        .line_height(px(line))
         .text_color(tk.fg_primary)
+        .when_some(look.icon, |d, n| {
+            d.child(div().flex_none().child(icon(n, if small { 16. } else { 18. }, icon_colour)))
+        })
 }
 
 /// For callers with only `&Window` / `&App`: the frame drawn at rest or
@@ -202,6 +247,41 @@ pub fn field_box(
     let look = FieldLook { focused, ..look };
     let disabled = look.disabled;
     field_frame(id, look, window, cx).child(field_input(state, ltr).disabled(disabled))
+}
+
+/// A whole bare field for callers with only `&Window` / `&App` (focus read
+/// from the box, the ring eased in). Size and text size come from `look`.
+pub fn input_field(
+    id: impl Into<ElementId>,
+    state: &Entity<InputState>,
+    look: FieldLook,
+    ltr: bool,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let id = id.into();
+    let focused = state.read(cx).focus_handle(cx).is_focused(window);
+    let look = FieldLook { focused, ..look };
+    let frame = field_frame_still(id.clone(), look)
+        .child(field_input(state, ltr).disabled(look.disabled));
+    ease_focus(frame, id, look)
+}
+
+/// A whole multi-line field (`Textarea`) in the one look, its own padding
+/// counted in.
+pub fn textarea_field(
+    id: impl Into<ElementId>,
+    state: &Entity<TextareaState>,
+    look: FieldLook,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let id = id.into();
+    let focused = state.read(cx).focus_handle(cx).is_focused(window);
+    let look = FieldLook { focused, ..look }.editor(true);
+    let frame = field_frame_still(id.clone(), look)
+        .child(Textarea::new(state).appearance(false).disabled(look.disabled).w_full());
+    ease_focus(frame, id, look)
 }
 
 /// The text box for inside a [`field_frame`]: no look of its own and no

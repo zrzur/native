@@ -18,7 +18,7 @@ use gpui::{
     Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    input::{InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use serde_json::{Value, json};
@@ -1356,7 +1356,6 @@ fn copy_row(id: &'static str, value: String, copied: bool, on_copy: impl Fn(&mut
 fn area_field(window: &Window, cx: &App, label: String, input: &Entity<TextareaState>, id: &'static str) -> gpui::Div {
     let p = colors(cx);
     let focused = gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window);
-    let hover = parts::field_border_hover();
     v_flex()
         .w_full()
         .gap(px(8.))
@@ -1369,20 +1368,7 @@ fn area_field(window: &Window, cx: &App, label: String, input: &Entity<TextareaS
                 .child(label),
         )
         .child(
-            div()
-                .id(id)
-                .w_full()
-                .min_h(px(64.))
-                .px(px(14.))
-                .py(px(10.))
-                .rounded(px(crate::ui::kit::shape::field()))
-                .bg(p.field)
-                .border_1()
-                .border_color(if focused { p.accent } else { parts::field_border() })
-                .when(!focused, |d| d.hover(move |d| d.border_color(hover)))
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(Textarea::new(input).appearance(false).w_full()),
+            crate::ui::kit::text_field::textarea_field(id, input, crate::ui::kit::text_field::FieldLook::default().height(64.), window, cx),
         )
 }
 

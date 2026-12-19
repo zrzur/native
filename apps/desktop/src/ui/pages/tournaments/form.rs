@@ -22,7 +22,7 @@ use gpui::{
     ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
     WeakEntity, Window, div, img, px,
 };
-use gpui_component::input::{InputEvent, InputState, Textarea, TextareaState};
+use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
@@ -1272,21 +1272,8 @@ fn select(
         .into_any_element()
 }
 
-fn textarea(id: &'static str, state: &Entity<TextareaState>, p: &crate::theme::Palette, disabled: bool, invalid: bool) -> AnyElement {
-    div()
-        .id(id)
-        .w_full()
-        .min_h(px(96.))
-        .px(px(14.))
-        .py(px(10.))
-        .rounded(px(crate::ui::kit::shape::field()))
-        .bg(p.field)
-        .border_1()
-        .border_color(if invalid { p.error } else { sp::field_border() })
-        .text_size(px(15.))
-        .text_color(p.fg_primary)
-        .when(disabled, |d| d.opacity(0.5))
-        .child(Textarea::new(state).appearance(false).w_full())
+fn textarea(id: &'static str, state: &Entity<TextareaState>, _p: &crate::theme::Palette, disabled: bool, invalid: bool, window: &Window, cx: &App) -> AnyElement {
+    crate::ui::kit::text_field::textarea_field(id, state, crate::ui::kit::text_field::FieldLook::default().invalid(invalid).height(96.).disabled(disabled), window, cx)
         .into_any_element()
 }
 
@@ -1866,7 +1853,7 @@ impl Form {
                                 .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_secondary()).child(t("Rules").into_owned()))
                                 .child(counter(rules_len, limits::RULES)),
                         )
-                        .child(textarea("field-rules", &inputs.rules, p, false, rules_shown.is_some()))
+                        .child(textarea("field-rules", &inputs.rules, p, false, rules_shown.is_some(), window, cx))
                         .when_some(rules_shown, |d, pr| d.child(problem_line(pr))),
                 )
                 .child(
@@ -2019,7 +2006,7 @@ impl Form {
                             .min_w(px(220.))
                             .gap(px(6.))
                             .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_secondary()).child(t("Maps (one per line)").into_owned()))
-                            .child(textarea("field-veto-maps", &inputs.maps, p, locked, maps_shown.is_some()))
+                            .child(textarea("field-veto-maps", &inputs.maps, p, locked, maps_shown.is_some(), window, cx))
                             .when_some(maps_shown, |d, pr| d.child(problem_line(pr))),
                     )
                     .child(field(

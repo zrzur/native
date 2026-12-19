@@ -43,7 +43,7 @@ use gpui::{
     WeakEntity, Window, canvas, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{Input, InputEvent, InputState, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -2264,7 +2264,7 @@ impl EraseDialog {
 }
 
 impl Render for EraseDialog {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity().downgrade();
         let missing = self.tried && self.reason.read(cx).value().trim().is_empty();
         let first = kit::plain(&crate::ui::tf(
@@ -2289,7 +2289,7 @@ impl Render for EraseDialog {
                     .child(first)
                     .child(crate::ui::dir_text::says(t("The creator is told why, with a statement of reasons they can appeal.")))
                     .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(t("Reason for the creator").into_owned()))
-                    .child(Textarea::new(&self.reason))
+                    .child(crate::ui::kit::text_field::textarea_field("design-reason", &self.reason, crate::ui::kit::text_field::FieldLook::default(), window, cx))
                     .child(
                         div()
                             .text_size(px(12.))

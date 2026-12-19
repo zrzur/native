@@ -28,7 +28,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon,
-    input::{Input, InputState},
+    input::InputState,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -447,7 +447,7 @@ fn status_pill(p: &Palette, shown: bool) -> AnyElement {
 
 impl ConnectionsPage {
     /// `ServiceConnect` / `SteamConnect`: not linked yet.
-    fn connect_card(&mut self, p: &Palette, id: &'static str, available: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn connect_card(&mut self, p: &Palette, id: &'static str, available: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let name = service_name(id);
         let view = cx.entity().downgrade();
         let card = self.card(id);
@@ -512,21 +512,15 @@ impl ConnectionsPage {
                 match &challenge {
                     None => {
                         if let Some(input) = self.card(id).handle.clone() {
-                            body.push(
-                                div()
-                                    .w_full()
-                                    .h(px(40.))
-                                    .px(px(12.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(crate::ui::kit::shape::field()))
-                                    .bg(p.field)
-                                    .border_1()
-                                    .border_color(parts::field_border())
-                                    .when(!agreed || busy, |d| d.opacity(0.5))
-                                    .child(Input::new(&input).appearance(false).w_full().disabled(!agreed || busy))
-                                    .into_any_element(),
-                            );
+                            // (lane inputs) the app's one field look; a handle reads left to right
+                            body.push(crate::ui::kit::text_field::input_field(
+                                "bluesky-handle",
+                                &input,
+                                crate::ui::kit::text_field::FieldLook::default().height(40.).disabled(!agreed || busy),
+                                true,
+                                window,
+                                cx,
+                            ));
                         }
                     }
                     Some(proof) => {
@@ -1021,7 +1015,7 @@ impl Render for ConnectionsPage {
                 let account = entry["account"].clone();
                 self.linked_card(&p, id, &account, cx)
             } else {
-                self.connect_card(&p, id, available, cx)
+                self.connect_card(&p, id, available, window, cx)
             };
             page = page.child(el);
         }
