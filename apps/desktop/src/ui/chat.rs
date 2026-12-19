@@ -452,6 +452,12 @@ pub struct ChatView {
     /// whose content changed is measured again, the others keep their height
     row_sigs: HashMap<String, u64>,
     list: ListState,
+    /// (scrolling) the place left in each channel of this view: the key of
+    /// the row at the top and how far into it, kept when another channel
+    /// opens and put back when it opens again (none: it was at the newest)
+    places: HashMap<String, (String, Pixels)>,
+    /// a kept place waiting for its channel's rows
+    place_pending: Option<(String, Pixels)>,
     composer: Entity<TextareaState>,
     reply_to: Option<String>,
     editing: Option<String>,
@@ -657,6 +663,12 @@ impl ChatView {
             cx.observe_in(&state, window, |this, _, window, cx| {
                 let current = if this.fixed { this.channel.clone() } else { this.state.read(cx).current_channel() };
                 if current != this.channel {
+                    // (scrolling) the place in the channel being left stays
+                    // for its return (it was reset to the newest each time)
+                    if let Some(old) = this.channel.clone() {
+                        this.keep_place(&old);
+                    }
+                    this.place_pending = current.as_ref().and_then(|c| this.places.get(c).cloned());
                     this.channel = current;
                     this.update_placeholder(window, cx);
                     this.restore_draft(window, cx);
@@ -709,6 +721,8 @@ impl ChatView {
             rows: Vec::new(),
             row_sigs: HashMap::new(),
             list,
+            places: HashMap::new(),
+            place_pending: None,
             composer,
             reply_to: None,
             editing: None,
@@ -1019,6 +1033,14 @@ impl ChatView {
         true
     }
 
+    /// (scrolling) Home: the oldest message held, as a browser's Home on the
+    /// list; the older page loads from there and the place stays.
+    fn scroll_home(&mut self, cx: &mut Context<Self>) {
+        self.list.pause_following_tail();
+        self.list.scroll_to(gpui::ListOffset { item_ix: 0, offset_in_item: px(0.) });
+        self.load_older(cx);
+    }
+
     /// `CHAT_JUMP_END` (TextChannel.tsx): mark read, forget the last read
     /// mark, scroll to the newest message; the composer takes the keys.
     fn jump_end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1086,10 +1108,24 @@ impl ChatView {
         let in_composer = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let in_chat = self.chat_focus.is_focused(window);
         log::debug!("chat key {} composer={in_composer} chat={in_chat}", ks.key);
+        let plain = !m.control && !m.alt && !m.platform && !m.shift;
+        // (scrolling) Home / End belong to the conversation wherever the keys
+        // are in it (a message, the scrollbar, a header button), unless a
+        // text field has them: the message box, an edit, the search field
+        // keep their own Home / End (the caret)
+        if plain && matches!(ks.key.as_str(), "home" | "end") && !window.is_action_available(&gpui_component::input::MoveHome, cx) {
+            if ks.key == "home" {
+                self.scroll_home(cx);
+            } else {
+                self.jump_end(window, cx);
+            }
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
         if !in_composer && !in_chat {
             return;
         }
-        let plain = !m.control && !m.alt && !m.platform && !m.shift;
         match ks.key.as_str() {
             "up" if in_composer && plain && self.composer.read(cx).value().is_empty() => {
                 if self.edit_last_own(window, cx) {
@@ -1114,22 +1150,6 @@ impl ChatView {
             _ => {}
         }
         if !in_chat {
-            return;
-        }
-        // (scrolling) Home: the oldest message held (older pages load on
-        // the way); End: the newest, as Jump to present
-        if plain && ks.key == "home" {
-            self.list.pause_following_tail();
-            self.list.scroll_to(gpui::ListOffset { item_ix: 0, offset_in_item: px(0.) });
-            self.load_older(cx);
-            cx.notify();
-            cx.stop_propagation();
-            return;
-        }
-        if plain && ks.key == "end" {
-            self.jump_end(window, cx);
-            cx.notify();
-            cx.stop_propagation();
             return;
         }
         if plain && matches!(ks.key.as_str(), "pageup" | "pagedown") {
@@ -1708,11 +1728,34 @@ impl ChatView {
         }
         self.rows = new_rows;
         self.row_sigs = new_sigs;
+        // (scrolling) back in a channel: the place it was left at
+        if !self.rows.is_empty()
+            && let Some((key, offset)) = self.place_pending.take()
+            && let Some(ix) = new_keys.iter().position(|k| *k == key)
+        {
+            self.list.scroll_to(gpui::ListOffset { item_ix: ix, offset_in_item: offset });
+        }
         // (lane routes) a waiting jump scrolls to its row (ui/jump.rs)
         if let Some(ch) = self.channel.clone() {
             crate::ui::jump::after_rebuild(&ch, &new_keys, &self.list, cx);
         }
         cx.notify();
+    }
+
+    /// (scrolling) Remembers where `channel` is being read: the row at the
+    /// top of the view and the offset into it; at the newest message nothing
+    /// is kept, so it opens at the newest again.
+    fn keep_place(&mut self, channel: &str) {
+        let top = self.list.logical_scroll_top();
+        let at_end = self.list.is_following_tail() || self.list.is_scrolled_to_end() == Some(true);
+        match self.rows.get(top.item_ix).filter(|_| !at_end) {
+            Some(row) => {
+                self.places.insert(channel.to_owned(), (row.key(), top.offset_in_item));
+            }
+            None => {
+                self.places.remove(channel);
+            }
+        }
     }
 
     /// What a row shows that can change its height: a message's text, edit,
@@ -2810,6 +2853,9 @@ impl ChatView {
         // group opens `channel_info`, like its description
         let name_opens_info = matches!(s.store.channels.get(&channel), Some(v0::Channel::TextChannel { .. } | v0::Channel::Group { .. }));
         let (st_info, ch_info) = (state.clone(), channel.clone());
+        // the least the name keeps: a few letters (less for a short name,
+        // so no gap opens after it)
+        let name_floor = (name.chars().count() as f32 * 8.).min(64.);
         let title = div()
             .id("header-channel-name")
             .when(name_opens_info, |d| {
@@ -2826,9 +2872,12 @@ impl ChatView {
             .child(name);
         // `isOfficialChannel`: a DM with an official account wears `OfficialLabel`
         let official_dm = matches!(s.store.channels.get(&channel), Some(c @ v0::Channel::DirectMessage { .. }) if s.store.dm_partner(c).is_some_and(|u| u.official));
+        // (header) ChannelHeader.tsx: the name keeps its width (`NonBreakingText`)
+        // and the description gives way first; only when nothing else is
+        // left does the name shorten (ellipsis), it never goes away
         let title = crate::ui::kit::hrow()
-            .flex_shrink_1()
-            .min_w_0()
+            .flex_shrink(0.01)
+            .min_w(px(name_floor))
             .gap(px(6.))
             .items_center()
             .child(title)
@@ -2947,9 +2996,12 @@ impl ChatView {
         });
 
         // SearchBox.tsx `SearchField`
+        // (header) it gives way in a narrow header too, as the web's field
+        // (a `label` that may shrink), down to a usable field
         let search = crate::ui::kit::hrow()
             .id("header-search")
-            .flex_none()
+            .flex_shrink_1()
+            .min_w(px(140.))
             .h(px(32.))
             .w(px(200.))
             .when(!rtl, |d| d.ml(px(4.)).pl(px(12.)).pr(px(4.)))
@@ -2986,7 +3038,9 @@ impl ChatView {
                         .on_click(move |_, window, cx| {
                             crate::ui::modals::manage::open_channel_info(window, cx, &st, &ch);
                         })
-                        .flex_1()
+                        // its own width, shrinking first (was `flex_1`: half
+                        // of a narrow header's spare room, often none: "..")
+                        .flex_shrink_1()
                         .min_w_0()
                         .truncate()
                         .text_size(px(14.))

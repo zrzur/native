@@ -1315,7 +1315,8 @@ impl Render for SearchBox {
             .id("search-field")
             .group("search-field")
             .h(px(32.))
-            .w(px(grow_w))
+            .flex_1()
+            .min_w_0()
             .shadow(grow_shadow)
             .when(!super::rtl(), |d| d.ml(px(4.)).pl(px(12.)).pr(px(4.)))
             // Arabic: magnifier at the start (right), as the web's mirrored field
@@ -1453,7 +1454,15 @@ impl Render for SearchBox {
             // `List`: z-index 100 in a portal, over the header and its pills
             .with_priority(100)
         });
-        div().relative().child(field).children(popup)
+        // (header) the width lives on the holder, which gives way in a
+        // narrow header (the field over the panel, the channel name gone)
+        crate::ui::kit::hrow()
+            .relative()
+            .flex_shrink_1()
+            .min_w(px(140.))
+            .w(px(grow_w + 4.))
+            .child(field)
+            .children(popup)
     }
 }
 
