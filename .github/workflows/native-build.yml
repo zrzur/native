@@ -56,6 +56,10 @@ jobs:
           echo "CC=clang-21" >> "$GITHUB_ENV"
           echo "CXX=clang++-21" >> "$GITHUB_ENV"
           clang++-21 --version
+      # LiveKit's prebuilt libwebrtc, fetched here with retries (webrtc-sys's
+      # own download timed out on a macOS runner) and handed to webrtc-sys
+      - name: WebRTC (prebuilt)
+        run: bash scripts/fetch-webrtc.sh
       - name: Rust (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -81,6 +85,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # LiveKit's prebuilt libwebrtc, fetched here with retries (webrtc-sys's
+      # own download timed out on a macOS runner) and handed to webrtc-sys
+      - name: WebRTC (prebuilt)
+        run: bash scripts/fetch-webrtc.sh
       - name: Rust (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - name: CMake
