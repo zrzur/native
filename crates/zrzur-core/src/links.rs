@@ -1,7 +1,9 @@
 //! `zrzur://` links (the Tauri app's `deep_link.rs`), shared by every app:
 //! `zrzur://invite/<code>`, `zrzur://server/<id>`,
-//! `zrzur://channel/<server>/<channel>`, `zrzur://t/<id>` and a service's
-//! sign-in return. Anything else is ignored; every part must be a short
+//! `zrzur://channel/<server>/<channel>`, `zrzur://t/<id>`, a service's
+//! sign-in return and the e-mail pages of signing in
+//! (`zrzur://login/verify/<token>`, `zrzur://login/reset/<token>`, …).
+//! Anything else is ignored; every part must be a short
 //! plain id (letters, digits, `-`, `_`). Moved from the desktop app's
 //! `platform/links.rs` (lane core); opening a link stays in each app.
 
@@ -26,6 +28,52 @@ pub enum Link {
     /// signed in) and `…/bot-return?code&state&guild_id&permissions` (the
     /// bot was added): Discord's answer for "Move from Discord", decoded
     DiscordMoveReturn { bot: bool, query: Vec<(String, String)> },
+    /// (G-196) A page of signing in that an e-mail links to
+    /// (`/login/verify/:token`, `/login/reset/:token`, …), also under
+    /// `zrzur://app/login/…`
+    Auth(AuthLink),
+}
+
+/// (G-196) The e-mail links of the web's sign-in pages (`FlowVerify`,
+/// `FlowConfirmReset`, `FlowConfirmChange`, `FlowRevertEmail`, `FlowDelete`).
+/// Tokens are plain ids like every other part of a link.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AuthLink {
+    /// `/login/verify/:token`: confirm the e-mail address of a new account
+    Verify(String),
+    /// `/login/reset/:token`: choose a new password
+    Reset(String),
+    /// `/login/confirm-change/:token`
+    ConfirmChange(String),
+    /// `/login/revert-email/:id/:token`
+    RevertEmail { id: String, token: String },
+    /// `/login/delete/:token`: confirm deleting the account
+    Delete(String),
+}
+
+impl AuthLink {
+    /// The web path of the page (`/login/verify/<token>`)
+    pub fn path(&self) -> String {
+        match self {
+            AuthLink::Verify(t) => format!("/login/verify/{t}"),
+            AuthLink::Reset(t) => format!("/login/reset/{t}"),
+            AuthLink::ConfirmChange(t) => format!("/login/confirm-change/{t}"),
+            AuthLink::RevertEmail { id, token } => format!("/login/revert-email/{id}/{token}"),
+            AuthLink::Delete(t) => format!("/login/delete/{t}"),
+        }
+    }
+}
+
+fn auth_link(parts: &[&str]) -> Option<AuthLink> {
+    let own = |s: &&str| (*s).to_owned();
+    Some(match parts {
+        ["verify", t] => AuthLink::Verify(own(t)),
+        ["reset", t] => AuthLink::Reset(own(t)),
+        ["confirm-change", t] => AuthLink::ConfirmChange(own(t)),
+        ["revert-email", id, t] => AuthLink::RevertEmail { id: own(id), token: own(t) },
+        ["delete", t] => AuthLink::Delete(own(t)),
+        _ => return None,
+    })
 }
 
 fn safe(s: &str) -> bool {
@@ -73,6 +121,8 @@ pub fn parse(link: &str) -> Option<Link> {
             let query = serde_urlencoded::from_str::<Vec<(String, String)>>(query).unwrap_or_default();
             Some(Link::DiscordMoveReturn { bot: *step == "bot-return", query })
         }
+        // (G-196) the e-mail pages of signing in
+        ["login", rest @ ..] | ["app", "login", rest @ ..] => auth_link(rest).map(Link::Auth),
         _ => None,
     }
 }
@@ -169,6 +219,23 @@ mod tests {
             Some(Link::ConnectionReturn { service: "twitch".into(), query: vec![("state".into(), "s".into()), ("code".into(), "c".into())] })
         );
         assert_eq!(parse("https://invite/x"), None);
+        // (G-196) e-mail links of signing in
+        assert_eq!(parse("zrzur://login/verify/Tok_en-1"), Some(Link::Auth(AuthLink::Verify("Tok_en-1".into()))));
+        assert_eq!(parse("zrzur://login/reset/abc?x=1"), Some(Link::Auth(AuthLink::Reset("abc".into()))));
+        assert_eq!(parse("zrzur://app/login/verify/abc/"), Some(Link::Auth(AuthLink::Verify("abc".into()))));
+        assert_eq!(
+            parse("zrzur://login/revert-email/I1/T2"),
+            Some(Link::Auth(AuthLink::RevertEmail { id: "I1".into(), token: "T2".into() }))
+        );
+        assert_eq!(parse("zrzur://login/confirm-change/c"), Some(Link::Auth(AuthLink::ConfirmChange("c".into()))));
+        assert_eq!(parse("zrzur://login/delete/d"), Some(Link::Auth(AuthLink::Delete("d".into()))));
+        assert_eq!(parse("zrzur://login/verify/a%2Fb"), None);
+        assert_eq!(parse("zrzur://login/verify/../x"), None);
+        assert_eq!(parse("zrzur://login/verify"), None);
+        assert_eq!(parse("zrzur://login/verify/a/b"), None);
+        assert_eq!(parse("zrzur://login"), None, "the bare login page is not a link");
+        assert_eq!(AuthLink::Reset("t".into()).path(), "/login/reset/t");
+        assert_eq!(AuthLink::RevertEmail { id: "i".into(), token: "t".into() }.path(), "/login/revert-email/i/t");
         assert_eq!(parse("zrzur://user@invite/x"), None);
         assert_eq!(
             parse("zrzur://connections/github/return?state=s1&code=a%2Fb"),

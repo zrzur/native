@@ -48,6 +48,34 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // (lane controls) `select-open <element id>`: opens that select
                 // (fixH) `skeleton-hold on|off`: the history's loading
                 // placeholders stay up (screenshots of the loading state)
+                // (G-194, G-195) `signin-step logging-in|onboarding|age|age-confirm|
+                // refused|failed|off`: the sign-in page shows that step, made up
+                // here (no request; signed out only, the steps are its pages)
+                if cmd == "signin-step" {
+                    use crate::signin::Step;
+                    let step = match rest.as_str() {
+                        "logging-in" => Some(Step::LoggingIn),
+                        "onboarding" => Some(Step::Onboarding),
+                        "age" | "age-confirm" => Some(Step::AgeRequired),
+                        "refused" => Some(Step::Refused),
+                        "failed" => Some(Step::Failed),
+                        _ => None,
+                    };
+                    if rest == "age-confirm" {
+                        let now = chrono::Local::now();
+                        use chrono::Datelike as _;
+                        if let Ok(mut p) = crate::ui::login::auth::steps::PREVIEW_CONFIRM.lock() {
+                            *p = Some(format!("{:04}-{:02}", now.year() - 10, now.month()));
+                        }
+                    }
+                    let _ = cx.update(|cx| {
+                        state.update(cx, |s, cx| {
+                            s.signin.preview(step);
+                            cx.notify();
+                        })
+                    });
+                    continue;
+                }
                 if cmd == "skeleton-hold" {
                     crate::ui::kit::skeleton::hold(rest != "off");
                     let _ = cx.update(|cx| cx.refresh_windows());

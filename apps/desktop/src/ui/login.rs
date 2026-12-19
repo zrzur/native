@@ -84,6 +84,12 @@ pub struct LoginView {
     /// to this other one ([`crate::session::server_approved`]); until then
     /// the page asks first and nothing is sent there
     server_ok: bool,
+    /// (G-194, G-195) the steps after signing in (auth/steps.rs): the
+    /// username field, the month and year of birth, and the under-16
+    /// answer waiting for "Continue"
+    username: Entity<InputState>,
+    birth: Entity<crate::ui::settings::birth_month::BirthMonthField>,
+    confirm_under16: Option<String>,
     _subs: Vec<Subscription>,
 }
 
@@ -132,6 +138,7 @@ impl LoginView {
             cx.subscribe_in(&new_password, window, enter),
             cx.subscribe_in(&invite, window, enter),
         ];
+        let (username, birth, step_subs) = auth::steps::inputs(window, cx);
         auth::dev_link();
         let server_ok = crate::session::server_approved(&state.read(cx).api_base);
         if server_ok {
@@ -161,7 +168,10 @@ impl LoginView {
             passkey_error: None,
             passkey_last: false,
             server_ok,
-            _subs: subs,
+            username,
+            birth,
+            confirm_under16: None,
+            _subs: subs.into_iter().chain(step_subs).collect(),
         }
     }
 
@@ -742,6 +752,11 @@ impl LoginView {
     fn card_inner(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
         let ar = rtl;
         let mut card = v_flex().w_full().max_w(px(400.)).gap(px(28.));
+        // (G-194, G-195) a step after signing in takes the page (the web's
+        // FlowLogin `Match`es on the lifecycle state)
+        if let Some(step) = self.state.read(cx).signin.step().cloned() {
+            return self.step_card(step, p, rtl, window, cx);
+        }
         if !matches!(self.flow, Flow::Login) {
             return self.flow_card(p, rtl, window, cx);
         }

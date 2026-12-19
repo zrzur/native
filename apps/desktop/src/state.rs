@@ -139,6 +139,9 @@ pub struct AppState {
     pub core: AppCore,
     /// Interface text size in px (Appearance), kept on this device.
     pub text_size: f32,
+    /// (G-194, G-195) the steps after signing in (username, age), shown on
+    /// the sign-in page while one is open (`signin.rs`)
+    pub signin: crate::signin::SignIn,
     /// Open settings (user or server), drawn over the whole window.
     pub settings: Option<SettingsTarget>,
     /// The local cache of the signed-in account (place, drafts, snapshot).
@@ -182,6 +185,7 @@ impl AppState {
             settings: None,
             uploads: HashMap::new(),
             text_size: session::load_text_size().unwrap_or(16.),
+            signin: Default::default(),
         };
         state.resume_session(cx);
         // typing notices expire on their own
@@ -239,6 +243,8 @@ impl AppState {
     /// core runs it; [`Self::on_core`] applies what comes back).
     fn start(&mut self, token: String, cx: &mut Context<Self>) {
         crate::startup::mark("session found, starting");
+        // a kept session connects directly (the web's `LoginCached`)
+        self.signin.reset();
         self.core.start(&self.api_base, &token);
         self.api = self.core.api();
         self.phase = Phase::Connecting;
@@ -379,7 +385,65 @@ impl AppState {
         if let Some(kept) = crate::accounts::take_kept(&key) {
             crate::logic::stores().lock().put_account(&kept);
         }
-        self.start(session.token, cx);
+        // (G-194) a new sign-in (`LoginUncached`) first asks whether the
+        // account is set up: no socket before `/onboard/hello` answered
+        // (a new account has no user yet, the socket would refuse it)
+        self.core.set_session(&self.api_base, &session.token);
+        let effect = self.signin.begin();
+        self.signin_effect(effect, cx);
+        cx.notify();
+    }
+
+    // ------------------------------------------ (G-194, G-195) sign-in steps
+
+    /// Something happened on the steps after signing in (`signin.rs`):
+    /// carries out what comes next.
+    pub fn signin_event(&mut self, event: crate::signin::Event, cx: &mut Context<Self>) {
+        // the retry jitter (`Math.random()`): enough from the clock
+        let random = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| f64::from(d.subsec_nanos() % 1000) / 1000.)
+            .unwrap_or(0.5);
+        let effect = self.signin.on(event, random);
+        self.signin_effect(effect, cx);
+        cx.notify();
+    }
+
+    fn signin_effect(&mut self, effect: crate::signin::Effect, cx: &mut Context<Self>) {
+        use crate::signin::{Effect, Event};
+        match effect {
+            Effect::Nothing => {}
+            Effect::Hello { token, after_ms, .. } => {
+                let Some(api) = self.core.api() else { return };
+                cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                    if after_ms > 0 {
+                        cx.background_executor().timer(Duration::from_millis(after_ms)).await;
+                    }
+                    let answer = match crate::runtime::run(async move { api.onboard_hello().await }).await {
+                        // `({ onboarding }) => if (onboarding)`
+                        Ok(Ok(v)) => Ok(v.get("onboarding").and_then(serde_json::Value::as_bool).unwrap_or(false)),
+                        _ => Err(()),
+                    };
+                    let _ = this.update(cx, |s, cx| s.signin_event(Event::Hello { token, answer }, cx));
+                })
+                .detach();
+            }
+            Effect::Connect => {
+                self.core.connect();
+                self.api = self.core.api();
+                self.phase = Phase::Connecting;
+                self.connection = Connection::Connecting(0);
+                self.error = None;
+            }
+            // the age step waits with the session kept, the socket closed
+            // (it would only be refused again)
+            Effect::Disconnect => {
+                self.core.disconnect();
+                self.store = Store::new();
+                self.phase = Phase::SignedOut;
+            }
+            Effect::SignOut => self.sign_out(cx),
+        }
     }
 
     pub fn sign_out(&mut self, cx: &mut Context<Self>) {
@@ -576,6 +640,15 @@ impl AppState {
 
     /// Applies one socket event. False stops the event loop.
     fn on_gateway(&mut self, event: GatewayEvent, cx: &mut Context<Self>) -> bool {
+        // (G-195) the server refuses the session until the account has a
+        // month and year of birth (`AgeNotDeclared`): asked on the sign-in
+        // page, before anything else loads (the web's `AgeMissing`)
+        if let GatewayEvent::Event(e) = &event
+            && crate::signin::server_error_type(e).as_deref() == Some("AgeNotDeclared")
+        {
+            self.signin_event(crate::signin::Event::AgeMissing, cx);
+            return false;
+        }
         match event {
             GatewayEvent::Connecting(n) => self.connection = Connection::Connecting(n),
             GatewayEvent::Disconnected { retry_in, .. } => self.connection = Connection::Offline { retry_in },

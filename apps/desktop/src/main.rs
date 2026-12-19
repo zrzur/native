@@ -30,6 +30,8 @@ mod session;
 // (lane accounts) several accounts: what a switch forgets and keeps
 mod accounts;
 mod state;
+// (G-194, G-195) username and age steps after signing in
+mod signin;
 mod subscribers;
 // the design tokens live in crates/zrzur-design (K38 split); `crate::theme::…` paths keep working
 use zrzur_design as theme;

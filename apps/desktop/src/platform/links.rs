@@ -1,6 +1,8 @@
 //! `zrzur://` links (the Tauri app's `deep_link.rs`): `zrzur://invite/<code>`
 //! opens the invite, `zrzur://server/<id>` and
-//! `zrzur://channel/<server>/<channel>` open that place. Anything else is
+//! `zrzur://channel/<server>/<channel>` open that place, and the e-mail
+//! links of signing in (`zrzur://login/verify/<token>`,
+//! `zrzur://login/reset/<token>`, …) open their page. Anything else is
 //! ignored; every part must be a short plain id (letters, digits, `-`, `_`).
 //! The installer registers the scheme; a link reaches the app as a start
 //! argument, or through the single-instance pipe when Zrzur already runs.
@@ -8,9 +10,9 @@
 use futures::StreamExt as _;
 use gpui::{AnyWindowHandle, App, AsyncApp, Entity};
 
-use crate::state::{AppState, Route};
+use crate::state::{AppState, Phase, Route};
 
-pub use zrzur_core::links::{Link, parse};
+pub use zrzur_core::links::{AuthLink, Link, parse};
 
 /// The link this process was started with, if any
 /// (secfix) `--url <link>` (the registered form) or a bare `zrzur://`
@@ -58,7 +60,28 @@ fn open(link: &Link, state: &Entity<AppState>, window: AnyWindowHandle, cx: &mut
                 crate::ui::modals::voice_sign_in::open(window, cx, &state, code);
             });
         }
+        // (G-196) an e-mail link of signing in
+        Link::Auth(link) => open_auth(&link, state, cx),
     }
+}
+
+/// (G-196) Signed out: the link's page on the sign-in screen (verify the
+/// e-mail, choose a new password, …; `ui::auth::open_link`). Signed in the
+/// app shows no sign-in pages: the page opens on the web app, where the
+/// e-mail's link leads too.
+fn open_auth(link: &AuthLink, state: &Entity<AppState>, cx: &mut App) {
+    let path = link.path();
+    if state.read(cx).phase == Phase::SignedOut {
+        crate::ui::login::auth::open_link(&path, cx);
+    } else {
+        cx.open_url(&crate::ui::own_links::web_page(&path));
+    }
+}
+
+/// When a start link can open: once the account is loaded, or (a sign-in
+/// page) once the app knows it is signed out.
+fn can_open(link: &Link, state: &AppState) -> bool {
+    state.store.me.is_some() || (matches!(link, Link::Auth(_)) && state.phase == Phase::SignedOut)
 }
 
 fn bring_forward(window: AnyWindowHandle, cx: &mut App) {
@@ -69,13 +92,14 @@ fn bring_forward(window: AnyWindowHandle, cx: &mut App) {
 }
 
 pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
-    // a start link waits until the account is loaded
+    // a start link waits until the account is loaded (a sign-in page:
+    // until the app knows it is signed out)
     if let Some(link) = from_args().and_then(|l| parse(&l)) {
         let state = state.clone();
         cx.spawn(async move |cx: &mut AsyncApp| {
             for _ in 0..60 {
                 cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
-                let ready = cx.update(|cx| state.read(cx).store.me.is_some());
+                let ready = cx.update(|cx| can_open(&link, state.read(cx)));
                 if ready {
                     cx.update(|cx| open(&link, &state, window, cx));
                     return;

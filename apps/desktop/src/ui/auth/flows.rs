@@ -514,7 +514,7 @@ impl LoginView {
     // ------------------------------------------------------------ drawing
 
     /// `FlowText`: 15/24 (26 in Arabic), the secondary text colour.
-    fn flow_text(&self, p: &Palette, rtl: bool, s: &str, window: &Window) -> Div {
+    pub(in crate::ui) fn flow_text(&self, p: &Palette, rtl: bool, s: &str, window: &Window) -> Div {
         let align = if rtl { gpui::TextAlign::Right } else { gpui::TextAlign::Left };
         div().w_full().flex().flex_col().when(rtl, |d| d.items_end()).child(super::super::paragraph(
             s,
@@ -529,7 +529,7 @@ impl LoginView {
     }
 
     /// `FlowActions`: "Back" at the inline start, then the main action.
-    fn actions(&mut self, _p: &Palette, rtl: bool, back: Option<AnyElement>, main: Option<AnyElement>) -> Div {
+    pub(in crate::ui) fn actions(&mut self, _p: &Palette, rtl: bool, back: Option<AnyElement>, main: Option<AnyElement>) -> Div {
         row(rtl).w_full().mt(px(8.)).gap(px(12.)).items_center().children(back).children(main)
     }
 
