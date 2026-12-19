@@ -255,8 +255,10 @@ pub fn on_gateway(e: &EventV1, state: Entity<AppState>, cx: &mut App) {
             cx.defer(move |cx| modal::open_pending(&state, cx));
         }
         EventV1::ApplicationCommandsUpdate { server_id, .. } => {
-            // loaded again the next time they are needed
-            store_mut(cx).commands.remove(server_id);
+            // loaded again the next time they are needed, in every channel
+            store_mut(cx)
+                .commands
+                .retain(|key, _| !key_of_server(key, server_id));
             changed(cx);
         }
         _ => {}
@@ -536,11 +538,16 @@ pub fn error_text(error: Option<&str>) -> String {
 
 // --------------------------------------------------------------- commands
 
-/// Where a channel's commands come from (`commandsKey`): its server, or
-/// the bot of a DM.
+/// Where a channel's commands come from (`commandsKey`): its server, asked
+/// for this channel so the server's channel rules apply (`<server>#<channel>`,
+/// a thread follows its channel), or the bot of a DM (`bot:<id>`). A list is
+/// never shared between channels: a command the server turned off in one
+/// channel must not show there because another channel loaded first.
 pub fn commands_key(s: &AppState, channel: &str) -> Option<String> {
     match s.store.channels.get(channel)? {
-        v0::Channel::TextChannel { server, .. } => Some(server.clone()),
+        v0::Channel::TextChannel {
+            id, server, parent, ..
+        } => Some(format!("{server}#{}", parent.as_deref().unwrap_or(id))),
         v0::Channel::DirectMessage { recipients, .. } => {
             let me = s.store.me().map(|u| u.id.clone())?;
             let other = recipients.iter().find(|r| **r != me)?;
@@ -552,6 +559,26 @@ pub fn commands_key(s: &AppState, channel: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// What a key from [`commands_key`] asks for: a DM bot, or a server and the
+/// channel whose rules apply.
+fn command_source(key: &str) -> (Option<&str>, &str, Option<&str>) {
+    if let Some(bot) = key.strip_prefix("bot:") {
+        return (Some(bot), "", None);
+    }
+    match key.split_once('#') {
+        Some((server, channel)) => (None, server, Some(channel)),
+        None => (None, key, None),
+    }
+}
+
+/// Whether a loaded list belongs to `server` (any of its channels).
+fn key_of_server(key: &str, server: &str) -> bool {
+    key == server
+        || key
+            .strip_prefix(server)
+            .is_some_and(|rest| rest.starts_with('#'))
 }
 
 /// Loads the commands for `channel` once (`loadCommands`).
@@ -574,10 +601,10 @@ pub fn load_commands(state: &Entity<AppState>, channel: &str, cx: &mut App) {
         .commands
         .insert(key.clone(), CommandsLoad::Loading);
     // (lane core) a bot's commands, else the server's for this channel
-    let dm = key.strip_prefix("bot:").map(str::to_owned);
-    let (sv, ch) = (key.clone(), channel.to_string());
+    let (dm, sv, ch) = command_source(&key);
+    let (dm, sv, ch) = (dm.map(str::to_owned), sv.to_owned(), ch.map(str::to_owned));
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let result = panels::call(async move { api.commands_for_as::<v0::ServerCommands>(dm.as_deref(), &sv, Some(&ch)).await }).await;
+        let result = panels::call(async move { api.commands_for_as::<v0::ServerCommands>(dm.as_deref(), &sv, ch.as_deref()).await }).await;
         let _ = cx.update(|cx| {
             store_mut(cx).commands.insert(
                 key,
@@ -1646,4 +1673,25 @@ pub fn dev_preview(
         }
     });
     view.into()
+}
+
+#[cfg(test)]
+mod command_key_tests {
+    use super::{command_source, key_of_server};
+
+    #[test]
+    fn a_channel_key_asks_for_that_channel() {
+        assert_eq!(command_source("SRV#ROOM"), (None, "SRV", Some("ROOM")));
+        assert_eq!(command_source("bot:B1"), (Some("B1"), "", None));
+        assert_eq!(command_source("SRV"), (None, "SRV", None));
+    }
+
+    #[test]
+    fn an_update_of_a_server_drops_all_its_channels() {
+        assert!(key_of_server("SRV#ROOM", "SRV"));
+        assert!(key_of_server("SRV#TEXT", "SRV"));
+        assert!(key_of_server("SRV", "SRV"));
+        assert!(!key_of_server("SRV2#ROOM", "SRV"));
+        assert!(!key_of_server("bot:SRV", "SRV"));
+    }
 }

@@ -18,7 +18,7 @@
 //! Fonts: the web's open fonts are bundled cut down (assets/fonts/names,
 //! OFL) and handed to the text system the first time a name uses one;
 //! letters a font does not have (Arabic in most, CJK in all) are drawn in
-//! Zrzur Plex, as the web falls back to IBM Plex Sans Arabic. GPUI keeps
+//! Zrzur Sans, as the web falls back to IBM Plex Sans Arabic. GPUI keeps
 //! shaped lines in its line layout cache from frame to frame.
 //!
 //! One helper for chat author names, the profile card and full profile, and
@@ -101,7 +101,7 @@ pub fn loaded_count() -> usize {
     LOADED.lock().map(|l| l.as_ref().map_or(0, |s| s.len())).unwrap_or(0)
 }
 
-/// Whether the font has this letter; else Zrzur Plex draws it
+/// Whether the font has this letter; else Zrzur Sans draws it
 fn covers(f: &NameFont, c: char) -> bool {
     let u = c as u32;
     match u {
