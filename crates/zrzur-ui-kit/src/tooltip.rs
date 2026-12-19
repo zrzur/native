@@ -23,6 +23,10 @@ pub struct Tooltip {
     /// tooltip came: it stays. One that opens later (the tooltip's own
     /// button opened it) hides the tooltip, as on the web.
     born_over: bool,
+    /// (lane tall) the anchor's own box, read at each paint: the tooltip
+    /// sits above the whole control instead of above the pointer, so it
+    /// never covers the control (or the menu it opens under the pointer)
+    anchor: Option<std::rc::Rc<dyn Fn() -> Option<gpui::Bounds<gpui::Pixels>>>>,
 }
 
 thread_local! {
@@ -48,6 +52,9 @@ fn overlay_up(window: &mut Window, cx: &mut App) -> bool {
 pub const TIP_GAP: f32 = 5.;
 /// Half the height of the band taken as the anchor around the pointer.
 const ANCHOR_HALF: f32 = 12.;
+/// (lane tall) The room a one-line tooltip needs above its anchor (its
+/// 34 px, the gap and the window margin).
+const TIP_ROOM: f32 = 48.;
 
 static SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -55,7 +62,9 @@ impl Render for Tooltip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tokens(cx);
         if overlay_up(window, cx)
-            && (!self.born_over || OPENED_AT.with(|c| c.get()) == Some(window.mouse_position()))
+            && (self.anchor.is_some()
+                || !self.born_over
+                || OPENED_AT.with(|c| c.get()) == Some(window.mouse_position()))
         {
             return div().size_0();
         }
@@ -91,11 +100,23 @@ impl Render for Tooltip {
             gpui::point(m.x, m.y - px(ANCHOR_HALF)),
             gpui::size(px(0.), px(ANCHOR_HALF * 2.)),
         );
+        // (lane tall) with the anchor's box: centred above it, or below it
+        // when there is no room above (never on it)
+        let own = self.anchor.as_ref().and_then(|a| a());
+        let (band, above) = match own {
+            Some(b) => (b, b.origin.y > px(TIP_ROOM)),
+            None => (band, true),
+        };
+        let (attach, anchor, gap) = if above {
+            (gpui::Anchor::TopCenter, gpui::Anchor::BottomCenter, -TIP_GAP)
+        } else {
+            (gpui::Anchor::BottomCenter, gpui::Anchor::TopCenter, TIP_GAP)
+        };
         div().size_0().child(
             gpui::anchored()
-                .attach(band, gpui::Anchor::TopCenter)
-                .anchor(gpui::Anchor::BottomCenter)
-                .offset(gpui::point(px(0.), px(-TIP_GAP)))
+                .attach(band, attach)
+                .anchor(anchor)
+                .offset(gpui::point(px(0.), px(gap)))
                 .snap_to_window_with_margin(px(8.))
                 .child(super::motion::enter(
                     card,
@@ -115,7 +136,25 @@ pub fn tooltip(
     move |window, cx| {
         let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let born_over = overlay_up(window, cx);
-        cx.new(|_| Tooltip { text: text.clone(), live: None, serial, born_over }).into()
+        cx.new(|_| Tooltip { text: text.clone(), live: None, serial, born_over, anchor: None }).into()
+    }
+}
+
+/// (lane tall) [`tooltip`] placed by the control's own box (`anchor`, the
+/// bounds it was painted at) rather than by the pointer: above the whole
+/// control, below it at the window's top, and hidden while a menu or
+/// dialog is up, so it never covers the control or the menu it opens.
+pub fn tooltip_at(
+    text: impl Into<SharedString>,
+    anchor: impl Fn() -> Option<gpui::Bounds<gpui::Pixels>> + 'static,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text: SharedString = text.into();
+    let anchor: std::rc::Rc<dyn Fn() -> Option<gpui::Bounds<gpui::Pixels>>> = std::rc::Rc::new(anchor);
+    move |window, cx| {
+        let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let born_over = overlay_up(window, cx);
+        let anchor = Some(anchor.clone());
+        cx.new(|_| Tooltip { text: text.clone(), live: None, serial, born_over, anchor }).into()
     }
 }
 
@@ -130,7 +169,7 @@ pub fn tooltip_live(
         let first = text(cx);
         let live = Some(text.clone());
         let born_over = overlay_up(window, cx);
-        cx.new(|_| Tooltip { text: first, live, serial, born_over }).into()
+        cx.new(|_| Tooltip { text: first, live, serial, born_over, anchor: None }).into()
     }
 }
 

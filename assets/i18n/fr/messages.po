@@ -50560,5 +50560,17 @@ msgid "On hover"
 msgstr "Au survol"
 
 #: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a tall window"
+msgstr "Zrzur est ouvert ici, dans une fenêtre verticale"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a wide window"
+msgstr "Zrzur est ouvert ici, dans une fenêtre large"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout on: the window is tall"
+msgstr "Disposition verticale activée : la fenêtre est verticale"
+
+#: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "Plus sur le blog"

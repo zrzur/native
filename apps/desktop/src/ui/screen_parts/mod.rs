@@ -70,6 +70,23 @@ thread_local! {
     /// (lane tall) the mentions part's list and the call chat part's view
     static MENTIONS: RefCell<Option<Entity<crate::ui::inbox::Inbox>>> = const { RefCell::new(None) };
     static CALL_CHAT: RefCell<Option<(String, Entity<crate::ui::chat::ChatView>)>> = const { RefCell::new(None) };
+    /// (lane tall) where each part bar control was painted, for its tooltip
+    static CONTROL_BOX: RefCell<HashMap<String, gpui::Bounds<gpui::Pixels>>> = RefCell::new(HashMap::new());
+}
+
+/// (lane tall) A part bar control's tooltip, placed by the control's own
+/// box (above the whole control, hidden while its menu is open) so it never
+/// covers the control or the menu it opens. `key` is the control's id;
+/// [`control_probe`] in the control records its box.
+fn control_tip(key: &str, text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
+    let key = key.to_owned();
+    crate::ui::kit::tooltip::tooltip_at(text, move || CONTROL_BOX.with(|m| m.borrow().get(&key).copied()))
+}
+
+/// (lane tall) Records where the control `key` is painted (see [`control_tip`])
+fn control_probe(key: &str) -> impl IntoElement {
+    let key = key.to_owned();
+    canvas(move |b, _, _| CONTROL_BOX.with(|m| m.borrow_mut().insert(key, b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
 }
 
 /// (lane tall) The keys that switch wide and tall (Ctrl+Shift+L is
@@ -627,7 +644,9 @@ fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, total:
     let dragging = RESIZE.with(Cell::get).is_some();
     let small = |id: SharedString| {
         div()
+            .child(control_probe(&id))
             .id(id)
+            .relative()
             .flex_none()
             .size(px(24.))
             .flex()
@@ -648,9 +667,11 @@ fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, total:
         .when(!folded, |d| d.border_b_1().border_color(tok::border_subtle()))
         .child(
             quiet(div().id(SharedString::from(format!("part-grip-{}", part.id))))
+                .relative()
+                .child(control_probe(&format!("part-grip-{}", part.id)))
                 .flex_none()
                 .cursor_grab()
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Drag the part up or down").into_owned()))
+                .tooltip(control_tip(&format!("part-grip-{}", part.id), t("Drag the part up or down").into_owned()))
                 .on_drag(PartDrag { id: part.id.clone(), name: title.clone() }, |d, _, _, cx| cx.new(|_| PartGhost(d.name.clone())))
                 .child(icon("dots-six-vertical", 14., tok::fg_muted())),
         )
@@ -668,6 +689,8 @@ fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, total:
         })
         .child(
             quiet(div().id(SharedString::from(format!("part-shows-{}", part.id))))
+                .relative()
+                .child(control_probe(&format!("part-shows-{}", part.id)))
                 .flex_none()
                 .h(px(24.))
                 .px(px(8.))
@@ -681,7 +704,7 @@ fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, total:
                 .text_size(px(12.5))
                 .text_color(tok::fg_secondary())
                 .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t_args("Change what this part shows: {0}", &[("0", Arg::Str(name.clone().into()))])))
+                .tooltip(control_tip(&format!("part-shows-{}", part.id), t_args("Change what this part shows: {0}", &[("0", Arg::Str(name.clone().into()))])))
                 .child(t("Shows").into_owned())
                 .child(icon("caret-down", 12., tok::fg_muted()))
                 .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
@@ -691,13 +714,13 @@ fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, total:
         )
         .child(
             quiet(small(SharedString::from(format!("part-fold-{}", part.id))))
-                .tooltip(crate::ui::kit::tooltip::tooltip(fold_label))
+                .tooltip(control_tip(&format!("part-fold-{}", part.id), fold_label))
                 .child(icon(if folded { "caret-down" } else { "caret-up" }, 15., tok::fg_muted()))
                 .on_click(move |_, _, cx| save(update_part(&store::get().parts, &id, |p| p.folded = !p.folded), cx)),
         )
         .child(
             quiet(small(SharedString::from(format!("part-more-{}", part.id))))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("More").into_owned()))
+                .tooltip(control_tip(&format!("part-more-{}", part.id), t("More").into_owned()))
                 .child(icon("dots-three", 16., tok::fg_muted()))
                 .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
                     cx.stop_propagation();
@@ -1216,6 +1239,16 @@ mod tests {
 
     fn parts(kinds: &[&str]) -> Vec<Part> {
         kinds.iter().map(|k| make(k, 25., None)).collect()
+    }
+
+    #[test]
+    fn a_wide_channel_list_part_keeps_room_under_the_banner() {
+        use crate::ui::sidebar::{PART_BANNER_MAX, part_banner_height};
+        // a whole-window part: a strip, not a 16:9 picture that hides the list
+        assert_eq!(part_banner_height(846.), PART_BANNER_MAX);
+        // a narrow part keeps 16:9
+        assert!((part_banner_height(160.) - 90.).abs() < 1e-3);
+        assert_eq!(part_banner_height(0.), PART_BANNER_MAX);
     }
 
     #[test]

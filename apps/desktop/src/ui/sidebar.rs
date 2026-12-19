@@ -182,7 +182,13 @@ fn banner_or_header(banner: Option<String>, row: impl IntoElement) -> AnyElement
         .relative()
         .flex_none()
         .w_full()
-        .aspect_ratio(16. / 9.)
+        // (lane tall) in Screen layout's channel-list part the banner is as
+        // wide as the whole window: kept 16:9 it filled the part and hid the
+        // channels, so there it is a strip of at most `PART_BANNER_MAX`
+        .map(|d| match BANNER_H.with(std::cell::Cell::get) {
+            Some(h) => d.h(px(h)),
+            None => d.aspect_ratio(16. / 9.),
+        })
         .overflow_hidden()
         .bg(base)
         .flex()
@@ -1144,6 +1150,18 @@ fn server_info(state: &Entity<AppState>, server: &str) -> std::rc::Rc<dyn Fn(&mu
 thread_local! {
     /// (lane voicex) how many columns `server_list` flows its categories into
     static LIST_COLUMNS: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
+    /// (lane tall) the banner's height in Screen layout's channel-list part
+    static BANNER_H: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+}
+
+/// (lane tall) The tallest the server banner gets in Screen layout's
+/// channel-list part (16:9 of a narrow part stays as it is)
+pub const PART_BANNER_MAX: f32 = 120.;
+
+/// (lane tall) The banner's height in a channel-list part `width` wide:
+/// 16:9, at most [`PART_BANNER_MAX`]
+pub fn part_banner_height(width: f32) -> f32 {
+    if width <= 0. { PART_BANNER_MAX } else { (width * 9. / 16.).min(PART_BANNER_MAX) }
 }
 
 /// (lane voicex) The channel list in as many 230 px columns as `width`
@@ -1151,8 +1169,10 @@ thread_local! {
 pub fn channel_list_columns(state: &Entity<AppState>, server: Option<&str>, width: f32, cx: &App) -> AnyElement {
     let columns = (((width - 24.) + 12.) / (230. + 12.)).floor().max(1.) as usize;
     LIST_COLUMNS.with(|c| c.set(columns));
+    BANNER_H.with(|c| c.set(Some(part_banner_height(width))));
     let list = channel_list(state, server, cx);
     LIST_COLUMNS.with(|c| c.set(1));
+    BANNER_H.with(|c| c.set(None));
     list
 }
 

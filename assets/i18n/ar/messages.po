@@ -52402,5 +52402,17 @@ msgid "On hover"
 msgstr "عند المرور"
 
 #: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a tall window"
+msgstr "زرزور مفتوح هنا، في نافذة طولية"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a wide window"
+msgstr "زرزور مفتوح هنا، في نافذة عريضة"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout on: the window is tall"
+msgstr "التخطيط الطولي مفعّل: النافذة طولية"
+
+#: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "المزيد في المدونة"

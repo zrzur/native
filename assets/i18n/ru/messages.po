@@ -50560,5 +50560,17 @@ msgid "On hover"
 msgstr "При наведении"
 
 #: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a tall window"
+msgstr "Zrzur открыт здесь, в вертикальном окне"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a wide window"
+msgstr "Zrzur открыт здесь, в широком окне"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout on: the window is tall"
+msgstr "Вертикальный вид включён: окно вертикальное"
+
+#: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "Больше в блоге"

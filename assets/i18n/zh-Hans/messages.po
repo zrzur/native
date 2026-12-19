@@ -50560,5 +50560,17 @@ msgid "On hover"
 msgstr "悬停时"
 
 #: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a tall window"
+msgstr "Zrzur 在此以竖向窗口打开"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a wide window"
+msgstr "Zrzur 在此以宽窗口打开"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout on: the window is tall"
+msgstr "竖屏布局已开启：窗口为竖向"
+
+#: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "博客中的更多内容"

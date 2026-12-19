@@ -52239,5 +52239,17 @@ msgid "On hover"
 msgstr "On hover"
 
 #: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a tall window"
+msgstr "Zrzur is open here, in a tall window"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a wide window"
+msgstr "Zrzur is open here, in a wide window"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout on: the window is tall"
+msgstr "Tall layout on: the window is tall"
+
+#: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "More on the blog"

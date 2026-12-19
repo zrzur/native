@@ -180,6 +180,20 @@ pub const ARRANGEMENTS: [&str; 6] = [TOWER, "gamer", "two", "streamer", "reader"
 /// The least share (of 100) a part keeps when sizes are cleaned.
 pub const MIN_SHARE: f64 = 6.;
 
+/// What a screen's line in "Your screens" says: the monitor's own shape,
+/// then, where Zrzur is open (`window_tall`), the window's shape when it
+/// differs from the monitor's.
+pub fn screen_about(monitor_tall: bool, window_tall: Option<bool>) -> String {
+    let shape = if monitor_tall { t("Tall") } else { t("Wide") };
+    match window_tall {
+        None => shape.into_owned(),
+        // on a line of its own: a wrapped right-to-left line keeps its order
+        Some(w) if w == monitor_tall => format!("{shape}\n{}", t("Zrzur is open here")),
+        Some(true) => format!("{shape}\n{}", t("Zrzur is open here, in a tall window")),
+        Some(false) => format!("{shape}\n{}", t("Zrzur is open here, in a wide window")),
+    }
+}
+
 /// Tall: the window (or screen) is at least 1.2 times as high as wide.
 pub fn is_tall(width: f32, height: f32) -> bool {
     width > 0. && height >= width * 1.2
@@ -639,23 +653,23 @@ impl Render for ScreenLayoutPage {
         );
         if l.per_screen {
             for (i, (key, w, h)) in crate::ui::screen_parts::screens(cx).into_iter().enumerate() {
-                // the screen Zrzur is on follows the window's shape
+                // the label and icon describe the monitor; the layout a
+                // screen shows by itself follows the window's shape where
+                // Zrzur is open (said in the line when the two differ)
                 let open_here = here.as_deref() == Some(key.as_str());
-                let tall = if open_here { crate::ui::screen_parts::window_tall() } else { is_tall(w as f32, h as f32) };
+                let monitor_tall = is_tall(w as f32, h as f32);
+                let tall = if open_here { crate::ui::screen_parts::window_tall() } else { monitor_tall };
                 let shown = l.screens.get(&key).cloned().unwrap_or_else(|| match effective(&Layout { per_screen: false, ..l.clone() }, None, tall) {
                     Some(a) => a,
                     None => WIDE.to_owned(),
                 });
-                let mut about = if tall { t("Tall").into_owned() } else { t("Wide").into_owned() };
-                if open_here {
-                    about = format!("{about} · {}", t("Zrzur is open here"));
-                }
+                let about = screen_about(monitor_tall, open_here.then_some(tall));
                 let menu_view = view.clone();
                 let menu_key = key.clone();
                 let current = shown.clone();
                 screens = screens.row(
                     row(SharedString::from(format!("sl-screen-{i}")), crate::ui::tf("Screen {0} · {1}", &[crate::ui::arg((i + 1).to_string()), crate::ui::arg(format!("{w}×{h}"))]))
-                        .icon(if tall { L::Smartphone } else { L::Monitor })
+                        .icon(if monitor_tall { L::Smartphone } else { L::Monitor })
                         .description(about)
                         .control(parts::select(&p, SharedString::from(format!("sl-screen-s-{i}")), arrangement_name(&shown), 220., move |mut menu, _, _| {
                             for id in std::iter::once(WIDE).chain(ARRANGEMENTS) {
@@ -921,6 +935,17 @@ mod tall_tests {
 
     fn on(mode: &str) -> Layout {
         Layout { mode: mode.into(), ..Layout::default() }
+    }
+
+    #[test]
+    fn a_screen_line_names_the_monitor_not_the_window() {
+        // a wide monitor with a tall window on it stays "Wide"
+        let wide_tall_window = screen_about(false, Some(true));
+        assert!(wide_tall_window.starts_with(&*t("Wide")));
+        assert!(wide_tall_window.ends_with(&*t("Zrzur is open here, in a tall window")));
+        assert_eq!(screen_about(true, Some(true)), format!("{}\n{}", t("Tall"), t("Zrzur is open here")));
+        assert!(screen_about(true, Some(false)).ends_with(&*t("Zrzur is open here, in a wide window")));
+        assert_eq!(screen_about(false, None), t("Wide").into_owned());
     }
 
     #[test]

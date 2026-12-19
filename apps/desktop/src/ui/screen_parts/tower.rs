@@ -118,6 +118,12 @@ fn note(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Option<A
             .child(label)
     };
     let st = state.clone();
+    // it says what is tall: the monitor, or only the window on a wide one
+    let monitor_tall = window.display(cx).is_some_and(|d| {
+        let b = d.bounds();
+        crate::ui::settings::screen_layout::is_tall(f32::from(b.size.width), f32::from(b.size.height))
+    });
+    let said = if monitor_tall { t("Tall layout on: this screen is tall") } else { t("Tall layout on: the window is tall") };
     Some(
         div()
             .absolute()
@@ -139,7 +145,7 @@ fn note(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Option<A
                     .text_size(px(13.))
                     .text_color(tok::fg_primary())
                     .child(div().size(px(8.)).rounded_full().bg(crate::ui::colors(cx).live))
-                    .child(t("Tall layout on: this screen is tall").into_owned())
+                    .child(said.into_owned())
                     .child(link("tall-note-wide", t("Use wide").into_owned()).on_click(|_, _, cx| {
                         NOTE_AT.with(|n| n.set(None));
                         super::toggle(cx);

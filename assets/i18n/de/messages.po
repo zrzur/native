@@ -52241,5 +52241,17 @@ msgid "On hover"
 msgstr "Beim Darüberfahren"
 
 #: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a tall window"
+msgstr "Zrzur ist hier offen, in einem hohen Fenster"
+
+#: native/apps/desktop/src/ui
+msgid "Zrzur is open here, in a wide window"
+msgstr "Zrzur ist hier offen, in einem breiten Fenster"
+
+#: native/apps/desktop/src/ui
+msgid "Tall layout on: the window is tall"
+msgstr "Hochformat-Layout an: Das Fenster ist hoch"
+
+#: native/apps/desktop/src/ui
 msgid "More on the blog"
 msgstr "Mehr im Blog"
