@@ -11,7 +11,9 @@
 //! "Share audio" (Windows): what the computer plays goes with the share,
 //! this app's own sound left out (`zrzur_voice::loopback`).
 
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render,
@@ -71,6 +73,8 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
         .detach();
         return;
     }
+    // (fixW) the list and the previews start now, before the dialog is built
+    prewarm();
     cx.defer(move |cx| {
         let Some(window) = cx.active_window() else { return };
         let _ = window.update(cx, |_, window, cx| open(&state, window, cx));
@@ -131,28 +135,252 @@ fn strip_bg() -> gpui::Hsla {
 fn slide_pill(id: &'static str, slot: usize, count: usize, window: &mut Window, cx: &mut App) -> AnyElement {
     let at = presence::tween(id, slot as f32, 220, Curve::Standard, window, cx);
     let n = count.max(1) as f32;
+    // (fixW) the pill sits inside its slot by [`SLOT_INSET`] on every side,
+    // as a hovered slot's box does: two boxes side by side never touch
     div()
         .absolute()
         .top_0()
         .bottom_0()
         .left(relative(at / n))
         .w(relative(1. / n))
-        .rounded(px(8.))
-        .bg(crate::ui::settings::parts::tab_active_bg())
-        .shadow(vec![gpui::BoxShadow {
-            color: gpui::hsla(0., 0., 0., 0.35),
-            offset: gpui::point(px(0.), px(1.)),
-            blur_radius: px(2.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        .p(px(SLOT_INSET))
+        .child(
+            div()
+                .size_full()
+                .rounded(px(8.))
+                .bg(crate::ui::settings::parts::tab_active_bg())
+                .shadow(vec![gpui::BoxShadow {
+                    color: gpui::hsla(0., 0., 0., 0.35),
+                    offset: gpui::point(px(0.), px(1.)),
+                    blur_radius: px(2.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }]),
+        )
         .into_any_element()
 }
+
+/// (fixW) Each slot of a strip keeps its box (the pill, the hover) this far
+/// inside its edges: 4 px between two boxes, and with the strip's own
+/// [`SLOT_INSET`] padding, 4 px from the strip's edge as well. Before, the
+/// slots had no gap, so the chosen pill and a hovered tab's box touched
+/// (Maher, 2026-12-19).
+const SLOT_INSET: f32 = 2.;
 
 /// Slot `i` of `count` counted from the left of a row that mirrors in
 /// right-to-left
 fn slot_from_left(i: usize, count: usize) -> usize {
     if crate::ui::is_rtl() { count - 1 - i } else { i }
+}
+
+/// (fixW) The screens and windows with their previews and app icons, kept
+/// between openings of the picker and filled off the UI thread. Before, the
+/// picker showed "Loading…" until every window had been captured one after
+/// the other (a capture session each, up to 180 ms of waiting for its first
+/// frame), seconds with many windows open, and did it all again each time it
+/// opened. Now the list (the system's, milliseconds) comes first, with app
+/// icons, and the previews stream in, several at a time.
+#[derive(Default)]
+struct Cache {
+    /// The sources as last listed (without pictures)
+    list: Vec<Source>,
+    thumbs: HashMap<(Kind, u64), Arc<RenderImage>>,
+    /// The app icon of each window (`None`: it has none)
+    icons: HashMap<u64, Option<Arc<RenderImage>>>,
+    /// Windows that gave no picture (cloaked, closing): not offered
+    dead: HashSet<u64>,
+    listed: Option<Instant>,
+    busy: bool,
+    /// Goes up with every change (the picker redraws when it moves)
+    version: u64,
+}
+
+static CACHE: LazyLock<parking_lot::Mutex<Cache>> = LazyLock::new(Default::default);
+
+/// (fixW) List the sources and take their previews now, on threads of their
+/// own, unless that was done a moment ago: called when the share button is
+/// pressed or hovered, so the picker opens on a full list
+pub fn prewarm() {
+    let fresh = CACHE.lock().listed.is_some_and(|at| at.elapsed() < Duration::from_millis(1500));
+    if !fresh {
+        start_refresh();
+    }
+}
+
+/// (fixW) While you are in a call: the capturers that list the screens and
+/// windows are made ahead (the screen's takes about 300 ms), at most once
+/// every 5 minutes (the sources thread keeps them 10 minutes)
+pub fn keep_warm() {
+    static LAST: parking_lot::Mutex<Option<Instant>> = parking_lot::Mutex::new(None);
+    let mut last = LAST.lock();
+    if last.is_none_or(|at| at.elapsed() > Duration::from_secs(300)) {
+        *last = Some(Instant::now());
+        zrzur_voice::screen::warm();
+    }
+}
+
+fn start_refresh() {
+    {
+        let mut c = CACHE.lock();
+        if c.busy {
+            return;
+        }
+        c.busy = true;
+    }
+    let _ = std::thread::Builder::new().name("share-sources".into()).spawn(refresh);
+}
+
+/// One round: the list, the new windows' icons, then the previews, each
+/// stored as soon as it is there
+fn refresh() {
+    let began = Instant::now();
+    let list = zrzur_voice::screen::list();
+    let listed_ms = began.elapsed().as_millis();
+    let known: Vec<u64> = CACHE.lock().icons.keys().copied().collect();
+    let icons: Vec<(u64, Option<Arc<RenderImage>>)> = list
+        .iter()
+        .filter(|s| s.kind == Kind::Window && !known.contains(&s.id))
+        .map(|s| (s.id, window_icon(s.id).and_then(|(w, h, px)| render_image(w, h, px))))
+        .collect();
+    let keys: Vec<(Kind, u64)> = list.iter().map(|s| (s.kind, s.id)).collect();
+    {
+        let mut c = CACHE.lock();
+        let alive: HashSet<(Kind, u64)> = keys.iter().copied().collect();
+        c.thumbs.retain(|k, _| alive.contains(k));
+        c.icons.retain(|id, _| alive.contains(&(Kind::Window, *id)));
+        c.icons.extend(icons);
+        c.dead.retain(|id| alive.contains(&(Kind::Window, *id)));
+        c.list = list;
+        c.listed = Some(Instant::now());
+        c.version += 1;
+    }
+    let first = parking_lot::Mutex::new(None::<u128>);
+    zrzur_voice::screen::thumbnails(&keys, |kind, id, thumb| {
+        let image = thumb.and_then(|(w, h, px)| render_image(w, h, px));
+        let mut f = first.lock();
+        if f.is_none() {
+            *f = Some(began.elapsed().as_millis());
+        }
+        drop(f);
+        let mut c = CACHE.lock();
+        match image {
+            Some(image) => {
+                c.dead.remove(&id);
+                c.thumbs.insert((kind, id), image);
+            }
+            // a window that gives no picture can't be shared; one that did
+            // before keeps its last picture
+            None if kind == Kind::Window && !c.thumbs.contains_key(&(kind, id)) => {
+                c.dead.insert(id);
+            }
+            None => return,
+        }
+        c.version += 1;
+    });
+    log::info!(
+        "share picker: {} sources listed in {listed_ms} ms, first preview at {} ms, all at {} ms",
+        keys.len(),
+        first.lock().unwrap_or(0),
+        began.elapsed().as_millis()
+    );
+    let mut c = CACHE.lock();
+    c.busy = false;
+    c.version += 1;
+}
+
+/// B, G, R, A pixels as an image GPUI can draw
+fn render_image(w: u32, h: u32, px: Vec<u8>) -> Option<Arc<RenderImage>> {
+    image::RgbaImage::from_raw(w, h, px).map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])))
+}
+
+/// What the picker shows now: the listed sources with what is known of
+/// them, the windows that gave no picture left out
+fn snapshot() -> Option<(u64, Vec<Shown>)> {
+    let c = CACHE.lock();
+    c.listed?;
+    let shown = c
+        .list
+        .iter()
+        .filter(|s| !(s.kind == Kind::Window && c.dead.contains(&s.id)))
+        .map(|s| Shown {
+            source: s.clone(),
+            thumb: c.thumbs.get(&(s.kind, s.id)).cloned(),
+            icon: if s.kind == Kind::Window { c.icons.get(&s.id).cloned().flatten() } else { None },
+        })
+        .collect();
+    Some((c.version, shown))
+}
+
+/// (fixW, gap 1a) A window's app icon, 32 px, B, G, R, A: the icon the
+/// window shows in its title bar (its class's when it sets none)
+#[cfg(windows)]
+fn window_icon(id: u64) -> Option<(u32, u32, Vec<u8>)> {
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, SelectObject,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DI_NORMAL, DrawIconEx, GCLP_HICON, GCLP_HICONSM, GetClassLongPtrW, HICON, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_GETICON,
+    };
+    const SIZE: i32 = 32;
+    let hwnd = HWND(id as usize as *mut _);
+    // ICON_BIG (1), then ICON_SMALL2 (2), then the class's; a hung window
+    // is not waited for
+    let ask = |kind: usize| -> usize {
+        let mut out = 0usize;
+        let ok = unsafe { SendMessageTimeoutW(hwnd, WM_GETICON, WPARAM(kind), LPARAM(0), SMTO_ABORTIFHUNG, 30, Some(&mut out)) };
+        if ok.0 == 0 { 0 } else { out }
+    };
+    let handle = [ask(1), ask(2), unsafe { GetClassLongPtrW(hwnd, GCLP_HICON) }, unsafe { GetClassLongPtrW(hwnd, GCLP_HICONSM) }]
+        .into_iter()
+        .find(|h| *h != 0)?;
+    let icon = HICON(handle as *mut _);
+    unsafe {
+        let dc = CreateCompatibleDC(None);
+        if dc.is_invalid() {
+            return None;
+        }
+        let mut info = BITMAPINFO::default();
+        info.bmiHeader = BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: SIZE,
+            // negative: top-down rows
+            biHeight: -SIZE,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        };
+        let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+        let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) else {
+            let _ = DeleteDC(dc);
+            return None;
+        };
+        let old = SelectObject(dc, bitmap.into());
+        let drawn = DrawIconEx(dc, 0, 0, icon, SIZE, SIZE, 0, None, DI_NORMAL).is_ok();
+        let n = (SIZE * SIZE * 4) as usize;
+        let mut px = if drawn && !bits.is_null() { std::slice::from_raw_parts(bits as *const u8, n).to_vec() } else { Vec::new() };
+        SelectObject(dc, old);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(dc);
+        if px.len() != n {
+            return None;
+        }
+        // an old icon without an alpha channel: what was drawn is opaque
+        if px.chunks_exact(4).all(|p| p[3] == 0) {
+            for p in px.chunks_exact_mut(4) {
+                if p[0] != 0 || p[1] != 0 || p[2] != 0 {
+                    p[3] = 255;
+                }
+            }
+        }
+        Some((SIZE as u32, SIZE as u32, px))
+    }
+}
+
+#[cfg(not(windows))]
+fn window_icon(_: u64) -> Option<(u32, u32, Vec<u8>)> {
+    None
 }
 
 /// The picker's tabs (Discord: Applications, Entire Screen, Devices)
@@ -176,6 +404,8 @@ impl Tab {
 struct Shown {
     source: Source,
     thumb: Option<Arc<RenderImage>>,
+    /// (fixW) the window's app icon
+    icon: Option<Arc<RenderImage>>,
 }
 
 pub struct Picker {
@@ -199,51 +429,31 @@ pub struct Picker {
     preview: bool,
     /// (fixO) the picker takes the keys: the arrows move between the tabs
     focus: gpui::FocusHandle,
+    /// (fixW) the cache's version shown now
+    seen: Option<u64>,
+    /// (fixW) when the picker opened (the log says how long the list took)
+    opened: Instant,
 }
 
 impl Picker {
     fn new(state: Entity<AppState>, preview: bool, cx: &mut Context<Self>) -> Self {
-        // the screens and windows, with a picture of each (off the UI
-        // thread), read again every few seconds while the picker is open:
-        // the previews stay live and new windows appear
+        // (fixW) the screens and windows: what is known of them at once
+        // (kept from the last opening or the button's hover), then the
+        // cache's news as they come (the list in milliseconds, each preview
+        // as soon as it is taken); listed and pictured again every 3 s while
+        // the picker is open, so the previews stay live and new windows appear
         cx.spawn(async move |this, cx| {
+            let mut last: Option<Instant> = None;
             loop {
-                let list = cx.background_executor().spawn(async { zrzur_voice::screen::sources() }).await;
-                let alive = this.update(cx, |p, cx| {
-                    let shown: Vec<Shown> = list
-                        .into_iter()
-                        .map(|source| {
-                            let thumb = source.thumb.as_ref().and_then(|(w, h, px)| {
-                                image::RgbaImage::from_raw(*w, *h, px.clone()).map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])))
-                            });
-                            Shown { source: Source { thumb: None, ..source }, thumb }
-                        })
-                        .collect();
-                    let first = p.sources.is_none();
-                    let kept = p.chosen.filter(|(k, id)| shown.iter().any(|s| s.source.kind == *k && s.source.id == *id));
-                    if first {
-                        // Discord opens on the windows ("Applications"); none: the screens
-                        if !p.tab_set {
-                            p.tab = if shown.iter().any(|s| s.source.kind == Kind::Window) { Tab::Windows } else { Tab::Screens };
-                        }
-                        let kind = p.tab.kind().unwrap_or(Kind::Screen);
-                        p.chosen = shown.iter().find(|s| s.source.kind == kind).or(shown.first()).map(|s| (s.source.kind, s.source.id));
-                    } else if kept.is_none() {
-                        // the chosen window closed: the first one of the tab
-                        let kind = p.tab.kind().unwrap_or(Kind::Screen);
-                        p.chosen = shown.iter().find(|s| s.source.kind == kind).or(shown.first()).map(|s| (s.source.kind, s.source.id));
-                    }
-                    for old in p.sources.replace(shown).unwrap_or_default() {
-                        if let Some(t) = old.thumb {
-                            cx.drop_image(t, None);
-                        }
-                    }
-                    cx.notify();
-                });
+                if last.is_none_or(|at| at.elapsed() >= Duration::from_secs(3)) {
+                    last = Some(Instant::now());
+                    start_refresh();
+                }
+                let alive = this.update(cx, |p, cx| p.catch_up(cx));
                 if alive.is_err() {
                     break;
                 }
-                cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
+                cx.background_executor().timer(Duration::from_millis(30)).await;
             }
         })
         .detach();
@@ -278,10 +488,11 @@ impl Picker {
         })
         .detach();
         // the previews leave the GPU with the dialog
+        // (the pictures stay in the cache, for the next opening)
         cx.on_release(|p: &mut Self, cx| {
             for s in p.sources.take().unwrap_or_default() {
-                if let Some(t) = s.thumb {
-                    cx.drop_image(t, None);
+                for image in [s.thumb, s.icon].into_iter().flatten() {
+                    cx.drop_image(image, None);
                 }
             }
         })
@@ -291,7 +502,7 @@ impl Picker {
             crate::ui::modals::voice_dialogs::ScreenShareContent::Detail => Content::Detail,
             crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
         };
-        Self {
+        let mut picker = Self {
             sources: None,
             chosen: None,
             tab: Tab::Windows,
@@ -309,7 +520,49 @@ impl Picker {
             tab_set: false,
             preview,
             focus: cx.focus_handle(),
+            seen: None,
+            opened: Instant::now(),
+        };
+        // (fixW) a list kept from before shows in the first frame
+        picker.catch_up(cx);
+        picker
+    }
+
+    /// (fixW) Take the cache's news: the sources and their pictures. The
+    /// first list picks the tab and a source; a closed window's choice
+    /// moves to the first of the tab.
+    fn catch_up(&mut self, cx: &mut Context<Self>) {
+        if self.seen.is_some_and(|v| CACHE.lock().version == v) {
+            return;
         }
+        let Some((version, shown)) = snapshot() else { return };
+        self.seen = Some(version);
+        let first = self.sources.is_none();
+        if first {
+            log::info!("share picker: list shown {} ms after opening ({} sources)", self.opened.elapsed().as_millis(), shown.len());
+        }
+        let kept = self.chosen.filter(|(k, id)| shown.iter().any(|s| s.source.kind == *k && s.source.id == *id));
+        if first {
+            // Discord opens on the windows ("Applications"); none: the screens
+            if !self.tab_set {
+                self.tab = if shown.iter().any(|s| s.source.kind == Kind::Window) { Tab::Windows } else { Tab::Screens };
+            }
+            let kind = self.tab.kind().unwrap_or(Kind::Screen);
+            self.chosen = shown.iter().find(|s| s.source.kind == kind).or(shown.first()).map(|s| (s.source.kind, s.source.id));
+        } else if kept.is_none() {
+            let kind = self.tab.kind().unwrap_or(Kind::Screen);
+            self.chosen = shown.iter().find(|s| s.source.kind == kind).or(shown.first()).map(|s| (s.source.kind, s.source.id));
+        }
+        // the pictures no longer shown leave the GPU (they stay in the cache)
+        let now: HashSet<gpui::ImageId> = shown.iter().flat_map(|s| [s.thumb.as_ref(), s.icon.as_ref()]).flatten().map(|i| i.id).collect();
+        for old in self.sources.replace(shown).unwrap_or_default() {
+            for image in [old.thumb, old.icon].into_iter().flatten() {
+                if !now.contains(&image.id) {
+                    cx.drop_image(image, None);
+                }
+            }
+        }
+        cx.notify();
     }
 
     /// Development commands: `tab window|screen|devices`, `pick <n>`,
@@ -476,10 +729,12 @@ impl Picker {
             // circle (Maher's rule, docs/design/README.md)
             .border_color(border)
             .when(lift > 0.01, |d| d.shadow_md())
-            .child(match &s.thumb {
+            .child(match (&s.thumb, &s.icon) {
                 // the picture's corners follow the border's inner edge
-                Some(t) => img(t.clone()).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover).into_any_element(),
-                None => vector_icon(glyph, 32., tok::fg_muted()).into_any_element(),
+                (Some(t), _) => img(t.clone()).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover).into_any_element(),
+                // (fixW) until the picture comes: the app's icon
+                (None, Some(i)) => img(i.clone()).size(px(40.)).object_fit(ObjectFit::Contain).into_any_element(),
+                (None, None) => vector_icon(glyph, 32., tok::fg_muted()).into_any_element(),
             });
         let fg = if chosen || lift > 0.5 { tok::fg_primary() } else { tok::fg_secondary() };
         v_flex()
@@ -500,7 +755,11 @@ impl Picker {
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(20.))
                     // the same window / monitor icon as the tabs, centred on the name's line
-                    .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(vector_icon(glyph, 16., fg)))
+                    // (fixW) a window's own app icon when it has one
+                    .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(match &s.icon {
+                        Some(i) => img(i.clone()).size(px(18.)).object_fit(ObjectFit::Contain).into_any_element(),
+                        None => vector_icon(glyph, 16., fg).into_any_element(),
+                    }))
                     .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&self.label(&s.source)))),
             )
             .child(sensor)
@@ -534,42 +793,48 @@ impl Picker {
         let tabs = [(Tab::Windows, t("Windows"), "app-window"), (Tab::Screens, t("Entire screen"), "monitor"), (Tab::Devices, t("Devices"), "video-camera")];
         let open = tabs.iter().position(|(tab, _, _)| *tab == self.tab).unwrap_or(0);
         let pill = slide_pill("share-tab-pill", slot_from_left(open, tabs.len()), tabs.len(), window, cx);
-        // the slots with no gap, so the pill's thirds match them exactly
+        // the slots with no gap, so the pill's thirds match them exactly;
+        // (fixW) each slot's box (pill or hover) sits [`SLOT_INSET`] inside it
         let mut row = crate::ui::kit::hrow().relative().w_full().child(pill);
         for (tab, name, glyph) in tabs {
             let selected = self.tab == tab;
             let fg = if selected { tok::fg_primary() } else { tok::fg_secondary() };
             let group = SharedString::from(format!("share-tab:{tab:?}"));
             row = row.child(
-                crate::ui::kit::hrow()
+                div()
                     .id(group.clone())
                     .group(group.clone())
                     .flex_1()
                     .min_w_0()
-                    .h(px(32.))
-                    .px(px(12.))
-                    .justify_center()
-                    .items_center()
-                    .gap(px(8.))
-                    .rounded(px(8.))
-                    .text_size(px(14.))
-                    .line_height(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(fg)
-                    .when(!selected, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
-                    // the outline set's icon, as the call bar's: 18 px on the
-                    // label's 20 px line, centred with it
-                    .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(
-                        vector_icon(glyph, 18., fg).when(!selected, |d| d.group_hover(group.clone(), |d| d.text_color(tok::fg_primary()))),
-                    ))
-                    .child(div().min_w_0().truncate().child(name.into_owned()))
+                    .p(px(SLOT_INSET))
+                    .when(!selected, |d| d.cursor_pointer())
+                    .child(
+                        crate::ui::kit::hrow()
+                            .h(px(32.))
+                            .px(px(12.))
+                            .justify_center()
+                            .items_center()
+                            .gap(px(8.))
+                            .rounded(px(8.))
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(fg)
+                            .when(!selected, |d| d.group_hover(group.clone(), |d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+                            // the outline set's icon, as the call bar's: 18 px on the
+                            // label's 20 px line, centred with it
+                            .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(
+                                vector_icon(glyph, 18., fg).when(!selected, |d| d.group_hover(group.clone(), |d| d.text_color(tok::fg_primary()))),
+                            ))
+                            .child(div().min_w_0().truncate().child(name.into_owned())),
+                    )
                     .on_click(cx.listener(move |p, _, _, cx| {
                         p.open_tab(tab);
                         cx.notify();
                     })),
             );
         }
-        div().w_full().p(px(4.)).rounded(px(12.)).bg(strip_bg()).child(row).into_any_element()
+        div().w_full().p(px(4. - SLOT_INSET)).rounded(px(12.)).bg(strip_bg()).child(row).into_any_element()
     }
 
     /// The previews of the open tab, two to a row
@@ -580,7 +845,9 @@ impl Picker {
             return Self::empty("video-camera", t("No capture devices to stream").into_owned(), t("To show your camera, use the camera button in the call.").into_owned());
         };
         if self.sources.is_none() {
-            return div().h(px(GRID_H)).flex().items_center().justify_center().text_color(tok::fg_muted()).child(t("Loading…").into_owned()).into_any_element();
+            // (fixW) the list comes within milliseconds: an empty place,
+            // not a "Loading…" that flashes
+            return div().h(px(GRID_H)).into_any_element();
         }
         let shown = self.list(kind);
         if shown.is_empty() {
@@ -654,21 +921,30 @@ impl Picker {
         for (on, name) in [(false, "SD"), (true, "HD")] {
             let selected = hd == on;
             let disabled = on && !hd_ok;
+            // (fixW) the box sits [`SLOT_INSET`] inside its slot, as the tabs'
+            let group = SharedString::from(format!("share-sd-hd:{name}"));
             let item = div()
-                .id(SharedString::from(format!("share-sd-hd:{name}")))
-                .h(px(32.))
-                .w(px(48.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(8.))
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
-                .line_height(px(20.))
-                .when(disabled, |d| d.opacity(0.45).cursor_not_allowed())
-                .when(!disabled && !selected, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
-                .child(name)
+                .id(group.clone())
+                .group(group.clone())
+                .p(px(SLOT_INSET))
+                .when(disabled, |d| d.cursor_not_allowed())
+                .when(!disabled && !selected, |d| d.cursor_pointer())
+                .child(
+                    div()
+                        .h(px(32.))
+                        .w(px(48.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
+                        .line_height(px(20.))
+                        .when(disabled, |d| d.opacity(0.45))
+                        .when(!disabled && !selected, |d| d.group_hover(group.clone(), |d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+                        .child(name),
+                )
                 .when(disabled, |d| d.tooltip(crate::ui::kit::tooltip::tooltip(why.clone())))
                 .on_click(cx.listener(move |p, _, _, cx| {
                     if !disabled {
@@ -678,7 +954,7 @@ impl Picker {
                 }));
             row = row.child(item);
         }
-        div().flex_none().p(px(4.)).rounded(px(12.)).bg(strip_bg()).child(row).into_any_element()
+        div().flex_none().p(px(4. - SLOT_INSET)).rounded(px(12.)).bg(strip_bg()).child(row).into_any_element()
     }
 
     /// A row of the settings card: a radio dot at the end

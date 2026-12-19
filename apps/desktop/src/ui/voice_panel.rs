@@ -101,6 +101,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     let vs = v.read(cx);
     let channel = vs.channel.clone()?;
     let sharing = vs.sharing();
+    // (fixW) the share picker's listers are made while you are in the call
+    super::voice::screen::keep_warm();
     let camera = vs.camera_on();
     let soundboard_open = vs.soundboard_open;
     let s = state.read(cx);
@@ -309,6 +311,12 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             screen_disabled,
                             sharing,
                         )
+                        // (fixW) the picker's list and previews start on the hover
+                        .on_hover(move |hovered, _, _| {
+                            if *hovered && !screen_disabled && !sharing {
+                                super::voice::screen::prewarm();
+                            }
+                        })
                         .on_click({
                             let st = state.clone();
                             move |_, _, cx| {

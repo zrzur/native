@@ -147,7 +147,7 @@ impl Content {
 }
 
 /// Screens or windows (the picker's two tabs)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Screen,
     Window,
@@ -203,49 +203,230 @@ pub fn bgra_to_i420(data: &[u8], stride: u32, width: u32, height: u32, matrix: M
     Some(full)
 }
 
-/// Screens and windows that can be shared now, each with a preview (taken
-/// once, on a thread of its own: the capturer is not `Send`). A minimised
-/// window is not listed. Blocks: call it off the UI thread.
+/// Screens and windows that can be shared now, each with a preview. Blocks
+/// for as long as the slowest preview: the picker uses [`list`] and
+/// [`thumbnails`] instead, to show the list at once.
 pub fn sources() -> Vec<Source> {
-    let mut out = Vec::new();
-    for kind in [Kind::Screen, Kind::Window] {
-        let options = DesktopCapturerOptions::new(kind.capture());
-        let Some(lister) = DesktopCapturer::new(options) else { continue };
-        for s in lister.get_source_list() {
-            let thumb = thumbnail(kind, s.id());
-            if kind == Kind::Window && thumb.is_none() {
-                // a window that gives no picture (minimised, cloaked) can't be shared
-                continue;
-            }
-            out.push(Source { kind, id: s.id(), title: s.title(), thumb });
+    let mut out = list();
+    let keys: Vec<(Kind, u64)> = out.iter().map(|s| (s.kind, s.id)).collect();
+    let got = Mutex::new(Vec::new());
+    thumbnails(&keys, |kind, id, thumb| {
+        if let Ok(mut g) = got.lock() {
+            g.push((kind, id, thumb));
         }
-    }
+    });
+    let got = got.into_inner().unwrap_or_default();
+    out.retain_mut(|s| match got.iter().position(|(k, id, _)| *k == s.kind && *id == s.id) {
+        Some(i) => {
+            s.thumb = got[i].2.clone();
+            // a window that gives no picture (cloaked, closing) can't be shared
+            s.kind == Kind::Screen || s.thumb.is_some()
+        }
+        None => s.kind == Kind::Screen,
+    });
     out
 }
 
-/// One picture of a screen or window, made small
-fn thumbnail(kind: Kind, id: u64) -> Option<(u32, u32, Vec<u8>)> {
-    let Some(mut capturer) = DesktopCapturer::new(DesktopCapturerOptions::new(kind.capture())) else { return None };
-    let source = capturer.get_source_list().into_iter().find(|s| s.id() == id)?;
-    let got: Arc<Mutex<Option<(u32, u32, Vec<u8>)>>> = Arc::new(Mutex::new(None));
-    let g = got.clone();
-    capturer.start_capture(Some(source), move |result| {
+/// (fixW) Screens and windows that can be shared now, without pictures:
+/// only the system's list (milliseconds once [`warm`]), so the picker shows
+/// them at once and the previews come after ([`thumbnails`]). A minimised
+/// window is left out (it gives no picture). Blocks briefly: call it off the
+/// UI thread.
+pub fn list() -> Vec<Source> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    if worker().send(Ask::List(tx)).is_err() {
+        return Vec::new();
+    }
+    rx.recv().unwrap_or_default()
+}
+
+/// (fixW) Make the capturers that list the screens and windows now, off the
+/// UI thread, so the picker's first list does not wait for them: making the
+/// screen capturer takes 250-330 ms (the graphics card's duplication set up),
+/// listing with it 1 ms. The app calls this while you are in a call.
+pub fn warm() {
+    let _ = worker().send(Ask::Warm);
+}
+
+/// What the sources thread is asked
+enum Ask {
+    Warm,
+    List(std::sync::mpsc::Sender<Vec<Source>>),
+    /// A preview of a screen, from its capture kept running between asks
+    Screen(u64, std::sync::mpsc::Sender<Option<(u32, u32, Vec<u8>)>>),
+}
+
+/// (fixW) The thread that keeps the listers (the capturer is not `Send`) and
+/// one capture per screen for the previews: making a screen capturer costs
+/// 250-330 ms, so it is made once and kept, not made for every preview
+/// every 3 s. The screens' captures stop after 30 s without an ask, the
+/// listers after 10 minutes.
+fn worker() -> std::sync::mpsc::Sender<Ask> {
+    static WORKER: std::sync::OnceLock<Mutex<std::sync::mpsc::Sender<Ask>>> = std::sync::OnceLock::new();
+    WORKER
+        .get_or_init(|| {
+            let (tx, rx) = std::sync::mpsc::channel::<Ask>();
+            let _ = std::thread::Builder::new().name("share-lister".into()).spawn(move || serve(rx));
+            Mutex::new(tx)
+        })
+        .lock()
+        .map(|t| t.clone())
+        .unwrap_or_else(|e| e.into_inner().clone())
+}
+
+type Slot = Arc<Mutex<Option<(u32, u32, Vec<u8>)>>>;
+
+fn serve(rx: std::sync::mpsc::Receiver<Ask>) {
+    let mut listers: Option<(Option<DesktopCapturer>, Option<DesktopCapturer>)> = None;
+    let mut screens: std::collections::HashMap<u64, (DesktopCapturer, Slot)> = std::collections::HashMap::new();
+    let mut last_ask = Instant::now();
+    loop {
+        let ask = match rx.recv_timeout(Duration::from_secs(30)) {
+            Ok(ask) => ask,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                screens.clear();
+                if last_ask.elapsed() > Duration::from_secs(600) {
+                    listers = None;
+                }
+                continue;
+            }
+            Err(_) => return,
+        };
+        last_ask = Instant::now();
+        let (screen_lister, window_lister) = listers.get_or_insert_with(|| {
+            let began = Instant::now();
+            let made = (
+                DesktopCapturer::new(DesktopCapturerOptions::new(Kind::Screen.capture())),
+                DesktopCapturer::new(DesktopCapturerOptions::new(Kind::Window.capture())),
+            );
+            log::info!("share sources: listers made in {} ms", began.elapsed().as_millis());
+            made
+        });
+        match ask {
+            Ask::Warm => {}
+            Ask::List(reply) => {
+                let mut out = Vec::new();
+                for (kind, lister) in [(Kind::Screen, &*screen_lister), (Kind::Window, &*window_lister)] {
+                    let Some(lister) = lister else { continue };
+                    for s in lister.get_source_list() {
+                        if kind == Kind::Window && minimised(s.id()) {
+                            continue;
+                        }
+                        out.push(Source { kind, id: s.id(), title: s.title(), thumb: None });
+                    }
+                }
+                screens.retain(|id, _| out.iter().any(|s| s.kind == Kind::Screen && s.id == *id));
+                let _ = reply.send(out);
+            }
+            Ask::Screen(id, reply) => {
+                if !screens.contains_key(&id) {
+                    let Some(source) = screen_lister.as_ref().and_then(|l| l.get_source_list().into_iter().find(|s| s.id() == id)) else {
+                        let _ = reply.send(None);
+                        continue;
+                    };
+                    let Some(mut capturer) = DesktopCapturer::new(DesktopCapturerOptions::new(Kind::Screen.capture())) else {
+                        let _ = reply.send(None);
+                        continue;
+                    };
+                    let slot: Slot = Arc::new(Mutex::new(None));
+                    capturer.start_capture(Some(source), picture_into(slot.clone()));
+                    screens.insert(id, (capturer, slot));
+                }
+                let Some((capturer, slot)) = screens.get_mut(&id) else { continue };
+                // a fresh frame when one comes; the last one when the screen
+                // gives none (nothing on it moved)
+                let last = slot.lock().ok().and_then(|mut g| g.take());
+                let got = first_frame(capturer, slot).or(last);
+                if let (Some(g), Ok(mut s)) = (&got, slot.lock()) {
+                    *s = Some(g.clone());
+                }
+                let _ = reply.send(got);
+            }
+        }
+    }
+}
+
+/// The capture callback that keeps the newest frame, made small
+fn picture_into(slot: Slot) -> impl FnMut(Result<DesktopFrame, CaptureError>) + Send + 'static {
+    move |result| {
         if let Ok(frame) = result
             && let Some(mut i420) = frame_to_i420(&frame, Matrix::Bt601)
-            && let Ok(mut slot) = g.lock()
+            && let Ok(mut s) = slot.lock()
         {
-            *slot = Some(to_bgra(&mut i420, THUMB_WIDTH, Matrix::Bt601));
+            *s = Some(to_bgra(&mut i420, THUMB_WIDTH, Matrix::Bt601));
         }
-    });
-    // the first frames of a new capture may be empty: a few tries
-    for _ in 0..6 {
+    }
+}
+
+/// (fixW) Ask for frames until one comes: often (every 10 ms) rather than
+/// 6 times 30 ms apart, so a quick source is not held up, a slow one has up
+/// to 400 ms
+fn first_frame(capturer: &mut DesktopCapturer, slot: &Slot) -> Option<(u32, u32, Vec<u8>)> {
+    let began = Instant::now();
+    loop {
         capturer.capture_frame();
-        if got.lock().ok().is_some_and(|g| g.is_some()) {
+        if slot.lock().ok().is_some_and(|g| g.is_some()) || began.elapsed() > Duration::from_millis(400) {
             break;
         }
-        std::thread::sleep(Duration::from_millis(30));
+        std::thread::sleep(Duration::from_millis(10));
     }
-    got.lock().ok().and_then(|mut g| g.take())
+    slot.lock().ok().and_then(|mut g| g.take())
+}
+
+#[cfg(windows)]
+fn minimised(id: u64) -> bool {
+    // the window capturer's id is the window's handle
+    unsafe { windows::Win32::UI::WindowsAndMessaging::IsIconic(windows::Win32::Foundation::HWND(id as usize as *mut _)).as_bool() }
+}
+
+#[cfg(not(windows))]
+fn minimised(_: u64) -> bool {
+    false
+}
+
+/// (fixW) How many previews are taken at once: each is its own capture
+/// session (Windows Graphics Capture), most of their time is waiting for the
+/// first frame, so several side by side cost little more than one
+const THUMB_THREADS: usize = 8;
+
+/// (fixW) A preview of each of `items`, several at a time on threads of
+/// their own (the capturer is not `Send`); `each` gets every one as soon as
+/// it is taken (`None`: the source gave no picture). Screens come from their
+/// kept capture on the sources thread. Blocks until all are done.
+pub fn thumbnails(items: &[(Kind, u64)], each: impl Fn(Kind, u64, Option<(u32, u32, Vec<u8>)>) + Sync) {
+    let screens: Vec<u64> = items.iter().filter(|(k, _)| *k == Kind::Screen).map(|(_, id)| *id).collect();
+    let windows: Vec<u64> = items.iter().filter(|(k, _)| *k == Kind::Window).map(|(_, id)| *id).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let (screens, windows, next, each) = (&screens, &windows, &next, &each);
+    std::thread::scope(|scope| {
+        if !screens.is_empty() {
+            scope.spawn(move || {
+                for &id in screens {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let got = if worker().send(Ask::Screen(id, tx)).is_ok() { rx.recv().ok().flatten() } else { None };
+                    each(Kind::Screen, id, got);
+                }
+            });
+        }
+        for _ in 0..THUMB_THREADS.min(windows.len()) {
+            scope.spawn(move || {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&id) = windows.get(i) else { break };
+                    each(Kind::Window, id, thumbnail(Kind::Window, id));
+                }
+            });
+        }
+    });
+}
+
+/// One picture of a screen or window, made small
+pub fn thumbnail(kind: Kind, id: u64) -> Option<(u32, u32, Vec<u8>)> {
+    let Some(mut capturer) = DesktopCapturer::new(DesktopCapturerOptions::new(kind.capture())) else { return None };
+    let source = capturer.get_source_list().into_iter().find(|s| s.id() == id)?;
+    let slot: Slot = Arc::new(Mutex::new(None));
+    capturer.start_capture(Some(source), picture_into(slot.clone()));
+    first_frame(&mut capturer, &slot)
 }
 
 /// A share going on: stopping it takes the picture out of the call
