@@ -6,9 +6,12 @@
 //! searchable; choosing one sends it at once; your own can be removed with
 //! a second press).
 //!
-//! The GIF service is the web's `VITE_DEV_GIFBOX_URL`; the native app reads
-//! `ZRZUR_GIFBOX_URL`. Without it the GIF side shows "GIFs aren't available
-//! yet", as on the web.
+//! The GIF service is the web's `VITE_DEV_GIFBOX_URL`: on Zrzur's own
+//! server that is `https://api.zrzur.com/gifbox` (self-hosted/production
+//! compose.yml), the API's own host, so the native app uses `<API>/gifbox`
+//! there. A development build may point elsewhere with `ZRZUR_GIFBOX_URL`.
+//! Another server, or none: "GIFs aren't available yet", as on the web
+//! without a GIF service.
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -122,12 +125,21 @@ pub fn overlay(channel: &str, cx: &App) -> Option<AnyElement> {
 
 // ------------------------------------------------------------ GIF service
 
-fn gifbox() -> Option<String> {
+/// The GIF service for the API at `api` (the signed-in server).
+fn gifbox_for(api: Option<&str>) -> Option<String> {
     // (secfix) the token goes there: only a development build takes another address
-    if !cfg!(debug_assertions) {
-        return None;
+    if cfg!(debug_assertions)
+        && let Some(url) = std::env::var("ZRZUR_GIFBOX_URL").ok().and_then(|s| service_url(&s))
+    {
+        return Some(url);
     }
-    std::env::var("ZRZUR_GIFBOX_URL").ok().and_then(|s| service_url(&s))
+    // Zrzur's own server keeps it on the API's host (`handle_path /gifbox/*`
+    // in production/Caddyfile): the session token goes to no host it does not
+    // already go to. Other servers name theirs nowhere the app can read.
+    let api = api?;
+    zrzur_core::accounts::is_default_server(api)
+        .then(|| format!("{}/gifbox", zrzur_core::accounts::origin_of(api)))
+        .and_then(|u| service_url(&u))
 }
 
 /// A service that gets the session token: `https://`, or `http://` on this
@@ -308,6 +320,11 @@ pub struct MediaPicker {
     mine: Load<Vec<StickerLike>>,
     theirs: Load<Vec<StickerLike>>,
     removing: Option<Remove>,
+    /// the panel's scroll: only tiles on screen or near it load their
+    /// moving picture (the web's lazy images and on-screen videos)
+    scroll: gpui::ScrollHandle,
+    /// the window's scale: previews are decoded at their drawn size
+    scale: f32,
     _debounce: Task<()>,
     _subs: Vec<Subscription>,
 }
@@ -344,6 +361,8 @@ impl MediaPicker {
             mine: Load::Loading,
             theirs: Load::Loading,
             removing: None,
+            scroll: gpui::ScrollHandle::new(),
+            scale: window.scale_factor(),
             _debounce: Task::ready(()),
             _subs: subs,
         };
@@ -352,6 +371,17 @@ impl MediaPicker {
             Side::Sticker => this.load_stickers(cx),
         }
         this
+    }
+
+    /// Whether a tile at `y`..`y + h` of the scrolled content is on screen or
+    /// within 120 px of it. Animated previews are many frames each
+    /// (all of them decoded): 24 GIFs and 30 categories at once took the
+    /// picker past 2 GB.
+    fn near(&self, y: f32, h: f32) -> bool {
+        let top = -f32::from(self.scroll.offset().y);
+        let view = f32::from(self.scroll.bounds().size.height).max(HEIGHT);
+        // the web's `rootMargin: "120px"`
+        y + h >= top - 120. && y <= top + view + 120.
     }
 
     fn filter(&self, cx: &App) -> String {
@@ -364,6 +394,10 @@ impl MediaPicker {
 
     fn token(&self, cx: &App) -> Option<String> {
         self.state.read(cx).api.as_ref().and_then(|a| a.token().map(str::to_owned))
+    }
+
+    fn gifbox(&self, cx: &App) -> Option<String> {
+        gifbox_for(self.state.read(cx).api.as_ref().map(|a| a.base()))
     }
 
     /// GIF search waits 300 ms after the last key (`setTimeout(…, 300)`).
@@ -387,7 +421,7 @@ impl MediaPicker {
     }
 
     fn load_categories(&mut self, cx: &mut Context<Self>) {
-        let Some(base) = gifbox() else { return };
+        let Some(base) = self.gifbox(cx) else { return };
         self.categories = Load::Loading;
         let token = self.token(cx);
         let loc = locale_code();
@@ -420,7 +454,7 @@ impl MediaPicker {
     }
 
     fn load_gifs(&mut self, page: u32, cx: &mut Context<Self>) {
-        let Some(base) = gifbox() else { return };
+        let Some(base) = self.gifbox(cx) else { return };
         if page == 1 {
             self.gifs = Load::Loading;
             self.next_page = None;
@@ -639,7 +673,7 @@ impl Render for MediaPicker {
         let rtl = is_rtl();
         let filter = self.filter(cx);
         let weak = cx.weak_entity();
-        let available = self.side == Side::Sticker || gifbox().is_some();
+        let available = self.side == Side::Sticker || self.gifbox(cx).is_some();
 
         // `.z-picker-search`
         let back = (self.side == Side::Gif && !self.browsing()).then(|| {
@@ -740,6 +774,8 @@ impl Render for MediaPicker {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
                     .px(px(8.))
                     .pb(px(8.))
                     .pt(px(8.))
@@ -752,7 +788,7 @@ impl Render for MediaPicker {
 
 impl MediaPicker {
     fn render_gifs(&mut self, p: &crate::theme::Palette, cx: &mut Context<Self>) -> AnyElement {
-        let Some(base) = gifbox() else {
+        let Some(base) = self.gifbox(cx) else {
             return picker_state(
                 "gif",
                 t("GIFs aren't available yet").into_owned(),
@@ -805,7 +841,7 @@ impl MediaPicker {
                     tiles.push(category_tile(
                         "gif-trending".into(),
                         t("Trending GIFs").into_owned(),
-                        self.cover.clone(),
+                        self.cover.clone().map(|s| crate::image_cache::fit(&s, WIDTH / 2., 84., self.scale)),
                         true,
                         p,
                         Rc::new(move |cx: &mut App| {
@@ -819,10 +855,16 @@ impl MediaPicker {
                     ));
                     for (i, c) in cats.iter().enumerate() {
                         let (w, q) = (weak.clone(), c.query.clone());
+                        // rows of two, 84 high with 6 between; the first
+                        // row's start is Trending (`loading="lazy"` on the web)
+                        let y = ((i + 1) / 2) as f32 * 90.;
                         tiles.push(category_tile(
                             SharedString::from(format!("gif-cat:{i}")),
                             c.category.clone(),
-                            c.preview_src.as_ref().map(|s| format!("{base}{s}")),
+                            c.preview_src
+                                .as_ref()
+                                .filter(|_| self.near(y, 84.))
+                                .map(|s| crate::image_cache::fit(&format!("{base}{s}"), WIDTH / 2., 84., self.scale)),
                             false,
                             p,
                             Rc::new(move |cx: &mut App| {
@@ -861,6 +903,7 @@ impl MediaPicker {
                     // two columns, each GIF to the shorter one
                     let mut cols: [Vec<AnyElement>; 2] = [vec![], vec![]];
                     let mut heights = [0f32; 2];
+                    let mut tops = [0f32; 2];
                     let col_w = (WIDTH - 16. - 8.) / 2.;
                     for (i, g) in gifs.iter().enumerate() {
                         let Some(media) = g.preview() else { continue };
@@ -868,7 +911,16 @@ impl MediaPicker {
                         let ratio = media.height / media.width.max(1.);
                         heights[side] += ratio;
                         let h = (col_w * ratio).max(72.);
-                        let src = media_src(&base, Some(media)).or_else(|| media_src(&base, g.still()));
+                        let (y, scale) = (tops[side], self.scale);
+                        tops[side] += h + 8.;
+                        // the moving preview on screen, the still frame (a few
+                        // KB) elsewhere, as the web's poster and on-screen video
+                        let moving = self.near(y, h) || g.still().is_none();
+                        let src = if moving {
+                            media_src(&base, Some(media)).or_else(|| media_src(&base, g.still()))
+                        } else {
+                            media_src(&base, g.still())
+                        };
                         let url = g.send_url();
                         let w = weak.clone();
                         let title = g.title.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| t("Send GIF").into_owned());
@@ -888,8 +940,10 @@ impl MediaPicker {
                             .border_color(gpui::transparent_black())
                             .hover(move |d| d.border_color(accent))
                             .bg(raised)
+                            // decoded at the tile's drawn size: KLIPY's animated
+                            // previews kept whole took the picker past 2 GB
                             .children(src.map(|s| {
-                                img(SharedString::from(s)).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover).with_fallback(move || {
+                                img(SharedString::from(crate::image_cache::fit(&s, col_w, h, scale))).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover).with_fallback(move || {
                                     div().size_full().flex().items_center().justify_center().child(icons::icon("gif", 28., muted)).into_any_element()
                                 })
                             }))
@@ -1165,7 +1219,18 @@ fn category_tile(
 
 #[cfg(test)]
 mod privacy_tests {
-    use super::service_url;
+    use super::{gifbox_for, service_url};
+
+    #[test]
+    fn zrzurs_own_server_has_its_gif_service_on_the_api_host() {
+        if std::env::var("ZRZUR_GIFBOX_URL").is_ok() {
+            return;
+        }
+        assert_eq!(gifbox_for(Some("https://api.zrzur.com")).as_deref(), Some("https://api.zrzur.com/gifbox"));
+        assert_eq!(gifbox_for(Some("https://api.zrzur.com/")).as_deref(), Some("https://api.zrzur.com/gifbox"));
+        assert!(gifbox_for(Some("https://chat.example.org/api")).is_none());
+        assert!(gifbox_for(None).is_none());
+    }
 
     #[test]
     fn gif_service_must_be_https_or_this_computer() {
