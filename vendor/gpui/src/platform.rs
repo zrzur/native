@@ -3591,18 +3591,51 @@ pub struct Image {
     pub id: u64,
 }
 
+/// (Zrzur) The device pixels a decoded picture must still cover: a bigger
+/// one is scaled down (aspect kept, never up) as it is decoded, so a 1920 px
+/// banner drawn 300 px wide does not keep 1920 px of pixels per frame.
+pub(crate) type ImageFit = Option<(u32, u32)>;
+
+/// (Zrzur) `buffer` scaled down to cover `fit`.
+pub(crate) fn fit_buffer(buffer: image::RgbaImage, fit: ImageFit) -> image::RgbaImage {
+    let Some((fw, fh)) = fit else { return buffer };
+    let (w, h) = buffer.dimensions();
+    if w == 0 || h == 0 || fw == 0 || fh == 0 {
+        return buffer;
+    }
+    let scale = (fw as f64 / w as f64).max(fh as f64 / h as f64);
+    // little to win: keep the original pixels
+    if scale >= 0.85 {
+        return buffer;
+    }
+    let nw = ((w as f64 * scale).ceil() as u32).clamp(1, w);
+    let nh = ((h as f64 * scale).ceil() as u32).clamp(1, h);
+    // the filter widens with the ratio: an area average, no aliasing
+    image::imageops::resize(&buffer, nw, nh, image::imageops::FilterType::Triangle)
+}
+
 pub(crate) fn decode_static_image(
     bytes: &[u8],
     format: image::ImageFormat,
 ) -> Result<SmallVec<[Frame; 1]>> {
+    decode_static_image_fit(bytes, format, None)
+}
+
+/// (Zrzur) [`decode_static_image`] scaled down to `fit`.
+pub(crate) fn decode_static_image_fit(
+    bytes: &[u8],
+    format: image::ImageFormat,
+    fit: ImageFit,
+) -> Result<SmallVec<[Frame; 1]>> {
     let decoder = image::ImageReader::with_format(Cursor::new(bytes), format)
         .into_decoder()
         .context("creating image decoder")?;
-    decode_static_image_from_decoder(decoder)
+    decode_static_image_from_decoder_fit(decoder, fit)
 }
 
-pub(crate) fn decode_static_image_from_decoder(
+fn decode_static_image_from_decoder_fit(
     mut decoder: impl image::ImageDecoder,
+    fit: ImageFit,
 ) -> Result<SmallVec<[Frame; 1]>> {
     let orientation = decoder
         .orientation()
@@ -3610,7 +3643,7 @@ pub(crate) fn decode_static_image_from_decoder(
     let mut image = DynamicImage::from_decoder(decoder).context("decoding image")?;
     image.apply_orientation(orientation);
 
-    let mut data = image.into_rgba8();
+    let mut data = fit_buffer(image.into_rgba8(), fit);
     for pixel in data.chunks_exact_mut(4) {
         pixel.swap(0, 2);
     }
@@ -3621,12 +3654,26 @@ pub(crate) fn decode_static_image_from_decoder(
 fn decode_animated_frames<'a>(
     decoder: impl image::AnimationDecoder<'a>,
     format_name: &str,
+    fit: ImageFit,
 ) -> Result<SmallVec<[Frame; 1]>> {
     let mut frames = SmallVec::new();
 
     for frame in decoder.into_frames() {
         match frame {
-            Ok(mut frame) => {
+            Ok(frame) => {
+                // (Zrzur) each frame scaled as it comes: the full-size frames
+                // are never all held at once
+                let mut frame = if fit.is_some() {
+                    let (left, top, delay) = (frame.left(), frame.top(), frame.delay());
+                    let (w, h) = frame.buffer().dimensions();
+                    let buffer = fit_buffer(frame.into_buffer(), fit);
+                    let (nw, nh) = buffer.dimensions();
+                    let sx = |v: u32| (v as u64 * nw as u64 / w.max(1) as u64) as u32;
+                    let sy = |v: u32| (v as u64 * nh as u64 / h.max(1) as u64) as u32;
+                    Frame::from_parts(buffer, sx(left), sy(top), delay)
+                } else {
+                    frame
+                };
                 // Convert from RGBA to BGRA.
                 for pixel in frame.buffer_mut().chunks_exact_mut(4) {
                     pixel.swap(0, 2);
@@ -3647,18 +3694,28 @@ fn decode_animated_frames<'a>(
 }
 
 pub(crate) fn decode_gif_image(bytes: &[u8]) -> Result<SmallVec<[Frame; 1]>> {
+    decode_gif_image_fit(bytes, None)
+}
+
+/// (Zrzur) [`decode_gif_image`] scaled down to `fit`.
+pub(crate) fn decode_gif_image_fit(bytes: &[u8], fit: ImageFit) -> Result<SmallVec<[Frame; 1]>> {
     let decoder = GifDecoder::new(Cursor::new(bytes))?;
-    decode_animated_frames(decoder, "GIF")
+    decode_animated_frames(decoder, "GIF", fit)
 }
 
 pub(crate) fn decode_webp_image(bytes: &[u8]) -> Result<SmallVec<[Frame; 1]>> {
+    decode_webp_image_fit(bytes, None)
+}
+
+/// (Zrzur) [`decode_webp_image`] scaled down to `fit`.
+pub(crate) fn decode_webp_image_fit(bytes: &[u8], fit: ImageFit) -> Result<SmallVec<[Frame; 1]>> {
     let mut decoder = WebPDecoder::new(Cursor::new(bytes))?;
 
     if decoder.has_animation() {
         let _ = decoder.set_background_color(Rgba([0, 0, 0, 0]));
-        decode_animated_frames(decoder, "WebP")
+        decode_animated_frames(decoder, "WebP", fit)
     } else {
-        decode_static_image_from_decoder(decoder)
+        decode_static_image_from_decoder_fit(decoder, fit)
     }
 }
 

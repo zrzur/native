@@ -148,7 +148,35 @@ pub fn held(child: impl gpui::IntoElement, cx: &mut App) -> gpui::AnyElement {
     gpui::image_cache(shared(cx)).w_full().child(child).into_any_element()
 }
 
+/// `url` with a size hint: the picture is decoded scaled down to cover a box
+/// of `w` x `h` logical pixels at `scale` (the window's scale factor), never
+/// at its full size (the vendored GPUI's `#zrzur-fit=`; the fragment is not
+/// sent). For lists of uploaded art, a 1920 px animated banner kept at full
+/// size is ~8 MB a frame. Sizes go up to the next 64 device pixels, so a
+/// window resized a little keeps the same cached picture.
+pub fn fit(url: &str, w: f32, h: f32, scale: f32) -> String {
+    let device = |v: f32| -> u32 {
+        let px = (v.max(1.) * scale.clamp(1., 4.)).ceil() as u32;
+        px.div_ceil(64) * 64
+    };
+    let base = url.split(gpui::IMAGE_FIT_FRAGMENT).next().unwrap_or(url);
+    format!("{base}{}{}x{}", gpui::IMAGE_FIT_FRAGMENT, device(w), device(h))
+}
+
 /// `held` for every row a `uniform_list` asks for.
 pub fn held_rows(rows: Vec<gpui::AnyElement>, cx: &mut App) -> Vec<gpui::AnyElement> {
     rows.into_iter().map(|r| held(r, cx)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit;
+
+    #[test]
+    fn fit_hint_rounds_up_to_64_device_pixels() {
+        assert_eq!(fit("https://f/banners/a", 480., 100., 1.), "https://f/banners/a#zrzur-fit=512x128");
+        assert_eq!(fit("https://f/banners/a", 480., 100., 1.5), "https://f/banners/a#zrzur-fit=768x192");
+        // a hint already there is replaced, not stacked
+        assert_eq!(fit("https://f/a#zrzur-fit=64x64", 10., 10., 1.), "https://f/a#zrzur-fit=64x64");
+    }
 }

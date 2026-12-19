@@ -94,6 +94,14 @@ on an upgrade and offered upstream.
   that guess, and a width change keeps each item's old height as its guess,
   so a scrollbar over a long list has the right size and place before every
   row was drawn.
+- Pictures decoded at the size they are drawn: an address ending in
+  `#zrzur-fit=<w>x<h>` (`IMAGE_FIT_FRAGMENT`, device pixels) is fetched
+  without the fragment, and `ImageAssetLoader` scales each decoded frame down
+  (aspect kept, never up, area filter) until it just covers that box, frame
+  by frame for GIF and animated WebP. Addresses without it decode as before.
+  Discover's cards kept every uploaded banner (up to 1920 px, often animated)
+  at full size: 1.0 GB in Discover > Servers. `fit_buffer`,
+  `decode_*_fit` in `src/platform.rs`; `split_fit` in `src/elements/img.rs`.
 
 ## gpui-base 1.0.0 (Apache-2.0, Longbridge)
 

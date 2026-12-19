@@ -2,8 +2,8 @@ use crate::{
     AnyElement, AnyImageCache, App, Asset, AssetLogger, Bounds, DefiniteLength, Element, ElementId,
     Entity, GlobalElementId, Hitbox, Image, ImageCache, InspectorElementId, InteractiveElement,
     Interactivity, LayoutId, Length, ObjectFit, Pixels, RenderImage, Resource, SharedString,
-    SharedUri, StyleRefinement, Styled, Task, Window, decode_gif_image, decode_static_image,
-    decode_webp_image, px,
+    SharedUri, StyleRefinement, Styled, Task, Window, decode_gif_image_fit,
+    decode_static_image_fit, decode_webp_image_fit, px,
 };
 use anyhow::{Result, anyhow};
 
@@ -633,6 +633,7 @@ impl Asset for ImageAssetLoader {
         let svg_renderer = cx.svg_renderer();
         let asset_source = cx.asset_source().clone();
         async move {
+            let (source, fit) = split_fit(source);
             let bytes = match source.clone() {
                 Resource::Path(path) => read_local_image(&path, MAX_LOCAL_IMAGE_BYTES)?,
                 Resource::Uri(uri) => {
@@ -652,9 +653,9 @@ impl Asset for ImageAssetLoader {
 
             if let Ok(format) = image::guess_format(&bytes) {
                 let data = match format {
-                    ImageFormat::Gif => decode_gif_image(&bytes)?,
-                    ImageFormat::WebP => decode_webp_image(&bytes)?,
-                    _ => decode_static_image(&bytes, format)?,
+                    ImageFormat::Gif => decode_gif_image_fit(&bytes, fit)?,
+                    ImageFormat::WebP => decode_webp_image_fit(&bytes, fit)?,
+                    _ => decode_static_image_fit(&bytes, format, fit)?,
                 };
 
                 Ok(Arc::new(RenderImage::new(data)))
@@ -665,6 +666,23 @@ impl Asset for ImageAssetLoader {
             }
         }
     }
+}
+
+/// (Zrzur) The fragment a picture's address may end with: `#zrzur-fit=<w>x<h>`
+/// (device pixels the drawn picture covers). The loader decodes it scaled down
+/// to that size and fetches the address without the fragment. The fragment
+/// stays in the resource, so each size is cached on its own.
+pub const IMAGE_FIT_FRAGMENT: &str = "#zrzur-fit=";
+
+fn split_fit(source: Resource) -> (Resource, crate::ImageFit) {
+    if let Resource::Uri(uri) = &source
+        && let Some((base, hint)) = uri.as_ref().rsplit_once(IMAGE_FIT_FRAGMENT)
+        && let Some((w, h)) = hint.split_once('x')
+        && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
+    {
+        return (Resource::Uri(SharedUri::from(base.to_owned())), Some((w, h)));
+    }
+    (source, None)
 }
 
 fn read_local_image(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ImageCacheError> {

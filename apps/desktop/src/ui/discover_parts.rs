@@ -482,7 +482,11 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
                 .into_any_element()
         }
     };
-    banner = match (input.art, input.banner) {
+    // decoded at the band's size, not the upload's (up to 1920 px, often
+    // animated: ~8 MB a frame at full size; Discover went past 1 GB)
+    let scale = window.scale_factor();
+    let banner_url = input.banner.map(|url| crate::image_cache::fit(&url, 560., 100., scale));
+    banner = match (input.art, banner_url) {
         (Some(art), url) => banner.child(art).when_some(url, |d, url| {
             d.child(img(url).absolute().inset_0().size_full().rounded_t(px(top)).object_fit(ObjectFit::Cover))
         }),
