@@ -32,6 +32,22 @@ pub fn bring_back(win: (i32, i32, i32, i32), work: (i32, i32, i32, i32)) -> (i32
     (work.0 + (ww - w) / 2, work.1 + (wh - h) / 2, w, h)
 }
 
+/// (lane tall) A window taller (or wider) than its screen's free area: its
+/// bottom (composer, account bar) is under the taskbar or off the screen
+/// and can never be scrolled to. It is made to fit, kept where it is as far
+/// as it can. `None`: it fits.
+pub fn fit_in(win: (i32, i32, i32, i32), work: (i32, i32, i32, i32)) -> Option<(i32, i32, i32, i32)> {
+    let (ww, wh) = (work.2 - work.0, work.3 - work.1);
+    let (w, h) = (win.2 - win.0, win.3 - win.1);
+    if (w <= ww && h <= wh) || ww <= 0 || wh <= 0 {
+        return None;
+    }
+    let (w, h) = (w.min(ww), h.min(wh));
+    let x = win.0.clamp(work.0, work.2 - w);
+    let y = win.1.clamp(work.1, work.3 - h);
+    Some((x, y, w, h))
+}
+
 /// The strip of the window's top that must show (its middle part)
 pub fn title_strip(win: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
     let w = win.2 - win.0;
@@ -147,6 +163,38 @@ pub fn rescue(hwnd: isize) -> bool {
     }
 }
 
+/// Makes a window larger than its screen's free area fit it (`fit_in`).
+/// Returns whether it changed.
+pub fn fit(hwnd: isize) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        let h = hwnd as *mut std::ffi::c_void;
+        if hwnd == 0 || ffi::IsIconic(h) != 0 || ffi::IsZoomed(h) != 0 || ffi::IsWindowVisible(h) == 0 {
+            return false;
+        }
+        let mut r = ffi::Rect::default();
+        if ffi::GetWindowRect(h, &mut r) == 0 {
+            return false;
+        }
+        let monitor = ffi::MonitorFromWindow(h, ffi::MONITOR_DEFAULTTOPRIMARY);
+        let mut info: ffi::MonitorInfo = std::mem::zeroed();
+        info.cb_size = std::mem::size_of::<ffi::MonitorInfo>() as u32;
+        if monitor.is_null() || ffi::GetMonitorInfoW(monitor, &mut info) == 0 {
+            return false;
+        }
+        let w = info.rc_work;
+        let Some((x, y, cw, ch)) = fit_in((r.left, r.top, r.right, r.bottom), (w.left, w.top, w.right, w.bottom)) else { return false };
+        log::info!("screens: the window was larger than its screen, made to fit at {x},{y} {cw}x{ch}");
+        set_pos(hwnd, 0, x, y, cw, ch, ffi::SWP_NOZORDER);
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        false
+    }
+}
+
 /// Development (the size matrix): lets a window be made larger than this
 /// machine's screens (5120 × 1440, 1080 × 1920 on a 1080p screen). Windows
 /// caps a window at the screen's size through `WM_GETMINMAXINFO`; GPUI sets
@@ -188,7 +236,9 @@ pub fn keep_on_screen(window: AnyWindowHandle, cx: &mut App) {
         loop {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             let Ok(hwnd) = window.update(cx, |_, w, _| crate::overlay::win::hwnd_of(w)) else { break };
-            rescue(hwnd);
+            if !rescue(hwnd) && !super::dev_sized() {
+                fit(hwnd);
+            }
         }
     })
     .detach();
@@ -197,6 +247,15 @@ pub fn keep_on_screen(window: AnyWindowHandle, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_taller_than_the_screen_is_made_to_fit() {
+        let work = (0, 0, 1920, 1040);
+        assert_eq!(fit_in((100, 0, 900, 1500), work), Some((100, 0, 800, 1040)));
+        assert_eq!(fit_in((100, -20, 900, 1100), work), Some((100, 0, 800, 1040)));
+        assert_eq!(fit_in((100, 10, 900, 1000), work), None);
+        assert_eq!(fit_in((1500, 0, 3600, 900), work), Some((0, 0, 1920, 900)));
+    }
 
     #[test]
     fn a_lost_window_comes_back_in_the_middle_and_fits() {

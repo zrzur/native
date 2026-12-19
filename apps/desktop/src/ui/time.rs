@@ -47,7 +47,7 @@ pub fn timestamp(unix: i64, style: TimestampStyle) -> String {
         TimestampStyle::ShortDateTime | TimestampStyle::ShortDateShortTime => fmt(t, "%e %B %Y %H:%M"),
         TimestampStyle::LongDateTime => fmt(t, "%A, %e %B %Y %H:%M"),
         TimestampStyle::ShortDateLongTime => fmt(t, "%x %H:%M:%S"),
-        TimestampStyle::Relative => relative(unix),
+        TimestampStyle::Relative => from_now(unix),
     }
 }
 
@@ -57,6 +57,167 @@ pub fn relative(unix: i64) -> String {
     let mins = secs.abs() / 60;
     let t = local(unix);
     if mins < 60 * 24 { fmt(t, "%H:%M") } else { fmt(t, "%e %B %Y") }
+}
+
+/// dayjs `fromNow()` (the web's `<t:…:R>` and "New messages since …"):
+/// "a year ago", "in 3 days", with dayjs's own steps and each language's
+/// words from its dayjs locale.
+pub fn from_now(unix: i64) -> String {
+    from_now_at(unix, Utc::now().timestamp(), zrzur_i18n::locale().code())
+}
+
+fn from_now_at(unix: i64, now: i64, lang: &str) -> String {
+    let secs = (now - unix) as f64;
+    let past = secs >= 0.;
+    let s = secs.abs();
+    let (m, h, d) = (s / 60., s / 3600., s / 86400.);
+    // dayjs relativeTime thresholds
+    let (key, n) = if s < 45. {
+        ("s", 0)
+    } else if s < 90. {
+        ("m", 1)
+    } else if m < 45. {
+        ("mm", m.round() as i64)
+    } else if m < 90. {
+        ("h", 1)
+    } else if h < 22. {
+        ("hh", h.round() as i64)
+    } else if h < 36. {
+        ("d", 1)
+    } else if d < 26. {
+        ("dd", d.round() as i64)
+    } else if d < 46. {
+        ("M", 1)
+    } else if d < 320. {
+        ("MM", (d / 30.4).round().max(2.) as i64)
+    } else if d < 548. {
+        ("y", 1)
+    } else {
+        ("yy", (d / 365.).round().max(2.) as i64)
+    };
+    let word = unit_words(lang, key, n);
+    let (future, ago) = match lang {
+        "de" => ("in %s", "vor %s"),
+        "fr" => ("dans %s", "il y a %s"),
+        "es" => ("en %s", "hace %s"),
+        "ru" => ("через %s", "%s назад"),
+        "ar" => ("بعد %s", "منذ %s"),
+        "zh-Hans" => ("%s内", "%s前"),
+        _ => ("in %s", "%s ago"),
+    };
+    (if past { ago } else { future }).replace("%s", &word)
+}
+
+fn unit_words(lang: &str, key: &str, n: i64) -> String {
+    // Russian counts with three forms (dayjs ru `plural`)
+    let ru = |one: &str, few: &str, many: &str| {
+        let form = if n % 10 == 1 && n % 100 != 11 {
+            one
+        } else if (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100)) {
+            few
+        } else {
+            many
+        };
+        format!("{n} {form}")
+    };
+    let w = |x: &str| x.replace("%d", &n.to_string());
+    match (lang, key) {
+        ("de", "s") => w("ein paar Sekunden"),
+        ("de", "m") => w("einer Minute"),
+        ("de", "mm") => w("%d Minuten"),
+        ("de", "h") => w("einer Stunde"),
+        ("de", "hh") => w("%d Stunden"),
+        ("de", "d") => w("einem Tag"),
+        ("de", "dd") => w("%d Tagen"),
+        ("de", "M") => w("einem Monat"),
+        ("de", "MM") => w("%d Monaten"),
+        ("de", "y") => w("einem Jahr"),
+        ("de", _) => w("%d Jahren"),
+        ("fr", "s") => w("quelques secondes"),
+        ("fr", "m") => w("une minute"),
+        ("fr", "mm") => w("%d minutes"),
+        ("fr", "h") => w("une heure"),
+        ("fr", "hh") => w("%d heures"),
+        ("fr", "d") => w("un jour"),
+        ("fr", "dd") => w("%d jours"),
+        ("fr", "M") => w("un mois"),
+        ("fr", "MM") => w("%d mois"),
+        ("fr", "y") => w("un an"),
+        ("fr", _) => w("%d ans"),
+        ("es", "s") => w("unos segundos"),
+        ("es", "m") => w("un minuto"),
+        ("es", "mm") => w("%d minutos"),
+        ("es", "h") => w("una hora"),
+        ("es", "hh") => w("%d horas"),
+        ("es", "d") => w("un día"),
+        ("es", "dd") => w("%d días"),
+        ("es", "M") => w("un mes"),
+        ("es", "MM") => w("%d meses"),
+        ("es", "y") => w("un año"),
+        ("es", _) => w("%d años"),
+        ("ru", "s") => w("несколько секунд"),
+        ("ru", "m") => w("минуту"),
+        ("ru", "mm") => ru("минуту", "минуты", "минут"),
+        ("ru", "h") => w("час"),
+        ("ru", "hh") => ru("час", "часа", "часов"),
+        ("ru", "d") => w("день"),
+        ("ru", "dd") => ru("день", "дня", "дней"),
+        ("ru", "M") => w("месяц"),
+        ("ru", "MM") => ru("месяц", "месяца", "месяцев"),
+        ("ru", "y") => w("год"),
+        ("ru", _) => ru("год", "года", "лет"),
+        ("ar", "s") => w("ثانية واحدة"),
+        ("ar", "m") => w("دقيقة واحدة"),
+        ("ar", "mm") => w("%d دقائق"),
+        ("ar", "h") => w("ساعة واحدة"),
+        ("ar", "hh") => w("%d ساعات"),
+        ("ar", "d") => w("يوم واحد"),
+        ("ar", "dd") => w("%d أيام"),
+        ("ar", "M") => w("شهر واحد"),
+        ("ar", "MM") => w("%d أشهر"),
+        ("ar", "y") => w("عام واحد"),
+        ("ar", _) => w("%d أعوام"),
+        ("zh-Hans", "s") => w("几秒"),
+        ("zh-Hans", "m") => w("1 分钟"),
+        ("zh-Hans", "mm") => w("%d 分钟"),
+        ("zh-Hans", "h") => w("1 小时"),
+        ("zh-Hans", "hh") => w("%d 小时"),
+        ("zh-Hans", "d") => w("1 天"),
+        ("zh-Hans", "dd") => w("%d 天"),
+        ("zh-Hans", "M") => w("1 个月"),
+        ("zh-Hans", "MM") => w("%d 个月"),
+        ("zh-Hans", "y") => w("1 年"),
+        ("zh-Hans", _) => w("%d 年"),
+        (_, "s") => w("a few seconds"),
+        (_, "m") => w("a minute"),
+        (_, "mm") => w("%d minutes"),
+        (_, "h") => w("an hour"),
+        (_, "hh") => w("%d hours"),
+        (_, "d") => w("a day"),
+        (_, "dd") => w("%d days"),
+        (_, "M") => w("a month"),
+        (_, "MM") => w("%d months"),
+        (_, "y") => w("a year"),
+        (_, _) => w("%d years"),
+    }
+}
+
+#[cfg(test)]
+mod from_now_tests {
+    use super::from_now_at;
+
+    #[test]
+    fn dayjs_steps_and_words() {
+        let now = 1_800_000_000;
+        assert_eq!(from_now_at(now - 10, now, "en"), "a few seconds ago");
+        assert_eq!(from_now_at(now - 5 * 60, now, "en"), "5 minutes ago");
+        assert_eq!(from_now_at(now - 375 * 86400, now, "de"), "vor einem Jahr");
+        assert_eq!(from_now_at(now + 3 * 86400, now, "fr"), "dans 3 jours");
+        assert_eq!(from_now_at(now - 2 * 3600, now, "ar"), "منذ 2 ساعات");
+        assert_eq!(from_now_at(now - 5 * 86400, now, "ru"), "5 дней назад");
+        assert_eq!(from_now_at(now - 22 * 86400, now, "ru"), "22 дня назад");
+        assert_eq!(from_now_at(now - 3 * 365 * 86400, now, "zh-Hans"), "3 年前");
+    }
 }
 
 /// Milliseconds since 1970 from a ULID (message and object ids).

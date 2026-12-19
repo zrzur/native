@@ -14,7 +14,7 @@
 use std::cell::Cell;
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{h_flex, v_flex};
@@ -331,7 +331,7 @@ fn unavailable(state: &Entity<AppState>, channel: &str, name: &str, cx: &App) ->
     };
     let mut people_row = crate::ui::kit::hrow().flex_wrap().justify_center().gap(px(16.)).mt(px(18.)).max_w(px(420.));
     for person in &list {
-        let who = s.store.user(&person.id).map(|u| u.username.clone()).unwrap_or_else(|| s.store.display_name(&person.id, server.as_deref()));
+        let who = s.store.user(&person.id).map(|u| u.username.clone()).unwrap_or_else(|| crate::ui::people::name_in(&s.store, &person.id, server.as_deref()));
         people_row = people_row.child(
             v_flex()
                 .w(px(72.))

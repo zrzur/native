@@ -5,6 +5,8 @@
 //! Not ported: the Wings way to a custom link (the web's billing plans,
 //! which the native app does not load), and the streamer-mode mask on codes.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -16,7 +18,6 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState},
-    menu::{PopupMenu, PopupMenuItem},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -630,10 +631,16 @@ impl InvitesPage {
         if loading && current.is_none() {
             sec = sec.row(row("vanity-checking", t("Checking this server…")).icon(L::Hourglass));
         } else if !unlocked && current.is_none() && !self.no_rule {
+            // (lane sweep) Maher's rule: a status is a small coloured dot
+            // (green met, red not yet), no circled check or cross
             let met = |ok: bool| {
-                Icon::new(if ok { L::CircleCheck } else { L::CircleX })
+                div()
+                    .flex_none()
                     .size(px(20.))
-                    .text_color(if ok { success } else { p.error })
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().size(px(6.)).rounded_full().bg(if ok { success } else { p.error }))
             };
             let e = e.unwrap_or_default();
             sec = sec
@@ -699,7 +706,7 @@ impl InvitesPage {
                 .map(|c| c.1.clone())
                 .unwrap_or_else(|| t("First channel everyone can read").into_owned());
             let page = cx.entity();
-            let menu = move |mut menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
+            let menu = move |mut menu: SelectMenu, _: &mut Window, _: &mut gpui::App| {
                 for (id, name) in std::iter::once((
                     String::new(),
                     t("First channel everyone can read").into_owned(),
@@ -707,7 +714,7 @@ impl InvitesPage {
                 .chain(channels.iter().cloned())
                 {
                     let page = page.clone();
-                    menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(name).on_click(move |_, _, cx| {
                         page.update(cx, |this, cx| {
                             this.channel = id.clone();
                             cx.notify();

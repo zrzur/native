@@ -242,7 +242,8 @@ impl Render for IntentsPanel {
 
 /// `Status` (`role=status|alert`): the text with a 4px edge at the start.
 pub fn edge_line(p: &crate::theme::Palette, error: bool, content: impl IntoElement) -> gpui::AnyElement {
-    let edge = div().flex_none().w(px(4.)).bg(if error { p.danger } else { p.success });
+    // a free line beside the text, not a card's edge: round ends, no square corners
+    let edge = div().flex_none().w(px(4.)).rounded(px(2.)).bg(if error { p.danger } else { p.success });
     let body = kit::start(div()).flex_1().min_w_0().p(px(12.)).text_size(px(13.)).text_color(p.fg_secondary).child(content);
     // `hrow` puts the edge on the right in Arabic
     parts::hrow().w_full().items_stretch().child(edge).child(body).into_any_element()

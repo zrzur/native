@@ -37,7 +37,7 @@ impl Render for BlockedPage {
             let id = u.id.clone();
             let st = self.state.clone();
             sec = sec.row(
-                row(SharedString::from(format!("blocked-{id}")), s.store.display_name(&id, None))
+                row(SharedString::from(format!("blocked-{id}")), crate::ui::people::name_in(&s.store, &id, None))
                     .icon_el(avatar(user_avatar(s, &id, None), 32., &p, None))
                     .description(format!("@{}", u.username))
                     .control(

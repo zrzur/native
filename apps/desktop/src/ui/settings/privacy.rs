@@ -3,9 +3,10 @@
 //! `user/IgnoredUsers.tsx` and `user/myData/MyData.tsx`. Privacy reads and
 //! changes `/users/@me/privacy` as the web does.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::prelude::FluentBuilder as _;
-use gpui::{Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Window};
-use gpui_component::menu::PopupMenuItem;
+use gpui::{Context, Entity, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement as _, Styled, Window};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::t;
@@ -19,6 +20,14 @@ pub struct PrivacyPage {
     tab: String,
     privacy: Option<Value>,
     unavailable: bool,
+    /// (lane gaps) `MyData`: the export info, whether it failed to load,
+    /// when it was loaded (the wait counts down locally), a call running
+    data: Option<Value>,
+    data_failed: bool,
+    data_loading: bool,
+    data_at: std::time::Instant,
+    busy: bool,
+    _timer: Option<gpui::Task<()>>,
 }
 
 impl PrivacyPage {
@@ -32,7 +41,272 @@ impl PrivacyPage {
                 cx.notify();
             });
         }
-        Self { state, tab, privacy: None, unavailable: false }
+        let mut this = Self {
+            state,
+            tab,
+            privacy: None,
+            unavailable: false,
+            data: None,
+            data_failed: false,
+            data_loading: false,
+            data_at: std::time::Instant::now(),
+            busy: false,
+            _timer: None,
+        };
+        if this.tab == "ignored" {
+            // (lane gaps) `IgnoredUsers`: the list, and the people not met yet
+            crate::ui::menus::prefs::ensure(&this.state, cx);
+            let prefs = crate::ui::menus::prefs::entity(cx);
+            cx.observe(&prefs, |this: &mut Self, _, cx| {
+                this.fetch_unknown(cx);
+                cx.notify();
+            })
+            .detach();
+            this.fetch_unknown(cx);
+            cx.observe(&this.state, |_, _, cx| cx.notify()).detach();
+        }
+        if this.tab == "my-data" {
+            this.load_data(cx);
+            // counts the wait down without asking the server again; asks
+            // again while the copy is being prepared
+            this._timer = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
+                    let alive = this
+                        .update(cx, |this, cx| {
+                            if data_status(this.data.as_ref()) == "pending" {
+                                this.load_data(cx);
+                            }
+                            cx.notify();
+                        })
+                        .is_ok();
+                    if !alive {
+                        break;
+                    }
+                }
+            }));
+        }
+        this
+    }
+
+    /// `fetchDataExport`; a server that can't answer shows the page without
+    /// the status instead of breaking it.
+    fn load_data(&mut self, cx: &mut Context<Self>) {
+        self.data_loading = true;
+        api_call(&self.state, cx, |api| async move { api.data_export_info().await }, |this: &mut Self, r, cx| {
+            this.data_loading = false;
+            match r {
+                Ok(v) => {
+                    this.data = Some(v);
+                    this.data_failed = false;
+                    this.data_at = std::time::Instant::now();
+                }
+                Err(_) => {
+                    this.data = None;
+                    this.data_failed = true;
+                }
+            }
+            cx.notify();
+        });
+    }
+
+    /// Seconds left of the wait, counted down locally.
+    fn seconds_left(&self) -> i64 {
+        let wait = self.data.as_ref().and_then(|v| v.get("next_request_in_seconds")).and_then(|v| v.as_i64()).unwrap_or(0);
+        (wait - self.data_at.elapsed().as_secs() as i64).max(0)
+    }
+
+    /// `request`: a fresh confirmation (password or two-factor code), then
+    /// `requestDataExport`.
+    fn request_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.entity().downgrade();
+        let st = self.state.clone();
+        crate::ui::modals::account::open_mfa_flow(window, cx, &self.state, move |ticket, _window, cx| {
+            let Some(ticket) = ticket else { return };
+            let Some(page) = page.upgrade() else { return };
+            page.update(cx, |this, cx| {
+                this.busy = true;
+                cx.notify();
+                api_call(&st, cx, move |api| async move { api.request_data_export(&ticket).await }, |this: &mut Self, r, cx| {
+                    this.busy = false;
+                    match r {
+                        Ok(v) => {
+                            this.data = Some(v);
+                            this.data_at = std::time::Instant::now();
+                            crate::ui::kit::snackbar::Snackbars::show(
+                                crate::ui::kit::snackbar::SnackbarItem::new(t("We're preparing your copy.").into_owned()),
+                                cx,
+                            );
+                        }
+                        Err(e) => {
+                            this.state.update(cx, |s, cx| s.show_error(e, cx));
+                            this.load_data(cx);
+                        }
+                    }
+                    cx.notify();
+                });
+            });
+        });
+    }
+
+    /// `download`: the ZIP as the signed-in person, saved where the person
+    /// chooses (`zrzur-data.zip`).
+    fn download(&mut self, cx: &mut Context<Self>) {
+        self.busy = true;
+        cx.notify();
+        api_call(&self.state, cx, |api| async move { api.data_export_download().await }, |this: &mut Self, r, cx| {
+            this.busy = false;
+            match r {
+                Ok(bytes) => {
+                    let dir = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default();
+                    let rx = cx.prompt_for_new_path(&dir, Some("zrzur-data.zip"));
+                    cx.background_executor()
+                        .spawn(async move {
+                            if let Ok(Ok(Some(path))) = rx.await {
+                                let _ = std::fs::write(path, bytes);
+                            }
+                        })
+                        .detach();
+                }
+                Err(_) => {
+                    // plain words; the technical status code helps nobody here
+                    crate::ui::kit::snackbar::Snackbars::show(
+                        crate::ui::kit::snackbar::SnackbarItem::new(t("We couldn't download your copy. Please try again.").into_owned()),
+                        cx,
+                    );
+                    this.load_data(cx);
+                }
+            }
+            cx.notify();
+        });
+    }
+
+    /// `IgnoredUsers`: people not met in this session yet are fetched for
+    /// their name and face.
+    fn fetch_unknown(&mut self, cx: &mut Context<Self>) {
+        // (lane people) the shared queue asks once, in a batch; the page
+        // redraws when the app state learns them
+        for id in ignored_ids(cx) {
+            if self.state.read(cx).store.user(&id).is_none() {
+                crate::ui::people::want(&id);
+            }
+        }
+    }
+
+    /// `IgnoredUsers`: each person with "Stop ignoring"; the empty line
+    /// otherwise.
+    fn ignored_tab(&mut self, cx: &mut Context<Self>) -> gpui::Div {
+        let p = colors(cx);
+        let ids = ignored_ids(cx);
+        let mut sec = section(t("Ignored"))
+            .description(t("You get no notifications, pings or calls from people you ignore, and their messages stay folded. They are not told and can still message you."));
+        if ids.is_empty() {
+            sec = sec.row(row("ignored-empty", t("You are not ignoring anyone.")).icon(L::EyeOff));
+        }
+        for id in ids {
+            let s = self.state.read(cx);
+            // (lane people) never the id: the name from any source, a
+            // remembered one, "Loading…" or "Unknown user"
+            let name = crate::ui::people::name(s, &id, None);
+            let face = crate::ui::avatar::avatar(crate::ui::avatar::user_avatar(s, &id, None), 32., &p, None);
+            let mut r = row(SharedString::from(format!("ignored:{id}")), name).icon_el(face);
+            if let Some(u) = crate::ui::people::username(s, &id) {
+                r = r.description(format!("@{u}"));
+            }
+            let (st, who) = (self.state.clone(), id.clone());
+            r = r.control(
+                row_button(&p, SharedString::from(format!("stop-ignoring:{id}")), t("Stop ignoring"), Variant::Tonal)
+                    .on_click(move |_, _, cx| crate::ui::menus::prefs::toggle_ignore(&st, &who, cx)),
+            );
+            sec = sec.row(r);
+        }
+        parts::page().child(sec.render(&p))
+    }
+
+    /// `MyData`
+    fn data_tab(&mut self, cx: &mut Context<Self>) -> gpui::Div {
+        let p = colors(cx);
+        let status = data_status(self.data.as_ref());
+        let left = self.seconds_left();
+        let contact = self.data.as_ref().and_then(|v| v.get("contact_email")).and_then(|v| v.as_str()).unwrap_or("privacy@zrzur.com").to_owned();
+        let description = if status == "pending" {
+            t("Your copy is being prepared. This page updates by itself.").into_owned()
+        } else if self.data.is_some() && left > 0 {
+            // `waitParts`: whole hours and minutes left
+            let total = (left + 59) / 60;
+            crate::ui::tf("You can ask again in {0} h {1} min.", &[crate::ui::arg((total / 60).to_string()), crate::ui::arg((total % 60).to_string())])
+        } else {
+            t("A ZIP file you download here. An e-mail tells you when it is ready; it is kept for 7 days. Once every 24 hours.").into_owned()
+        };
+        let requestable = self.data.is_some() && status != "pending" && left == 0 && !self.busy && !self.data_loading;
+        let page = cx.entity().downgrade();
+        let mut sec = untitled().row(
+            row("data-copy", t("A copy of your data")).icon(L::Download).description(description).control(
+                row_button(&p, "data-request", t("Request a copy"), Variant::Filled)
+                    .when(!requestable, |d| d.opacity(0.5))
+                    .when(requestable, |d| {
+                        d.on_click(move |_, window, cx| {
+                            let _ = page.update(cx, |this, cx| this.request_copy(window, cx));
+                        })
+                    }),
+            ),
+        );
+        if self.data_failed {
+            let page = cx.entity().downgrade();
+            sec = sec.row(
+                row("data-failed", t("This page couldn't load"))
+                    .icon(L::TriangleAlert)
+                    .description(t("Check your connection and try again."))
+                    .control(row_button(&p, "data-retry", t("Try again"), Variant::Outlined).on_click(move |_, _, cx| {
+                        let _ = page.update(cx, |this, cx| this.load_data(cx));
+                    })),
+            );
+        }
+        if status == "failed" {
+            sec = sec.row(
+                row("data-error", t("It didn't work"))
+                    .icon(L::TriangleAlert)
+                    .description(crate::ui::tf("We couldn't prepare your copy. Ask again, or write to {0} and we will answer within one month.", &[crate::ui::arg(contact.clone())])),
+            );
+        }
+        if status == "ready" {
+            let until = self
+                .data
+                .as_ref()
+                .and_then(|v| v.get("expires_at"))
+                .and_then(|v| v.as_str())
+                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                .map(|d| crate::ui::time::timestamp(d.timestamp(), zrzur_markdown::TimestampStyle::ShortDateTime))
+                .unwrap_or_default();
+            let mut text = String::new();
+            for n in zrzur_i18n::parse_rich(&t("Available until <0/>. Then the file is deleted.")) {
+                match n {
+                    zrzur_i18n::RichNode::Text(s) => text.push_str(&s),
+                    zrzur_i18n::RichNode::Element { .. } => text.push_str(&until),
+                }
+            }
+            let page = cx.entity().downgrade();
+            let busy = self.busy;
+            sec = sec
+                .row(
+                    row("data-ready", t("Your copy is ready")).icon(L::Download).description(text).control(
+                        row_button(&p, "data-download", t("Download"), Variant::Outlined)
+                            .when(busy, |d| d.opacity(0.5))
+                            .when(!busy, |d| {
+                                d.on_click(move |_, _, cx| {
+                                    let _ = page.update(cx, |this, cx| this.download(cx));
+                                })
+                            }),
+                    ),
+                )
+                .child(parts::hrow().px(gpui::px(16.)).pb(gpui::px(12.)).child(parts::status(&p, t("Ready"), Some(p.success))));
+        }
+        sec = sec.row(
+            row("data-many", t("If you sent a lot of messages"))
+                .icon(L::Info)
+                .description(crate::ui::tf("The file holds the newest 50,000 messages you sent. For the rest, write to {0}; we answer within one month.", &[crate::ui::arg(contact)])),
+        );
+        parts::page().child(sec.render(&p))
     }
 
     fn change(&mut self, update: Value, cx: &mut Context<Self>) {
@@ -73,7 +347,7 @@ impl PrivacyPage {
             for (value, label) in options.clone() {
                 let page = page.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(label)
+                    SelectItem::new(label)
                         .checked(value == current)
                         .on_click(move |_, _, cx| page.update(cx, |this, cx| this.change(json!({ key: value }), cx))),
                 );
@@ -93,7 +367,7 @@ impl PrivacyPage {
             for (value, label) in options.clone() {
                 let page = page.clone();
                 let filter = filter.clone();
-                menu = menu.item(PopupMenuItem::new(label).checked(value == current).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(label).checked(value == current).on_click(move |_, _, cx| {
                     let mut f = filter.clone();
                     if let Some(o) = f.as_object_mut() {
                         o.insert(which.into(), json!(value));
@@ -217,10 +491,33 @@ impl PrivacyPage {
             .row(row("pv-m-friends", t("Direct messages from friends")).icon(L::Users).text_width(424.).control(self.media("pv-m-friends-s", "friends", "Show", cx)))
             .row(row("pv-m-others", t("Direct messages from others")).icon(L::User).text_width(424.).control(self.media("pv-m-others-s", "others", "Blur", cx)))
             .row(row("pv-m-servers", t("Servers")).icon(L::Hash).text_width(424.).control(self.media("pv-m-servers-s", "servers", "Blur", cx)));
-        // (privacy lane) the web's "Always load media players from other
-        // sites" is not shown: the native app never loads a site's player
-        // (a player is its picture through the proxy; a click opens the page
-        // in the browser), so the switch would promise nothing.
+        // (web players) the web's "Media from other sites": players load in
+        // the message (WebView2, ui/web_player) after a press, or at once
+        // with this switch or for a site allowed before. Only where players
+        // can play here (elsewhere a press opens the browser).
+        let always = crate::ui::web_player::always_load();
+        let mut players = section(t("Media from other sites")).row(
+            row("pv-players", t("Always load media players from other sites"))
+                .icon(L::Play)
+                .description(t("Players load right away, and their sites see your IP address."))
+                .control(toggle(&p, "pv-players-t", always, |on, _, cx| {
+                    crate::ui::web_player::set_always_load(on);
+                    cx.refresh_windows();
+                })),
+        );
+        let allowed = crate::ui::web_player::allowed_players();
+        if !allowed.is_empty() {
+            let names = allowed.iter().map(|k| crate::ui::web_player::provider(k).0).collect::<Vec<_>>().join(" · ");
+            players = players.row(
+                row("pv-players-allowed", t("Sites you allowed")).icon(L::Shield).description(names).control(
+                    row_button(&p, "pv-players-forget", t("Forget"), Variant::Outlined).on_click(|_, _, cx| {
+                        crate::ui::web_player::forget_players();
+                        cx.refresh_windows();
+                    }),
+                ),
+            );
+        }
+        let show_players = crate::ui::web_player::supported();
 
         parts::page()
             .child(top.render(&p))
@@ -228,37 +525,28 @@ impl PrivacyPage {
             .child(games.render(&p))
             .child(see.render(&p))
             .when(show_media, |d| d.child(media.render(&p)))
+            .when(show_players, |d| d.child(players.render(&p)))
     }
 }
 
 impl Render for PrivacyPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = colors(cx);
         match self.tab.as_str() {
             // `IgnoredUsers`
-            "ignored" => parts::page().child(
-                section(t("Ignored"))
-                    .description(t("You get no notifications, pings or calls from people you ignore, and their messages stay folded. They are not told and can still message you."))
-                    .row(row("ignored-none", t("You are not ignoring anyone.")).icon(L::BellOff))
-                    .render(&p),
-            ),
+            "ignored" => self.ignored_tab(cx),
             // `MyData`
-            "my-data" => parts::page().child(
-                untitled()
-                    .row(
-                        row("data-copy", t("A copy of your data"))
-                            .icon(L::FileArchive)
-                            .description(t("A ZIP file you download here. An e-mail tells you when it is ready; it is kept for 7 days. Once every 24 hours."))
-                            .control(row_button(&p, "data-request", t("Request a copy"), Variant::Filled)),
-                    )
-                    .row(
-                        row("data-many", t("If you sent a lot of messages"))
-                            .icon(L::MessagesSquare)
-                            .description(crate::ui::tf("The file holds the newest 50,000 messages you sent. For the rest, write to {0}; we answer within one month.", &[crate::ui::arg("privacy@zrzur.com")])),
-                    )
-                    .render(&p),
-            ),
+            "my-data" => self.data_tab(cx),
             _ => self.privacy_tab(cx),
         }
     }
+}
+
+/// (lane gaps) `DataExportStatus`: "none", "pending", "ready" or "failed".
+fn data_status(v: Option<&Value>) -> &str {
+    v.and_then(|v| v.get("status")).and_then(|s| s.as_str()).unwrap_or("none")
+}
+
+/// (lane gaps) `ignoredUsers()`, oldest first.
+fn ignored_ids(cx: &gpui::App) -> Vec<String> {
+    crate::ui::menus::prefs::get(cx).map(|p| p.ignored_order()).unwrap_or_default()
 }

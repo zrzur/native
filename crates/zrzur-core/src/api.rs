@@ -34,6 +34,13 @@ impl ApiError {
                 let v = serde_json::to_value(&error.error_type).ok()?;
                 v.get("type").and_then(|t| t.as_str()).map(str::to_owned)
             }
+            // (lane features) an error type this build does not know yet
+            // still has its name in the body (`{"type":"…"}`)
+            ApiError::Status { body, .. } => serde_json::from_str::<serde_json::Value>(body)
+                .ok()?
+                .get("type")?
+                .as_str()
+                .map(str::to_owned),
             _ => None,
         }
     }
@@ -47,6 +54,17 @@ impl ApiError {
 
     pub fn is_network(&self) -> bool {
         matches!(self, ApiError::Network(_))
+    }
+
+    /// A number the server's error carries (`max` of `TooManyStickers`, …),
+    /// also for error types this build does not know yet.
+    pub fn number(&self, field: &str) -> Option<u64> {
+        let v = match self {
+            ApiError::Server { error, .. } => serde_json::to_value(&error.error_type).ok()?,
+            ApiError::Status { body, .. } => serde_json::from_str::<serde_json::Value>(body).ok()?,
+            _ => return None,
+        };
+        v.get(field)?.as_u64()
     }
 }
 
@@ -155,6 +173,8 @@ impl Api {
             .user_agent(user_agent)
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(60))
+            // our token headers must never follow a redirect to another site
+            .redirect(crate::net_policy::same_origin_redirects())
             .build()
             .expect("http client");
         Self { http, base: base.trim_end_matches('/').into(), token: None, bot: false, limits: Default::default() }
@@ -285,6 +305,18 @@ impl Api {
                 continue;
             }
             if !status.is_success() {
+                // (lane people) which request failed, ids left out: a
+                // lasting "not found" line is then traceable from the log
+                if cfg!(debug_assertions) && status.is_client_error() && status != StatusCode::UNAUTHORIZED {
+                    let shape: Vec<&str> = path
+                        .split('?')
+                        .next()
+                        .unwrap_or_default()
+                        .split('/')
+                        .map(|seg| if seg.len() >= 20 && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') { ":id" } else { seg })
+                        .collect();
+                    log::warn!("api: {method} {} -> {}", shape.join("/"), status.as_u16());
+                }
                 return Err(error_of(status, &bytes));
             }
             return Ok(bytes.to_vec());
@@ -299,10 +331,11 @@ impl Api {
         extra: &Extra,
     ) -> Result<T> {
         let bytes = self.send_raw(method, path, body, extra).await?;
+        // a bot's live progress bar, not in the pinned models yet
+        zrzur_types::embed_progress::note_bytes(&bytes);
         let slice: &[u8] = if bytes.is_empty() { b"null" } else { &bytes };
         serde_json::from_slice(slice).map_err(|e| {
-            let preview: String = String::from_utf8_lossy(slice).chars().take(300).collect();
-            ApiError::Decode(format!("{path}: {e}; body: {preview}"))
+            ApiError::Decode(format!("{path}: {e}; body: {}", body_preview(slice)))
         })
     }
 
@@ -357,6 +390,10 @@ impl Api {
         bytes: &[u8],
         content_type: &str,
     ) -> Result<String> {
+        // (secfix) never send the token to a file server without TLS
+        if !crate::net_policy::api_url_allowed(files_base) {
+            return Err(ApiError::Network("insecure file server address".into()));
+        }
         let url = format!("{}/{}", files_base.trim_end_matches('/'), seg(tag));
         let boundary = multipart_boundary();
         let body = multipart_body(&boundary, filename, content_type, bytes);
@@ -386,7 +423,7 @@ impl Api {
                 return Err(error_of(status, &bytes));
             }
             let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| {
-                ApiError::Decode(format!("upload: {e}; body: {}", String::from_utf8_lossy(&bytes).chars().take(300).collect::<String>()))
+                ApiError::Decode(format!("upload: {e}; body: {}", body_preview(&bytes)))
             })?;
             return v
                 .get("id")
@@ -409,6 +446,22 @@ impl Api {
 
 pub(crate) fn to_json(body: &impl Serialize) -> Result<serde_json::Value> {
     serde_json::to_value(body).map_err(|e| ApiError::Decode(e.to_string()))
+}
+
+/// What of an unreadable answer goes into an error (and so into logs): its
+/// first 300 characters in a debug build, only its size in a release build
+/// (it can hold another person's data).
+fn body_preview(body: &[u8]) -> String {
+    if cfg!(debug_assertions) {
+        String::from_utf8_lossy(body).chars().take(300).collect()
+    } else {
+        format!("<{} bytes>", body.len())
+    }
+}
+
+/// (lane e2ee) An error as if the server had answered `status` with `body`.
+pub fn error_from_body(status: u16, body: &[u8]) -> ApiError {
+    error_of(StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST), body)
 }
 
 fn error_of(status: StatusCode, body: &[u8]) -> ApiError {

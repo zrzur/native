@@ -258,8 +258,8 @@ pub(crate) fn sub_line(text: &str) -> AnyElement {
 
 /// `nameOf(personOf(id))`: the person's name, or "…" until known.
 pub(crate) fn name_of(s: &AppState, user: &str) -> String {
-    let n = s.store.display_name(user, None);
-    if n.is_empty() { "…".to_owned() } else { n }
+    // (lane people) asked for once; "Loading…"/"Unknown user", never the id
+    crate::ui::people::name(s, user, None)
 }
 
 /// The person's picture (32).
@@ -1522,7 +1522,7 @@ impl TeamPageView {
                         div()
                             .size(px(44.))
                             .flex_none()
-                            .rounded_full()
+                            .rounded(px(12.)) // (lane buttons) no icon in a circle
                             .border_2()
                             .border_color(if on { tok::accent() } else { tok::border_strong() })
                             .flex()

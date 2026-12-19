@@ -12,10 +12,8 @@ use gpui::{
     AnyElement, AppContext, ClickEvent, Context, Div, Entity, FontWeight, Hsla, Image, IntoElement, ParentElement,
     Render, SharedString, TextAlign, Stateful, Styled, Subscription, Window, div, img, prelude::*, px, relative,
 };
-use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_component::{Sizable as _, h_flex, v_flex};
+use gpui_component::{Sizable as _, v_flex};
 use serde_json::json;
 use zrzur_core::models as v0;
 use zrzur_core::ApiError;
@@ -27,6 +25,9 @@ mod login_art;
 use login_art::{Art, Cell, SHOWCASE_GLOW, mix, pattern};
 #[path = "auth/mod.rs"]
 pub mod auth;
+// lane passkey: "Sign in with a passkey" (FlowLogin `passkeySignIn`)
+#[path = "login_passkey.rs"]
+mod login_passkey;
 use auth::{Flow, Route};
 use crate::runtime::run;
 use crate::state::AppState;
@@ -73,6 +74,16 @@ pub struct LoginView {
     files: Option<String>,
     art: Art,
     cells: Vec<Cell>,
+    /// (lane passkey) the instance's `app` address where passkeys work
+    /// (`passkeysSupported()`), why the last passkey sign-in failed, and
+    /// whether the last sign-in was a passkey ("Keep my account" asks again)
+    passkey_app: Option<String>,
+    passkey_error: Option<String>,
+    passkey_last: bool,
+    /// (secfix) the server is Zrzur's own, or the person agreed to sign in
+    /// to this other one ([`crate::session::server_approved`]); until then
+    /// the page asks first and nothing is sent there
+    server_ok: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -94,7 +105,7 @@ const SOURCE_CODE_URL: &str = "https://github.com/zrzur";
 
 impl LoginView {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let email = cx.new(|cx| InputState::new(window, cx).placeholder("you@example.com"));
+        let email = cx.new(|cx| InputState::new(window, cx).placeholder(t("Your email").into_owned()));
         let password = cx.new(|cx| InputState::new(window, cx).placeholder(t("Your password").into_owned()).masked(true));
         let code = cx.new(|cx| InputState::new(window, cx).placeholder("000000"));
         let new_password =
@@ -122,22 +133,10 @@ impl LoginView {
             cx.subscribe_in(&invite, window, enter),
         ];
         auth::dev_link();
-        // what the instance asks of a new account (`GET /`)
-        let base = state.read(cx).api_base.clone();
-        cx.spawn(async move |this, cx| {
-            let config = run(async move { zrzur_core::Api::new(&base).config().await }).await;
-            if let Ok(Ok(config)) = config {
-                let _ = this.update(cx, |this, cx| {
-                    this.captcha = config.captcha_key().is_some_and(|k| !k.is_empty());
-                    this.invite_only = config.feature("invite_only");
-                    this.email_on = config.features.get("email").and_then(serde_json::Value::as_bool).unwrap_or(true);
-                    this.join_by_link = config.feature("join_by_link");
-                    this.files = config.files_url();
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
+        let server_ok = crate::session::server_approved(&state.read(cx).api_base);
+        if server_ok {
+            Self::load_config(state.clone(), cx);
+        }
         Self {
             state,
             email,
@@ -158,8 +157,128 @@ impl LoginView {
             files: None,
             art: Art::default(),
             cells: pattern(),
+            passkey_app: None,
+            passkey_error: None,
+            passkey_last: false,
+            server_ok,
             _subs: subs,
         }
+    }
+
+    /// What the instance asks of a new account (`GET /`).
+    fn load_config(state: Entity<AppState>, cx: &mut Context<Self>) {
+        let base = state.read(cx).api_base.clone();
+        cx.spawn(async move |this, cx| {
+            let config = run(async move { zrzur_core::Api::new(&base).config().await }).await;
+            if let Ok(Ok(config)) = config {
+                let _ = this.update(cx, |this, cx| {
+                    this.captcha = config.captcha_key().is_some_and(|k| !k.is_empty());
+                    this.invite_only = config.feature("invite_only");
+                    this.email_on = config.features.get("email").and_then(serde_json::Value::as_bool).unwrap_or(true);
+                    this.join_by_link = config.feature("join_by_link");
+                    this.files = config.files_url();
+                    this.passkey_app = Some(config.app.clone()).filter(|a| super::passkey_flow::supported(a));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// (secfix) The host of the server signed in to, when it is not
+    /// Zrzur's own (shown on every step of the page).
+    fn other_server(&self, cx: &gpui::App) -> Option<String> {
+        let base = self.state.read(cx).api_base.clone();
+        if zrzur_core::accounts::is_default_server(&base) {
+            return None;
+        }
+        Some(url::Url::parse(&base).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or(base))
+    }
+
+    /// (secfix) "Connect to another server?": the person agrees once per
+    /// server, or goes back to Zrzur's own.
+    fn server_prompt(&mut self, p: &Palette, rtl: bool, host: &str, window: &Window, cx: &mut Context<Self>) -> Div {
+        let shown = format!("\u{2068}{host}\u{2069}");
+        let body = zrzur_i18n::t_args(
+            "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there.",
+            &[("host", zrzur_i18n::Arg::from(shown.as_str()))],
+        );
+        let go = self.action_button(
+            "auth-server-continue",
+            p,
+            t("Continue").into_owned(),
+            false,
+            |this, _, _, cx| {
+                let base = this.state.read(cx).api_base.clone();
+                crate::session::approve_server(&base);
+                this.server_ok = true;
+                Self::load_config(this.state.clone(), cx);
+                cx.notify();
+            },
+            cx,
+        );
+        let home = Self::help_link("auth-server-default", p, t("Use Zrzur's server").into_owned()).on_click(cx.listener(
+            |this, _, _, cx| {
+                this.state.update(cx, |s, cx| {
+                    s.api_base = crate::DEFAULT_API.to_owned();
+                    cx.notify();
+                });
+                this.server_ok = true;
+                Self::load_config(this.state.clone(), cx);
+                cx.notify();
+            },
+        ));
+        v_flex()
+            .w_full()
+            .max_w(px(400.))
+            .gap(px(28.))
+            // (lane polish3) Arabic with the Latin host inside: laid out by
+            // `dir_text::says` (BidiText, right-to-left base); the page's
+            // own line wrapper shaped the words left to right
+            .child(if rtl {
+                v_flex()
+                    .w_full()
+                    .items_end()
+                    .child(self.heading(p, rtl, t("Connect to another server?").into_owned(), None, window))
+                    .child(
+                        div()
+                            .w_full()
+                            .mt(px(8.))
+                            .text_size(px(15.))
+                            .line_height(px(28.))
+                            .text_color(p.fg_secondary)
+                            .text_right()
+                            .child(crate::ui::dir_text::says(&body)),
+                    )
+            } else {
+                v_flex().w_full().child(self.heading(p, rtl, t("Connect to another server?").into_owned(), Some(body), window))
+            })
+            .child(row(rtl).w_full().child(go))
+            .child(row(rtl).w_full().justify_center().mt(px(-8.)).child(home))
+    }
+
+    fn card(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
+        let host = self.other_server(cx);
+        if let Some(host) = &host
+            && !self.server_ok
+        {
+            return self.server_prompt(p, rtl, host, window, cx);
+        }
+        let inner = self.card_inner(p, rtl, window, cx);
+        let Some(host) = host else { return inner };
+        // (secfix) another server than Zrzur's: always named above the form
+        let shown = format!("\u{2068}{host}\u{2069}");
+        let line = zrzur_i18n::t_args("Server: {host}", &[("host", zrzur_i18n::Arg::from(shown.as_str()))]);
+        v_flex()
+            .w_full()
+            .max_w(px(400.))
+            .gap(px(16.))
+            .child(
+                row(rtl)
+                    .w_full()
+                    .child(text(line, 14., 20., FontWeight::MEDIUM, p.fg_secondary).when(rtl, |d| d.text_right())),
+            )
+            .child(inner)
     }
 
     fn on_submit(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -167,6 +286,10 @@ impl LoginView {
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // (secfix) nothing goes to another server before the person agreed
+        if !self.server_ok {
+            return;
+        }
         if self.busy {
             return;
         }
@@ -189,6 +312,8 @@ impl LoginView {
                     cx.notify();
                     return;
                 }
+                self.passkey_last = false;
+                self.passkey_error = None;
                 json!({ "email": email, "password": password })
             }
             Step::Mfa { ticket, recovery, .. } => {
@@ -247,6 +372,10 @@ impl LoginView {
                     } else {
                         this.error = Some(login_error(&e));
                     }
+                    // (lane passkey) a passkey sign-in says why under the form
+                    if this.passkey_last && this.error.is_some() {
+                        this.passkey_error = this.error.take();
+                    }
                 }
             }
         });
@@ -287,17 +416,12 @@ fn session_name() -> String {
     }
 }
 
-#[allow(dead_code)]
-fn host_name() -> String {
-    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "this computer".into())
-}
-
 fn open(url: &'static str) -> impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static {
     move |_, _, cx| cx.open_url(url)
 }
 
 /// A row that runs from the inline start (mirrored in Arabic).
-fn row(rtl: bool) -> Div {
+fn row(_rtl: bool) -> Div {
     crate::ui::kit::hrow()
 }
 
@@ -615,7 +739,7 @@ impl LoginView {
         ))
     }
 
-    fn card(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn card_inner(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
         let ar = rtl;
         let mut card = v_flex().w_full().max_w(px(400.)).gap(px(28.));
         if !matches!(self.flow, Flow::Login) {
@@ -650,7 +774,19 @@ impl LoginView {
                 let help = row(rtl).w_full().justify_between().mt(px(-8.)).child(
                     Self::help_link("auth-resend", p, t("Resend verification").into_owned())
                         .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Resend, window, cx))),
-                );
+                )
+                // (lane passkey) only where passkeys work, as the web's `passkeysSupported()`
+                .when(self.passkey_app.is_some(), |d| {
+                    d.child(
+                        Self::help_link("auth-passkey", p, t("Sign in with a passkey").into_owned())
+                            .on_click(cx.listener(|this, _, window, cx| this.passkey_sign_in(false, window, cx))),
+                    )
+                });
+                // the web's `<FlowText role="alert">` under the form
+                let passkey_error = self.passkey_error.clone().map(|e| {
+                    let align = if ar { TextAlign::Right } else { TextAlign::Left };
+                    paragraph(&e, 15., if ar { 26. } else { 24. }, FontWeight::NORMAL, p.fg_secondary, 400., align, window)
+                });
                 let error = self.error_box(p, rtl);
                 let button = self.primary_button(p, t("Log in").into_owned(), cx);
                 card = card
@@ -671,6 +807,7 @@ impl LoginView {
                             .children(error)
                             .child(row(rtl).w_full().mt(px(8.)).child(button)),
                     )
+                    .children(passkey_error)
                     .children(self.back_to_accounts(p, rtl, cx))
                     .child(self.account_switch(p, rtl, false, cx));
             }
@@ -692,6 +829,7 @@ impl LoginView {
                 let arrow = self.art.icon(if rtl { "arrow-right" } else { "arrow-left" }, 18., p.fg_secondary, 0., 0.);
                 let back = row(rtl)
                     .id("auth-back")
+                    .role(gpui::Role::Button)
                     .flex_none()
                     .items_center()
                     .justify_center()
@@ -770,7 +908,7 @@ impl LoginView {
         for (i, account) in accounts.into_iter().enumerate() {
             let name = [&account.name, &account.username].into_iter().find(|n| !n.is_empty()).cloned().unwrap_or_else(|| "…".into());
             let label = zrzur_i18n::t_args("Back to {name}", &[("name", zrzur_i18n::Arg::from(format!("\u{2068}{name}\u{2069}").as_str()))]);
-            let user = account.user_id.clone();
+            let user = account.key().to_owned();
             links = links.child(
                 div()
                     .id(("return-to-account", i))
@@ -834,61 +972,51 @@ impl LoginView {
         // Maher 2026-12-15: the title bar already shows the logo right above; the brand row keeps the word only
         let _ = &self.art;
         let globe = self.art.icon("globe", 16., p.fg_primary, 0., 0.);
-        let caret = self.art.icon("caret-down", 16., quiet_icon(p), 0., 0.);
-        let moon = self.art.icon("moon", 20., quiet_icon(p), 0., 0.);
         let current = zrzur_i18n::locale();
         let state = self.state.clone();
-        let language = Button::new("auth-language")
-            .ghost()
-            .h(px(36.))
-            .min_w(px(148.))
-            .p_0()
-            .rounded(px(999.))
-            .border_1()
-            .border_color(hairline(p, 0.10))
-            .child(
-                row(rtl)
-                    .w(px(146.))
-                    .h_full()
-                    .items_center()
-                    .when(rtl, |d| d.pr(px(11.)).pl(px(9.)))
-                    .when(!rtl, |d| d.pl(px(11.)).pr(px(9.)))
-                    .child(picture(globe, 16.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .mx(px(9.))
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .when(rtl, |d| d.text_right())
-                            .child(text(current.native_name(), 13., 19.5, FontWeight::SEMIBOLD, p.fg_secondary)),
-                    )
-                    .child(picture(caret, 16.)),
-            )
-            .dropdown_menu(move |mut menu, _, _| {
-                for locale in Locale::ALL {
-                    let state = state.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(locale.native_name())
-                            .checked(locale == zrzur_i18n::locale())
-                            .on_click(move |_, _, cx| state.update(cx, |s, cx| s.set_language(locale, cx))),
-                    );
-                }
-                menu
-            });
-        let theme = div()
-            .id("auth-theme")
-            .flex()
-            .flex_none()
-            .size(px(40.))
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .cursor_pointer()
-            .hover(|s| s.bg(p.hover))
-            .child(picture(moon, 20.));
+        // (lane controls) the app's one select with this pill as its trigger
+        let language = {
+            let p = *p;
+            let border = hairline(&p, 0.10);
+            let options = Locale::ALL
+                .iter()
+                .map(|&l| crate::ui::kit::SelectOption::new(l.code(), l.native_name()))
+                .collect();
+            crate::ui::kit::Select::new("auth-language", Some(current.code()), options)
+                .width(148.)
+                .menu_min_w(180.)
+                .on_change(move |code, _, cx| {
+                    if let Some(l) = Locale::ALL.iter().copied().find(|l| l.code() == &*code) {
+                        state.update(cx, |s, cx| s.set_language(l, cx));
+                    }
+                })
+                .trigger(move |ts, _, _| {
+                    let ring = ts.focused || ts.open > 0.5;
+                    row(rtl)
+                        .w(px(148.))
+                        .h(px(36.))
+                        .rounded(px(999.))
+                        .border_1()
+                        .border_color(if ring { p.accent } else { border })
+                        .items_center()
+                        .when(rtl, |d| d.pr(px(11.)).pl(px(9.)))
+                        .when(!rtl, |d| d.pl(px(11.)).pr(px(9.)))
+                        .child(picture(globe.clone(), 16.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .mx(px(9.))
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .when(rtl, |d| d.text_right())
+                                .child(text(ts.label, 13., 19.5, FontWeight::SEMIBOLD, p.fg_secondary)),
+                        )
+                        .child(crate::ui::kit::select::chevron(ts.open, 16., quiet_icon(&p)))
+                        .into_any_element()
+                })
+        };
         let brand = row(rtl)
             .items_center()
             .gap(px(10.))
@@ -902,7 +1030,8 @@ impl LoginView {
             .justify_between()
             .gap(px(12.))
             .child(brand)
-            .child(row(rtl).items_center().gap(px(8.)).child(language).child(theme))
+            // Maher 2026-12-18: no theme button on the sign-in pages
+            .child(row(rtl).items_center().gap(px(8.)).child(language))
     }
 
     fn footer(&mut self, p: &Palette, rtl: bool) -> impl IntoElement + use<> {
@@ -939,6 +1068,8 @@ impl LoginView {
             .child(
                 div()
                     .id("auth-github")
+                    .role(gpui::Role::Link)
+                    .aria_label(t("Source code").into_owned())
                     .flex()
                     .items_center()
                     .min_h(px(24.))

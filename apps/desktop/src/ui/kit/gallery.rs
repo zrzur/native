@@ -1000,6 +1000,8 @@ pub fn dev(cmd: &str, arg: &str, cx: &mut App) {
         "kit-theme" => apply_preset(arg, cx),
         // (lane motion) replay one animation: presence::dev
         c if c.starts_with("kit-motion-") => super::presence::dev(c, cx),
+        // (lane motion) toasts: `kit-snack [text]`, `kit-snack-many`, `kit-snack-clear`
+        c if c.starts_with("kit-snack") => super::snackbar::dev(c, arg, cx),
         "kit-motion" => {
             let mut m = motion::settings(cx);
             match arg {
@@ -1017,4 +1019,46 @@ pub fn dev(cmd: &str, arg: &str, cx: &mut App) {
         }
         _ => {}
     }
+}
+
+/// The `kit-motion-…` dev commands that play the app's own parts (the
+/// kit's `presence::dev` asks here through `host::dev`): `kit-motion-members`
+/// toggles the member list, `-area-`/`-play` drive the Animations editor,
+/// `-part-` the rail's drag parting, `-tab-` the tab glide; `-flash`,
+/// `-arrive`, `-leave` play on the newest message of the open channel.
+/// False when the command is not one of them (nothing redraws).
+pub fn motion_dev(cmd: &str, cx: &mut App) -> bool {
+    match cmd {
+        "kit-motion-members" => {
+            let shown = crate::ui::chat::members_shown(cx);
+            cx.set_global(crate::ui::chat::MembersShown(!shown));
+        }
+        c if c.starts_with("kit-motion-area-") => crate::ui::settings::animation_areas::dev_select(&c["kit-motion-area-".len()..]),
+        "kit-motion-play" => crate::ui::settings::animation_areas::dev_play(),
+        // rail drag parting without a pointer: the line above an entry (`end`, `off`)
+        c if c.starts_with("kit-motion-part-") => {
+            let at = &c["kit-motion-part-".len()..];
+            crate::ui::rail::dev_part((at != "off").then_some(at));
+            cx.refresh_windows();
+        }
+        c if c.starts_with("kit-motion-tab-") => crate::ui::tabs::glide::dev_switch(c["kit-motion-tab-".len()..].parse().unwrap_or(0), cx),
+        "kit-motion-flash" | "kit-motion-arrive" | "kit-motion-leave" => {
+            let Some(state) = crate::ui::link_open::app_state(cx) else { return false };
+            let s = state.read(cx);
+            let newest = s
+                .current_channel()
+                .and_then(|c| s.store.messages.get(c.as_str()))
+                .and_then(|l| l.by_id.keys().next_back().cloned());
+            if let Some(id) = newest {
+                match cmd {
+                    "kit-motion-flash" => super::presence::flash(&id),
+                    // the newest message fades as if removed (back after 10 s; nothing is deleted)
+                    "kit-motion-leave" => super::presence::dev_leave(&id),
+                    _ => super::presence::mark_arrival(&id),
+                }
+            }
+        }
+        _ => return false,
+    }
+    true
 }

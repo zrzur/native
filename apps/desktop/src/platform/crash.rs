@@ -37,7 +37,10 @@ fn write(info: &std::panic::PanicHookInfo<'_>) {
     let thread = std::thread::current();
     let thread = thread.name().unwrap_or("unnamed");
     let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_else(|| "unknown".into());
-    let text = info.payload().downcast_ref::<&'static str>().copied().unwrap_or("(text left out)");
+    let text = info.payload().downcast_ref::<&'static str>().copied().map(str::to_owned).or_else(|| {
+        info.payload().downcast_ref::<String>().filter(|t| is_code_only(t)).cloned()
+    });
+    let text = text.unwrap_or_else(|| "(text left out)".to_owned());
     let _ = writeln!(
         file,
         "{when} zrzur {} {} {}: panic in thread '{thread}' at {place}: {text}",
@@ -45,4 +48,28 @@ fn write(info: &std::panic::PanicHookInfo<'_>) {
         std::env::consts::OS,
         std::env::consts::ARCH,
     );
+    // where in the code it came from: function names only, never text the
+    // person typed or received (a GPUI double update names no data)
+    let trace = std::backtrace::Backtrace::force_capture().to_string();
+    for line in trace.lines().filter(|l| l.trim_start().starts_with(|c: char| c.is_ascii_digit())).take(40) {
+        let _ = writeln!(file, "    {}", line.trim());
+    }
+}
+
+/// A panic text that carries only names from the code: GPUI's "cannot
+/// update <type> while it is already being updated" (a type name)
+fn is_code_only(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix("cannot update ").or_else(|| text.strip_prefix("cannot read ")) else { return false };
+    let Some(ty) = rest.strip_suffix(" while it is already being updated") else { return false };
+    ty.chars().all(|c| c.is_ascii_alphanumeric() || "_:<>, ".contains(c))
+}
+
+#[cfg(test)]
+mod code_only_tests {
+    #[test]
+    fn keeps_only_gpui_type_names() {
+        assert!(super::is_code_only("cannot update zrzur::voice::VoiceState while it is already being updated"));
+        assert!(!super::is_code_only("cannot update hello world! while it is already being updated"));
+        assert!(!super::is_code_only("index out of bounds: the len is 3 but the index is 5"));
+    }
 }

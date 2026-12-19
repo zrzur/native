@@ -117,7 +117,7 @@ fn bullets(items: Vec<String>, numbered: bool, good: Option<&[bool]>) -> AnyElem
     let mut list = v_flex().w_full().gap(px(8.));
     for (i, text) in items.into_iter().enumerate() {
         let mark: AnyElement = match good {
-            Some(g) => kit::icon(if g[i] { "check" } else { "prohibit" }, 16., if g[i] { tok::success() } else { tok::danger() }).into_any_element(),
+            Some(g) => div().mt(px(9.)).size(px(6.)).rounded_full().bg(if g[i] { tok::success() } else { tok::danger() }).into_any_element(),
             None if numbered => div().w(px(20.)).text_color(tok::fg_muted()).child(format!("{}.", i + 1)).into_any_element(),
             None => div().mt(px(9.)).size(px(5.)).rounded_full().bg(tok::fg_muted()).into_any_element(),
         };

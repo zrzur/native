@@ -22,6 +22,8 @@ pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
         crate::ui::avatar::on_gateway(e, me.as_deref(), cx);
         // open profiles follow their person (lane pagesx, LiveProfiles)
         crate::ui::pages::live_profiles::on_gateway(e);
+        // (lane dmove) the Discord move page follows its move
+        crate::ui::discord_move::on_gateway(&state, e, cx);
         // Ask to Join notices (lane pagesx, GameJoinNotices)
         if matches!(e, EventV1::GameJoinRequest(_) | EventV1::GameJoinAnswer { .. }) {
             crate::ui::pages::game_join_notices::on_gateway(e, &state, cx);
@@ -29,6 +31,10 @@ pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
         // soundboard sounds played in your call, and its list (ui/voice/soundboard.rs)
         let files = state.read(cx).config.as_ref().and_then(|c| c.files_url());
         crate::ui::voice::soundboard::on_gateway(e, files, cx);
+        // (G-042) a reminder came due: the notice (and a system one when hidden)
+        crate::ui::messages::reminders::on_gateway(e, &state, cx);
+        // (G-039) the slowmode waits the server gives after a send
+        crate::ui::messages::slowmode::on_gateway(e, cx);
         // bots' answers, forms and progress (ui/interactions, lane panels)
         crate::ui::interactions::on_gateway(e, state.clone(), cx);
         // (lane feathers) billing on Ready and when your own badges change

@@ -23,7 +23,7 @@ use super::call;
 use super::frame::{self, Frame, Size};
 use crate::state::AppState;
 use crate::ui::menus::perm;
-use crate::ui::settings::parts::{self, hrow};
+use crate::ui::settings::parts::hrow;
 use crate::ui::{arg, colors, tf};
 
 pub struct ProfileRoles {
@@ -193,10 +193,22 @@ impl ProfileRoles {
         }
         let busy = self.pending.iter().any(|r| r == id);
         let hover = p.hover;
-        // `--z-border-strong`
-        let tick_border = parts::rgba(160, 170, 255, 0.24);
         let rid = id.to_owned();
+        // whether the member has the role: a switch at the row's end, on or
+        // off (Maher, 2026-12-16: the accent border read as a red box; no
+        // tick box and no check mark either, docs/design/README.md). The
+        // whole row flips it.
+        let switch = div()
+            .flex_none()
+            .w(px(38.))
+            .h(px(24.))
+            .flex()
+            .items_center()
+            .when(!can, |d| d.opacity(0.5))
+            .child(zrzur_ui_kit::checkbox::eased_track(SharedString::from(format!("role-track:{id}")), has));
         base.id(SharedString::from(format!("role:{id}")))
+            .aria_label(SharedString::from(role.name.clone()))
+            .role(gpui::Role::Switch)
             .when(!can, |d| d.text_color(p.fg_muted))
             .when(can && !busy, move |d| d.cursor_pointer().hover(move |st| st.bg(hover)))
             .when(busy, |d| d.opacity(0.6))
@@ -206,19 +218,7 @@ impl ProfileRoles {
             .child(dot)
             .child(name)
             .when(!can, |d| d.child(Icon::new(L::LockKeyhole).size(px(14.)).text_color(p.fg_muted)))
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(18.))
-                    .rounded(px(5.))
-                    .border(px(1.5))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .when(!can, |d| d.opacity(0.5))
-                    .border_color(if has { p.accent } else { tick_border })
-                    .when(has, |d| d.bg(p.accent).child(Icon::new(L::Check).size(px(14.)).text_color(p.accent_text))),
-            )
+            .child(switch)
             .into_any_element()
     }
 }
@@ -228,7 +228,7 @@ impl Render for ProfileRoles {
         let p = colors(cx);
         let (edit, name) = {
             let s = self.state.read(cx);
-            (can_edit_roles(s, &self.server, &self.user), s.store.display_name(&self.user, Some(&self.server)))
+            (can_edit_roles(s, &self.server, &self.user), crate::ui::people::name_in(&s.store, &self.user, Some(&self.server)))
         };
         let roles = self.roles(edit, cx);
         let has = self.member_roles(cx);

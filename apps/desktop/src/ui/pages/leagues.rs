@@ -20,7 +20,6 @@ use gpui::{
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
-use zrzur_core::api::seg;
 use zrzur_i18n::{t, t_ctx};
 
 use super::super::frame::square_avatar;
@@ -541,7 +540,10 @@ impl Page {
                             .gap(px(8.))
                             .items_center()
                             .cursor_pointer()
-                            .on_click(move |_, _, cx| open_team(&team_id, cx))
+                            .on_click({
+                                let st = self.state.clone();
+                                move |_, _, cx| open_team(&st, &team_id, cx)
+                            })
                             .child(square_avatar(logo, &team_name, 24.))
                             .child(kit::auto_dir(&team_name).min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()))
                             .when(!tag.is_empty(), |d| d.child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(tok::fg_muted()).child(tag))),
@@ -556,9 +558,9 @@ impl Page {
     }
 }
 
-/// A team opens on its page; that page is the web's for now (as `ui/teams.rs`).
-fn open_team(id: &str, cx: &mut gpui::App) {
-    cx.open_url(&format!("{}/team/{}", super::super::modals::app_origin(), seg(id)));
+/// A team opens on its page in the app (`/team/:id`, `ui/team_page.rs`).
+fn open_team(state: &gpui::Entity<AppState>, id: &str, cx: &mut gpui::App) {
+    super::super::teams::open_team(state, cx, super::super::teams::TeamsPage::Team(id.to_owned()));
 }
 
 /// `GameArt` of a league's game: its cover, or its initials.
@@ -615,7 +617,7 @@ fn point_line(place: String, value: String) -> impl IntoElement {
 }
 
 fn note(text: String) -> impl IntoElement {
-    kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(text)
+    kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(text))
 }
 
 /// `Empty`
@@ -627,7 +629,8 @@ fn empty(text: String) -> AnyElement {
         .border_1()
         .border_color(tok::card_border())
         .bg(tok::box_bg())
-        .child(div().text_center().text_size(px(14.)).text_color(tok::fg_secondary()).child(text))
+        // (lane sweep) the full stop of an Arabic sentence at its left end
+        .child(div().text_center().text_size(px(14.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(text)))
         .into_any_element()
 }
 

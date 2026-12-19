@@ -12,7 +12,7 @@ use gpui::{
     ObjectFit, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage,
     Window, anchored, deferred, div, img, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use serde_json::Value;
 
 use crate::state::AppState;
@@ -197,12 +197,7 @@ fn since(server: &str) -> Option<String> {
     Some(crate::ui::dir_text::line(at.format_localized(if locale == chrono::Locale::zh_CN { "%Y年%-m月" } else { "%b %Y" }, locale).to_string()).to_string())
 }
 
-/// `color-mix(in srgb, a p%, b)`
-fn mix(a: gpui::Hsla, b: gpui::Hsla, amount: f32) -> gpui::Hsla {
-    let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
-    let m = |x: f32, y: f32| x * amount + y * (1. - amount);
-    gpui::Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: 1. }.into()
-}
+use crate::theme::tokens::mix_opaque as mix; // (lane infra) color-mix, opaque
 
 impl Render for ServerCard {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

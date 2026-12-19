@@ -45,8 +45,58 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 }
                 // lane overlay (overlay/mod.rs): `overlay on|off|open|close|toggle|
                 // preview|toast <text>|corner <n>|pin <widget>|always on|off|state`
+                // (lane controls) `select-open <element id>`: opens that select
+                if cmd == "select-open" {
+                    crate::ui::kit::select::dev_open(&rest);
+                    let _ = cx.update(|cx| cx.refresh_windows());
+                    continue;
+                }
+                // `toast-test [channel]`: a message toast for that conversation
+                // (the open one when none is given)
+                #[cfg(windows)]
+                if cmd == "toast-test" {
+                    let channel = if rest.is_empty() { cx.update(|cx| state.read(cx).current_channel()).unwrap_or_default() } else { rest };
+                    log::warn!("dev toast-test: {channel}");
+                    crate::parity::toast::show_test(&channel);
+                    continue;
+                }
                 if cmd == "overlay" {
                     let _ = cx.update(|cx| crate::overlay::dev(&rest, cx));
+                    continue;
+                }
+                // (G-042) `reminder-due <channel> <message>`: a reminder coming
+                // due for that message, made up here (nothing goes to the
+                // server); a message id that is not loaded shows the gone line
+                if cmd == "reminder-due" {
+                    let mut words = rest.split_whitespace();
+                    let (channel, message) = (words.next().unwrap_or_default().to_owned(), words.next().unwrap_or_default().to_owned());
+                    let event = serde_json::json!({
+                        "type": "MessageReminderDue",
+                        "reminder": {
+                            "_id": "dev-reminder", "message": message, "channel": channel,
+                            "due_at": 0, "created_at": 0, "available": true
+                        }
+                    });
+                    if let Ok(e) = serde_json::from_value::<zrzur_core::types::EventV1>(event) {
+                        let _ = cx.update(|cx| crate::ui::messages::reminders::on_gateway(&e, &state, cx));
+                    }
+                    continue;
+                }
+                // (lane polish3) `link-open <url> <shown text>`: as a click on a
+                // message link (the link warning for a look-alike link)
+                if cmd == "link-open" {
+                    let (url, shown) = rest.split_once(' ').unwrap_or((rest.as_str(), rest.as_str()));
+                    let (url, shown) = (url.to_owned(), shown.to_owned());
+                    let _ = cx.update(|cx| {
+                        if let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) {
+                            let _ = w.update(cx, |_, window, cx| crate::ui::link_open::open_user_link(&url, &shown, window, cx));
+                        }
+                    });
+                    continue;
+                }
+                // a bot's form with every field kind: `bot-form [channel]`
+                if cmd == "bot-form" {
+                    let _ = cx.update(|cx| crate::ui::interactions::modal::dev_form(&state, rest.trim(), cx));
                     continue;
                 }
                 // the design kit (ui/kit): `kit [section]`, `kit-theme <preset>`,
@@ -70,10 +120,17 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         // `voice-full`, `voice-focus <user> [screen]`,
                         // `voice-others`, `voice-sounds`, `voice-call <dm>`
                         "voice-share" => crate::ui::voice::screen::toggle(&state, cx),
+                        // (lane perffix) `voice-share-now [w h fps]`: the first screen at that size
                         "voice-share-now" => crate::voice::start_share(
                             zrzur_voice::screen::Kind::Screen,
                             None,
-                            zrzur_voice::screen::Limit::BASIC,
+                            {
+                                let n: Vec<u32> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+                                match n[..] {
+                                    [width, height, fps] => zrzur_voice::screen::Limit { width, height, fps },
+                                    _ => zrzur_voice::screen::Limit::BASIC,
+                                }
+                            },
                             zrzur_voice::screen::Content::Motion,
                             cx,
                         ),
@@ -93,7 +150,15 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                                 who = crate::voice::get(cx).and_then(|v| v.read(cx).me.clone()).unwrap_or_default();
                             }
                             let src = if it.next() == Some("screen") { zrzur_voice::VideoSource::Screen } else { zrzur_voice::VideoSource::Camera };
-                            crate::voice::toggle_focus((who, src), cx)
+                            // (lane perffix) sets the focus (a screen that starts is
+                            // already focused by itself, so a toggle took it away);
+                            // `voice-focus off`: the grid again
+                            crate::voice::set_focus((who != "off" && !who.is_empty()).then_some((who, src)), cx)
+                        }
+                        // (lane perffix) `voice-screen-full <user>|off`: a shared screen alone (the tile's second click)
+                        "voice-screen-full" => {
+                            let who = rest.trim().to_owned();
+                            crate::voice::toggle_screen_full((who != "off" && !who.is_empty()).then_some((who, zrzur_voice::VideoSource::Screen)), cx)
                         }
                         "voice-sounds" => crate::ui::voice::soundboard::toggle(&state, cx),
                         "voice-call" => crate::voice::start_call(&state, &rest, cx),
@@ -124,6 +189,11 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                             crate::ui::screens::dev(cmd, &rest, cx)
                         }
                     });
+                    continue;
+                }
+                // (lane dnd) drag to reorder without a pointer (ui/dnd)
+                if cmd.starts_with("dnd-") {
+                    let _ = cx.update(|cx| crate::ui::dnd::dev(&state, cmd, &rest, cx));
                     continue;
                 }
                 if cmd == "dev-bot-token" || cmd == "dev-delete" {
@@ -198,6 +268,18 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| crate::ui::selection_dev::dev(cmd, &rest, cx));
                     continue;
                 }
+                // lane listrules (ui/discover_listing.rs): `listrules-missing`,
+                // `listrules-complete`, `listrules-off` (K34 checklist preview)
+                if cmd.starts_with("listrules-") {
+                    crate::ui::discover_listing::dev(cmd);
+                    let _ = cx.update(|cx| cx.refresh_windows());
+                    continue;
+                }
+                // (lane infra) `crash-native`: a minidump without crashing (platform/minidump.rs)
+                if cmd == "crash-native" {
+                    crate::platform::minidump::dev_simulate();
+                    continue;
+                }
                 if cmd == "quit" {
                     let _ = cx.update(|cx| cx.quit());
                     return;
@@ -205,6 +287,16 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 let _ = state.update(cx, |s, cx| match cmd {
                     "friends" => s.navigate(Route::Friends, cx),
                     "dm" => s.navigate(Route::Conversation(rest), cx),
+                    // `saved`: the Saved Notes conversation
+                    "saved" => {
+                        let found = s.store.channels.values().find_map(|c| match c {
+                            zrzur_core::models::Channel::SavedMessages { id, .. } => Some(id.clone()),
+                            _ => None,
+                        });
+                        if let Some(id) = found {
+                            s.navigate(Route::Conversation(id), cx);
+                        }
+                    }
                     // (lane rtlfix) `open-dm <name>`: a group by its name, or a DM by the
                     // other person's display name
                     "open-dm" => {

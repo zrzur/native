@@ -7,6 +7,8 @@
 //! (recruiting, banner, tag colour, tag badge) as an edit, like the web's
 //! `teamApi.create`.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::path::PathBuf;
 
 use gpui::{
@@ -80,6 +82,17 @@ fn set_of(symbol: &str) -> &'static str {
     } else {
         "classic"
     }
+}
+
+/// `TEAM_CREST_CROSS_SYMBOLS`: crest symbols drawn with a cross in them
+/// (+ or a crossguard), left out of the picker for new choices (no cross
+/// shapes, design rules). A team that already has one keeps it.
+const CROSS_SYMBOLS: &[&str] = &["gamepad", "crossed-swords", "bow", "sword-shield", "north-star", "khanjar", "sword", "controller"];
+
+/// `pickableCrestSymbols`: the symbols of a list the picker offers, no
+/// cross shapes except `keep`, the symbol the team has saved
+fn pickable(list: &'static [&'static str], keep: Option<&str>) -> Vec<&'static str> {
+    list.iter().copied().filter(|s| Some(*s) == keep || !CROSS_SYMBOLS.contains(s)).collect()
 }
 
 fn symbols_of(set: &str) -> &'static [&'static str] {
@@ -701,15 +714,16 @@ impl TeamForm {
         let mut symbols = div().flex().flex_wrap().gap(px(4.));
         let classic = self.crest_set == "classic";
         let glyph = css_hex(tok::fg_primary());
-        for symbol in symbols_of(self.crest_set) {
-            let chosen = self.crest.symbol == *symbol;
+        let keep = self.original.as_ref().and_then(|t| t.get("crest")).and_then(|c| c.get("symbol")).and_then(Value::as_str).map(str::to_owned);
+        for symbol in pickable(symbols_of(self.crest_set), keep.as_deref()) {
+            let chosen = self.crest.symbol == symbol;
             let v = view.clone();
             let pic: AnyElement = if classic {
                 crest::badge(crest::badge_of(symbol), 20., &glyph).into_any_element()
             } else {
                 crest::crest(
                     &Crest {
-                        symbol: (*symbol).to_owned(),
+                        symbol: symbol.to_owned(),
                         ..self.crest.clone()
                     },
                     40.,
@@ -725,7 +739,7 @@ impl TeamForm {
                 .child(pic)
                 .on_click(move |_, _, cx| {
                     v.update(cx, |this, cx| {
-                        this.crest.symbol = (*symbol).to_owned();
+                        this.crest.symbol = symbol.to_owned();
                         cx.notify();
                     })
                 }),
@@ -854,7 +868,7 @@ impl TeamForm {
             parts::select(p, "team-field-server", server_label, 320., move |mut menu, _, _| {
                 for (id, name) in &servers {
                     let (v, id) = (v.clone(), id.clone());
-                    menu = menu.item(gpui_component::menu::PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(name.clone()).on_click(move |_, _, cx| {
                         let id = id.clone();
                         v.update(cx, |this, cx| {
                             this.server = id;
@@ -1006,7 +1020,7 @@ impl TeamForm {
                     .child(
                         div()
                             .id(SharedString::from(format!("team-game-remove-{g}")))
-                            .rounded_full()
+                            .rounded(px(4.)) // (lane buttons) no icon in a circle
                             .cursor_pointer()
                             .hover(|d| d.bg(tok::nav_hover()))
                             .tooltip({
@@ -1044,7 +1058,7 @@ impl TeamForm {
         let region_select = parts::select(p, "team-field-region", region_label(&self.region), 240., move |mut menu, _, _| {
             for r in REGIONS {
                 let v = v.clone();
-                menu = menu.item(gpui_component::menu::PopupMenuItem::new(region_label(r)).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(region_label(r)).on_click(move |_, _, cx| {
                     v.update(cx, |this, cx| {
                         this.region = (*r).to_owned();
                         cx.notify();
@@ -1288,5 +1302,24 @@ impl PipeHelper for fields::Field {
             Some(h) => self.helper(h),
             None => self,
         }
+    }
+}
+
+#[cfg(test)]
+mod crest_symbol_tests {
+    use super::*;
+
+    #[test]
+    fn no_cross_shapes_but_the_saved_one_stays() {
+        let arena = pickable(data::ARENA, None);
+        for cross in ["gamepad", "crossed-swords", "bow", "sword-shield"] {
+            assert!(!arena.contains(&cross));
+        }
+        assert!(arena.contains(&"headset"));
+        assert!(!pickable(data::TEAM_BADGES, None).contains(&"sword"));
+        assert!(!pickable(data::SKY, None).contains(&"north-star"));
+        assert!(!pickable(data::LEVANT, None).contains(&"khanjar"));
+        let kept = pickable(data::ARENA, Some("crossed-swords"));
+        assert!(kept.contains(&"crossed-swords") && !kept.contains(&"gamepad"));
     }
 }

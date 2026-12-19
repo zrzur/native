@@ -278,6 +278,13 @@ impl Render for PlusPage {
             ("upload-simple", t("Uploads").into_owned(), Some(mb(plans.free.attachments)), Some(mb(plans.plus.attachments))),
             ("monitor-arrow-up", t("Screen share").into_owned(), Some(stream(&plans.free)), Some(stream(&plans.plus))),
             ("users-three", t("Servers you can join").into_owned(), Some(n(fs)), Some(n(ps))),
+            // own stickers: the server sends these limits per account, the plan table does not
+            (
+                "sticker",
+                t("Your stickers").into_owned(),
+                Some(n(crate::ui::settings::server::stickers::USER_STICKERS_FREE as u32)),
+                Some(n(crate::ui::settings::server::stickers::USER_STICKERS_PLUS as u32)),
+            ),
         ];
         if pv > 0 {
             rows.push(("waveform", t("Voice clips a month").into_owned(), Some(n(fv)), Some(n(pv))));

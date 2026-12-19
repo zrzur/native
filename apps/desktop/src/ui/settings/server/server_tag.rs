@@ -1008,6 +1008,13 @@ impl ServerTagPage {
             )
             .h(px(36.))
             .px(px(16.))
+            // web `give`: openModal({ type: "supercharge_server" })
+            .on_click({
+                let (st, sv) = (self.state.clone(), self.server.clone());
+                move |_, window, cx| {
+                    crate::ui::modals::plus_wings::open_supercharge_server(window, cx, &st, &sv);
+                }
+            })
         };
         let examples = [
             Look::example("ZRZ", "shield"),
@@ -1129,7 +1136,7 @@ fn choice_box(
         .when(checked, |d| d.border_color(tint).bg(tint.opacity(0.14)))
         .when(!checked, |d| {
             d.border_color(parts::btn_border())
-                .bg(p.fg_primary.opacity(0.04))
+                .bg(crate::ui::modals::frame::box_bg()) // (lane sweep) real surface, not a pale wash
         })
 }
 
@@ -1155,7 +1162,7 @@ fn preview(p: &Palette, s: &AppState, look: &Look) -> AnyElement {
     let name = if id.is_empty() {
         String::new()
     } else {
-        s.store.display_name(&id, None)
+        crate::ui::people::name_in(&s.store, &id, None)
     };
     let username = me.map(|u| u.username.clone()).unwrap_or_default();
     let url = (!id.is_empty())

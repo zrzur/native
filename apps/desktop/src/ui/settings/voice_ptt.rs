@@ -5,8 +5,9 @@
 //! `activeBinds` does. The microphone follows the mode through
 //! [`super::voice_live`].
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{App, ParentElement, StatefulInteractiveElement, Styled, div, px};
-use gpui_component::menu::PopupMenuItem;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -25,7 +26,7 @@ pub fn rows(p: &Palette, state: &gpui::Entity<AppState>, cx: &App) -> Vec<Row> {
         .description(if ptt { t("Others hear you only while you hold the key.") } else { t("Your microphone sends whenever you speak.") })
         .control(select(p, "vs-mode-s", if ptt { t("Push to talk") } else { t("Voice activity") }, 220., move |mut m, _, _| {
             for (value, label) in [("voice", t("Voice activity")), ("ptt", t("Push to talk"))] {
-                m = m.item(PopupMenuItem::new(label.into_owned()).checked((value == "ptt") == ptt).on_click(move |_, _, cx| {
+                m = m.item(SelectItem::new(label.into_owned()).checked((value == "ptt") == ptt).on_click(move |_, _, cx| {
                     voice_prefs::update(|p| p.input_mode = value.into());
                     cx.refresh_windows();
                 }));

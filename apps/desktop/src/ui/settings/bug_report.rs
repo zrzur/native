@@ -6,6 +6,8 @@
 //! `POST /bugs/`, `GET /bugs/@me`; screenshots go to the file server's
 //! `attachments` bucket first, like the web.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::path::PathBuf;
 
 use gpui::{
@@ -13,9 +15,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    Icon,
     input::{InputState, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -269,7 +269,7 @@ impl Render for BugReportPage {
                 }
                 for (k, label) in kinds {
                     let v = view.clone();
-                    menu = menu.item(PopupMenuItem::new(label.into_owned()).checked(current == k).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(label.into_owned()).checked(current == k).on_click(move |_, _, cx| {
                         let _ = v.update(cx, |this, cx| {
                             this.kind = k;
                             cx.notify();
@@ -298,7 +298,7 @@ impl Render for BugReportPage {
                     for f in std::iter::once(String::new()).chain(beta.iter().cloned()) {
                         let v = view.clone();
                         let label = if f.is_empty() { t("General").into_owned() } else { f.clone() };
-                        menu = menu.item(PopupMenuItem::new(label).checked(f == chosen).on_click(move |_, _, cx| {
+                        menu = menu.item(SelectItem::new(label).checked(f == chosen).on_click(move |_, _, cx| {
                             let f = f.clone();
                             let _ = v.update(cx, |this, cx| {
                                 this.feature = f;
@@ -344,7 +344,7 @@ impl Render for BugReportPage {
                     .gap(px(8.))
                     .text_size(px(13.))
                     .text_color(p.success)
-                    .child(Icon::new(L::CircleCheck).size(px(16.)))
+                    .child(div().flex_none().size(px(16.)).flex().items_center().justify_center().child(div().size(px(6.)).rounded_full().bg(p.success))) // (lane sweep) status dot
                     .child(crate::ui::dir_text::says(t("Thanks! Your report was sent. Reviewers will look at it."))),
             );
         }

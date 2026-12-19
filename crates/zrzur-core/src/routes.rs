@@ -46,7 +46,12 @@ impl InstanceConfig {
         if f.get("enabled").and_then(Value::as_bool) == Some(false) {
             return None;
         }
-        f.get("url").and_then(Value::as_str).map(|s| s.trim_end_matches('/').to_owned())
+        // (secfix) the session token goes to the file server: https only
+        // (plain http only on this machine, for local development)
+        f.get("url")
+            .and_then(Value::as_str)
+            .map(|s| s.trim_end_matches('/').to_owned())
+            .filter(|u| crate::net_policy::api_url_allowed(u))
     }
 
     /// File server (autumn).
@@ -351,6 +356,12 @@ impl Api {
         self.delete(&format!("/channels/{}?leave_silently={leave_silently}", seg(id))).await
     }
 
+    /// `POST /channels/:id/accept_request`: accepts a message request (web
+    /// `Channel.acceptRequest`); the conversation joins the other ones.
+    pub async fn accept_request(&self, channel: &str) -> Result<()> {
+        self.send_empty(Method::POST, &format!("/channels/{}/accept_request", seg(channel)), None).await
+    }
+
     pub async fn ack(&self, channel: &str, message: &str) -> Result<()> {
         self.send_empty(Method::PUT, &format!("/channels/{}/ack/{}", seg(channel), seg(message)), None)
             .await
@@ -561,6 +572,25 @@ impl Api {
 
     pub async fn members(&self, server: &str, exclude_offline: bool) -> Result<v0::AllMemberResponse> {
         self.get(&format!("/servers/{}/members?exclude_offline={exclude_offline}", seg(server))).await
+    }
+
+    /// `GET /servers/{s}/members?limit=&after=&exclude_offline=`: one page
+    /// of members by user id; `next` is the next page's `after`.
+    pub async fn members_page_of(
+        &self,
+        server: &str,
+        limit: u32,
+        after: Option<&str>,
+        exclude_offline: bool,
+    ) -> Result<v0::AllMemberResponse> {
+        let mut path = format!("/servers/{}/members?limit={limit}", seg(server));
+        if let Some(a) = after {
+            path.push_str(&format!("&after={}", seg(a)));
+        }
+        if exclude_offline {
+            path.push_str("&exclude_offline=true");
+        }
+        self.get(&path).await
     }
 
     pub async fn member(&self, server: &str, user: &str) -> Result<v0::Member> {
@@ -1448,14 +1478,15 @@ impl Api {
         self.get("/billing/gifts").await
     }
 
-    /// `GET /billing/gifts/:code`: what a gift link gives.
+    /// `POST /billing/gifts/lookup` `{ code }`: what a gift link gives. The
+    /// code goes in the body, never in the path, so no proxy log holds it (K35).
     pub async fn billing_gift<T: serde::de::DeserializeOwned>(&self, code: &str) -> Result<T> {
-        self.get(&format!("/billing/gifts/{}", seg(code))).await
+        self.post("/billing/gifts/lookup", &serde_json::json!({ "code": code })).await
     }
 
-    /// `POST /billing/gifts/:code/redeem`
+    /// `POST /billing/gifts/redeem` `{ code }` (the code in the body, K35)
     pub async fn billing_redeem_gift<T: serde::de::DeserializeOwned>(&self, code: &str) -> Result<T> {
-        self.request(Method::POST, &format!("/billing/gifts/{}/redeem", seg(code)), None, &Extra::default()).await
+        self.post("/billing/gifts/redeem", &serde_json::json!({ "code": code })).await
     }
 }
 
@@ -1518,4 +1549,21 @@ pub mod badges {
 pub mod util {
     pub use super::query_pairs;
     pub use crate::api::{query, seg};
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn service_urls_need_tls() {
+        let config = |url: &str| InstanceConfig {
+            features: json!({ "autumn": { "enabled": true, "url": url }, "january": { "enabled": true, "url": url } }),
+            ..Default::default()
+        };
+        assert_eq!(config("https://cdn.zrzur.com/").files_url().as_deref(), Some("https://cdn.zrzur.com"));
+        assert_eq!(config("http://127.0.0.1:14704").files_url().as_deref(), Some("http://127.0.0.1:14704"));
+        assert_eq!(config("http://files.example.com").files_url(), None);
+        assert_eq!(config("http://files.example.com").proxy_url(), None);
+    }
 }

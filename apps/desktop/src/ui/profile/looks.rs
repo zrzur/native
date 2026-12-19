@@ -102,15 +102,18 @@ fn dev_file(var: &str) -> Option<String> {
 }
 
 fn load(url: &str, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
-    let source = if let Some(path) = url.strip_prefix("file:") {
+    window.use_asset::<ImgResourceLoader>(&source_of(url), cx)?.ok()
+}
+
+fn source_of(url: &str) -> Resource {
+    if let Some(path) = url.strip_prefix("file:") {
         Resource::Path(std::path::Path::new(path).into())
     } else if let Some(path) = url.strip_prefix("embedded:") {
         // one of the app's own pictures (assets.rs)
         Resource::Embedded(path.to_owned().into())
     } else {
         Resource::Uri(url.to_owned().into())
-    };
-    window.use_asset::<ImgResourceLoader>(&source, cx)?.ok()
+    }
 }
 
 /// One loop of a moving picture
@@ -212,6 +215,10 @@ pub fn effect_layer(url: String, radius: f32, started: Rc<Cell<Option<Instant>>>
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window, cx| {
+                    // played out: nothing to load again
+                    if started.get().is_some_and(|s| s.elapsed() >= Duration::from_millis(EFFECT_LONGEST_MS)) {
+                        return;
+                    }
                     let Some(data) = load(&url, window, cx) else { return };
                     let start = *started.get().get_or_insert_with(Instant::now);
                     started.set(Some(start));
@@ -219,6 +226,11 @@ pub fn effect_layer(url: String, radius: f32, started: Rc<Cell<Option<Instant>>>
                     let play = if length == 0 { EFFECT_DURATION_MS } else { length.clamp(500, EFFECT_LONGEST_MS) };
                     let elapsed = start.elapsed();
                     if elapsed >= Duration::from_millis(play) {
+                        // (perf) one play, then its decoded frames go: an
+                        // effect held some 400 MB after it had ended
+                        started.set(start.checked_sub(Duration::from_millis(EFFECT_LONGEST_MS)).or(Some(start)));
+                        cx.remove_asset::<ImgResourceLoader>(&source_of(&url));
+                        cx.drop_image(data, Some(window));
                         return;
                     }
                     window.request_animation_frame();

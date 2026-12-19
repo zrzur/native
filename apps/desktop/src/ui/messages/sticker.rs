@@ -12,7 +12,6 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, StyledImage, div, img, px,
 };
-use gpui_component::{h_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -72,11 +71,18 @@ fn save(state: &Entity<AppState>, message: &str, cx: &mut App) {
     super::call(
         state,
         cx,
-        move |api| async move { api.save_sticker_from(&from).await },
+        // the error arrives as words, so tell "every place is taken" apart here
+        move |api| async move {
+            match api.save_sticker_from(&from).await {
+                Ok(_) => Ok(true),
+                Err(e) if e.kind().as_deref() == Some("TooManyStickers") => Ok(false),
+                Err(e) => Err(e),
+            }
+        },
         move |r, cx| {
             let next = match r {
-                Ok(_) => Saving::Saved,
-                Err(e) if e.contains("TooManyStickers") => Saving::Failed(t("All your sticker places are used.").into_owned()),
+                Ok(true) => Saving::Saved,
+                Ok(false) => Saving::Failed(t("All your sticker places are used.").into_owned()),
                 Err(_) => Saving::Failed(t("Couldn't save this sticker.").into_owned()),
             };
             set_saving(cx, &id, next);

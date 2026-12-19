@@ -715,4 +715,12 @@ pub enum EventV1 {
     /// An invite or application changed: sent to the person it names and to
     /// the team's captain and co-captains
     TeamRequestUpdate(revolt_models::v0::TeamRequest),
+
+    /// (lane dmove) A move from Discord changed state or made progress;
+    /// only sent to its owner (proposal 0047). `preview` is left out after
+    /// `preview_ready` was announced once: fetch the move for it.
+    DiscordMoveUpdate {
+        #[serde(rename = "move")]
+        discord_move: Box<crate::discord_move::DiscordMove>,
+    },
 }

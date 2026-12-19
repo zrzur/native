@@ -19,7 +19,7 @@
 //! of a server).
 
 pub mod category;
-mod duration;
+pub(crate) mod duration;
 pub mod overview;
 pub mod perms;
 pub mod tags;
@@ -28,6 +28,8 @@ pub mod webhooks;
 
 pub use duration::duration;
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AnyView, AppContext, Entity, FontWeight, IntoElement, ParentElement, Render, Styled, Window,
     div, px,
@@ -239,7 +241,7 @@ pub fn title(s: &AppState, channel: &str, page: &str) -> Option<String> {
         }
         if let Some(user) = rest.strip_prefix('@') {
             let server = server_of(s, channel);
-            return Some(s.store.display_name(user, server.as_deref()));
+            return Some(crate::ui::people::name_in(&s.store, user, server.as_deref()));
         }
         let server = category
             .map(|(sv, _)| sv.to_owned())
@@ -538,7 +540,7 @@ pub fn choose<T: Clone + PartialEq + 'static>(
             let f = on_pick.clone();
             let checked = v == current;
             menu = menu.item(
-                gpui_component::menu::PopupMenuItem::new(crate::ui::dir_text::auto_line(l))
+                SelectItem::new(crate::ui::dir_text::auto_line(l))
                     .checked(checked)
                     .on_click(move |_, w, cx| f(v.clone(), w, cx)),
             );

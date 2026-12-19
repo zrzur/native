@@ -159,6 +159,10 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
             people.push(e("members", L::Users, t("Members").into(), "Search, change roles, time out, kick or ban, and see who is banned."));
         }
         people.push(e("roles", L::Key, t("Roles").into(), "Groups of members and what they may do."));
+        // (lane dmove) the owner's page, where the move is switched on
+        if crate::ui::discord_move::settings::listed(s, server) {
+            people.push(e("discord", L::LogIn, t("Discord").into(), "Move a server from Discord, and the roles members get back."));
+        }
         out.push(Group { title: t_ctx("settings-group", "People").into_owned(), entries: people });
 
         let mut joining = vec![
@@ -374,6 +378,8 @@ pub fn page(state: Entity<AppState>, server: String, page: String, window: &mut 
         "tournaments" => cx.new(|cx| tournaments::TournamentsPage::new(state, server, window, cx)).into(),
         "applications" => cx.new(|cx| applications::ApplicationsPage::new(state, server, window, cx)).into(),
         "wings" => cx.new(|cx| wings::WingsPage::new(state, server, window, cx)).into(),
+        // (lane dmove) Server settings › Discord
+        "discord" => cx.new(|cx| crate::ui::discord_move::settings::DiscordSettingsPage::new(state, server, window, cx)).into(),
         "lobby" => cx.new(|cx| lobby::LobbyPage::new(state, server, window, cx)).into(),
         // (lane setx) the Assistant, when its service is set up
         "apps/assistant" if assistant::service().is_some() => cx.new(|cx| assistant::AssistantPage::new(state, server, window, cx)).into(),

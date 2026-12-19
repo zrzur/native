@@ -31,7 +31,7 @@ use std::time::Instant;
 
 use gpui::{
     App, Bounds, Element, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels,
-    SharedString, Style, TextAlign, TextRun, Window, point, px, relative, rgb,
+    SharedString, Style, TextAlign, TextRun, Window, point, px, relative,
 };
 use serde_json::Value;
 
@@ -133,12 +133,11 @@ pub struct NameLook {
     /// their own colours (up to five), or none
     pub inks: Vec<Hsla>,
     pub effect: Option<Effect>,
+    /// the inks are a role's gradient: left to right, still
+    pub linear: bool,
 }
 
-fn hex(c: &str) -> Option<Hsla> {
-    let h = c.trim().strip_prefix('#')?;
-    (h.len() == 6).then(|| u32::from_str_radix(h, 16).ok()).flatten().map(|v| rgb(v).into())
-}
+use crate::theme::tokens::parse_hex as hex; // (lane infra) `#rrggbb`
 
 fn effect_of(e: Option<&str>) -> Option<Effect> {
     match e? {
@@ -175,6 +174,7 @@ impl NameLook {
             font: style.name_font.as_deref().and_then(font),
             inks: if own_colour { style.name_colour.iter().filter_map(|c| hex(c)).take(5).collect() } else { vec![] },
             effect: effect_of(style.name_effect.as_deref()),
+            linear: false,
         }
     }
 
@@ -189,6 +189,7 @@ impl NameLook {
             font: style.get("name_font").and_then(Value::as_str).and_then(font),
             inks,
             effect: effect_of(style.get("name_effect").and_then(Value::as_str)),
+            linear: false,
         }
     }
 
@@ -202,6 +203,16 @@ impl NameLook {
         self
     }
 
+    /// A gradient role colour when the person has no colour of their own
+    /// (theirs wins, as with a plain role colour)
+    pub fn with_role_inks(mut self, inks: &[Hsla]) -> Self {
+        if self.inks.is_empty() && inks.len() >= 2 {
+            self.inks = inks.to_vec();
+            self.linear = true;
+        }
+        self
+    }
+
     pub fn has_own_colour(&self) -> bool {
         !self.inks.is_empty()
     }
@@ -209,11 +220,7 @@ impl NameLook {
 
 // ------------------------------------------------------------------ colour
 
-fn mix(a: Hsla, b: Hsla, at: f32) -> Hsla {
-    let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
-    let m = |x: f32, y: f32| x + (y - x) * at.clamp(0., 1.);
-    gpui::Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
-}
+use crate::theme::tokens::lerp as mix; // (lane infra) a toward b by `at`
 
 /// A colour on evenly spaced stops
 fn along(stops: &[Hsla], u: f32) -> Hsla {
@@ -237,6 +244,9 @@ fn highlight(c: Hsla) -> Hsla {
 /// `None` for a still frame
 fn fill_at(look: &NameLook, fallback: Hsla, f: f32, t: Option<f32>) -> Hsla {
     let list = &look.inks;
+    if look.linear && list.len() >= 2 {
+        return along(list, f);
+    }
     if look.effect == Some(Effect::Edge) && !list.is_empty() {
         return list[0];
     }
@@ -287,7 +297,7 @@ fn fill_at(look: &NameLook, fallback: Hsla, f: f32, t: Option<f32>) -> Hsla {
 
 /// Whether this look moves when motion is asked for
 fn moves(look: &NameLook) -> bool {
-    (look.effect == Some(Effect::Sheen) && !look.inks.is_empty()) || (look.inks.len() >= 3 && look.effect != Some(Effect::Edge))
+    !look.linear && ((look.effect == Some(Effect::Sheen) && !look.inks.is_empty()) || (look.inks.len() >= 3 && look.effect != Some(Effect::Edge)))
 }
 
 // ----------------------------------------------------------------- element
@@ -528,14 +538,23 @@ mod tests {
 
     #[test]
     fn colours_follow_the_web() {
-        let red: Hsla = rgb(0xff0000).into();
-        let blue: Hsla = rgb(0x0000ff).into();
-        let look = NameLook { font: None, inks: vec![red, blue], effect: None };
+        let red: Hsla = gpui::rgb(0xff0000).into();
+        let blue: Hsla = gpui::rgb(0x0000ff).into();
+        let look = NameLook { font: None, inks: vec![red, blue], effect: None, linear: false };
         assert_eq!(fill_at(&look, gpui::white(), 0., None), red);
         assert_eq!(fill_at(&look, gpui::white(), 1., None), blue);
         let sheen = NameLook { effect: Some(Effect::Sheen), ..look.clone() };
         // at rest the band sits past the middle: the start is the first colour
         assert_eq!(fill_at(&sheen, gpui::white(), 0., None), red);
+        // a role gradient of three colours runs left to right and stays still
+        let green: Hsla = gpui::rgb(0x00ff00).into();
+        let role = NameLook::default().with_role_inks(&[red, green, blue]);
+        assert_eq!(fill_at(&role, gpui::white(), 0., Some(3.)), red);
+        assert_eq!(fill_at(&role, gpui::white(), 0.5, Some(3.)), green);
+        assert_eq!(fill_at(&role, gpui::white(), 1., Some(3.)), blue);
+        assert!(!moves(&role));
+        // the person's own colour wins over the role's
+        assert_eq!(NameLook { inks: vec![red], ..NameLook::default() }.with_role_inks(&[green, blue]).inks, vec![red]);
         assert!(covers(font("kufi").unwrap(), 'ب'));
         assert!(!covers(font("geo").unwrap(), 'ж'));
     }

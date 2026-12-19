@@ -8,7 +8,7 @@ use gpui::{
     Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{WindowExt as _, v_flex};
+use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::t;
 
@@ -113,9 +113,9 @@ pub fn commands(bot: &Bot) -> Option<gpui::Div> {
             .items_start()
             .gap(px(8.))
             .min_w(px(0.))
-            .child(div().flex_shrink_0().font_family("monospace").text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(format!("/{name}")))
+            .child(div().flex_shrink_0().font_family("monospace").text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(format!("\u{200E}/{name}\u{200E}")))
             .when(!description.is_empty(), |d| {
-                d.child(div().flex_1().min_w(px(0.)).truncate().text_size(px(13.)).text_color(super::tone::fg_secondary()).child(description.clone()))
+                d.child(div().flex_1().min_w(px(0.)).truncate().text_size(px(13.)).text_color(super::tone::fg_muted()).child(crate::ui::dir_text::auto_one(description)))
             })
     }));
     Some(section(Some(t("Commands").into_owned())).child(list).when(more > 0, |d| {
@@ -142,9 +142,11 @@ fn link(id: &'static str, label: String, url: String) -> gpui::Stateful<gpui::Di
         .id(id)
         .cursor_pointer()
         .text_size(px(13.))
-        .text_color(super::tone::accent_text())
+        .line_height(px(20.))
+        // `--z-link` (the ink on a theme)
+        .text_color(super::tone::current().map_or_else(|| crate::ui::frame::tok::current().link, |_| super::tone::fg_primary()))
         .hover(|d| d.underline())
-        .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
+        .tooltip(crate::ui::profile::glass::tooltip(tip.clone()))
         .on_click(move |_, window, cx| crate::ui::interactions::open_link(&url, window, cx))
         .child(label)
 }
@@ -170,20 +172,22 @@ pub fn about(state: &Entity<AppState>, bot: &Bot, official: bool) -> Option<gpui
     };
     let mut facts = v_flex().gap(px(4.));
     if unverified {
-        facts = facts.child(fact("info", t("Not verified by Zrzur").into_owned(), super::tone::fg_secondary()));
+        facts = facts.child(fact("info", t("Not verified by Zrzur").into_owned(), super::tone::ink2()));
     }
     if let Some(n) = servers {
         let text = zrzur_i18n::t_args(
             "{0, plural, =0 {Not in any servers yet} one {In # server} other {In # servers}}",
             &[("0", zrzur_i18n::Arg::from(n))],
         );
-        facts = facts.child(fact("users-three", text, super::tone::fg_secondary()));
+        facts = facts.child(fact("users-three", text, super::tone::ink2()));
     }
     let mut out = section(Some(t("About this bot").into_owned())).child(facts);
     if privacy.is_some() || terms.is_some() {
         out = out.child(
             row()
-                .gap(px(16.))
+                .flex_wrap()
+                .gap_x(px(16.))
+                .gap_y(px(4.))
                 .when_some(privacy, |d, url| d.child(link("bot-privacy", t("Privacy policy").into_owned(), url)))
                 .when_some(terms, |d, url| d.child(link("bot-terms", t("Terms of service").into_owned(), url))),
         );
@@ -191,27 +195,11 @@ pub fn about(state: &Entity<AppState>, bot: &Bot, official: bool) -> Option<gpui
     if let Some(code) = support {
         let st = state.clone();
         out = out.child(
-            row().child(
-                row()
-                    .id("bot-support-server")
-                    .items_center()
-                    .gap(px(6.))
-                    .h(px(32.))
-                    .px(px(12.))
-                    .rounded(px(8.))
-                    .bg(super::tone::bg_raised())
-                    .hover(|d| d.bg(super::tone::nav_hover()))
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(super::tone::fg_primary())
-                    .on_click(move |_, window, cx| {
-                        window.close_dialog(cx);
-                        crate::ui::modals::server::invite_preview(window, cx, &st, &code);
-                    })
-                    .child(icons::icon("headset", 16., super::tone::fg_primary()))
-                    .child(t("Support server").into_owned()),
-            ),
+            // `Button size="sm" variant="tonal"`, 4 px under the facts
+            row().mt(px(4.)).child(super::text_button("bot-support-server", Some("headset"), t("Support server").into_owned(), false, move |_, window, cx| {
+                super::close_shown(window, cx);
+                crate::ui::modals::server::invite_preview(window, cx, &st, &code);
+            })),
         );
     }
     Some(out)
@@ -222,7 +210,7 @@ pub fn about(state: &Entity<AppState>, bot: &Bot, official: bool) -> Option<gpui
 pub fn owner(state: &Entity<AppState>, s: &AppState, bot: &Bot, owner_id: Option<&str>, p: &crate::theme::Palette) -> Option<gpui::Div> {
     let me = s.store.me.clone().unwrap_or_default();
     let (id, name, pic): (Option<String>, String, Option<String>) = if owner_id.is_some_and(|o| o == me) {
-        (Some(me.clone()), s.store.display_name(&me, None), crate::ui::avatar::user_avatar(s, &me, None))
+        (Some(me.clone()), crate::ui::people::name_in(&s.store, &me, None), crate::ui::avatar::user_avatar(s, &me, None))
     } else {
         let creator = bot.public.as_ref()?.get("creator")?;
         let username = creator.get("username").and_then(|v| v.as_str()).unwrap_or("").to_owned();
@@ -239,10 +227,10 @@ pub fn owner(state: &Entity<AppState>, s: &AppState, bot: &Bot, owner_id: Option
         .items_center()
         .gap(px(8.))
         .text_size(px(14.))
-        .font_weight(FontWeight::MEDIUM)
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(super::tone::fg_primary())
         .child(crate::ui::avatar::avatar(pic, 24., p, None))
-        .child(div().truncate().child(name));
+        .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&name)));
     let face: gpui::AnyElement = match id {
         Some(id) => {
             let st = state.clone();
@@ -250,7 +238,7 @@ pub fn owner(state: &Entity<AppState>, s: &AppState, bot: &Bot, owner_id: Option
                 .cursor_pointer()
                 .hover(|d| d.underline())
                 .on_click(move |_, window, cx| {
-                    window.close_dialog(cx);
+                    super::close_shown(window, cx);
                     super::open(window, cx, &st, &id, None);
                 })
                 .into_any_element()

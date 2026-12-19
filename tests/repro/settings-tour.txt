@@ -1,0 +1,17 @@
+# area: settings
+# log: warn,zrzur_core::api=debug
+# needs: <server> you manage
+# expect: each page opens without an error line; Close returns to the chat
+settings account
+wait 2
+settings appearance
+wait 2
+settings voice
+wait 2
+close
+wait 1
+server-settings <server> overview
+wait 2
+server-settings <server> roles
+wait 2
+close

@@ -27,13 +27,30 @@ pub const CAMERA_FPS: u32 = 30;
 /// A camera publishing into the call
 pub struct Camera {
     stop: Arc<AtomicBool>,
+    /// The camera thread is over (its last tiny frames sent)
+    done: Arc<AtomicBool>,
     sid: TrackSid,
 }
+
+/// (lane polish3) The size of the last frames a camera sends before it goes
+const TINY: (u32, u32) = (64, 36);
 
 impl Camera {
     /// Take the camera out of the call
     pub async fn end(self, room: &Room) {
         self.stop.store(true, Ordering::Relaxed);
+        // (lane polish3) as `screen::Share::end`: WebRTC keeps the sender of
+        // an unpublished track, and with it the encoders (VP8, three
+        // simulcast layers up to 720p) at the camera's size. The camera
+        // thread ends with a few tiny black frames, so what stays behind is
+        // 64 x 36.
+        for _ in 0..50 {
+            if self.done.load(Ordering::Relaxed) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
         let _ = room.local_participant().unpublish_track(&self.sid).await;
     }
 
@@ -94,23 +111,40 @@ fn nv12_to_i420(data: &[u8], width: u32, height: u32, stride: u32) -> Option<I42
 pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, String)>) -> anyhow::Result<Camera> {
     let source = NativeVideoSource::new(VideoResolution { width: CAMERA_WIDTH, height: CAMERA_HEIGHT }, false);
     let stop = Arc::new(AtomicBool::new(false));
+    let done = Arc::new(AtomicBool::new(false));
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     {
-        let (source, stop) = (source.clone(), stop.clone());
+        let (source, stop, done) = (source.clone(), stop.clone(), done.clone());
         let device = device.to_owned();
         std::thread::Builder::new().name("camera".into()).spawn(move || {
+            let started = Instant::now();
             // (lane callvideo) a test picture instead of a device, for
-            // testing calls on a computer without a camera
-            if std::env::var_os("ZRZUR_TEST_CAMERA").is_some() {
-                return test_pattern(&source, &stop, preview, ready_tx);
+            // testing calls on a computer without a camera (debug builds only)
+            if cfg!(debug_assertions) && std::env::var_os("ZRZUR_TEST_CAMERA").is_some() {
+                test_pattern(&source, &stop, preview, ready_tx);
+            } else {
+                #[cfg(windows)]
+                mf::run(&device, &source, &stop, preview, ready_tx);
+                #[cfg(not(windows))]
+                {
+                    let _ = (&device, &source, &stop, preview);
+                    let _ = ready_tx.send(Err("Camera unavailable".into()));
+                }
             }
-            #[cfg(windows)]
-            mf::run(&device, &source, &stop, preview, ready_tx);
-            #[cfg(not(windows))]
-            {
-                let _ = (&device, &source, &stop, preview);
-                let _ = ready_tx.send(Err("Camera unavailable".into()));
+            // (lane polish3) a few tiny black frames before the track is
+            // unpublished: the encoders WebRTC keeps behind shrink to them
+            // (see `Camera::end`)
+            for _ in 0..4 {
+                let frame = VideoFrame {
+                    rotation: VideoRotation::VideoRotation0,
+                    timestamp_us: started.elapsed().as_micros() as i64,
+                    frame_metadata: None,
+                    buffer: I420Buffer::new_black(TINY.0, TINY.1),
+                };
+                source.capture_frame(&frame);
+                std::thread::sleep(Duration::from_millis(40));
             }
+            done.store(true, Ordering::Relaxed);
         })?;
     }
     match tokio::task::spawn_blocking(move || ready_rx.recv_timeout(Duration::from_secs(10))).await? {
@@ -134,7 +168,7 @@ pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, Stri
         ..Default::default()
     };
     match room.local_participant().publish_track(LocalTrack::Video(track), options).await {
-        Ok(publication) => Ok(Camera { stop, sid: publication.sid() }),
+        Ok(publication) => Ok(Camera { stop, done, sid: publication.sid() }),
         Err(e) => {
             stop.store(true, Ordering::Relaxed);
             anyhow::bail!("The call doesn't allow your camera here ({e}).")
@@ -247,7 +281,8 @@ impl Sink<'_> {
         if let Some((videos, me)) = &self.preview
             && self.count % 3 == 0
         {
-            let (pw, ph, px) = to_bgra(&mut buffer, 480);
+            // sent in VP8, read as BT.601 (libyuv's I420 and NV12 conversions)
+            let (pw, ph, px) = to_bgra(&mut buffer, 480, crate::colour::Matrix::Bt601);
             videos.put(me, VideoSource::Camera, pw, ph, px);
         }
         let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };

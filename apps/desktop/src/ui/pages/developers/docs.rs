@@ -31,7 +31,6 @@ use gpui::{
     ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    h_flex,
     input::{Input, InputEvent, InputState},
     v_flex,
 };

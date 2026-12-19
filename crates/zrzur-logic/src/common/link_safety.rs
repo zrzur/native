@@ -54,6 +54,17 @@ fn has_scheme(text: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
 }
 
+/// The text reads as a web address: a host whose last label is letters
+/// (`paypal.com`, `www.bank.co.uk/login`), not `v1.2` or `3.14`.
+fn shows_a_domain(text: &str) -> bool {
+    let shown = super::js::js_trim(text);
+    let with_scheme = if has_scheme(shown) { shown.to_string() } else { format!("https://{shown}") };
+    let Ok(named) = Url::parse(&with_scheme) else { return false };
+    let host = named.host_str().unwrap_or("").trim_end_matches('.');
+    let tld = host.rsplit('.').next().unwrap_or("");
+    host.contains('.') && tld.len() >= 2 && (tld.chars().all(|c| c.is_ascii_alphabetic()) || tld.starts_with("xn--"))
+}
+
 fn bare_host(host: &str) -> String {
     let host = host.to_lowercase();
     let host = host.strip_prefix("www.").unwrap_or(&host);
@@ -186,6 +197,39 @@ pub fn origin_to_trust(url: &Url) -> Option<String> {
     (origin != "null").then_some(origin)
 }
 
+/// What a link from a bot's button (or a directory card) does
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BotLink {
+    /// One of our own sites (`isOwnDomain`): open at once
+    Open(Url),
+    /// Any other site: the link warning first; `host` is shown in it
+    Warn { url: Url, host: String },
+}
+
+/// A link from a bot: parsed by the URL rules (as the browser would), only
+/// `http(s)` with a host, never with user info (`user@host` can hide the
+/// real site); our own sites open at once, any other site warns first.
+/// `None`: do nothing. Open the returned `Url` (its serialisation), not the
+/// raw text, so what opens is what was checked.
+pub fn bot_link(raw: &str) -> Option<BotLink> {
+    let url = Url::parse(super::js::js_trim(raw)).ok()?;
+    if !matches!(url.scheme(), "https" | "http") {
+        return None;
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    let host = url.host_str().unwrap_or("").to_string();
+    if host.is_empty() {
+        return None;
+    }
+    if is_own_domain(&url) {
+        Some(BotLink::Open(url))
+    } else {
+        Some(BotLink::Warn { url, host })
+    }
+}
+
 /// What a click on a web link does
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkClick {
@@ -262,6 +306,9 @@ impl LinkWarning {
         }
         match Url::parse(&self.display) {
             Ok(shown) if shown.as_str() != dest => Scrutiny::OtherAddress,
+            // (secfix) text written as a bare domain (`paypal.com`) that is
+            // not where the link goes gets the strong warning too
+            _ if names_other_site(&self.display, &self.url) && shows_a_domain(&self.display) => Scrutiny::OtherAddress,
             _ => Scrutiny::Words,
         }
     }
@@ -390,6 +437,47 @@ mod tests {
     }
 
     #[test]
+    fn bot_links() {
+        let open = |s: &str| matches!(bot_link(s), Some(BotLink::Open(_)));
+        let warn_host = |s: &str| match bot_link(s) {
+            Some(BotLink::Warn { host, .. }) => Some(host),
+            _ => None,
+        };
+        // a backslash ends the host under the URL rules: the site is evil.example
+        assert_eq!(
+            warn_host(r"https://evil.example\@zrzur.com/").as_deref(),
+            Some("evil.example")
+        );
+        // user info is refused outright
+        assert_eq!(bot_link("https://zrzur.com@evil.example/"), None);
+        assert_eq!(bot_link("https://user:pw@app.zrzur.com/"), None);
+        assert_eq!(bot_link("https://app.zrzur.com:x@evil.example/"), None);
+        // own sites: OWN_HOSTS only, not any *.zrzur.com nor zrzur.cc
+        assert!(open("https://zrzur.com/"));
+        assert!(open("https://APP.zrzur.com/x"));
+        assert_eq!(
+            warn_host("https://anything.zrzur.com/").as_deref(),
+            Some("anything.zrzur.com")
+        );
+        assert!(warn_host("https://cdn.zrzur.com/a").is_some());
+        assert!(warn_host("https://zrzur.cc/x").is_some());
+        assert!(warn_host("http://app.zrzur.com/").is_some());
+        assert!(warn_host("https://zrzur.com.evil.io/").is_some());
+        assert!(warn_host("https://app.zrzur.com/oauth2/authorize").is_some());
+        // other schemes, no host
+        for no in ["javascript:alert(1)", "file:///C:/x", "data:text/html,x", "zrzur.com", ""] {
+            assert_eq!(bot_link(no), None, "{no}");
+        }
+        // what opens is the parsed form
+        assert_eq!(
+            bot_link("https://zrzur.com").map(|l| match l {
+                BotLink::Open(u) | BotLink::Warn { url: u, .. } => u.to_string(),
+            }),
+            Some("https://zrzur.com/".into())
+        );
+    }
+
+    #[test]
     fn other_site_text() {
         let url = u("https://evil.io/login");
         assert!(names_other_site("paypal.com", &url));
@@ -468,6 +556,20 @@ mod tests {
         assert!(!other.can_continue(false));
         assert!(other.can_continue(true));
         assert!(!other.shows_understand_box());
+
+        // schemeless text naming another site: the strong warning too
+        let bare = LinkWarning::new(u("https://evil.example/"), "paypal.com");
+        assert_eq!(bare.scrutiny(), Scrutiny::OtherAddress);
+        assert!(!bare.can_continue(false));
+        let bare_path = LinkWarning::new(u("https://evil.example/"), "www.paypal.com/login");
+        assert_eq!(bare_path.scrutiny(), Scrutiny::OtherAddress);
+        // the same site written without a scheme, or not a domain at all
+        let same_site = LinkWarning::new(u("https://www.example.com/a"), "example.com");
+        assert_eq!(same_site.scrutiny(), Scrutiny::Words);
+        let version = LinkWarning::new(u("https://example.com/"), "v1.2");
+        assert_eq!(version.scrutiny(), Scrutiny::Words);
+        let number = LinkWarning::new(u("https://example.com/"), "3.14");
+        assert_eq!(number.scrutiny(), Scrutiny::Words);
 
         let http = LinkWarning::new(u("http://example.com/"), "http://example.com/");
         assert!(http.insecure() && http.risky());

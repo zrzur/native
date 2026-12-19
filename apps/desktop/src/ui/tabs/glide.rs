@@ -149,15 +149,16 @@ pub fn dev_switch(n: usize, cx: &mut gpui::App) {
 /// on hover (tabs behind the front one), then [`tab_in`]. The wrapper
 /// keeps the tab's flex sizing.
 pub fn hover_tab(id: &str, calm: bool, in_call: bool, fg: gpui::Hsla, item: gpui::Stateful<gpui::Div>) -> AnyElement {
-    if !calm {
-        return tab_in(item, id);
-    }
-    HoverTab { id: id.to_owned(), in_call, fg, item }.into_any_element()
+    // (lane dnd) one shape for the front tab and the ones behind: a switch
+    // changed the tree around the tab, so its picture was drawn anew (the
+    // small box that flickered on every switch)
+    HoverTab { id: id.to_owned(), calm, in_call, fg, item }.into_any_element()
 }
 
 #[derive(gpui::IntoElement)]
 struct HoverTab {
     id: String,
+    calm: bool,
     in_call: bool,
     fg: gpui::Hsla,
     item: gpui::Stateful<gpui::Div>,
@@ -167,9 +168,13 @@ impl gpui::RenderOnce for HoverTab {
     fn render(self, window: &mut gpui::Window, cx: &mut gpui::App) -> impl IntoElement {
         use gpui::ParentElement as _;
         let (t, sensor) = presence::hover(gpui::ElementId::Name(format!("tab-hover:{}", self.id).into()), 120, Curve::Ease, window, cx);
-        let bg = presence::lerp_color(gpui::transparent_black(), tok::nav_hover(), t);
-        let fg = if self.in_call { self.fg } else { presence::lerp_color(self.fg, tok::fg_primary(), t) };
-        let item = self.item.bg(bg).text_color(fg);
+        let item = if self.calm {
+            let bg = presence::lerp_color(gpui::transparent_black(), tok::nav_hover(), t);
+            let fg = if self.in_call { self.fg } else { presence::lerp_color(self.fg, tok::fg_primary(), t) };
+            self.item.bg(bg).text_color(fg)
+        } else {
+            self.item
+        };
         div()
             .relative()
             .flex()

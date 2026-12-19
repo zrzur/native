@@ -470,7 +470,7 @@ impl Render for PolicyChange {
 fn conversation_name(state: &AppState, channel: &str) -> String {
     let Some(c) = state.store.channels.get(channel) else { return String::new() };
     if let Some(u) = state.store.dm_partner(c) {
-        return state.store.display_name(&u.id, None);
+        return crate::ui::people::name_in(&state.store, &u.id, None);
     }
     serde_json::to_value(c).ok().and_then(|v| v.get("name").and_then(|n| n.as_str()).map(str::to_owned)).unwrap_or_default()
 }

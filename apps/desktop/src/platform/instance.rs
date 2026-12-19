@@ -37,9 +37,13 @@ mod imp {
 
     use super::super::identity::{APP_ID, wide};
 
-    /// Per user: the pipe namespace is shared by every session
+    /// Per user: the pipe namespace is shared by every session. (secfix)
+    /// The user's SID, not the name (another account may share a name,
+    /// and `%USERNAME%` can be set by anyone)
     fn user() -> String {
-        std::env::var("USERNAME").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).take(32).collect()
+        super::super::pipe_security::user_sid().unwrap_or_else(|| {
+            std::env::var("USERNAME").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).take(32).collect()
+        })
     }
 
     fn pipe_name() -> String {
@@ -58,7 +62,15 @@ mod imp {
                 return true;
             }
             for _ in 0..20 {
-                if let Ok(mut pipe) = std::fs::OpenOptions::new().write(true).open(pipe_name()) {
+                // (secfix) the server may identify us, never act as us
+                use std::os::windows::fs::OpenOptionsExt as _;
+                const SECURITY_SQOS_PRESENT: u32 = 0x0010_0000;
+                const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
+                if let Ok(mut pipe) = std::fs::OpenOptions::new()
+                    .write(true)
+                    .security_qos_flags(SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION)
+                    .open(pipe_name())
+                {
                     let _ = pipe.write_all(message.as_bytes());
                     return false;
                 }
@@ -75,16 +87,25 @@ mod imp {
         std::thread::Builder::new()
             .name("zrzur-instance".into())
             .spawn(move || loop {
+                // (secfix) this user only (an explicit DACL, not the
+                // default one), and the first instance of the name: a pipe
+                // another account made first is never joined
+                const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
+                let security = super::super::pipe_security::OwnerOnly::new();
+                let Some(security) = security else {
+                    log::warn!("single instance: no pipe security");
+                    return;
+                };
                 let pipe: HANDLE = unsafe {
                     CreateNamedPipeW(
                         name.as_ptr(),
-                        PIPE_ACCESS_INBOUND,
+                        PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
                         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                         PIPE_UNLIMITED_INSTANCES,
                         0,
                         4096,
                         0,
-                        std::ptr::null(),
+                        security.as_ptr(),
                     )
                 };
                 if pipe == INVALID_HANDLE_VALUE {
@@ -120,8 +141,32 @@ mod imp {
     }
 }
 
+/// The user's own folder for sockets: `$XDG_RUNTIME_DIR`, else a folder
+/// of the app in the user's cache folder that only the user may open
+/// (0700; on macOS the per-user `$TMPDIR`), never a shared `/tmp` (another
+/// user could take the name first).
+#[cfg(unix)]
+pub(crate) fn run_dir() -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir()) {
+        return dir;
+    }
+    // macOS: `$TMPDIR` is already the user's own (0700, under /var/folders),
+    // and where other apps look for these sockets
+    if cfg!(target_os = "macos") {
+        return std::env::temp_dir();
+    }
+    let dir = dirs::cache_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join(".cache")))
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("zrzur-run");
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    dir
+}
+
 /// (lane xplat) Linux and macOS: a Unix socket in the user's own run
-/// folder (`$XDG_RUNTIME_DIR`, else the per-user temp folder) is the lock
+/// folder ([`run_dir`]) is the lock
 /// and the channel at once: a second start connects, writes its message
 /// and ends; a socket nobody answers on is left over from a crash and is
 /// replaced.
@@ -137,8 +182,7 @@ mod imp {
     use super::super::identity::APP_ID;
 
     pub(crate) fn socket_path() -> PathBuf {
-        let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(std::env::temp_dir);
-        dir.join(format!("{APP_ID}.sock"))
+        super::run_dir().join(format!("{APP_ID}.sock"))
     }
 
     static OWNER: OnceLock<bool> = OnceLock::new();

@@ -129,6 +129,13 @@ pub struct VoiceSession {
     pub device_trouble: u8,
     /// The last join that failed
     pub error: Option<String>,
+    /// (security M1) the call's end-to-end encryption
+    pub encryption: crate::CallEncryption,
+    /// `voiceOnly`: Zrzur sends this listener the voice only (a commentary
+    /// room with too many watching)
+    pub voice_only: bool,
+    /// `shareCap`: a commentator's highest screen share (720 / 1080)
+    pub share_cap: Option<u32>,
     /// Calls ringing this account, the newest last
     pub rings: Vec<Ring>,
     pub outgoing: Option<Outgoing>,
@@ -152,6 +159,9 @@ impl VoiceSession {
             can_speak: true,
             can_hear: true,
             device_trouble: 0,
+            encryption: crate::CallEncryption::Off,
+            voice_only: false,
+            share_cap: None,
             error: None,
             rings: Vec::new(),
             outgoing: None,
@@ -185,6 +195,9 @@ impl VoiceSession {
         self.can_speak = true;
         self.can_hear = true;
         self.device_trouble = 0;
+        self.encryption = crate::CallEncryption::Off;
+        self.voice_only = false;
+        self.share_cap = None;
     }
 
     /// Take the call out to leave it (`Call::leave` on the runtime); a join
@@ -197,13 +210,18 @@ impl VoiceSession {
     /// Start joining `channel` (the call you were in was detached first):
     /// run the returned [`Joining::connect`] on the runtime, then hand its
     /// result to [`Self::finish_join`] with the attempt number.
-    pub fn begin_join(&mut self, channel: &str, me: &str, node: Option<String>) -> (u64, Joining) {
+    pub fn begin_join(&mut self, channel: &str, me: &str, node: Option<String>, bitrate: Bitrate) -> (u64, Joining) {
         self.voice.stop_mic_test();
         self.phase = Phase::Connecting;
+        // `keptVoiceOnly`: a join to the same room (a node move) keeps them
+        if self.channel.as_deref() != Some(channel) {
+            self.voice_only = false;
+            self.share_cap = None;
+        }
         self.channel = Some(channel.to_owned());
         self.me = Some(me.to_owned());
         self.error = None;
-        (self.attempt, self.voice.joining(channel, node, Bitrate::default()))
+        (self.attempt, self.voice.joining(channel, node, bitrate))
     }
 
     /// A join finished: attach the call (a call still attached is left), or
@@ -295,6 +313,16 @@ impl VoiceSession {
             CallEvent::Ended(reason) => {
                 log::info!("voice call ended: {reason}");
                 out.ended = Some(reason.clone());
+            }
+            CallEvent::Encryption(e) => self.encryption = *e,
+            // each answer says it again; one silent about it keeps the room's
+            CallEvent::Answer { video, screen_cap } => {
+                if let Some(v) = video {
+                    self.voice_only = !v;
+                }
+                if screen_cap.is_some() {
+                    self.share_cap = *screen_cap;
+                }
             }
             CallEvent::Media { .. } | CallEvent::Quality { .. } => {}
         }
@@ -454,15 +482,39 @@ mod tests {
     #[test]
     fn a_stale_join_is_dropped() {
         let mut s = session();
-        let (attempt, _) = s.begin_join("c", "me", None);
+        let (attempt, _) = s.begin_join("c", "me", None, Bitrate::default());
         assert_eq!(s.phase, Phase::Connecting);
         s.detach_call();
         assert!(!s.is_current(attempt));
         assert!(matches!(s.finish_join(attempt, Err(anyhow::anyhow!("late"))), Joined::Stale));
-        let (attempt, _) = s.begin_join("c", "me", None);
+        let (attempt, _) = s.begin_join("c", "me", None, Bitrate::default());
         assert!(matches!(s.finish_join(attempt, Err(anyhow::anyhow!("no"))), Joined::Failed));
         assert_eq!(s.phase, Phase::Idle);
         assert_eq!(s.error.as_deref(), Some("no"));
+    }
+
+    /// `keptVoiceOnly`: a join to the same room keeps "voice only" and the
+    /// share cap unless the answer says otherwise; another room or a leave
+    /// forgets them
+    #[test]
+    fn voice_only_follows_the_answer() {
+        let mut s = session();
+        s.begin_join("c", "me", None, Bitrate::default());
+        s.apply(&CallEvent::Answer { video: Some(false), screen_cap: Some(720) });
+        assert!(s.voice_only);
+        assert_eq!(s.share_cap, Some(720));
+        s.begin_join("c", "me", None, Bitrate::default());
+        s.apply(&CallEvent::Answer { video: None, screen_cap: None });
+        assert!(s.voice_only);
+        s.apply(&CallEvent::Answer { video: Some(true), screen_cap: None });
+        assert!(!s.voice_only);
+        s.apply(&CallEvent::Answer { video: Some(false), screen_cap: None });
+        s.begin_join("other", "me", None, Bitrate::default());
+        assert!(!s.voice_only);
+        assert_eq!(s.share_cap, None);
+        s.apply(&CallEvent::Answer { video: Some(false), screen_cap: None });
+        s.reset_call();
+        assert!(!s.voice_only);
     }
 
     #[test]

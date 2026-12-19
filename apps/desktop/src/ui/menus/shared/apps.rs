@@ -178,7 +178,8 @@ pub fn apps_entries(
                 .glyph(Glyph::Any(Rc::new(move |_, _, cx| {
                     let s = pic_state.read(cx);
                     let url = crate::ui::avatar::user_avatar(s, &pic_id, None);
-                    crate::ui::frame::square_avatar(url, &fallback, 18.).into_any_element()
+                    // a bot is a person: round, as every avatar (Maher 2026-12-18)
+                    crate::ui::frame::round_icon(url, &fallback, 18.).into_any_element()
                 })))
                 .on(move |_, cx| run_command(&st, &c, &cmd, &target, cx))
                 .into()

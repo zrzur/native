@@ -54,7 +54,8 @@ impl Default for VoicePrefs {
             screen_share_quality: "720p30".into(),
             screen_share_content: "motion".into(),
             screen_share_quality_ask: true,
-            screen_share_audio: true,
+            // off until chosen (K35; the web's default is on)
+            screen_share_audio: false,
             game_keys: true,
             game_binds: BTreeMap::new(),
             ptt_release_delay: DEFAULT_RELEASE_DELAY,

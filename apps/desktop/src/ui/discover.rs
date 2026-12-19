@@ -41,6 +41,19 @@ pub fn open_on(cx: &mut App, tab: Tab) {
     cx.set_global(OpenOn(Some(tab)));
 }
 
+/// (lane gaps) The bot listing Discover opens next (`/discover/bots/:id`).
+struct OpenBot(Option<String>);
+impl gpui::Global for OpenBot {}
+
+/// (lane gaps) `/discover/bots/:id`: Discover on its Bots tab with that
+/// bot's own listing page.
+pub fn open_bot_listing(state: &Entity<AppState>, id: &str, cx: &mut App) {
+    cx.set_global(OpenOn(Some(Tab::Bots)));
+    cx.set_global(OpenBot(Some(id.to_owned())));
+    state.update(cx, |s, cx| s.navigate(crate::state::Route::Discover, cx));
+    cx.refresh_windows();
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
     Servers,
@@ -165,10 +178,12 @@ impl Listing {
             verified: if bot {
                 v.get("verified").and_then(|x| x.as_bool()).unwrap_or(false)
             } else {
-                // ServerFlags.Verified (1) | Official (2)
+                // ServerFlags.Official (1) | Verified (2), as `fromServer`
                 v.get("flags").and_then(|x| x.as_i64()).unwrap_or(0) & 3 != 0
             },
-            official: !bot && v.get("flags").and_then(|x| x.as_i64()).unwrap_or(0) & 2 != 0,
+            // ServerFlags.Official is bit 1 (2 is Verified): reading bit 2
+            // gave Zrzur's own server the verified seal instead of its mark
+            official: !bot && v.get("flags").and_then(|x| x.as_i64()).unwrap_or(0) & 1 != 0,
             featured: v.get("featured").and_then(|x| x.as_bool()).unwrap_or(false),
             promoted: v.get("promoted").and_then(|x| x.as_bool()).unwrap_or(false),
             link: if bot { None } else { s("link") },
@@ -840,15 +855,8 @@ impl DiscoverView {
                 &self.state,
                 cx,
                 move |api| async move {
-                    let put = api.server_discover(&id, reqwest::Method::PUT, Some(body)).await;
-                    let decide: Result<Value, _> = api
-                        .request(
-                            reqwest::Method::POST,
-                            &format!("/discover/requests/server/{id}"),
-                            Some(serde_json::json!({ "decision": "Approve" })),
-                            &zrzur_core::api::Extra::default(),
-                        )
-                        .await;
+                    let put = api.server_listing(&id, zrzur_core::routes_ui::Op::Replace, Some(body)).await;
+                    let decide = api.decide_server_listing(&id, true).await;
                     log::info!("discover-list-test {id}: put={:?} approve={:?}", put.is_ok(), decide.as_ref().map(|_| ()));
                     Ok::<_, zrzur_core::ApiError>(())
                 },
@@ -1155,7 +1163,7 @@ impl DiscoverView {
                             let name = user
                                 .and_then(|u| kit::js(u, "display_name").or_else(|| kit::js(u, "username")))
                                 .map(str::to_owned)
-                                .unwrap_or_else(|| id.clone());
+                                .unwrap_or_else(|| crate::ui::people::name(s, &id, None));
                             let icon = user.and_then(|u| u.get("avatar")).and_then(|f| kit::file_url_of(s, f, "avatars"));
                             Some(super::modals::promote::PromoteTarget { bot: true, id, name, icon })
                         })
@@ -1208,6 +1216,10 @@ impl Render for DiscoverView {
         if let Some(tab) = cx.try_global::<OpenOn>().and_then(|o| o.0) {
             cx.set_global(OpenOn(None));
             self.set_tab(tab, window, cx);
+        }
+        if let Some(id) = cx.try_global::<OpenBot>().and_then(|o| o.0.clone()) {
+            cx.set_global(OpenBot(None));
+            self.open_bot_page(id, cx);
         }
         if std::mem::take(&mut self.clear_field) {
             self.query.update(cx, |s, cx| s.set_value("", window, cx));

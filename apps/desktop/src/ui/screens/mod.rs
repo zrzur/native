@@ -163,6 +163,12 @@ pub fn sidebar_shown() -> bool {
 
 /// The header's toggle: the menu on a phone, else the channel list in or out.
 pub fn toggle_sidebar(cx: &mut App) {
+    // (lane tall) the tall layout has no list beside the page: the button
+    // opens its server and channel lists over the page instead
+    if crate::ui::screen_parts::on() {
+        crate::ui::screen_parts::tower::toggle_list(cx);
+        return;
+    }
     if phone() {
         MENU.with(|m| m.set(true));
     } else {

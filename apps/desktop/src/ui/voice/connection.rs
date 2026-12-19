@@ -22,7 +22,7 @@ use gpui::{
     AnyElement, App, Bounds, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, PathBuilder, Pixels,
     StatefulInteractiveElement, Styled, Task, anchored, canvas, deferred, div, point, prelude::FluentBuilder as _, px, rgba,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::{Arg, t, t_args};
 use zrzur_voice::stats::{self, Connection, Details, Kind, Label, Level, Shortfall, Snapshot, Source, Stream, Thresholds};
@@ -79,6 +79,7 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
         return;
     }
     // one thing above the card at a time
+    crate::ui::modals::voice_dialogs::close_room_panel(cx);
     if voice::get(cx).is_some_and(|v| v.read(cx).soundboard_open) {
         voice::set_soundboard_open(false, cx);
     }
@@ -219,6 +220,12 @@ pub fn region_name(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     )
 }
 
+/// (lane functest) where the voice card sits in the window (for the
+/// soundboard card above it)
+pub fn card_bounds() -> Option<Bounds<Pixels>> {
+    UI.with(|u| u.borrow().card)
+}
+
 /// Put inside the voice card: notes its place in the window for the panel
 pub fn probe() -> AnyElement {
     canvas(
@@ -227,7 +234,12 @@ pub fn probe() -> AnyElement {
         },
         |_, _, _, _| {},
     )
+    // (lane buttons) pinned to the card's own corner: without an inset the
+    // box sat at the padding's start (8 px in and down), so what opened
+    // above it stuck out past the card's end and touched its top
     .absolute()
+    .top_0()
+    .left_0()
     .size_full()
     .into_any_element()
 }
@@ -247,14 +259,14 @@ fn row(label: String, value: AnyElement) -> AnyElement {
         .w_full()
         .items_start()
         .gap(px(12.))
-        // the value keeps to one line (a long video line wrapped its codec
-        // onto a line of its own in Arabic); a long label gives way instead
-        .child(div().flex_shrink_1().min_w_0().truncate().text_color(tok::fg_secondary()).child(label))
+        // the label keeps its words ("Your screen" was cut to "Dein
+        // Bildsc..." by the value's hint below it, Maher 2026-12-16): only a
+        // long name is cut, at 150; the value takes the rest and its hint wraps
+        .child(div().flex_none().max_w(px(150.)).truncate().text_color(tok::fg_secondary()).child(label))
         .child(
             div()
                 .flex_1()
-                .flex_shrink_0()
-                .max_w(px(232.))
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .when(!rtl, |d| d.items_end().text_right())
@@ -337,7 +349,7 @@ fn sparkline(values: Vec<f64>) -> AnyElement {
 }
 
 fn name_of(state: &AppState, server: Option<&str>, label: &Label) -> String {
-    let who = label.who.as_deref().map(|u| state.store.display_name(u, server)).unwrap_or_default();
+    let who = label.who.as_deref().map(|u| crate::ui::people::name_in(&state.store, u, server)).unwrap_or_default();
     let mine = label.who.is_none();
     let named = |key: &str| t_args(key, &[("who", Arg::Str(who.clone().into()))]);
     match label.source {
@@ -521,18 +533,51 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                 stream.codec.clone(),
             ]);
             let line = if line.is_empty() { t("Paused").into_owned() } else { line };
-            let mut value = v_flex().when(!is_rtl(), |d| d.items_end()).when(is_rtl(), |d| d.items_start()).child(div().whitespace_nowrap().child(line));
+            let value = v_flex().when(!is_rtl(), |d| d.items_end()).when(is_rtl(), |d| d.items_start()).child(div().whitespace_nowrap().child(line));
+            // the notes under the whole row, at its full width (in the value's
+            // narrow column "60 fps" fell onto a line of its own)
+            let mut notes = v_flex().w_full().when(!is_rtl(), |d| d.items_end().text_right()).when(is_rtl(), |d| d.items_start());
+            let mut any = false;
             if let Some(target) = stream.label.target {
                 let target_line = join(vec![Some(format!("{}×{}", target.width, target.height)), target.fps.map(|f| format!("{f} fps"))]);
                 let words = if stream.out { tf("Chosen quality: {0}", &[arg(target_line)]) } else { tf("Sent at up to: {0}", &[arg(target_line)]) };
-                value = value.child(hint(words, false));
+                notes = notes.child(hint(words, false));
+                any = true;
             }
             if let Some(why) = shortfall_text(stream, weak) {
-                value = value.child(hint(why, true));
+                notes = notes.child(hint(why, true));
+                any = true;
             }
-            items.push(row(name_of(s, server.as_deref(), &stream.label), value.into_any_element()));
+            let r = row(name_of(s, server.as_deref(), &stream.label), value.into_any_element());
+            items.push(if any { v_flex().w_full().child(r).child(notes).into_any_element() } else { r });
         }
         body = body.child(section(t("Video and screen share").into_owned())).child(rows(items));
+    }
+    // (lane e2ee, security M1) `CallEncryptionLock footer`: the last line
+    // says the call is end-to-end encrypted, in green as Discord does
+    // (security M1) or a warning in its colour while someone does not
+    // encrypt or cannot be decrypted
+    if let Some((text, ok)) = crate::ui::voice::room::call_encryption_text(vs.session.encryption, false) {
+        let tok = crate::ui::kit::tokens(cx);
+        let green = if ok { tok.status_success } else { tok.status_warning };
+        let lock = if ok { "lock-simple" } else { "lock-simple-open" };
+        body = body.child(
+            crate::ui::kit::hrow()
+                .id("connection-e2ee")
+                .w_full()
+                .items_start()
+                .gap(px(4.))
+                .px(px(10.))
+                .py(px(6.))
+                .rounded(px(6.))
+                .bg(green.opacity(0.12))
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(green)
+                .child(div().h(px(18.)).flex().items_center().child(icon(lock, 14., green)))
+                .child(crate::ui::dir_text::says(text)),
+        );
     }
     // just above the card, at its reading-start edge
     let at = point(if is_rtl() { card.origin.x + card.size.width } else { card.origin.x }, card.origin.y - px(8.));

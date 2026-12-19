@@ -61,6 +61,7 @@ const FILES: &[(&str, &[u8])] = &[
     ("frame/icons/phone-disconnect-filled.svg", include_bytes!("../assets/frame/icons/phone-disconnect-filled.svg")),
     ("frame/icons/plus.svg", include_bytes!("../assets/frame/icons/plus.svg")),
     ("frame/icons/speaker-high.svg", include_bytes!("../assets/frame/icons/speaker-high.svg")),
+    ("frame/icons/speaker-plus.svg", include_bytes!("../assets/frame/icons/speaker-plus.svg")), // (lane features) room maker
     ("frame/icons/square.svg", include_bytes!("../assets/frame/icons/square.svg")),
     ("frame/icons/user-plus.svg", include_bytes!("../assets/frame/icons/user-plus.svg")),
     ("frame/icons/users-three.svg", include_bytes!("../assets/frame/icons/users-three.svg")),
@@ -74,8 +75,6 @@ const FILES: &[(&str, &[u8])] = &[
     ("frame/titlebar-mark.png", include_bytes!("../assets/frame/titlebar-mark.png")),
     // (lane motion) the Wings halo: `radial-gradient(circle, wings 26%, transparent 62%)` at 2x
     ("frame/fx/wings-halo.png", include_bytes!("../assets/frame/fx/wings-halo.png")),
-    // (lane designs) the frame kit's example frame (web public/frame-kit), for the Frame guide
-    ("frame/frame-kit/example-frame.png", include_bytes!("../assets/frame/frame-kit/example-frame.png")),
 ];
 
 pub struct Assets;

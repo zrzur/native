@@ -44,7 +44,31 @@ impl Render for PopOut {
         voice::mark_seen(cx);
         let v = voice::get(cx).expect("in a call");
         let vs = v.read(cx);
-        let room = crate::ui::voice::room::render(&self.state, vs, &p, window, cx);
+        // the call's buttons (mute, deafen, camera, share, leave) are in the
+        // call view's own row under it (`own_window`): the window adds no row
+        // of its own, which showed them twice (Maher 2026-12-18)
+        let room = crate::ui::voice::room::render_in(&self.state, vs, &p, true, window, cx);
+        // our bar on top, the call's channel in its centre (ui/frame.rs)
+        let channel_name = vs
+            .channel
+            .as_ref()
+            .and_then(|c| match self.state.read(cx).store.channels.get(c) {
+                Some(zrzur_core::models::Channel::TextChannel { name, .. }) => Some(name.clone()),
+                Some(zrzur_core::models::Channel::Group { name, .. }) => Some(name.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let centre = crate::ui::kit::hrow()
+            .gap(px(8.))
+            .min_w_0()
+            .text_size(px(13.))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(crate::ui::frame::tok::fg_primary())
+            .child(div().text_color(crate::ui::frame::tok::icon_muted()).child(crate::ui::frame::icon("speaker-high", 16.)))
+            .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&channel_name)))
+            .into_any_element();
+        let bar = crate::ui::frame::window_bar(centre, window, cx);
+        let below = if bar.is_some() { 32. } else { 0. };
         // (lane screens) the pin: kept above other windows (a game) or not
         let pinned = crate::ui::screens::windows::call_on_top();
         let hwnd = crate::overlay::win::hwnd_of(window);
@@ -54,7 +78,7 @@ impl Render for PopOut {
             div()
                 .id("popout-pin")
                 .absolute()
-                .top(px(8.))
+                .top(px(8. + below))
                 .when(crate::ui::is_rtl(), |d| d.left(px(8.)))
                 .when(!crate::ui::is_rtl(), |d| d.right(px(8.)))
                 .size(px(32.))
@@ -78,7 +102,10 @@ impl Render for PopOut {
             .bg(p.bg_app)
             .text_color(p.fg_primary)
             .font_family(crate::theme::UI_FONT)
-            .child(room)
+            .flex()
+            .flex_col()
+            .children(bar)
+            .child(div().flex_1().min_h_0().w_full().child(room))
             .child(pin)
             .into_any_element()
     }
@@ -102,6 +129,7 @@ pub fn open(state: &Entity<AppState>, cx: &mut App) {
     let options = crate::ui::screens::windows::options("call", (720., 480.), false, (400., 300.), cx);
     let opened = cx.open_window(options, move |window, cx| {
         crate::ui::screens::windows::call_opened(window);
+        crate::overlay::win::round_corners(crate::overlay::win::hwnd_of(window));
         let voice_entity = voice::entity(cx);
         let view = cx.new(|cx: &mut Context<PopOut>| {
             cx.observe(&state, |_, _, cx| cx.notify()).detach();

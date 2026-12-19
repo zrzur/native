@@ -1,0 +1,12 @@
+# area: Arabic (right to left)
+# log: warn
+# needs: nothing
+# expect: the whole window mirrors in Arabic (rows, icons, text start on the right) and back
+lang ar
+wait 2
+friends
+wait 2
+settings appearance
+wait 2
+close
+lang en

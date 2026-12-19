@@ -62,7 +62,31 @@ pub fn register() {
         set("DisplayName", NAME);
         set("IconUri", &icon.to_string_lossy());
         set("IconBackgroundColor", "FF0D0E16");
+        // a toast clicked after Zrzur closed: Windows starts this program
+        // and calls its activator (parity/toast_activator.rs)
+        let clsid = crate::parity::toast_activator::clsid_text();
+        set("CustomActivator", &clsid);
         RegCloseKey(key);
+        if let Ok(exe) = std::env::current_exe() {
+            let path = wide(&format!("Software\\Classes\\CLSID\\{clsid}\\LocalServer32"));
+            let mut server: HKEY = std::ptr::null_mut();
+            if RegCreateKeyExW(
+                HKEY_CURRENT_USER,
+                path.as_ptr(),
+                0,
+                std::ptr::null(),
+                REG_OPTION_NON_VOLATILE,
+                KEY_SET_VALUE,
+                std::ptr::null(),
+                &mut server,
+                std::ptr::null_mut(),
+            ) == 0
+            {
+                let v = wide(&format!("\"{}\" -ToastActivated", exe.display()));
+                RegSetValueExW(server, std::ptr::null(), 0, REG_SZ, v.as_ptr() as *const u8, (v.len() * 2) as u32);
+                RegCloseKey(server);
+            }
+        }
     }
 }
 

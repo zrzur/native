@@ -21,7 +21,7 @@ use gpui::{
     AnyElement, Anchor, App, Entity, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, StyledImage as _, anchored, deferred, div, img, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 use zrzur_voice::VideoSource;
@@ -136,7 +136,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
     col = if is_rtl() { col.mr(px(32.)).ml(px(8.)) } else { col.ml(px(32.)).mr(px(8.)) };
     for row in list {
         let member = server.as_deref().and_then(|sv| s.store.member(sv, &row.id));
-        let name = s.store.display_name(&row.id, server.as_deref());
+        let name = crate::ui::people::name_in(&s.store, &row.id, server.as_deref());
         let icons = TileData {
             key: (row.id.clone(), VideoSource::Camera),
             name: String::new(),
@@ -219,7 +219,8 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                         cx.refresh_windows();
                     }
                 })
-                .on_click(move |_, window, cx| crate::ui::profile::open(window, cx, &st, &uid, sid.clone()))
+                // the small user card at the pointer, as the web's voice preview
+                .on_click(move |ev, window, cx| crate::ui::profile::open_card(window, cx, &st, &uid, sid.clone(), ev.position()))
                 .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
                     cx.stop_propagation();
                     crate::ui::menus::open_voice_participant_menu(&st2, &ch2, &uid2, false, ev.position, window, cx);

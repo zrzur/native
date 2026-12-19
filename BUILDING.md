@@ -64,6 +64,134 @@ SDK. The crates below the app can be checked from Linux with `zig cc` as the C c
 - **macOS:** needs an Apple Developer ID. `codesign --deep --options runtime --entitlements <file> -s "Developer ID Application: …" Zrzur.app` (entitlements: microphone, camera, network client), then `xcrun notarytool submit … --wait` and `xcrun stapler staple` on the `.dmg`. Unsigned apps open only after right-click → Open.
 - **Linux:** none required; a signed apt repository or a detached GPG signature of the files is optional.
 
+### Update signing (required for in-app updates)
+
+The app installs an update from inside only when the installer carries
+Zrzur's own Ed25519 signature (decision K35; minisign format, prehashed).
+The public key is built in: `apps/desktop/keys/update.pub`
+(`TRUSTED_KEYS` in `apps/desktop/src/platform/update/sig.rs`). The secret
+key never enters a repository.
+
+```sh
+# Linux/macOS (Windows: scripts\sign-update.ps1 -File … -Version … -Key … -Feed … -Url …)
+scripts/sign-update.sh dist/Zrzur-26.6.0-native-windows-x64-setup.exe 26.6.0 \
+  --key <secret key file> \
+  --feed latest.json --platform windows-x86_64 \
+  --url https://github.com/zrzur/<repo>/releases/download/v26.6.0/Zrzur-26.6.0-native-windows-x64-setup.exe
+```
+
+This writes `<installer>.minisig`, sets `version` and the platform's `url`,
+`sha256` and `signature` (the `.minisig` file in base64, as the Tauri feed) in
+`latest.json`, and checks the result against `update.pub`. The signed
+trusted comment is `zrzur-update version=<v> platform=<p> file=<name>`
+(`--platform`, default `windows-x86_64`); the app refuses a signature whose
+version is not the one the feed announces or whose platform is not its own.
+Sign only installers with a platform name, never a portable copy or a tool.
+A stable build is never offered a `-beta` version. With the plain
+`minisign` tool instead: `minisign -S -s <key> -m <file> -t "zrzur-update version=<v> platform=<p> file=<name>"`.
+A feed entry may give `signature_url` (on the same hosts as `url`) instead of
+`signature`. An entry without a signature opens the download page instead.
+
+- Tool: `tools/zrzur-sign` (`keygen`, `sign`, `verify`; its own Cargo
+  workspace, not part of the app build).
+- CI: the key goes in as a repository secret `ZRZUR_UPDATE_KEY` (the key
+  file's text) and, for the encrypted key, `ZRZUR_UPDATE_KEY_PASSWORD`; the
+  script reads both from the environment. Not set up yet.
+- Keys: `zrzur-sign keygen --out <dir>` writes the public key and the
+  encrypted secret key only; the new password is shown once (store it in
+  the password manager or CI secret) unless `--password-out <file>` names a
+  file away from the key. `--plain` also writes an unencrypted copy. Files
+  are owner-only (0600) on Unix.
+- Testing with a local feed: a debug build also trusts the `.pub` file named
+  by `ZRZUR_UPDATE_TEST_KEY` (make one with `zrzur-sign keygen --out <dir>
+  --name test`) and reads `ZRZUR_UPDATE_FEED` at run time. Release builds
+  ignore both.
+- Replacing the key: add the new `.pub` to `TRUSTED_KEYS`, release with the
+  old key, then sign with the new one; drop the old key a release later.
+- Windows Authenticode (above) is a separate, later step: it needs a bought
+  code-signing certificate and only stops the SmartScreen warning; the update
+  signature is what the app checks.
+
+## Debugging: logs per area, repro files, crash dumps
+
+**Logs.** `env_logger`, default `warn,zrzur=info` (the app binary is `zrzur`, so
+its log targets are `zrzur::<module path>`). `RUST_LOG` replaces the default;
+keep `warn` first so other areas stay quiet. Filters per area:
+
+| Area | `RUST_LOG` |
+|---|---|
+| start-up times (`[startup]` lines) | `warn` (on by default) |
+| REST calls, 4xx answers (`api: GET /… -> 404`, ids masked) | `warn,zrzur_core::api=debug` |
+| events socket (connect, reconnect, ready) | `warn,zrzur_core::gateway=debug,zrzur_core::session=debug` |
+| messages, chat view | `warn,zrzur::ui::chat=debug,zrzur::ui::messages=debug` |
+| voice and video calls (app side) | `warn,zrzur::voice=debug,zrzur::ui::voice=debug` |
+| voice engine, LiveKit, WebRTC | `warn,zrzur_voice=debug,livekit=info,libwebrtc=info` |
+| screen share, camera | `warn,zrzur_voice::screen=debug,zrzur_voice::camera=debug` |
+| media player (Media Foundation) | `warn,zrzur_media=debug,zrzur::media=debug` |
+| end-to-end encryption | `warn,zrzur::e2ee=debug,zrzur_e2ee_client=debug,zrzur_mls=info` |
+| local cache, pictures | `warn,zrzur_cache=debug,zrzur::image_cache=debug` |
+| game overlay, Rich Presence | `warn,zrzur::overlay=debug` |
+| updates | `warn,zrzur::platform::update=debug` |
+| notifications | `warn,zrzur::notify=debug` |
+| dev commands (`ZRZUR_DEV_COMMANDS`) | `warn,zrzur::devtools=debug` |
+| GPUI itself | `warn,gpui=info` |
+
+Logs never carry tokens, message text or ids in the clear; keep it that way in
+new `log::` lines (mask ids as `zrzur_core::api` does).
+
+**Repro files.** `tests/repro/` holds dev-command scripts that bring a
+development build to the state where a bug shows (`tests/repro/README.md`):
+`tests/repro/run.sh <file>` feeds one to the file named by `ZRZUR_DEV_COMMANDS`.
+Every bug in `docs/BUGS.md` should name its area, its `RUST_LOG` line and its
+repro file.
+
+**Crash dumps.** A Rust panic is written to `crash.log` in the data folder
+(`platform/crash.rs`). A native fault (WebRTC/C++, GPU driver, abort) leaves a
+minidump in `<data folder>/crashes/` (newest 5 kept) and a line in `crash.log`
+(`platform/minidump.rs`, `crash-handler` + `minidumper`; a monitor process
+started as `zrzur --crash-monitor …` writes it). Nothing is uploaded; the next
+start's notice opens the folder. Open a `.dmp` with WinDbg or Visual Studio
+next to the matching `zrzur.pdb` (debug builds keep line tables only:
+`[profile.dev] debug = "line-tables-only"`, which is enough for file:line).
+`ZRZUR_NO_MINIDUMP=1` turns the monitor off; the dev command `crash-native`
+writes a test dump without crashing.
+
+**Screens hold no HTTP.** Code under `apps/desktop/src/ui/` calls named
+`zrzur-core` methods (`crates/zrzur-core/src/routes_ui.rs`: `Op` instead of an
+HTTP verb, the GIF and Assistant service clients). The test
+`ui/no_http.rs` (and `tools/check-ui-http.sh`, the same check without cargo)
+fails on `reqwest`, `Method::…`, raw verbs or an HTTP client in a screen.
+The UI crates below are held to the same rule (`ui_crates_hold_no_http`):
+no HTTP in their code, and no `reqwest`/`hyper`/`zrzur-core` in their
+`Cargo.toml`.
+
+**One colour helper each.** `hex` (a `0xRRGGBB` colour) and `mix` /
+`mix_straight` (CSS `color-mix`) live in `crates/zrzur-design/src/tokens.rs`
+(`crate::theme::tokens::…` in the app). The test `ui/no_copies.rs` (and
+`tools/check-ui-copies.sh`) fails on a new `fn hex` / `fn mix` in the app or a
+UI crate; the few older ones that mean something else are listed there.
+
+## Crate map (decision K38: the app in crates)
+
+The app crate is being split so an edit rebuilds less and one broken area
+does not stop the rest (`native-test/release/split-plan.md`, workspace notes).
+Lower crates never call up; the app re-exports what moved, so
+`crate::theme::…`, `crate::ui::kit::…`, `crate::ui::dir_text::…`,
+`crate::ui::settings::parts::…` paths still work.
+
+| Crate | Holds | Builds on |
+|---|---|---|
+| `crates/zrzur-types`, `-i18n`, `-bidi`, `-markdown`, `-logic`, `-cache` | data types, languages, bidi layout, Markdown, pure logic, cache | — |
+| `crates/zrzur-core` | the API client, gateway, stores (the only HTTP) | the crates above |
+| `crates/zrzur-voice`, `-media`, `-mls`, `-e2ee-client` | calls, media engine, end-to-end encryption | core |
+| `crates/zrzur-design` | palette, `--z-*` tokens, theme library and saved themes, radius/space/motion scales, `hex`/`mix` (no views) | gpui |
+| `crates/zrzur-ui-kit` | the design kit (`components/ui` parts), motion and presence, the tokens in effect (`tok`), right-to-left text (`dir_text`, `bidi_text`, `selection`), emoji table, image cache; `host` = the few answers it needs from the app, set once in `main` | design, i18n, bidi, logic, gpui |
+| `crates/zrzur-ui-settings` | the settings area, piece by piece: so far the setting rows and sections (`parts`), the paged table, the unsaved-changes guard, the Appearance preview; the pages still sit in the app (they read `AppState`) | ui-kit, design, i18n, bidi, gpui |
+| `apps/desktop` (`zrzur-desktop`) | the app: state, screens, settings, modals, chat, voice, platform; `ui/kit` re-exports the kit and keeps `dialog` and the dev `gallery` | everything above |
+
+`cargo check -p zrzur-ui-kit` checks the kit alone (about 25 s after an edit,
+no app build).
+
 ## Platform code
 
 Everything that differs per system sits behind one small module with a
@@ -76,3 +204,14 @@ implementation of the same functions (`mod imp`): `apps/desktop/src/platform/`
 implementation gets a no-op that compiles. What each system has today:
 `native-test/inv/xplat.md` (workspace notes) and `.github/workflows/native-build.yml`
 (CI file, not enabled).
+
+## End-to-end encryption core (TEMPORARY path)
+
+`crates/zrzur-mls` builds the web client's MLS core (`zrzur-e2ee`, OpenMLS)
+from source: its `[lib] path` points at
+`../web-2651/packages/e2ee-core/src/lib.rs`, a checkout of the web client next
+to this repository. That checkout has to be there for the build. Native and web
+share the exact same source, so their encrypted messages and call keys match.
+This is temporary until the core gets a home both can depend on (a repository
+or crate of its own; Maher decides). The web crate itself is not used as a
+dependency because its wasm pins clash with GPUI's.

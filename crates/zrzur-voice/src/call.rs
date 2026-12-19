@@ -21,7 +21,8 @@ use livekit::webrtc::audio_stream::native::NativeAudioStream;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use livekit::webrtc::native::frame_cryptor::EncryptionState;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -80,6 +81,64 @@ pub enum CallEvent {
     Media { id: String, camera: bool, screen: bool, screen_audio: bool },
     /// Someone else's connection quality
     Quality { id: String, signal: Signal },
+    /// (security M1) How the call's end-to-end encryption stands
+    Encryption(CallEncryption),
+    /// What the API said to the join, sent first (`joinCall`'s answer):
+    /// `video` false = the voice only (a commentary room with too many
+    /// watching), `screen_cap` a commentator's highest share (720 / 1080)
+    Answer { video: Option<bool>, screen_cap: Option<u32> },
+}
+
+/// An end-to-end encrypted call (0029), as the web's `callEncryption()`:
+/// `Off` for a plain call; `On` while everyone else's tracks arrive
+/// encrypted; `Partial` while someone sends without it; `Failing` while
+/// someone's frames keep failing to decrypt
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CallEncryption {
+    #[default]
+    Off,
+    On,
+    Partial,
+    Failing,
+}
+
+/// How long frames must keep failing to decrypt before the call says so
+pub const DECRYPT_FAILING: Duration = Duration::from_secs(3);
+
+/// `callEncryptionOf`: `others` are (publishes a track, is encrypted)
+pub fn encryption_of(encrypting: bool, others: &[(bool, bool)], failing: bool) -> CallEncryption {
+    if !encrypting {
+        CallEncryption::Off
+    } else if failing {
+        CallEncryption::Failing
+    } else if others.iter().any(|(tracks, encrypted)| *tracks && !*encrypted) {
+        CallEncryption::Partial
+    } else {
+        CallEncryption::On
+    }
+}
+
+/// Failed decryptions seen lately: failing once they last [`DECRYPT_FAILING`]
+#[derive(Default)]
+struct DecryptWatch {
+    since: Option<Instant>,
+    last: Option<Instant>,
+}
+
+impl DecryptWatch {
+    fn failed(&mut self, now: Instant) {
+        self.since.get_or_insert(now);
+        self.last = Some(now);
+    }
+
+    /// Failing now; a quiet spell of [`DECRYPT_FAILING`] clears it (a key
+    /// change makes a moment of failures: only lasting ones count)
+    fn failing(&mut self, now: Instant) -> bool {
+        if self.last.is_some_and(|l| now.duration_since(l) > DECRYPT_FAILING) {
+            *self = Self::default();
+        }
+        self.since.is_some_and(|s| now.duration_since(s) > DECRYPT_FAILING)
+    }
 }
 
 /// Who has a camera or a screen on now, and the screen's sound
@@ -165,6 +224,8 @@ pub struct Call {
     /// (lane callvideo) What each received video was last told, by track:
     /// on screen at a layer step ([`layer_step`]) or hidden (None)
     views: parking_lot::Mutex<HashMap<TrackSid, Option<u8>>>,
+    /// (lane e2ee) The keys of an end-to-end encrypted call (0029)
+    keys: Option<Arc<crate::e2ee::CallKeys>>,
 }
 
 /// (lane callvideo) The simulcast layer a tile of `w` × `h` device px
@@ -229,7 +290,14 @@ impl Call {
         volumes: HashMap<String, f32>,
         bitrate: Bitrate,
         events: mpsc::UnboundedSender<CallEvent>,
+        keys: Option<Arc<crate::e2ee::CallKeys>>,
     ) -> anyhow::Result<Self> {
+        // (secfix) the join token goes to this address and the signalling
+        // carries the DTLS fingerprints: TLS only (plain ws/http only on
+        // this machine, for local development)
+        if !(zrzur_core::net_policy::ws_url_allowed(url) || zrzur_core::net_policy::api_url_allowed(url)) {
+            anyhow::bail!("the voice server address is not secure (wss/https)");
+        }
         let source = NativeAudioSource::new(AudioSourceOptions::default(), RATE, 1, 100);
         let mic = LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source.clone()));
 
@@ -242,12 +310,24 @@ impl Call {
         // two connections (send / receive), as the web app: on one shared
         // connection, other people's stereo Opus clashes with ours
         options.single_peer_connection = false;
+        // (lane e2ee) an encrypted chat's call: frames encrypted here,
+        // decrypted on the listener's device (0029)
+        if let Some(keys) = &keys {
+            #[allow(deprecated)]
+            {
+                options.e2ee = Some(keys.options());
+            }
+        }
 
         // join first, then add the microphone only if this room lets you
         // speak: in a listen-only room the call still works
         let tag = NEXT_TAG.fetch_add(1, Ordering::Relaxed);
         let (room, mut room_events) = Room::connect(url, token, options).await?;
         let room = Arc::new(room);
+        if let Some(keys) = &keys {
+            room.e2ee_manager().set_enabled(true);
+            keys.send_with_current(&room);
+        }
         let rights = room.local_participant().permission();
         let (speak, hear) = (may_speak(&rights), may_hear(&rights));
         follow_rights(&room, &mic, bitrate, speak).await;
@@ -327,11 +407,40 @@ impl Call {
 
         let watcher = {
             let shared = shared.clone();
+            let keys = keys.clone();
             let (room, mic) = (room.clone(), mic.clone());
             let (videos, want_video) = (videos.clone(), want_video.clone());
             tokio::spawn(async move {
                 let mut readers = Readers::default();
-                while let Some(event) = room_events.recv().await {
+                let encrypting = keys.is_some();
+                let mut decrypt = DecryptWatch::default();
+                let mut told = CallEncryption::Off;
+                loop {
+                    // (security M1) a tick a second keeps the decryption
+                    // warning current when no event comes
+                    let event = match tokio::time::timeout(Duration::from_secs(1), room_events.recv()).await {
+                        Ok(Some(event)) => Some(event),
+                        Ok(None) => break,
+                        Err(_) => None,
+                    };
+                    if encrypting {
+                        if let Some(RoomEvent::E2eeStateChanged { participant: Participant::Remote(_), state }) = &event
+                            && matches!(state, EncryptionState::DecryptionFailed | EncryptionState::MissingKey | EncryptionState::InternalError)
+                        {
+                            decrypt.failed(Instant::now());
+                        }
+                        let others: Vec<(bool, bool)> = room
+                            .remote_participants()
+                            .values()
+                            .map(|p| (!p.track_publications().is_empty(), p.is_encrypted()))
+                            .collect();
+                        let now = encryption_of(true, &others, decrypt.failing(Instant::now()));
+                        if now != told {
+                            told = now;
+                            let _ = events.send(CallEvent::Encryption(now));
+                        }
+                    }
+                    let Some(event) = event else { continue };
                     match event {
                         RoomEvent::Connected { participants_with_tracks } => {
                             for (_, pubs) in participants_with_tracks {
@@ -388,7 +497,7 @@ impl Call {
                                 publication.set_enabled(false);
                             }
                             let key = format!("{id}#{src:?}");
-                            let reader = video::spawn_reader(track, id, src, videos.clone());
+                            let reader = video::spawn_reader(track, id, src, videos.clone(), publication.mime_type());
                             if let Some(old) = readers.insert(key, reader) {
                                 old.abort();
                             }
@@ -472,6 +581,12 @@ impl Call {
                         RoomEvent::TrackSubscriptionFailed { participant, track_sid, error } => {
                             log::warn!("track {track_sid} of {}: {error:?}", participant.identity().as_str());
                         }
+                        // (lane e2ee) a new track of ours starts at key slot 0
+                        RoomEvent::LocalTrackPublished { .. } => {
+                            if let Some(keys) = &keys {
+                                keys.send_with_current(&room);
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -496,7 +611,26 @@ impl Call {
             want_video,
             me,
             views: Default::default(),
+            keys,
         })
+    }
+
+    /// (lane e2ee) Whether this call is end-to-end encrypted
+    pub fn encrypted(&self) -> bool {
+        self.keys.is_some()
+    }
+
+    /// (lane e2ee) The chat moved to a new epoch: its call key changes (0029)
+    pub fn set_call_key(&self, key: Vec<u8>, epoch: u64) {
+        if let Some(keys) = &self.keys {
+            let _guard = self.rt.enter();
+            keys.use_key(&self.room, key, epoch);
+        }
+    }
+
+    /// (lane e2ee) The epoch of the key this call uses
+    pub fn call_key_epoch(&self) -> Option<u64> {
+        self.keys.as_ref().map(|k| k.epoch())
     }
 
     /// Stop the microphone and speakers and forget this call's people now
@@ -717,5 +851,30 @@ mod layer_tests {
         assert_eq!(layer_step(1184, 666), 2);
         // a tall tile is measured by its height
         assert_eq!(layer_step(300, 600), 2);
+    }
+}
+
+#[cfg(test)]
+mod encryption_tests {
+    use super::*;
+
+    #[test]
+    fn as_the_web_says_it() {
+        assert_eq!(encryption_of(false, &[(true, false)], true), CallEncryption::Off);
+        assert_eq!(encryption_of(true, &[(true, true), (false, false)], false), CallEncryption::On);
+        assert_eq!(encryption_of(true, &[(true, true), (true, false)], false), CallEncryption::Partial);
+        assert_eq!(encryption_of(true, &[(true, false)], true), CallEncryption::Failing);
+    }
+
+    #[test]
+    fn only_lasting_failures_count() {
+        let t0 = Instant::now();
+        let mut w = DecryptWatch::default();
+        w.failed(t0);
+        assert!(!w.failing(t0 + Duration::from_secs(1)));
+        w.failed(t0 + Duration::from_secs(3));
+        assert!(w.failing(t0 + Duration::from_millis(3500)));
+        // quiet for longer than the window: cleared
+        assert!(!w.failing(t0 + Duration::from_secs(7)));
     }
 }

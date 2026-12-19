@@ -38,6 +38,27 @@ pub fn open_server_menu(
     open_at(at, Some(state), build, window, cx);
 }
 
+/// The header's menu (`contextMenuPlacement: "bottom"`): centred under
+/// `at`, the middle of the header's bottom edge
+pub fn open_server_menu_below(
+    state: &Entity<AppState>,
+    server: &str,
+    open_server_info: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    at: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    prefs::ensure(state, cx);
+    billing_check(state, cx);
+    let (st, id) = (state.clone(), server.to_owned());
+    let build: Build = Rc::new(move |_, cx| {
+        let mut menu = Menu::new(entries(&st, &id, open_server_info.clone(), cx));
+        menu.anchor = gpui::Anchor::TopCenter;
+        menu
+    });
+    open_at(at, Some(state), build, window, cx);
+}
+
 thread_local! {
     /// `billingAvailable()` (`/billing/plans` `available`), asked once
     static BILLING: Cell<Option<bool>> = const { Cell::new(None) };

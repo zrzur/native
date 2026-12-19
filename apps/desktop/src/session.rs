@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 /// The accounts list moved into the core (lane core, step 3):
 /// `zrzur_core::accounts`, kept through `zrzur_core::session::AppCore`.
-pub use zrzur_core::accounts::{Account, Accounts};
+pub use zrzur_core::accounts::Accounts;
 
 const SERVICE: &str = "chat.zrzur.desktop";
 
@@ -19,13 +19,22 @@ const SERVICE: &str = "chat.zrzur.desktop";
 /// the OS's per-user data folder, like every desktop app).
 pub fn data_dir() -> PathBuf {
     // (lane screens) `ZRZUR_DATA_DIR`: a data folder of its own (test lanes,
-    // so a lane's sizes, language and layouts never reach the shared one)
-    if let Some(own) = std::env::var_os("ZRZUR_DATA_DIR").filter(|v| !v.is_empty()) {
+    // so a lane's sizes, language and layouts never reach the shared one).
+    // Development builds only (security, deep review): a shipped app always
+    // keeps its data in the per-user folder, so a variable set by something
+    // else cannot move it, or its cache, somewhere others can read.
+    if cfg!(debug_assertions)
+        && let Some(own) = std::env::var_os("ZRZUR_DATA_DIR").filter(|v| !v.is_empty())
+    {
         let dir = PathBuf::from(own);
         let _ = std::fs::create_dir_all(&dir);
         return dir;
     }
-    let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
+    // never a shared temporary folder: without a per-user folder the app
+    // does not run (fail closed)
+    let base = dirs::data_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join(".local").join("share")))
+        .expect("no per-user data folder (set HOME)");
     let dir = base.join(if cfg!(debug_assertions) { "Zrzur Native (dev)" } else { "Zrzur Native" });
     let _ = std::fs::create_dir_all(&dir);
     dir
@@ -96,6 +105,13 @@ pub fn delete_cache_key(user_id: &str) {
     }
 }
 
+/// Everything this device keeps of an account that is gone: its encrypted
+/// cache (with what it kept while not open) and the key of that cache.
+pub fn wipe_local_account(user_id: &str) {
+    let _ = zrzur_cache::Cache::wipe_account(&data_dir().join("cache"), user_id);
+    delete_cache_key(user_id);
+}
+
 fn cache_key_entry(user_id: &str) -> keyring::Result<keyring::Entry> {
     keyring::Entry::new(SERVICE, &format!("cache-key/{user_id}"))
 }
@@ -112,6 +128,37 @@ fn from_hex(s: &str) -> Option<zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]
         key[i] = (hi * 16 + lo) as u8;
     }
     Some(key)
+}
+
+/// (secfix) Servers other than Zrzur's own that the person agreed to sign
+/// in to on this computer (origins, one per line). Zrzur's own server
+/// needs no agreement.
+fn servers_file() -> PathBuf {
+    data_dir().join("servers-allowed")
+}
+
+/// True for Zrzur's own server, or one the person agreed to
+/// ([`approve_server`]).
+pub fn server_approved(api: &str) -> bool {
+    if zrzur_core::accounts::is_default_server(api) {
+        return true;
+    }
+    let origin = zrzur_core::accounts::origin_of(api);
+    std::fs::read_to_string(servers_file()).is_ok_and(|s| s.lines().any(|l| l.trim() == origin))
+}
+
+/// Remembers that the person agreed to sign in to `api`'s server.
+pub fn approve_server(api: &str) {
+    if server_approved(api) {
+        return;
+    }
+    let mut list = std::fs::read_to_string(servers_file()).unwrap_or_default();
+    if !list.is_empty() && !list.ends_with('\n') {
+        list.push('\n');
+    }
+    list.push_str(&zrzur_core::accounts::origin_of(api));
+    list.push('\n');
+    let _ = std::fs::write(servers_file(), list);
 }
 
 /// The chosen interface language, kept outside any account (the sign-in

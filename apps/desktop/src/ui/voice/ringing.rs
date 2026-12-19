@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, App, BoxShadow, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, hsla, point, prelude::FluentBuilder as _, px,
 };
-use gpui_component::{WindowExt as _, h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::{Arg, t, t_args};
 
@@ -35,7 +35,8 @@ fn answer(id: SharedString, glyph: &'static str, label: String, bg: gpui::Hsla, 
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded_full()
+        // (lane buttons) no icon in a circle (Maher): the kit button radius
+        .rounded(px(crate::ui::kit::shape::button()))
         .bg(bg)
         .cursor_pointer()
         .hover(|d| d.opacity(0.9))
@@ -49,7 +50,7 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
     let s = state.read(cx);
     let channel = s.store.channels.get(&ring.channel)?;
     let p = colors(cx);
-    let caller = s.store.display_name(&ring.initiator, None);
+    let caller = crate::ui::people::name_in(&s.store, &ring.initiator, None);
     let (name, picture, group) = match channel {
         v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| file_url(s, f)), true),
         _ => (caller.clone(), user_avatar(s, &ring.initiator, None), false),
@@ -183,7 +184,7 @@ fn outgoing(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
         match s.store.channels.get(&out.channel) {
             Some(v0::Channel::DirectMessage { recipients, .. }) => {
                 let me = s.store.me.clone().unwrap_or_default();
-                recipients.iter().find(|r| **r != me).map(|r| s.store.display_name(r, None))
+                recipients.iter().find(|r| **r != me).map(|r| crate::ui::people::name_in(&s.store, r, None))
             }
             _ => None,
         }
@@ -197,5 +198,6 @@ fn outgoing(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
     v.update(cx, |vs, _| vs.outgoing = None);
     OUT_TONE.with(|t| t.borrow_mut().take());
     voice::leave(cx);
-    window.push_notification(message, cx);
+    let _ = &window;
+    crate::ui::kit::snackbar::notify(message, cx);
 }

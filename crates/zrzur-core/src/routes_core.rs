@@ -8,7 +8,7 @@ use crate::api::{Api, Result, seg};
 
 /// The sign-in page's requests (`components/auth/src/flows/*`), sent
 /// without a session: the token in the path or the body is the proof.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub enum AuthRequest {
     /// `POST /auth/session/login` with credentials, an MFA answer or the
     /// ticket of a verify link (`friendly_name` included by the caller).
@@ -35,6 +35,29 @@ pub enum AuthRequest {
     ConfirmDelete { token: String },
     /// `GET /invites/:code`: what an invite opens (no account needed)
     InviteInfo { code: String },
+}
+
+/// By hand: only the verb and the path's shape (no tokens, passwords,
+/// e-mail addresses or codes in logs)
+impl std::fmt::Debug for AuthRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (method, _, _) = self.parts();
+        let name = match self {
+            AuthRequest::Login(_) => "Login",
+            AuthRequest::CreateAccount { .. } => "CreateAccount",
+            AuthRequest::SendPasswordReset { .. } => "SendPasswordReset",
+            AuthRequest::ResendVerification { .. } => "ResendVerification",
+            AuthRequest::ResetPassword { .. } => "ResetPassword",
+            AuthRequest::VerifyInfo { .. } => "VerifyInfo",
+            AuthRequest::Verify { .. } => "Verify",
+            AuthRequest::RevertEmail { .. } => "RevertEmail",
+            AuthRequest::ChangeRequestInfo { .. } => "ChangeRequestInfo",
+            AuthRequest::AnswerChangeRequest { .. } => "AnswerChangeRequest",
+            AuthRequest::ConfirmDelete { .. } => "ConfirmDelete",
+            AuthRequest::InviteInfo { .. } => "InviteInfo",
+        };
+        write!(f, "AuthRequest::{name} ({method}, <redacted>)")
+    }
 }
 
 impl AuthRequest {
@@ -673,6 +696,14 @@ impl Api {
     /// service's sign-in page (`url`)
     pub async fn start_connection(&self, service: &str, origin: &str) -> Result<Value> {
         self.post(&format!("/users/@me/connections/{}/start", seg(service)), &json!({ "origin": origin })).await
+    }
+
+    /// The same, started by the desktop app (K46): `origin` is the web
+    /// app's, and the server marks the state so the web's return page hands
+    /// the answer on to `zrzur://app/connections/<service>/return`
+    /// (Steam, Twitch and Battle.net take only web addresses).
+    pub async fn start_connection_from_desktop(&self, service: &str, origin: &str) -> Result<Value> {
+        self.post(&format!("/users/@me/connections/{}/start", seg(service)), &json!({ "origin": origin, "desktop": true })).await
     }
 
     /// `POST /users/@me/connections/bluesky/start|finish` (`{ handle }`)

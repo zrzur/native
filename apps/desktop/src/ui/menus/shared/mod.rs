@@ -14,7 +14,7 @@ pub mod apps;
 use std::rc::Rc;
 
 use gpui::{App, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement, SharedString, Styled, div, px};
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -160,14 +160,14 @@ pub fn pin_entry(state: &Entity<AppState>, channel: &str, cx: &App) -> Entry {
     let (st, c) = (state.clone(), channel.to_owned());
     Item::new("pin-toggle", if pinned { t("Unpin") } else { t("Pin to top") }.into_owned())
         .icon("push_pin")
-        .on(move |window, cx| {
+        .on(move |_window, cx| {
             if !prefs::toggle_pin(&st, &c, cx) {
                 let text = zrzur_i18n::t_args(
                     "You can pin up to {PINS_MAX} chats and channels. Unpin one first.",
                     &[("PINS_MAX", zrzur_i18n::Arg::Int(prefs::PINS_MAX as i64))],
                 );
-                use gpui_component::WindowExt as _;
-                window.push_notification(gpui_component::notification::Notification::new().message(text), cx);
+                // (lane motion) the app's one toast
+                crate::ui::kit::snackbar::notify(text, cx);
             }
         })
         .into()

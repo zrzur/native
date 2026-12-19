@@ -234,6 +234,10 @@ mod imp {
             if layered {
                 SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
             }
+            // (secfix) message toasts and the chat over a game never end up
+            // in a screen share or a recording of the monitor (Windows 10
+            // 2004+; older systems ignore it)
+            SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
         }
     }
 
@@ -482,6 +486,30 @@ pub fn hwnd_of(window: &gpui::Window) -> isize {
     }
 }
 
+/// Keeps `window` out of screen shares and recordings (Windows 10 2004+)
+/// while `on`, e.g. while recovery words are on screen (security L2).
+/// Elsewhere it does nothing.
+pub fn exclude_from_capture(window: &gpui::Window, on: bool) {
+    let hwnd = hwnd_of(window);
+    if hwnd != 0 {
+        capture_hwnd(hwnd, !on);
+    }
+}
+
+/// Lets the window `hwnd` into screen capture (`allow`) or keeps it out
+pub fn capture_hwnd(hwnd: isize, allow: bool) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
+        // SAFETY: a top-level window handle of this process; a stale one is refused by the call
+        unsafe {
+            SetWindowDisplayAffinity(hwnd as _, if allow { WDA_NONE } else { WDA_EXCLUDEFROMCAPTURE });
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (hwnd, allow);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -494,4 +522,23 @@ mod tests {
         assert_eq!(key_label("nonsense"), "Shift+`");
         assert!(KeyBind::parse("Ctrl+KeyQ").is_none());
     }
+}
+
+/// (lane detailA) The main window's corners: round on Windows 11, as the
+/// system's own windows (`DWMWA_WINDOW_CORNER_PREFERENCE` = `DWMWCP_ROUND`).
+/// The window manager clips the whole window, so every edge follows the
+/// curve; a maximised window is drawn square by Windows itself. Older
+/// Windows ignore the attribute.
+pub fn round_corners(hwnd: isize) {
+    #[cfg(windows)]
+    unsafe {
+        use std::ffi::c_void;
+        const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+        const DWMWCP_ROUND: u32 = 2;
+        if hwnd != 0 {
+            ffi::DwmSetWindowAttribute(hwnd as *mut c_void, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND as *const u32 as *const c_void, 4);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = hwnd;
 }

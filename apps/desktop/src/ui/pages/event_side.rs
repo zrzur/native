@@ -19,7 +19,7 @@ use gpui::{
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, WeakEntity, Window, div, img,
     prelude::FluentBuilder, px,
 };
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::input::{InputEvent, InputState};
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
@@ -181,29 +181,38 @@ pub fn ics_file_name(title: &str) -> String {
     format!("{}.ics", if clean.is_empty() { "event" } else { &clean })
 }
 
-/// `addToCalendar`: asks where to save the calendar file, then writes it.
+/// `addToCalendar`: the calendar file. (lane events) As the desktop app
+/// saves any file: no dialog, straight into Downloads under a free name, then
+/// opened in the system's calendar app (one press adds it there; the save
+/// dialog was slow to come up and easy to miss).
 pub fn save_ics(v: &Value, place: Option<String>, url: String, cx: &mut App) {
     let text = event_ics(v, place.as_deref(), &url);
     let name = ics_file_name(js(v, "title").unwrap_or_default());
-    let dir = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default();
-    let rx = cx.prompt_for_new_path(&dir, Some(&name));
-    cx.background_executor()
-        .spawn(async move {
-            if let Ok(Ok(Some(path))) = rx.await {
-                let _ = std::fs::write(path, text);
-            }
-        })
-        .detach();
+    let dir = dirs::download_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
+        .unwrap_or_else(std::env::temp_dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let saved = crate::media::download::place(&dir, &name).and_then(|(path, mut f)| {
+        use std::io::Write as _;
+        f.write_all(text.as_bytes()).map(|_| path)
+    });
+    match saved {
+        Ok(path) => cx.open_with_system(&path),
+        Err(e) => log::warn!("events: calendar file not saved: {e}"),
+    }
 }
 
 // ---------------------------------------------------------------- cover
 
 /// `EventCover`: the organiser's picture, or the drawn cover of this event.
-pub fn event_cover(s: &AppState, v: &Value) -> AnyElement {
+/// `radius`: its frame's corners (GPUI clips children square; lane detailA).
+pub fn event_cover(s: &AppState, v: &Value, radius: f32) -> AnyElement {
     let id = js(v, "_id").unwrap_or_default();
     match v.get("cover").and_then(|c| kit::file_url_of(s, c, "event_covers")) {
-        Some(url) => img(url).size_full().object_fit(ObjectFit::Cover).bg(tok::bg_input()).into_any_element(),
-        None => crate::ui::modals::events::drawn_cover(crate::ui::modals::events::cover_kind_for(id), true).into_any_element(),
+        Some(url) => img(url).size_full().rounded(gpui::px(radius)).object_fit(ObjectFit::Cover).bg(tok::bg_input()).into_any_element(),
+        None => crate::ui::modals::events::drawn_cover(crate::ui::modals::events::cover_kind_for(id), true)
+            .rounded(gpui::px(radius))
+            .into_any_element(),
     }
 }
 
@@ -906,7 +915,7 @@ impl Render for EventShare {
                 let this = this.clone();
                 sharing = sharing.row(
                     row("event-link-remove", t("Remove the link").into_owned())
-                        .icon(L::CircleX)
+                        .icon(L::Ban)
                         .description(t("The link stops working at once.").into_owned())
                         .danger(true)
                         .on_click(move |_, cx| {

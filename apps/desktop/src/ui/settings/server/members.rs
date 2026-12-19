@@ -6,6 +6,8 @@
 //! timeout, kick, ban) open their dialogs through `ui/menus/hooks.rs`, like
 //! every other menu.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
@@ -18,7 +20,6 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{InputEvent, InputState},
-    menu::{PopupMenu, PopupMenuItem},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -650,7 +651,7 @@ impl MembersPage {
         let name = user
             .as_ref()
             .map(|u| u.username.clone())
-            .unwrap_or_default();
+            .unwrap_or_else(|| crate::ui::people::name(self.state.read(cx), &ban.id.user, None));
         let page = cx.entity().downgrade();
         let state = self.state.clone();
         let server = self.server.clone();
@@ -707,12 +708,12 @@ impl MembersPage {
             .unwrap_or_else(|| t("All roles").into_owned());
         let role_menu = {
             let page = page.clone();
-            move |mut menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
+            move |mut menu: SelectMenu, _: &mut Window, _: &mut gpui::App| {
                 for (id, name) in std::iter::once((String::new(), t("All roles").into_owned()))
                     .chain(roles.iter().map(|r| (r.0.clone(), r.1.clone())))
                 {
                     let page = page.clone();
-                    menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(name).on_click(move |_, _, cx| {
                         page.update(cx, |this, cx| {
                             this.role = id.clone();
                             this.shown = PAGE;
@@ -735,10 +736,10 @@ impl MembersPage {
             .unwrap_or_default();
         let sort_menu = {
             let page = page.clone();
-            move |mut menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
+            move |mut menu: SelectMenu, _: &mut Window, _: &mut gpui::App| {
                 for (v, label) in sorts.iter().cloned() {
                     let page = page.clone();
-                    menu = menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(label).on_click(move |_, _, cx| {
                         page.update(cx, |this, cx| {
                             this.sort = v;
                             cx.notify();
@@ -861,7 +862,7 @@ impl MembersPage {
             .clone()
             .or_else(|| user.and_then(|u| u.display_name.clone()))
             .or_else(|| user.map(|u| u.username.clone()))
-            .unwrap_or_else(|| uid.clone());
+            .unwrap_or_else(|| crate::ui::people::name(s, &uid, Some(&self.server)));
         let url = match m.avatar.as_ref().or(user.and_then(|u| u.avatar.as_ref())) {
             Some(f) => file_url(s, f),
             None => user_avatar(s, &uid, Some(&self.server)),
@@ -961,7 +962,7 @@ impl MembersPage {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded(px(4.)) // (lane buttons) no icon in a circle
                     .cursor_pointer()
                     .text_color(p.fg_muted)
                     .hover(move |d| d.text_color(danger).bg(hover))
@@ -1058,6 +1059,8 @@ impl MembersPage {
             .px(px(12.))
             .gap(px(12.))
             .items_center()
+            // (lane detailA) a row's radius on the hover fill
+            .rounded(px(crate::ui::kit::shape::SM))
             .hover(move |d| d.bg(hover))
             .when_some(menu_target, |d, (st, sid, member)| {
                 d.on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, w, cx| {
@@ -1147,7 +1150,7 @@ impl MembersPage {
                     let name = user
                         .as_ref()
                         .map(|u| u.username.clone())
-                        .unwrap_or_default();
+                        .unwrap_or_else(|| crate::ui::people::name(s, &ban.id.user, None));
                     let tag = user
                         .as_ref()
                         .map(|u| zrzur_logic::common::user_tag::user_tag(Some(u.discriminator.as_str()), false))
@@ -1211,22 +1214,6 @@ fn start_text(s: impl Into<SharedString>) -> gpui::Div {
 
 fn muted(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
     start_text(s).text_size(px(13.)).text_color(p.fg_secondary)
-}
-
-/// `BotLabel`: the small "Bot" pill.
-fn bot_label(p: &Palette) -> impl IntoElement {
-    div()
-        .flex_none()
-        .h(px(16.))
-        .px(px(5.))
-        .flex()
-        .items_center()
-        .rounded(px(4.))
-        .bg(p.accent)
-        .text_size(px(10.))
-        .font_weight(FontWeight::BOLD)
-        .text_color(gpui::white())
-        .child(t("Bot").into_owned())
 }
 
 impl Render for MembersPage {

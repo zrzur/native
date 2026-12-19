@@ -9,6 +9,8 @@
 //! | `modals/CreateInvite.tsx` (+ `inviteOptions.ts`)   | [`create_invite`]               |
 //! | `modals/LeaveServer.tsx`                           | [`leave_server`]                |
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, StyledImage, Subscription, Window, div, prelude::FluentBuilder, px,
@@ -16,7 +18,6 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -30,9 +31,6 @@ use crate::ui::avatar::{file_url, initials};
 use crate::ui::settings::parts::{self, hrow};
 use crate::ui::{arg, colors, is_rtl, tf};
 
-fn hex(c: u32) -> gpui::Hsla {
-    gpui::rgb(c).into()
-}
 
 /// `--z-live`
 fn live() -> gpui::Hsla {
@@ -114,7 +112,7 @@ impl AddServer {
             s.store
                 .me
                 .clone()
-                .map(|id| s.store.display_name(&id, None))
+                .map(|id| crate::ui::people::name_in(&s.store, &id, None))
                 .unwrap_or_default()
         };
         let empty = t_args("{name}'s server", &[("name", "".into())]);
@@ -927,7 +925,7 @@ impl Render for CreateInvite {
                 .map(|u| {
                     (
                         u.id.clone(),
-                        s.store.display_name(&u.id, None),
+                        crate::ui::people::name_in(&s.store, &u.id, None),
                         u.username.clone(),
                         crate::ui::avatar::user_avatar(s, &u.id, None),
                     )
@@ -1077,17 +1075,16 @@ impl Render for CreateInvite {
         // the two choices (`Choices`: two columns, gap 8)
         let expiry = self.expiry;
         let w_exp = weak.clone();
-        let expiry_select = frame::select_field(
+        let expiry_select = invite_choice(
             &p,
             "invite-expiry",
-            Some(t("Expires after").into_owned().into()),
+            t("Expires after").into_owned(),
             expiry_label(expiry),
-            200.,
             move |mut menu, _, _| {
                 for choice in EXPIRY_CHOICES {
                     let w = w_exp.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(expiry_label(choice))
+                        SelectItem::new(expiry_label(choice))
                             .checked(choice == expiry)
                             .on_click(move |_, window, cx| {
                                 w.update(cx, |v, cx| v.choose(window, cx, |v| v.expiry = choice)).ok();
@@ -1099,16 +1096,15 @@ impl Render for CreateInvite {
         );
         let uses = self.max_uses;
         let w_uses = weak.clone();
-        let uses_select = frame::select_field(
+        let uses_select = invite_choice(
             &p,
             "invite-uses",
-            Some(t("Max uses").into_owned().into()),
+            t("Max uses").into_owned(),
             uses_label(uses),
-            200.,
             move |mut menu, _, _| {
                 for choice in USES_CHOICES {
                     let w = w_uses.clone();
-                    menu = menu.item(PopupMenuItem::new(uses_label(choice)).checked(choice == uses).on_click(
+                    menu = menu.item(SelectItem::new(uses_label(choice)).checked(choice == uses).on_click(
                         move |_, window, cx| {
                             w.update(cx, |v, cx| v.choose(window, cx, |v| v.max_uses = choice)).ok();
                         },
@@ -1130,7 +1126,7 @@ impl Render for CreateInvite {
         };
 
         Frame::new("create-invite")
-            .title(tf("Invite friends to {0}", &[arg(self.place.clone())]))
+            .title(tf("Invite friends to {0}", &[arg(crate::ui::pages::applications::isolate(&self.place))]) /* (lane sweep) */)
             .description(t("Send it straight to a friend, or share the link.").into_owned())
             .max_height(680.)
             .child(
@@ -1233,7 +1229,7 @@ impl Render for LeaveServer {
         let weak = cx.entity().downgrade();
         let w2 = weak.clone();
         Frame::new("leave-server")
-            .title(tf("Leave {0}?", &[arg(self.name.clone())]))
+            .title(tf("Leave {0}?", &[arg(crate::ui::pages::applications::isolate(&self.name))]) /* (lane sweep) */)
             .danger()
             .disabled(self.busy)
             .error(self.error.clone())
@@ -1285,4 +1281,31 @@ pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, st
         _ => return false,
     }
     true
+}
+
+/// `Choice` of CreateInvite.tsx: 12/600 secondary label, 4 above the
+/// select; the two share the row (`Choices`: 1fr 1fr, gap 8) of the
+/// 440 dialog's content.
+fn invite_choice(
+    p: &crate::theme::Palette,
+    id: &'static str,
+    label: String,
+    value: String,
+    menu: impl Fn(SelectMenu, &mut Window, &mut gpui::App) -> SelectMenu
+        + 'static,
+) -> gpui::Div {
+    v_flex()
+        .w_full()
+        .gap(px(4.))
+        .when(is_rtl(), |d| d.items_end())
+        .child(
+            div()
+                .when(is_rtl(), |d| d.text_right())
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.fg_secondary)
+                .child(label),
+        )
+        .child(crate::ui::settings::parts::select(p, id, value, 214., menu))
 }

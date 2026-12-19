@@ -1,0 +1,131 @@
+# Vendored upstream crates
+
+Copies of upstream crates, at the same version as on crates.io, used through
+`[patch.crates-io]` in the workspace `Cargo.toml` (Maher 2026-12-18, decision
+K29). Each keeps its own licence file and its upstream copyright. Every change
+we make is marked `(Zrzur)` in the code and listed here, so it can be reapplied
+on an upgrade and offered upstream.
+
+## gpui_platform_windows 0.3.0 (Apache-2.0, Zed Industries)
+
+- Frames on demand: the vsync thread used to invalidate every window at every
+  vsync, so GPUI's frame callback ran 60+ times a second even when idle or
+  minimised. The window now implements `PlatformWindow::frame_waker` (GPUI
+  0.3's hook for demand-driven platforms): it marks the window as wanting a
+  frame and unparks the vsync thread. The vsync thread repaints only windows
+  that want a frame and can present, and parks (checking presentability and
+  the GPU device every 250 ms) when none does. A window shown again is marked,
+  and a re-entrant draw that had to be deferred marks itself.
+  Measured (debug build, home, 30 s): 1.9 % -> 0.8 % of a core shown,
+  2.8 % -> 1.1 % minimised; the VSyncProvider thread idles.
+  Files: `src/platform.rs`, `src/window.rs`, `src/events.rs`.
+- Pointer leave: `WM_MOUSELEAVE` / `WM_NCMOUSELEAVE` only cleared the
+  window's "hovered" flag, so GPUI kept hit-testing at the last position
+  inside the window and the last hovered element (a message row, a channel,
+  a button) stayed highlighted after the pointer went to another window or
+  app. When the pointer is really outside (the root window under it is not
+  this one), the window now sends `PlatformInput::MouseExited` with the
+  pointer's real client position and remembers that position (so a move back
+  in at the same point is not dropped as a repeat). The same check runs when
+  a mouse capture ends (button released outside) and when the window is
+  deactivated (another window came up over a still pointer). The exit is sent
+  only after the real pointer was over the window at a client move
+  (`pointer_inside`): a `WM_MOUSEMOVE` posted by a test tool while the
+  pointer is elsewhere still hovers at its own coordinates (Windows answers
+  its leave tracking with an immediate `WM_MOUSELEAVE`, which then changes
+  nothing).
+  `handle_mouse_leave_msg`, `report_pointer_outside`,
+  `leave_if_pointer_outside` in `src/events.rs`.
+
+## gpui 0.3.0 (Apache-2.0, Zed Industries)
+
+- Hover follows the pointer when it does not move: `MouseExited` now sets
+  `Window::mouse_position` to where the pointer went (so the next frame's
+  hit test is empty) and then re-runs the mouse-move listeners there
+  (`Window::resync_hover`), because hover styles, group hovers and
+  `on_hover` only re-check on a move; every hover clears and its view
+  repaints at once. After a scroll, the frame that follows re-runs them too,
+  so the row that scrolled under a still pointer becomes the hovered one.
+  Skipped while dragging, while a hitbox holds the pointer, and in keyboard
+  modality. The synthetic move carries the last real pressed button.
+  File: `src/window.rs` (`dispatch_event`, `draw`, `resync_hover`).
+
+- `LineLayout::rtl`: byte ranges laid out right to left. Empty for GPUI's
+  own shaping (nothing changes then). When set, the glyphs are in visual
+  order and `x_for_index`, `index_for_x` and `closest_index_for_x` map
+  offsets and x per cluster (before a right-to-left cluster = its right
+  edge). `paint_line` looks a glyph's colour up again when the glyphs go back
+  to an earlier offset. `ShapedLine::with_layout` swaps in such a layout.
+  Every `LineLayout { .. }` literal in the vendored crates gained
+  `..Default::default()`.
+  Files: `src/text_system/line_layout.rs`, `src/text_system/line.rs`.
+- `Hitbox::covered_in(area, window)` and `Hitbox::was_drawn(window)`: what
+  hitboxes drawn after an element cover of it in the last frame (later
+  siblings, menus, popovers, dialogs): each one's bounds (clipped to its own
+  content mask) and corner radius. A div records its hitbox's radius
+  (`Window::set_hitbox_radius`, a side table of the frame, so the
+  `Hitbox` struct and its literals in gpui-base stay as they are). The
+  app's web players are native child windows that the system draws above
+  GPUI's content, so they cut these shapes out (or hide) to keep menus and
+  dialogs visible with their rounded corners (shadows are not cut: no
+  shadow falls on a player). Files: `src/window.rs`, `src/elements/div.rs`.
+- Scrolling feel (Maher 2026-12-18, scroll fix): one wheel distance and
+  speed everywhere, and smooth wheel scrolling. `src/scroll_feel.rs` holds
+  the app's `ScrollFeel` (pixels per wheel line, 100/3 so a Windows notch is
+  100 px as in a browser; a speed factor; smooth on/off) and
+  `ScrollEvent::felt_delta`, used by `div` (`src/elements/div.rs`), `list`
+  (`src/elements/list.rs`) and gpui-base's scroll areas instead of each
+  element's own line height (20 px in `list`, the text line height in a
+  `div`). A wheel notch from a mouse (`ScrollDelta::Lines`) is played out
+  over a few frames (`Window::queue_smooth_scroll`, `step_smooth_scroll` in
+  `src/window.rs`, exponential with `SMOOTH_TIME` 30 ms) as pixel events at
+  the pointer; touchpads and reduced motion scroll directly.
+- `ListState::estimate_unmeasured_heights` (`src/elements/list.rs`): items not
+  measured yet count as the average measured height, items spliced in get
+  that guess, and a width change keeps each item's old height as its guess,
+  so a scrollbar over a long list has the right size and place before every
+  row was drawn.
+
+## gpui-base 1.0.0 (Apache-2.0, Longbridge)
+
+- Inputs show mixed Arabic and Latin in visual order:
+  `src/input/bidi_line.rs` splits a line into UAX #9 visual runs (direction
+  from the first strong letter, like `dir="auto"`), shapes each on its own
+  (spaces at the ends of a right-to-left run apart, on the right side) and
+  sets `LineLayout::rtl`. Used for single-line inputs, placeholders and each
+  wrapped row in `src/input/base/element.rs` `layout_lines`. Checked against
+  Chrome with "مرحبا Zrzur سلام 123" and "سلام 1ك23 و Zrzur 2026 نعم"; a click
+  puts the caret in the clicked cluster.
+- An empty field puts its caret at the start edge of the field's own
+  direction (right in a right-to-left layout), not at offset 0 of the
+  placeholder: a Latin or digits-only placeholder (`you@example.com`,
+  `000000`) in an Arabic UI used to pull it to the left. An empty text area
+  also aligns its placeholder by the layout direction instead of the
+  placeholder's first strong letter. `empty_field_align` and
+  `empty_caret_x` in `src/input/base/element.rs` (`layout_cursors`,
+  `caret_for`, and the line-alignment loops in prepaint), with tests.
+- Text starts at the interface's edge, each line in its own reading order
+  (Maher 2026-12-18, evening; replaces the per-text alignment of that
+  morning): Arabic typed in the English interface starts at the left edge,
+  English in the Arabic interface at the right edge. A single-line field
+  keeps the alignment the `Input` gave it (`Field::ltr`, centred fields
+  theirs); every paragraph of a text area is placed at `start_edge` (the
+  prepaint line-alignment loops). Each paragraph is still ordered by its
+  own first strong letter, a paragraph with no letter (empty, digits,
+  emoji) by the whole text's, else the interface's (`paragraph_align`,
+  `LineLayout::para_rtl`). Wrapped rows share one
+  UAX #9 analysis of their paragraph (`paragraph_bidi`, `shape_row`), so a
+  row starting with a Latin word in an Arabic paragraph stays right to left
+  and a `/` at a row's edge is resolved in the paragraph. Neutrals at the
+  ends of a right-to-left run (`**`, `#`, `»`, emoji) are shaped one
+  grapheme each in reverse, paired marks mirrored (`»` reads `«`). Rows with
+  inline tokens (custom emoji) are laid out in visual order too
+  (`visual_pieces`; a token is a neutral, its Latin id not counted;
+  `InlineFragment::rtl`, `InputLine::left_x_for_index`,
+  `LineLayout::token_position_for_index`). Rules re-exported as `input::text_direction` (doc-hidden) and tested in
+  the app (`apps/desktop/src/ui/chat.rs`, `composer_direction_tests`).
+- Scrollbars can be hidden by the person's setting
+  (`set_scrollbars_hidden`, `src/scrollbar.rs`), and scroll areas use
+  GPUI's `felt_delta` (`src/virtual_list.rs`, `src/scroll_bounce.rs`,
+  `src/scrollable_mask.rs`, which also lets smooth-wheel pixel steps count
+  as vertical wheel input).

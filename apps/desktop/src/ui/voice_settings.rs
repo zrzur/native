@@ -8,8 +8,9 @@
 //! when made and redraws while the meter moves), or [`render`] inside a
 //! view that observes `voice::entity`.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{StatefulInteractiveElement, AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px, relative};
-use gpui_component::menu::PopupMenuItem;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 use zrzur_voice::{Settings, Suppression};
@@ -168,7 +169,7 @@ fn device_select(p: &Palette, id: &'static str, names: &[String], chosen: &str, 
         for name in std::iter::once(String::new()).chain(names.iter().cloned()) {
             let label = if name.is_empty() { t("Default").into_owned() } else { name.clone() };
             let checked = name == chosen;
-            menu = menu.item(PopupMenuItem::new(label).checked(checked).on_click(move |_, _, cx| {
+            menu = menu.item(SelectItem::new(label).checked(checked).on_click(move |_, _, cx| {
                 let pick = name.clone();
                 voice::update_settings(cx, move |s: &mut Settings| {
                     if input {
@@ -226,7 +227,7 @@ fn suppression_select(p: &Palette, current: Suppression) -> impl IntoElement {
     select(p, "vs-ns-s", suppression_name(current), 280., move |mut menu, _, _| {
         for level in Suppression::ALL {
             menu = menu.item(
-                PopupMenuItem::new(suppression_name(level))
+                SelectItem::new(suppression_name(level))
                     .checked(level == current)
                     .on_click(move |_, _, cx| voice::update_settings(cx, move |s: &mut Settings| s.suppression = level)),
             );

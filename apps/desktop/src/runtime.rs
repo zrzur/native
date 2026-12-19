@@ -34,6 +34,10 @@ use gpui::http_client::{
     http::HeaderValue,
 };
 
+/// Most bytes one answer to GPUI may have (pictures, icons); a larger one
+/// is refused instead of filling memory
+const MAX_BODY: u64 = 100 << 20;
+
 /// GPUI's HTTP client (avatars, icons, attachments) on reqwest.
 pub struct ReqwestHttp {
     follow: reqwest::Client,
@@ -48,12 +52,15 @@ impl ReqwestHttp {
         let build = |policy| {
             reqwest::Client::builder()
                 .user_agent(ua)
+                .connect_timeout(std::time::Duration::from_secs(10))
                 .redirect(policy)
                 .build()
                 .expect("reqwest client")
         };
         Arc::new(Self {
-            follow: build(reqwest::redirect::Policy::limited(10)),
+            // (secfix) pictures from other sites may move to a CDN, but a
+            // redirect never drops TLS (no http, no file:)
+            follow: build(zrzur_core::net_policy::tls_redirects()),
             no_follow: build(reqwest::redirect::Policy::none()),
             rt,
             user_agent: HeaderValue::from_static(ua),
@@ -97,6 +104,24 @@ impl HttpClient for ReqwestHttp {
                 }
             };
 
+            // only web addresses: no file:, data: or other schemes
+            if !matches!(parts.uri.scheme_str(), Some("https" | "http")) {
+                anyhow::bail!("only http(s) addresses are fetched");
+            }
+            // (perf) a picture fetched before: from the disk, no network
+            let cached_url = (parts.method == http_client::Method::GET && bytes.is_empty())
+                .then(|| parts.uri.to_string())
+                .filter(|u| disk_cache::cacheable(u));
+            if let Some(url) = cached_url.clone() {
+                let hit = rt.spawn_blocking(move || disk_cache::read(&url)).await.ok().flatten();
+                if let Some((kind, body)) = hit {
+                    let mut builder = http_client::Response::builder().status(200);
+                    if let Some(kind) = kind {
+                        builder = builder.header("content-type", kind);
+                    }
+                    return Ok(builder.body(AsyncBody::from(body))?);
+                }
+            }
             let joined = rt.spawn(async move {
                 let mut rb = client
                     .request(parts.method, parts.uri.to_string())
@@ -105,13 +130,31 @@ impl HttpClient for ReqwestHttp {
                 if let Some(t) = timeout {
                     rb = rb.timeout(t);
                 }
-                let resp = rb.send().await?;
+                let mut resp = rb.send().await?;
                 let status = resp.status();
                 let headers = resp.headers().clone();
-                let body = resp.bytes().await?;
+                if resp.content_length().is_some_and(|n| n > MAX_BODY) {
+                    anyhow::bail!("answer too large");
+                }
+                let mut body = Vec::new();
+                while let Some(chunk) = resp.chunk().await? {
+                    if (body.len() + chunk.len()) as u64 > MAX_BODY {
+                        anyhow::bail!("answer too large");
+                    }
+                    body.extend_from_slice(&chunk);
+                }
                 anyhow::Ok((status, headers, body))
             });
             let (status, headers, body) = joined.await??;
+            if let Some(url) = cached_url
+                && status == 200
+            {
+                let kind = headers.get("content-type").and_then(|v| v.to_str().ok()).map(str::to_owned);
+                if kind.as_deref().is_none_or(|k| k.starts_with("image/")) {
+                    let copy = body.clone();
+                    rt.spawn_blocking(move || disk_cache::write(&url, kind.as_deref(), &copy));
+                }
+            }
 
             let mut builder = http_client::Response::builder().status(status);
             if let Some(h) = builder.headers_mut() {
@@ -119,5 +162,129 @@ impl HttpClient for ReqwestHttp {
             }
             Ok(builder.body(AsyncBody::from(body))?)
         })
+    }
+}
+
+/// (lane infra) The first `limit` bytes of `url` through GPUI's HTTP client
+/// (a text attachment's preview): screens never hold an HTTP client
+/// themselves (`ui/no_http.rs`). A non-2xx answer is an error.
+pub fn fetch_start(cx: &gpui::App, url: String, limit: u64) -> impl Future<Output = anyhow::Result<Vec<u8>>> + 'static {
+    let client = cx.http_client();
+    async move {
+        let mut res = client.get(&url, AsyncBody::empty(), true).await?;
+        anyhow::ensure!(res.status().is_success(), "status {}", res.status());
+        let mut bytes = Vec::new();
+        res.body_mut().take(limit).read_to_end(&mut bytes).await?;
+        Ok(bytes)
+    }
+}
+
+/// (perf, Maher 2026-12-16: "the profile and its pictures take long to
+/// load") Pictures from the file server that never change under their
+/// address: avatars, server icons, banners, profile backgrounds, emoji,
+/// stickers and role icons. A new picture gets a new id, so a copy on disk
+/// is good forever; each launch and each profile opens them from the disk
+/// instead of the network. Attachments are not kept (they can be large and
+/// private). The folder is trimmed to `LIMIT`, oldest first.
+mod disk_cache {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    const TAGS: [&str; 8] = ["avatars", "icons", "banners", "backgrounds", "emojis", "stickers", "role_icons", "server_icons"];
+    const LIMIT: u64 = 256 * 1024 * 1024;
+    const MAX_ONE: usize = 8 * 1024 * 1024;
+    static WRITES: AtomicU32 = AtomicU32::new(0);
+
+    /// `https://<files>/<tag>/<id>` (or `/<tag>/<id>/original`) with a kept tag
+    pub fn cacheable(url: &str) -> bool {
+        let Some(rest) = url.strip_prefix("https://") else { return false };
+        if rest.contains('?') || rest.contains('#') {
+            return false;
+        }
+        let mut seg = rest.split('/').skip(1);
+        let (Some(tag), Some(id)) = (seg.next(), seg.next()) else { return false };
+        TAGS.contains(&tag) && !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    }
+
+    fn dir() -> PathBuf {
+        crate::session::data_dir().join("cache").join("pictures")
+    }
+
+    /// FNV-1a, 128 bits from two seeds: the same name on every run
+    fn name(url: &str) -> String {
+        let hash = |seed: u64| url.bytes().fold(seed, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+        format!("{:016x}{:016x}", hash(0xcbf29ce484222325), hash(0x84222325cbf29ce4))
+    }
+
+    /// The kept copy: its content type (first line) and bytes
+    pub fn read(url: &str) -> Option<(Option<String>, Vec<u8>)> {
+        let data = std::fs::read(dir().join(name(url))).ok()?;
+        let nl = data.iter().position(|b| *b == b'\n')?;
+        let kind = std::str::from_utf8(&data[..nl]).ok()?.to_owned();
+        let body = data[nl + 1..].to_vec();
+        (!body.is_empty()).then_some(((!kind.is_empty()).then_some(kind), body))
+    }
+
+    pub fn write(url: &str, kind: Option<&str>, body: &[u8]) {
+        if body.is_empty() || body.len() > MAX_ONE {
+            return;
+        }
+        let dir = dir();
+        if std::fs::create_dir_all(&dir).is_err() {
+            return;
+        }
+        let mut data = Vec::with_capacity(body.len() + 32);
+        data.extend_from_slice(kind.unwrap_or("").replace('\n', "").as_bytes());
+        data.push(b'\n');
+        data.extend_from_slice(body);
+        // written whole under another name, then renamed: never half a file
+        let path = dir.join(name(url));
+        let tmp = path.with_extension("part");
+        if std::fs::write(&tmp, &data).is_ok() && std::fs::rename(&tmp, &path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        if WRITES.fetch_add(1, Ordering::Relaxed) % 100 == 0 {
+            trim(&dir);
+        }
+    }
+
+    /// Oldest first until the folder is under `LIMIT` again
+    fn trim(dir: &std::path::Path) {
+        let Ok(list) = std::fs::read_dir(dir) else { return };
+        let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = list
+            .flatten()
+            .filter_map(|e| {
+                let m = e.metadata().ok()?;
+                Some((m.modified().ok()?, m.len(), e.path()))
+            })
+            .collect();
+        let mut total: u64 = files.iter().map(|f| f.1).sum();
+        if total <= LIMIT {
+            return;
+        }
+        files.sort_by_key(|f| f.0);
+        for (_, len, path) in files {
+            if total <= LIMIT * 3 / 4 {
+                break;
+            }
+            if std::fs::remove_file(&path).is_ok() {
+                total -= len;
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn only_file_server_pictures() {
+            assert!(super::cacheable("https://cdn.zrzur.com/avatars/01HZY8ABCDEF"));
+            assert!(super::cacheable("https://cdn.zrzur.com/emojis/01HZY8ABCDEF/original"));
+            assert!(!super::cacheable("https://cdn.zrzur.com/attachments/01HZY8ABCDEF"));
+            assert!(!super::cacheable("http://cdn.zrzur.com/avatars/01HZY8ABCDEF"));
+            assert!(!super::cacheable("https://cdn.zrzur.com/avatars/01HZY8?x=1"));
+            assert!(!super::cacheable("https://cdn.zrzur.com/avatars/../../etc"));
+            assert_eq!(super::name("a"), super::name("a"));
+            assert_ne!(super::name("a"), super::name("b"));
+        }
     }
 }

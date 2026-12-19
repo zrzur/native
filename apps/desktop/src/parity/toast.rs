@@ -27,6 +27,24 @@ pub enum Activation {
 
 static SENDER: OnceLock<futures::channel::mpsc::UnboundedSender<Activation>> = OnceLock::new();
 
+/// Activations from before the window was up (a toast that started Zrzur),
+/// and the last one handed on (both Windows paths may report one click)
+static WAITING: Mutex<(Vec<Activation>, Option<(Activation, std::time::Instant)>)> = Mutex::new((Vec::new(), None));
+
+/// Hands a toast's activation to the app: now, or once the window is up.
+/// The same activation twice within 2 s is one click.
+pub fn deliver(action: Activation) {
+    let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+    if w.1.as_ref().is_some_and(|(last, at)| *last == action && at.elapsed() < std::time::Duration::from_secs(2)) {
+        return;
+    }
+    w.1 = Some((action.clone(), std::time::Instant::now()));
+    match SENDER.get() {
+        Some(tx) => drop(tx.unbounded_send(action)),
+        None => w.0.push(action),
+    }
+}
+
 /// One toast to show
 struct Toast {
     title: String,
@@ -56,7 +74,13 @@ pub fn parse_arguments(arguments: &str, reply: Option<String>) -> Option<Activat
 /// After the window opened: carry out what the person does with a toast.
 pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<Activation>();
-    let _ = SENDER.set(tx);
+    {
+        let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+        for action in w.0.drain(..) {
+            let _ = tx.unbounded_send(action);
+        }
+        let _ = SENDER.set(tx);
+    }
     cx.spawn(async move |cx: &mut AsyncApp| {
         while let Some(action) = rx.next().await {
             cx.update(|cx| act(&state, window, action, cx));
@@ -69,17 +93,20 @@ fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Activation, cx
     match action {
         Activation::Open(channel) => {
             crate::desktop::tray::show(window, cx);
-            let route = match state.read(cx).store.channels.get(&channel) {
-                Some(v0::Channel::TextChannel { server, .. }) => Route::Channel { server: server.clone(), channel },
-                Some(_) => Route::Conversation(channel),
-                None => return,
-            };
-            state.update(cx, |s, cx| {
-                if s.settings.is_some() {
-                    s.close_settings(cx);
-                }
-                s.navigate(route, cx)
-            });
+            if !open(state, &channel, cx) {
+                // a toast that started Zrzur: the conversation once the
+                // account has loaded
+                let state = state.clone();
+                cx.spawn(async move |cx: &mut AsyncApp| {
+                    for _ in 0..60 {
+                        cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                        if cx.update(|cx| open(&state, &channel, cx)) {
+                            break;
+                        }
+                    }
+                })
+                .detach();
+            }
         }
         Activation::Reply(channel, text) => {
             let allowed = can(&state.read(cx).store, &channel, Permission::SendMessage);
@@ -88,6 +115,22 @@ fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Activation, cx
             }
         }
     }
+}
+
+/// Opens the conversation; false while it is not known yet.
+fn open(state: &Entity<AppState>, channel: &str, cx: &mut App) -> bool {
+    let route = match state.read(cx).store.channels.get(channel) {
+        Some(v0::Channel::TextChannel { server, .. }) => Route::Channel { server: server.clone(), channel: channel.to_owned() },
+        Some(_) => Route::Conversation(channel.to_owned()),
+        None => return false,
+    };
+    state.update(cx, |s, cx| {
+        if s.settings.is_some() {
+            s.close_settings(cx);
+        }
+        s.navigate(route, cx)
+    });
+    true
 }
 
 /// Shows the notification for `message` (`title` and `body` from
@@ -104,7 +147,8 @@ pub fn show(state: &AppState, title: String, body: String, message: &v0::Message
     let avatar = if streamer || message.masquerade.as_ref().is_some_and(|m| m.avatar.is_some()) {
         None
     } else {
-        crate::ui::avatar::user_avatar(state, &message.author, server.as_deref())
+        // a webhook's own picture (our file server) or its default face
+        crate::ui::avatar::message_avatar(state, message, server.as_deref())
     };
     let toast = Toast {
         title,
@@ -130,6 +174,15 @@ pub fn show(state: &AppState, title: String, body: String, message: &v0::Message
         #[allow(unreachable_code)]
         crate::notify::show(toast.title, toast.body);
     });
+}
+
+/// (dev command `toast-test <channel>`) a toast for that conversation
+#[cfg(windows)]
+pub fn show_test(channel: &str) {
+    let toast = Toast { title: "Zrzur".into(), body: "Toast activation test".into(), channel: channel.to_owned(), avatar: None, reply: true };
+    if let Err(e) = imp::show(&toast) {
+        log::warn!("toast-test: {e}");
+    }
 }
 
 /// `&`, `<`, `>`, quotes: the text goes into the toast's XML
@@ -183,32 +236,40 @@ fn xml(t: &Toast, picture: Option<&std::path::Path>) -> String {
 /// by its address so a second message does not fetch it again.
 fn picture(url: &str) -> Option<std::path::PathBuf> {
     let dir = crate::session::data_dir().join("notification-pictures");
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in url.bytes() {
-        hash ^= b as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    let path = dir.join(format!("{hash:016x}.png"));
+    // (secfix) named by SHA-256 of the address: another address cannot be
+    // made to land on (and swap) a cached picture
+    use sha2::Digest as _;
+    let hash: String = sha2::Sha256::digest(url.as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect();
+    let path = dir.join(format!("{hash}.png"));
     if path.exists() {
         return Some(path);
     }
     let bytes: Vec<u8> = if url.starts_with("https://") || url.starts_with("http://") {
         let small = crate::ui::avatar::at_display_size(url, 48.);
+        // (secfix) the shared capped client: same-origin redirects, TLS,
+        // a small picture only (4 MiB, also without a Content-Length)
         let fetch = async move {
-            let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(5)).build().ok()?;
-            let res = client.get(&small).send().await.ok()?.error_for_status().ok()?;
-            // a picture, and a small one
-            if res.content_length().is_some_and(|n| n > 4 * 1024 * 1024) {
-                return None;
-            }
-            res.bytes().await.ok().map(|b| b.to_vec())
+            tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                zrzur_core::net_policy::get_capped(&small, 4 * 1024 * 1024),
+            )
+            .await
+            .ok()?
+            .ok()
         };
         crate::runtime::runtime().block_on(fetch)?
     } else {
         use gpui::AssetSource as _;
         crate::assets::Assets.load(url).ok().flatten()?.into_owned()
     };
-    let image = image::load_from_memory(&bytes).ok()?;
+    // (secfix) decoded within limits: a sender's picture, never a huge one
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    let image = reader.decode().ok()?;
     let image = image.resize_to_fill(96, 96, image::imageops::FilterType::Triangle);
     std::fs::create_dir_all(&dir).ok()?;
     // keep the folder small: start over past a few hundred pictures
@@ -248,9 +309,7 @@ mod imp {
             if let Ok(args) = args.ok().and_then(|a| a.cast::<ToastActivatedEventArgs>()) {
                 let arguments = args.Arguments().map(|a| a.to_string_lossy()).unwrap_or_default();
                 if let Some(action) = parse_arguments(&arguments, reply_text(&args)) {
-                    if let Some(tx) = SENDER.get() {
-                        let _ = tx.unbounded_send(action);
-                    }
+                    deliver(action);
                 }
             }
             Ok(())
@@ -277,8 +336,11 @@ mod linux {
 
     pub(super) fn show(t: &Toast) {
         let mut n = notify_rust::Notification::new();
+        // (secfix) servers that read body markup would draw a sender's
+        // `<a>`/`<img>`: the text is escaped
+        let body = t.body.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         n.summary(&t.title)
-            .body(&t.body)
+            .body(&body)
             .appname("Zrzur")
             .hint(notify_rust::Hint::DesktopEntry(crate::platform::identity::APP_ID.into()))
             .action("default", "Open");

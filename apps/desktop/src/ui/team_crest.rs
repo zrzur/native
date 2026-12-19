@@ -36,7 +36,9 @@ impl Crest {
     pub fn default_new() -> Crest {
         Crest {
             shape: "blade".into(),
-            symbol: "crossed-swords".into(),
+            // (lane features) Maher's no-cross rule: the web's default
+            // "crossed-swords" is a cross; a new team starts with the shield
+            symbol: "shield".into(),
             colour: "raspberry".into(),
             accent: None,
         }

@@ -9,15 +9,15 @@
 //! The rules and arithmetic (`pollModel.ts`) and the card in the message
 //! list (`PollCard.tsx`) are in `ui/poll.rs`.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     Anchor, AnchoredPositionMode, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, anchored, deferred,
     div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    h_flex,
     input::{InputEvent, InputState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use zrzur_core::models as v0;
@@ -75,6 +75,13 @@ pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App,
 }
 
 /// `--z-border-subtle`
+/// (lane dnd) the answers' list for dnd/sortable.rs
+const ANSWERS_LIST: &str = "poll-answers";
+
+fn tok_fg() -> gpui::Hsla {
+    crate::ui::frame::tok::fg_primary()
+}
+
 fn border_subtle() -> gpui::Hsla {
     gpui::white().opacity(0.06)
 }
@@ -418,7 +425,13 @@ impl Render for CreatePoll {
                 .text_color(p.fg_secondary)
                 .child(t("Answers").into_owned()),
         );
-        for (index, row) in self.answers.iter().enumerate() {
+        // (lane dnd) answers move by dragging their handle (dnd/sortable.rs),
+        // as channels move in the channel list (Maher, 2026-12-15: no up/down/x)
+        let keys: Vec<String> = self.answers.iter().map(|r| r.input.entity_id().to_string()).collect();
+        let shown = crate::ui::dnd::sortable::order(ANSWERS_LIST, &keys);
+        for index in shown {
+            let row = &self.answers[index];
+            let key = keys[index].clone();
             let w = weak.clone();
             let strong = border_strong();
             let emoji_button = div()
@@ -457,39 +470,40 @@ impl Render for CreatePoll {
                     )
                     .with_priority(2)
                 });
-            let (w1, w2, w3) = (weak.clone(), weak.clone(), weak.clone());
+            let w3 = weak.clone();
+            let row_group: SharedString = format!("poll-row-{key}").into();
+            // a quiet bin while the pointer is on the row, and the handle
             let tools = crate::ui::kit::hrow()
                 .flex_none()
                 .gap(px(4.))
-                .child(tool_button(
-                    format!("poll-up-{index}").into(),
-                    "caret-up",
-                    index == 0,
-                    cx,
-                    move |_, cx| {
-                        w1.update(cx, |this, cx| this.move_answer(index, -1, cx)).ok();
-                    },
-                ))
-                .child(tool_button(
-                    format!("poll-down-{index}").into(),
-                    "caret-down",
-                    index + 1 == count,
-                    cx,
-                    move |_, cx| {
-                        w2.update(cx, |this, cx| this.move_answer(index, 1, cx)).ok();
-                    },
-                ))
-                .child(tool_button(
+                .child(div().opacity(0.).group_hover(row_group.clone(), |d| d.opacity(1.)).child(tool_button(
                     format!("poll-remove-{index}").into(),
-                    "x",
+                    "trash",
                     false,
                     cx,
                     move |window, cx| {
                         w3.update(cx, |this, cx| this.remove_answer(index, window, cx)).ok();
                     },
+                )))
+                .child(crate::ui::dnd::sortable::grip(
+                    ANSWERS_LIST,
+                    &key,
+                    div()
+                        .id(SharedString::from(format!("poll-grip-{key}")))
+                        .flex_none()
+                        .size(px(32.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .hover({
+                            let h = p.hover;
+                            move |d| d.bg(h)
+                        })
+                        .child(web_icon("dots-six-vertical", 16., parts::icon_muted())),
                 ));
-            group = group.child(
-                crate::ui::kit::hrow()
+            let row_el = crate::ui::kit::hrow()
+                    .group(row_group)
                     .w_full()
                     .min_w_0()
                     .items_center()
@@ -502,9 +516,50 @@ impl Render for CreatePoll {
                             .min_w_0()
                             .child(frame::text_field(window, cx, None, &row.input, None)),
                     )
-                    .child(tools),
-            );
+                    .child(tools);
+            group = group.child(crate::ui::dnd::sortable::item(ANSWERS_LIST, &key, row_el.into_any_element()));
         }
+        // the lifted copy shows the answer's words
+        let texts: std::collections::HashMap<String, String> =
+            keys.iter().cloned().zip(answers.iter().map(|(text, _)| text.clone())).collect();
+        let w_drop = weak.clone();
+        group = group.children(crate::ui::dnd::sortable::controller(
+            ANSWERS_LIST,
+            move |key| {
+                crate::ui::kit::hrow()
+                    .w_full()
+                    .px(px(12.))
+                    .gap(px(12.))
+                    .child(crate::ui::poll::web_icon("smiley", 20., parts::icon_muted()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(14.))
+                            .text_color(tok_fg())
+                            .truncate()
+                            .child(texts.get(key).cloned().unwrap_or_default()),
+                    )
+                    .child(crate::ui::poll::web_icon("dots-six-vertical", 16., parts::icon_muted()))
+                    .into_any_element()
+            },
+            std::rc::Rc::new(move |order, window, cx| {
+                w_drop
+                    .update(cx, |this, cx| {
+                        let mut rows = std::mem::take(&mut this.answers);
+                        for k in &order {
+                            if let Some(i) = rows.iter().position(|r| r.input.entity_id().to_string() == *k) {
+                                this.answers.push(rows.remove(i));
+                            }
+                        }
+                        this.answers.append(&mut rows);
+                        this.picker = None;
+                        this.renumber(window, cx);
+                        cx.notify();
+                    })
+                    .ok();
+            }),
+        ));
         if count < ANSWERS_MAX {
             let w = weak.clone();
             group = group.child(
@@ -532,7 +587,7 @@ impl Render for CreatePoll {
                 for hours in POLL_DURATIONS {
                     let w = w.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(duration_label(hours))
+                        SelectItem::new(duration_label(hours))
                             .checked(hours == current)
                             .on_click(move |_, _, cx| {
                                 w.update(cx, |this, cx| {
@@ -970,7 +1025,7 @@ impl Render for PollVoters {
             }
         } else {
             for u in &self.users {
-                let name = s.store.display_name(&u.id, server.as_deref());
+                let name = crate::ui::people::name_in(&s.store, &u.id, server.as_deref());
                 let url = crate::ui::avatar::user_avatar(s, &u.id, server.as_deref());
                 list = list.child(
                     crate::ui::kit::hrow()

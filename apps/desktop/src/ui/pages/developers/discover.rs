@@ -4,6 +4,8 @@
 //! Discover, edit how it is listed, preview the card, take it off at any
 //! time (`/bots/:id/discover`). Only public bots can be listed.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div,
@@ -12,18 +14,20 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
+use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
 
-use crate::state::{AppState, Route};
+use crate::state::AppState;
 use crate::ui::discover::{BOT_CATEGORIES, category_label, language_label};
 use crate::ui::home_kit::{self as kit, js};
 use crate::ui::settings::server::layout::{SaveBar, box_bg, error_text, start, success};
 use crate::ui::settings::parts::{self, hrow, text};
+// K34 listing requirements, shared with the server's Discovery page
+use crate::ui::discover_listing as listing;
 use crate::ui::colors;
 
 const MAX_TAGS: usize = 5;
@@ -168,7 +172,7 @@ impl DiscoverTab {
             &self.state,
             cx,
             move |api| async move {
-                match api.bot_discover(&bot, reqwest::Method::GET, None).await {
+                match api.bot_listing(&bot, Op::Read, None).await {
                     Ok(v) => Ok(Some(v)),
                     Err(e)
                         if e.kind().as_deref() == Some("NotFound")
@@ -224,10 +228,12 @@ impl DiscoverTab {
     }
 
     fn state_kind(&self) -> &'static str {
-        self.stored()
-            .and_then(|v| v.get("status"))
-            .map(status_kind)
-            .unwrap_or("none")
+        listing::preview_kind(
+            self.stored()
+                .and_then(|v| v.get("status"))
+                .map(status_kind)
+                .unwrap_or("none"),
+        )
     }
 
     fn dirty(&self) -> bool {
@@ -298,7 +304,7 @@ impl DiscoverTab {
     }
 
     /// `run(action)`: an answer is the new request; none means ask again.
-    fn run(&mut self, method: reqwest::Method, body: Option<Value>, cx: &mut Context<Self>) {
+    fn run(&mut self, method: Op, body: Option<Value>, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
@@ -307,15 +313,24 @@ impl DiscoverTab {
         self.saved = false;
         cx.notify();
         let bot = self.bot_id.clone();
-        let withdraw = method == reqwest::Method::DELETE;
+        let withdraw = method == Op::Withdraw;
         kit::load(
             &self.state,
             cx,
-            move |api| async move {
-                api.bot_discover(&bot, method, body).await
-            },
-            move |this: &mut Self, r, cx| {
+            // the API error itself comes back, so the K34 refusal is told
+            // in plain words (`listingRefusal`)
+            move |api| async move { Ok(api.bot_listing(&bot, method, body).await) },
+            move |this: &mut Self, r: Result<Result<Value, zrzur_core::ApiError>, String>, cx| {
                 this.busy = false;
+                let r = r.and_then(|inner| {
+                    inner.map_err(|e| {
+                        if listing::listing_refused(&e) {
+                            listing::refusal_text()
+                        } else {
+                            crate::ui::modals::error_message(&e)
+                        }
+                    })
+                });
                 match r {
                     Ok(_) if withdraw => this.take(None),
                     Ok(v) if v.is_object() => {
@@ -332,12 +347,12 @@ impl DiscoverTab {
 
     fn submit(&mut self, cx: &mut Context<Self>) {
         let body = self.body();
-        self.run(reqwest::Method::PUT, Some(body), cx);
+        self.run(Op::Replace, Some(body), cx);
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
         let body = self.body();
-        self.run(reqwest::Method::PATCH, Some(body), cx);
+        self.run(Op::Change, Some(body), cx);
     }
 
     fn withdraw(&mut self, cx: &mut Context<Self>) {
@@ -346,7 +361,7 @@ impl DiscoverTab {
             cx.notify();
             return;
         }
-        self.run(reqwest::Method::DELETE, None, cx);
+        self.run(Op::Withdraw, None, cx);
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
@@ -512,7 +527,7 @@ impl Render for DiscoverTab {
                     ),
                     "denied" => banner(
                         &p,
-                        L::CircleX,
+                        L::Ban,
                         p.accent,
                         t("Your discover request has been denied").into_owned(),
                         t("You can request again below").into_owned(),
@@ -589,6 +604,21 @@ impl DiscoverTab {
     fn columns(&self, p: &crate::theme::Palette, kind: &str, cx: &mut Context<Self>) -> gpui::Div {
         let page = cx.entity();
         let busy = self.busy;
+        // K34: avatar, profile banner and profile description before Discover
+        // lists it (the same profile the preview card shows)
+        let have = [
+            self.user.get("avatar").is_some_and(|a| !a.is_null()),
+            self.profile
+                .as_ref()
+                .and_then(|v| v.get("background"))
+                .is_some_and(|b| !b.is_null()),
+            self.profile
+                .as_ref()
+                .and_then(|v| js(v, "content"))
+                .is_some_and(|d| !d.trim().is_empty()),
+        ];
+        let have = listing::preview_have(have);
+        let complete = have.iter().all(|h| *h);
         let label = |s: String| text(s, 12., 16., FontWeight::SEMIBOLD, p.fg_secondary);
         let hint = |s: String| start(div().min_w_0().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(super::para(s)));
 
@@ -651,7 +681,7 @@ impl DiscoverTab {
             move |mut menu, _, _| {
                 let p0 = pl.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(t("Not set").into_owned())
+                    SelectItem::new(t("Not set").into_owned())
                         .checked(current.is_none())
                         .on_click(move |_, _, cx| {
                             p0.update(cx, |this, cx| {
@@ -663,7 +693,7 @@ impl DiscoverTab {
                 for code in LANGUAGES {
                     let pl = pl.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(language_label(code))
+                        SelectItem::new(language_label(code))
                             .checked(current.as_deref() == Some(code))
                             .on_click(move |_, _, cx| {
                                 pl.update(cx, |this, cx| {
@@ -759,7 +789,7 @@ impl DiscoverTab {
         // actions
         let mut actions = hrow().w_full().flex_wrap().items_center().gap(px(8.));
         if kind == "none" || kind == "denied" {
-            let busy = busy || !self.public();
+            let busy = busy || !self.public() || !complete;
             let pg = page.clone();
             let label = if kind == "denied" {
                 t("Submit again")
@@ -779,6 +809,9 @@ impl DiscoverTab {
                     d.on_click(move |_, _, cx| pg.update(cx, |this, cx| this.submit(cx)))
                 }),
             );
+            if !complete {
+                actions = actions.child(listing::listing_submit_reason(p));
+            }
         } else {
             if kind == "approved" {
                 let id = self.bot_id.clone();
@@ -793,11 +826,8 @@ impl DiscoverTab {
                         false,
                     )
                     .on_click(move |_, _, cx| {
-                        // `navigate(/discover/bots/:id)`: Discover on its Bots tab
-                        // (the app has no route to one listing's page yet)
-                        let _ = &id;
-                        crate::ui::discover::open_on(cx, crate::ui::discover::Tab::Bots);
-                        st.update(cx, |s, cx| s.navigate(Route::Discover, cx));
+                        // `navigate(/discover/bots/:id)`: the bot's own listing (lane gaps)
+                        crate::ui::discover::open_bot_listing(&st, &id, cx);
                     }),
                 );
             }
@@ -846,6 +876,7 @@ impl DiscoverTab {
             .border_1()
             .border_color(parts::card_border())
             .bg(box_bg())
+            .child(listing::listing_requirements(p, true, have, kind == "approved"))
             .child(
                 v_flex()
                     .gap(px(6.))
@@ -920,9 +951,11 @@ impl DiscoverTab {
             .relative()
             .h(px(100.))
             .flex_none()
+            // (lane detailA) the band takes the card's top corners: GPUI clips square
+            .rounded_t(px(crate::ui::kit::shape::card() - 1.))
             .bg(crate::ui::discover_art::sky(&self.bot_id))
-            .child(crate::ui::discover_art::listing_art(true, self.category.as_deref(), &self.bot_id, 0, 0))
-            .when_some(banner, |d, url| d.child(gpui::img(SharedString::from(url)).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover)));
+            .child(crate::ui::discover_art::listing_art(true, self.category.as_deref(), &self.bot_id, 0, 0, crate::ui::kit::shape::card() - 1., 0.))
+            .when_some(banner, |d, url| d.child(gpui::img(SharedString::from(url)).absolute().inset_0().size_full().rounded_t(px(crate::ui::kit::shape::card() - 1.)).object_fit(gpui::ObjectFit::Cover)));
         let ring = div()
             .absolute()
             .top(px(70.))
@@ -972,23 +1005,14 @@ impl DiscoverTab {
                     .items_center()
                     .min_w_0()
                     .child(kit::auto_dir(&name).min_w_0().truncate().text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary))
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(4.))
-                            .rounded(px(4.))
-                            .bg(p.accent)
-                            .text_size(px(10.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(gpui::white())
-                            .child(t("Bot").into_owned()),
-                    ),
+                    // the one BotLabel the rest of the app draws
+                    .child(crate::ui::profile::bot_label(false, false, "discover-card")),
             )
             .when(has_meta, |d| d.child(meta))
             .child(if about.is_empty() {
                 start(div().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_muted).child(kit::says(t("No description yet."))))
             } else {
-                kit::auto_dir(&about).line_clamp(3).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)
+                kit::auto_dir(&about).text_ellipsis().line_clamp(3).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)
             })
             .when(!self.tags.is_empty(), |d| d.child(tags))
             .child(div().flex_1())

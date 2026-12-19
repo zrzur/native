@@ -7,12 +7,12 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, Perms};
 use zrzur_i18n::t;
 
-use super::avatar::{avatar, presence_of, user_avatar};
+use super::avatar::{presence_of, user_avatar};
 use super::frame::{icon, tok};
 use super::rail::DOCK_SPACE;
 use crate::state::{AppState, Route};
@@ -46,6 +46,10 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         .when(rtl, |d| d.rounded_tr(px(10.)))
         .pb(px(DOCK_SPACE))
         .child(body)
+        // (lane detailA) the rounded top-start corner stays round over the
+        // header (GPUI clips children square)
+        .relative()
+        .children(crate::ui::kit::shape::top_start_corner(10., 1., super::frame::tok::bg_frame(), tok::border_subtle(), rtl))
 }
 
 /// `MenuButton`'s attention.
@@ -63,6 +67,12 @@ pub enum Attention {
 /// `--z-nav-selected`, 600, with a small accent bar at its start. Icons take
 /// `--z-nav-icon` (`--z-icon-hover` when chosen) unless `icon_follows_text`
 /// (the channel glyphs, `SidebarIcon`: currentColor).
+/// The hover group of a `menu_button` (its avatar's status dot follows
+/// the row's hover fill).
+pub fn menu_button_group(id: &gpui::ElementId) -> SharedString {
+    format!("mb:{id:?}").into()
+}
+
 pub fn menu_button(
     id: impl Into<gpui::ElementId>,
     attention: Attention,
@@ -70,7 +80,7 @@ pub fn menu_button(
     icon_follows_text: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let id: gpui::ElementId = id.into();
-    let group: SharedString = format!("mb:{id:?}").into();
+    let group = menu_button_group(&id);
     let rtl = super::is_rtl();
     let color = match attention {
         Attention::Muted => tok::fg_muted(),
@@ -145,15 +155,71 @@ fn alert(mentions: usize) -> AnyElement {
 
 /// The header over a list (`HomeSidebar` `Header` / `layout/Header`
 /// secondary): 56 px, 16 px in, a hairline under it.
+/// (lane detailA) 55 here: the panel's 1 px top border is part of the 56,
+/// so this hairline sits level with the page header's beside it.
 fn header() -> gpui::Div {
     crate::ui::kit::hrow()
         .flex_none()
-        .h(px(sizes::HEADER))
+        .h(px(sizes::HEADER - 1.))
         .px(px(16.))
         .border_b_1()
         .border_color(tok::border_subtle())
         .bg(tok::bg_sidebar())
         .text_color(tok::fg_primary())
+}
+
+/// (lane features) `layout/Header.tsx` `image` variant (ServerSidebar with
+/// a banner): the picture full-bleed at 16:9 over the sidebar colour, a
+/// fade into the sidebar (15 % to 45 %, 70 % at 78 %, solid at the foot),
+/// the name row 8 px in and 8 px above the bottom, no hairline.
+/// Without a banner: the plain [`header`].
+fn banner_or_header(banner: Option<String>, row: impl IntoElement) -> AnyElement {
+    let Some(url) = banner else { return header().child(row).into_any_element() };
+    use gpui::StyledImage as _;
+    let base = tok::bg_sidebar();
+    let (light, mid) = (base.opacity(0.15), base.opacity(0.70));
+    div()
+        .relative()
+        .flex_none()
+        .w_full()
+        .aspect_ratio(16. / 9.)
+        .overflow_hidden()
+        .bg(base)
+        .flex()
+        .flex_col()
+        .justify_end()
+        .px(px(8.))
+        .pb(px(8.))
+        .child(
+            gpui::img(SharedString::from(url))
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .object_fit(gpui::ObjectFit::Cover),
+        )
+        // the fade, in three steps (GPUI gradients take two stops)
+        .child(div().absolute().left_0().top_0().w_full().h(gpui::relative(0.45)).bg(light))
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .top(gpui::relative(0.45))
+                .w_full()
+                .h(gpui::relative(0.33))
+                .bg(gpui::linear_gradient(180., gpui::linear_color_stop(light, 0.), gpui::linear_color_stop(mid, 1.))),
+        )
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .top(gpui::relative(0.78))
+                .w_full()
+                .h(gpui::relative(0.22))
+                .bg(gpui::linear_gradient(180., gpui::linear_color_stop(mid, 0.), gpui::linear_color_stop(base, 1.))),
+        )
+        .child(crate::ui::kit::hrow().relative().w_full().child(row))
+        .into_any_element()
 }
 
 /// The saved notes channel, when it exists.
@@ -174,7 +240,10 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     let title = move |text: String| div().flex_1().min_w_0().truncate().when(rtl, |d| d.text_right()).child(text);
 
     // List: a column, 4 px apart
-    let mut list = v_flex().id("home-list").flex_1().min_h_0().overflow_y_scroll().pt(px(4.)).gap(px(4.));
+    // (scrolling) a handle for the list's scrollbar (ui/scrolling.rs)
+    let scroll = super::scrolling::handle("home-list");
+    let mut list =
+        v_flex().id("home-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&scroll).pt(px(4.)).gap(px(4.));
     let spacer = || div().flex_none().h(px(5.));
 
     // Home (the web's /app page)
@@ -337,11 +406,18 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         .child(
             header()
                 .text_size(px(16.))
-                .line_height(px(sizes::HEADER))
+                .line_height(px(sizes::HEADER - 1.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(t("Conversations").into_owned()),
         )
-        .child(list)
+        .child(
+            v_flex()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(list)
+                .child(super::scrolling::bar(&scroll, "home-list-bar")),
+        )
 }
 
 /// One conversation (`HomeSidebar` `Entry`): a 44 px row with the picture
@@ -351,7 +427,7 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
     let (id, name, url, presence, line, group) = match channel {
         v0::Channel::DirectMessage { id, .. } => {
             let partner = s.store.dm_partner(channel);
-            let name = partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+            let name = partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
             let url = partner.and_then(|u| user_avatar(s, &u.id, None));
             let line = partner.map(|u| crate::ui::dir_text::auto_line(status_text(u)).to_string()).unwrap_or_default();
             (id.clone(), name, url, Some(presence_of(&p, partner)), line, false)
@@ -359,10 +435,25 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
         v0::Channel::Group { id, name, icon, recipients, .. } => {
             let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
             let line = super::tf("{0, plural, one {# member} other {# members}}", &[zrzur_i18n::Arg::Int(recipients.len() as i64)]);
+            // (lane features) HomeSidebar.tsx: "Team chat · 3 members"
+            let line = if super::avatar::is_team_chat(id) { format!("{} · {line}", zrzur_i18n::t("Team chat")) } else { line };
             (id.clone(), name.clone(), url, None, line, true)
         }
         _ => return div().into_any_element(),
     };
+    // (lane gaps) HomeSidebar.tsx: rich presence, when no status says it
+    // (`statusMessage`: their own text, or Focus, while online)
+    let activity = if group {
+        None
+    } else {
+        s.store.dm_partner(channel).filter(|u| {
+            let text = u.status.as_ref().and_then(|st| st.text.as_ref()).is_some_and(|t| !t.is_empty());
+            let focus = u.status.as_ref().and_then(|st| st.presence.as_ref()).is_some_and(|p| format!("{p:?}") == "Focus");
+            !(u.online && (text || focus))
+        })
+        .and_then(|u| super::profile::activity::line(s, u))
+    };
+    let line = if activity.is_some() { String::new() } else { line };
     let active = matches!(&s.route, Route::Conversation(c) if *c == id);
     let unread = s.store.is_unread(&id);
     let mentions = s.store.mention_count(&id);
@@ -374,8 +465,14 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
     // `isOfficialChannel`: a DM with an official account says so
     let official = !group && s.store.dm_partner(channel).is_some_and(|u| u.official);
     // (lane rtlfix) a group: `GroupPicture` (icon, else initials on primary)
-    let picture = if group { super::avatar::chat_picture(s, &id, url, &name, 32.) } else { avatar(url, 32., &p, presence) };
-    menu_button(SharedString::from(format!("conv:{id}")), attention, picture, true)
+    let row_id = gpui::ElementId::Name(SharedString::from(format!("conv:{id}")));
+    // the dot's hole: the channel list, with the row's own fill over it
+    let ring = match attention {
+        Attention::Selected => super::avatar::Ring::on(tok::bg_sidebar()).tint(tok::nav_selected()),
+        _ => super::avatar::Ring::on(tok::bg_sidebar()).hover(menu_button_group(&row_id), tok::nav_hover()),
+    };
+    let picture = if group { super::avatar::chat_picture(s, &id, url, &name, 32.) } else { super::avatar::avatar_on(url, 32., &p, presence, ring) };
+    menu_button(row_id, attention, picture, true)
         .h(px(44.))
         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(open.clone()), cx)))
         .child(
@@ -393,7 +490,8 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
                 )
                 .when(!line.is_empty(), |d| {
                     d.child(div().truncate().text_size(px(12.)).line_height(px(18.)).font_weight(FontWeight::NORMAL).child(line))
-                }),
+                })
+                .children(activity),
         )
         .when(!active && unread, |d| d.child(alert(mentions)))
         // DM: the person's menu for this row; group: the channel's menu
@@ -448,6 +546,9 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
             super::menus::open_server_sidebar_menu(&sst, &ssid, ev.position, window, cx)
         });
     let columns = LIST_COLUMNS.with(std::cell::Cell::get).max(1);
+    // (lane dnd) drag to reorder (dnd/channels.rs): this frame's slot and look
+    let dnd_handle = super::messages::unread_callout::handle(server_id);
+    let dnd = super::dnd::channels::begin_list(server_id, columns == 1 && super::dnd::channels::can_reorder(s, server_id), &dnd_handle);
     let mut sections: Vec<(usize, AnyElement)> = Vec::new();
     // the server's events, first row
     list = list.children(super::pages::events::events_link(state, server_id, cx));
@@ -457,7 +558,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     list = list.children(super::pages::lobby::rules_link(state, server_id, cx));
     list = list.children(super::pages::server_rows::server_stats(state, server_id, cx));
 
-    for (category, channels) in s.store.server_layout(server) {
+    for (category, channels) in super::dnd::channels::order(server_id, s.store.server_layout(server)) {
         let channels: Vec<String> = channels
             .into_iter()
             .filter(|id| matches!(s.store.channels.get(id), Some(v0::Channel::TextChannel { parent: None, .. })))
@@ -469,9 +570,13 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         }
         // CategorySection: 16 px above a titled one, 2 px above the server's own
         let mut section = v_flex().flex_none().gap(px(2.)).pt(px(if category.is_some() { 16. } else { 2. }));
-        if category.is_none() && channels.is_empty() {
+        if category.is_none() && channels.is_empty() && !dnd.show_empty_default {
             continue;
         }
+        section = section.relative().child(super::dnd::channels::section_probe(
+            category.as_ref().map(|(c, _)| c.as_str()).unwrap_or("default"),
+            &dnd_handle,
+        ));
         // (lane voicex) its share of the columns' height
         let weight = channels.len() + 1;
         let mut pieces: Vec<AnyElement> = Vec::new();
@@ -566,14 +671,14 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             }))
                             .child(crate::ui::kit::presence::touch_sensor(touch))
                     })
-            ).into_any_element(); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } };
+            ).into_any_element(); let piece = super::dnd::channels::head(cat_id, piece, &dnd); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } };
         }
         let toggle_key = category.as_ref().map(|(cid, _)| format!("cat:{cid}"));
         let mut moving = 0;
         for id in channels {
             let active = current.as_deref() == Some(id.as_str());
             let kept = active || s.store.is_unread(&id);
-            if !open && !kept {
+            if (!open && !kept && !super::dnd::channels::is_slot(&id)) || (dnd.folded && category.is_some()) {
                 continue;
             }
             let row = channel_entry(state, s, server_id, &id, active, cx);
@@ -591,9 +696,9 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                         ix,
                         kept,
                         cx,
-                    )).into_any_element(); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } };
+                    )).into_any_element(); let piece = super::dnd::channels::row(&id, piece, &dnd); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } };
                 }
-                None => { let piece = (row).into_any_element(); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } },
+                None => { let piece = super::dnd::channels::row(&id, (row).into_any_element(), &dnd); if columns > 1 { pieces.push(piece) } else { section = section.child(piece) } },
             }
         }
         if columns > 1 {
@@ -633,18 +738,33 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     // server's menu under it
     let name = server.name.clone();
     let (hst, hid) = (state.clone(), server_id.to_owned());
+    // (lane features) `Header image`: the server's banner, 16:9, the name on its fade
+    let banner = server.banner.as_ref().and_then(|f| super::avatar::file_url(s, f));
+    let on_banner = banner.is_some();
+    let white = gpui::white();
+    let header_bounds = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
     v_flex()
         .size_full()
         .child(
-            header().child(
+            banner_or_header(banner,
                 crate::ui::kit::hrow()
                     .id("server-header")
                     .group("server-header")
                     .on_mouse_down(gpui::MouseButton::Left, {
-                        let (st, id) = (hst.clone(), hid.clone());
+                        let (st, id, hb) = (hst.clone(), hid.clone(), header_bounds.clone());
                         move |ev, window, cx| {
-                            super::menus::open_server_menu(&st, &id, Some(server_info(&st, &id)), ev.position, window, cx)
+                            // `contextMenuPlacement: "bottom"`: centred under the header, 5 px off
+                            let at = hb
+                                .get()
+                                .map(|b: gpui::Bounds<gpui::Pixels>| gpui::point(b.center().x, b.bottom() + px(5.)))
+                                .unwrap_or(ev.position);
+                            super::menus::server::open_server_menu_below(&st, &id, Some(server_info(&st, &id)), at, window, cx)
                         }
+                    })
+                    .relative()
+                    .child({
+                        let hb = header_bounds.clone();
+                        gpui::canvas(move |b, _, _| hb.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
                     })
                     .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
                         super::menus::open_server_menu(&hst, &hid, Some(server_info(&hst, &hid)), ev.position, window, cx)
@@ -653,7 +773,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                     .min_w_0()
                     .h(px(36.))
                     .py(px(3.))
-                    .mx(px(-8.))
+                    .when(!on_banner, |d| d.mx(px(-8.)))
                     .px(px(8.))
                     .gap(px(6.))
                     .rounded(px(6.))
@@ -670,7 +790,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .text_size(px(15.))
                             .line_height(px(22.5))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(tok::fg_primary())
+                            .text_color(if on_banner { white } else { tok::fg_primary() })
                             // (lane setx) dir="auto", "…" on the end side (dir_text::auto_one)
                             .when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(super::is_rtl(), |d| d.justify_end()))
                             .child(crate::ui::dir_text::auto_one(&name)),
@@ -682,8 +802,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_color(tok::icon_neutral())
-                            .group_hover("server-header", |d| d.text_color(tok::icon_hover()))
+                            .text_color(if on_banner { white.opacity(0.9) } else { tok::icon_neutral() })
+                            .group_hover("server-header", move |d| d.text_color(if on_banner { white } else { tok::icon_hover() }))
                             .child(icon("caret-down", 18.)),
                     ),
             ),
@@ -695,6 +815,9 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                 .flex_1()
                 .min_h_0()
                 .child(list)
+                // (scrolling) the channel list's scrollbar (ui/scrolling.rs)
+                .child(super::scrolling::bar(&super::messages::unread_callout::handle(server_id), "channel-list-bar"))
+                .children(super::dnd::channels::controller(state, s, server_id))
                 .children(super::messages::unread_callout::callout(server_id, &super::colors(cx), cx)),
         )
         .into_any_element()
@@ -715,7 +838,7 @@ fn view_perms<'a>(s: &'a AppState, server_id: &str) -> Perms<'a> {
 fn view_as_banner(s: &AppState, server_id: &str) -> Option<AnyElement> {
     let view = perms_view(server_id)?;
     let server = s.store.servers.get(server_id)?;
-    let rtl = super::is_rtl();
+    let _rtl = super::is_rtl();
     let roles: Vec<(String, Option<gpui::Hsla>)> = view
         .role_ids
         .iter()
@@ -843,7 +966,10 @@ fn occupancy(count: usize, maximum: Option<usize>, rtl: bool) -> Option<AnyEleme
     } else {
         t("Participants").into_owned()
     };
-    let cell = |n: usize| div().px(px(5.)).child(format!("{n:02}"));
+    // (lane features, coordinator) "count | limit" keeps two digits; without
+    // a limit the plain count ("1", not "01"). The web pads both (VoiceOccupancy.tsx `pad`).
+    let padded = maximum.is_some();
+    let cell = move |n: usize| div().px(px(5.)).child(if padded { format!("{n:02}") } else { n.to_string() });
     Some(
         crate::ui::kit::hrow()
             .id("voice-occupancy")
@@ -906,7 +1032,9 @@ fn channel_entry(
     } else {
         Attention::Normal
     };
-    let glyph = if is_voice { "speaker-high" } else { "hash" };
+    // (lane features) channelGlyph.ts: a room maker shows "speaker-plus"
+    let maker = is_voice && crate::voice::is_room_maker(state, id, cx);
+    let glyph = if maker { "speaker-plus" } else if is_voice { "speaker-high" } else { "hash" };
     let group: SharedString = format!("ch:{id}").into();
     let st = state.clone();
     let route = Route::Channel { server: server_id.to_owned(), channel: id.to_owned() };
@@ -921,7 +1049,11 @@ fn channel_entry(
     )
     .mx_0()
     .on_click(move |_, _, cx| {
-        st.update(cx, |s, cx| s.navigate(route.clone(), cx));
+        // (lane features) ServerSidebar.tsx: a room maker's own page is not
+        // opened; joining makes the room, opens and joins it
+        if !maker {
+            st.update(cx, |s, cx| s.navigate(route.clone(), cx));
+        }
         if is_voice && crate::voice::current_channel(cx).as_deref() != Some(join.as_str()) {
             crate::voice::join(&st, &join, cx);
         }
@@ -995,7 +1127,7 @@ fn channel_entry(
     v_flex()
         .flex_none()
         .gap(px(4.))
-        .child(div().group(group.clone()).relative().mx(px(8.)).child(row).children(tools_el))
+        .child(super::dnd::channels::face(id, div().group(group.clone()).relative().mx(px(8.)).child(row).children(tools_el)))
         .children(if is_voice { super::voice_channel::sidebar_participants(state, id, cx) } else { None })
         .into_any_element()
 }

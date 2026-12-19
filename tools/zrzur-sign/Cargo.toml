@@ -1,0 +1,17 @@
+[package]
+name = "zrzur-sign"
+description = "Signs Zrzur desktop installers for the in-app updater (minisign format, Ed25519)"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+# Its own workspace: a release tool, never part of the app build
+[workspace]
+
+[dependencies]
+minisign = "=0.11.0"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.4"

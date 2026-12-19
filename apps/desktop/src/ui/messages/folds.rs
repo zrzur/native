@@ -12,7 +12,6 @@ use gpui::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ListState, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px,
 };
-use gpui_component::h_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -104,7 +103,7 @@ pub fn fold(state: &Entity<AppState>, channel: &str, id: &str, list: &ListState,
 /// `BlockedMessage.tsx`: 12.8 px outline text, a close mark, 4/64 padding,
 /// 8 px above.
 pub fn blocked_message(count: u64, p: &Palette) -> AnyElement {
-    let rtl = is_rtl();
+    let _rtl = is_rtl();
     crate::ui::kit::hrow()
         .mt(px(8.))
         .py(px(4.))
@@ -122,7 +121,7 @@ pub fn blocked_message(count: u64, p: &Palette) -> AnyElement {
 /// `IgnoredMessage.tsx`: the blocked row's look as a button, the count and
 /// "Show" / "Hide" in the accent colour.
 pub fn ignored_message(run: &str, count: u64, shown: bool, list: &ListState, p: &Palette) -> AnyElement {
-    let rtl = is_rtl();
+    let _rtl = is_rtl();
     let (run, list) = (run.to_owned(), list.clone());
     crate::ui::kit::hrow()
         .id(SharedString::from(format!("ignored-run:{run}")))

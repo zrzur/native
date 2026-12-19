@@ -27,6 +27,8 @@
 pub mod apply;
 pub mod detail;
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
@@ -37,7 +39,6 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{InputEvent, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -956,7 +957,7 @@ impl Page {
                             this.more = !fresh.is_empty() && count >= PAGE;
                             this.list.extend(fresh);
                         } else {
-                            this.more = count > 0 && count >= PAGE;
+                            this.more = count >= PAGE;
                             this.list = got;
                         }
                     }
@@ -1317,7 +1318,7 @@ impl Render for Page {
                             .text_size(px(15.))
                             .line_height(px(24.))
                             .child(
-                                div().child(t("Applications are off in this server.").into_owned()),
+                                div().child(crate::ui::dir_text::says(t("Applications are off in this server."))),
                             )
                             .when(manage, |d| {
                                 d.child(
@@ -1476,7 +1477,7 @@ impl Render for Page {
                                 let this = this.clone();
                                 let checked = id == chosen;
                                 menu =
-                                    menu.item(PopupMenuItem::new(label).checked(checked).on_click(
+                                    menu.item(SelectItem::new(label).checked(checked).on_click(
                                         move |_, _, cx| {
                                             let id = id.clone();
                                             let _ = this.update(cx, |v, cx| {

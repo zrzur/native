@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use gpui::{App, AsyncApp, Entity};
-use serde_json::{Value, json};
+use serde_json::Value;
 use zrzur_core::types::EventV1;
 use zrzur_i18n::{t, t_args};
 
@@ -19,7 +19,7 @@ use crate::ui::kit::snackbar::{SnackbarItem, Snackbars};
 fn name(state: &Entity<AppState>, user: &str, cx: &App) -> String {
     let s = state.read(cx);
     match s.store.user(user) {
-        Some(_) => s.store.display_name(user, None),
+        Some(_) => crate::ui::people::name_in(&s.store, user, None),
         None => t("Someone").into_owned(),
     }
 }

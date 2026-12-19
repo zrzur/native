@@ -107,6 +107,11 @@ pub fn get(cx: &App) -> Option<Entity<VoiceState>> {
     cx.try_global::<VoiceGlobal>().map(|g| g.0.clone())
 }
 
+/// `shareCap`: a commentator's highest screen share in this call
+pub fn share_cap(cx: &App) -> Option<u32> {
+    get(cx).and_then(|v| v.read(cx).share_cap)
+}
+
 /// The channel of the call you are in or joining, if any
 pub fn current_channel(cx: &App) -> Option<String> {
     get(cx).and_then(|v| v.read(cx).channel.clone())
@@ -240,6 +245,8 @@ impl VoiceState {
             let on = crate::ui::voice::views::on_screen(crate::ui::voice::views::scale(cx));
             if let Some(call) = self.session.voice.call() {
                 call.set_views(on.as_ref());
+                // each picture made at the width it is drawn (not shrunk by the GPU)
+                call.videos().set_drawn(on.iter().flatten().map(|(k, (w, _))| (k.clone(), *w)).collect());
             }
         }
         let Some(call) = self.session.voice.call() else { return false };
@@ -290,10 +297,17 @@ impl VoiceState {
                 let go = this.update(cx, |vs, cx| {
                     let go = vs.pump_video(cx);
                     let shown = vs.seen.is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
-                    (go, shown)
+                    // a shared screen on screen: up to 60 a second (a "1080p
+                    // 60" share was drawn at 30)
+                    let screen = vs.images.keys().any(|(_, src)| *src == VideoSource::Screen);
+                    (go, shown, screen)
                 });
-                let Ok((true, shown)) = go else { break };
-                wait = if shown { 33 } else { 500 };
+                let Ok((true, shown, screen)) = go else { break };
+                wait = match (shown, screen) {
+                    (true, true) => 16,
+                    (true, false) => 33,
+                    _ => 500,
+                };
             }
         }));
     }
@@ -385,6 +399,13 @@ impl VoiceState {
     }
 
     fn end_call(&mut self, cx: &mut App) {
+        // the room's panel above the card goes with the call (after this
+        // update: it redraws the voice state)
+        cx.defer(crate::ui::modals::voice_dialogs::close_room_panel);
+        // (lane e2ee) no call here any more: its chat's keys need not stay open
+        if let (Some(ch), Some(e2ee)) = (self.channel.clone(), crate::e2ee::e2ee(cx)) {
+            e2ee.unwatch_call_key(&ch);
+        }
         let share = self.share.take();
         let share_audio = self.share_audio.take();
         let camera = self.camera.take();
@@ -483,10 +504,77 @@ impl VoiceState {
     }
 }
 
+/// (lane features) a voice channel with `voice.maker` (web `isRoomMaker`:
+/// a voice room with `maker`; a room it made is never one itself)
+pub fn is_room_maker(state: &Entity<AppState>, channel: &str, cx: &App) -> bool {
+    matches!(
+        state.read(cx).store.channels.get(channel),
+        Some(v0::Channel::TextChannel { voice: Some(v), .. }) if v.maker && v.temporary.is_none()
+    )
+}
+
+/// (lane features) `POST /channels/:id/rooms` (web `channel.makeRoom()`),
+/// then `onRoomMade` (open the room) and join it. The server puts the room
+/// next to the maker with its permissions and limit, and removes it when
+/// it is empty; asking again returns the same room.
+fn make_room_and_join(state: &Entity<AppState>, maker: &str, cx: &mut App) {
+    let Some(api) = state.read(cx).api.clone() else { return };
+    let (maker, app) = (maker.to_owned(), state.clone());
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        let made = crate::runtime::run(async move { api.make_room_as::<v0::Channel>(&maker).await }).await;
+        match made {
+            Ok(Ok(room)) => {
+                let id = room.id().to_owned();
+                let server = match &room {
+                    v0::Channel::TextChannel { server, .. } => server.clone(),
+                    _ => return,
+                };
+                let _ = app.update(cx, |s, cx| {
+                    // the ChannelCreate event may come after the answer
+                    s.store.channels.entry(id.clone()).or_insert(room);
+                    s.navigate(crate::state::Route::Channel { server, channel: id.clone() }, cx);
+                });
+                let _ = cx.update(|cx| join(&app, &id, cx));
+            }
+            Ok(Err(e)) => {
+                let _ = app.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx));
+            }
+            Err(e) => log::warn!("room maker: {e}"),
+        }
+    })
+    .detach();
+}
+
 /// Join the call of `channel` (leaves the one you are in first).
+/// (state.tsx `voiceBitrateFor`) The Opus rate a call sends at: its
+/// server's Wings level perk, 64 kbps without one (DMs, groups, level 0, or
+/// the plans not loaded yet)
+fn voice_bitrate(state: &Entity<AppState>, channel: &str, cx: &App) -> u64 {
+    const BASE: u64 = 64_000;
+    let s = state.read(cx);
+    let server = match s.store.channels.get(channel) {
+        Some(v0::Channel::TextChannel { server, .. }) => server.clone(),
+        _ => return BASE,
+    };
+    let level = s.store.servers.get(&server).and_then(|v| v.supercharge.as_ref()).map(|x| x.level).unwrap_or(0);
+    if level == 0 {
+        return BASE;
+    }
+    crate::ui::modals::plus::plans(cx)
+        .and_then(|p| p.levels.iter().find(|e| e.level == level).map(|e| e.voice_bitrate as u64))
+        .filter(|b| *b >= BASE)
+        .unwrap_or(BASE)
+}
+
 pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let v = entity(cx);
     if v.read(cx).channel.as_deref() == Some(channel) {
+        return;
+    }
+    // (lane features) web `Voice.connect`: a room maker is never joined
+    // itself; it hands out a room of your own, which is opened and joined
+    if is_room_maker(state, channel, cx) {
+        make_room_and_join(state, channel, cx);
         return;
     }
     // a new call starts with the connection details closed
@@ -495,17 +583,53 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     crate::ui::voice::still::watch(state, channel, cx);
     // a sound someone plays in the call must be known: its server's list
     crate::ui::voice::soundboard::preload(state, channel, cx);
+    // (lane e2ee) a DM or group call where the server offers encrypted calls
+    // (`encryptedCallsOffered`); a chat known to be encrypted while this
+    // device is locked: the unlock window, no call (`#e2eeRefusal`)
+    let private = matches!(
+        state.read(cx).store.channels.get(channel),
+        Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. })
+    );
+    let offered = private && state.read(cx).config.as_ref().is_some_and(|c| c.feature("e2ee_calls"));
+    let e2ee_source = if offered { crate::e2ee::e2ee(cx) } else { None };
+    if offered
+        && crate::e2ee::is_encrypted(channel, cx)
+        && crate::e2ee::status(cx) != crate::e2ee::E2eeStatus::Unlocked
+    {
+        crate::e2ee::ask_unlock(state, cx);
+        return;
+    }
     let s = state.read(cx);
     let Some(api) = s.api.clone() else { return };
     let Some(me) = s.store.me.clone() else { return };
     let node = s.config.as_ref().and_then(|c| c.voice_nodes().into_iter().next()).map(|n| n.name);
+    let bitrate = zrzur_voice::Bitrate(voice_bitrate(state, channel, cx));
+    // what a screen share may send, asked now: "Share screen" starts at once
+    cx.background_spawn(share_limit(Some(api.clone()))).detach();
     let channel = channel.to_owned();
     let app = state.clone();
     v.update(cx, |vs, cx| {
         vs.end_call(cx);
         vs._meter = None;
-        let (attempt, joining) = vs.session.begin_join(&channel, &me, node);
+        let (attempt, joining) = vs.session.begin_join(&channel, &me, node, bitrate);
+        // (lane e2ee) an encrypted chat's call takes its key from the chat's MLS group
+        let joining = match &e2ee_source {
+            Some(e2ee) => {
+                let (e2ee, ch) = (e2ee.clone(), channel.clone());
+                joining.with_e2ee(Box::new(move || {
+                    Box::pin(async move {
+                        e2ee.call_key(&ch)
+                            .await
+                            .map(|(key, epoch)| zrzur_voice::e2ee::FirstKey { key: key.to_vec(), epoch })
+                            .map_err(|_| "E2eeCallNotReady".to_owned())
+                    })
+                }))
+            }
+            None => joining,
+        };
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let e2ee_after = e2ee_source.clone();
+        let channel_after = channel.clone();
         vs._join = Some(cx.spawn(async move |this, cx| {
             let result = crate::runtime::run(joining.connect(api, me, tx)).await;
             let result = match result {
@@ -514,6 +638,22 @@ pub fn join(state: &Entity<AppState>, channel: &str, cx: &mut App) {
             };
             let ok = this.update(cx, |vs, cx| match vs.session.finish_join(attempt, result) {
                 Joined::Joined => {
+                    // (lane e2ee) follow the chat's epochs; the first in the
+                    // call renews the chat's keys, so this call gets a key no
+                    // earlier call used (0029)
+                    if let (Some(e2ee), Some(call)) = (&e2ee_after, vs.session.voice.call())
+                        && let Some(epoch) = call.call_key_epoch()
+                    {
+                        e2ee.watch_call_key(&channel_after, epoch);
+                        if call.room().remote_participants().is_empty() {
+                            let (e2ee, ch) = (e2ee.clone(), channel_after.clone());
+                            crate::runtime::runtime().spawn(async move {
+                                if let Err(e) = e2ee.renew_for_call(&ch).await {
+                                    log::warn!("e2ee: call key not renewed: {}", e.kind());
+                                }
+                            });
+                        }
+                    }
                     vs.joined_at = Some(Instant::now());
                     vs.sync_ringer();
                     vs.run_video(cx);
@@ -679,6 +819,17 @@ pub fn toggle_focus(key: VideoKey, cx: &mut App) {
     });
 }
 
+/// (lane perffix) One tile large (or none), off the whole window (dev command)
+pub fn set_focus(key: Option<VideoKey>, cx: &mut App) {
+    let v = entity(cx);
+    v.update(cx, |vs, cx| {
+        vs.focus = key;
+        vs.screen_full = None;
+        vs.show_bar = true;
+        cx.notify();
+    });
+}
+
 pub fn toggle_show_bar(cx: &mut App) {
     let v = entity(cx);
     v.update(cx, |vs, cx| {
@@ -728,15 +879,50 @@ pub fn set_soundboard_open(open: bool, cx: &mut App) {
 /// The largest share your account or the server allows
 /// (`GET /billing/entitlements`); the basic one when unknown.
 pub async fn share_limit(api: Option<zrzur_core::Api>) -> screen::Limit {
-    let Some(api) = api else { return screen::Limit::BASIC };
-    match crate::runtime::run(async move { api.billing_entitlements::<serde_json::Value>(None).await }).await {
-        Ok(Ok(v)) => screen::Limit::from_entitlements(&v),
-        _ => screen::Limit::BASIC,
+    // (Maher 2026-12-16: "Share screen" did nothing for a long while) the
+    // button waited on this answer with no time limit: the last answer is
+    // kept for the run, and a slow one gives up after 4 s
+    static KNOWN: std::sync::Mutex<Option<screen::Limit>> = std::sync::Mutex::new(None);
+    let known = KNOWN.lock().ok().and_then(|k| *k);
+    let Some(api) = api else { return known.unwrap_or(screen::Limit::BASIC) };
+    let ask = crate::runtime::run(async move {
+        tokio::time::timeout(std::time::Duration::from_secs(4), api.billing_entitlements::<serde_json::Value>(None)).await
+    });
+    match ask.await {
+        Ok(Ok(Ok(v))) => {
+            let limit = screen::Limit::from_entitlements(&v);
+            if let Ok(mut k) = KNOWN.lock() {
+                *k = Some(limit);
+            }
+            limit
+        }
+        other => {
+            log::warn!("screen share limit not known ({}): {}", if other.as_ref().is_ok_and(|o| o.is_err()) { "slow" } else { "failed" }, if known.is_some() { "the last one" } else { "720p 30" });
+            known.unwrap_or(screen::Limit::BASIC)
+        }
     }
 }
 
-/// Start sharing a screen or window in the call
+/// Start sharing a screen or window in the call, without the computer's
+/// sound (it is asked for on each share: [`start_share_with`])
 pub fn start_share(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, content: screen::Content, cx: &mut App) {
+    start_share_with(kind, id, limit, content, false, cx);
+}
+
+/// The computer's sound joins the share running now (the share's own
+/// "Share audio", asked each time; off by default)
+pub fn turn_on_share_audio(cx: &mut App) {
+    let v = entity(cx);
+    v.update(cx, |vs, cx| {
+        if vs.share.is_some() && vs.share_audio.is_none() && zrzur_voice::loopback::supported() {
+            vs.start_share_audio(cx);
+        }
+    });
+}
+
+/// [`start_share`]; `audio`: the computer's sound goes with it (chosen for
+/// this share only)
+pub fn start_share_with(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, content: screen::Content, audio: bool, cx: &mut App) {
     let v = entity(cx);
     v.update(cx, |vs, cx| {
         let Some(call) = vs.session.voice.call() else { return };
@@ -758,8 +944,8 @@ pub fn start_share(kind: screen::Kind, id: Option<u64>, limit: screen::Limit, co
                 match started {
                     Ok(Ok(share)) if vs.session.channel == channel && vs.session.voice.in_call() => {
                         vs.share = Some(share);
-                        // "Share audio": what the computer plays goes with it
-                        if crate::ui::modals::voice_dialogs::screen_share_saved().audio && zrzur_voice::loopback::supported() {
+                        // "Share audio" (chosen for this share): what the computer plays goes with it
+                        if audio && zrzur_voice::loopback::supported() {
                             vs.start_share_audio(cx);
                         }
                         // played and dropped at its end
@@ -1071,5 +1257,17 @@ pub fn dev_go(state: &Entity<AppState>, rest: &str, cx: &mut App) {
     state.update(cx, |s, cx| s.navigate(crate::state::Route::Channel { server, channel: channel.clone() }, cx));
     if join_too {
         join(state, &channel, cx);
+    }
+}
+
+/// (lane e2ee) The chat of the call moved to a new epoch: the call's key changes (0029)
+pub fn e2ee_call_key(channel: &str, epoch: u64, key: zrzur_cache::Zeroizing<Vec<u8>>, cx: &mut App) {
+    let Some(v) = get(cx) else { return };
+    let vs = v.read(cx);
+    if vs.channel.as_deref() != Some(channel) {
+        return;
+    }
+    if let Some(call) = vs.session.voice.call() {
+        call.set_call_key(key.to_vec(), epoch);
     }
 }

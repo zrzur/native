@@ -1,0 +1,11 @@
+# area: messages, chat view
+# log: warn,zrzur::ui::chat=debug,zrzur_core::api=debug
+# needs: <server> and a text <channel> in it you may write in
+# expect: the channel opens at the newest message; the test line shows once, in order
+channel <server> <channel>
+wait 3
+send repro test 1
+wait 1
+send repro test 2
+wait 2
+whereami

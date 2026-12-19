@@ -2,7 +2,7 @@
 //! `Avatar` and `ServerIcon`).
 
 use gpui::{
-    AnyElement, Hsla, IntoElement, ObjectFit, ParentElement, SharedString, Styled, StyledImage, div, img,
+    AnyElement, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString, Styled, StyledImage, div, img,
     prelude::FluentBuilder, px,
 };
 use zrzur_core::models as v0;
@@ -130,6 +130,31 @@ pub fn user_avatar(state: &AppState, user: &str, server: Option<&str>) -> Option
     }
 }
 
+/// `MessageWebhook.avatarURL`: the webhook's picture on the file server
+/// (`/avatars/<file>`), else the default face for the webhook's id (the
+/// SDK's `/users/<id>/default_avatar`, which `withDefaultAvatar` turns into
+/// our own pack).
+pub fn webhook_avatar_url(files_url: Option<&str>, webhook: &str, avatar: Option<&str>) -> String {
+    match (files_url, avatar.filter(|a| !a.trim().is_empty())) {
+        (Some(base), Some(file)) => format!("{}/avatars/{file}", base.trim_end_matches('/')),
+        _ => default_avatar_for(webhook),
+    }
+}
+
+/// The SDK's `Message.avatarURL`: the masquerade picture (outside pictures
+/// only through the proxy), else the webhook's picture, else the member's
+/// or person's own.
+pub fn message_avatar(state: &AppState, m: &v0::Message, server: Option<&str>) -> Option<String> {
+    if let Some(u) = m.masquerade.as_ref().and_then(|q| q.avatar.as_deref()).and_then(|a| proxy_file(state, a)) {
+        return Some(u);
+    }
+    if let Some(w) = &m.webhook {
+        let files = state.config.as_ref().and_then(|c| c.files_url());
+        return Some(webhook_avatar_url(files.as_deref(), &m.author, w.avatar.as_deref()));
+    }
+    user_avatar(state, &m.author, server)
+}
+
 /// Zrzur's own avatar pack (the web's `sampleAvatars.ts`, `public/avatars`):
 /// twenty faces built from the logo, the default picture of anyone without
 /// one. Nobody is ever a letter on a colour.
@@ -192,28 +217,19 @@ pub fn initials(name: &str) -> String {
     super::frame::initials(name)
 }
 
-/// The address of an avatar or server icon for a picture drawn `px` wide:
-/// the file server's small preview (96 px, `?size=small`, the one the web
-/// asks for while saving data) when that is sharp enough at 2x, else the
-/// ordinary one (256 px). Avatar and icon previews are still frames either
-/// way. Other addresses are left alone.
-pub fn at_display_size(url: &str, px: f32) -> String {
-    if px > 48. || !url.starts_with("http") || url.contains('?') || url.ends_with("/original") {
-        return url.to_owned();
-    }
-    let path = url.splitn(4, '/').nth(3).unwrap_or("");
-    let mut parts = path.rsplit('/');
-    let (Some(id), Some(tag)) = (parts.next(), parts.next()) else { return url.to_owned() };
-    if matches!(tag, "avatars" | "icons") && !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        format!("{url}?size=small")
-    } else {
-        url.to_owned()
-    }
+/// (in the kit: avatars draw at it)
+pub use zrzur_ui_kit::avatar::at_display_size;
+
+/// Round avatar with an optional presence dot, its hole in the channel
+/// list's colour (`--z-bg-sidebar`, the web's default ring).
+pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Presence>) -> AnyElement {
+    avatar_on(url, size, p, presence, Ring::on(p.bg_sidebar))
 }
 
-/// Round avatar with an optional presence dot.
-pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Hsla>) -> AnyElement {
-    let ring = p.bg_sidebar;
+/// Round avatar with an optional presence dot cut out of `ring` (the
+/// surface the avatar sits on, see `Ring`). Every status dot goes through
+/// here, so it has one size and one shape everywhere.
+pub fn avatar_on(url: Option<String>, size: f32, p: &Palette, presence: Option<Presence>, ring: Ring) -> AnyElement {
     let picture = match url.map(with_default_avatar) {
         Some(u) => img(SharedString::from(at_display_size(&u, size)))
             .size(px(size))
@@ -226,36 +242,132 @@ pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Hsla
             .into_any_element(),
         None => div().size(px(size)).rounded_full().bg(p.field).into_any_element(),
     };
-    let dot = (size * 0.32).max(10.);
     div()
         .relative()
         .flex_none()
         .size(px(size))
         .child(picture)
-        .when_some(presence, |d, c| {
-            d.child(
-                div()
-                    .absolute()
-                    .right(px(-2.))
-                    .bottom(px(-2.))
-                    .size(px(dot))
-                    .rounded_full()
-                    .border(px(3.))
-                    .border_color(ring)
-                    .bg(c),
-            )
-        })
+        .when_some(presence, |d, kind| d.child(status_dot(kind, size, p, &ring)))
         .into_any_element()
 }
 
-/// The presence colour of a user.
-pub fn presence_of(p: &Palette, user: Option<&v0::User>) -> Hsla {
+/// The presence of a user (`User.presence` of the SDK: their own choice
+/// while online, else `Invisible`, which the web draws as the offline ring).
+pub use zrzur_ui_kit::badge::Presence;
+
+/// What the status dot is cut out of. The web masks a hole into the
+/// picture, so the surface behind shows through whatever it is; GPUI has
+/// no masks, so the ring is painted in that surface: `under` (the panel),
+/// plus the row's own fill over it when the row is selected (`tint`) or
+/// hovered (`hover`: the row's `group` and its hover fill), exactly as the
+/// row paints them.
+#[derive(Clone)]
+pub struct Ring {
+    under: Hsla,
+    tint: Option<Hsla>,
+    hover: Option<(SharedString, Hsla)>,
+}
+
+impl Ring {
+    pub fn on(under: Hsla) -> Self {
+        Self { under, tint: None, hover: None }
+    }
+    /// A fill the row always has (selected).
+    pub fn tint(mut self, fill: Hsla) -> Self {
+        self.tint = Some(fill);
+        self
+    }
+    /// The fill the row (`.group(group)`) takes on hover.
+    pub fn hover(mut self, group: impl Into<SharedString>, fill: Hsla) -> Self {
+        self.hover = Some((group.into(), fill));
+        self
+    }
+}
+
+/// `Avatar holepunch="bottom-right"` + `UserStatus.Graphic`, 1:1 with the
+/// web: the dot `size ≤ 32 ? size×0.27 : 8.6 + (size−32)×0.16` across
+/// (8.6 px at 32, 9.9 at 40, 16.3 at 80), in the bottom-right corner of
+/// the picture's box (the SVG is not mirrored in right-to-left), the hole
+/// `clamp(size×0.05, 2, 4)` px wider than the dot all round, and the
+/// presence's own shape (online a dot, idle a crescent, busy a bar, focus a
+/// ring around a dot, offline a ring).
+fn status_dot(kind: Presence, size: f32, p: &Palette, ring: &Ring) -> AnyElement {
+    let (dot, gap) = zrzur_ui_kit::avatar::status_dot(size);
+    let outer = dot + gap * 2.;
+    let color = presence_color(p, kind);
+    let mut hole = div()
+        .absolute()
+        .size_full()
+        .rounded_full()
+        .bg(ring.under);
+    let mut layers = vec![];
+    if let Some(t) = ring.tint {
+        layers.push(div().absolute().size_full().rounded_full().bg(t).into_any_element());
+    }
+    if let Some((group, fill)) = ring.hover.clone() {
+        layers.push(
+            div()
+                .absolute()
+                .size_full()
+                .rounded_full()
+                .group_hover(group, move |s| s.bg(fill))
+                .into_any_element(),
+        );
+    }
+    hole = hole.children(layers);
+    div()
+        .absolute()
+        .bottom(px(-gap))
+        .right(px(-gap))
+        .size(px(outer))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(hole)
+        .child(zrzur_ui_kit::badge::user_status_in(kind, color, dot))
+        .into_any_element()
+}
+
+/// The colour of a presence in this palette (`--brand-presence-*`).
+pub fn presence_color(p: &Palette, kind: Presence) -> Hsla {
+    match kind {
+        Presence::Online => p.live,
+        Presence::Idle => p.idle,
+        Presence::Busy => p.dnd,
+        Presence::Focus => p.link,
+        Presence::Invisible | Presence::Offline => p.offline,
+    }
+}
+
+/// The presence of a user, for their status dot.
+pub fn presence_of(_p: &Palette, user: Option<&v0::User>) -> Presence {
     match user {
-        Some(u) => {
+        Some(u) if u.online => {
             let name = u.status.as_ref().and_then(|s| s.presence.as_ref()).map(|p| format!("{p:?}"));
-            p.presence(name.as_deref(), u.online)
+            name.as_deref().map_or(Presence::Online, Presence::from_api)
         }
-        None => p.offline,
+        _ => Presence::Invisible,
+    }
+}
+
+#[cfg(test)]
+mod webhook_avatar_tests {
+    use super::*;
+
+    #[test]
+    fn a_webhook_picture_comes_from_the_file_server() {
+        assert_eq!(
+            webhook_avatar_url(Some("https://files.example/"), "01J0000000000000000000000W", Some("abc")),
+            "https://files.example/avatars/abc"
+        );
+    }
+
+    #[test]
+    fn a_webhook_without_a_picture_gets_its_default_face() {
+        let id = "01J0000000000000000000000W";
+        assert_eq!(webhook_avatar_url(Some("https://files.example"), id, None), default_avatar_for(id));
+        assert_eq!(webhook_avatar_url(Some("https://files.example"), id, Some("")), default_avatar_for(id));
+        assert_eq!(webhook_avatar_url(None, id, Some("abc")), default_avatar_for(id), "no file server known yet");
     }
 }
 
@@ -339,6 +451,12 @@ pub fn ask_team_chats(state: &gpui::Entity<AppState>, cx: &gpui::App) {
         });
     })
     .detach();
+}
+
+/// (lane features) whether a group is a team chat (its members follow the
+/// team: the server refuses adding or removing them there)
+pub fn is_team_chat(channel: &str) -> bool {
+    TEAM_CHATS.with(|t| t.borrow().1.contains_key(channel))
 }
 
 /// `GroupPicture`: the team of a team chat, else the group's icon or initials

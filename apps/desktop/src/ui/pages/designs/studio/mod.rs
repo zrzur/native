@@ -362,7 +362,7 @@ impl Studio {
     pub(crate) fn wearer(&self, cx: &App) -> (Option<String>, String) {
         let s = self.state.read(cx);
         let me = s.store.me.clone().unwrap_or_default();
-        (crate::ui::avatar::user_avatar(s, &me, None), s.store.display_name(&me, None))
+        (crate::ui::avatar::user_avatar(s, &me, None), crate::ui::people::name_in(&s.store, &me, None))
     }
 
     // ------------------------------------------------------- loading

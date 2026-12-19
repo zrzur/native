@@ -267,7 +267,8 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
 
     // Moderation: remove from group, timeout, kick, ban
     let can_remove_from_group = match &channel {
-        Some(v0::Channel::Group { owner, id, .. }) => {
+        // (lane features) not in a team chat: its members follow the team
+        Some(v0::Channel::Group { owner, id, .. }) if !crate::ui::avatar::is_team_chat(id) => {
             !is_self && *owner != uid && (perm::channel(s, id, P::ManageChannel) || *owner == me)
         }
         _ => false,

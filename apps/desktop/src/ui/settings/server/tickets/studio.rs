@@ -263,17 +263,27 @@ fn preview(p: &Palette, blocks: &Value) -> Vec<AnyElement> {
             }
             Some("Container") => {
                 let accent = b["accent"].as_str().and_then(crate::ui::chat::css_colour).unwrap_or(p.accent);
-                let inner = v_flex().flex_1().min_w_0().gap(px(8.)).p(px(14.)).children(preview(p, &b["components"]));
+                let rtl = crate::ui::is_rtl();
+                // 14 px in from the 4 px stripe
+                let inner = v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(8.))
+                    .p(px(14.))
+                    .when(!rtl, |d| d.pl(px(18.)))
+                    .when(rtl, |d| d.pr(px(18.)))
+                    .children(preview(p, &b["components"]));
                 out.push(
                     hrow()
+                        .relative()
                         .w_full()
                         .rounded(px(8.))
-                        .overflow_hidden()
                         .bg(p.card)
                         .border_1()
                         .border_color(parts::border_subtle())
-                        .child(div().flex_none().w(px(4.)).bg(accent))
                         .child(inner)
+                        // the stripe takes the card's rounded corners
+                        .child(crate::ui::kit::shape::start_stripe(4., accent, 8., 1.))
                         .into_any_element(),
                 );
             }

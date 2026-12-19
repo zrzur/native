@@ -102,6 +102,71 @@ fn system(store: &Store, s: &v0::SystemMessage, server: Option<&str>) -> SystemM
 }
 
 /// The notification for `message`, or `None` when it stays quiet.
+/// (lane functest) stoat.js `Client.markdownToText` (the web's
+/// `message.contentPlain`): `<@id>` -> `@username`, `<#id>` -> `#channel`,
+/// `:id:` -> `:emoji name:`, spoilers -> `<spoiler>`. The notification body
+/// showed the raw `<@01M...>` before.
+pub fn markdown_to_text(store: &Store, source: &str) -> String {
+    fn is_id(s: &str) -> bool {
+        s.len() == 26 && s.bytes().all(|b| b.is_ascii_alphanumeric())
+    }
+    let mut out = String::with_capacity(source.len());
+    let mut rest = source;
+    while !rest.is_empty() {
+        // `<@id>` / `<#id>`
+        if let Some(tail) = rest.strip_prefix("<@").or_else(|| rest.strip_prefix("<#"))
+            && tail.len() >= 27
+            && tail.is_char_boundary(26)
+            && is_id(&tail[..26])
+            && tail[26..].starts_with('>')
+        {
+            let id = &tail[..26];
+            let shown = if rest.starts_with("<@") {
+                store.users.get(id).map(|u| format!("@{}", u.username))
+            } else {
+                match store.channels.get(id) {
+                    Some(v0::Channel::TextChannel { name, .. } | v0::Channel::Group { name, .. }) => Some(format!("#{name}")),
+                    _ => None,
+                }
+            };
+            match shown {
+                Some(t) => out.push_str(&t),
+                None => out.push_str(&rest[..29]),
+            }
+            rest = &rest[29..];
+            continue;
+        }
+        // `:id:` (custom emoji)
+        if let Some(tail) = rest.strip_prefix(':')
+            && tail.len() >= 27
+            && tail.is_char_boundary(26)
+            && is_id(&tail[..26])
+            && tail[26..].starts_with(':')
+        {
+            let id = &tail[..26];
+            match store.emojis.get(id) {
+                Some(e) => out.push_str(&format!(":{}:", e.name)),
+                None => out.push_str(&rest[..28]),
+            }
+            rest = &rest[28..];
+            continue;
+        }
+        // `||spoiler||` (RE_SPOILER is greedy: up to the last `||` on the line)
+        if let Some(tail) = rest.strip_prefix("||") {
+            let line_end = tail.find('\n').unwrap_or(tail.len());
+            if let Some(close) = tail[..line_end].rfind("||").filter(|&c| c > 0) {
+                out.push_str("<spoiler>");
+                rest = &tail[close + 2..];
+                continue;
+            }
+        }
+        let ch = rest.chars().next().unwrap_or_default();
+        out.push(ch);
+        rest = &rest[ch.len_utf8()..];
+    }
+    out
+}
+
 pub fn decide(store: &Store, message: &v0::Message, cx: &NotifyContext<'_>) -> Option<Decision> {
     if !cx.enabled {
         return None;
@@ -152,8 +217,10 @@ pub fn decide(store: &Store, message: &v0::Message, cx: &NotifyContext<'_>) -> O
     };
     nc::should_notify(&facts).ok()?;
 
-    let username = match &message.masquerade {
-        Some(v0::Masquerade { name: Some(name), .. }) => name.clone(),
+    // `Message.username`: masquerade, then the webhook, then the person
+    let username = match (&message.masquerade, &message.webhook) {
+        (Some(v0::Masquerade { name: Some(name), .. }), _) if !name.trim().is_empty() => name.clone(),
+        (_, Some(w)) if !w.name.trim().is_empty() => w.name.clone(),
         _ => store.display_name(&message.author, server_id),
     };
     let (channel_name, server_name) = match channel {
@@ -163,10 +230,11 @@ pub fn decide(store: &Store, message: &v0::Message, cx: &NotifyContext<'_>) -> O
     };
     let title = nc::notification_title(kind, Some(&username), Some(&message.author), channel_name, server_name);
     let sys = message.system.as_ref().map(|s| system(store, s, server_id));
+    let plain = message.content.as_deref().map(|c| markdown_to_text(store, c));
     let (body, icon) = nc::notification_body(&MessageBodyFacts {
         e2ee: false,
         content: message.content.as_deref(),
-        content_plain: message.content.as_deref(),
+        content_plain: plain.as_deref(),
         avatar_url: None,
         system: sys.as_ref(),
         attachments: message.attachments.as_ref().map_or(0, Vec::len),
@@ -188,6 +256,22 @@ pub fn decide(store: &Store, message: &v0::Message, cx: &NotifyContext<'_>) -> O
 mod tests {
     use super::*;
     use crate::types::EventV1;
+
+    // (lane functest) contentPlain for the notification body
+    #[test]
+    fn plain_text_names_mentions() {
+        let mut s = store();
+        let id = "01M9V6C3Y6WQB2V42TMF3S1PFV";
+        let u: v0::User = serde_json::from_value(serde_json::json!({
+            "_id": id, "username": "omar", "discriminator": "0004", "relationship": "None", "online": true
+        }))
+        .unwrap();
+        s.users.insert(id.into(), u);
+        assert_eq!(markdown_to_text(&s, &format!("<@{id}> hi")), "@omar hi");
+        assert_eq!(markdown_to_text(&s, "<@01AAAAAAAAAAAAAAAAAAAAAAAA> x"), "<@01AAAAAAAAAAAAAAAAAAAAAAAA> x");
+        assert_eq!(markdown_to_text(&s, "a ||secret|| b"), "a <spoiler> b");
+        assert_eq!(markdown_to_text(&s, "مرحبا <@"), "مرحبا <@");
+    }
 
     fn store() -> Store {
         let mut s = Store::new();

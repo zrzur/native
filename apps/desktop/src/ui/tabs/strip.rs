@@ -14,7 +14,6 @@ use gpui::{
     AnyElement, App, Bounds, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, StatefulInteractiveElement,
     Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
 };
-use gpui_component::h_flex;
 use zrzur_i18n::{Arg, t, t_args};
 use zrzur_logic::state::tabs_logic::{MAX_TABS, Tab, tab_path};
 
@@ -36,6 +35,35 @@ struct Drag {
     x: f32,
     y: f32,
     moved: bool,
+    /// (lane dnd) where on the tab it was picked up (px from its left edge)
+    grab: f32,
+    /// (lane dnd) the pointer's x now
+    at: f32,
+}
+
+/// (lane dnd) `TabStrip.tsx` motion: the other tabs slide to their new
+/// places (180 ms, EASE_OUT), the dragged one glides into its place when let
+/// go (160 ms, cubic-bezier(0.2, 0.8, 0.2, 1))
+const SLIDE_MS: u64 = 180;
+const EASE_OUT: (f32, f32, f32, f32) = (0.23, 1., 0.32, 1.);
+const LAND_MS: u64 = 160;
+const LAND_EASE: (f32, f32, f32, f32) = (0.2, 0.8, 0.2, 1.);
+
+fn slide_key(id: &str) -> String {
+    format!("tab-slide:{id}")
+}
+
+/// (lane dnd) the dragged tab's left edge under the pointer, kept inside the strip (`follow`)
+fn follow(d: &Drag) -> Option<f32> {
+    let width = PLACES.with(|p| p.borrow().iter().find(|(id, _)| *id == d.id).map(|(_, b)| f32::from(b.size.width)))?;
+    let bar = STRIP_B.with(Cell::get)?;
+    let (lo, hi) = (f32::from(bar.origin.x), f32::from(bar.origin.x + bar.size.width) - width);
+    Some((d.at - d.grab).clamp(lo, hi.max(lo)))
+}
+
+/// (lane dnd) a close with the pointer: the tabs after it slide into its place
+fn slide_soon() {
+    SLIDE_UNTIL.with(|c| c.set(Some(std::time::Instant::now() + std::time::Duration::from_millis(300))));
 }
 
 thread_local! {
@@ -45,6 +73,12 @@ thread_local! {
     static DRAG: RefCell<Option<Drag>> = const { RefCell::new(None) };
     /// the tab is pulled into the page: split view on release
     static DROP: Cell<bool> = const { Cell::new(false) };
+    /// (lane dnd) the strip's box (the dragged tab stays inside it)
+    static STRIP_B: Cell<Option<Bounds<Pixels>>> = const { Cell::new(None) };
+    /// (lane dnd) dev: a simulated tab drag runs
+    static DEV_TAB: Cell<bool> = const { Cell::new(false) };
+    /// (lane dnd) tabs slide while a close settles
+    static SLIDE_UNTIL: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
 }
 
 /// What a tab behind the others has going on
@@ -86,6 +120,39 @@ fn icon_button(id: &'static str, glyph: &'static str, size: f32, box_size: f32, 
         .when(!enabled, |d| d.opacity(0.35))
         .when(enabled, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())))
         .child(icon(glyph, size, tok::fg_secondary()))
+}
+
+/// (lane dnd) The web's add button (`iconButton`: 30 px, radius 6,
+/// fg-secondary, on hover nav-hover and fg-primary) with a plain plus in
+/// clear lines, nothing filled.
+fn new_tab_button(enabled: bool) -> gpui::Stateful<gpui::Div> {
+    let plus = |c: gpui::Hsla| crate::ui::menus::icons::filled("plus", 16., c);
+    div()
+        .id("tabs-new")
+        .group("tabs-new")
+        .relative()
+        .flex_none()
+        .size(px(30.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(6.))
+        .when(!enabled, |d| d.opacity(0.35))
+        .when(enabled, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())))
+        .child(div().when(enabled, |d| d.group_hover("tabs-new", |d| d.opacity(0.))).child(plus(tok::fg_secondary())))
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .opacity(0.)
+                .when(enabled, |d| d.group_hover("tabs-new", |d| d.opacity(1.)))
+                .child(plus(tok::fg_primary())),
+        )
 }
 
 fn menu_for(state: &gpui::Entity<AppState>, tab: &Tab) -> Build {
@@ -207,6 +274,9 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
     let side_focus = all.side_focus == Some(true);
     let count = all.tabs.len();
     let dragging = DRAG.with(|d| d.borrow().as_ref().filter(|d| d.moved).map(|d| d.id.clone()));
+    // (lane dnd) where the dragged tab is drawn, and whether the others slide
+    let pinned = DRAG.with(|d| d.borrow().as_ref().filter(|d| d.moved).and_then(follow));
+    let sliding = dragging.is_some() || SLIDE_UNTIL.with(Cell::get).is_some_and(|t| std::time::Instant::now() < t);
 
     // back and forward, as wide as the rail
     let nav = crate::ui::kit::hrow()
@@ -228,7 +298,10 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
     let mut strip = crate::ui::kit::hrow().id("tabs-strip").relative().flex_1().min_w_0().h_full().gap(px(6.)).overflow_hidden();
     // (lane motion) the front tile gliding to a tab picked with the pointer, under the tabs
     let ghost = PLACES.with(|p| super::glide::ghost(&p.borrow()));
-    strip = strip.child(super::glide::strip_probe()).children(ghost);
+    strip = strip
+        .child(super::glide::strip_probe())
+        .child(canvas(|b, _, _| STRIP_B.with(|c| c.set(Some(b))), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
+        .children(ghost);
     PLACES.with(|p| p.borrow_mut().clear());
     for tab in &all.tabs {
         let id = tab.id.clone();
@@ -246,13 +319,29 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             tok::fg_muted()
         };
         let group: gpui::SharedString = format!("tab:{id}").into();
+        // (lane features) a group tab: the group's picture, else the web's
+        // `GroupPicture` fallback (initials), as in the conversations list
+        let group_tab = match super::path_route(tab_path(tab)) {
+            crate::state::Route::Conversation(c) if matches!(s.store.channels.get(&c), Some(zrzur_core::models::Channel::Group { .. })) => Some(c),
+            _ => None,
+        };
         let picture: AnyElement = match (&l.image, l.icon) {
+            _ if group_tab.is_some() => {
+                let c = group_tab.clone().unwrap_or_default();
+                crate::ui::avatar::chat_picture(s, &c, l.image.clone().flatten(), &l.name, 20.)
+            }
             (Some(url), _) if l.server_name.is_some() || matches!(super::path_route(tab_path(tab)), crate::state::Route::Server(_)) => {
-                crate::ui::frame::square_avatar(url.clone(), &l.name, 20.)
+                crate::ui::frame::server_icon(url.clone(), &l.name, 20.)
             }
             (Some(url), _) => crate::ui::avatar::avatar(url.clone(), 20., &crate::ui::colors(cx), None),
-            (None, Some(i)) => icon(i, 16., fg).into_any_element(),
-            (None, None) => crate::ui::frame::square_avatar(None, &l.name, 20.),
+            // (lane dnd) the web's <Picture>: a 20 px box with the 16 px icon
+            // in its middle, so Home lines up with the tabs that show an avatar
+            (None, Some(i)) => div().size(px(20.)).flex_none().flex().items_center().justify_center().child(icon(i, 16., fg)).into_any_element(),
+            // a server's page: its icon, the rounded square of every server icon
+            (None, None) if l.server_name.is_some() || matches!(super::path_route(tab_path(tab)), crate::state::Route::Server(_)) => {
+                crate::ui::frame::server_icon(None, &l.name, 20.)
+            }
+            (None, None) => crate::ui::kit::avatar::Avatar::new(None::<String>, l.name.clone(), 20.).into_any_element(),
         };
         let title = match &l.server_name {
             Some(sv) => format!("{} · {sv}", l.name),
@@ -302,7 +391,25 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             .when(rtl, |d| d.flex_row_reverse())
             .when((front || side) && !super::glide::arriving(&id), |d| d.bg(tok::bg_sidebar()).border_1().border_color(tok::border_subtle()))
             // (lane motion) the hover colours ease in 120 ms (glide::hover_tab)
-            .when(dragging.as_deref() == Some(id.as_str()), |d| d.bg(tok::bg_raised()).shadow_lg())
+            // picked up: lifted over the others, under the pointer (lane dnd: the web's shadow)
+            .when(dragging.as_deref() == Some(id.as_str()), |d| {
+                d.bg(tok::bg_raised()).cursor_grabbing().shadow(vec![
+                    gpui::BoxShadow {
+                        color: gpui::black().opacity(0.4),
+                        offset: point(px(0.), px(6.)),
+                        blur_radius: px(18.),
+                        spread_radius: px(0.),
+                        inset: false,
+                    },
+                    gpui::BoxShadow {
+                        color: tok::border_subtle(),
+                        offset: point(px(0.), px(0.)),
+                        blur_radius: px(0.),
+                        spread_radius: px(1.),
+                        inset: false,
+                    },
+                ])
+            })
             .tooltip(crate::ui::kit::tooltip::tooltip(title))
             // split view: the side the person works in, a quiet line under its tab
             .when(focused, |d| {
@@ -360,14 +467,17 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();
+                            slide_soon();
                             super::close(&i_close, cx)
                         }),
                 )
             })
             // a tab switches on press, as in a browser
             .on_mouse_down(MouseButton::Left, move |ev, _, cx| {
+                let x = f32::from(ev.position.x);
+                let grab = PLACES.with(|p| p.borrow().iter().find(|(t, _)| *t == i_down).map(|(_, b)| x - f32::from(b.origin.x))).unwrap_or(0.);
                 DRAG.with(|d| {
-                    *d.borrow_mut() = Some(Drag { id: i_down.clone(), x: f32::from(ev.position.x), y: f32::from(ev.position.y), moved: false })
+                    *d.borrow_mut() = Some(Drag { id: i_down.clone(), x, y: f32::from(ev.position.y), moved: false, grab, at: x })
                 });
                 if let Some(from) = super::tabs().map(|t| t.active.clone()) {
                     PLACES.with(|p| super::glide::start(&from, &i_down, &p.borrow()));
@@ -376,6 +486,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             })
             .on_mouse_down(MouseButton::Middle, move |_, _, cx| {
                 cx.stop_propagation();
+                slide_soon();
                 super::close(&i_mid, cx)
             })
             .on_mouse_down(MouseButton::Right, move |ev, window, cx| {
@@ -383,11 +494,19 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                 open_at(ev.position, Some(&st_menu), menu_for(&st_menu, &tab_menu), window, cx)
             });
         let calm = !(front || side);
-        strip = strip.child(super::glide::hover_tab(&id, calm, in_call, fg, item));
+        // (lane dnd) the dragged tab under the pointer, over the others; the
+        // others slide to their new places (`slide`)
+        let held = dragging.as_deref() == Some(id.as_str());
+        let el = super::glide::hover_tab(&id, calm, in_call, fg, item);
+        let el = if held { deferred(el).with_priority(1).into_any_element() } else { el };
+        strip = strip.child(
+            crate::ui::dnd::glide::glide(slide_key(&id), el, crate::ui::dnd::glide::Axis::Horizontal, sliding && !held, 0., SLIDE_MS, EASE_OUT)
+                .pin(if held { pinned } else { None }),
+        );
     }
     let full = count >= MAX_TABS;
     strip = strip.child(
-        icon_button("tabs-new", "plus", 16., 30., !full)
+        new_tab_button(!full)
             .when(!rtl, |d| d.ml(px(4.)))
             .when(rtl, |d| d.mr(px(4.)))
             .tooltip(crate::ui::kit::tooltip::tooltip(
@@ -398,6 +517,16 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                     super::open_home(cx)
                 }
             }),
+    );
+    // (lane detailA) the empty bar after the tabs moves the window (Windows
+    // caption: drag, double-click maximises), as the title bar did before tabs
+    strip = strip.child(
+        div()
+            .id("tabs-drag-space")
+            .flex_1()
+            .min_w(px(0.))
+            .h_full()
+            .window_control_area(gpui::WindowControlArea::Drag),
     );
 
     // dragging: the whole window follows the pointer
@@ -410,9 +539,9 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             div()
                 .absolute()
                 .left(left)
-                .top(px(32.))
+                .top(px(42.))
                 .w(w)
-                .h(size.height - px(32.))
+                .h(size.height - px(42.))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -436,38 +565,16 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                     .w(size.width)
                     .h(size.height)
                     .children(drop_area)
+                    // (lane dnd) not while a dev command drives the drag
                     .on_mouse_move(|ev, _, cx| {
-                        let Some(mut d) = DRAG.with(|d| d.borrow().clone()) else { return };
-                        if !ev.dragging() {
-                            DRAG.with(|d| d.borrow_mut().take());
-                            DROP.with(|d| d.set(false));
-                            cx.refresh_windows();
-                            return;
+                        if !DEV_TAB.with(Cell::get) {
+                            drag_move(f32::from(ev.position.x), f32::from(ev.position.y), ev.dragging(), cx)
                         }
-                        let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
-                        if !d.moved && (x - d.x).abs() < 5. && (y - d.y).abs() < 5. {
-                            return;
-                        }
-                        d.moved = true;
-                        let below = BAR.with(Cell::get).is_some_and(|b| y > f32::from(b.origin.y + b.size.height) + 24.);
-                        let many = super::tabs().is_some_and(|t| t.tabs.len() > 1);
-                        DROP.with(|c| c.set(below && many));
-                        if !(below && many)
-                            && let Some(to) = index_at(x, &d.id)
-                        {
-                            super::move_to(&d.id, to as i64, cx);
-                        }
-                        DRAG.with(|c| *c.borrow_mut() = Some(d));
-                        cx.refresh_windows();
                     })
                     .on_mouse_up(MouseButton::Left, |_, _, cx| {
-                        let d = DRAG.with(|d| d.borrow_mut().take());
-                        if DROP.with(|c| c.replace(false))
-                            && let Some(d) = d
-                        {
-                            super::split(Some(&d.id), cx);
+                        if !DEV_TAB.with(Cell::get) {
+                            drag_up(cx)
                         }
-                        cx.refresh_windows();
                     }),
             ),
         )
@@ -491,6 +598,93 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             .children(drag)
             .into_any_element(),
     )
+}
+
+/// A move of the pointer while a tab is held (lane dnd: `onPointerMove`).
+fn drag_move(x: f32, y: f32, pressed: bool, cx: &mut App) {
+    let Some(mut d) = DRAG.with(|d| d.borrow().clone()) else { return };
+    if !pressed {
+        DRAG.with(|d| d.borrow_mut().take());
+        DROP.with(|d| d.set(false));
+        cx.refresh_windows();
+        return;
+    }
+    if !d.moved && (x - d.x).abs() < 5. && (y - d.y).abs() < 5. {
+        return;
+    }
+    d.moved = true;
+    d.at = x;
+    let below = BAR.with(Cell::get).is_some_and(|b| y > f32::from(b.origin.y + b.size.height) + 24.);
+    let many = super::tabs().is_some_and(|t| t.tabs.len() > 1);
+    DROP.with(|c| c.set(below && many));
+    // (lane dnd) past the middle of the tab it is over, in the
+    // direction it travels (right to left in Arabic)
+    if !(below && many)
+        && let Some(over) = index_at(x, &d.id)
+        && let Some(from) = PLACES.with(|p| p.borrow().iter().position(|(t, _)| *t == d.id))
+        && over != from
+        // the row as drawn is the row as it is (a move waits for its frame)
+        && super::tabs().is_some_and(|t| t.tabs.iter().position(|x| x.id == d.id) == Some(from))
+        && let Some(r) = PLACES.with(|p| p.borrow().get(over).map(|(_, b)| *b))
+    {
+        let middle = f32::from(r.origin.x + r.size.width / 2.);
+        let to_right = if crate::ui::is_rtl() { over < from } else { over > from };
+        if (to_right && x > middle) || (!to_right && x < middle) {
+            super::move_to(&d.id, over as i64, cx);
+        }
+    }
+    DRAG.with(|c| *c.borrow_mut() = Some(d));
+    cx.refresh_windows();
+}
+
+/// The pointer let go of a held tab (`endDrag`).
+fn drag_up(cx: &mut App) {
+    let d = DRAG.with(|d| d.borrow_mut().take());
+    // (lane dnd) the dragged tab glides into its place in the row
+    if let Some(d) = d.as_ref().filter(|d| d.moved)
+        && let (Some(at), Some(b)) = (follow(d), crate::ui::dnd::glide::layout_of(&slide_key(&d.id)))
+    {
+        crate::ui::dnd::glide::kick(&slide_key(&d.id), at - f32::from(b.origin.x), LAND_MS, LAND_EASE);
+    }
+    if DROP.with(|c| c.replace(false))
+        && let Some(d) = d
+    {
+        super::split(Some(&d.id), cx);
+    }
+    cx.refresh_windows();
+}
+
+/// (lane dnd) dev: `dnd-tab-press <n>` (a press in the middle of tab n),
+/// `dnd-tab-move <dx> [dy]` (the pointer from there, held), `dnd-tab-up`.
+pub fn dev_drag(cmd: &str, rest: &str, cx: &mut App) {
+    thread_local! {
+        static AT: Cell<(f32, f32)> = const { Cell::new((0., 0.)) };
+    }
+    match cmd {
+        "dnd-tab-press" => {
+            let n: usize = rest.trim().parse().unwrap_or(0);
+            let Some((id, b)) = PLACES.with(|p| p.borrow().get(n).cloned()) else { return };
+            let (x, y) = (f32::from(b.origin.x + b.size.width / 2.), f32::from(b.origin.y + b.size.height / 2.));
+            AT.with(|c| c.set((x, y)));
+            DEV_TAB.with(|c| c.set(true));
+            DRAG.with(|d| *d.borrow_mut() = Some(Drag { id: id.clone(), x, y, moved: false, grab: f32::from(b.size.width) / 2., at: x }));
+            if let Some(from) = super::tabs().map(|t| t.active.clone()) {
+                PLACES.with(|p| super::glide::start(&from, &id, &p.borrow()));
+            }
+            super::activate(&id, cx);
+            cx.refresh_windows();
+        }
+        "dnd-tab-move" => {
+            let n: Vec<f32> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+            let (x, y) = AT.with(Cell::get);
+            drag_move(x + n.first().copied().unwrap_or(0.), y + n.get(1).copied().unwrap_or(0.), true, cx);
+        }
+        "dnd-tab-up" => {
+            drag_up(cx);
+            DEV_TAB.with(|c| c.set(false));
+        }
+        _ => {}
+    }
 }
 
 /// The call's time ticks once a second while a tab behind shows it

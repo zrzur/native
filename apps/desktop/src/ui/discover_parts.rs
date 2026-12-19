@@ -93,24 +93,42 @@ pub fn primary_button(
 ) -> gpui::Stateful<gpui::Div> {
     let tk = crate::ui::frame::tok::current();
     let phone = phone(window);
-    let (bg, hover, border, hover_border, fg): (Background, Background, Hsla, Hsla, Hsla) =
+    use crate::ui::kit::presence::{Curve, lerp_color, lerp_paint, touch_layer, touch_sensor};
+    let flat = |c: Hsla| crate::theme::tokens::Paint::vertical(c, c);
+    let (bg, hover, border, hover_border, fg) =
         match look {
             Look::Primary => (
-                tk.accent_fill.into(),
-                tk.accent_hover.into(),
+                flat(tk.accent_fill),
+                flat(tk.accent_hover),
                 gpui::transparent_black(),
                 gpui::transparent_black(),
                 tk.on_accent,
             ),
             Look::Secondary => (
-                tk.btn_surface_bg.into(),
-                tk.btn_surface_hover.into(),
+                tk.btn_surface_bg,
+                tk.btn_surface_hover,
                 tk.btn_surface_border,
                 tk.btn_outline_border,
                 tk.fg_primary,
             ),
         };
     let focus = tk.focus;
+    let radius = tk.shape_button();
+    let id: gpui::ElementId = id.into();
+    let key = SharedString::from(format!("discover-btn-{id:?}"));
+    // `transition: background-color 0.12s ease`: the ground and the edge
+    // are a layer under the words, eased by the pointer
+    let ground = touch_layer(key.clone(), 120, Curve::Ease, move |t| {
+        let t = if disabled { 0. } else { t };
+        div()
+            .absolute()
+            .inset_0()
+            .rounded(px(radius))
+            .border_1()
+            .border_color(lerp_color(border, hover_border, t))
+            .bg(Background::from(lerp_paint(bg, hover, t)))
+            .into_any_element()
+    });
     hrow()
         .id(id)
         .flex_none()
@@ -127,9 +145,7 @@ pub fn primary_button(
         .items_center()
         .justify_center()
         .rounded(px(tk.shape_button()))
-        .border_1()
-        .border_color(border)
-        .bg(bg)
+        .child(ground)
         .text_size(px(14.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
@@ -138,14 +154,14 @@ pub fn primary_button(
         .relative()
         .when(!disabled, move |d| {
             d.cursor_pointer()
-                .hover(move |d| d.bg(hover).border_color(hover_border))
                 // `:active`: translateY(0.5px) (the 0.985 scale is under a
                 // pixel at these sizes)
                 .active(|d| d.top(px(0.5)))
         })
         .tab_index(0)
         .focus_visible(move |d| d.shadow(crate::ui::kit::surface::focus_ring(focus)))
-        .child(label.into())
+        .child(div().relative().child(label.into()))
+        .child(touch_sensor(key))
 }
 
 /// `Section`: a heading (18/26 700, a 20 px icon in `--dz-mark`), "See all"
@@ -284,7 +300,7 @@ pub fn skeletons(count: usize, window: &Window) -> Vec<AnyElement> {
                 .border_1()
                 .border_color(dz::edge())
                 .bg(dz::card_bg())
-                .child(div().flex_none().h(px(100f32.min(h))).bg(dz::glass_hover()))
+                .child(div().flex_none().h(px(100f32.min(h))).rounded_t(px(tk.shape_card() - 1.)).bg(dz::glass_hover()))
                 .into_any_element()
         })
         .collect()
@@ -455,26 +471,34 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     let group = SharedString::from(format!("listing-{}", item.id));
     let hover_ring = dz::glass_hover();
 
-    let mut banner = div().relative().h(px(100.)).flex_none().overflow_hidden();
-    banner = match input.art {
-        Some(art) => banner.child(art),
-        None => banner.bg(super::discover_art::sky(&item.id)).child(super::discover_art::listing_art(
-            item.bot,
-            item.category.as_deref(),
-            &item.id,
-            item.count,
-            item.online,
-        )),
+    // (lane detailA) the band takes the card's top corners: GPUI clips square
+    let top = tk.shape_card() - 1.;
+    let mut banner = div().relative().h(px(100.)).flex_none().overflow_hidden().rounded_t(px(top));
+    let drawn = {
+        let (bot, category, id, count, online) =
+            (item.bot, item.category.clone(), item.id.clone(), item.count, item.online);
+        move || {
+            super::discover_art::listing_art(bot, category.as_deref(), &id, count, online, top, 0.)
+                .into_any_element()
+        }
     };
-    if let Some(url) = input.banner {
-        banner = banner.child(
+    banner = match (input.art, input.banner) {
+        (Some(art), url) => banner.child(art).when_some(url, |d, url| {
+            d.child(img(url).absolute().inset_0().size_full().rounded_t(px(top)).object_fit(ObjectFit::Cover))
+        }),
+        // the uploaded banner alone, the drawn art only if it fails: with the
+        // sky under it, its anti-aliased corners showed a coloured fringe
+        (None, Some(url)) => banner.bg(dz::page()).child(
             img(url)
                 .absolute()
                 .inset_0()
                 .size_full()
-                .object_fit(ObjectFit::Cover),
-        );
-    }
+                .rounded_t(px(top))
+                .object_fit(ObjectFit::Cover)
+                .with_fallback(drawn),
+        ),
+        (None, None) => banner.bg(super::discover_art::sky(&item.id)).child(drawn()),
+    };
     // `MarkSlot`: the paid mark, then the caller's labels, at the top end
     let mut slot: Vec<AnyElement> = Vec::new();
     if is_paid(item)
@@ -505,13 +529,13 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .when(!rtl, |d| d.left(px(8.)))
         .when(rtl, |d| d.right(px(8.)))
         .p(px(4.))
-        .rounded(px(if item.bot { 999. } else { 18. }))
+        .rounded(if item.bot { px(999.) } else { super::frame::server_radius(52.) + px(4.) })
         .bg(tk.card_solid)
         .group_hover(group.clone(), move |d| d.bg(hover_ring))
         .child(match input.icon_el {
             Some(el) => el,
             None if item.bot => super::avatar::avatar(input.icon, 52., &p, None),
-            None => super::frame::square_avatar(input.icon, &item.name, 52.),
+            None => super::frame::server_icon(input.icon, &item.name, 52.),
         });
 
     let about = plain_description(&item.description);
@@ -527,7 +551,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     .flex_none()
     .text_size(px(13.))
     .line_height(px(20.))
-    .line_clamp(3);
+    .text_ellipsis().line_clamp(3);
 
     let mut tags = div()
         .flex()

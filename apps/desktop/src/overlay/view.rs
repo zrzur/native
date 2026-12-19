@@ -277,7 +277,7 @@ impl OverlayView {
                     .id("back")
                     .occlude()
                     .size(px(40.))
-                    .rounded_full()
+                    .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
                     .bg(surface())
                     .border_1()
                     .border_color(line())
@@ -395,7 +395,7 @@ impl OverlayView {
                                         .text_color(gpui::white())
                                         .text_size(px(10.))
                                         .font_weight(FontWeight::EXTRA_BOLD)
-                                        .child(t("Live").to_uppercase()),
+                                        .child(zrzur_i18n::t_ctx("tournament status", "Live").to_uppercase()), // (lane sweep) the web msgid with Arabic
                                 )
                             }),
                     )
@@ -431,7 +431,7 @@ impl OverlayView {
                         .min_w_0()
                         .when(is_rtl(), |d| d.text_right())
                         .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).text_color(fg()).truncate().child(t.title.clone()))
-                        .child(div().text_size(px(12.5)).text_color(fg2()).line_clamp(2).child(t.body.clone())),
+                        .child(div().text_size(px(12.5)).text_color(fg2()).text_ellipsis().line_clamp(2).child(t.body.clone())),
                 )
         });
         Some(div().flex().flex_col().gap(px(6.)).children(rows).into_any_element())
@@ -458,7 +458,7 @@ impl OverlayView {
                 .rounded(px(10.))
                 .bg(surface())
                 .when(is_rtl(), |d| d.text_right())
-                .child(div().text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(fg2()).child(t("Playing").into_owned()))
+                .child(div().text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(fg2()).child(zrzur_i18n::t_ctx("activity", "Playing").into_owned())) // (lane sweep) the web msgid has the "activity" context
                 .child(
                     hrow()
                         .gap(px(10.))
@@ -535,10 +535,8 @@ impl OverlayView {
         for m in &msgs {
             let cont = last_author == Some(m.author.as_str());
             last_author = Some(m.author.as_str());
-            let name = match &m.masquerade {
-                Some(zrzur_core::models::Masquerade { name: Some(n), .. }) => n.clone(),
-                _ => st.store.display_name(&m.author, server.as_deref()),
-            };
+            // `Message.username`: masquerade, webhook, person
+            let name = crate::ui::people::message_name(&st.store, m, server.as_deref());
             let mine = me.as_deref() == Some(m.author.as_str());
             let text = m.content.clone().unwrap_or_default();
             rows.push(
@@ -552,7 +550,7 @@ impl OverlayView {
                     .child(if cont {
                         div().w(px(36.)).flex_none().into_any_element()
                     } else {
-                        Self::pic(crate::ui::avatar::user_avatar(st, &m.author, server.as_deref()).as_ref(), &name, 32., false)
+                        Self::pic(crate::ui::avatar::message_avatar(st, m, server.as_deref()).as_ref(), &name, 32., false)
                     })
                     .child(
                         div()
@@ -818,7 +816,7 @@ impl OverlayView {
                 div()
                     .id(SharedString::from(format!("pin-{name}")))
                     .size(px(22.))
-                    .rounded_full()
+                    .rounded(px(6.)) // (lane buttons) no icon in a circle
                     .flex()
                     .items_center()
                     .justify_center()
@@ -837,7 +835,7 @@ impl OverlayView {
                 div()
                     .id(SharedString::from(format!("gear-{name}")))
                     .size(px(22.))
-                    .rounded_full()
+                    .rounded(px(6.)) // (lane buttons) no icon in a circle
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1118,7 +1116,7 @@ impl OverlayView {
                     .overflow_hidden()
                     .bg(rgb(0x000000))
                     .when(p.speaking && !screens, |d| d.border_2().border_color(green()))
-                    .child(img(image).size_full().object_fit(ObjectFit::Contain))
+                    .child(img(image).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain))
                     .child(
                         div()
                             .absolute()

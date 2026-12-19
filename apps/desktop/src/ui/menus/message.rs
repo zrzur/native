@@ -94,8 +94,9 @@ fn find(s: &AppState, channel: &str, id: &str) -> Option<v0::Message> {
 }
 
 fn notify(window: &mut Window, cx: &mut App, text: String) {
-    use gpui_component::WindowExt as _;
-    window.push_notification(gpui_component::notification::Notification::new().message(text), cx);
+    // (lane motion) the app's one toast
+    let _ = window;
+    crate::ui::kit::snackbar::notify(text, cx);
 }
 
 /// Runs a request; an error goes to the app's error line, `done` runs after.
@@ -171,8 +172,8 @@ fn copy_file(state: &Entity<AppState>, file: v0::File, cx: &mut App) {
     cx.spawn(async move |cx| {
         let fetch = url.clone();
         let result = crate::runtime::run(async move {
-            let bytes = reqwest::get(&fetch).await?.error_for_status()?.bytes().await?;
-            anyhow::Ok(bytes.to_vec())
+            // (secfix) shared capped client (same-origin redirects, TLS)
+            zrzur_core::net_policy::get_capped(&fetch, 100 * 1024 * 1024).await.map_err(anyhow::Error::msg)
         })
         .await;
         match result {

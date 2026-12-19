@@ -65,6 +65,7 @@ pub struct Field {
     invalid: bool,
     helper: Option<SharedString>,
     multiline: bool,
+    ltr: bool,
 }
 
 pub fn field(id: impl Into<ElementId>, state: &Entity<InputState>) -> Field {
@@ -80,6 +81,7 @@ pub fn field(id: impl Into<ElementId>, state: &Entity<InputState>) -> Field {
         invalid: false,
         helper: None,
         multiline: false,
+        ltr: false,
     }
 }
 
@@ -123,6 +125,12 @@ impl Field {
         self.multiline = true;
         self
     }
+    /// text that is always Latin (a username): starts on the left, in the
+    /// Arabic interface too
+    pub fn ltr(mut self) -> Self {
+        self.ltr = true;
+        self
+    }
 
     pub fn render(self, window: &Window, cx: &App) -> AnyElement {
         let p = colors(cx);
@@ -161,6 +169,9 @@ impl Field {
         let mut input = Input::new(&self.state).appearance(false).disabled(self.disabled).w_full();
         if self.masked {
             input = input.mask_toggle();
+        }
+        if self.ltr {
+            input = input.text_align(gpui::TextAlign::Left);
         }
         let hover_border = parts::field_border_hover();
         v_flex()

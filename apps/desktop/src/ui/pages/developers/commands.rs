@@ -22,6 +22,8 @@
 
 pub mod form;
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
 
@@ -32,7 +34,6 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{InputEvent, InputState, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -1443,7 +1444,7 @@ impl CommandsTab {
                 move |mut menu, _, _| {
                     for opt in allowed_v.clone() {
                         let te = te.clone();
-                        menu = menu.item(PopupMenuItem::new(option_type_name(opt)).checked(opt == ty).on_click(move |_, _, cx| {
+                        menu = menu.item(SelectItem::new(option_type_name(opt)).checked(opt == ty).on_click(move |_, _, cx| {
                             let _ = te.update(cx, |v, cx| {
                                 if let Some(ed) = &mut v.editor
                                     && let Some(o) = form::find_option(&mut ed.draft.options, key)
@@ -1802,7 +1803,7 @@ impl CommandsTab {
                         line(div())
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(tok::fg_primary())
-                            .child(format!("/{name}")),
+                            .child(format!("\u{200E}/{name}\u{200E}")),
                     )
                     .when(!description.is_empty(), |c| {
                         c.child(line(div()).text_color(tok::fg_secondary()).child(description.clone()))
@@ -1928,19 +1929,23 @@ fn bullet(text: String) -> gpui::Div {
 /// `Notice` / `ErrorBox`: the box (`--z-box-*`) with a 4px line in `tone`
 /// at its start side.
 fn side_box(content: impl IntoElement, tone: gpui::Hsla) -> AnyElement {
+    let rtl = is_rtl();
     hrow()
+        .relative()
         .w_full()
         .rounded(px(crate::ui::kit::shape::card()))
-        .overflow_hidden()
         .bg(tok::box_bg())
         .border_1()
         .border_color(tok::rgba(160, 170, 255, 0.08))
-        .child(div().w(px(4.)).flex_none().self_stretch().bg(tone))
+        // the 4 px line takes the box's rounded corners
+        .child(crate::ui::kit::shape::start_stripe(4., tone, crate::ui::kit::shape::card(), 1.))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .p(px(12.))
+                .when(!rtl, |d| d.pl(px(16.)))
+                .when(rtl, |d| d.pr(px(16.)))
                 .text_size(px(14.))
                 .text_color(tok::fg_primary())
                 .child(content),

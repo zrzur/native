@@ -11,7 +11,7 @@ use gpui::{StatefulInteractiveElement,
 use gpui_component::{
     Icon, WindowExt as _,
     button::{Button, ButtonVariants as _},
-    input::{Input, InputState},
+    input::InputState,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -20,8 +20,8 @@ use zrzur_i18n::t;
 
 use super::parts::{self, Variant, hrow, row, row_button, section, text};
 use crate::state::{AppState, SettingsTarget};
-use crate::ui::avatar::{avatar, presence_of, user_avatar};
-use crate::ui::modals::{error_line, footer, label};
+use crate::ui::avatar::{avatar_on, presence_of, user_avatar};
+use crate::ui::modals::{error_line, footer};
 use crate::ui::{api_call, colors, is_rtl, time};
 
 pub struct AccountPage {
@@ -30,6 +30,11 @@ pub struct AccountPage {
     birth: Option<String>,
     mfa: Option<v0::MultiFactorStatus>,
     owns_servers: bool,
+    /// (lane passkey) the `Passkeys` rows of Security
+    passkeys: Entity<super::passkeys::Passkeys>,
+    /// (lane gaps) `deletionInfo`: the days between confirming a deletion
+    /// and the erasure, and the contact address (from the data export info)
+    deletion: Option<(Option<i64>, String)>,
 }
 
 impl AccountPage {
@@ -46,7 +51,18 @@ impl AccountPage {
             this.mfa = r.ok();
             cx.notify();
         });
-        Self { state, email: None, birth: None, mfa: None, owns_servers }
+        // (lane gaps) the number of days and the contact address come from
+        // the server, so each exists once (`fetchDataExport`)
+        api_call(&state, cx, |api| async move { api.data_export_info().await }, |this: &mut Self, r, cx| {
+            if let Ok(v) = r {
+                let days = v.get("deletion_grace_days").and_then(|d| d.as_i64());
+                let contact = v.get("contact_email").and_then(|c| c.as_str()).unwrap_or("privacy@zrzur.com").to_owned();
+                this.deletion = Some((days, contact));
+            }
+            cx.notify();
+        });
+        let passkeys = super::passkeys::create(&state, cx);
+        Self { state, email: None, birth: None, mfa: None, owns_servers, passkeys, deletion: None }
     }
 
     /// Reads the MFA status again (after a change in Security).
@@ -99,6 +115,26 @@ fn with_ticket<T, Fut>(
             })
             .detach();
     });
+}
+
+/// (lane gaps) `disableAccount` / `deleteAccount`: a ticket (the web's
+/// `mfaFlow`), the call, then `logout()`. Closing or cancelling the
+/// confirmation leaves the account untouched.
+fn manage_account(state: &Entity<AppState>, delete: bool, window: &mut Window, cx: &mut gpui::App) {
+    let st = state.clone();
+    with_ticket(
+        state,
+        window,
+        cx,
+        move |api, ticket| async move {
+            if delete { api.delete_account(&ticket).await } else { api.disable_account(&ticket).await }
+        },
+        move |r, window, cx| match r {
+            Ok(()) => st.update(cx, |s, cx| s.sign_out(cx)),
+            Err(e) => show_error(e, window, cx),
+        },
+        |_, _| {},
+    );
 }
 
 /// `showError`.
@@ -340,31 +376,50 @@ impl Render for AccountPage {
                                 })
                             }),
                     ),
-            );
+            )
+            // (lane passkey) `<Passkeys />`
+            .rows(super::passkeys::rows(&self.passkeys, &p, loading, cx));
 
         // ---- ManageAccount (danger zone)
         let delete_desc = if self.owns_servers {
             t("You own servers. Delete them or give them to someone else first, then you can delete your account.").into_owned()
         } else {
-            crate::ui::tf(
-                "Your account and your data (including your messages and friends list) will be erased after you confirm by email and a waiting period. Some records we must keep by law, such as payments, stay for the time the law requires. You can cancel before then: sign in and choose Keep my account, or write to {0}. Download a copy of your data first: after you confirm, signing in only lets you keep your account.",
-                &[crate::ui::arg("privacy@zrzur.com")],
-            )
+            let contact = self.deletion.as_ref().map(|(_, c)| c.clone()).unwrap_or_else(|| "privacy@zrzur.com".into());
+            match self.deletion.as_ref().and_then(|(days, _)| *days).filter(|d| *d > 0) {
+                Some(days) => crate::ui::tf(
+                    "Your account and your data (including your messages and friends list) will be erased {0} days after you confirm by email. Some records we must keep by law, such as payments, stay for the time the law requires. You can cancel before then: sign in and choose Keep my account, or write to {1}. Download a copy of your data first: after you confirm, signing in only lets you keep your account.",
+                    &[crate::ui::arg(days.to_string()), crate::ui::arg(contact)],
+                ),
+                None => crate::ui::tf(
+                    "Your account and your data (including your messages and friends list) will be erased after you confirm by email and a waiting period. Some records we must keep by law, such as payments, stay for the time the law requires. You can cancel before then: sign in and choose Keep my account, or write to {0}. Download a copy of your data first: after you confirm, signing in only lets you keep your account.",
+                    &[crate::ui::arg(contact)],
+                ),
+            }
         };
+        let (sd, se) = (state.clone(), state.clone());
+        let owns = self.owns_servers;
         let manage = section(t("Account management"))
             .row(
                 row("acc-disable", t("Disable account"))
                     .danger(true)
                     .icon(L::Ban)
                     .description(t("You can't sign in until support turns your account back on. Your data is kept."))
-                    .control(row_button(&p, "acc-disable-btn", t("Disable"), Variant::Outlined)),
+                    .control(
+                        row_button(&p, "acc-disable-btn", t("Disable"), Variant::Outlined)
+                            .when(loading, |d| d.opacity(0.5))
+                            .when(!loading, |d| d.on_click(move |_, window, cx| manage_account(&sd, false, window, cx))),
+                    ),
             )
             .row(
                 row("acc-delete", t("Delete account"))
                     .danger(true)
                     .icon(L::Trash)
                     .description(delete_desc)
-                    .control(row_button(&p, "acc-delete-btn", t("Delete"), Variant::Danger).when(self.owns_servers, |d| d.opacity(0.5))),
+                    .control(
+                        row_button(&p, "acc-delete-btn", t("Delete"), Variant::Danger)
+                            .when(owns || loading, |d| d.opacity(0.5))
+                            .when(!owns && !loading, |d| d.on_click(move |_, window, cx| manage_account(&se, true, window, cx))),
+                    ),
             );
 
         // lane setx: `ChangeRequests` under the summary
@@ -386,7 +441,7 @@ impl Render for AccountPage {
 pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppState>, edit: bool, cx: &mut Context<V>) -> impl IntoElement + use<V> {
     let s = state.read(cx);
     let me = s.store.me();
-    let name = me.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+    let name = me.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
     let username = me.map(|u| u.username.clone()).unwrap_or_default();
     let pic = me.and_then(|u| user_avatar(s, &u.id, None));
     let presence = presence_of(p, me);
@@ -402,7 +457,9 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
         .border_1()
         .border_color(parts::card_border())
         .bg(p.card)
-        .child(div().h(px(96.)).w_full().bg(banner))
+        // the banner cut to the card's corner inside its 1 px border (GPUI's
+        // clip is square)
+        .child(div().h(px(96.)).w_full().rounded_t(px((crate::ui::kit::shape::card() - 1.).max(0.))).bg(banner))
         .child(
             hrow()
                 .w_full()
@@ -411,7 +468,7 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
                 .pt(px(12.))
                 .px(px(20.))
                 .pb(px(16.))
-                .child(div().flex_none().mt(px(-50.)).p(px(4.)).rounded_full().bg(crate::ui::frame::tok::current().bg_popover).child(avatar(pic, 76., p, Some(presence))))
+                .child(div().flex_none().mt(px(-50.)).p(px(4.)).rounded_full().bg(crate::ui::frame::tok::current().bg_popover).child(avatar_on(pic, 76., p, Some(presence), crate::ui::avatar::Ring::on(crate::ui::frame::tok::current().bg_popover))))
                 .child(
                     v_flex()
                         .flex_1()
@@ -492,6 +549,14 @@ impl FormDialog {
             self.error = Some(t("Please fill in this field.").into_owned());
             cx.notify();
             return;
+        }
+        // the server's username rule, before it refuses
+        if self.form == Form::Username {
+            if let Some(problem) = crate::ui::modals::switcher::username_problem(&value) {
+                self.error = Some(problem);
+                cx.notify();
+                return;
+            }
         }
         self.busy = true;
         self.error = None;

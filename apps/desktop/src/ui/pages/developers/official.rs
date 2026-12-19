@@ -16,7 +16,7 @@ use gpui::{
 };
 use gpui_component::{
     v_flex,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};

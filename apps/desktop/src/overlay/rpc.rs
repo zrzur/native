@@ -86,8 +86,11 @@ impl Server {
                     open.fetch_add(1, Ordering::Relaxed);
                     let (tx, open2, stop3) = (tx.clone(), open.clone(), stop2.clone());
                     let conn = NEXT.fetch_add(1, Ordering::Relaxed);
+                    // (secfix) the program at the other end, from the system
+                    // (never the pid it claims)
+                    let peer = crate::platform::pipe_security::client_pid(h as _);
                     let _ = std::thread::Builder::new().name("activity-rpc-app".into()).spawn(move || {
-                        serve(h, conn, &tx, &stop3);
+                        serve(h, conn, peer, &tx, &stop3);
                         imp::close(h);
                         let _ = tx.unbounded_send(Event::Closed { conn });
                         open2.fetch_sub(1, Ordering::Relaxed);
@@ -100,8 +103,8 @@ impl Server {
 }
 
 /// (lane xplat) Linux and macOS: Unix sockets `zrzur-ipc-0..9` in the
-/// user's run folder (`$XDG_RUNTIME_DIR`, else the per-user temp folder,
-/// where the other chat apps keep theirs), the first free one, readable by
+/// user's run folder (`$XDG_RUNTIME_DIR`, else a 0700 folder in the
+/// user's cache folder), the first free one, readable by
 /// this user only
 #[cfg(unix)]
 impl Server {
@@ -112,7 +115,8 @@ impl Server {
         use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
         use std::sync::Arc;
 
-        let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(std::env::temp_dir);
+        // the user's own folder, never a shared /tmp
+        let dir: PathBuf = crate::platform::instance::run_dir();
         let (path, listener) = (0..10).find_map(|i| {
             let path = dir.join(format!("zrzur-ipc-{i}"));
             // someone answers there: taken
@@ -187,8 +191,13 @@ fn serve_stream(
                 }
             }
             for ch in step.changes {
-                if let Change::Activity { client_id, pid, activity } = ch {
-                    let _ = tx.unbounded_send(Event::Activity { conn, client_id, pid, activity });
+                if let Change::Activity { client_id, pid: _, activity } = ch {
+                    // (secfix) never the extension's id here, and never the
+                    // pid the client claims (not checked on this system)
+                    if client_id == super::ws::EXTENSION_ID {
+                        return;
+                    }
+                    let _ = tx.unbounded_send(Event::Activity { conn, client_id, pid: None, activity });
                 }
             }
             if step.close {
@@ -207,7 +216,7 @@ impl Server {
 
 /// One app: frames in, answers out, changes to the app
 #[cfg(windows)]
-fn serve(h: isize, conn: u64, tx: &UnboundedSender<Event>, stop: &std::sync::atomic::AtomicBool) {
+fn serve(h: isize, conn: u64, peer: Option<u32>, tx: &UnboundedSender<Event>, stop: &std::sync::atomic::AtomicBool) {
     use super::rpc_protocol::{Change, Connection, FrameReader, encode_frame};
     let mut reader = FrameReader::default();
     let mut c = Connection::new(false);
@@ -227,7 +236,15 @@ fn serve(h: isize, conn: u64, tx: &UnboundedSender<Event>, stop: &std::sync::ato
             }
             for ch in step.changes {
                 if let Change::Activity { client_id, pid, activity } = ch {
-                    let _ = tx.unbounded_send(Event::Activity { conn, client_id, pid, activity });
+                    // (secfix) the browser extension speaks only through its
+                    // paired socket (ws.rs), never on the pipe
+                    if client_id == super::ws::EXTENSION_ID {
+                        return;
+                    }
+                    if pid.is_some() && pid != peer {
+                        log::debug!("activity: a pipe client claimed another program's pid");
+                    }
+                    let _ = tx.unbounded_send(Event::Activity { conn, client_id, pid: peer, activity });
                 }
             }
             if step.close {
@@ -251,6 +268,7 @@ mod imp {
     /// A new instance of the pipe; `first`: fails when the name is taken
     pub fn create(path: &str, first: bool) -> Option<isize> {
         let name: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+        let security = crate::platform::pipe_security::OwnerOnly::new()?;
         let h = unsafe {
             CreateNamedPipeW(
                 name.as_ptr(),
@@ -260,7 +278,8 @@ mod imp {
                 65536,
                 65536,
                 0,
-                std::ptr::null(),
+                // (secfix) this user only, not the default DACL
+                security.as_ptr(),
             )
         };
         if h == INVALID_HANDLE_VALUE || h.is_null() { None } else { Some(h as isize) }

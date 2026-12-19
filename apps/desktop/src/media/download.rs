@@ -77,37 +77,14 @@ fn downloads_dir() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
 }
 
-/// `download_place`: only a name (never a folder from the server), with
-/// reserved characters replaced, numbered when taken
-pub fn place(dir: &Path, name: &str) -> PathBuf {
-    let name: String = name
-        .chars()
-        .map(|c| {
-            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let name = name.trim().trim_matches('.').to_owned();
-    let name = if name.is_empty() { "download".to_owned() } else { name };
-    let path = Path::new(&name);
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or(name.clone());
-    let ext = path
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
-    let mut candidate = dir.join(&name);
-    let mut n = 1;
-    while candidate.exists() && n < 1000 {
-        candidate = dir.join(format!("{stem} ({n}){ext}"));
-        n += 1;
-    }
-    candidate
+/// Largest file saved (the file server's own limits are far below)
+const MAX_DOWNLOAD: u64 = 4 << 30;
+
+/// `download_place`: only a name (never a folder from the server), made
+/// safe (`zrzur_logic::common::file_name`), numbered when taken; the file
+/// is created here, never over one already there
+pub fn place(dir: &Path, name: &str) -> std::io::Result<(PathBuf, std::fs::File)> {
+    zrzur_logic::common::file_name::create_unique(dir, name, "download")
 }
 
 /// Save the file at `url` (Zrzur's own file host) as `name` in Downloads
@@ -165,13 +142,15 @@ pub fn start(url: String, name: String, window: &mut Window, cx: &mut App) {
             }
         };
         let _ = handle.update(cx, |_, window, cx| {
-            use gpui_component::WindowExt as _;
             // (lane rtlfix) the word in the interface's direction, the file name
             // isolated in its own: "اكتمل التنزيل: report.pdf" reads right
+            // (lane motion) the app's one toast (kit/snackbar.rs)
+            let _ = window;
             let (word, file) = text;
+            let note = crate::ui::kit::snackbar::SnackbarItem::new(word.clone()).closeable();
             let note = match file {
-                None => gpui_component::notification::Notification::new().message(word),
-                Some(file) => gpui_component::notification::Notification::new().content(move |_, _, _| {
+                None => note,
+                Some(file) => note.content(move || {
                     use gpui::{IntoElement as _, ParentElement as _, Styled as _};
                     crate::ui::kit::hrow()
                         .min_w_0()
@@ -181,8 +160,7 @@ pub fn start(url: String, name: String, window: &mut Window, cx: &mut App) {
                         .into_any_element()
                 }),
             };
-            window.push_notification(note, cx);
-            cx.refresh_windows();
+            crate::ui::kit::snackbar::Snackbars::show(note, cx);
         });
     })
     .detach();
@@ -195,25 +173,32 @@ async fn save(url: String, name: String) -> anyhow::Result<PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
+        // a redirect may only lead to the same origin (checked per hop)
+        .redirect(zrzur_core::net_policy::same_origin_redirects())
         .build()?;
     let mut resp = client.get(&url).send().await?.error_for_status()?;
-    // a redirect may only lead to the same host
     if !same_origin(resp.url().as_str(), &url) {
         anyhow::bail!("the file server sent the download elsewhere");
     }
     let total = resp.content_length().unwrap_or(0);
+    if total > MAX_DOWNLOAD {
+        anyhow::bail!("the file is too large");
+    }
     if let Some(m) = RUNNING.lock().as_mut()
         && let Some(e) = m.get_mut(&url)
     {
         e.1 = total;
     }
-    let part = place(&dir, &format!("{name}.part"));
+    let (part, part_file) = place(&dir, &format!("{name}.part"))?;
     let result: anyhow::Result<()> = async {
-        let mut out = std::io::BufWriter::with_capacity(256 << 10, std::fs::File::create(&part)?);
+        let mut out = std::io::BufWriter::with_capacity(256 << 10, part_file);
         let mut got = 0u64;
         while let Some(chunk) = resp.chunk().await? {
-            out.write_all(&chunk)?;
             got += chunk.len() as u64;
+            if got > MAX_DOWNLOAD {
+                anyhow::bail!("the file is too large");
+            }
+            out.write_all(&chunk)?;
             if let Some(m) = RUNNING.lock().as_mut()
                 && let Some(e) = m.get_mut(&url)
             {
@@ -231,9 +216,27 @@ async fn save(url: String, name: String) -> anyhow::Result<PathBuf> {
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
-    // the free name is chosen now (another file may have taken it meanwhile)
-    let path = place(&dir, &name);
-    std::fs::rename(&part, &path)?;
+    // the free name is taken now (created empty, so nothing else can take
+    // it), then the finished file moves onto it
+    let path = match place(&dir, &name) {
+        Ok((path, file)) => {
+            drop(file);
+            path
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&part);
+            return Err(e.into());
+        }
+    };
+    if let Err(e) = std::fs::rename(&part, &path) {
+        let _ = std::fs::remove_file(&part);
+        let _ = std::fs::remove_file(&path);
+        return Err(e.into());
+    }
+    // Windows asks before running it, as for a browser's download
+    if let Err(e) = zrzur_logic::common::file_name::mark_from_internet(&path) {
+        log::info!("media: could not mark the download: {e}");
+    }
     Ok(path)
 }
 
@@ -260,7 +263,7 @@ pub fn button(
         .id(id)
         .flex_none()
         .size(px(box_size))
-        .rounded_full()
+        .rounded(px((box_size / 4.).max(4.))) // (lane buttons) no icon in a circle
         .flex()
         .items_center()
         .justify_center()

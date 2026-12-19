@@ -14,7 +14,15 @@
 //!   only fading when motion is reduced.
 //!
 //! The view state (zoom, pan, fade) lives here, so the callers keep only the
-//! [`Viewer`] and call [`render`].
+//! [`Viewer`] and call [`render`] (or [`render_over_dialog`] from inside a
+//! dialog).
+//!
+//! The web opens it with `openModal`, so it stacks above whatever opened it
+//! (the full profile, a message in a panel) and Escape closes it first. Here it
+//! is a deferred layer: [`OVER_PAGE`] puts it over the app's own floating
+//! layers (side tabs, voice bars, the profile frame), [`OVER_DIALOG`] over
+//! every dialog (gpui-component draws dialog `n` at `10 + n`) and still under
+//! popups (100), the server card (150), menus and tooltips (200).
 
 use std::cell::RefCell;
 use std::fmt;
@@ -118,6 +126,14 @@ impl Viewer {
     }
 }
 
+/// The viewer's layer when it opens from the page (the chat): above the
+/// app's floating layers (1 to 4), under any dialog it opens itself (the link
+/// warning at 10).
+pub const OVER_PAGE: usize = 9;
+/// The viewer's layer when it opens from inside a dialog (the full profile):
+/// above every dialog, under gpui-component's popups (`POPUP_PRIORITY`, 100).
+pub const OVER_DIALOG: usize = 95;
+
 // ------------------------------------------------------------ view state
 
 const MIN_SCALE: f32 = 0.1;
@@ -198,6 +214,29 @@ pub fn render(
     window: &Window,
     on_close: impl Fn(&mut Window, &mut App) + Clone + 'static,
 ) -> AnyElement {
+    render_at(viewer, focus, p, window, OVER_PAGE, on_close)
+}
+
+/// [`render`] for a viewer opened from inside a dialog: drawn above it, as
+/// the web's stacked `image_viewer` modal.
+pub fn render_over_dialog(
+    viewer: &Viewer,
+    focus: &FocusHandle,
+    p: &Palette,
+    window: &Window,
+    on_close: impl Fn(&mut Window, &mut App) + Clone + 'static,
+) -> AnyElement {
+    render_at(viewer, focus, p, window, OVER_DIALOG, on_close)
+}
+
+fn render_at(
+    viewer: &Viewer,
+    focus: &FocusHandle,
+    p: &Palette,
+    window: &Window,
+    priority: usize,
+    on_close: impl Fn(&mut Window, &mut App) + Clone + 'static,
+) -> AnyElement {
     let close: Close = Rc::new(on_close);
     // a new picture starts at its fitted size, unpanned
     let (scale, pan_x, pan_y, opened, closing) = with_pz(|pz| {
@@ -230,7 +269,7 @@ pub fn render(
     let (w, h) = ((viewer.width * fit).max(40.) * scale * grow, (viewer.height * fit).max(40.) * scale * grow);
     let (left, top) = ((vw - w) / 2. + pan_x, (vh - h) / 2. + pan_y);
 
-    let (c_key, c_click, c_button) = (close.clone(), close.clone(), close);
+    let (c_key, c_cancel, c_click, c_button) = (close.clone(), close.clone(), close.clone(), close);
     let surface = crate::ui::modals::frame::surface();
     let fg = p.fg_primary;
     let card = |id: &'static str| {
@@ -331,8 +370,16 @@ pub fn render(
                 .overflow_hidden()
                 .bg(gpui::black().opacity(0.88 * shown))
                 .occlude()
+                // Escape closes the viewer only, not what opened it: inside a
+                // dialog the key is bound to the dialog's Cancel, which reaches
+                // the viewer first (it holds the focus) and stops here
+                .on_action(move |_: &gpui_base::actions::Cancel, window, cx| {
+                    cx.stop_propagation();
+                    close_animated(&c_cancel, window, cx);
+                })
                 .on_key_down(move |ev: &KeyDownEvent, window, cx| {
                     if ev.keystroke.key == "escape" {
+                        cx.stop_propagation();
                         close_animated(&c_key, window, cx);
                     }
                 })
@@ -387,6 +434,6 @@ pub fn render(
                 .opacity(shown),
         ),
     )
-    .with_priority(2)
+    .with_priority(priority)
     .into_any_element()
 }

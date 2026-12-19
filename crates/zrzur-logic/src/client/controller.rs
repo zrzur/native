@@ -71,7 +71,7 @@ impl State {
 }
 
 /// A session this device keeps (`state.auth` `Session`)
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LoginSession {
     #[serde(rename = "_id")]
     pub id: String,
@@ -79,6 +79,18 @@ pub struct LoginSession {
     #[serde(rename = "userId")]
     pub user_id: String,
     pub valid: bool,
+}
+
+/// By hand: a logged session never shows its token
+impl std::fmt::Debug for LoginSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoginSession")
+            .field("id", &self.id)
+            .field("token", &"<redacted>")
+            .field("user_id", &self.user_id)
+            .field("valid", &self.valid)
+            .finish()
+    }
 }
 
 /// Lifecycle transitions

@@ -360,7 +360,7 @@ pub fn section(
             });
             el = el.child(crate::ui::kit::hrow().flex_none().child(button));
         }
-        sec = sec.child(el);
+        sec = sec.row_el(el);
     }
     for m in more {
         sec = sec.child(m);

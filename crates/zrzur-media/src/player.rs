@@ -66,6 +66,14 @@ fn load_and_play(shared: &Arc<Shared>, temp: &mut Option<Download>) -> Exit {
         Ok(r) => r,
         Err(e) => {
             let Src::Stream(d) = source else {
+                // (lane media) Ogg/WebM Opus (voice notes): Media Foundation
+                // has no reader for them without the Store's extensions
+                if let Src::Path(p) = source
+                    && crate::pcm::wants(p)
+                {
+                    drop(out.take());
+                    return crate::pcm::session(shared, p);
+                }
                 return Exit::Failed(format!("{e:#}"));
             };
             log::debug!("media: not readable while it arrives ({e:#}); the whole file first");
@@ -84,6 +92,10 @@ fn load_and_play(shared: &Arc<Shared>, temp: &mut Option<Download>) -> Exit {
             source = Src::Path(&whole_path);
             match Reader::open_src(&source, false, !poster, false, speakers, display) {
                 Ok(r) => r,
+                Err(_) if crate::pcm::wants(&whole_path) => {
+                    drop(out.take());
+                    return crate::pcm::session(shared, &whole_path);
+                }
                 Err(e) => return Exit::Failed(format!("{e:#}")),
             }
         }
@@ -242,11 +254,33 @@ impl Play {
     fn seek(&mut self, t: f64) -> Result<(), String> {
         let d = self.duration;
         let t = if d > 0.0 { t.clamp(0.0, d) } else { t.max(0.0) };
-        if let Some(r) = self.ar.as_mut() {
-            r.seek(t).map_err(|e| format!("{e:#}"))?;
+        // (lane media) Media Foundation refuses a position at the very end
+        // (MF_E_INVALID_POSITION, 0xC00D36E5): the readers go a little
+        // before it, and a refused seek there means "at the end", not a
+        // failed file ("Try again" showed after leaving full screen at the
+        // end of a video)
+        let at = if d > 0.25 { t.min(d - 0.25) } else { t };
+        let mut refused = false;
+        if let Some(r) = self.ar.as_mut()
+            && let Err(e) = r.seek(at)
+        {
+            if d > 0.0 && t >= d - 0.5 {
+                refused = true;
+            } else {
+                return Err(format!("{e:#}"));
+            }
         }
-        if let Some(r) = self.vr.as_mut() {
-            r.seek(t).map_err(|e| format!("{e:#}"))?;
+        if let Some(r) = self.vr.as_mut()
+            && let Err(e) = r.seek(at)
+        {
+            if d > 0.0 && t >= d - 0.5 {
+                refused = true;
+            } else {
+                return Err(format!("{e:#}"));
+            }
+        }
+        if refused {
+            log::debug!("media: seek to {t:.2} refused at the end");
         }
         self.pending = None;
         self.shared.queue.clear();
@@ -269,6 +303,12 @@ impl Play {
     /// (after a size change or coming back on screen)
     fn realign(&mut self) -> Result<(), String> {
         let t = self.clock();
+        // (lane media) at the very end there is no picture to seek to: keep
+        // the last one (the seek would fail the whole file)
+        if self.duration > 0.0 && t >= self.duration - 0.25 {
+            self.pending = None;
+            return Ok(());
+        }
         if let Some(r) = self.vr.as_mut() {
             r.seek(t).map_err(|e| format!("{e:#}"))?;
         }

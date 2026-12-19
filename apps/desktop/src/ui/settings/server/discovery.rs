@@ -4,6 +4,8 @@
 //! time. Discover is served by the Zrzur API (`/servers/:id/discover`).
 //! Only the owner changes it.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div,
@@ -12,12 +14,12 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
+use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
 
 use super::super::layout::{
     SaveBar, anchor, box_bg, error_text, is_owner, page_stack, read_only_note, start, success,
@@ -26,6 +28,8 @@ use crate::state::AppState;
 use crate::ui::discover::{SERVER_CATEGORIES, category_label, language_label};
 use crate::ui::settings::parts::{self, hrow, text};
 use crate::ui::{api_call, colors};
+// K34 listing requirements, shared with the bot's Discover tab
+use crate::ui::discover_listing::{listing_error, listing_requirements, listing_submit_reason};
 
 const MAX_TAGS: usize = 5;
 /// Languages offered for listings (`LANGUAGES`)
@@ -178,7 +182,7 @@ impl DiscoveryPage {
             &self.state,
             cx,
             move |api| async move {
-                match api.server_discover(&server, reqwest::Method::GET, None).await {
+                match api.server_listing(&server, Op::Read, None).await {
                     Ok(v) => Ok(Some(v)),
                     Err(e)
                         if e.kind().as_deref() == Some("NotFound")
@@ -234,10 +238,12 @@ impl DiscoveryPage {
     }
 
     fn state_kind(&self) -> &'static str {
-        self.stored()
-            .and_then(|v| v.get("status"))
-            .map(status_kind)
-            .unwrap_or("none")
+        crate::ui::discover_listing::preview_kind(
+            self.stored()
+                .and_then(|v| v.get("status"))
+                .map(status_kind)
+                .unwrap_or("none"),
+        )
     }
 
     fn dirty(&self) -> bool {
@@ -311,7 +317,7 @@ impl DiscoveryPage {
     }
 
     /// `run(action)`: an answer is the new request; none means ask again.
-    fn run(&mut self, method: reqwest::Method, body: Option<Value>, cx: &mut Context<Self>) {
+    fn run(&mut self, method: Op, body: Option<Value>, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
@@ -320,15 +326,16 @@ impl DiscoveryPage {
         self.saved = false;
         cx.notify();
         let server = self.server.clone();
-        let withdraw = method == reqwest::Method::DELETE;
+        let withdraw = method == Op::Withdraw;
         api_call(
             &self.state,
             cx,
-            move |api| async move {
-                api.server_discover(&server, method, body).await
-            },
-            move |this: &mut Self, r, cx| {
+            // the API error itself comes back, so the K34 refusal is told
+            // in plain words (`listingRefusal`)
+            move |api| async move { Ok(api.server_listing(&server, method, body).await) },
+            move |this: &mut Self, r: Result<Result<Value, zrzur_core::ApiError>, String>, cx| {
                 this.busy = false;
+                let r = r.and_then(|inner| inner.map_err(|e| listing_error(&e)));
                 match r {
                     Ok(_) if withdraw => this.take(None),
                     Ok(v) if v.is_object() => {
@@ -345,12 +352,12 @@ impl DiscoveryPage {
 
     fn submit(&mut self, cx: &mut Context<Self>) {
         let body = self.body();
-        self.run(reqwest::Method::PUT, Some(body), cx);
+        self.run(Op::Replace, Some(body), cx);
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
         let body = self.body();
-        self.run(reqwest::Method::PATCH, Some(body), cx);
+        self.run(Op::Change, Some(body), cx);
     }
 
     fn withdraw(&mut self, cx: &mut Context<Self>) {
@@ -359,7 +366,7 @@ impl DiscoveryPage {
             cx.notify();
             return;
         }
-        self.run(reqwest::Method::DELETE, None, cx);
+        self.run(Op::Withdraw, None, cx);
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
@@ -400,7 +407,15 @@ fn banner(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(Icon::new(icon).size(px(20.)).text_color(tone)),
+                // (lane sweep) Maher's rule: a status is a small coloured
+                // dot, never a circled check
+                .map(|d| {
+                    if matches!(icon, L::CircleCheck) {
+                        d.child(div().size(px(6.)).rounded_full().bg(tone))
+                    } else {
+                        d.child(Icon::new(icon).size(px(20.)).text_color(tone))
+                    }
+                }),
         )
         .child(
             v_flex()
@@ -461,7 +476,7 @@ fn action(
             d.cursor_pointer().hover(move |d| d.bg(hover))
         })
         .when_some(icon, |d, i| d.child(Icon::new(i).size(px(16.))))
-        .child(label)
+        .child(crate::ui::dir_text::says_line(&label))
 }
 
 impl Render for DiscoveryPage {
@@ -538,7 +553,7 @@ impl Render for DiscoveryPage {
                     ),
                     "denied" => banner(
                         &p,
-                        L::CircleX,
+                        L::Ban,
                         p.accent,
                         t("Your discover request has been denied").into_owned(),
                         t("You can request again below").into_owned(),
@@ -594,6 +609,18 @@ impl DiscoveryPage {
     fn columns(&self, p: &crate::theme::Palette, kind: &str, cx: &mut Context<Self>) -> gpui::Div {
         let page = cx.entity();
         let busy = self.busy;
+        // K34: icon, banner and description before Discover lists it
+        let have = {
+            let sv = self.state.read(cx).store.servers.get(&self.server);
+            [
+                sv.is_some_and(|v| v.icon.is_some()),
+                sv.is_some_and(|v| v.banner.is_some()),
+                sv.and_then(|v| v.description.as_deref())
+                    .is_some_and(|d| !d.trim().is_empty()),
+            ]
+        };
+        let have = crate::ui::discover_listing::preview_have(have);
+        let complete = have.iter().all(|h| *h);
         let label = |s: String| text(s, 12., 16., FontWeight::SEMIBOLD, p.fg_secondary);
         let hint = |s: String| start(text(s, 13., 18., FontWeight::NORMAL, p.fg_muted));
 
@@ -656,7 +683,7 @@ impl DiscoveryPage {
             move |mut menu, _, _| {
                 let p0 = pl.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(t("Not set").into_owned())
+                    SelectItem::new(t("Not set").into_owned())
                         .checked(current.is_none())
                         .on_click(move |_, _, cx| {
                             p0.update(cx, |this, cx| {
@@ -668,7 +695,7 @@ impl DiscoveryPage {
                 for code in LANGUAGES {
                     let pl = pl.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(language_label(code))
+                        SelectItem::new(language_label(code))
                             .checked(current.as_deref() == Some(code))
                             .on_click(move |_, _, cx| {
                                 pl.update(cx, |this, cx| {
@@ -805,12 +832,15 @@ impl DiscoveryPage {
                     label.into_owned(),
                     Some(L::Send),
                     "primary",
-                    busy,
+                    busy || !complete,
                 )
-                .when(!busy, |d| {
+                .when(!busy && complete, |d| {
                     d.on_click(move |_, _, cx| pg.update(cx, |this, cx| this.submit(cx)))
                 }),
             );
+            if !complete {
+                actions = actions.child(listing_submit_reason(p));
+            }
         } else {
             if kind == "approved" {
                 let id = self.server.clone();
@@ -877,6 +907,7 @@ impl DiscoveryPage {
             .border_1()
             .border_color(parts::card_border())
             .bg(box_bg())
+            .child(listing_requirements(p, false, have, kind == "approved"))
             .child(
                 v_flex()
                     .gap(px(6.))
@@ -954,12 +985,15 @@ impl DiscoveryPage {
                     .left_0()
                     .w_full()
                     .h(px(100.))
+                    // (lane detailA) the banner takes the card's top corners: GPUI clips square
+                    .rounded_t(px(crate::ui::kit::shape::card() - 1.))
                     .bg(p.accent.opacity(0.35))
                     .overflow_hidden()
                     .when_some(banner, |d, u| {
                         d.child(
                             gpui::img(SharedString::from(u))
                                 .size_full()
+                                .rounded_t(px(crate::ui::kit::shape::card() - 1.))
                                 .object_fit(gpui::ObjectFit::Cover),
                         )
                     }),
@@ -970,28 +1004,13 @@ impl DiscoveryPage {
                     .top(px(70.))
                     .left(px(14.))
                     .size(px(60.))
-                    .rounded(px(18.))
+                    // the server's rounded square, the ring 4 px of the card colour
+                    .rounded(crate::ui::frame::server_radius(52.) + px(4.))
                     .bg(ring)
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(
-                        div()
-                            .size(px(52.))
-                            .rounded(px(14.))
-                            .overflow_hidden()
-                            .bg(p.field)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(p.fg_secondary)
-                            .text_size(px(18.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .map(|d| match icon {
-                                Some(u) => d.child(gpui::img(SharedString::from(u)).size_full()),
-                                None => d.child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&name))),
-                            }),
-                    ),
+                    .child(crate::ui::frame::server_icon_on(icon, &name, 52., p.field)),
             );
         let mut tags = hrow().w_full().flex_wrap().gap(px(6.));
         for tag in self.tags.iter().take(5) {
@@ -1029,14 +1048,14 @@ impl DiscoveryPage {
                         hrow()
                             .gap(px(6.))
                             .items_center()
-                            .child(text(name, 16., 22., FontWeight::BOLD, p.fg_primary))
+                            .child(text(crate::ui::dir_text::auto_line(&name), 16., 22., FontWeight::BOLD, p.fg_primary)) // (lane sweep) dir="auto"
                             .when(verified, |d| {
                                 d.child(Icon::new(L::BadgeCheck).size(px(16.)).text_color(p.accent))
                             }),
                     )
                     .child(match description {
                         Some(d) => start(
-                            text(d, 13., 18., FontWeight::NORMAL, p.fg_secondary).line_clamp(3),
+                            text(d, 13., 18., FontWeight::NORMAL, p.fg_secondary).text_ellipsis().line_clamp(3),
                         ),
                         None => start(text(
                             t("No description yet.").into_owned(),

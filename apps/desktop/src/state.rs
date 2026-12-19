@@ -63,6 +63,9 @@ pub enum Route {
     /// (lane pagesx) `/t/:id`: a public tournament, read-only, for someone
     /// outside its server (ui/pages/tournaments/public.rs)
     PublicTournament { id: String },
+    /// (lane dmove) `/discord-move`: "Move your server from Discord"
+    /// (ui/discord_move/flow.rs)
+    DiscordMove,
 }
 
 /// Which settings are open, and on which page.
@@ -159,6 +162,8 @@ impl AppState {
             }
         })
         .detach();
+        // (lane people) the one queue that asks for unknown people
+        crate::ui::people::start(cx);
         let mut state = Self {
             api_base,
             accounts: core.accounts(),
@@ -209,14 +214,20 @@ impl AppState {
             self.phase = Phase::SignedOut;
             return;
         };
-        let Some(token) = self.core.token_for(&account.user_id) else {
+        let Some(token) = self.core.token_for(account.key()) else {
             self.phase = Phase::SignedOut;
             return;
         };
+        // (secfix) a saved server address must be https (or this computer)
+        if !zrzur_core::net_policy::api_url_allowed(&account.api) {
+            log::warn!("accounts: a saved account's server address is not https; not opened");
+            self.phase = Phase::SignedOut;
+            return;
+        }
         self.api_base = account.api.clone();
         // (lane accounts) its own settings and drafts, if it was left for
         // another account last time (an "Add an account" before a restart)
-        if let Some(kept) = crate::accounts::take_kept(&account.user_id) {
+        if let Some(kept) = crate::accounts::take_kept(account.key()) {
             crate::logic::stores().lock().put_account(&kept);
         }
         self.start(token, cx);
@@ -259,6 +270,7 @@ impl AppState {
             }
             CoreEvent::Page { channel, page, newest } => {
                 self.loading_older = None;
+                crate::ui::messages::load_failure::clear(&channel);
                 let (messages, users, members) = match page {
                     v0::BulkMessageResponse::JustMessages(m) => (m, vec![], vec![]),
                     v0::BulkMessageResponse::MessagesAndUsers { messages, users, members } => {
@@ -271,9 +283,29 @@ impl AppState {
                     self.ack_current(cx);
                 }
             }
-            CoreEvent::PageFailed { error, .. } => {
+            CoreEvent::PageFailed { channel, error } => {
+                let older = self.loading_older.as_deref() == Some(channel.as_str()) && self.store.messages.contains_key(&channel);
                 self.loading_older = None;
-                self.error = Some(failure_text(&error));
+                // (lane people) a channel that is gone (404: a remembered
+                // last channel, a deleted DM) is forgotten and left quietly,
+                // as the web does; one we may not read (403) shows its own
+                // empty state. Neither leaves a lasting "not found" line.
+                match &error {
+                    Failure::Api(e) if e.status() == Some(404) => {
+                        log::warn!("messages of a channel that is gone: forgotten");
+                        self.forget_channel(&channel, cx);
+                    }
+                    Failure::Api(e) if e.status() == Some(403) => {}
+                    // (G-043) Messages.tsx: "Couldn't load messages." with
+                    // "Try again" where the page is missing (was a passing
+                    // error line, and the list stayed grey placeholders)
+                    _ => {
+                        log::warn!("a page of messages failed: {}", failure_text(&error));
+                        use crate::ui::messages::load_failure::{Side, set};
+                        set(&channel, if older { Side::Older } else { Side::Initial });
+                        cx.notify();
+                    }
+                }
             }
             CoreEvent::User(user) => self.store.upsert_user(*user),
             CoreEvent::DmOpened(channel) => {
@@ -282,7 +314,8 @@ impl AppState {
                 self.navigate(Route::Conversation(id), cx);
             }
             CoreEvent::Members(page) => self.store.apply_members(page),
-            CoreEvent::Error(f) => self.error = Some(failure_text(&f)),
+            CoreEvent::MembersSynced { server, full, ok } => self.store.end_member_sync(&server, full, ok),
+            CoreEvent::Error(f) => self.fail(failure_text(&f), cx),
         }
         cx.notify();
     }
@@ -302,17 +335,48 @@ impl AppState {
     }
 
     fn fail(&mut self, message: String, cx: &mut Context<Self>) {
-        self.error = Some(message);
+        self.error = Some(message.clone());
         cx.notify();
+        // (lane people) the error line goes by itself after a while, like a
+        // toast (a newer error keeps its own time)
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            cx.background_executor().timer(std::time::Duration::from_secs(8)).await;
+            let _ = this.update(cx, |s, cx| {
+                if s.error.as_deref() == Some(message.as_str()) {
+                    s.error = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// (secfix) The name the open account is kept under on this device
+    /// (`Account::key`: credential store, cache file, cache key). The
+    /// current saved account when it is the open user, else computed from
+    /// the server address and the user id.
+    pub fn open_account_key(&self) -> Option<String> {
+        let me = self.store.me.as_deref()?;
+        match self.accounts.current() {
+            Some(a) if a.user_id == me && zrzur_core::accounts::origin_of(&a.api) == zrzur_core::accounts::origin_of(&self.api_base) => {
+                Some(a.key().to_owned())
+            }
+            _ => Some(zrzur_core::accounts::account_key(&self.api_base, me)),
+        }
     }
 
     /// Called by the sign-in screen after a successful login.
     pub fn signed_in(&mut self, session: v0::Session, cx: &mut Context<Self>) {
-        self.core.remember(&self.api_base, &session);
+        // accounts dropped past the limit: their local cache (with what they
+        // kept) and its key go too
+        for old in self.core.remember(&self.api_base, &session) {
+            session::wipe_local_account(old.key());
+        }
         self.accounts = self.core.accounts();
         self.store = Store::new();
         // (lane accounts) an account signed in again gets back what it kept
-        if let Some(kept) = crate::accounts::take_kept(&session.user_id) {
+        let key = zrzur_core::accounts::account_key(&self.api_base, &session.user_id);
+        if let Some(kept) = crate::accounts::take_kept(&key) {
             crate::logic::stores().lock().put_account(&kept);
         }
         self.start(session.token, cx);
@@ -335,7 +399,7 @@ impl AppState {
     /// (lane accounts) Opens the first other account signed in here, after
     /// the open one ended. False when there is none.
     fn open_next_account(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(next) = self.accounts.ordered().first().map(|a| a.user_id.clone()) else { return false };
+        let Some(next) = self.accounts.ordered().first().map(|a| a.key().to_owned()) else { return false };
         let Some(token) = self.core.token_for(&next) else { return false };
         self.open_account(&next, token, cx);
         true
@@ -366,6 +430,7 @@ impl AppState {
     /// (lane accounts) Nothing of the account left stays in memory: its
     /// store, cache, places, outbox copy and the UI's own per-account parts.
     fn reset_account_state(&mut self) {
+        crate::logic::stores().lock().detach_private();
         self.cache = None;
         self.api = None;
         self.store = Store::new();
@@ -382,6 +447,17 @@ impl AppState {
     /// (lane accounts) Makes a saved account the open one with its own
     /// settings and drafts back, and starts it (the web's `openAccount`).
     fn open_account(&mut self, user_id: &str, token: String, cx: &mut Context<Self>) {
+        // (secfix) `user_id` is the account's key (`Account::key`: the user
+        // id on the default server, server and user elsewhere)
+        // (secfix) a saved server address must be https (or this computer)
+        if !self
+            .accounts
+            .get(user_id)
+            .is_none_or(|a| zrzur_core::net_policy::api_url_allowed(&a.api))
+        {
+            log::warn!("accounts: a saved account's server address is not https; not opened");
+            return;
+        }
         let Some(account) = self.core.select_account(user_id) else { return };
         if let Some(kept) = crate::accounts::take_kept(user_id) {
             crate::logic::stores().lock().put_account(&kept);
@@ -394,7 +470,7 @@ impl AppState {
     /// (lane dlgsrv, SwitchAccounts) Opens another account signed in on
     /// this device (the web's `switchAccount`).
     pub fn switch_account(&mut self, user_id: &str, cx: &mut Context<Self>) {
-        if !self.accounts.list.iter().any(|a| a.user_id == user_id) {
+        if self.accounts.get(user_id).is_none() {
             return;
         }
         let Some(token) = self.core.token_for(user_id) else { return };
@@ -437,13 +513,16 @@ impl AppState {
                 "_id": "dev", "user_id": me, "token": token, "name": "dev", "last_seen": "2026-12-15T00:00:00Z"
             }))
         {
-            self.core.remember(&self.api_base, &dev);
+            for old in self.core.remember(&self.api_base, &dev) {
+                session::wipe_local_account(old.key());
+            }
         }
         let Some(user) = self.store.user(&me) else { return };
         let name = user.display_name.clone().unwrap_or_else(|| user.username.clone());
         let username = user.username.clone();
         let avatar = crate::ui::avatar::user_avatar(self, &me, None);
-        self.core.describe_account(&me, &name, &username, avatar.as_deref());
+        let key = self.open_account_key().unwrap_or(me);
+        self.core.describe_account(&key, &name, &username, avatar.as_deref());
         self.accounts = self.core.accounts();
     }
 
@@ -451,7 +530,7 @@ impl AppState {
     /// in on this device but not open (the web's `logoutSavedAccount`).
     pub fn log_out_saved(&mut self, user_id: &str, cx: &mut Context<Self>) {
         // (lane accounts) a lane's development token is shared: never ended
-        if self.accounts.list.iter().any(|a| a.user_id == user_id && crate::accounts::is_dev(a)) {
+        if self.accounts.get(user_id).is_some_and(crate::accounts::is_dev) {
             self.core.forget_account(user_id, true);
         } else {
             self.core.log_out_saved(user_id);
@@ -468,7 +547,10 @@ impl AppState {
         // (lane accounts) nothing the account set or was writing stays for
         // the next one (synced settings back to defaults, drafts gone)
         crate::logic::stores().lock().forget_open_account();
-        let gone = self.accounts.current().map(|a| a.user_id.clone());
+        // its cache is wiped below: the drafts' handle on it closes first
+        crate::logic::stores().lock().detach_private();
+        let open = self.open_account_key();
+        let gone = self.accounts.current().map(|a| a.key().to_owned());
         if let Some(a) = &gone {
             self.core.forget_account(a, false);
         }
@@ -476,8 +558,8 @@ impl AppState {
         if let Some(cache) = self.cache.take() {
             let _ = cache.wipe();
         }
-        if let Some(me) = self.store.me.clone().or(gone) {
-            session::delete_cache_key(&me);
+        if let Some(key) = open.or(gone) {
+            session::delete_cache_key(&key);
         }
         self.last_channel.clear();
         crate::accounts::forget_ui();
@@ -545,6 +627,16 @@ impl AppState {
                 // (settings changed on another device: the core applies them to
                 // the stores, SyncWorker REMOTE->LOCAL)
                 let changes = self.store.apply(*e);
+                // (lane functest) the open server went away for us (kicked,
+                // banned, deleted, left on another device): away from it, as
+                // the web's `ServerHome.tsx` (`!server()` -> "/") does
+                // (was: the dead channel stayed open, loading for ever)
+                if changes.servers
+                    && let Some(server) = self.current_server().map(str::to_owned)
+                    && !self.store.servers.contains_key(&server)
+                {
+                    self.navigate(Route::Friends, cx);
+                }
                 if changes.all {
                     self.connection = Connection::Online;
                     if self.phase != Phase::Ready {
@@ -599,8 +691,22 @@ impl AppState {
     }
 
     /// Opens this account's local cache and returns to the last place.
+    /// (security M1) Saves the chats known to be encrypted when that changed
+    pub fn save_known_encrypted(&mut self) {
+        if !zrzur_core::known_encrypted::take_changed() {
+            return;
+        }
+        if let Some(cache) = &mut self.cache {
+            let _ = cache.set_value("known_encrypted", &zrzur_core::known_encrypted::all());
+        }
+    }
+
     fn open_cache(&mut self) {
-        let Some(me) = self.store.me.clone() else { return };
+        // another account's list never carries over
+        zrzur_core::known_encrypted::clear();
+        // (secfix) the cache file and its key are the account's (server and
+        // user), not the bare user id another server could also answer with
+        let Some(me) = self.open_account_key() else { return };
         let dir = session::data_dir().join("cache");
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log::warn!("cache folder: {e}");
@@ -628,6 +734,23 @@ impl AppState {
                 if let Ok(Some(last)) = cache.get_value::<HashMap<String, String>>("last_channel") {
                     self.last_channel = last;
                 }
+                // (security M1) the chats this account knows to be encrypted
+                zrzur_core::known_encrypted::load(cache.get_value::<Vec<String>>("known_encrypted").ok().flatten().unwrap_or_default());
+                // (secfix) drafts and unsent messages are saved only here, in
+                // this account's encrypted cache (a handle of its own)
+                let own = zrzur_cache::Cache::open_with(
+                    &dir,
+                    &me,
+                    zrzur_cache::Options::default(),
+                    Box::new(zrzur_cache::XChaCha::new(&key)),
+                );
+                if let Ok(own) = own {
+                    let own = parking_lot::Mutex::new(own);
+                    crate::logic::stores().lock().attach_private(
+                        Box::new(move |k, v| own.lock().set_value(&format!("store:{k}"), v).is_ok()),
+                        |k| cache.get_value::<serde_json::Value>(&format!("store:{k}")).ok().flatten(),
+                    );
+                }
                 self.cache = Some(cache);
             }
             Err(e) => log::warn!("cache: {e}"),
@@ -652,6 +775,7 @@ impl AppState {
             // nothing to finish after a restart
             Route::ConnectionReturn { .. } => false,
             Route::PublicTournament { .. } => true,
+            Route::DiscordMove => true,
         };
         if !valid {
             self.route = Route::Friends;
@@ -674,6 +798,22 @@ impl AppState {
             Route::ServerTournaments { server, .. } | Route::ServerApplications { server, .. } | Route::Lobby { server } => Some(server),
             _ => None,
         }
+    }
+
+    /// (lane features) `GET /channels/:id` for a group, into the store.
+    pub fn refresh_group(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(api) = self.api.clone() else { return };
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let got = crate::runtime::run(async move { api.channel(&id).await }).await;
+            if let Ok(Ok(c @ v0::Channel::Group { .. })) = got {
+                let _ = this.update(cx, |s, cx| {
+                    let key = c.id().to_owned();
+                    s.store.channels.insert(key, c);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
@@ -700,10 +840,38 @@ impl AppState {
             let _ = cache.set_value("route", &self.route);
             let _ = cache.set_value("last_channel", &self.last_channel);
         }
+        self.save_known_encrypted();
         if let Some(c) = self.current_channel() {
+            self.sync_members_for(&c);
             self.load_messages(c, cx);
         }
+        // (lane features) a group is read again when it opens, so its
+        // members match the server's (a missed join/leave event)
+        if let Route::Conversation(id) = &self.route
+            && matches!(self.store.channels.get(id), Some(v0::Channel::Group { .. }))
+        {
+            self.refresh_group(id.clone(), cx);
+        }
         cx.notify();
+    }
+
+    /// (members) The member list load `channel`'s server still needs:
+    /// (server, online only). TextChannel.tsx `syncMembers(isLargeServer)`.
+    pub fn member_sync_wanted(&self, channel: &str) -> Option<(String, bool)> {
+        let Some(v0::Channel::TextChannel { server, .. }) = self.store.channels.get(channel) else { return None };
+        // largeServer.ts: above 1000 members only the online ones load
+        let large = self.store.servers.get(server).is_some_and(|s| s.approximate_member_count > 1000);
+        self.store.needs_member_sync(server, large).then(|| (server.clone(), large))
+    }
+
+    /// (members) Loads the member list of `channel`'s server once per
+    /// connection (Ready starts it over), as the web does on opening a channel.
+    pub fn sync_members_for(&mut self, channel: &str) {
+        if let Some((server, large)) = self.member_sync_wanted(channel)
+            && self.store.begin_member_sync(&server, large)
+        {
+            self.core.sync_members(&server, large);
+        }
     }
 
     /// Opens a server at its last channel, else its first text channel.
@@ -863,6 +1031,7 @@ impl AppState {
     }
 
     /// Hands a development command to the views (debug builds only).
+    #[cfg(debug_assertions)]
     pub fn dev(&mut self, command: DevCommand, cx: &mut Context<Self>) {
         match command.name.as_str() {
             "settings" => {
@@ -1047,7 +1216,10 @@ impl AppState {
         });
         self.open_server(&id, cx);
         // our own membership (roles, permissions) and the member list
-        self.core.fetch_members(&id);
+        // (opening its channel may have started that load already)
+        if self.store.begin_member_sync(&id, false) {
+            self.core.sync_members(&id, false);
+        }
     }
 
     /// Marks one channel read up to its last message (menu "Mark as read").
@@ -1164,6 +1336,8 @@ pub fn new_state(api_base: String, cx: &mut gpui::App) -> Entity<AppState> {
     let state = cx.new(|cx| AppState::new(api_base, cx));
     // (lane core) the modules that follow the socket
     crate::subscribers::subscribe(&state, cx);
+    // (lane e2ee) end-to-end encryption follows the session (0023)
+    crate::e2ee::init(&state, cx);
     state
 }
 

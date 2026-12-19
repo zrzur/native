@@ -3,8 +3,9 @@
 //! The values are the overlay's own (`overlay.json`), as the web reads them
 //! from the desktop app (`overlay.state()`).
 
-use gpui::{StatefulInteractiveElement as _, AnyElement, App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Render, Styled, Window, div, px};
-use gpui_component::menu::PopupMenuItem;
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
+use gpui::{StatefulInteractiveElement as _, App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Render, Styled, Window, div, px};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -79,7 +80,7 @@ impl Render for OverlayRows {
             let key_menu = parts::select(&p, "ov-key-s", super::win::key_label(&c.overlay_key), 200., |menu, _, _| {
                 let mut menu = menu;
                 for (value, label) in super::win::KEYS {
-                    menu = menu.item(PopupMenuItem::new(label).on_click(move |_, w, cx| change(move |c| c.overlay_key = value.into())(w, cx)));
+                    menu = menu.item(SelectItem::new(label).on_click(move |_, w, cx| change(move |c| c.overlay_key = value.into())(w, cx)));
                 }
                 menu
             });
@@ -128,7 +129,7 @@ impl Render for OverlayRows {
             let names_menu = parts::select(&p, "ov-names-s", names_label, 200., move |menu, _, _| {
                 let mut menu = menu;
                 for (i, label) in names.iter().enumerate() {
-                    menu = menu.item(PopupMenuItem::new(label.clone()).on_click(move |_, w, cx| change(move |c| c.overlay_names = i as u8)(w, cx)));
+                    menu = menu.item(SelectItem::new(label.clone()).on_click(move |_, w, cx| change(move |c| c.overlay_names = i as u8)(w, cx)));
                 }
                 menu
             });
@@ -146,7 +147,7 @@ impl Render for OverlayRows {
             let corner_menu = parts::select(&p, "ov-corner-s", corner_label, 200., move |menu, _, _| {
                 let mut menu = menu;
                 for (i, label) in corners.iter().enumerate() {
-                    menu = menu.item(PopupMenuItem::new(label.clone()).on_click(move |_, w, cx| {
+                    menu = menu.item(SelectItem::new(label.clone()).on_click(move |_, w, cx| {
                         change(move |c| {
                             c.overlay_corner = i as u8;
                             // the voice and notifications widgets go back there

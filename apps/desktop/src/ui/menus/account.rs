@@ -15,7 +15,7 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
     SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_i18n::{t, t_args};
 
 use super::{Entry, Menu, icons, look};
@@ -90,12 +90,14 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
     // (lane accounts) the open one first (`getAccounts`); the others as the
     // list last saw them (`SavedAccount`), never from this account's store
     let open_id = s.store.me.clone();
+    // (secfix) accounts are told apart by `Account::key` (server and user)
+    let open_key = s.open_account_key();
     let accounts: Vec<(String, String, Option<String>)> = s
         .accounts
         .ordered()
         .iter()
         .map(|a| {
-            let own = open_id.as_deref() == Some(a.user_id.as_str());
+            let own = open_id.as_deref() == Some(a.user_id.as_str()) && open_key.as_deref() == Some(a.key());
             let user = own.then(|| s.store.users.get(&a.user_id)).flatten();
             let name = user
                 .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
@@ -104,7 +106,7 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                 .unwrap_or_else(|| "…".to_owned());
             let pic = if user.is_some() { crate::ui::avatar::user_avatar(s, &a.user_id, None) } else { a.avatar.clone() }
                 .or_else(|| Some(crate::ui::avatar::default_avatar_for(&a.user_id)));
-            (a.user_id.clone(), name, pic)
+            (a.key().to_owned(), name, pic)
         })
         .collect();
     let active = s.accounts.current.clone();
@@ -214,7 +216,6 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                     .min_w_0()
                     .gap(px(12.))
                     .child(div().flex_1().min_w_0().truncate().when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(rtl, |d| d.justify_end())).child(crate::ui::dir_text::auto_one(&name)))
-                    .when(is_active, |d| d.child(icons::icon("check", 16., look::fg_primary())))
                     .into_any_element();
                 group = group.child(row_with(
                     SharedString::from(format!("menu-account-{id}")),
@@ -231,7 +232,12 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                         let uid = uid.clone();
                         st.update(cx, |s, cx| s.switch_account(&uid, cx));
                     },
-                ));
+                )
+                // (lane sweep) Maher's rule: the open account wears the accent
+                // border, no check
+                .rounded(px(8.))
+                .border_1()
+                .border_color(if is_active { crate::ui::frame::tok::accent() } else { gpui::transparent_black() }));
             }
             if can_add {
                 let st = st.clone();
@@ -288,8 +294,15 @@ fn select(state: &Entity<AppState>, value: &'static str, cx: &mut App) {
     }
     with(|l| l.pending = Some(value));
     let body = serde_json::json!({ "status": { "presence": value } });
-    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body) else { return };
+    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body.clone()) else { return };
     let Some(api) = state.read(cx).api.clone() else { return };
+    // (lane people) the dot changes everywhere at once (optimistic); a
+    // failure puts the old one back
+    let before = state.update(cx, |s, cx| {
+        let b = crate::ui::people::apply_my_status(s, &body);
+        cx.notify();
+        b
+    });
     let st = state.downgrade();
     cx.spawn(async move |cx| {
         let result = crate::runtime::run(async move { api.edit_me(&data).await }).await;
@@ -300,10 +313,14 @@ fn select(state: &Entity<AppState>, value: &'static str, cx: &mut App) {
                 cx.notify();
             }
             Ok(Err(e)) => {
+                crate::ui::people::restore_me(s, before);
                 let text = crate::errors::error_text(&e);
                 s.show_error(if text.is_empty() { t("Couldn't update your status. Please try again.").into_owned() } else { text }, cx);
             }
-            Err(_) => s.show_error(t("Couldn't update your status. Please try again.").into_owned(), cx),
+            Err(_) => {
+                crate::ui::people::restore_me(s, before);
+                s.show_error(t("Couldn't update your status. Please try again.").into_owned(), cx)
+            }
         });
     })
     .detach();
@@ -312,8 +329,14 @@ fn select(state: &Entity<AppState>, value: &'static str, cx: &mut App) {
 /// `clearStatus`: removes the status text; the menu stays open until it is done.
 fn clear_status(state: &Entity<AppState>, cx: &mut App) {
     let body = serde_json::json!({ "remove": ["StatusText"] });
-    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body) else { return };
+    let Ok(data) = serde_json::from_value::<zrzur_core::models::DataEditUser>(body.clone()) else { return };
     let Some(api) = state.read(cx).api.clone() else { return };
+    // (lane people) gone at once everywhere; back when it fails
+    let before = state.update(cx, |s, cx| {
+        let b = crate::ui::people::apply_my_status(s, &body);
+        cx.notify();
+        b
+    });
     with(|l| {
         l.clearing = true;
         l.error = None;
@@ -332,8 +355,10 @@ fn clear_status(state: &Entity<AppState>, cx: &mut App) {
         let _ = st.update(cx, |s, cx| {
             if let Ok(Ok(user)) = result {
                 s.store.upsert_user(user);
-                cx.notify();
+            } else {
+                crate::ui::people::restore_me(s, before);
             }
+            cx.notify();
         });
         let _ = cx.update(|cx| {
             if ok {
@@ -347,7 +372,7 @@ fn clear_status(state: &Entity<AppState>, cx: &mut App) {
     .detach();
 }
 
-/// `StatusButton`: dot, label (and hint), and a check on the chosen one
+/// `StatusButton`: dot, label (and hint); the chosen one has an accent border
 fn status_row(
     value: &'static str,
     label: &'static str,
@@ -392,8 +417,10 @@ fn status_row(
                     d.child(div().text_size(px(11.)).line_height(px(16.)).text_color(look::fg_muted()).child(t(h).into_owned()))
                 }),
         )
-        // the check takes the accent's text colour (`--z-icon-color`)
-        .when(selected, |d| d.child(icons::icon("check", 16., crate::ui::frame::tok::accent())))
+        // (lane sweep, Maher: no check marks) the chosen status is a selected
+        // row: accent border, no check
+        .border_1()
+        .border_color(if selected { crate::ui::frame::tok::accent() } else { gpui::transparent_black() })
 }
 
 fn label_text(text: String) -> AnyElement {

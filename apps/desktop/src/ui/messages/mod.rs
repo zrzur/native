@@ -21,14 +21,26 @@
 pub mod autocomplete;
 pub mod bars;
 pub mod bot_invite;
+/// (lane media) custom emoji shown as pictures in the message box
+pub mod composer_emoji;
+#[cfg(debug_assertions)]
 pub mod dev;
 pub mod drop;
 pub mod folds;
+pub mod long_message;
+pub mod hover;
+pub mod load_failure;
+/// (scrolling) row changes told to the list one by one
+pub mod list_diff;
 pub mod media;
 pub mod media_picker;
 pub mod recorder;
+pub mod reminders;
 pub mod reply_preview;
+/// frame timing of the conversation (`ZRZUR_PERF_SCROLL`)
+pub mod scroll_perf;
 pub mod shield;
+pub mod slowmode;
 pub mod sticker;
 pub mod system;
 pub mod unread_callout;

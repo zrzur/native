@@ -1,0 +1,417 @@
+//! (lane setx) One door for text direction, app-wide.
+//!
+//! GPUI wraps a paragraph in reading order but shapes every line with a
+//! left-to-right base. In Arabic that put the full stop at the left end,
+//! a Latin brand ("Zrzur Voice") at the wrong end of its sentence, and
+//! dates ("14 ديسمبر 2026") in the wrong order. The web gets this from
+//! `dir="rtl"` on the page and `dir="auto"` on user text.
+//!
+//! - [`says`]: a sentence of the interface (a translation). In Arabic it
+//!   reads right to left: one script only, it keeps the cheap string (with
+//!   RIGHT-TO-LEFT MARKs at both ends, so truncation still works); mixed
+//!   with Latin words, it is laid out by [`BidiText`] with a right-to-left
+//!   base. In the other languages it is drawn as it is, unless it is
+//!   Arabic text (then it reads right to left as well).
+//! - [`auto`]: text people wrote (names, descriptions, topics): its own
+//!   first strong letter picks the direction, like `dir="auto"`.
+//! - [`line`]: the string form of [`says`] for one-line places that take a
+//!   string (dates, titles in a `truncate()`): RLMs only.
+
+use gpui::{
+    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
+    Pixels, ShapedLine, SharedString, TextAlign, Window, point, px, size,
+};
+use zrzur_bidi::{BaseDirection, Direction, first_strong_direction};
+
+use super::bidi_text::BidiText;
+use super::is_rtl;
+
+const RLM: char = '\u{200F}';
+const LRM: char = '\u{200E}';
+
+/// A stable id from the text, so the laid-out lines are kept between frames.
+fn id_of(s: &str) -> ElementId {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    ElementId::NamedInteger("dir-text".into(), h.finish())
+}
+
+/// Letters of both directions in one text.
+fn mixed(s: &str) -> bool {
+    has_rtl(s) && zrzur_bidi::has_letter_of(s, Direction::Ltr)
+}
+
+/// Arabic (or another right-to-left script) in `s`: a box holding [`says_one`]
+/// or [`auto_one`] then lays it out as a flex row.
+pub fn has_arabic(s: &str) -> bool {
+    has_rtl(s)
+}
+
+pub fn has_rtl(s: &str) -> bool {
+    zrzur_bidi::has_letter_of(s, Direction::Rtl)
+}
+
+/// RLMs around a text that reads right to left; anything else unchanged.
+pub fn line(s: impl AsRef<str>) -> SharedString {
+    let s = s.as_ref();
+    if s.is_empty() || s.starts_with(RLM) {
+        return SharedString::from(s.to_owned());
+    }
+    let rtl = match first_strong_direction(s) {
+        Some(d) => d.is_rtl() || (is_rtl() && has_rtl(s)),
+        // numbers and times alone: joined into ranges ("14:00–15:00"),
+        // marks around each piece would swap them
+        None => false,
+    };
+    if rtl { format!("{RLM}{s}{RLM}").into() } else { SharedString::from(s.to_owned()) }
+}
+
+/// One line people wrote (a name, a topic, a status), still a string, so
+/// `truncate()` works: the direction of its first strong letter, like
+/// `dir="auto"`. Mixed Arabic and Latin is put in visual order.
+pub fn auto_line(s: impl AsRef<str>) -> SharedString {
+    let s = s.as_ref();
+    if s.starts_with(RLM) || s.starts_with(LRM) {
+        return SharedString::from(s.to_owned());
+    }
+    if mixed(s) {
+        let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+        return visual(s, BaseDirection::Auto { fallback });
+    }
+    if first_strong_direction(s).is_some_and(|d| d.is_rtl()) {
+        format!("{RLM}{s}{RLM}").into()
+    } else {
+        SharedString::from(s.to_owned())
+    }
+}
+
+/// A one-line interface sentence, still a string (it truncates): in
+/// Arabic, a sentence mixing Latin words is put in visual order.
+pub fn says_line(s: impl AsRef<str>) -> SharedString {
+    let s = s.as_ref();
+    if is_rtl() && mixed(s) && !s.starts_with(RLM) && !s.starts_with(LRM) {
+        return visual(s, BaseDirection::Fixed(Direction::Rtl));
+    }
+    // (lane sweep) the other way round too: in a left-to-right interface
+    // GPUI turned an Arabic name in a Latin line round ("زرزور Native")
+    if !is_rtl() && mixed(s) && !s.contains('\n') && !s.starts_with(RLM) && !s.starts_with(LRM) {
+        return visual(s, BaseDirection::Fixed(Direction::Ltr));
+    }
+    line(s)
+}
+
+/// The first line of `s` as a string in visual order, left to right: each
+/// run between marks of its own direction, so GPUI's left-to-right
+/// shaping keeps the order and the edge punctuation of every run. A
+/// truncated right-to-left line loses its logical end on the left.
+fn visual(s: &str, base: BaseDirection) -> SharedString {
+    let (rtl, runs) = visual_runs(s, base);
+    join_runs(rtl, &runs, None)
+}
+
+/// A sentence of the interface, in the interface's direction.
+pub fn says(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    // already settled by `line` / `auto_line` / `says_line`
+    if s.starts_with(RLM) || s.starts_with(LRM) {
+        return SharedString::from(s.to_owned()).into_any_element();
+    }
+    // GPUI also misorders a wrapped Arabic sentence with numbers (lines
+    // swapped, round 8, plus.rs consent): long or numbered ones get BidiText
+    let laid_out = mixed(s) || (has_rtl(s) && (s.chars().any(|c| c.is_ascii_digit()) || s.chars().count() > 60));
+    if is_rtl() && laid_out {
+        return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Rtl)).into_any_element();
+    }
+    // (lane sweep) a left-to-right interface with an Arabic name in it
+    // ("Roles in Native زرزور"): laid out with a left-to-right base, else
+    // GPUI turns the name round
+    if !is_rtl() && mixed(s) {
+        return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Ltr)).into_any_element();
+    }
+    line(s).into_any_element()
+}
+
+/// (lane sweep) A short interface sentence that may wrap (a dialog title):
+/// in Arabic always laid out by `BidiText`, so a wrapped line keeps its
+/// first word on the first line ("أتريد تسجيل الخروج …؟").
+pub fn says_wrap(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if is_rtl() && has_rtl(s) && !s.starts_with(RLM) && !s.starts_with(LRM) {
+        return BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Fixed(Direction::Rtl)).into_any_element();
+    }
+    says(s)
+}
+
+/// Text people wrote: the direction of its own first strong letter.
+pub fn auto(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) {
+        return SharedString::from(s.to_owned()).into_any_element();
+    }
+    if !mixed(s) && !s.contains('\n') {
+        return line(s).into_any_element();
+    }
+    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).into_any_element()
+}
+
+/// [`auto`] in a card that starts on one side (`rtl`): ordered in its own
+/// direction, every line on the card's side (put it in a box aligned to
+/// that side: a plain string takes the box's `text_right`).
+pub fn auto_at(s: impl AsRef<str>, rtl: bool) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) || (!mixed(s) && !s.contains('\n')) {
+        return auto(s);
+    }
+    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    let side = if rtl { Direction::Rtl } else { Direction::Ltr };
+    BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).align(Some(side)).into_any_element()
+}
+
+/// (lane setx, round 8) One line with Arabic in it that ends in an ellipsis
+/// when it does not fit, the way the web's `text-overflow: ellipsis` does
+/// in a right-to-left line: the logical end is cut and the ellipsis sits on
+/// the left. GPUI's own truncation cuts the end of the string but puts the
+/// ellipsis on the right of a right-to-left run. Here the longest prefix
+/// that fits (with the ellipsis) is found by shaping, then drawn in visual
+/// order ([`visual`]) at the start side of the box.
+pub struct OneLine {
+    text: SharedString,
+    base: BaseDirection,
+    /// Drawn at the start of the app's direction (a name in a row), not at
+    /// the side its own letters read from
+    at_start: bool,
+}
+
+const ELLIPSIS: char = '\u{2026}';
+
+/// Shape `vis` (a [`visual`] string) in the current text style.
+fn shape_visual(vis: &SharedString, window: &mut Window) -> (ShapedLine, Pixels) {
+    let style = window.text_style();
+    let font_size = style.font_size.to_pixels(window.rem_size());
+    let line_height = window.pixel_snap(style.line_height.to_pixels(font_size.into(), window.rem_size()));
+    let mut run = style.to_run(vis.len());
+    // Arabic has no italic: the synthesized face paints wrong glyphs (bidi_text.rs)
+    run.font.style = gpui::FontStyle::Normal;
+    let shaped = window.text_system().shape_line(vis.clone(), font_size, &[run], None);
+    (shaped, line_height)
+}
+
+impl OneLine {
+    /// The text that fits `width`, in visual order, and whether it reads
+    /// right to left. Like the browser's `text-overflow: ellipsis`, glyphs
+    /// are taken off the line's end edge as seen (the left of a
+    /// right-to-left line) and the ellipsis sits on that edge.
+    fn fit(&self, width: Pixels, window: &mut Window) -> (ShapedLine, Pixels, bool) {
+        let (rtl, runs) = visual_runs(&self.text, self.base);
+        let (shaped, lh) = shape_visual(&join_runs(rtl, &runs, None), window);
+        if shaped.width <= width {
+            return (shaped, lh, rtl);
+        }
+        // every char with its run, in visual order, left to right
+        let mut units: Vec<(usize, char)> = Vec::new();
+        for (i, (text, run_rtl)) in runs.iter().enumerate() {
+            let chars: Vec<char> = text.chars().collect();
+            if *run_rtl {
+                units.extend(chars.into_iter().rev().map(|c| (i, c)));
+            } else {
+                units.extend(chars.into_iter().map(|c| (i, c)));
+            }
+        }
+        let n = units.len();
+        if n == 0 {
+            return (shaped, lh, rtl);
+        }
+        let build = |cut: usize| -> SharedString {
+            let kept = if rtl { &units[cut..] } else { &units[..n - cut] };
+            let mut parts: Vec<(String, bool)> = Vec::new();
+            let mut i = 0;
+            while i < kept.len() {
+                let run = kept[i].0;
+                let mut j = i;
+                while j < kept.len() && kept[j].0 == run {
+                    j += 1;
+                }
+                let run_rtl = runs[run].1;
+                let mut text: Vec<char> = kept[i..j].iter().map(|(_, c)| *c).collect();
+                if run_rtl {
+                    text.reverse();
+                }
+                parts.push((text.into_iter().collect(), run_rtl));
+                i = j;
+            }
+            join_runs(rtl, &parts, Some(rtl))
+        };
+        // the fewest chars taken off that fit
+        let (mut lo, mut hi) = (1usize, n);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if shape_visual(&build(mid), window).0.width <= width {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        (shape_visual(&build(lo), window).0, lh, rtl)
+    }
+}
+
+/// The first line's runs in visual order, left to right (text of each in
+/// logical order), and whether the line reads right to left.
+fn visual_runs(s: &str, base: BaseDirection) -> (bool, Vec<(String, bool)>) {
+    let options = zrzur_bidi::LayoutOptions { base, max_width: f32::INFINITY, atoms: &[] };
+    let layout = zrzur_bidi::layout_paragraph(s, &options, |slice, _| slice.chars().count() as f32);
+    let Some(first) = layout.lines.first() else { return (false, Vec::new()) };
+    let runs = first
+        .runs
+        .iter()
+        .filter(|r| !r.is_trailing_whitespace)
+        .map(|r| (s[r.range.clone()].to_owned(), r.is_rtl))
+        .collect();
+    (first.direction.is_rtl(), runs)
+}
+
+/// Runs joined for GPUI's left-to-right shaping, each between marks of its
+/// own direction; `ellipsis`: an ellipsis on the left (`Some(true)`) or the
+/// right (`Some(false)`).
+fn join_runs(rtl: bool, runs: &[(String, bool)], ellipsis: Option<bool>) -> SharedString {
+    let mut out = String::new();
+    out.push(if rtl { RLM } else { LRM });
+    if ellipsis == Some(true) {
+        out.extend([LRM, ELLIPSIS, LRM]);
+    }
+    for (text, run_rtl) in runs {
+        let mark = if *run_rtl { RLM } else { LRM };
+        out.push(mark);
+        out.push_str(text);
+        out.push(mark);
+    }
+    if ellipsis == Some(false) {
+        out.extend([LRM, ELLIPSIS, LRM]);
+    }
+    out.into()
+}
+
+impl Element for OneLine {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<(ShapedLine, Pixels, bool)>;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        _cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let full = visual(&self.text, self.base);
+        // (lane sweep) measured here, where the parents' text style (size,
+        // weight) is in force; in the layout callback it is not, and a bold
+        // 18 px title was measured at the base size and cut ("الدور...")
+        let (shaped, lh) = shape_visual(&full, window);
+        let layout_id = window.request_measured_layout(gpui::Style::default(), move |known, available, _window, _cx| {
+            let (shaped, lh) = (&shaped, lh);
+            let width = match (known.width, available.width) {
+                (Some(w), _) => w,
+                (None, AvailableSpace::Definite(w)) => shaped.width.min(w),
+                (None, AvailableSpace::MinContent) => px(0.),
+                (None, AvailableSpace::MaxContent) => shaped.width,
+            };
+            size(width.ceil(), lh)
+        });
+        (layout_id, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        _cx: &mut App,
+    ) -> Self::PrepaintState {
+        Some(self.fit(bounds.size.width, window))
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        state: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some((line, lh, rtl)) = state.take() else { return };
+        let right = if self.at_start { is_rtl() } else { rtl };
+        let x = if right { bounds.origin.x + bounds.size.width - line.width } else { bounds.origin.x };
+        let _ = line.paint(point(x, bounds.origin.y), lh, TextAlign::Left, None, window, cx);
+    }
+}
+
+fn bare(s: &str) -> SharedString {
+    s.trim_matches(|c| c == RLM || c == LRM).to_owned().into()
+}
+
+/// [`says_line`] that ends in an ellipsis on the correct side when it
+/// overflows. Text without Arabic stays a plain string: the parent's
+/// `truncate()` handles it.
+pub fn says_one(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) {
+        return SharedString::from(s.to_owned()).into_any_element();
+    }
+    let base = if is_rtl() { BaseDirection::Fixed(Direction::Rtl) } else { BaseDirection::Auto { fallback: Direction::Ltr } };
+    OneLine { text: bare(s), base, at_start: false }.into_any_element()
+}
+
+/// [`auto_line`] that ends in an ellipsis on the correct side when it overflows.
+pub fn auto_one(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) {
+        return SharedString::from(s.to_owned()).into_any_element();
+    }
+    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    OneLine { text: bare(s), base: BaseDirection::Auto { fallback }, at_start: false }.into_any_element()
+}
+
+/// [`auto_one`] for a name in a row: read in its own direction, drawn at
+/// the start of the app's (an Arabic name in a German list sat at the far
+/// right, away from its picture)
+pub fn name_one(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) {
+        return SharedString::from(s.to_owned()).into_any_element();
+    }
+    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    OneLine { text: bare(s), base: BaseDirection::Auto { fallback }, at_start: true }.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mixed_needs_both() {
+        assert!(mixed("الدردشة في Zrzur Voice"));
+        assert!(!mixed("مرحبا 2026."));
+        assert!(!mixed("Hello."));
+    }
+
+    #[test]
+    fn visual_order_of_a_mixed_line() {
+        let v = visual("زرزور Native", BaseDirection::Auto { fallback: Direction::Ltr });
+        let plain: String = v.chars().filter(|c| *c != RLM && *c != LRM).collect();
+        assert!(plain.starts_with("Native"), "{plain:?}");
+    }
+}

@@ -1,0 +1,9 @@
+# area: Discover
+# log: warn,zrzur_core::api=debug
+# needs: nothing (servers listed on the instance help)
+# expect: Discover opens (in a preview window) with categories; listing checklist previews show
+home-preview discover
+wait 3
+listrules-complete
+wait 2
+listrules-off

@@ -44,6 +44,8 @@ pub const PINS_MAX: usize = zrzur_logic::state::pins::PINS_MAX;
 #[derive(Default)]
 pub struct Prefs {
     pub ignored: HashSet<String>,
+    /// (lane gaps) the same people in the server's order (oldest first)
+    ignored_order: Vec<String>,
     fetched: bool,
 }
 
@@ -113,9 +115,15 @@ pub fn ensure(state: &Entity<AppState>, cx: &mut App) {
 }
 
 impl Prefs {
+    /// (lane gaps) `ignoredUsers()`: the people ignored, oldest first.
+    pub fn ignored_order(&self) -> Vec<String> {
+        self.ignored_order.clone()
+    }
+
     fn take_ignored(&mut self, v: &Value) {
         if let Some(users) = v.get("users").and_then(|u| u.as_array()) {
-            self.ignored = users.iter().filter_map(|u| u.as_str().map(str::to_owned)).collect();
+            self.ignored_order = users.iter().filter_map(|u| u.as_str().map(str::to_owned)).collect();
+            self.ignored = self.ignored_order.iter().cloned().collect();
         }
     }
 }
@@ -308,6 +316,9 @@ pub fn is_ignored(cx: &App, user: &str) -> bool {
 pub fn toggle_ignore(state: &Entity<AppState>, user: &str, cx: &mut App) {
     let Some(api) = state.read(cx).api.clone() else { return };
     let ignored = is_ignored(cx, user);
+    // (lane people) the name stays known on this device, also once the
+    // server stops showing this person
+    state.update(cx, |s, _| crate::ui::people::remember(s, user));
     let who = user.to_owned();
     let prefs = entity(cx).downgrade();
     let st = state.downgrade();

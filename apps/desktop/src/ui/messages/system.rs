@@ -13,7 +13,6 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, px,
 };
-use gpui_component::{h_flex};
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, can};
 use zrzur_i18n::{RichNode, t};
@@ -31,10 +30,12 @@ pub fn icon_of(m: &v0::SystemMessage, is_server: bool, p: &Palette) -> (&'static
     use v0::SystemMessage as S;
     let primary = p.accent_text;
     match m {
-        S::UserAdded { .. } => ("plus", false, primary),
+        // (lane features) Maher's no-cross rule: the web's plus / x /
+        // x-circle marks become the person glyphs (user-plus / user-minus)
+        S::UserAdded { .. } => ("user-plus", false, primary),
         S::UserLeft { .. } if !is_server => ("minus", false, p.error),
-        S::UserRemove { .. } => ("x", false, primary),
-        S::UserKicked { .. } => ("x-circle", true, p.error),
+        S::UserRemove { .. } => ("user-minus", false, primary),
+        S::UserKicked { .. } => ("user-minus", false, p.error),
         S::UserBanned { .. } => ("warning-octagon", true, p.error),
         S::ChannelRenamed { .. } => ("hash", false, primary),
         S::ChannelDescriptionChanged { .. } => ("list", false, primary),
@@ -48,10 +49,10 @@ pub fn icon_of(m: &v0::SystemMessage, is_server: bool, p: &Palette) -> (&'static
         S::PollEnded { .. } => ("poll", false, primary),
         S::AutoModAlert { .. } => ("shield-check", false, p.warning),
         S::Text { .. } => ("chat-circle", false, p.fg_muted),
-        // user_joined / user_left in a server: the fallback mark in the
-        // type's colour
-        S::UserJoined { .. } => ("chat-circle", false, primary),
-        S::UserLeft { .. } => ("chat-circle", false, p.error),
+        // user_joined / user_left in a server: SystemMessageIcon's
+        // arrow-right / arrow-left, in the type's colour
+        S::UserJoined { .. } => ("arrow-right", false, primary),
+        S::UserLeft { .. } => ("arrow-left", false, p.error),
         _ => ("chat-circle", false, p.fg_primary),
     }
 }
@@ -162,7 +163,7 @@ fn list_and(items: &[String]) -> String {
 fn words(s: &AppState, m: &v0::SystemMessage, is_server: bool, p: &Palette) -> (String, Vec<(Range<usize>, HighlightStyle)>) {
     use v0::SystemMessage as S;
     let server = s.current_server();
-    let n = |id: &str| s.store.display_name(id, server);
+    let n = |id: &str| crate::ui::people::name_in(&s.store, id, server);
     let me = s.store.me.clone().unwrap_or_default();
     let r = |msg: &str, names: &[String]| rich(&t(msg), names, p);
     // `RenderAnchor` of a link inside the app: the channel it points to
@@ -219,6 +220,8 @@ pub fn row(state: &Entity<AppState>, channel: &str, id: &str, p: &Palette, cx: &
             let (text, marks) = words(s, &sm, is_server, p);
             BidiText::new(SharedString::from(format!("sys:{id}")), SharedString::from(text))
                 .highlights(marks)
+                // on the interface's side, whatever word comes first (Maher 2026-12-18)
+                .align(Some(if rtl { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr }))
                 .into_any_element()
         }
     };
@@ -297,7 +300,7 @@ pub fn raid_alert(
     let server = s.current_server().map(str::to_owned);
     let can_act = server.is_some() && can(&s.store, channel, Permission::ManageServer);
     let (st, error) = raid(cx, id);
-    let rtl = is_rtl();
+    let _rtl = is_rtl();
     let text = tf(
         "{0} people joined within {1} min. This can be a raid.",
         &[(joins as u64).into(), (minutes as u64).into()],

@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Window, div, prelude::FluentBuilder, px, uniform_list,
 };
@@ -38,18 +38,7 @@ fn limit(input: &Entity<InputState>, max: usize, window: &mut Window, cx: &mut A
     }
 }
 
-/// `color-mix(in srgb, a t, b)`.
-fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
-    let a: gpui::Rgba = a.into();
-    let b: gpui::Rgba = b.into();
-    gpui::Rgba {
-        r: a.r * t + b.r * (1. - t),
-        g: a.g * t + b.g * (1. - t),
-        b: a.b * t + b.b * (1. - t),
-        a: 1.,
-    }
-    .into()
-}
+use crate::theme::tokens::mix_opaque as mix; // (lane infra) color-mix, opaque
 
 // ---------------------------------------------------------- create channel
 
@@ -407,11 +396,9 @@ impl CreateChannel {
                     .rounded_full()
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .when(checked, |d| {
-                        d.bg(p.accent)
-                            .child(Icon::new(L::Check).size(px(10.)).text_color(gpui::white()))
-                    }),
+                    // (lane sweep) Maher's rule: the accent border marks the
+                    // chosen kind; no circled check
+                    .justify_center(),
             )
             .into_any_element()
     }
@@ -762,7 +749,7 @@ pub fn delete_channel(
         }) => (
             Kind::Delete,
             name.clone(),
-            tf("Delete {0}?", &[arg(name.clone())]),
+            tf("Delete {0}?", &[arg(crate::ui::pages::applications::isolate(&name))]),
             t("Once it's deleted, there's no going back."),
             t("Delete"),
             ticket
@@ -773,7 +760,7 @@ pub fn delete_channel(
         Some(v0::Channel::Group { name, .. }) => (
             Kind::Leave,
             name.clone(),
-            tf("Leave {0}?", &[arg(name.clone())]),
+            tf("Leave {0}?", &[arg(crate::ui::pages::applications::isolate(&name))]),
             t("You won't be able to rejoin unless you are re-invited."),
             t("Leave"),
             None,
@@ -782,7 +769,7 @@ pub fn delete_channel(
             let partner = s
                 .store
                 .dm_partner(c)
-                .map(|u| s.store.display_name(&u.id, None))
+                .map(|u| crate::ui::people::name_in(&s.store, &u.id, None))
                 .unwrap_or_default();
             (
                 Kind::Close,
@@ -1041,7 +1028,7 @@ impl CreateGroup {
             .map(|u| {
                 (
                     u.id.clone(),
-                    s.store.display_name(&u.id, None),
+                    crate::ui::people::name_in(&s.store, &u.id, None),
                     u.username.clone(),
                 )
             })
@@ -1077,7 +1064,12 @@ impl CreateGroup {
                 this.busy = false;
                 match r {
                     Ok(channel) => {
-                        this.state.update(cx, |s, cx| s.upsert_channel(channel, cx));
+                        // (lane features) web: the new group opens
+                        let id = channel.id().to_owned();
+                        this.state.update(cx, |s, cx| {
+                            s.upsert_channel(channel, cx);
+                            s.navigate(crate::state::Route::Conversation(id), cx);
+                        });
                         window.close_dialog(cx);
                     }
                     Err(e) => this.error = Some(e),
@@ -1097,8 +1089,6 @@ impl CreateGroup {
     ) -> Vec<AnyElement> {
         let p = colors(cx);
         let users = self.users(cx);
-        // `--z-border-strong`
-        let tick_border = parts::rgba(160, 170, 255, 0.24);
         let mut rows = Vec::new();
         for (id, name) in range.filter_map(|ix| users.get(ix).cloned()) {
             let picked = self.picked.contains(&id);
@@ -1119,7 +1109,9 @@ impl CreateGroup {
                             .rounded(px(10.))
                             .text_color(p.fg_primary)
                             .cursor_pointer()
-                            .when(picked, |d| d.bg(p.accent.opacity(0.14)))
+                            // (lane features) picked: an accent border, no tick (Maher: no circled checks)
+                            .border_1()
+                            .border_color(if picked { p.accent } else { gpui::transparent_black() })
                             .when(!picked, move |d| d.hover(move |s| s.bg(hover)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.toggle(&uid);
@@ -1138,24 +1130,6 @@ impl CreateGroup {
                                     ))
                                     .child(div().min_w_0().truncate().child(name)),
                             )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .size(px(20.))
-                                    .rounded_full()
-                                    .border(px(1.5))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .border_color(if picked { p.accent } else { tick_border })
-                                    .when(picked, |d| {
-                                        d.bg(p.accent).child(
-                                            Icon::new(L::Check)
-                                                .size(px(12.))
-                                                .text_color(p.accent_text),
-                                        )
-                                    }),
-                            ),
                     )
                     .into_any_element(),
             );

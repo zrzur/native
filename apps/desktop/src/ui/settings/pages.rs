@@ -179,6 +179,61 @@ impl StaticPage {
                     ))
                     .render(&p),
             )
+            // (scrolling) the wheel's speed, smooth scrolling and the
+            // scrollbars, on this device (ui/scrolling.rs)
+            .child({
+                use crate::ui::scrolling::{self, Bars, Speed};
+                let now = scrolling::get();
+                section(t("Scrolling"))
+                    .row(
+                        row("sc-speed", t("Scroll speed"))
+                            .icon(L::ChevronsUpDown)
+                            .description(t("How far one turn of the mouse wheel or a touchpad swipe moves."))
+                            .control(segmented(
+                                &p,
+                                "scroll_speed",
+                                &now.speed.key(),
+                                vec![
+                                    ("slower", SharedString::from(t("Slower").into_owned()), None),
+                                    ("normal", SharedString::from(t("Normal").into_owned()), None),
+                                    ("faster", SharedString::from(t("Faster").into_owned()), None),
+                                ],
+                                |v, _, cx| scrolling::set(scrolling::Scrolling { speed: Speed::from_key(v), ..scrolling::get() }, cx),
+                            )),
+                    )
+                    .row(
+                        row("sc-smooth", t("Smooth scrolling"))
+                            .icon(L::Sparkles)
+                            .description(t("Each turn of the wheel glides instead of jumping. Off while motion is reduced."))
+                            .control(segmented(
+                                &p,
+                                "scroll_smooth",
+                                &if now.smooth { "on" } else { "off" },
+                                vec![
+                                    ("on", SharedString::from(t("On").into_owned()), None),
+                                    ("off", SharedString::from(t("Off").into_owned()), None),
+                                ],
+                                |v, _, cx| scrolling::set(scrolling::Scrolling { smooth: v == "on", ..scrolling::get() }, cx),
+                            )),
+                    )
+                    .row(
+                        row("sc-bars", t("Scrollbars"))
+                            .icon(L::GripVertical)
+                            .description(t("Drag one to move through a long chat. On hover, they show while you scroll or point at them."))
+                            .control(segmented(
+                                &p,
+                                "scroll_bars",
+                                &now.bars.key(),
+                                vec![
+                                    ("always", SharedString::from(t("Always").into_owned()), None),
+                                    ("hover", SharedString::from(t("On hover").into_owned()), None),
+                                    ("hidden", SharedString::from(t("Hidden").into_owned()), None),
+                                ],
+                                |v, _, cx| scrolling::set(scrolling::Scrolling { bars: Bars::from_key(v), ..scrolling::get() }, cx),
+                            )),
+                    )
+                    .render(&p)
+            })
             .child(
                 section(t("Contrast"))
                     .row(
@@ -500,7 +555,7 @@ impl StaticPage {
     /// `Advanced.tsx`
     fn advanced(&self, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
-        let mut setting = |key: &'static str, icon: L, title: &str, desc: &str, cx: &mut Context<Self>| {
+        let setting = |key: &'static str, icon: L, title: &str, desc: &str, cx: &mut Context<Self>| {
             row(SharedString::from(format!("adv-{key}")), t(title)).icon(icon).description(t(desc)).control(self.switch(key, cx))
         };
         let display = section(t("Display"))

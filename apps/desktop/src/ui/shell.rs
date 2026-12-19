@@ -2,7 +2,7 @@
 //! friends page at home (the web's `ClientLayout`).
 
 use gpui::{AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px};
-use gpui_component::{WindowExt as _, h_flex};
+use gpui_component::WindowExt as _;
 
 use super::{chat::ChatView, dock, friends::FriendsView, members, modals, rail, sidebar};
 use crate::state::{AppState, Route, SettingsTarget, StateEvent};
@@ -34,6 +34,7 @@ impl Shell {
         let teams = cx.new(|cx| super::teams::TeamsView::new(state.clone(), window, cx));
         let pages = cx.new(|cx| super::pages::Pages::new(state.clone(), window, cx));
         super::pages::support::start_notices(&state, window, cx);
+        #[cfg(debug_assertions)]
         cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
             if let StateEvent::Dev(d) = ev {
                 this.dev(&d.name, &d.arg, window, cx);
@@ -51,6 +52,7 @@ impl Shell {
     /// `modal <name> [args]`, `dlg <cmd> [arg]` (to the dialog opened last),
     /// `profile <user> [server]`, `ack-server <id>`, `ack-channel <id>`,
     /// `close-dialog`.
+    #[cfg(debug_assertions)]
     fn dev(&mut self, name: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.state.clone();
         let mut it = arg.split_whitespace();
@@ -111,13 +113,20 @@ impl Shell {
                 let rest = arg.split_once(' ').map(|(_, r)| r.trim()).unwrap_or_default();
                 modals::dev_dialog(&first, rest, window, cx);
             }
+            // (lane dmove) `dmove [step|open <group>|agree|return <q>|bot-return <q>]`
+            "dmove" => super::discord_move::dev(&state, arg, window, cx),
             "profile" => {
                 // (lane screens) `profile me`: the own profile
-                let who = if first == "me" { state.read(cx).store.me().map(|u| u.id.clone()).unwrap_or_default() } else { first.clone() };
+                // (lane profile) `profile @name` too
+                let who = if first == "me" { state.read(cx).store.me().map(|u| u.id.clone()).unwrap_or_default() } else { super::people::dev_user(&state, &first, cx) };
                 super::profile::open(window, cx, &state, &who, second)
             }
             // lane profilex: the profile card (`UserCard`) at a fixed spot
-            "card" => super::profile::open_card(window, cx, &state, &first, second, gpui::point(gpui::px(320.), gpui::px(90.))),
+            // (lane people) `card me` / `card @username` too
+            "card" => {
+                let who = super::people::dev_user(&state, &first, cx);
+                super::profile::open_card(window, cx, &state, &who, second, gpui::point(gpui::px(320.), gpui::px(90.)))
+            }
             "server-card" => super::profile::server_card::open(&state, &first, gpui::point(gpui::px(420.), gpui::px(120.)), window, cx),
             // lane profilex: one community design on the local stack, and away again
             #[cfg(debug_assertions)]
@@ -139,7 +148,13 @@ impl Shell {
             // (lane profile) a test picture for the signed-in account: `dev-avatar <path>|clear`
             #[cfg(debug_assertions)]
             "dev-avatar" => super::profile::dev_avatar::set(&state, &first, cx),
-            "close-dialog" => window.close_all_dialogs(cx),
+            // (lane sweep) the profile and server cards too, so a sweep of
+            // dialogs starts clean
+            "close-dialog" => {
+                window.close_all_dialogs(cx);
+                super::profile::close_card(cx);
+                super::profile::server_card::close(cx);
+            }
             // lane routes: a link clicked in a message
             "open-link" => super::link_open::open_user_link(&first, &first, window, cx),
             // lane routes: `jump <channel> <message>` (ui/jump.rs)
@@ -257,13 +272,24 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // (lane buttons) the soundboard above the voice card hides under a dialog
+        crate::ui::voice::soundboard::note_dialog(window.has_active_dialog(cx));
         let route = self.state.read(cx).route.clone();
         let route_now = route.clone();
         // (lane screens) the web's phone / tablet / desktop layouts, read once
         // per frame; a phone shows the page or the menu (ui/screens)
         crate::ui::screens::set_window(window);
-        crate::ui::screen_parts::set_window(window);
+        crate::ui::screen_parts::set_window(window, cx);
         let phone = crate::ui::screens::phone();
+        // (lane tall) Text size in the parts: the tall layout reads from afar
+        {
+            let want = self.state.read(cx).text_size * crate::ui::screen_parts::text_factor();
+            if (f32::from(gpui_component::Theme::global(cx).font_size) - want).abs() > 0.05 {
+                gpui_component::Theme::global_mut(cx).font_size = px(want);
+                gpui_component::Theme::sync_base(cx);
+                window.refresh();
+            }
+        }
         {
             let s = self.state.read(cx);
             let server = s.current_server().unwrap_or("home").to_owned();
@@ -331,7 +357,9 @@ impl Render for Shell {
         let rtl = super::is_rtl();
         // MainBar (the web's Sidebar.tsx): the rail and the channel list,
         // with the account card floating over both, 8 px from their edges
-        let full_page = matches!(route_now, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Badges);
+        // (Maher 2026-12-18) the video tab is the video alone: no channel
+        // or conversation list beside it
+        let full_page = matches!(route_now, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Badges | Route::Video { .. });
         let main_bar = div()
             .relative()
             .flex()
@@ -371,7 +399,7 @@ impl Render for Shell {
         let on_call_page = matches!(&route_now, Route::Channel { channel, .. } if crate::voice::current_channel(cx).as_deref() == Some(channel.as_str()));
         let float = crate::ui::voice::float::render(&self.state, on_call_page, window, cx);
         // (lane voicex) Screen layout's parts on a tall window, else split view's side
-        crate::ui::screen_parts::set_window(window);
+        crate::ui::screen_parts::set_window(window, cx);
         crate::ui::tabs::set_wide(window.viewport_size().width >= px(crate::ui::tabs::WIDE));
         // the call's card lives in the page's top-end corner (as on the web),
         // never over the sidebar, nor over split view's side or another part
@@ -388,17 +416,36 @@ impl Render for Shell {
         } else {
             crate::ui::tabs::side::beside(&self.state, main, window, cx)
         };
+        // (lane detailA) the channel list folded away: the page takes the
+        // list's rounded top-start corner and its hairline, as the list had
+        // (the video tab, no list beside it, takes the same corner)
+        // (lane tall) the tall layout brings its own frame: no rail beside it
+        let tall = crate::ui::screen_parts::on_for(&route_now);
+        let folded = !phone
+            && !tall
+            && (matches!(route_now, Route::Video { .. })
+                || (!full_page && !matches!(route_now, Route::Badges) && !(list_shown && !crate::ui::screen_parts::list_in_parts())));
         let main = div()
             .relative()
             .flex_1()
             .min_w_0()
             .h_full()
+            .when(folded, |d| d.overflow_hidden())
             .child(main)
+            .when(folded, |d| {
+                d.children(crate::ui::kit::shape::top_start_corner(10., 0., super::frame::tok::bg_frame(), super::frame::tok::border_subtle(), rtl))
+            })
             .children(super::pages::support::notice_offer(cx).map(|n| {
                 div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(n)
             }))
             // streamer-mode pill (web StreamerIndicator)
             .children(crate::ui::voice::streamer::render(cx));
+        // (lane detailA) the line between the rail and the page stays when
+        // the channel list is folded away or a full page has none: one
+        // straight 1 px divider down the whole height, at every width
+        let list_beside = !full_page && list_shown && !crate::ui::screen_parts::list_in_parts();
+        let divider = (!phone && !tall && !list_beside && !folded && !matches!(route_now, Route::Badges))
+            .then(|| div().flex_none().w(px(1.)).h_full().bg(super::frame::tok::border_subtle()));
         let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
         div()
             .relative()
@@ -420,6 +467,16 @@ impl Render for Shell {
                     cx.stop_propagation();
                     return;
                 }
+                // (lane tall) Ctrl+Shift+Y: wide to tall or back on this screen
+                if crate::ui::screen_parts::is_toggle_key(&ev.keystroke) {
+                    crate::ui::screen_parts::toggle(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                if ev.keystroke.key == "escape" && crate::ui::screen_parts::tower::close_list(cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 if ev.keystroke.key == "escape" && crate::ui::voice::room::on_escape(cx) {
                     cx.stop_propagation();
                 }
@@ -430,7 +487,8 @@ impl Render for Shell {
                     .bg(super::frame::tok::bg_frame())
                     // (lane screens) phones: the menu or the page, not both
                     // (lane badges) `/badges` sits outside the app (app.tsx): no rail
-                    .when((!phone || menu) && !matches!(route_now, Route::Badges), |d| d.child(main_bar))
+                    .when((!phone || menu) && !tall && !matches!(route_now, Route::Badges), |d| d.child(main_bar))
+                    .children(divider)
                     .when(!phone || !menu, |d| d.child(main))
                     .when(!phone, |d| d.children(members)),
             )

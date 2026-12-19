@@ -27,7 +27,7 @@ use zrzur_i18n::{RichNode, t, t_args};
 
 use super::call;
 use super::frame::{self, Action, ActionVariant};
-use crate::state::{AppState, Route};
+use crate::state::AppState;
 use crate::ui::home_kit::tok;
 use crate::ui::kit::icon::icon;
 use crate::ui::settings::parts::{self, hrow};
@@ -864,12 +864,12 @@ impl ServerImport {
             parts::untitled()
                 .row(
                     parts::row("import-comes", t("Comes over").into_owned())
-                        .icon_el(icon("check-circle", 20., tok::icon_muted()))
+                        .icon_el(status_dot(tok::success()))
                         .description(t("Categories, channels, roles, their colours and the permissions Zrzur has a match for.").into_owned()),
                 )
                 .row(
                     parts::row("import-stays", t("Stays behind").into_owned())
-                        .icon_el(icon("minus-circle", 20., tok::icon_muted()))
+                        .icon_el(status_dot(tok::icon_muted()))
                         .description(
                             t("Messages, members, bots and files. A template has no emoji: you add your own once the server is built.")
                                 .into_owned(),
@@ -1063,7 +1063,7 @@ impl ServerImport {
             .on_click(move |_, window, cx| {
                 let _ = w.update(cx, |v, cx| v.pick_icon(window, cx));
             })
-            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover)))
+            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().rounded_full().object_fit(gpui::ObjectFit::Cover)))
             .child(
                 div()
                     .absolute()
@@ -1097,7 +1097,7 @@ impl ServerImport {
                         .when(is_rtl(), |d| d.right(px(56.)))
                         .when(!is_rtl(), |d| d.left(px(56.)))
                         .size(px(24.))
-                        .rounded_full()
+                        .rounded(px(6.)) // (lane buttons) no icon in a circle
                         .flex()
                         .items_center()
                         .justify_center()
@@ -1175,7 +1175,7 @@ impl ServerImport {
                             &[n(&report, "categories").into(), n(&report, "channels").into(), n(&report, "roles").into()],
                         ),
                     )
-                    .icon_el(icon("check-circle", 20., tok::icon_muted())),
+                    .icon_el(status_dot(tok::success())),
                 )
                 .render(&p),
         );
@@ -1406,4 +1406,18 @@ mod tests {
         assert!(source_of("{\"a\":1}").get("text").is_some());
         assert!(source_of("https://discord.new/x1").get("link").is_some());
     }
+}
+
+/// (lane sweep) Maher's rule: a status is a small coloured dot, never a
+/// circled mark; 20 px wide so the rows stay aligned.
+fn status_dot(c: gpui::Hsla) -> gpui::AnyElement {
+    use gpui::{IntoElement as _, ParentElement as _, Styled as _};
+    gpui::div()
+        .flex_none()
+        .size(gpui::px(20.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(gpui::div().size(gpui::px(6.)).rounded_full().bg(c))
+        .into_any_element()
 }

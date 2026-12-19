@@ -11,7 +11,7 @@ use gpui::{
     Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, StyledImage, Window, div, img, prelude::FluentBuilder as _, px,
 };
-use gpui_component::{WindowExt as _, v_flex};
+use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -140,11 +140,14 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
                     .gap(px(6.))
                     .p(px(8.))
                     .rounded(px(10.))
+                    // (lane profile) `itemBox`: the chip's tint and its line
+                    .border_1()
+                    .border_color(tone::border_subtle())
                     .bg(tone::bg_raised())
                     .cursor_pointer()
                     .hover(|d| d.bg(tone::nav_hover()))
                     .on_click(move |_, window, cx| {
-                        window.close_dialog(cx);
+                        super::close_shown(window, cx);
                         let path = path.clone();
                         st.update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
                     })
@@ -178,11 +181,14 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
                     .gap(px(6.))
                     .p(px(8.))
                     .rounded(px(10.))
+                    // (lane profile) `itemBox`: the chip's tint and its line
+                    .border_1()
+                    .border_color(tone::border_subtle())
                     .bg(tone::bg_raised())
                     .cursor_pointer()
                     .hover(|d| d.bg(tone::nav_hover()))
                     .on_click(move |_, window, cx| {
-                        window.close_dialog(cx);
+                        super::close_shown(window, cx);
                         let path = path.clone();
                         st.update(cx, |s, cx| s.navigate(Route::Designs { path }, cx));
                     })

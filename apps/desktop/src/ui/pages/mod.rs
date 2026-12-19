@@ -7,6 +7,7 @@
 
 pub mod activity_intro;
 pub mod ad_label;
+pub mod art_rule;
 pub mod applications;
 pub mod badge_data;
 pub mod badges;
@@ -69,6 +70,7 @@ pub fn owns(route: &Route) -> bool {
             | Route::EventInvitation { .. }
             | Route::ConnectionReturn { .. }
             | Route::PublicTournament { .. }
+            | Route::DiscordMove
     )
 }
 
@@ -277,6 +279,7 @@ impl Render for Pages {
             Route::EventLink { .. } | Route::EventInvitation { .. } => self.event_link.clone().into_any_element(),
             Route::ConnectionReturn { .. } => service_return::render(&self.state, _window, cx).into_any_element(),
             Route::PublicTournament { id } => tournaments::public::view(&self.state, &id, cx).into_any_element(),
+            Route::DiscordMove => crate::ui::discord_move::flow::page(&self.state, _window, cx).into_any_element(),
             _ => div().into_any_element(),
         }
     }
@@ -364,8 +367,11 @@ pub fn list_tabs() -> gpui::Div {
 
 /// `Problem` / `Off`: a box (`--z-box-*`), padding 16, gap 8, 14/20.
 pub fn problem_box() -> gpui::Div {
+    // (lane sweep) `align-items: flex-start` is the right side in Arabic
+    let rtl = crate::ui::is_rtl();
     v_flex()
-        .items_start()
+        .when(!rtl, |d| d.items_start())
+        .when(rtl, |d| d.items_end().text_right())
         .gap(px(8.))
         .p(px(16.))
         .rounded(px(crate::ui::kit::shape::card()))
@@ -378,7 +384,8 @@ pub fn problem_box() -> gpui::Div {
 
 /// `Note`: 13/20 secondary.
 pub fn note(text: impl Into<SharedString>) -> gpui::Div {
-    super::home_kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(text.into()))
+    // a sentence: its own direction, wrapped per line before reordering
+    super::home_kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(text.into().to_string())))
 }
 
 /// `PromoteCta` of `settings/shared/Discoverable.tsx`: megaphone, title and

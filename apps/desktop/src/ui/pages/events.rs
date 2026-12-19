@@ -756,7 +756,11 @@ pub fn find_button<V: 'static>(
             });
         })
         .child(kit::icon("magnifying-glass", 18., tok::fg_secondary()))
-        .when(active, |d| d.child(div().absolute().top(px(5.)).right(px(5.)).size(px(7.)).rounded_full().bg(tok::accent())));
+        // the "filter set" dot on the end side
+        .when(active, |d| {
+            let dot = div().absolute().top(px(5.)).size(px(7.)).rounded_full().bg(tok::accent());
+            d.child(if crate::ui::is_rtl() { dot.left(px(5.)) } else { dot.right(px(5.)) })
+        });
     let panel = open.then(|| {
         let mut places = v_flex().gap(px(2.));
         for (place, label, icon) in [
@@ -793,10 +797,15 @@ pub fn find_button<V: 'static>(
         }
         let t2 = this.clone();
         gpui::deferred(
-            gpui::anchored().snap_to_window_with_margin(px(8.)).child(
+            // `bottom-end`: under the 32 px button, end edges lined up
+            gpui::anchored()
+                .position_mode(gpui::AnchoredPositionMode::Local)
+                .position(gpui::point(px(if crate::ui::is_rtl() { 0. } else { 32. }), px(32. + 5.)))
+                .anchor(if crate::ui::is_rtl() { gpui::Anchor::TopLeft } else { gpui::Anchor::TopRight })
+                .snap_to_window_with_margin(px(8.))
+                .child(
                 v_flex()
                     .id("events-filter")
-                    .mt(px(36.))
                     .w(px(280.))
                     .p(px(6.))
                     .gap(px(4.))
@@ -1476,7 +1485,7 @@ impl EventsPage {
                     .filter_map(|x| x.as_str().map(str::to_owned)),
             )
             .filter(|u| s.store.users.contains_key(u))
-            .map(|u| s.store.display_name(&u, Some(server)))
+            .map(|u| crate::ui::people::name_in(&s.store, &u, Some(server)))
             .collect();
         organisers.dedup();
         if !organisers.is_empty() {
@@ -1615,7 +1624,7 @@ impl EventsPage {
             if upcoming {
                 danger.push(
                     row("event-cancel", if repeating { t("Cancel this time") } else { t("Cancel event") }.into_owned())
-                        .icon(L::CircleX)
+                        .icon(L::Ban)
                         .description(if repeating { t("The next one stays scheduled.") } else { t("It stays in the list, marked as cancelled.") }.into_owned())
                         .on_click(pick(Confirm::Cancel)),
                 );
@@ -1693,7 +1702,7 @@ impl EventsPage {
         let side = Some(v_flex().w(px(320.)).flex_none().gap(px(24.)).children(seats_panel).children(people));
         // `EventCover`: only when the organiser chose one
         let cover = v.get("cover").is_some_and(|c| !c.is_null()).then(|| {
-            div().w_full().h(px(240.)).rounded(px(16.)).overflow_hidden().child(super::event_side::event_cover(st.read(cx), v))
+            div().w_full().h(px(240.)).rounded(px(16.)).overflow_hidden().child(super::event_side::event_cover(st.read(cx), v, 16.))
         });
 
         v_flex()

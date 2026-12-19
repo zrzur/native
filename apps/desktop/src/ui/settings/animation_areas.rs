@@ -12,6 +12,8 @@
 //! when it is done. Scale and blur play as fades with the small rise
 //! `motion::enter` uses, until GPUI can scale a subtree (K29).
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::time::Duration;
@@ -20,7 +22,6 @@ use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, relative,
 };
-use gpui_component::menu::PopupMenuItem;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -336,7 +337,7 @@ fn phase_rows(p: &Palette, area: MotionArea, phase: &'static str, v: motion::Pha
             220.,
             move |mut menu, _, _| {
                 for s in STYLES {
-                    menu = menu.item(PopupMenuItem::new(style_name(s).into_owned()).checked(s == cur).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(style_name(s).into_owned()).checked(s == cur).on_click(move |_, _, cx| {
                         edit(cx, |m| m.set_phase(k, phase, |x| x.style = word(s)))
                     }));
                 }
@@ -351,7 +352,7 @@ fn phase_rows(p: &Palette, area: MotionArea, phase: &'static str, v: motion::Pha
             row(SharedString::from(format!("anim-dir-{phase}")), t("Direction")).icon(L::Compass).disabled(!enabled).control(lock(
                 select(p, SharedString::from(format!("anim-dir-{phase}-s")), direction_name(cur).into_owned(), 220., move |mut menu, _, _| {
                     for d in DIRECTIONS {
-                        menu = menu.item(PopupMenuItem::new(direction_name(d).into_owned()).checked(d == cur).on_click(move |_, _, cx| {
+                        menu = menu.item(SelectItem::new(direction_name(d).into_owned()).checked(d == cur).on_click(move |_, _, cx| {
                             edit(cx, |m| m.set_phase(k, phase, |x| x.direction = word(d)))
                         }));
                     }
@@ -393,7 +394,7 @@ fn phase_rows(p: &Palette, area: MotionArea, phase: &'static str, v: motion::Pha
         row(SharedString::from(format!("anim-ease-{phase}")), t("Speed curve")).icon(L::AudioWaveform).disabled(!enabled).control(lock(
             select(p, SharedString::from(format!("anim-ease-{phase}-s")), easing_name(cur).into_owned(), 220., move |mut menu, _, _| {
                 for e in EASINGS {
-                    menu = menu.item(PopupMenuItem::new(easing_name(e).into_owned()).checked(e == cur).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(easing_name(e).into_owned()).checked(e == cur).on_click(move |_, _, cx| {
                         edit(cx, |m| m.set_phase(k, phase, |x| x.easing = word(e)))
                     }));
                 }

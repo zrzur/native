@@ -16,7 +16,7 @@ use gpui::{
     px,
 };
 use gpui_component::{
-    Icon, WindowExt as _,
+    Icon,
     input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
@@ -460,9 +460,8 @@ impl ApplyForm {
                 this.busy = false;
                 match r {
                     Ok(_) => {
-                        window.push_notification(
-                            gpui_component::notification::Notification::new()
-                                .message(t("Your application was sent. You'll get a message when it's decided.").into_owned()),
+                        crate::ui::kit::snackbar::notify(
+                            t("Your application was sent. You'll get a message when it's decided.").into_owned(),
                             cx,
                         );
                         frame::close(window, cx);

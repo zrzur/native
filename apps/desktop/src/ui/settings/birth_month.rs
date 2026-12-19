@@ -11,6 +11,8 @@
 //! Change and the mature-content gate's "Add month and year of birth" open
 //! (`PATCH /auth/account/age`).
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::rc::Rc;
 
 use chrono::Datelike;
@@ -22,7 +24,6 @@ use gpui::{
 };
 use gpui_component::{
     input::{Input, InputEvent, InputState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use serde_json::json;
@@ -209,7 +210,7 @@ impl Render for BirthMonthField {
             parts::select(&p, "birth-month", shown, 200., move |mut menu, _, _| {
                 for m in 1..=12u32 {
                     let me = me.clone();
-                    menu = menu.item(PopupMenuItem::new(month_name(m)).checked(chosen == m).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(month_name(m)).checked(chosen == m).on_click(move |_, _, cx| {
                         me.update(cx, |this, cx| {
                             this.month = m;
                             cx.notify();

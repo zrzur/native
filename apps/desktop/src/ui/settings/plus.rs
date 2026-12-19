@@ -60,7 +60,7 @@ impl SubscriptionsPage {
             return;
         };
         cx.spawn_in(window, async move |this, cx| {
-            let r = crate::runtime::run(async move { api.get::<Vec<v0::GiftCode>>("/billing/gifts").await }).await;
+            let r = crate::runtime::run(async move { api.billing_gifts::<Vec<v0::GiftCode>>().await }).await;
             let gifts = match r {
                 Ok(Ok(g)) => g,
                 _ => vec![],
@@ -213,7 +213,7 @@ impl Render for SubscriptionsPage {
         let state = self.state.clone();
         let display = |id: &str| {
             let s = state.read(cx);
-            s.store.user(id).map(|_| s.store.display_name(id, None))
+            s.store.user(id).map(|_| crate::ui::people::name_in(&s.store, id, None))
         };
 
         let mut col = v_flex().w_full().gap(px(20.));
@@ -498,7 +498,7 @@ impl Render for SubscriptionsPage {
                     ),
                 };
                 let icon = match &server {
-                    Some((name, url)) => crate::ui::frame::square_avatar(url.clone(), name, 28.),
+                    Some((name, url)) => crate::ui::frame::server_icon(url.clone(), name, 28.),
                     None => billing::icon("feather", 20., p.fg_secondary).into_any_element(),
                 };
                 let title = server

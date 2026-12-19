@@ -20,6 +20,19 @@
 //! (`/S`), and Zrzur starts again when it is done. A file whose SHA-256
 //! does not match is deleted and never run. A feed without a SHA-256 keeps
 //! the old way: the download page opens in the browser.
+//!
+//! (decision K35) The installer must also carry Zrzur's own Ed25519
+//! signature (minisign, [`sig`]): `signature` beside the url (the
+//! `.minisig` file, base64, as the Tauri feed) or `signature_url` (same
+//! host rules as the url). The trusted comment names the version. An
+//! installer without a good signature is deleted and never run; a feed
+//! entry without one is not installed from the app.
+//!
+//! "Restart now" starts the installer itself with its arguments (`/S
+//! /relaunch`), no shell in between; the installer ends this copy, installs
+//! and starts the new one (`packaging/windows/installer.nsi`).
+
+mod sig;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -45,17 +58,35 @@ pub struct Found {
     pub url: String,
     /// The installer's SHA-256 (hex), when the feed gives it
     pub sha256: Option<String>,
+    /// The installer's minisign signature, when the feed gives it
+    pub signature: Option<SigSource>,
 }
 
+/// Where the signature is
+#[derive(Clone, Debug, PartialEq)]
+pub enum SigSource {
+    /// In the feed (`signature`: the `.minisig` text, or it in base64)
+    Inline(String),
+    /// A `.minisig` file (`signature_url`), on an allowed host
+    Url(String),
+}
+
+/// No signature file is this big
+const MAX_SIG_BYTES: usize = 64 * 1024;
+
 impl Found {
-    /// Can it be installed from inside the app? (an installer with its SHA-256)
+    /// Can it be installed from inside the app? (an installer with its
+    /// SHA-256 and its signature)
     pub fn installable(&self) -> bool {
         let file = self.url.split(['?', '#']).next().unwrap_or_default().to_ascii_lowercase();
         // (lane xplat) Linux: an AppImage replaces the running AppImage
         let appimage = file.ends_with(".appimage") && running_appimage().is_some();
-        self.sha256.is_some() && (file.ends_with(".exe") || appimage)
+        self.sha256.is_some() && self.signature.is_some() && (file.ends_with(".exe") || appimage)
     }
 }
+
+/// Where to get Zrzur by hand (an update that cannot be installed here)
+const DOWNLOAD_PAGE: &str = "https://zrzur.com/download";
 
 /// Where the in-app update is
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +96,8 @@ pub enum Stage {
     Downloading { done: u64, total: Option<u64> },
     /// Downloaded and checked: "Restart now"
     Ready(PathBuf),
+    /// The download or its check failed: "Update failed", a press tries again
+    Failed,
 }
 
 static PENDING: Mutex<Option<Found>> = Mutex::new(None);
@@ -109,6 +142,8 @@ fn origin(url: &str) -> &str {
 /// The feed: the build's (https), or a test feed on this computer given at
 /// run time
 fn feed() -> Option<String> {
+    // (secfix) development builds only: a release reads the build's feed
+    #[cfg(debug_assertions)]
     if let Ok(f) = std::env::var("ZRZUR_UPDATE_FEED") {
         let f = f.trim();
         if is_loopback_http(f) {
@@ -148,13 +183,16 @@ fn allowed(url: &str, feed: &str) -> bool {
     if is_loopback_http(feed) && is_loopback_http(url) && origin(url) == origin(feed) {
         return true;
     }
-    let Some(rest) = url.strip_prefix("https://") else { return false };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if host.contains('@') || host.contains(':') {
+    // (secfix) read as the HTTP client will (`..` and `%2e` resolved), so
+    // `github.com/zrzur/../evil/` is someone else's GitHub
+    let Ok(u) = reqwest::Url::parse(url) else { return false };
+    if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() || u.port().is_some() {
         return false;
     }
-    let path = &rest[host.len()..];
-    host == "zrzur.com" || host.ends_with(".zrzur.com") || (host == "github.com" && path.starts_with("/zrzur/"))
+    let Some(host) = u.host_str() else { return false };
+    host == "zrzur.com"
+        || host.ends_with(".zrzur.com")
+        || (host == "github.com" && u.path_segments().and_then(|mut p| p.next()) == Some("zrzur"))
 }
 
 fn is_sha256(s: &str) -> bool {
@@ -165,6 +203,12 @@ fn is_sha256(s: &str) -> bool {
 pub fn read_feed(body: &serde_json::Value, current: &str, feed: &str) -> Option<Found> {
     let version = body.get("version")?.as_str()?.to_owned();
     if !newer(&version, current) {
+        return None;
+    }
+    // (secfix) a stable build is offered stable releases only (the version,
+    // with its `-beta.N`, is bound by the signature)
+    let pre = |v: &str| parse_version(v).is_some_and(|(_, pre)| pre);
+    if pre(&version) && !pre(current) {
         return None;
     }
     // (lane xplat) this system's entry (the Tauri updater's keys); never
@@ -190,12 +234,23 @@ pub fn read_feed(body: &serde_json::Value, current: &str, feed: &str) -> Option<
         .filter_map(|entry| Some((entry.get("url")?.as_str()?, entry)))
         .find(|(u, _)| allowed(u, feed));
     match pick {
-        Some((url, entry)) => Some(Found {
-            version,
-            url: url.to_owned(),
-            sha256: entry.get("sha256").and_then(|v| v.as_str()).map(|s| s.trim().to_ascii_lowercase()).filter(|s| is_sha256(s)),
-        }),
-        None => Some(Found { version, url: FALLBACK_PAGE.to_owned(), sha256: None }),
+        Some((url, entry)) => {
+            fn field<'a>(entry: &'a serde_json::Value, k: &str) -> Option<&'a str> {
+                entry.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty())
+            }
+            let signature = match (field(entry, "signature"), field(entry, "signature_url")) {
+                (Some(s), _) if s.len() <= MAX_SIG_BYTES => Some(SigSource::Inline(s.to_owned())),
+                (None, Some(u)) if allowed(u, feed) => Some(SigSource::Url(u.to_owned())),
+                _ => None,
+            };
+            Some(Found {
+                version,
+                url: url.to_owned(),
+                sha256: field(entry, "sha256").map(str::to_ascii_lowercase).filter(|s| is_sha256(s)),
+                signature,
+            })
+        }
+        None => Some(Found { version, url: FALLBACK_PAGE.to_owned(), sha256: None, signature: None }),
     }
 }
 
@@ -263,8 +318,40 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The keys an installer may be signed with: the built-in ones; a
+/// development build also takes a test key (`ZRZUR_UPDATE_TEST_KEY=<.pub
+/// file>`, with the loopback test feed). A release build never does.
+fn trusted_keys() -> Vec<String> {
+    #[allow(unused_mut)]
+    let mut keys: Vec<String> = sig::TRUSTED_KEYS.iter().map(|k| (*k).to_owned()).collect();
+    #[cfg(debug_assertions)]
+    if let Some(k) = std::env::var_os("ZRZUR_UPDATE_TEST_KEY").and_then(|p| std::fs::read_to_string(p).ok()) {
+        keys.push(k);
+    }
+    keys
+}
+
+/// The signature text: from the feed, or fetched (small, allowed host)
+async fn signature_text(client: &reqwest::Client, found: &Found) -> anyhow::Result<String> {
+    match &found.signature {
+        Some(SigSource::Inline(s)) => Ok(s.clone()),
+        Some(SigSource::Url(u)) => {
+            let res = client.get(u).send().await?.error_for_status()?;
+            if res.content_length().is_some_and(|l| l > MAX_SIG_BYTES as u64) {
+                anyhow::bail!("signature too big");
+            }
+            let bytes = res.bytes().await?;
+            if bytes.len() > MAX_SIG_BYTES {
+                anyhow::bail!("signature too big");
+            }
+            Ok(String::from_utf8(bytes.to_vec())?)
+        }
+        None => Err(sig::SigError::Missing.into()),
+    }
+}
+
 /// Downloads the installer into the data folder, hashing it on the way;
-/// `Ok(path)` only when the SHA-256 matches
+/// `Ok(path)` only when the SHA-256 matches and Zrzur's signature checks out
 async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'static) -> anyhow::Result<PathBuf> {
     use sha2::Digest as _;
     use std::io::Write as _;
@@ -277,8 +364,13 @@ async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'st
     let part = dir.join(format!("Zrzur-{safe_version}-setup.part"));
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
+        // (secfix) a stalled server ends the download instead of leaving it
+        // at "Downloading" until the app restarts
+        .read_timeout(Duration::from_secs(60))
         .user_agent(format!("Zrzur/{}", super::identity::VERSION))
         .build()?;
+    // the signature first: no signature, no download
+    let signature = signature_text(&client, &found).await?;
     let mut res = client.get(&found.url).send().await?.error_for_status()?;
     let total = res.content_length();
     if total.is_some_and(|t| t > MAX_BYTES) {
@@ -286,6 +378,7 @@ async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'st
     }
     let mut file = std::fs::File::create(&part)?;
     let mut hasher = sha2::Sha256::new();
+    let mut prehash = sig::Prehash::new();
     let mut done = 0u64;
     while let Some(chunk) = res.chunk().await? {
         done += chunk.len() as u64;
@@ -295,6 +388,7 @@ async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'st
             anyhow::bail!("installer too big");
         }
         hasher.update(&chunk);
+        prehash.update(&chunk);
         file.write_all(&chunk)?;
         progress(done, total);
     }
@@ -304,6 +398,12 @@ async fn download(found: Found, progress: impl Fn(u64, Option<u64>) + Send + 'st
     if got != expected {
         let _ = std::fs::remove_file(&part);
         anyhow::bail!("sha256 does not match");
+    }
+    let keys = trusted_keys();
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    if let Err(e) = sig::verify(&prehash.finish(), Some(&signature), &keys, &found.version) {
+        let _ = std::fs::remove_file(&part);
+        anyhow::bail!("update refused: {e}");
     }
     let _ = std::fs::remove_file(&path);
     std::fs::rename(&part, &path)?;
@@ -350,7 +450,7 @@ fn begin(found: Found, cx: &mut App) {
             }
             Ok(Err(e)) | Err(e) => {
                 log::warn!("update download failed: {e}");
-                set_stage(Stage::Waiting);
+                set_stage(Stage::Failed);
             }
         }
         drop(ticker);
@@ -386,15 +486,12 @@ fn restart(installer: PathBuf, cx: &mut App) {
     let Some(exe) = relaunch_target() else { return };
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        // wait two seconds for this copy to end, install, start the new one
-        let line = format!(
-            "/C \"ping -n 3 127.0.0.1 >nul & \"{}\" /S & start \"\" \"{}\"\"",
-            installer.display(),
-            exe.display()
-        );
-        match std::process::Command::new("cmd.exe").raw_arg(line).creation_flags(CREATE_NO_WINDOW).spawn() {
+        // the checked installer itself, its arguments as arguments (no
+        // command line for a shell to read): it waits for this copy to end
+        // (ending it if it has not), installs silently and starts the new
+        // one (`/relaunch`, packaging/windows/installer.nsi)
+        let _ = exe;
+        match std::process::Command::new(&installer).args(["/S", "/relaunch"]).spawn() {
             Ok(_) => cx.quit(),
             Err(e) => log::warn!("installer not started: {e}"),
         }
@@ -430,51 +527,132 @@ fn restart(installer: PathBuf, cx: &mut App) {
     }
 }
 
-/// The title bar's "Update" button (web `Titlebar.tsx`: `Button size="xs"`
-/// in `UpdateSlot`, before the window buttons), or nothing.
+/// (lane giftupd) The title bar's update icon (Maher 2026-12-15, as
+/// Discord: whenever an update exists, a green download arrow sits at the
+/// end of the title bar's icons, then a thin divider, then the window
+/// buttons; mirrored in Arabic by the bar's row). 28 x 28, rounded, the
+/// title-bar hover surface. Available: green arrow; downloading: the arrow
+/// in a progress ring (percent in the tooltip); ready: green restart icon,
+/// a click restarts; failed: danger arrow, a click tries again; an update
+/// that cannot be installed here opens the download page.
 pub fn title_bar_button(cx: &App) -> Option<AnyElement> {
-    use crate::ui::settings::parts::{Variant, button};
+    use crate::ui::frame::tok;
     use zrzur_i18n::t;
 
     let found = pending()?;
     let p = crate::ui::colors(cx);
-    let (label, tip, variant) = match (found.installable(), stage()) {
-        (true, Stage::Downloading { done, total }) => {
-            let label = match total {
-                Some(t) if t > 0 => format!("{} {}%", t_updating(), (done * 100 / t).min(100)),
-                _ => t_updating(),
+    let installable = found.installable();
+    let stage = if installable { stage() } else { Stage::Waiting };
+    let ready_tip = || t("A new version of Zrzur is ready").into_owned();
+    let (tip, body): (String, AnyElement) = match &stage {
+        Stage::Downloading { done, total } => {
+            let pct = total.filter(|t| *t > 0).map(|t| (done * 100 / t).min(100) as u32);
+            let tip = match pct {
+                Some(n) => format!("{} {n}%", t_updating()),
+                None => t_updating(),
             };
-            (label, t("A new version of Zrzur is ready").into_owned(), Variant::Tonal)
-        }
-        (true, Stage::Ready(_)) => (t("Restart now").into_owned(), t("Restart Zrzur to apply your changes").into_owned(), Variant::Filled),
-        _ => (t("Update").into_owned(), t("A new version of Zrzur is ready").into_owned(), Variant::Filled),
-    };
-    Some(
-        gpui::div()
-            .h_full()
-            .flex()
-            .items_center()
-            .px(px(8.))
-            .child(
-                button(&p, "titlebar-update", label, variant)
-                    .h(px(28.))
-                    .px(px(10.))
-                    .text_size(px(13.))
-                    .tooltip(crate::ui::kit::tooltip::tooltip(tip))
-                    .on_click(move |_, _, cx| {
-                        if !found.installable() {
-                            cx.open_url(&found.url);
-                            return;
-                        }
-                        match stage() {
-                            Stage::Waiting => begin(found.clone(), cx),
-                            Stage::Ready(path) => restart(path, cx),
-                            Stage::Downloading { .. } => {}
-                        }
-                    }),
+            (
+                tip,
+                gpui::div()
+                    .relative()
+                    .size(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(progress_ring(pct.unwrap_or(0), p.success))
+                    .child(crate::ui::kit::icon::filled_icon("download-simple", 14., p.success))
+                    .into_any_element(),
             )
+        }
+        Stage::Ready(_) => (
+            t("Restart Zrzur to apply your changes").into_owned(),
+            crate::ui::kit::icon::filled_icon("arrows-clockwise", 20., p.success).into_any_element(),
+        ),
+        Stage::Failed => (
+            t("The new version could not be checked, so nothing was installed. Try again, or get it from zrzur.com/download.").into_owned(),
+            crate::ui::kit::icon::filled_icon("download-simple", 20., p.error).into_any_element(),
+        ),
+        Stage::Waiting => (ready_tip(), crate::ui::kit::icon::filled_icon("download-simple", 20., p.success).into_any_element()),
+    };
+    let button = gpui::div()
+        .id("titlebar-update")
+        .flex_none()
+        .size(px(28.))
+        .rounded(px(8.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .hover(|d| d.bg(tok::nav_hover()))
+        .tooltip(crate::ui::kit::tooltip::tooltip(tip))
+        .child(body)
+        .on_click(move |_, _, cx| {
+            if !found.installable() {
+                // never the unchecked installer itself: the download page
+                cx.open_url(DOWNLOAD_PAGE);
+                return;
+            }
+            match self::stage() {
+                Stage::Waiting => begin(found.clone(), cx),
+                Stage::Failed => {
+                    set_stage(Stage::Waiting);
+                    begin(found.clone(), cx)
+                }
+                Stage::Ready(path) => restart(path, cx),
+                Stage::Downloading { .. } => {}
+            }
+        });
+    Some(
+        crate::ui::kit::hrow()
+            .h_full()
+            .flex_none()
+            .items_center()
+            .gap(px(6.))
+            .px(px(6.))
+            .child(button)
+            // the thin divider between the icons and the window buttons
+            .child(gpui::div().flex_none().w(px(1.)).h(px(16.)).rounded(px(1.)).bg(tok::border_soft()))
             .into_any_element(),
     )
+}
+
+/// A 24 px ring that fills clockwise from the top with the download,
+/// painted in place (a picture per percent would blink while it loads).
+fn progress_ring(pct: u32, color: gpui::Hsla) -> AnyElement {
+    use gpui::{PathBuilder, point};
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let (cx0, cy0, r) = (12f32, 12f32, 10.5f32);
+            let at = |a: f32| {
+                let a = a - std::f32::consts::FRAC_PI_2;
+                point(bounds.origin.x + px(cx0 + r * a.cos()), bounds.origin.y + px(cy0 + r * a.sin()))
+            };
+            let arc = |from: f32, to: f32| {
+                let steps = (((to - from) / std::f32::consts::TAU) * 64.).ceil().max(1.) as usize;
+                let mut path = PathBuilder::stroke(px(2.));
+                path.move_to(at(from));
+                for k in 1..=steps {
+                    path.line_to(at(from + (to - from) * k as f32 / steps as f32));
+                }
+                path.build().ok()
+            };
+            let tau = std::f32::consts::TAU;
+            if let Some(track) = arc(0., tau) {
+                window.paint_path(track, color.opacity(0.25));
+            }
+            if pct > 0
+                && let Some(done) = arc(0., tau * pct.min(100) as f32 / 100.)
+            {
+                window.paint_path(done, color);
+            }
+        },
+    )
+    .size(px(24.))
+    .absolute()
+    .top(px(2.))
+    .left(px(2.))
+    .into_any_element()
 }
 
 fn t_updating() -> String {
@@ -503,12 +681,23 @@ mod tests {
         let sha = "060481e95bd9b6a7183a3e32e1758ae8aadb428aedf49554634ca61442a15ad7";
         let body = serde_json::json!({
             "version": "26.6.0",
-            "platforms": { "windows-x86_64": { "url": "https://github.com/zrzur/desktop/releases/download/v26.6.0/Zrzur-setup.exe", "sha256": sha } }
+            "platforms": { "windows-x86_64": { "url": "https://github.com/zrzur/desktop/releases/download/v26.6.0/Zrzur-setup.exe", "sha256": sha, "signature": "c2ln" } }
         });
         let f = read_feed(&body, "26.5.0", FEED_URL).unwrap();
         assert!(f.url.starts_with("https://github.com/zrzur/"));
         assert_eq!(f.sha256.as_deref(), Some(sha));
+        assert_eq!(f.signature, Some(SigSource::Inline("c2ln".into())));
         assert!(f.installable());
+        // (K35) no signature: never installed from the app
+        let unsigned = serde_json::json!({ "version": "99.0.0", "url": "https://zrzur.com/a.exe", "sha256": sha });
+        let f = read_feed(&unsigned, "26.5.0", FEED_URL).unwrap();
+        assert_eq!(f.signature, None);
+        assert!(!f.installable());
+        // a signature file only from an allowed host
+        let by_url = serde_json::json!({ "version": "99.0.0", "url": "https://zrzur.com/a.exe", "sha256": sha, "signature_url": "https://zrzur.com/a.exe.minisig" });
+        assert_eq!(read_feed(&by_url, "26.5.0", FEED_URL).unwrap().signature, Some(SigSource::Url("https://zrzur.com/a.exe.minisig".into())));
+        let evil_sig = serde_json::json!({ "version": "99.0.0", "url": "https://zrzur.com/a.exe", "sha256": sha, "signature_url": "https://evil.example/a.minisig" });
+        assert_eq!(read_feed(&evil_sig, "26.5.0", FEED_URL).unwrap().signature, None);
         let evil = serde_json::json!({ "version": "99.0.0", "url": "https://evil.example/x.exe" });
         assert_eq!(read_feed(&evil, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);
         let evil2 = serde_json::json!({ "version": "99.0.0", "url": "https://zrzur.com@evil.example/" });
@@ -516,6 +705,15 @@ mod tests {
         // someone else's GitHub is not Zrzur's
         let evil3 = serde_json::json!({ "version": "99.0.0", "url": "https://github.com/evil/x/releases/a.exe", "sha256": sha });
         assert_eq!(read_feed(&evil3, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);
+        // (secfix) not even through `..`
+        let evil4 = serde_json::json!({ "version": "99.0.0", "url": "https://github.com/zrzur/../evil/x.exe", "sha256": sha });
+        assert_eq!(read_feed(&evil4, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);
+        let evil5 = serde_json::json!({ "version": "99.0.0", "url": "https://github.com/zrzur/%2e%2e/evil/x.exe", "sha256": sha });
+        assert_eq!(read_feed(&evil5, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);
+        // (secfix) a beta is offered to beta builds only
+        let beta = serde_json::json!({ "version": "26.6.0-beta.1", "url": "https://zrzur.com/a.exe", "sha256": sha });
+        assert!(read_feed(&beta, "26.5.0", FEED_URL).is_none());
+        assert!(read_feed(&beta, "26.5.0-beta.3", FEED_URL).is_some());
         // a loopback download only from a loopback feed, on the same origin
         let local = serde_json::json!({ "version": "99.0.0", "url": "http://127.0.0.1:8765/setup.exe", "sha256": sha });
         assert_eq!(read_feed(&local, "26.5.0", FEED_URL).unwrap().url, FALLBACK_PAGE);

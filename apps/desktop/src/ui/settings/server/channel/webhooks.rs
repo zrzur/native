@@ -20,7 +20,6 @@ use super::super::layout::{self, bits, error_text, field, form_panel};
 use super::super::role_editor::mime_of;
 use super::{choose, have, hint};
 use crate::state::AppState;
-use crate::ui::avatar::avatar;
 use crate::ui::settings::parts::{self, Variant, hrow, row, text};
 use crate::ui::{api_call, arg, colors, tf};
 
@@ -245,14 +244,8 @@ impl WebhooksPanel {
     }
 
     fn facts(s: &AppState, hook: &v0::Webhook) -> String {
-        let creator = {
-            let n = s.store.display_name(&hook.creator_id, None);
-            if n.is_empty() {
-                hook.creator_id.clone()
-            } else {
-                n
-            }
-        };
+        // (lane people) never the id
+        let creator = crate::ui::people::name(s, &hook.creator_id, None);
         let made = day(crate::ui::time::ulid_ms(&hook.id));
         let used = hook
             .last_used
@@ -1083,7 +1076,16 @@ impl Render for WebhooksPanel {
                                 SharedString::from(format!("webhook-{id}")),
                                 hook.name.clone(),
                             )
-                            .icon_el(avatar(url, 32., &p, None))
+                            // ServerWebhooks.tsx `<Avatar src={webhook.avatarURL}>`: its picture,
+                            // else the same default face its messages show (was: an empty circle)
+                            .icon_el(
+                                crate::ui::kit::avatar::Avatar::new(
+                                    Some(url.unwrap_or_else(|| crate::ui::avatar::default_avatar_for(&hook.id))),
+                                    hook.name.clone(),
+                                    32.,
+                                )
+                                .into_any_element(),
+                            )
                             .description_el(description)
                             .control(actions),
                         );

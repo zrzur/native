@@ -136,7 +136,7 @@ pub const RELAUNCH_ARG: &str = "--relaunch";
 /// Before the single-instance check: a relaunched copy waits (up to 10 s)
 /// for the old one to end
 pub fn wait_if_relaunched() {
-    if std::env::args().any(|a| a == RELAUNCH_ARG) {
+    if crate::command_line().has(RELAUNCH_ARG) {
         let start = std::time::Instant::now();
         while start.elapsed() < std::time::Duration::from_secs(10) && other_running() {
             std::thread::sleep(std::time::Duration::from_millis(150));

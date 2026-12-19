@@ -6,6 +6,8 @@
 //! Shown inside [`super::team_page::TeamPageView`]; every change reloads the
 //! requests here and the team on the page.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::HashSet;
 
 use gpui::{
@@ -377,7 +379,7 @@ impl Render for TeamManage {
                     move |mut menu, _, _| {
                         for r in ["CoCaptain", "Member"] {
                             let (v, tid, uid) = (v.clone(), tid.clone(), uid.clone());
-                            menu = menu.item(gpui_component::menu::PopupMenuItem::new(role_label(r)).on_click(move |_, _, cx| {
+                            menu = menu.item(SelectItem::new(role_label(r)).on_click(move |_, _, cx| {
                                 let (tid, uid) = (tid.clone(), uid.clone());
                                 v.update(cx, |this, cx| {
                                     this.run(

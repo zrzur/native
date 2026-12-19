@@ -350,51 +350,85 @@ impl Detail {
         stages.push(("Running", t_ctx("tournament step", "Playing").into_owned()));
         stages.push(("Finished", t_ctx("tournament list", "Finished").into_owned()));
         let now = stages.iter().position(|(st, _)| *st == status);
-        let mut row = hrow().flex_wrap().gap(px(8.)).items_center();
-        for (i, (_, label)) in stages.iter().enumerate() {
-            let state = if status == "Finished" {
+        // `Steps` (lane events, ported): one column per stage, the marker
+        // over its word, lines between the markers (the accent after a done
+        // step). Maher's rule: no check marks, so a done step is the filled
+        // accent marker with its number, the current one ringed and glowing.
+        let state_of = |i: usize| {
+            if status == "Finished" {
                 "done"
             } else {
                 match now {
-                    None => "todo",
                     Some(x) if i < x => "done",
                     Some(x) if i == x => "now",
                     _ => "todo",
                 }
+            }
+        };
+        let last = stages.len().saturating_sub(1);
+        let mut row = hrow().w_full().mt(px(4.)).items_start();
+        for (i, (_, label)) in stages.iter().enumerate() {
+            let state = state_of(i);
+            let line = |on: bool, show: bool| {
+                div()
+                    .flex_1()
+                    .h(px(2.))
+                    .rounded(px(2.))
+                    .when(show, |d| d.bg(if on { tok::accent() } else { tok::border_subtle() }))
             };
-            let fg = match state {
-                "done" => tok::success(),
-                "now" => tok::accent(),
-                _ => tok::fg_muted(),
-            };
+            let before_on = i > 0 && state_of(i - 1) == "done";
+            let after_on = state == "done" && i < last;
+            let marker = div()
+                .flex_none()
+                .size(px(28.))
+                .mx(px(8.))
+                .rounded_full()
+                .border_2()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(12.))
+                .font_weight(FontWeight::BOLD)
+                .map(|d| match state {
+                    "done" => d.border_color(tok::accent()).bg(tok::accent()).text_color(gpui::white()),
+                    "now" => d.border_color(tok::accent()).text_color(tok::accent_text()).shadow(vec![gpui::BoxShadow {
+                        color: tok::accent().opacity(0.18),
+                        offset: gpui::point(px(0.), px(0.)),
+                        blur_radius: px(0.),
+                        spread_radius: px(4.),
+                        inset: false,
+                    }]),
+                    _ => d.border_color(tok::border_subtle()).text_color(tok::fg_muted()),
+                })
+                .child(labels::number(i as i64 + 1));
             row = row.child(
-                hrow()
-                    .gap(px(6.))
+                v_flex()
+                    .flex_1()
+                    .flex_basis(px(0.))
+                    .min_w_0()
                     .items_center()
+                    .gap(px(8.))
                     .child(
-                        div()
-                            .size(px(22.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(fg)
-                            .when(state == "now", |d| d.bg(tok::accent()))
-                            .flex()
+                        hrow()
+                            .w_full()
                             .items_center()
-                            .justify_center()
-                            .text_size(px(11.))
-                            .text_color(if state == "now" { gpui::white() } else { fg })
-                            .map(|d| {
-                                if state == "done" {
-                                    d.child(kit::icon("check", 14., fg))
-                                } else {
-                                    d.child(labels::number(i as i64 + 1))
-                                }
-                            }),
+                            .child(line(before_on, i > 0))
+                            .child(marker)
+                            .child(line(after_on, i < last)),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .text_color(if state == "todo" { tok::fg_muted() } else { tok::fg_primary() })
+                            .max_w_full()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .whitespace_nowrap()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(match state {
+                                "done" => tok::fg_secondary(),
+                                "now" => tok::fg_primary(),
+                                _ => tok::fg_muted(),
+                            })
                             .child(label.clone()),
                     ),
             );
@@ -587,14 +621,15 @@ impl Detail {
         let filter = self.org.filter.clone();
         let mut col = v_flex().w_full().gap(px(12.));
         if present.len() > 1 {
-            let mut tabs = parts::tabs();
+            // (lane events) `SubFilters`, as the web: a segmented control
+            let mut tabs = parts::sub_filters();
             for (key, label, c) in
                 std::iter::once(("", t("All").into_owned(), all.len())).chain(present.iter().map(|st| (*st, labels::participant_status(st), count(st))))
             {
                 let this = this.clone();
                 let key_s = key.to_owned();
                 tabs = tabs.child(
-                    parts::tab(format!("entries-{key}"), format!("{label} {}", labels::number(c as i64)), filter == key, None).on_click(move |_, _, cx| {
+                    parts::sub_filter(format!("entries-{key}"), label, Some(labels::number(c as i64)), filter == key).on_click(move |_, _, cx| {
                         let key_s = key_s.clone();
                         let _ = this.update(cx, |v, cx| {
                             v.org.filter = key_s;
@@ -604,7 +639,7 @@ impl Detail {
                     }),
                 );
             }
-            col = col.child(tabs);
+            col = col.child(hrow().child(tabs));
         }
         let mut list: Vec<Value> = all
             .iter()
@@ -691,6 +726,7 @@ impl Detail {
                     v_flex()
                         .gap(px(8.))
                         .p(px(12.))
+                        .rounded(px(10.))
                         .bg(tok::danger().opacity(0.06))
                         .child(
                             div()

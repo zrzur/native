@@ -13,6 +13,8 @@
 //! signed-out`, then `dlg type <text>` / `dlg type2 <text>` / `dlg type3
 //! <text>` / `dlg pick <n>` / `dlg ok` for the dialog on top.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -23,9 +25,8 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    Icon, WindowExt as _, h_flex,
+    Icon, WindowExt as _,
     input::{Input, InputEvent, InputState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -105,7 +106,7 @@ fn with_error(field: AnyElement, error: Option<String>, cx: &App) -> AnyElement 
                     .text_size(px(12.))
                     .line_height(px(16.))
                     .text_color(p.error)
-                    .child(e),
+                    .child(crate::ui::dir_text::says(e)),
             )
             .into_any_element(),
     }
@@ -302,7 +303,9 @@ impl Render for AddFriend {
             .error(self.refused.clone().or(self.error.clone()))
             .child(
                 kit::field("add-friend-username", &self.username)
+                    .ltr()
                     .label(t("Username").into_owned())
+                    .helper(t("Usernames use Latin letters (a-z), numbers, _ and .").into_owned())
                     .render(window, cx),
             )
     }
@@ -394,7 +397,7 @@ pub fn open_custom_status(
     state: &Entity<AppState>,
 ) -> Entity<CustomStatus> {
     let view = cx.new(|cx| CustomStatus::new(state.clone(), window, cx));
-    frame::open(window, cx, Size::Md, false, view.clone());
+    frame::open(window, cx, Size::Sm, false, view.clone());
     view.read(cx)
         .text
         .clone()
@@ -542,23 +545,41 @@ impl CustomStatus {
             self.expiry,
             self.kept,
         );
-        let Ok(body) = serde_json::from_value::<v0::DataEditUser>(patch) else {
+        let Ok(body) = serde_json::from_value::<v0::DataEditUser>(patch.clone()) else {
             return;
         };
         self.saving = true;
         self.error = None;
         cx.notify();
+        // (lane people) the new status shows at once everywhere (optimistic)
+        let before = self.state.update(cx, |s, cx| {
+            let b = crate::ui::people::apply_my_status(s, &patch);
+            cx.notify();
+            b
+        });
         // rate limits are retried inside the client (`writeStatusWithRetry`)
         super::call(
             &self.state,
             window,
             cx,
             move |api| async move { api.edit_me(&body).await },
-            |this: &mut Self, r, window, cx| {
+            move |this: &mut Self, r, window, cx| {
                 this.saving = false;
                 match r {
-                    Ok(_) => window.close_dialog(cx),
+                    // the server's answer is the truth: kept at once, not
+                    // only when the socket echoes it
+                    Ok(user) => {
+                        this.state.update(cx, |s, cx| {
+                            s.store.upsert_user(user);
+                            cx.notify();
+                        });
+                        window.close_dialog(cx)
+                    }
                     Err(e) => {
+                        this.state.update(cx, |s, cx| {
+                            crate::ui::people::restore_me(s, before.clone());
+                            cx.notify();
+                        });
                         this.error = Some(if e.is_empty() {
                             t("Couldn't update your status. Please try again.").into_owned()
                         } else {
@@ -685,7 +706,7 @@ impl Render for CustomStatus {
                 for (choice, label) in labels.clone() {
                     let w = w3.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(label)
+                        SelectItem::new(label)
                             .checked(choice == selected)
                             .on_click(move |_, _, cx| {
                                 w.update(cx, |v, cx| {
@@ -747,24 +768,9 @@ impl Render for CustomStatus {
 
 // --------------------------------------------------------- EditUsername
 
-/// `usernameProblem`: Latin letters, digits, `_` and `.`, no two dots in a
-/// row, at least two characters.
-fn username_problem(value: &str) -> Option<&'static str> {
-    if value.is_empty()
-        || !value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
-    {
-        return Some("Use Latin letters (a-z), numbers, underscores (_) or dots (.).");
-    }
-    if value.contains("..") {
-        return Some("No two dots in a row.");
-    }
-    if value.chars().count() < 2 {
-        return Some("Use at least 2 characters.");
-    }
-    None
-}
+/// `usernameProblem`: the server's rule (Latin letters, digits, `_` and
+/// `.`, 2 to 32, no two dots, not a kept name), shared with the onboarding.
+use super::switcher::username_problem;
 
 /// `EditUsernameModal`: a username that is this account's alone, with the
 /// current password.
@@ -840,11 +846,13 @@ impl EditUsername {
 
     fn username_error(&self, cx: &App) -> Option<String> {
         let v = self.typed(cx);
-        // isDirty: only once it differs from what was there
-        if v.is_empty() || value(&self.username, cx) == self.current {
+        // isDirty: only once it differs from what was there; a name kept from
+        // before the number tags went (perhaps not in Latin letters) is
+        // checked as it stands, since saving it is allowed
+        if v.is_empty() || (value(&self.username, cx) == self.current && !self.had_old_tag) {
             return None;
         }
-        username_problem(&v).map(|m| t(m).into_owned())
+        username_problem(&v)
     }
 
     fn can_submit(&self, cx: &App) -> bool {
@@ -892,12 +900,15 @@ impl Render for EditUsername {
         };
         let error = self.username_error(cx);
         let mut field = kit::field("edit-username", &self.username)
+            .ltr()
             .label(t("Username").into_owned())
             .counter(32)
             .invalid(error.is_some());
         if error.is_none() {
-            field =
-                field.helper(t("2 to 32 characters. You can change it twice a day.").into_owned());
+            field = field.helper(
+                t("Latin letters (a-z), numbers, _ and . (2 to 32). You can change it twice a day.")
+                    .into_owned(),
+            );
         }
         Frame::new("edit-username")
             .title(title.into_owned())
@@ -1237,10 +1248,7 @@ impl EditPassword {
                 match r {
                     Ok(()) => {
                         // the web's snackbar
-                        window.push_notification(
-                            t("Password changed successfully.").into_owned(),
-                            cx,
-                        );
+                        crate::ui::kit::snackbar::notify(t("Password changed successfully.").into_owned(), cx);
                         window.close_dialog(cx);
                     }
                     Err(e) => this.error = Some(e),
@@ -1961,8 +1969,9 @@ impl Render for MfaRecovery {
 // ----------------------------------------------------------- E2eeUnlock
 
 /// `E2eeUnlockModal` (proposal 0023): a passkey or the 12 recovery words.
-/// The layout only: encryption arrives with the security release, so the
-/// words never unlock anything yet.
+/// (lane e2ee) The words unlock through `crate::e2ee`; passkeys follow when
+/// the desktop can ask a passkey for its PRF (until then no passkey button,
+/// as the web without `passkeysAvailable()`).
 pub fn open_e2ee_unlock(
     window: &mut Window,
     cx: &mut App,
@@ -1981,6 +1990,8 @@ pub fn open_e2ee_unlock(
 pub struct E2eeUnlock {
     _state: Entity<AppState>,
     words: Entity<InputState>,
+    /// (lane e2ee) unlocked: the dialog closes at its next frame
+    done: bool,
     busy: bool,
     error: Option<String>,
     _subs: Vec<Subscription>,
@@ -1993,6 +2004,7 @@ impl E2eeUnlock {
         Self {
             _state: state,
             words,
+            done: false,
             busy: false,
             error: None,
             _subs: subs,
@@ -2015,17 +2027,32 @@ impl E2eeUnlock {
         if self.busy || self.count(cx) != 12 {
             return;
         }
-        // no keys on this device to unlock yet: what the web says when the
-        // words do not open them
-        self.error = Some(
-            t("These words do not unlock encryption. Check each word and try again.").into_owned(),
-        );
+        // (lane e2ee) the words go to the keys and are not kept
+        self.busy = true;
+        self.error = None;
         cx.notify();
+        let words = value(&self.words, cx);
+        crate::e2ee::unlock_with_words(words, cx, |this: &mut Self, result, cx| {
+            this.busy = false;
+            if result == Ok(true) {
+                this.done = true;
+            } else {
+                this.error = Some(
+                    t("These words do not unlock encryption. Check each word and try again.").into_owned(),
+                );
+            }
+            cx.notify();
+        });
     }
 }
 
 impl Render for E2eeUnlock {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // (lane e2ee) unlocked: the words leave the field, the dialog closes
+        if std::mem::take(&mut self.done) {
+            set_value(&self.words, "", window, cx);
+            cx.defer_in(window, |_, window, cx| frame::close(window, cx));
+        }
         let p = colors(cx);
         let weak = cx.entity().downgrade();
         let focused = self.words.read(cx).focus_handle(cx).is_focused(window);
@@ -2435,11 +2462,9 @@ impl SwitchAccounts {
 
     /// The open account.
     fn active(&self, cx: &App) -> Option<String> {
+        // (secfix) by `Account::key` (server and user)
         let s = self.state.read(cx);
-        s.store
-            .me()
-            .map(|u| u.id.clone())
-            .or_else(|| s.accounts.current.clone())
+        s.open_account_key().or_else(|| s.accounts.current.clone())
     }
 
     fn open(&mut self, user: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -2482,25 +2507,27 @@ impl Render for SwitchAccounts {
         let (accounts, active) = {
             let s = self.state.read(cx);
             let me = s.store.me().map(|u| u.id.clone());
+            // (secfix) each account by `Account::key` (server and user)
+            let open_key = s.open_account_key();
             // the open account first when it was not saved (a development token)
             // (lane accounts) the open one first (`getAccounts`), each as the
             // list last saw it: name, username and avatar (`SavedAccount`)
-            let mut ids: Vec<(String, String, String, Option<String>)> = s
+            let mut ids: Vec<(String, String, String, String, Option<String>)> = s
                 .accounts
                 .ordered()
                 .into_iter()
-                .map(|a| (a.user_id, a.name, a.username, a.avatar))
+                .map(|a| (a.key().to_owned(), a.user_id, a.name, a.username, a.avatar))
                 .collect();
-            if let Some(me) = &me
-                && !ids.iter().any(|(id, ..)| id == me)
+            if let (Some(me), Some(key)) = (&me, &open_key)
+                && !ids.iter().any(|(k, ..)| k == key)
             {
-                ids.insert(0, (me.clone(), String::new(), String::new(), None));
+                ids.insert(0, (key.clone(), me.clone(), String::new(), String::new(), None));
             }
             let list: Vec<(String, String, Option<String>, Option<String>)> = ids
                 .into_iter()
-                .map(|(id, saved, saved_username, saved_avatar)| {
+                .map(|(key, id, saved, saved_username, saved_avatar)| {
                     // only the open account's own user is read from the store
-                    let user = (me.as_deref() == Some(id.as_str())).then(|| s.store.user(&id)).flatten();
+                    let user = (open_key.as_deref() == Some(key.as_str())).then(|| s.store.user(&id)).flatten();
                     let username = user
                         .map(|u| u.username.clone())
                         .or_else(|| Some(saved_username).filter(|n| !n.is_empty()));
@@ -2509,10 +2536,10 @@ impl Render for SwitchAccounts {
                         .or_else(|| Some(saved).filter(|n| !n.is_empty()))
                         .or_else(|| username.clone());
                     let avatar = if user.is_some() { crate::ui::avatar::user_avatar(s, &id, None) } else { saved_avatar };
-                    (id, name.unwrap_or_else(|| "…".into()), username, avatar)
+                    (key, name.unwrap_or_else(|| "…".into()), username, avatar)
                 })
                 .collect();
-            (list, me.or_else(|| s.accounts.current.clone()))
+            (list, open_key.or_else(|| s.accounts.current.clone()))
         };
         let can_add = accounts.len() < MAX_ACCOUNTS;
         let accent_border = crate::ui::frame::mix(p.accent, parts::border_subtle(), 0.45);
@@ -2640,7 +2667,7 @@ impl Render for SwitchAccounts {
                         div()
                             .flex_none()
                             .size(px(36.))
-                            .rounded_full()
+                            .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
                             .bg(p.fg_primary.opacity(0.06))
                             .flex()
                             .items_center()
@@ -2699,7 +2726,8 @@ impl Render for SignedOut {
 // ------------------------------------------------------------------ dev
 
 /// Development command `modal <name> [args]` for the dialogs in this file;
-/// false when the name is not one of them.
+//// false when the name is not one of them.
+#[cfg(debug_assertions)]
 pub fn dev_open(
     name: &str,
     args: &[&str],

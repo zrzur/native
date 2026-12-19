@@ -74,6 +74,7 @@ pub struct Detail {
     pub(super) standings: Vec<Value>,
     pub(super) error: Option<Fail>,
     pub(super) deleted: bool,
+    #[allow(dead_code)]
     details_open: bool,
     rules_open: bool,
     pub(super) now: i64,
@@ -85,6 +86,14 @@ pub struct Detail {
     copied: Option<bool>,
     calendar: Option<Value>,
     calendar_error: Option<Fail>,
+    /// (lane events) "Add to calendar" pressed before the calendar was read:
+    /// done as soon as it is
+    calendar_want: bool,
+    /// (lane events) the .ics file on its way
+    calendar_busy: bool,
+    /// (lane events) the hero's own width (`@container`): four stats in a row
+    /// above 900, else two by two
+    hero_w: std::rc::Rc<std::cell::Cell<f32>>,
     pub(super) match_filter: MatchFilter,
     asked_users: HashSet<String>,
     cancel_entry: Option<Value>,
@@ -148,6 +157,9 @@ impl Detail {
             copied: None,
             calendar: None,
             calendar_error: None,
+            calendar_want: false,
+            calendar_busy: false,
+            hero_w: Default::default(),
             match_filter: MatchFilter::All,
             asked_users: HashSet::new(),
             cancel_entry: None,
@@ -388,7 +400,7 @@ impl Detail {
 
     /// `userName`: asks the server once for someone not known yet.
     pub(super) fn user_name(&mut self, id: &str, cx: &mut Context<Self>) -> String {
-        let name = self.state.read(cx).store.display_name(id, Some(&self.server));
+        let name = crate::ui::people::name_in(&self.state.read(cx).store, id, Some(&self.server));
         if !name.is_empty() {
             return name;
         }
@@ -493,8 +505,15 @@ impl Detail {
                             .filter(Value::is_object)
                             .unwrap_or_else(|| json!({ "tournaments": {}, "entries": {} })),
                     );
-                    cx.notify();
+                } else if this.calendar_want {
+                    // (lane events) the settings could not be read: start from an
+                    // empty calendar rather than doing nothing
+                    this.calendar = Some(json!({ "tournaments": {}, "entries": {} }));
                 }
+                if std::mem::take(&mut this.calendar_want) {
+                    this.toggle_calendar(cx);
+                }
+                cx.notify();
             },
         );
     }
@@ -507,9 +526,25 @@ impl Detail {
             .is_some()
     }
 
+    /// (lane events) dev `tournament-calendar <toggle|ics>`: the two calendar buttons
+    pub fn dev_calendar(&mut self, what: &str, cx: &mut Context<Self>) {
+        if what == "ics" {
+            self.download_calendar(cx);
+        } else {
+            self.toggle_calendar(cx);
+        }
+    }
+
     /// `CalendarButton`'s toggle: the tournament in the synced calendar.
     fn toggle_calendar(&mut self, cx: &mut Context<Self>) {
-        let Some(mut cal) = self.calendar.clone() else { return };
+        let Some(mut cal) = self.calendar.clone() else {
+            // (lane events) not read yet: ask now, toggle when it comes
+            if !self.calendar_want {
+                self.calendar_want = true;
+                self.load_calendar(cx);
+            }
+            return;
+        };
         let Some(t) = self.tournament.clone() else { return };
         if !cal.get("tournaments").is_some_and(Value::is_object) {
             cal["tournaments"] = json!({});
@@ -543,8 +578,14 @@ impl Detail {
         );
     }
 
-    /// The .ics file of the tournament, saved where the person chooses.
+    /// `saveCalendar`: the tournament's .ics file. As the desktop app saves
+    /// any file (`media/download.rs`): no dialog, straight into Downloads under
+    /// a free name, then opened in the system's calendar app (Outlook, Calendar,
+    /// whatever opens .ics), so one press adds it there.
     fn download_calendar(&mut self, cx: &mut Context<Self>) {
+        if self.calendar_busy {
+            return;
+        }
         let Some(api) = self.state.read(cx).api.clone() else { return };
         let tr = self.tr();
         let name = self.tournament.as_ref().and_then(|t| s(t, "name")).unwrap_or("tournament").to_owned();
@@ -552,27 +593,37 @@ impl Detail {
             .chars()
             .map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c })
             .collect();
-        let file = format!(
-            "{}.ics",
-            clean.split_whitespace().collect::<Vec<_>>().join("-").chars().take(60).collect::<String>()
-        );
-        let dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
-        let rx = cx.prompt_for_new_path(&dir, Some(&file));
+        let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+        let file = format!("{}.ics", if clean.is_empty() { "tournament".to_owned() } else { clean.chars().take(60).collect::<String>() });
+        self.calendar_busy = true;
+        self.calendar_error = None;
+        cx.notify();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let Ok(Ok(Some(target))) = rx.await else { return };
             let fut = async move { api.tournament_calendar(&tr).await };
             let result = match crate::runtime::run(fut).await {
-                Ok(Ok(bytes)) => std::fs::write(&target, bytes).map_err(|e| e.to_string()),
+                Ok(Ok(bytes)) => {
+                    let dir = dirs::download_dir()
+                        .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
+                        .unwrap_or_else(std::env::temp_dir);
+                    let _ = std::fs::create_dir_all(&dir);
+                    crate::media::download::place(&dir, &file)
+                        .and_then(|(path, mut f)| {
+                            use std::io::Write as _;
+                            f.write_all(&bytes).map(|_| path)
+                        })
+                        .map_err(|e| e.to_string())
+                }
                 Ok(Err(e)) => Err(crate::ui::modals::error_message(&e)),
                 Err(e) => Err(e.to_string()),
             };
             let _ = this.update(cx, |v, cx| {
-                v.calendar_error = result.err().map(|text| Fail {
-                    text,
-                    kind: None,
-                    level: None,
-                    reason: None,
-                });
+                v.calendar_busy = false;
+                match result {
+                    Ok(path) => cx.open_with_system(&path),
+                    Err(text) => {
+                        v.calendar_error = Some(Fail { text, kind: None, level: None, reason: None });
+                    }
+                }
                 cx.notify();
             });
         })
@@ -691,24 +742,39 @@ impl Detail {
         let live = self.match_list().iter().any(|m| s(m, "status") == Some("Running"));
 
         // the band: the game's cover, the calendar and share buttons on it
-        let mut actions = hrow().gap(px(6.)).items_center();
+        // (`HeroActions`: glass buttons on the band's top end)
+        // (GPUI allows one hover style per element: the pressed "in your
+        // calendar" look is passed in, not set over the glass)
+        let glass = |d: gpui::Stateful<gpui::Div>, on: bool| {
+            let (fill, hover, edge) = if on {
+                (tok::accent(), tok::accent().opacity(0.9), tok::accent())
+            } else {
+                (tok::rgba(10, 11, 18, 0.55), tok::rgba(10, 11, 18, 0.72), tok::rgba(255, 255, 255, 0.14))
+            };
+            d.items_center()
+                .justify_center()
+                .gap(px(6.))
+                .h(px(32.))
+                .rounded(px(crate::ui::kit::shape::button()))
+                .bg(fill)
+                .border_1()
+                .border_color(edge)
+                .text_color(gpui::white())
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .cursor_pointer()
+                .hover(move |d| d.bg(hover))
+                .active(move |d| d.opacity(0.85))
+        };
+        let mut actions = hrow().gap(px(8.)).items_center();
         if !matches!(status.as_str(), "Finished" | "Cancelled") {
-            let saved = self.in_calendar();
+            let saved = self.in_calendar() || (self.calendar.is_none() && self.calendar_want);
             let (a, b) = (this.clone(), this.clone());
+            let busy = self.calendar_busy;
             actions = actions
                 .child(
-                    hrow()
-                        .id("calendar-add")
-                        .items_center()
-                        .gap(px(6.))
-                        .h(px(32.))
+                    glass(hrow().id("calendar-add"), saved)
                         .px(px(12.))
-                        .rounded(px(8.))
-                        .bg(if saved { tok::accent() } else { tok::rgba(0, 0, 0, 0.45) })
-                        .text_color(gpui::white())
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .cursor_pointer()
                         .child(kit::icon(if saved { "check" } else { "calendar" }, 16., gpui::white()))
                         .child(if saved { t("In your calendar") } else { t("Add to calendar") }.into_owned())
                         .on_click(move |_, _, cx| {
@@ -716,20 +782,11 @@ impl Detail {
                         }),
                 )
                 .child(
-                    div()
-                        .id("calendar-download")
-                        .size(px(32.))
-                        .rounded(px(8.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(tok::rgba(0, 0, 0, 0.45))
-                        .cursor_pointer()
-                        .child(
-                            gpui_component::Icon::new(gpui_kit_assets::IconName::ArrowDown)
-                                .size(px(16.))
-                                .text_color(gpui::white()),
-                        )
+                    glass(div().id("calendar-download").flex(), false)
+                        .w(px(32.))
+                        .when(busy, |d| d.opacity(0.6).cursor_default())
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Download an .ics file for Google Calendar, Outlook or Apple Calendar").into_owned()))
+                        .child(crate::ui::menus::icons::icon("download-simple", 16., gpui::white()))
                         .on_click(move |_, _, cx| {
                             let _ = b.update(cx, |v, cx| v.download_calendar(cx));
                         }),
@@ -743,18 +800,8 @@ impl Detail {
                 None => t("Copy link"),
             };
             actions = actions.child(
-                hrow()
-                    .id("share-link")
-                    .items_center()
-                    .gap(px(6.))
-                    .h(px(32.))
+                glass(hrow().id("share-link"), false)
                     .px(px(12.))
-                    .rounded(px(8.))
-                    .bg(tok::rgba(0, 0, 0, 0.45))
-                    .text_color(gpui::white())
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .cursor_pointer()
                     .child(kit::icon(if self.copied == Some(true) { "check" } else { "link" }, 16., gpui::white()))
                     .child(label.into_owned())
                     .on_click(move |_, _, cx| {
@@ -763,33 +810,65 @@ impl Detail {
             );
         }
         let st = self.state.read(cx);
-        let hue = data::game_hue(&data::game_name(tv)) / 360.;
+        let game = data::game_name(tv);
+        let sharp = tv.get("game_ref").and_then(|g| s(g, "cover")).is_some_and(|c| !c.is_empty());
         let cover = data::game_pictures(st, tv, true).into_iter().next();
+        let rtl = crate::ui::kit::rtl();
+        let box_bg = tok::box_bg();
+        // `Cover`: 150 high, the wide art (or the picture as a wash, or the
+        // game's colour), melting into the box, a light shade on top
         let band = div()
             .relative()
-            .h(px(140.))
+            .flex_none()
+            .h(px(150.))
             .w_full()
             .overflow_hidden()
-            .rounded_t(px(16.))
-            .bg(gpui::hsla(hue, 0.42, 0.2, 1.))
+            .rounded_t(px(crate::ui::kit::shape::card()))
+            .bg(super::super::art_rule::banner_fill(&game))
             .when_some(cover, |d, url| {
-                d.child(gpui::img(url).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover).opacity(0.55))
+                d.child(gpui::img(url).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover).opacity(if sharp { 1. } else { 0.45 }))
             })
-            .child(div().absolute().top(px(12.)).right(px(12.)).child(actions));
+            .child(div().absolute().inset_0().bg(gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.22), 0.),
+                gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.), 0.45),
+            )))
+            .child(div().absolute().inset_0().bg(gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(box_bg.opacity(0.), 0.25),
+                gpui::linear_color_stop(box_bg, 1.),
+            )))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(14.))
+                    .when(rtl, |d| d.left(px(14.)))
+                    .when(!rtl, |d| d.right(px(14.)))
+                    .child(actions),
+            );
 
-        // the art, the name, your button
+        // `HeroBody`: the art, the name, your button
         let entry = self.entry(cx);
+        let ar = zrzur_i18n::locale().code() == "ar";
         let head = hrow()
-            .px(px(20.))
-            .mt(px(-42.))
-            .gap(px(16.))
+            .px(px(24.))
+            .pb(px(20.))
+            .mt(px(-46.))
+            .gap(px(18.))
             .items_end()
             .child(
-                v_flex().relative().child(
+                v_flex().relative().flex_none().child(
                     div()
-                        .rounded(px(18.))
-                        .border_2()
-                        .border_color(tok::box_bg())
+                        .rounded(px(20.))
+                        .border_4()
+                        .border_color(box_bg)
+                        .shadow(vec![gpui::BoxShadow {
+                            color: tok::rgba(0, 0, 0, 0.35),
+                            offset: gpui::point(px(0.), px(10.)),
+                            blur_radius: px(24.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }])
                         .child(parts::game_art(st, tv, 84., 16.)),
                 ).children(
                     // (lane pagesx) `EntryStamp`, pressed onto the game's picture
@@ -800,17 +879,21 @@ impl Detail {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(4.))
+                    .gap(px(6.))
                     .pb(px(2.))
                     .child(
                         hrow()
                             .items_center()
                             .gap(px(8.))
                             .child(
-                                kit::auto_dir(&data::game_name(tv))
+                                kit::auto_dir(&game)
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .whitespace_nowrap()
                                     .text_size(px(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(tok::fg_muted()),
+                                    .text_color(tok::fg_secondary()),
                             )
                             .when(status == "Running", |d| {
                                 d.child(parts::status_chip(&status, labels::status(&status), Some(live)))
@@ -820,89 +903,139 @@ impl Detail {
                     )
                     .child(
                         kit::auto_dir(s(tv, "name").unwrap_or_default())
-                            .text_size(px(24.))
-                            .line_height(px(30.))
-                            .font_weight(FontWeight::BOLD),
+                            .text_size(px(28.))
+                            .line_height(px(if ar { 42. } else { 35. }))
+                            .font_weight(FontWeight(750.)),
                     )
                     .child(self.render_editions(tv, cx)),
             )
             .child(self.render_entry_action(tv, cx));
 
-        // four numbers
-        let stat = |icon: &str, head: String, strong: String| {
-            v_flex()
+        // `Stats`: four numbers in one row of equal cells, each [icon] word /
+        // value / line, divided by hairlines; same heights, the content on one
+        // top line (lane events, Maher 2026-12-15: the boxes differed)
+        let small = |text: String| div().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_secondary()).child(text);
+        let mut cells: Vec<gpui::Div> = vec![];
+        let stat = |icon: AnyElement, head: String, strong: String| {
+            (
+                icon,
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.))
+                    .child(kit::start(div()).text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(head))
+                    .child(
+                        kit::auto_dir(&strong)
+                            .text_size(px(16.))
+                            .line_height(px(22.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(tok::fg_primary()),
+                    ),
+            )
+        };
+        let icon = |name: &str, color: gpui::Hsla| kit::icon(name, 22., color).into_any_element();
+        let cell = |(icon, text): (AnyElement, gpui::Div)| {
+            hrow()
                 .flex_1()
-                .min_w(px(160.))
-                .gap(px(2.))
-                .p(px(14.))
-                .rounded(px(12.))
-                .bg(tok::fg_primary().opacity(0.04))
-                .child(kit::icon(icon, 20., tok::fg_secondary()))
-                .child(div().mt(px(4.)).text_size(px(12.)).text_color(tok::fg_muted()).child(head))
-                .child(
-                    div()
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(tok::fg_primary())
-                        .child(strong),
-                )
+                .flex_basis(px(0.))
+                .min_w_0()
+                .items_start()
+                .gap(px(12.))
+                .child(div().flex_none().w(px(40.)).h(px(40.)).flex().items_center().justify_center().child(icon))
+                .child(text)
         };
-        let small = |text: String| div().text_size(px(12.)).text_color(tok::fg_secondary()).child(text);
-        let mut stats = hrow().px(px(20.)).gap(px(10.)).flex_wrap();
-        stats = stats.child(
-            stat("calendar", if playing { t("Started") } else { t("Starts") }.into_owned(), labels::day(starts))
-                .child(small(format!("{} \u{b7} {}", labels::time(starts), labels::zone())))
-                .when(!playing_now && starts.is_some_and(|x| x > self.now), |d| {
-                    d.child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(tok::accent())
-                            .child(crate::ui::dir_text::says_line(crate::ui::tf("Starts in {0}", &[labels::countdown(starts.unwrap_or(0) - self.now).into()]))),
-                    )
-                }),
-        );
-        let fill = (taken.unwrap_or(0) as f32 / max.max(1) as f32).min(1.);
-        stats = stats.child(
-            stat(
-                "users-three",
-                t("Places").into_owned(),
-                match taken {
-                    Some(tk) => crate::ui::tf("{0} of {1}", &[labels::number(tk).into(), labels::number(max).into()]),
-                    None => labels::number(max),
-                },
-            )
-            .child(
+        let (i, mut x) = stat(icon("calendar", tok::fg_secondary()), if playing { t("Started") } else { t("Starts") }.into_owned(), labels::day(starts));
+        x = x.child(small(format!("{} \u{b7} {}", labels::time(starts), labels::zone())));
+        if !playing_now && starts.is_some_and(|v| v > self.now) {
+            x = x.child(
                 div()
-                    .mt(px(4.))
-                    .h(px(4.))
-                    .w_full()
-                    .rounded(px(2.))
-                    .bg(tok::fg_primary().opacity(0.08))
-                    .child(div().h_full().w(gpui::relative(fill)).rounded(px(2.)).bg(tok::accent())),
-            )
-            .when(waiting > 0, |d| {
-                d.child(small(crate::ui::tf("{0, plural, one {# waiting} other {# waiting}}", &[waiting.into()])))
-            }),
+                    .mt(px(2.))
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tok::accent_text())
+                    .child(crate::ui::dir_text::says_line(crate::ui::tf("Starts in {0}", &[labels::countdown(starts.unwrap_or(0) - self.now).into()]))),
+            );
+        }
+        cells.push(cell((i, x)));
+        let fill = (taken.unwrap_or(0) as f32 / max.max(1) as f32).min(1.);
+        let (i, mut x) = stat(
+            icon("users-three", tok::fg_secondary()),
+            t("Places").into_owned(),
+            match taken {
+                Some(tk) => crate::ui::tf("{0} of {1}", &[labels::number(tk).into(), labels::number(max).into()]),
+                None => labels::number(max),
+            },
         );
-        stats = stats.child(
-            stat("squares-four", t("Format").into_owned(), labels::format(&format)).child(small(if team > 1 {
-                crate::ui::tf("Teams of {0}", &[team.into()])
-            } else {
-                t("Solo").into_owned()
-            })),
+        x = x.child(
+            hrow()
+                .mt(px(4.))
+                .mb(px(2.))
+                .h(px(4.))
+                .w_full()
+                .rounded(px(999.))
+                .overflow_hidden()
+                .bg(tok::fg_primary().opacity(0.10))
+                .child(div().h_full().w(gpui::relative(fill)).rounded(px(999.)).bg(tok::accent())),
         );
-        stats = match &prize {
-            Some(pz) => stats.child(stat("trophy", t("Prize").into_owned(), pz.clone())),
-            None => stats.child(
-                stat("game-controller", t("Matches").into_owned(), crate::ui::tf("Best of {0}", &[bo_default.into()]))
-                    .when_some(bo_final, |d, f| d.child(small(crate::ui::tf("Final: best of {0}", &[f.into()])))),
-            ),
+        if waiting > 0 {
+            x = x.child(small(crate::ui::tf("{0, plural, one {# waiting} other {# waiting}}", &[waiting.into()])));
+        }
+        cells.push(cell((i, x)));
+        let glyph = super::form::format_glyph_el(&format, tok::fg_secondary(), 22.);
+        let (i, x) = stat(glyph, t("Format").into_owned(), labels::format(&format));
+        cells.push(cell((
+            i,
+            x.child(small(if team > 1 { crate::ui::tf("Teams of {0}", &[team.into()]) } else { t("Solo").into_owned() })),
+        )));
+        match &prize {
+            Some(pz) => {
+                let gold = gpui::rgb(0xFFD66B).into();
+                cells.push(cell(stat(icon("trophy", gold), t("Prize").into_owned(), pz.clone())));
+            }
+            None => {
+                let (i, x) = stat(icon("game-controller", tok::fg_secondary()), t("Matches").into_owned(), crate::ui::tf("Best of {0}", &[bo_default.into()]));
+                cells.push(cell((i, x.when_some(bo_final, |d, f| d.child(small(crate::ui::tf("Final: best of {0}", &[f.into()])))))));
+            }
+        }
+        // `Stats`: a row of four, or two by two at 900 and narrower (the
+        // header's own width); the hairline only between cells of a row
+        let narrow = {
+            let w = self.hero_w.get();
+            w > 0. && w <= 900.
         };
+        let per_row = if narrow { 2 } else { 4 };
+        let mut stats = v_flex().mx(px(24.)).mt(px(4.)).mb(px(24.)).gap(px(20.));
+        let mut row = hrow().w_full().items_stretch();
+        let mut in_row = 0;
+        for c in cells.into_iter() {
+            let c = if in_row == 0 {
+                if rtl { c.pl(px(20.)) } else { c.pr(px(20.)) }
+            } else {
+                let c = c.px(px(20.)).border_color(tok::border_subtle());
+                if rtl { c.border_r_1() } else { c.border_l_1() }
+            };
+            row = row.child(c);
+            in_row += 1;
+            if in_row == per_row {
+                stats = stats.child(row);
+                row = hrow().w_full().items_stretch();
+                in_row = 0;
+            }
+        }
+        if in_row > 0 {
+            for _ in in_row..per_row {
+                row = row.child(div().flex_1().flex_basis(px(0.)));
+            }
+            stats = stats.child(row);
+        }
 
-        // the rest of the details
-        let mut facts = hrow().px(px(20.)).gap_x(px(24.)).gap_y(px(12.)).flex_wrap();
-        if self.details_open {
-            facts = facts.child(parts::fact(
+        // `MoreDetails`: the rest of the details under a hairline, always open
+        // on the desktop (`DetailsToggle` is the phone's), a grid of equal
+        // columns (`repeat(auto-fill, minmax(200px, 1fr))`)
+        let mut facts: Vec<gpui::Div> = vec![];
+        {
+            facts.push(parts::fact(
                 t("Registration").into_owned(),
                 labels::range(at(tv, "registration_opens_at"), at(tv, "registration_closes_at")),
             ));
@@ -911,10 +1044,10 @@ impl Detail {
                 if let Some(f) = bo_final {
                     text = format!("{text}\n{}", crate::ui::tf("Final: best of {0}", &[f.into()]));
                 }
-                facts = facts.child(parts::fact(t("Matches").into_owned(), text));
+                facts.push(parts::fact(t("Matches").into_owned(), text));
             }
             let checkin = n(tv, "checkin_minutes");
-            facts = facts.child(parts::fact(
+            facts.push(parts::fact(
                 t("Check-in").into_owned(),
                 if checkin > 0 {
                     crate::ui::tf(
@@ -925,10 +1058,10 @@ impl Detail {
                     t("No check-in").into_owned()
                 },
             ));
-            facts = facts.child(parts::fact(t("Region").into_owned(), labels::region(s(tv, "region").unwrap_or("All"))));
+            facts.push(parts::fact(t("Region").into_owned(), labels::region(s(tv, "region").unwrap_or("All"))));
             // `MoreFacts`
             if let Some(veto) = tv.get("veto").filter(|v| v.is_object()) {
-                facts = facts.child(parts::fact(
+                facts.push(parts::fact(
                     t("Map veto").into_owned(),
                     crate::ui::tf(
                         "{0, plural, one {# map} other {# maps}}, {1, plural, one {# ban} other {# bans}}",
@@ -941,41 +1074,35 @@ impl Detail {
                 .and_then(Value::as_i64)
                 .filter(|_| matches!(format.as_str(), "RoundRobin" | "GroupsKnockout"))
             {
-                facts = facts.child(parts::fact(
+                facts.push(parts::fact(
                     t("Rounds").into_owned(),
                     crate::ui::tf("{0, plural, one {# day each} other {# days each}}, players pick the time", &[days.into()]),
                 ));
             }
             if data::b(tv, "repeat_weekly") {
-                facts = facts.child(parts::fact(t("Repeats").into_owned(), t("Every week").into_owned()));
+                facts.push(parts::fact(t("Repeats").into_owned(), t("Every week").into_owned()));
             }
         }
-        let toggle = {
-            let this = this.clone();
-            hrow()
-                .id("hero-details")
-                .mx(px(20.))
-                .items_center()
-                .gap(px(6.))
-                .text_size(px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(tok::fg_secondary())
-                .hover(|d| d.text_color(tok::fg_primary()))
-                .cursor_pointer()
-                .child(kit::icon(if self.details_open { "caret-up" } else { "caret-down" }, 16., tok::fg_muted()))
-                .child(if self.details_open { t("Fewer details") } else { t("Details") }.into_owned())
-                .on_click(move |_, _, cx| {
-                    let _ = this.update(cx, |v, cx| {
-                        v.details_open = !v.details_open;
-                        cx.notify();
-                    });
-                })
-        };
+        let columns = 4;
+        let mut grid = v_flex().gap(px(12.));
+        let mut facts = facts.into_iter().peekable();
+        while facts.peek().is_some() {
+            let mut row = hrow().w_full().items_start().gap(px(16.));
+            for _ in 0..columns {
+                row = row.child(match facts.next() {
+                    Some(f) => f.flex_basis(px(0.)).min_w_0(),
+                    None => div().flex_1().flex_basis(px(0.)),
+                });
+            }
+            grid = grid.child(row);
+        }
+        let facts = v_flex().mx(px(24.)).pt(px(16.)).pb(px(20.)).border_t_1().border_color(tok::border_subtle()).child(grid);
         let rules = s(tv, "rules").filter(|r| !r.trim().is_empty()).map(str::to_owned).map(|text| {
             let this = this.clone();
             let open = self.rules_open;
             v_flex()
-                .mx(px(20.))
+                .mx(px(24.))
+                .mb(px(20.))
                 .rounded(px(12.))
                 .bg(tok::fg_primary().opacity(0.04))
                 .child(
@@ -1007,23 +1134,36 @@ impl Detail {
                 })
         });
         let _ = &p;
+        let measure = self.hero_w.clone();
         v_flex()
+            .relative()
             .w_full()
-            .pb(px(20.))
-            .gap(px(16.))
             .rounded(px(crate::ui::kit::shape::card()))
             .bg(tok::box_bg())
             .border_1()
             .border_color(tok::card_border())
+            .child(
+                gpui::canvas(
+                    move |b, window, _| {
+                        let w: f32 = b.size.width.into();
+                        if (measure.get() - w).abs() > 0.5 {
+                            measure.set(w);
+                            window.refresh();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
             .child(band)
             .child(head)
             .child(stats)
             .children(self.render_live_now(tv, cx))
             .child(facts)
-            .child(toggle)
             .children(rules)
             .when_some(self.calendar_error.clone(), |d, e| {
-                d.child(div().mx(px(20.)).child(parts::problem().child(e.text)))
+                d.child(div().mx(px(24.)).mb(px(20.)).child(parts::problem().child(e.text)))
             })
             .into_any_element()
     }
@@ -1251,7 +1391,7 @@ impl Detail {
             .p(px(16.))
             .rounded(px(12.))
             .bg(tok::danger().opacity(0.08))
-            .child(kit::icon("x", 20., tok::danger()))
+            .child(kit::icon("stop", 20., tok::danger())) // (lane detailA) no cross
             .child(
                 v_flex()
                     .gap(px(4.))

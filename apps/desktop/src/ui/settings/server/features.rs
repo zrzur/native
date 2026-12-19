@@ -5,11 +5,13 @@
 //! `EventsLobbySwitches.tsx`: events, tournaments, the lobby,
 //! applications and tickets on or off.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     App, Context, Entity, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
     Window, prelude::FluentBuilder, px,
 };
-use gpui_component::{WindowExt as _, menu::PopupMenuItem, v_flex};
+use gpui_component::{WindowExt as _, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args, t_ctx};
@@ -504,14 +506,14 @@ impl Render for FeaturesPage {
                 parts::select(&p, id, shown, 240., move |mut menu, _, _| {
                     let f = on_pick.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(off.clone())
+                        SelectItem::new(off.clone())
                             .checked(current.is_empty())
                             .on_click(move |_, _, cx| f(String::new(), cx)),
                     );
                     for (cid, name) in list.clone() {
                         let f = on_pick.clone();
                         menu = menu.item(
-                            PopupMenuItem::new(channel_label(&name, false))
+                            SelectItem::new(channel_label(&name, false))
                                 .checked(cid == current)
                                 .on_click(move |_, _, cx| f(cid.clone(), cx)),
                         );

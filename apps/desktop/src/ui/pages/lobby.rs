@@ -302,7 +302,7 @@ fn text_link(id: impl Into<gpui::ElementId>, label: String) -> gpui::Stateful<gp
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tok::accent_text())
         .cursor_pointer()
-        .child(label)
+        .child(crate::ui::dir_text::says_line(&label))
         .child(kit::icon("caret-right", 14., tok::accent_text()))
 }
 
@@ -965,7 +965,7 @@ impl Page {
                                         tok::fg_primary()
                                     })
                                     .when(step.done, |d| d.line_through())
-                                    .child(step.label),
+                                    .child(crate::ui::dir_text::says_line(&step.label)),
                             )
                             .when(!step.done, |d| {
                                 d.child(kit::icon("caret-right", 16., tok::fg_muted()))
@@ -990,7 +990,7 @@ impl Page {
                 let message = self.news.as_ref()?.1.clone()?;
                 let s = state.read(cx);
                 let author = js(&message, "author").to_owned();
-                let name = s.store.display_name(&author, Some(server));
+                let name = crate::ui::people::name_in(&s.store, &author, Some(server));
                 let when = ulid_ms(js(&message, "_id"))
                     .map(relative_ago)
                     .unwrap_or_default();
@@ -1334,7 +1334,7 @@ impl Page {
                     t("Owner").into_owned(),
                     None,
                     true,
-                    vec![(owner.clone(), s.store.display_name(&owner, None))],
+                    vec![(owner.clone(), crate::ui::people::name_in(&s.store, &owner, None))],
                 ));
                 let members = self.members.clone().unwrap_or_default();
                 for (id, role) in &roles {
@@ -1345,7 +1345,7 @@ impl Page {
                             (
                                 m.id.clone(),
                                 if m.name.is_empty() {
-                                    s.store.display_name(&m.id, Some(server))
+                                    crate::ui::people::name_in(&s.store, &m.id, Some(server))
                                 } else {
                                     m.name.clone()
                                 },
@@ -1393,7 +1393,7 @@ impl Page {
                                     None,
                                 ))
                                 .child(
-                                    kit::auto_dir(&name)
+                                    kit::auto_name(&name)
                                         .flex_1()
                                         .min_w_0()
                                         .text_size(px(14.))
@@ -1585,6 +1585,7 @@ impl Render for Page {
                 Some(url) => d.child(
                     img(SharedString::from(url))
                         .size_full()
+                        .rounded(px(18.))
                         .object_fit(ObjectFit::Cover),
                 ),
                 None => d
@@ -1781,7 +1782,8 @@ impl Render for Page {
                     .text_size(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(tok::fg_primary())
-                    .child(text)
+                    // (lane sweep) a name in an Arabic sentence: right to left
+                    .child(crate::ui::dir_text::says(text))
             });
 
         let hint = f.can_manage.then(|| {

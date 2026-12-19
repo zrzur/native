@@ -1,19 +1,25 @@
 //! Screens. One module per area, mirroring the web client's folders.
 
 pub mod avatar;
-pub mod bidi_text;
+pub use zrzur_ui_kit::bidi_text; // (K38 split) in the kit crate
 // lane select: selecting and copying message text
-pub mod selection;
+pub use zrzur_ui_kit::selection; // (K38 split) in the kit crate
 // lane select: spell checking in text fields (Windows spell checker)
 pub mod spellcheck;
+#[cfg(debug_assertions)]
 pub mod selection_dev;
 pub mod chat;
 pub mod composer_files;
 pub mod dock;
-pub mod emoji_data;
+// (lane dnd) drag to reorder: channel list, tab strip
+pub mod dnd;
+pub use zrzur_ui_kit::emoji_data; // (K38 split) in the kit crate
 // lane chatfx: message embeds
 pub mod embeds;
+// sites' own players playing in the message (WebView2 on Windows)
+pub mod web_player;
 pub mod emoji_picker;
+pub mod flag_emoji;
 // (lane parity) favourites, most used, skin tone
 pub mod emoji_prefs;
 pub mod image_viewer;
@@ -23,11 +29,13 @@ pub mod gift_card;
 pub mod home;
 pub mod home_kit;
 /// (lane setx) text direction for sentences, user text and dates
-pub mod dir_text;
+pub use zrzur_ui_kit::dir_text; // (K38 split) in the kit crate
 pub mod inbox;
 pub mod invite_card;
 pub mod requests;
 pub mod discover;
+// (lane dmove) Move your server from Discord (proposal 0047)
+pub mod discord_move;
 pub mod teams;
 pub mod language_names;
 pub mod link_open;
@@ -35,6 +43,8 @@ pub mod link_open;
 pub mod app_links;
 pub mod jump;
 pub mod discover_art;
+// lane listrules: K34 listing requirements (server Discovery, bot Discover)
+pub mod discover_listing;
 pub mod discover_page;
 pub mod discover_parts;
 pub mod discover_tournaments;
@@ -42,9 +52,14 @@ pub mod team_page;
 pub mod team_form;
 pub mod team_manage;
 pub mod login;
-pub use login::auth::{open_link as open_auth_link, take_pending_invite};
+// lane passkey: passkey sign-in and adding a passkey (passkeys.ts)
+pub mod passkey_flow;
+pub use login::auth::take_pending_invite;
 pub mod markdown;
+pub mod progress_bar;
+pub mod math;
 pub mod members;
+pub mod people;
 pub mod menus;
 pub mod modals;
 pub mod pages;
@@ -73,28 +88,31 @@ pub mod messages;
 pub mod panels;
 // lane kit: the shared design kit (one source of truth for every screen)
 pub mod kit;
+/// (scrolling) wheel speed, smooth scrolling, scrollbars: Settings › Accessibility
+pub mod scrolling;
 // (lane rtlfix) test: rows mirror in Arabic (kit::hrow, or `// ltr-ok`)
 #[cfg(test)]
 mod rtl_rows;
+// (lane infra) test: screens hold no HTTP (named zrzur-core methods instead)
+#[cfg(test)]
+mod no_http;
+// (K38 split) no new `fn hex` / `fn mix` copies (zrzur-design has them)
+#[cfg(test)]
+mod no_copies;
 
 use gpui::prelude::*;
 use gpui::{
     App, AppContext, Context, Entity, Hsla, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::{ActiveTheme as _, Theme, ThemeMode, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, Theme, ThemeMode, v_flex};
 use zrzur_i18n::{Locale, t};
 
 use crate::state::{AppState, Connection, Phase};
 use crate::theme::{Palette, UI_FONT};
 
-/// The palette as a global, so every view reads the same colours.
-pub struct Colors(pub Palette);
-impl gpui::Global for Colors {}
-
-pub fn colors(cx: &App) -> Palette {
-    cx.global::<Colors>().0
-}
+/// The palette as a global, so every view reads the same colours (in the kit crate).
+pub use zrzur_ui_kit::{Colors, colors};
 
 pub fn init(cx: &mut App) {
     cx.set_global(Colors(Palette::dark()));
@@ -159,25 +177,21 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
         // `--z-shape-field` / `--z-shape-dialog`: follow the corner setting
         t.radius = px(tk.shape_field());
         t.radius_lg = px(tk.shape_dialog());
+        // (scrolling) the scrollbars: no track, a soft thumb in the text
+        // colour, stronger under the pointer (ui/scrolling.rs)
+        t.scrollbar = gpui::transparent_black();
+        t.scrollbar_thumb = p.fg_primary.opacity(0.22);
+        t.scrollbar_thumb_hover = p.fg_primary.opacity(0.4);
     });
+    scrolling::apply(cx);
     let dir = if rtl { gpui_base::LayoutDirection::Rtl } else { gpui_base::LayoutDirection::Ltr };
     dir.set_global(cx);
 }
 
 /// A message with positional `{0}`, `{1}` … arguments.
-pub fn tf(key: &str, args: &[zrzur_i18n::Arg<'_>]) -> String {
-    const NAMES: [&str; 6] = ["0", "1", "2", "3", "4", "5"];
-    let named: Vec<(&str, zrzur_i18n::Arg<'_>)> = args.iter().cloned().enumerate().map(|(i, a)| (NAMES[i.min(5)], a)).collect();
-    zrzur_i18n::t_args(key, &named)
-}
+pub use zrzur_ui_kit::{arg, tf}; // (K38 split) in the kit crate
 
-pub fn arg(value: impl Into<String>) -> zrzur_i18n::Arg<'static> {
-    zrzur_i18n::Arg::Str(std::borrow::Cow::Owned(value.into()))
-}
-
-pub fn is_rtl() -> bool {
-    zrzur_i18n::locale().is_rtl()
-}
+pub use zrzur_ui_kit::is_rtl;
 
 /// The window's root view: title bar, then sign-in or the app.
 pub struct ZrzurApp {
@@ -217,8 +231,11 @@ impl Render for ZrzurApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let phase = self.state.read(cx).phase.clone();
+        // players not drawn in this frame hide (web_player)
+        web_player::after_frame(window);
         // start-up timing (startup.rs)
         crate::startup::mark("first render"); crate::startup::count_render();
+        crate::ui::messages::scroll_perf::window_start();
         if !std::mem::replace(&mut self.startup_frame, true) {
             window.on_next_frame(|_, _| crate::startup::mark("first frame drawn"));
         }
@@ -251,7 +268,7 @@ impl Render for ZrzurApp {
                 login.clone().into_any_element()
             }
             Phase::Starting | Phase::Connecting if self.state.read(cx).store.ready == false => {
-                pages::loading_screen::loading_screen(p.bg_app, p.fg_muted, cx).into_any_element()
+                pages::loading_screen::loading_screen(p.bg_app, p.fg_primary, window, cx).into_any_element()
             }
             _ if self.state.read(cx).settings.is_some() => {
                 let target = self.state.read(cx).settings.clone().expect("checked");
@@ -281,12 +298,33 @@ impl Render for ZrzurApp {
                     let st = self.state.clone();
                     window.defer(cx, move |window, cx| pages::activity_intro::maybe_open(&st, window, cx));
                 }
+                // (lane gaps) `policyAttentionRequired`: Ready's policy
+                // changes open "Review policy changes" (once per run)
+                if !self.state.read(cx).store.policy_changes.is_empty() {
+                    let changes = self.state.update(cx, |s, _| std::mem::take(&mut s.store.policy_changes));
+                    let items: Vec<_> = changes.iter().filter_map(modals::misc::PolicyItem::from_value).collect();
+                    if !items.is_empty() {
+                        let st = self.state.clone();
+                        window.defer(cx, move |window, cx| {
+                            modals::misc::open_policy_change(window, cx, &st, items);
+                        });
+                    }
+                }
                 let state = self.state.clone();
                 let shell = self.shell.get_or_insert_with(|| cx.new(|cx| shell::Shell::new(state, window, cx)));
                 shell.clone().into_any_element()
             }
         };
 
+        // (lane motion) the start cover: only the mark until the app below
+        // is laid out, then it fades into the app (pages/loading_screen.rs)
+        let boot_cover = if phase != Phase::SignedOut
+            && !(matches!(phase, Phase::Starting | Phase::Connecting) && !self.state.read(cx).store.ready)
+        {
+            pages::loading_screen::cover(p.bg_app, p.fg_primary, window, cx)
+        } else {
+            None
+        };
         let status: Option<(SharedString, Hsla)> = match connection {
             _ if phase == Phase::SignedOut => None,
             Connection::Online => None,
@@ -298,14 +336,15 @@ impl Render for ZrzurApp {
         // the web's Titlebar: reconnecting replaces the place in the centre,
         // on the frame tinted with the warning colour
         let signed_in = phase != Phase::SignedOut;
-        let reconnecting = status.as_ref().map(|(text, _)| text.clone());
+        let reconnecting = status.as_ref().map(|(text, _)| text.clone()).filter(|_| !pages::loading_screen::covering());
         let bar_bg = status
             .as_ref()
+            .filter(|_| !pages::loading_screen::covering())
             .map(|(_, color)| frame::mix(*color, frame::tok::bg_frame(), 0.18))
             .unwrap_or(frame::tok::bg_frame());
         let bar = {
             let s = self.state.read(cx);
-            frame::title_bar(if signed_in { Some(s) } else { None }, reconnecting, bar_bg, window, cx)
+            frame::title_bar(if signed_in && !pages::loading_screen::covering() { Some(s) } else { None }, reconnecting, bar_bg, window, cx)
         };
         kit::focus::root(v_flex())
             .size_full()
@@ -316,31 +355,53 @@ impl Render for ZrzurApp {
             .when(crate::desktop::started().custom_frame, |d| d.child(bar))
             .when_some(error, |d, e| {
                 let state = self.state.clone();
+                // (lane people) a sentence in the interface's direction (the
+                // Arabic full stop on its end), with a close button; it also
+                // goes by itself (AppState::fail)
+                let close = state.clone();
                 d.child(
                     crate::ui::kit::hrow()
                         .id("app-error")
                         .w_full()
                         .px_3()
                         .py_1()
+                        .gap_2()
                         .justify_center()
                         .bg(p.error.opacity(0.16))
                         .text_sm()
                         .text_color(p.error)
                         .cursor_pointer()
                         .on_click(move |_, _, cx| state.update(cx, |s, cx| s.clear_error(cx)))
-                        .child(e),
+                        .child(div().min_w_0().child(crate::ui::dir_text::says(&e)))
+                        .child(
+                            div()
+                                .id("app-error-close")
+                                .flex_none()
+                                .rounded(px(4.))
+                                .hover(|d| d.bg(p.error.opacity(0.16)))
+                                .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    close.update(cx, |s, cx| s.clear_error(cx))
+                                })
+                                .child(crate::ui::kit::icon::icon("x", 14., p.error)),
+                        ),
                 )
             })
             // every picture below is held by the app's bounded cache (image_cache.rs)
-            .child(div().flex_1().min_h_0().child(gpui::image_cache(crate::image_cache::shared(cx)).size_full().child(body)))
+            .child(div().flex_1().min_h_0().relative().child(gpui::image_cache(crate::image_cache::shared(cx)).size_full().child(body)).children(boot_cover))
             // the profile card beside a name (ui/profile/card.rs)
-            .child(crate::ui::profile::card_overlay(cx))
+            // (perf) in the same picture cache as the chat: an avatar already
+            // shown is not fetched and decoded a second time for the card
+            .child(gpui::image_cache(crate::image_cache::shared(cx)).child(crate::ui::profile::card_overlay(cx)))
             // the server tag's card (ui/profile/server_card.rs), above dialogs
-            .child(crate::ui::profile::server_card::overlay(cx))
+            .child(gpui::image_cache(crate::image_cache::shared(cx)).child(crate::ui::profile::server_card::overlay(cx)))
             // the context menus (ui/menus): drawn above everything, dialogs included
             .child(menus::overlay(cx))
             // the snackbars (ui/kit): last, over everything
             .children(crate::ui::kit::snackbar::snackbar_host(cx))
+            // (perf) `ZRZUR_PERF_SCROLL`: the frame's end (messages/scroll_perf.rs)
+            .children(crate::ui::messages::scroll_perf::window_probe())
     }
 }
 

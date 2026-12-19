@@ -624,6 +624,8 @@ impl Render for ReportsPage {
                             div()
                                 .id("reports-more")
                                 .w_full()
+                                // (lane detailA) the list's bottom corners on its hover fill
+                                .rounded_b(px(crate::ui::kit::shape::card() - 1.))
                                 .px(px(16.))
                                 .py(px(12.))
                                 .text_center()

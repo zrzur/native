@@ -18,10 +18,9 @@
 //! | `designs/FrameGuide.tsx`              | [`guide::render`]                      |
 //! | `gallery.ts`, `designSlug.ts`, `Looks.tsx` data, `communityApi.ts` | [`data`] |
 //!
-//! Not here (they live in the web's profile settings, not yet native):
-//! Creator Studio, the review queue and Manage creators; the try-on dock
-//! and its mirror (a tap on a built-in style wears it at once, a community
-//! design opens its dialog); playing effects (their still picture shows).
+//! Elsewhere: Creator Studio in [`studio`] (`/designs/studio/*`), the
+//! try-on dock and its mirror in [`dock`] and [`try_on`]. Not in the app:
+//! the review queue and Manage creators (staff tools, as the admin panel).
 
 pub mod data;
 // (lane pagesx) Dock.tsx + Mirror.tsx + Scenes.tsx, FlockStage.tsx, TryOn.tsx
@@ -40,9 +39,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Task,
-    WeakEntity, Window, canvas, div, img, linear_color_stop, linear_gradient, prelude::FluentBuilder, px, relative,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    WeakEntity, Window, canvas, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
@@ -59,6 +57,12 @@ use crate::state::{AppState, Route, StateEvent};
 
 fn rgb(c: u32) -> Hsla {
     gpui::rgb(c).into()
+}
+
+/// `--z-designs-page` = `--z-bg-frame` (designs/palette.ts): the page's
+/// ground, the same as Discover's `--dz-page`.
+pub(crate) fn designs_page() -> Hsla {
+    crate::ui::frame::tok::current().bg_frame
 }
 
 /// `--z-designs-art-ground`: designs are always shown on the dark card ground.
@@ -166,6 +170,8 @@ fn weave(mut lists: HashMap<&'static str, Vec<Tile>>) -> Vec<Tile> {
 
 pub struct Page {
     state: Entity<AppState>,
+    /// this page's entity, for the address it shows in a split side
+    id: gpui::EntityId,
     query: Entity<InputState>,
     /// what the search asks for, 300 ms after typing stops
     asked_query: String,
@@ -229,6 +235,7 @@ impl Page {
             }),
         ];
         Self {
+            id: cx.entity_id(),
             state,
             query,
             asked_query: String::new(),
@@ -331,8 +338,9 @@ impl Page {
     }
 
     fn path(&self, cx: &App) -> Vec<String> {
-        match &self.state.read(cx).route {
-            Route::Designs { path } => path.clone(),
+        // (321) in a split side the page shows the side's address
+        match crate::ui::tabs::route_for(self.id, self.state.read(cx)) {
+            Route::Designs { path } => path,
             _ => vec![],
         }
     }
@@ -929,8 +937,8 @@ impl Page {
             .rounded(px(10.))
             .border_1()
             .border_color(if focused { tok::focus() } else { tok::fg_primary().opacity(0.12) })
-            .bg(tok::bg_page().opacity(0.45))
-            .when(!focused, |d| d.hover(|d| d.border_color(tok::fg_primary().opacity(0.20)).bg(tok::bg_page().opacity(0.60))))
+            .bg(designs_page().opacity(0.45))
+            .when(!focused, |d| d.hover(|d| d.border_color(tok::fg_primary().opacity(0.20)).bg(designs_page().opacity(0.60))))
             .child(crate::ui::menus::icons::icon("magnifying-glass", 16., tok::fg_muted()))
             .child(div().flex_1().min_w_0().text_size(px(if narrow { 16. } else { 14. })).child(Input::new(&self.query).appearance(false)))
             .when(typed, |d| {
@@ -1053,7 +1061,7 @@ impl Page {
             .gap_x(px(if phone { 16. } else { 24. }))
             .when(measure, |d| d.mt(px(8.)))
             .py(px(4.))
-            .bg(tok::bg_page());
+            .bg(designs_page());
         for (f, label) in Filter::tabs() {
             let on = f == filter && self.mood.is_none();
             let me = me.clone();
@@ -1108,7 +1116,7 @@ impl Page {
     /// `DesignsHome`: the sky, the kinds, the wall.
     fn render_home(&mut self, filter: Filter, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
-        let p = crate::ui::colors(cx);
+        let _p = crate::ui::colors(cx);
         let quiet = self.asked_query.trim().is_empty();
         let geo = self.geo;
         let rtl = crate::ui::is_rtl();
@@ -1181,7 +1189,7 @@ impl Page {
     /// `Favourites`
     fn render_favourites(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
-        let p = crate::ui::colors(cx);
+        let _p = crate::ui::colors(cx);
         let mut tiles = self.community_tiles(&self.favourites);
         for tile in tiles.iter_mut() {
             if let Tile::Community { item, big, .. } = tile {
@@ -1221,7 +1229,7 @@ impl Page {
     fn wearer(&self, cx: &App) -> (Option<String>, String) {
         let s = self.state.read(cx);
         let me = s.store.me.clone().unwrap_or_default();
-        (crate::ui::avatar::user_avatar(s, &me, None), s.store.display_name(&me, None))
+        (crate::ui::avatar::user_avatar(s, &me, None), crate::ui::people::name_in(&s.store, &me, None))
     }
 
     fn file_url(&self, item: &Value, cx: &App) -> Option<String> {
@@ -1845,7 +1853,7 @@ impl Render for Page {
                 .left_0()
                 .right_0()
                 .h(px(bar_h))
-                .when(stuck, |d| d.bg(tok::bg_page()).border_b_1().border_color(tok::border_subtle()).block_mouse_except_scroll())
+                .when(stuck, |d| d.bg(designs_page()).border_b_1().border_color(tok::border_subtle()).block_mouse_except_scroll())
                 .child(
                     div()
                         .absolute()
@@ -1926,7 +1934,7 @@ impl Render for Page {
             window.focus(&self.focus, cx);
         }
         let focus = self.focus.clone();
-        super::page().child(
+        super::page().bg(designs_page()).child(
             div()
                 .track_focus(&self.focus)
                 .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {

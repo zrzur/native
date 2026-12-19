@@ -32,9 +32,12 @@ pub mod plus_wings;
 pub mod crop;
 // lane routes
 pub mod profile_roles;
+// (lane gaps) `/voice-sign-in`
+pub mod voice_sign_in;
 
 /// (lane dlgsrv) `modal <name> [args…]` for this lane's dialogs that
 /// `shell.rs` does not name itself; each file answers for its own.
+#[cfg(debug_assertions)]
 pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, state: &Entity<crate::state::AppState>) -> bool {
     server::dev_open(name, args, window, cx, state)
         || channel::dev_open(name, args, window, cx, state)
@@ -53,7 +56,7 @@ use gpui::{
     App, ClipboardItem, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::{WindowExt as _, h_flex};
+use gpui_component::WindowExt as _;
 
 use super::colors;
 
@@ -93,7 +96,8 @@ pub fn set_dev_target(cx: &mut App, f: impl Fn(&str, &str, &mut Window, &mut App
     cx.set_global(DevDialog(Some(std::rc::Rc::new(Box::new(f)))));
 }
 
-/// Sends a development command to the dialog opened last.
+//// Sends a development command to the dialog opened last.
+#[cfg(debug_assertions)]
 pub fn dev_dialog(cmd: &str, arg: &str, window: &mut Window, cx: &mut App) {
     let target = cx.try_global::<DevDialog>().and_then(|d| d.0.clone());
     if let Some(f) = target {
@@ -158,6 +162,28 @@ pub fn error_message(e: &zrzur_core::ApiError) -> String {
                     &[("max", num("max").into())],
                 );
             }
+            // (lane features) web errors.tsx `TeamConflict`, by its reason
+            // (a team chat's members follow the team: adding to it is refused)
+            Some("TeamConflict") => {
+                let key = match v.get("reason").and_then(|x| x.as_str()).unwrap_or_default() {
+                    "already_member" => "You're already in this team.",
+                    "not_member" => "This person isn't in the team.",
+                    "pending" => "There's already a request waiting.",
+                    "refused_recently" => "This team said no recently. Try again later.",
+                    "expired" => "This request has expired.",
+                    "not_pending" => "This request was already answered.",
+                    "captain_must_hand_over" => "Make someone else captain before you leave.",
+                    "not_recruiting" => "This team isn't looking for players right now.",
+                    "confirm_name" => "Type the team's name to confirm.",
+                    "team_chat" => "The team chat couldn't be changed.",
+                    "server_has_team" => "This server already has a team.",
+                    "team_server_fixed" => "A team stays with its server.",
+                    "captain_is_server_owner" => "Only the server's owner can be the team's captain.",
+                    "home_required" => "This team's home server is gone. Pick a new home server first.",
+                    _ => "This can't be done right now.",
+                };
+                return zrzur_i18n::t(key).into_owned();
+            }
             Some("TooManyOwnedServers") => {
                 return zrzur_i18n::t_args(
                     "You own {max} servers, the most one person can own. Delete one or give it to someone else first.",
@@ -217,12 +243,20 @@ pub fn copy(cx: &mut App, text: impl Into<String>) {
 /// Where invite links point: the web's `VITE_INVITE_ORIGIN` (zrzur.cc in
 /// Zrzur's builds), short form `https://zrzur.cc/<code>`.
 pub fn invite_origin() -> String {
-    std::env::var("ZRZUR_INVITE_ORIGIN").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "https://zrzur.cc".into())
+    // (secfix) another address only in a development build
+    std::env::var("ZRZUR_INVITE_ORIGIN")
+        .ok()
+        .filter(|s| cfg!(debug_assertions) && !s.trim().is_empty())
+        .unwrap_or_else(|| "https://zrzur.cc".into())
 }
 
 /// The web app's address, for channel links (`instance.href`).
 pub fn app_origin() -> String {
-    std::env::var("ZRZUR_APP_ORIGIN").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "https://zrzur.com".into())
+    // (secfix) another address only in a development build
+    std::env::var("ZRZUR_APP_ORIGIN")
+        .ok()
+        .filter(|s| cfg!(debug_assertions) && !s.trim().is_empty())
+        .unwrap_or_else(|| "https://zrzur.com".into())
 }
 
 /// The link of an invite code (the web's `getInviteLink`).

@@ -34,9 +34,7 @@ use crate::ui::{arg, colors, tf};
 
 // ================================================================ tokens
 
-fn hex(c: u32) -> Hsla {
-    gpui::rgb(c).into()
-}
+use crate::theme::tokens::hex; // (lane infra) one hex helper
 /// `--z-premium` (ZRZUR_FEATHER.glow).
 pub fn premium() -> Hsla {
     hex(0xF2455A)
@@ -852,7 +850,7 @@ fn friends(state: &AppState, query: &str, keep: Option<&str>) -> Vec<(String, St
         .friends()
         .into_iter()
         .filter(|u| u.bot.is_none())
-        .map(|u| (u.id.clone(), state.store.display_name(&u.id, None), u.username.clone()))
+        .map(|u| (u.id.clone(), crate::ui::people::name_in(&state.store, &u.id, None), u.username.clone()))
         .filter(|(id, name, user)| {
             keep == Some(id.as_str()) || q.is_empty() || name.to_lowercase().contains(&q) || user.to_lowercase().contains(&q)
         })
@@ -1276,7 +1274,7 @@ impl Render for CheckoutStatus {
         let spin = || frame::spinner(premium(), "pay-spin").into_any_element();
         let ic = |name: &str, c: Hsla| icon(name, 20., c).into_any_element();
         let state_line = if done {
-            row(ic("check-circle", premium()), t("Thank you! Everything you bought is ready to use.").into_owned())
+            row(status_dot(premium()), t("Thank you! Everything you bought is ready to use.").into_owned())
         } else {
             match status {
                 Some(S::Paid) => row(spin(), t("Your payment was received. Setting things up…").into_owned()),
@@ -1285,7 +1283,7 @@ impl Render for CheckoutStatus {
                 }
                 Some(S::Processing) => row(spin(), t("The payment is being confirmed. This can take a little while.").into_owned()),
                 Some(S::Failed) => row(
-                    ic("x-circle", danger()),
+                    status_dot(danger()),
                     t("The payment didn't go through, so nothing was bought. You can try again with another payment method.").into_owned(),
                 ),
                 Some(S::Cancelled) => {
@@ -1334,16 +1332,9 @@ impl Render for CheckoutStatus {
                         cx.notify();
                     });
                 }));
-        } else {
-            let state = self.state.clone();
-            let done = self.done();
-            f = f.action(Action::close().on_click(move |window, cx| {
-                if done {
-                    refresh(&state, cx);
-                }
-                window.close_dialog(cx);
-            }));
         }
+        // (lane giftupd) no "Close" beside the title's X (Maher 2026-12-15:
+        // one close per dialog); a paid order already refreshed billing
         f
     }
 }
@@ -1487,7 +1478,7 @@ impl Render for GiftPlus {
             .disabled(self.pending);
 
         if self.sent {
-            let name = self.recipient.as_deref().map(|id| self.state.read(cx).store.display_name(id, None)).unwrap_or_default();
+            let name = self.recipient.as_deref().map(|id| crate::ui::people::name_in(&self.state.read(cx).store, id, None)).unwrap_or_default();
             return frame_
                 .child(
                     v_flex()
@@ -1503,8 +1494,8 @@ impl Render for GiftPlus {
                             "{0} now has Zrzur Feather. They'll see your note in their subscriptions.",
                             &[arg(name)],
                         )))),
-                )
-                .action(Action::new(t("Done").into_owned()));
+                );
+            // (lane giftupd) the title's X closes it: no "Done" beside it
         }
 
         let query = self.filter.read(cx).value().to_string();
@@ -1541,20 +1532,8 @@ impl Render for GiftPlus {
                             cx.notify();
                         }))
                         .child(crate::ui::avatar::avatar(url, 28., &p, None))
-                        .child(friend_name(&p, name, user))
-                        .when(selected, |d| {
-                            d.child(
-                                div()
-                                    .flex_none()
-                                    .size(px(20.))
-                                    .rounded_full()
-                                    .bg(accent)
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(icon("check", 12., gpui::white())),
-                            )
-                        }),
+                        // (lane giftupd) selection = the accent border only, no circled check
+                        .child(friend_name(&p, name, user)),
                 );
         }
 
@@ -1763,7 +1742,7 @@ impl GiftLinkBuy {
 
     fn send_to(&mut self, user: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(url) = self.gift.as_ref().map(|g| g.url.clone()) else { return };
-        let name = self.state.read(cx).store.display_name(&user, None);
+        let name = crate::ui::people::name_in(&self.state.read(cx).store, &user, None);
         self.error = None;
         bill_call(
             &self.state.clone(),
@@ -1877,8 +1856,8 @@ impl Render for GiftLinkBuy {
                 .title(t("Your gift link").into_owned())
                 .description(t("Anyone with this link can redeem it once. Send it to the person it is for.").into_owned())
                 .error(self.error.clone())
-                .child(body)
-                .action(Action::new(t("Done").into_owned()));
+                .child(body);
+            // (lane giftupd) the title's X closes it: no "Done" beside it
         }
 
         let item = self.item();
@@ -1987,9 +1966,27 @@ fn small_button(p: &Palette, id: impl Into<gpui::ElementId>, label: String, h: f
 /// A gift link opened from its address (`/gift/<code>`): the gift card in
 /// a small window (`gift_redeem`).
 pub fn open_gift_redeem(window: &mut Window, cx: &mut App, state: &Entity<AppState>, code: &str) -> Entity<GiftRedeem> {
-    let view = cx.new(|_| GiftRedeem { state: state.clone(), code: code.to_owned() });
+    // (lane giftupd) one gift dialog: a second open of the same link (a
+    // click that reached the chat card's link under it) changes nothing
+    if OPEN_GIFT.with(|g| g.borrow().as_deref() == Some(code)) {
+        if let Some(v) = OPEN_GIFT_VIEW.with(|v| v.borrow().as_ref().and_then(|w| w.upgrade())) {
+            return v;
+        }
+    }
+    let view = cx.new(|cx| {
+        // the sender's name and avatar arrive later (people queue)
+        cx.observe(state, |_, _, cx| cx.notify()).detach();
+        GiftRedeem { state: state.clone(), code: code.to_owned() }
+    });
+    OPEN_GIFT.with(|g| *g.borrow_mut() = Some(code.to_owned()));
+    OPEN_GIFT_VIEW.with(|v| *v.borrow_mut() = Some(view.downgrade()));
     frame::open(window, cx, Size::Sm, false, view.clone());
     view
+}
+
+thread_local! {
+    static OPEN_GIFT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static OPEN_GIFT_VIEW: std::cell::RefCell<Option<gpui::WeakEntity<GiftRedeem>>> = const { std::cell::RefCell::new(None) };
 }
 
 pub struct GiftRedeem {
@@ -1999,8 +1996,10 @@ pub struct GiftRedeem {
 
 impl Render for GiftRedeem {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let card = crate::ui::gift_card::render(&self.state, &self.code, window, cx);
-        Frame::new("gift-redeem").title(t("Gift").into_owned()).child(card).action(Action::close())
+        // (lane giftupd) the dialog's own layout: X only, Redeem in the
+        // footer, redeemed in place
+        let _ = window;
+        crate::ui::gift_card::redeem_frame(&self.state, &self.code, cx)
     }
 }
 
@@ -2144,7 +2143,7 @@ impl Render for MoveSupercharge {
                         this.target = Some(id.clone());
                         cx.notify();
                     }))
-                    .child(crate::ui::frame::square_avatar(picture, &name, 28.))
+                    .child(crate::ui::frame::server_icon(picture, &name, 28.))
                     .child(div().flex_1().min_w_0().truncate().child(name))
                     .when(level > 0, |d| {
                         d.child(
@@ -2261,4 +2260,18 @@ mod tests {
         assert_eq!(a.len(), 32);
         assert_ne!(a, b);
     }
+}
+
+/// (lane sweep) Maher's rule: a status is a small coloured dot, never a
+/// circled mark; 20 px wide so the rows stay aligned.
+fn status_dot(c: gpui::Hsla) -> gpui::AnyElement {
+    use gpui::{IntoElement as _, ParentElement as _, Styled as _};
+    gpui::div()
+        .flex_none()
+        .size(gpui::px(20.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(gpui::div().size(gpui::px(6.)).rounded_full().bg(c))
+        .into_any_element()
 }

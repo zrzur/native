@@ -29,6 +29,13 @@ use crate::platform::Platform;
 use crate::routes::InstanceConfig;
 use crate::runtime;
 
+/// Ends a session on the server in the background (secfix: written down
+/// first and retried across restarts until the server confirms, see
+/// [`crate::revoke`]).
+fn end_on_server(platform: &Platform, api: Api, session_id: &str) {
+    crate::revoke::end_on_server(platform.paths.clone(), platform.secure.clone(), api, session_id);
+}
+
 // ------------------------------------------------------------------ events
 
 /// Why an action failed.
@@ -64,8 +71,11 @@ pub enum CoreEvent {
     User(Box<v0::User>),
     /// A direct message opened (or created) by [`AppCore::open_dm`].
     DmOpened(Box<v0::Channel>),
-    /// The members of a server (after joining it).
+    /// A page of a server's members ([`AppCore::sync_members`], after joining it).
     Members(v0::AllMemberResponse),
+    /// A member load of [`AppCore::sync_members`] ended (`ok`: every page
+    /// came): [`crate::store::Store::end_member_sync`].
+    MembersSynced { server: String, full: bool, ok: bool },
     /// An action failed; show it.
     Error(Failure),
 }
@@ -316,6 +326,9 @@ struct Inner {
     waiters: Mutex<HashMap<String, tokio::sync::oneshot::Sender<Result<v0::Message, Failure>>>>,
     /// The parts of `Ready` the socket asks for ([`AppCore::set_ready_fields`]).
     ready: RwLock<ReadyFields>,
+    /// (lane e2ee) What every message passes through on its way out
+    /// ([`AppCore::set_codec`]): end-to-end encryption.
+    codec: RwLock<Option<Arc<dyn crate::codec::MessageCodec>>>,
 }
 
 /// One session's core; cheap to clone (all clones are the same session).
@@ -326,6 +339,11 @@ pub struct AppCore {
 
 /// Messages per page, as the web.
 pub const PAGE: usize = 50;
+
+/// Members a page when the member list loads (the web's `Server.MEMBER_PAGE`).
+pub const MEMBER_PAGE: u32 = 1000;
+/// Pages a member list load takes at most (`Server.MAX_SYNC_PAGES`).
+pub const MAX_MEMBER_PAGES: usize = 10;
 
 impl AppCore {
     /// A core with no session yet, and the stream of its events (one
@@ -349,6 +367,8 @@ impl AppCore {
     fn build(platform: Platform, store: Option<Arc<Mutex<crate::Store>>>) -> (Self, mpsc::UnboundedReceiver<CoreEvent>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let accounts = Accounts::load_from(platform.paths.as_ref());
+        // (secfix) sign-outs the server has not confirmed yet: tried again now
+        crate::revoke::retry_all(platform.paths.clone(), platform.secure.clone());
         let core = Self {
             inner: Arc::new(Inner {
                 platform,
@@ -365,6 +385,7 @@ impl AppCore {
                 store,
                 waiters: Mutex::new(HashMap::new()),
                 ready: RwLock::new(ReadyFields::app()),
+                codec: RwLock::new(None),
             }),
         };
         (core, rx)
@@ -372,6 +393,16 @@ impl AppCore {
 
     pub fn platform(&self) -> &Platform {
         &self.inner.platform
+    }
+
+    /// (lane e2ee) Messages leave through `codec` (the web's
+    /// `client.messageCodec`); `None` sends them as they are.
+    pub fn set_codec(&self, codec: Option<Arc<dyn crate::codec::MessageCodec>>) {
+        *self.inner.codec.write() = codec;
+    }
+
+    fn codec(&self) -> Option<Arc<dyn crate::codec::MessageCodec>> {
+        self.inner.codec.read().clone()
     }
 
     fn generation(&self) -> u64 {
@@ -411,6 +442,7 @@ impl AppCore {
                 store.channels.insert(c.id().to_owned(), (**c).clone());
             }
             CoreEvent::Members(page) => store.apply_members(page.clone()),
+            CoreEvent::MembersSynced { server, full, ok } => store.end_member_sync(server, *full, *ok),
             _ => {}
         }
     }
@@ -435,68 +467,110 @@ impl AppCore {
         self.inner.accounts.lock().clone()
     }
 
-    /// The saved token of an account, from the credential store.
-    pub fn token_for(&self, user_id: &str) -> Option<String> {
-        self.inner.platform.secure.get(user_id)
+    /// The saved token of an account (by [`Account::key`]), from the
+    /// credential store.
+    pub fn token_for(&self, key: &str) -> Option<String> {
+        self.inner.platform.secure.get(key)
     }
 
     /// After a sign-in: the token into the credential store, the account
-    /// into the list (as the current one), the list saved.
-    pub fn remember(&self, api_base: &str, session: &v0::Session) {
-        if let Err(e) = self.inner.platform.secure.set(&session.user_id, &session.token) {
+    /// into the list (as the current one), the list saved. An older session
+    /// of the same account on this device (same server, same user) is ended
+    /// on the server first; an account of another server is never touched.
+    /// Returns the accounts dropped (past the limit, or an older entry of
+    /// this account kept under another name), logged out here; the caller
+    /// wipes what it keeps of them locally (by [`Account::key`]).
+    pub fn remember(&self, api_base: &str, session: &v0::Session) -> Vec<Account> {
+        let key = crate::accounts::account_key(api_base, &session.user_id);
+        let origin = crate::accounts::origin_of(api_base);
+        let (previous, legacy) = {
+            let accounts = self.inner.accounts.lock();
+            let previous = accounts.get(&key).cloned();
+            // an entry saved before accounts were keyed by server: the same
+            // user on the same server, under the bare user id
+            let legacy = accounts
+                .list
+                .iter()
+                .find(|a| {
+                    a.key.is_empty()
+                        && a.user_id == session.user_id
+                        && a.key() != key
+                        && crate::accounts::origin_of(&a.api) == origin
+                })
+                .cloned();
+            (previous, legacy)
+        };
+        if let Some(previous) = previous
+            && previous.session_id != session.id
+            && previous.session_id != "dev"
+            && let Some(old_token) = self.token_for(&key)
+            && old_token != session.token
+        {
+            end_on_server(&self.inner.platform, Api::new(&previous.api).with_token(Some(&old_token)), &previous.session_id);
+        }
+        if let Err(e) = self.inner.platform.secure.set(&key, &session.token) {
             log::error!("could not store the session in the credential store: {e}");
         }
         let mut accounts = self.inner.accounts.lock();
+        let mut dropped = Vec::new();
+        if let Some(old) = legacy {
+            accounts.list.retain(|a| a.key() != old.key());
+            dropped.push(old);
+        }
         // (lane accounts) `session.name` is the device's name, not the
         // person's: the list learns how the account looks once it is open
         // ([`Self::describe_account`])
-        let dropped = accounts.upsert(Account {
+        dropped.extend(accounts.upsert(Account {
             api: api_base.to_owned(),
             user_id: session.user_id.clone(),
+            key: if key == session.user_id { String::new() } else { key },
             session_id: session.id.clone(),
             name: String::new(),
             username: String::new(),
             avatar: None,
-        });
+        }));
         accounts.save_to(self.inner.platform.paths.as_ref());
         drop(accounts);
         // past the limit: the one not opened longest is logged out here
-        for old in dropped {
-            if let Some(token) = self.token_for(&old.user_id) {
-                let api = Api::new(&old.api).with_token(Some(&token));
-                runtime::spawn(async move {
-                    let _ = api.logout().await;
-                });
+        for old in &dropped {
+            if old.session_id != "dev"
+                && old.session_id != session.id
+                && let Some(token) = self.token_for(old.key())
+                && token != session.token
+            {
+                end_on_server(&self.inner.platform, Api::new(&old.api).with_token(Some(&token)), &old.session_id);
             }
-            let _ = self.inner.platform.secure.delete(&old.user_id);
+            let _ = self.inner.platform.secure.delete(old.key());
         }
+        dropped
     }
 
     /// (lane accounts) Remembers how the open account looks in the account
     /// list (the web's `describeActive`); saved only when it changed.
-    pub fn describe_account(&self, user_id: &str, name: &str, username: &str, avatar: Option<&str>) {
+    pub fn describe_account(&self, key: &str, name: &str, username: &str, avatar: Option<&str>) {
         let mut accounts = self.inner.accounts.lock();
-        if accounts.describe(user_id, name, username, avatar) {
+        if accounts.describe(key, name, username, avatar) {
             accounts.save_to(self.inner.platform.paths.as_ref());
         }
     }
 
-    /// Makes another saved account the current one (does not start it).
-    pub fn select_account(&self, user_id: &str) -> Option<Account> {
+    /// Makes another saved account (by [`Account::key`]) the current one
+    /// (does not start it).
+    pub fn select_account(&self, key: &str) -> Option<Account> {
         let mut accounts = self.inner.accounts.lock();
-        let account = accounts.list.iter().find(|a| a.user_id == user_id).cloned()?;
-        accounts.current = Some(account.user_id.clone());
+        let account = accounts.get(key).cloned()?;
+        accounts.current = Some(account.key().to_owned());
         accounts.save_to(self.inner.platform.paths.as_ref());
         Some(account)
     }
 
     /// Drops an account (and its token); the current one stays current
     /// unless it is the one dropped (`keep_current` false picks the next).
-    pub fn forget_account(&self, user_id: &str, keep_current: bool) {
+    pub fn forget_account(&self, key: &str, keep_current: bool) {
         let mut accounts = self.inner.accounts.lock();
         let current = accounts.current.clone();
-        accounts.remove_with(user_id, self.inner.platform.secure.as_ref());
-        if keep_current && current.as_deref() != Some(user_id) {
+        accounts.remove_with(key, self.inner.platform.secure.as_ref());
+        if keep_current && current.as_deref() != Some(key) {
             accounts.current = current;
         }
         accounts.save_to(self.inner.platform.paths.as_ref());
@@ -504,15 +578,19 @@ impl AppCore {
 
     /// Logs out of a saved account that is not open (the web's
     /// `logoutSavedAccount`), then forgets it.
-    pub fn log_out_saved(&self, user_id: &str) {
-        let api_base = self.inner.accounts.lock().list.iter().find(|a| a.user_id == user_id).map(|a| a.api.clone());
-        if let (Some(base), Some(token)) = (api_base, self.token_for(user_id)) {
-            let api = Api::new(&base).with_token(Some(&token));
-            runtime::spawn(async move {
-                let _ = api.logout().await;
-            });
+    pub fn log_out_saved(&self, key: &str) {
+        let account = self.inner.accounts.lock().get(key).cloned();
+        if let (Some(account), Some(token)) = (account, self.token_for(key)) {
+            end_on_server(&self.inner.platform, Api::new(&account.api).with_token(Some(&token)), &account.session_id);
         }
-        self.forget_account(user_id, true);
+        self.forget_account(key, true);
+    }
+
+    /// (secfix) Tries the sign-outs the server has not confirmed yet again
+    /// (the app calls this when the network is back; the socket's return
+    /// does it too).
+    pub fn retry_sign_outs(&self) {
+        crate::revoke::retry_all(self.inner.platform.paths.clone(), self.inner.platform.secure.clone());
     }
 
     // ------------------------------------------------------------- session
@@ -630,6 +708,12 @@ impl AppCore {
             *core.inner.config.write() = Some(config.clone());
             let ws = config.ws.clone();
             core.emit(generation, CoreEvent::Config(Box::new(config)));
+            // the token goes over this socket: wss only (ws on this machine)
+            if !crate::net_policy::ws_url_allowed(&ws) {
+                log::warn!("events socket: the server's address is not wss; not opened");
+                core.emit(generation, CoreEvent::StartFailed(Failure::Api(ApiError::Network("insecure events address".into()))));
+                return;
+            }
             let (handle, mut events) = gateway::spawn(&ws, &token, ready);
             *core.inner.socket.lock() = Some(handle);
             let mut synced = false;
@@ -644,6 +728,7 @@ impl AppCore {
                     }
                     GatewayEvent::Resumed => {
                         core.inner.online.store(true, Ordering::SeqCst);
+                        core.retry_sign_outs();
                         (true, false)
                     }
                     GatewayEvent::Event(e) if matches!(e.as_ref(), crate::types::EventV1::Ready { .. }) => {
@@ -654,6 +739,8 @@ impl AppCore {
                             synced = true;
                             core.run_settings_sync(generation);
                         }
+                        // (secfix) back online: unconfirmed sign-outs again
+                        core.retry_sign_outs();
                         (true, false)
                     }
                     // settings changed on another device (SyncWorker, REMOTE->LOCAL)
@@ -723,12 +810,12 @@ impl AppCore {
         self.inner.outbox.lock().clear();
     }
 
-    /// Logs out on the server (fire and forget), then [`Self::stop`].
+    /// Logs out on the server (in the background, retried while offline),
+    /// then [`Self::stop`].
     pub fn sign_out(&self) {
         if let Some(api) = self.api() {
-            runtime::spawn(async move {
-                let _ = api.logout().await;
-            });
+            let session_id = self.inner.accounts.lock().current().map(|a| a.session_id.clone()).unwrap_or_default();
+            end_on_server(&self.inner.platform, api, &session_id);
         }
         self.stop();
     }
@@ -867,15 +954,31 @@ impl AppCore {
                 if pending.failures > 0 {
                     tokio::time::sleep(outbox::retry_delay(pending.failures)).await;
                 }
-                let body: v0::DataMessageSend = match serde_json::from_value(pending.body()) {
-                    Ok(b) => b,
-                    Err(e) => {
-                        log::error!("bad message body: {e}");
-                        return;
-                    }
+                // (lane e2ee) through the codec: encrypted in an encrypted chat
+                let codec = core.codec();
+                let encoded = match &codec {
+                    Some(codec) => codec.encode(pending.channel.clone(), pending.body()).await,
+                    // (security M1) no codec (the server says encryption is
+                    // off, or none was made): never readable text into a
+                    // chat known to be encrypted
+                    None if crate::known_encrypted::has(&pending.channel) => Err(crate::known_encrypted::REQUIRED.to_owned()),
+                    None => Ok(pending.body()),
                 };
-                let outcome = match api.send_message(&pending.channel, &body, None).await {
+                let sent = match encoded {
+                    Ok(json) => match serde_json::from_value::<v0::DataMessageSend>(json) {
+                        Ok(body) => api.send_message(&pending.channel, &body, None).await,
+                        Err(e) => {
+                            log::error!("bad message body: {e}");
+                            return;
+                        }
+                    },
+                    Err(kind) => Err(crate::codec::error_of_kind(&kind)),
+                };
+                let outcome = match sent {
                     Ok(message) => {
+                        if let Some(codec) = &codec {
+                            codec.sent(&message);
+                        }
                         if let Some(w) = core.inner.waiters.lock().remove(&pending.nonce) {
                             let _ = w.send(Ok(message.clone()));
                         }
@@ -1044,11 +1147,24 @@ impl AppCore {
     }
 
     pub fn edit_message(&self, channel: &str, message: &str, content: &str) {
-        let Ok(body) = serde_json::from_value::<v0::DataEditMessage>(serde_json::json!({ "content": content })) else {
-            return;
-        };
         let (c, m) = (channel.to_owned(), message.to_owned());
-        self.act(move |api| async move { api.edit_message(&c, &m, &body).await }, |_| None);
+        // (lane e2ee) an encrypted message is edited encrypted
+        let codec = self.codec();
+        let text = content.to_owned();
+        self.act(
+            move |api| async move {
+                let json = match codec {
+                    Some(codec) => codec.encode_edit(c.clone(), m.clone(), text).await.map_err(|k| crate::codec::error_of_kind(&k))?,
+                    None if crate::known_encrypted::has(&c) => {
+                        return Err(crate::codec::error_of_kind(crate::known_encrypted::REQUIRED));
+                    }
+                    None => serde_json::json!({ "content": text }),
+                };
+                let body = serde_json::from_value::<v0::DataEditMessage>(json).map_err(|e| ApiError::Decode(e.to_string()))?;
+                api.edit_message(&c, &m, &body).await
+            },
+            |_| None,
+        );
     }
 
     pub fn relation(&self, action: Relation, user: &str) {
@@ -1075,13 +1191,43 @@ impl AppCore {
 
     /// The members of a server (our own membership after joining it).
     pub fn fetch_members(&self, server: &str) {
-        let Some(api) = self.api() else { return };
+        self.sync_members(server, false);
+    }
+
+    /// Loads a server's member list a page at a time (the web's
+    /// `Server.syncMembers`): [`MEMBER_PAGE`] members a page, at most
+    /// [`MAX_MEMBER_PAGES`] pages; `exclude_offline` (a large server) only
+    /// the online ones. Each page comes as [`CoreEvent::Members`], then
+    /// [`CoreEvent::MembersSynced`]. Call it after
+    /// [`crate::store::Store::begin_member_sync`] said so.
+    pub fn sync_members(&self, server: &str, exclude_offline: bool) {
+        let full = !exclude_offline;
         let generation = self.generation();
         let (core, s) = (self.clone(), server.to_owned());
+        let Some(api) = self.api() else {
+            core.emit(generation, CoreEvent::MembersSynced { server: s, full, ok: false });
+            return;
+        };
         runtime::spawn(async move {
-            if let Ok(page) = api.members(&s, false).await {
-                core.emit(generation, CoreEvent::Members(page));
+            let mut after: Option<String> = None;
+            let mut ok = true;
+            for _ in 0..MAX_MEMBER_PAGES {
+                match api.members_page_of(&s, MEMBER_PAGE, after.as_deref(), exclude_offline).await {
+                    Ok(mut page) => {
+                        after = page.next.take();
+                        core.emit(generation, CoreEvent::Members(page));
+                        if after.is_none() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("member list of {s}: {e}");
+                        ok = false;
+                        break;
+                    }
+                }
             }
+            core.emit(generation, CoreEvent::MembersSynced { server: s, full, ok });
         });
     }
 }
@@ -1203,14 +1349,41 @@ mod tests {
         }))
         .unwrap();
         core.remember("http://api", &session);
-        assert_eq!(core.token_for("U1").as_deref(), Some("T1"));
+        let key = crate::accounts::account_key("http://api", "U1");
+        assert_eq!(core.token_for(&key).as_deref(), Some("T1"));
         assert_eq!(core.accounts().current().map(|a| a.api.as_str()), Some("http://api"));
         // a second core on the same folder sees the list (not the token: memory store)
         let (again, _rx2) = AppCore::new(Platform::plain(dir.clone()));
         assert_eq!(again.accounts().list.len(), 1);
-        core.forget_account("U1", true);
+        core.forget_account(&key, true);
         assert!(core.accounts().list.is_empty());
-        assert!(core.token_for("U1").is_none());
+        assert!(core.token_for(&key).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn another_server_never_reaches_an_account() {
+        let dir = std::env::temp_dir().join(format!("zrzur-core-session-origin-{}", std::process::id()));
+        let (core, _rx) = AppCore::new(Platform::plain(dir.clone()));
+        let session = |id: &str, token: &str| -> v0::Session {
+            serde_json::from_value(serde_json::json!({
+                "_id": id, "user_id": "U1", "token": token, "name": "desk", "last_seen": "2026-12-15T00:00:00Z"
+            }))
+            .unwrap()
+        };
+        core.remember(crate::accounts::DEFAULT_API, &session("S1", "REAL"));
+        // a server answering with the same user id gets an account of its own
+        let dropped = core.remember("https://evil.example", &session("S2", "EVIL"));
+        assert!(dropped.is_empty());
+        assert_eq!(core.token_for("U1").as_deref(), Some("REAL"));
+        let evil = crate::accounts::account_key("https://evil.example", "U1");
+        assert_eq!(core.token_for(&evil).as_deref(), Some("EVIL"));
+        assert_eq!(core.accounts().list.len(), 2);
+        assert_eq!(core.accounts().current().map(|a| a.key().to_owned()), Some(evil.clone()));
+        // nothing of the real account was ended: no sign-out waits for it
+        assert!(crate::revoke::pending(core.platform().paths.as_ref()).is_empty());
+        core.forget_account(&evil, false);
+        assert_eq!(core.accounts().current.as_deref(), Some("U1"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

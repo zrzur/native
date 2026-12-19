@@ -1,0 +1,11 @@
+[package]
+name = "zrzur-design"
+description = "Zrzur's design tokens: palette, theme library, radius/space/motion scales, colour helpers (no views)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui = "=0.3.0"
+serde_json = { workspace = true }

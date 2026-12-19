@@ -103,7 +103,10 @@ pub fn lift() -> Vec<BoxShadow> {
 /// 1px `--z-popover-border`, `--z-shape-dialog` corners and the popover lift.
 /// Every dialog opened here and through `modals::show` wears it.
 pub fn shell(dialog: gpui_component::dialog::Dialog, _cx: &App) -> gpui_component::dialog::Dialog {
+    // Dialog.tsx `place-items: center`: every dialog sits in the middle of
+    // the window, never pinned near the top (Maher, round 5)
     dialog
+        .centered()
         .bg(surface())
         .border_1()
         .border_color(border())
@@ -140,12 +143,15 @@ impl Size {
 /// Opens `view` (which renders a [`Frame`]) as a dialog. `persistent`: a
 /// click on the backdrop does not close it (Escape and the X still do).
 pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent: bool, view: Entity<V>) {
+    // (lane features) the tooltip of the control that opened it goes
+    crate::ui::kit::tooltip::note_overlay(window);
     let width = size.width();
     // Dialog.tsx: MotionPresence area "modals" (off unless Animations are on)
     let entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, window, _| {
         dialog
             .entrance(entrance)
+            .centered()
             // (lane screens) never wider than the window less 16 px a side
             .w(px(crate::ui::screens::dialog_width(width, window)))
             .p_0()
@@ -170,6 +176,8 @@ pub fn open_dismissable<V: Render>(
     view: Entity<V>,
     on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
 ) {
+    // (lane features) the tooltip of the control that opened it goes
+    crate::ui::kit::tooltip::note_overlay(window);
     let width = size.width();
     let entrance = crate::ui::kit::presence::dialog_entrance(cx);
     let on_dismiss = std::rc::Rc::new(on_dismiss);
@@ -177,6 +185,7 @@ pub fn open_dismissable<V: Render>(
         let on_dismiss = on_dismiss.clone();
         dialog
             .entrance(entrance)
+            .centered()
             .w(px(crate::ui::screens::dialog_width(width, window)))
             .p_0()
             .close_button(false)
@@ -294,9 +303,19 @@ pub struct Frame {
     error: Option<SharedString>,
     bare: bool,
     max_height: f32,
+    /// (lane infra) the title as text, the dialog's name for screen readers
+    a11y_title: Option<SharedString>,
+    /// (lane events) the body's scroll, when the dialog wants to move it
+    scroll: Option<gpui::ScrollHandle>,
 }
 
 impl Frame {
+    /// (lane events) let the dialog's own code scroll its body
+    pub fn track_scroll(mut self, handle: &gpui::ScrollHandle) -> Self {
+        self.scroll = Some(handle.clone());
+        self
+    }
+
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -312,11 +331,16 @@ impl Frame {
             error: None,
             bare: false,
             max_height: 640.,
+            a11y_title: None,
+            scroll: None,
         }
     }
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         let s: SharedString = title.into();
-        self.title = Some(s.into_any_element());
+        self.a11y_title = Some(s.clone());
+        // (lane sweep) "حذف General؟", "Leave Native زرزور?": a name in the
+        // title and the question mark at the sentence's end
+        self.title = Some(crate::ui::dir_text::says_wrap(s));
         self
     }
     pub fn title_el(mut self, title: impl IntoElement) -> Self {
@@ -493,6 +517,9 @@ impl RenderOnce for Frame {
         let rtl = crate::ui::is_rtl();
         v_flex()
             .id(self.id)
+            // (lane infra) a dialog to screen readers, named by its title
+            .role(gpui::Role::Dialog)
+            .when_some(self.a11y_title.clone(), |d, l| d.aria_label(l))
             .relative()
             .w_full()
             .max_h(px(max_h))
@@ -535,12 +562,14 @@ impl RenderOnce for Frame {
                 d.child(
                     div()
                         .id("dialog-close")
+                        .role(gpui::Role::Button) // (lane infra)
+                        .aria_label(t("Close").into_owned())
                         .absolute()
                         .top(px(16.))
                         .when(rtl, |d| d.left(px(16.)))
                         .when(!rtl, |d| d.right(px(16.)))
                         .size(px(32.))
-                        .rounded_full()
+                        .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
                         .flex()
                         .items_center()
                         .justify_center()
@@ -558,12 +587,15 @@ impl RenderOnce for Frame {
                     .flex_shrink(1.)
                     .min_h_0()
                     .overflow_y_scroll()
+                    .when_some(self.scroll, |d, h| d.track_scroll(&h))
                     .text_size(px(15.))
                     .line_height(px(24.))
                     .text_color(p.fg_secondary)
-                    .children(self.children)
-                    .when_some(end_buttons, |d, b| d.child(actions_row(b))),
+                    .children(self.children),
             )
+            // (lane detailA) the footer stays pinned under the scrolling body
+            // (it scrolled away with it in a short window: event editor)
+            .when_some(end_buttons, |d, b| d.child(actions_row(b).flex_none()))
             .when_some(self.error, |d, e| {
                 d.child(
                     parts::hrow()
@@ -708,8 +740,8 @@ pub fn select_field(
     label: Option<SharedString>,
     value: impl Into<SharedString>,
     width: f32,
-    menu: impl Fn(gpui_component::menu::PopupMenu, &mut Window, &mut gpui::Context<gpui_component::menu::PopupMenu>) -> gpui_component::menu::PopupMenu
-        + 'static,
+    // (lane controls) the rows are `kit::select::SelectItem`s now
+    menu: impl Fn(crate::ui::kit::select::SelectMenu, &mut Window, &mut gpui::App) -> crate::ui::kit::select::SelectMenu + 'static,
 ) -> gpui::Div {
     // Arabic: the label and the select sit on the right
     v_flex()

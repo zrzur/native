@@ -1,0 +1,6 @@
+# area: crash dumps (platform/minidump.rs)
+# log: warn,zrzur::platform::minidump=info
+# needs: a debug build started WITHOUT ZRZUR_NO_MINIDUMP
+# expect: a new <data folder>/crashes/zrzur-*.dmp and a "native crash" line in crash.log;
+#         the app keeps running; the next start shows the crash notice
+crash-native

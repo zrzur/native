@@ -19,6 +19,7 @@
 //! - `InteractionModal.tsx`, `InteractionModalForm.tsx`: a bot's form
 //!   (`modal.rs`)
 
+pub mod builtins;
 pub mod components;
 pub mod modal;
 
@@ -28,7 +29,7 @@ use std::time::Duration;
 use gpui::{
     AnyElement, AnyView, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, prelude::FluentBuilder, px,
+    div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::{Value, json};
@@ -91,6 +92,9 @@ pub struct Interactions {
     early: HashMap<String, v0::InteractionState>,
     /// A bot link's payload waiting for Start, by DM channel
     pub waiting_start: HashMap<String, Option<String>>,
+    /// The command picked from the list, by channel: two bots may both
+    /// have a `/help`, and the one picked is the one that runs
+    picked: HashMap<String, String>,
 }
 impl gpui::Global for Interactions {}
 
@@ -595,6 +599,30 @@ fn localized(name: &str, l: &Option<HashMap<String, String>>) -> String {
         .unwrap_or_else(|| name.to_owned())
 }
 
+thread_local! {
+    /// (G-036) a command mention that was clicked (commands.tsx
+    /// `requestedCommand`): its id and its words, for the open chat
+    static REQUESTED: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A command mention in a message was clicked: the open chat starts it.
+pub fn request_command(id: &str, name: &str) {
+    REQUESTED.with(|r| *r.borrow_mut() = Some((id.to_owned(), name.to_owned())));
+}
+
+/// The clicked command for `channel`'s message box (`pick(command, path)`):
+/// remembered as picked, and the text `/name sub ` to put in the box.
+pub fn take_requested_command(channel: &str, cx: &mut App) -> Option<String> {
+    let (id, name) = REQUESTED.with(|r| r.borrow_mut().take())?;
+    store_mut(cx).picked.insert(channel.to_owned(), id);
+    Some(command_start(&name))
+}
+
+/// `commandStart`: `/` and the command's words, then a space.
+pub fn command_start(name: &str) -> String {
+    format!("/{} ", name.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
 /// The typed `/name` at the start of the message box, if any.
 pub fn typed_command(text: &str) -> Option<(&str, &str)> {
     let rest = text.strip_prefix('/')?;
@@ -749,10 +777,17 @@ pub fn run_typed_command(
     let Some(key) = commands_key(state.read(cx), channel) else {
         return false;
     };
-    let Some(command) = matching(cx, &key, name)
+    let picked = store_mut(cx).picked.remove(channel);
+    let same: Vec<v0::ApplicationCommand> = matching(cx, &key, name)
         .into_iter()
         .map(|(c, _)| c)
-        .find(|c| c.name.eq_ignore_ascii_case(name))
+        .filter(|c| c.name.eq_ignore_ascii_case(name))
+        .collect();
+    let Some(command) = same
+        .iter()
+        .find(|c| picked.as_deref() == Some(c.id.as_str()))
+        .or(same.first())
+        .cloned()
     else {
         return false;
     };
@@ -778,9 +813,15 @@ pub fn command_picker(
     if !rest.is_empty() || text.ends_with(' ') {
         return None;
     }
-    let key = commands_key(state.read(cx), channel)?;
+    let on_pick = std::rc::Rc::new(on_pick);
+    // (G-049) the app's own commands, in every chat, after the bots'
+    let builtins = builtins::matches(typed);
+    let Some(key) = commands_key(state.read(cx), channel) else {
+        return (!builtins.is_empty()).then(|| picker_panel(None, builtin_rows(&builtins, 0, active, &on_pick)));
+    };
     load_commands(state, channel, cx);
     let load = store(cx).and_then(|s| s.commands.get(&key).cloned());
+    let mut bot_count = 0;
     let note = |words: &str| {
         div()
             .px(px(12.))
@@ -797,15 +838,24 @@ pub fn command_picker(
         }
         Some(CommandsLoad::Ready(_)) => {
             let list = matching(cx, &key, typed);
-            if list.is_empty() {
+            bot_count = list.len().min(25);
+            if list.is_empty() && !builtins.is_empty() {
+                div().into_any_element()
+            } else if list.is_empty() {
                 note("No commands match").into_any_element()
             } else {
-                let on_pick = std::rc::Rc::new(on_pick);
+                // Discord: each command beside its app's picture
+                let pictures: Vec<Option<String>> = list
+                    .iter()
+                    .take(25)
+                    .map(|(c, _)| crate::ui::avatar::user_avatar(state.read(cx), &c.application_id, None))
+                    .collect();
                 v_flex()
                     .p(px(4.))
-                    .children(list.into_iter().take(25).enumerate().map(|(i, (c, app))| {
+                    .children(list.into_iter().take(25).zip(pictures).enumerate().map(|(i, ((c, app), picture))| {
                         let pick = on_pick.clone();
                         let insert = format!("/{} ", c.name);
+                        let (pick_channel, pick_id) = (channel.to_owned(), c.id.clone());
                         row()
                             .id(SharedString::from(format!("command-{}", c.id)))
                             .items_center()
@@ -817,7 +867,16 @@ pub fn command_picker(
                             .cursor_pointer()
                             .when(i == active, |d| d.bg(z::float_hover()))
                             .hover(|s| s.bg(z::float_hover()))
-                            .on_click(move |_, window, cx| pick(insert.clone(), window, cx))
+                            .on_click(move |_, window, cx| {
+                                store_mut(cx).picked.insert(pick_channel.clone(), pick_id.clone());
+                                pick(insert.clone(), window, cx)
+                            })
+                            .child(
+                                img(SharedString::from(picture.unwrap_or_default()))
+                                    .size(px(32.))
+                                    .flex_none()
+                                    .rounded_full(),
+                            )
                             .child(
                                 v_flex()
                                     .flex_1()
@@ -831,7 +890,8 @@ pub fn command_picker(
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(z::fg_primary())
                                                     .child(format!(
-                                                        "/{}",
+                                                        // LRMs: "/ayah" reads "/ayah" in Arabic too
+                                                        "\u{200E}/{}\u{200E}",
                                                         localized(&c.name, &c.name_localizations)
                                                     )),
                                             )
@@ -866,31 +926,100 @@ pub fn command_picker(
             }
         }
     };
-    Some(
-        v_flex()
-            .id("command-picker")
-            .mx(px(16.))
-            .mb(px(8.))
-            .max_h(px(360.))
-            .overflow_y_scroll()
-            .rounded(px(10.))
-            .border_1()
-            .border_color(z::popover_border())
-            .bg(z::popover_bg())
-            .shadow_lg()
-            .child(
-                div()
-                    .px(px(12.))
-                    .pt(px(10.))
-                    .pb(px(4.))
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(z::fg_muted())
-                    .child(t("Commands").into_owned()),
-            )
-            .child(body)
-            .into_any_element(),
-    )
+    Some(picker_panel(Some(body), builtin_rows(&builtins, bot_count, active, &on_pick)))
+}
+
+/// The picker's box: "Commands", the bots' list, then the app's own.
+fn picker_panel(body: Option<AnyElement>, builtins: Vec<AnyElement>) -> AnyElement {
+    v_flex()
+        .id("command-picker")
+        .mx(px(16.))
+        .mb(px(8.))
+        .max_h(px(360.))
+        .overflow_y_scroll()
+        .rounded(px(10.))
+        .border_1()
+        .border_color(z::popover_border())
+        .bg(z::popover_bg())
+        .shadow_lg()
+        .child(
+            div()
+                .px(px(12.))
+                .pt(px(10.))
+                .pb(px(4.))
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(z::fg_muted())
+                .child(t("Commands").into_owned()),
+        )
+        .children(body)
+        .when(!builtins.is_empty(), |d| d.child(v_flex().px(px(4.)).pb(px(4.)).children(builtins)))
+        .into_any_element()
+}
+
+/// (G-049) The app's own commands in the picker (CommandPicker.tsx
+/// `kind: "builtin"`): its mark where a bot's picture goes (bare, no disc),
+/// `/name`, what it does, and "Zrzur". A click writes `/name ` and the text
+/// follows (`pickBuiltin`).
+fn builtin_rows(
+    list: &[builtins::Builtin],
+    first: usize,
+    active: usize,
+    on_pick: &std::rc::Rc<impl Fn(String, &mut Window, &mut App) + 'static>,
+) -> Vec<AnyElement> {
+    list.iter()
+        .enumerate()
+        .map(|(i, b)| {
+            let pick = on_pick.clone();
+            let insert = format!("/{} ", b.name);
+            row()
+                .id(SharedString::from(format!("builtin-command-{}", b.name)))
+                .items_center()
+                .gap(px(12.))
+                .min_h(px(44.))
+                .px(px(12.))
+                .py(px(6.))
+                .rounded(px(8.))
+                .cursor_pointer()
+                .when(first + i == active, |d| d.bg(z::float_hover()))
+                .hover(|s| s.bg(z::float_hover()))
+                .on_click(move |_, window, cx| pick(insert.clone(), window, cx))
+                .child(
+                    div()
+                        .size(px(32.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(crate::ui::kit::icon::icon(b.icon(), 18., z::fg_secondary())),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(z::fg_primary())
+                                // LRMs: "/shrug" reads "/shrug" in Arabic too
+                                .child(format!("\u{200E}/{}\u{200E}", b.name)),
+                        )
+                        // laid out with its own direction: the face reads
+                        // as typed inside an Arabic sentence
+                        .child(
+                            panels::start_text(div()).text_size(px(13.)).text_color(z::fg_secondary()).child(
+                                crate::ui::bidi_text::BidiText::new(
+                                    SharedString::from(format!("builtin-text-{}", b.name)),
+                                    b.description(),
+                                ),
+                            ),
+                        ),
+                )
+                .child(div().flex_none().text_size(px(12.)).text_color(z::fg_muted()).child("Zrzur"))
+                .into_any_element()
+        })
+        .collect()
 }
 
 // ------------------------------------------------------------ header
@@ -907,13 +1036,10 @@ pub fn interaction_header(
 ) -> AnyElement {
     let s = state.read(cx);
     let p = colors(cx);
-    let who = s.store.display_name(user, server);
+    let who = crate::ui::people::name_in(&s.store, user, server);
     let picture = crate::ui::avatar::user_avatar(s, user, server);
-    let command = if name.starts_with('/') {
-        name.to_owned()
-    } else {
-        format!("/{name}")
-    };
+    // LRMs: the command reads "/help" inside an Arabic sentence
+    let command = format!("\u{200E}/{}\u{200E}", name.trim_start_matches('/'));
     let words: AnyElement = if started {
         div()
             .child(t("started the bot").into_owned())
@@ -941,12 +1067,27 @@ pub fn interaction_header(
             })
             .into_any_element()
     };
+    // `Base::before`: the elbow from the avatar column up to the line
+    // (margin-inline 30/2, 22 x 12, start and top border 2, start-top
+    // radius 4), so the line starts over the message's words, not over its
+    // avatar; mirrored in Arabic
+    let rtl = panels::rtl();
+    let elbow = div()
+        .flex_none()
+        .self_end()
+        .w(px(22.))
+        .h(px(12.))
+        .when(!rtl, |d| d.ml(px(30.)).mr(px(2.)).border_l(px(2.)).rounded_tl(px(4.)))
+        .when(rtl, |d| d.mr(px(30.)).ml(px(2.)).border_r(px(2.)).rounded_tr(px(4.)))
+        .border_t(px(2.))
+        .border_color(z::border_strong());
     row()
         .items_center()
         .gap(px(4.))
         .mb(px(2.))
         .text_size(px(13.))
         .text_color(z::fg_secondary())
+        .child(elbow)
         .child(crate::ui::avatar::avatar(picture, 16., &p, None))
         .child(
             div()
@@ -981,6 +1122,26 @@ pub fn message_header(
 /// `EphemeralMessages`: the bots' private answers and this person's
 /// interactions in progress, at the end of the timeline. Put after the
 /// last message: `.children(crate::ui::interactions::ephemeral_messages(&self.state, &channel, &mut self.docs, cx))`.
+/// An ephemeral answer's embed as a message's text embed; its uploaded
+/// media are ids the client cannot fetch, the links are kept.
+fn sendable_embed(e: &v0::SendableEmbed) -> v0::Embed {
+    v0::Embed::Text(v0::Text {
+        icon_url: e.icon_url.clone(),
+        url: e.url.clone(),
+        title: e.title.clone(),
+        description: e.description.clone(),
+        media: None,
+        colour: e.colour.clone(),
+        author: e.author.clone(),
+        fields: e.fields.clone(),
+        thumbnail: None,
+        footer: e.footer.clone(),
+        timestamp: e.timestamp.clone(),
+        image_url: e.image_url.clone(),
+        thumbnail_url: e.thumbnail_url.clone(),
+    })
+}
+
 pub fn ephemeral_messages(
     state: &Entity<AppState>,
     channel: &str,
@@ -1019,7 +1180,7 @@ pub fn ephemeral_messages(
     entries.sort_by_key(|(at, _)| *at);
     let bot_line =
         |bot: &str, header: Option<AnyElement>, body: AnyElement, only_you: Option<AnyElement>| {
-            let name = s.store.display_name(bot, server.as_deref());
+            let name = crate::ui::people::name_in(&s.store, bot, server.as_deref());
             let picture = crate::ui::avatar::user_avatar(s, bot, server.as_deref());
             v_flex()
                 .px(px(16.))
@@ -1086,7 +1247,7 @@ pub fn ephemeral_messages(
                             .store
                             .users
                             .get(&e.application)
-                            .map(|u| s.store.display_name(&u.id, server.as_deref()))
+                            .map(|u| crate::ui::people::name_in(&s.store, &u.id, server.as_deref()))
                             .unwrap_or_else(|| t("The bot").into_owned());
                         // `Thinking` with its `Dots` (zThinking, lane motion)
                         div()
@@ -1113,6 +1274,10 @@ pub fn ephemeral_messages(
                 let header =
                     label.map(|l| interaction_header(state, &me, &l, server.as_deref(), false, cx));
                 let mut body = v_flex().gap(px(4.));
+                // (Maher 2026-12-18) the answer's direction: the interface's
+                // (embeds::message_rtl)
+                let list: Vec<v0::Embed> = m.embeds.iter().map(sendable_embed).collect();
+                let msg_rtl = crate::ui::embeds::message_rtl(panels::rtl());
                 if let Some(content) = m.content.as_ref().filter(|c| !c.is_empty()) {
                     let doc = docs.get(&m.id, content);
                     let ctx = crate::ui::markdown::Ctx {
@@ -1121,17 +1286,37 @@ pub fn ephemeral_messages(
                         p: &p,
                         key: &m.id,
                     };
-                    body = body.child(crate::ui::markdown::render(&ctx, doc));
+                    body = body.child(crate::ui::markdown::with_start_side(msg_rtl, || {
+                        crate::ui::markdown::with_block_dir(msg_rtl, || crate::ui::markdown::render(&ctx, doc))
+                    }));
+                }
+                // a bot's answer is often an embed (EphemeralMessages.tsx
+                // draws them as a message's); a picture there opens nothing
+                if !m.embeds.is_empty() {
+                    let on_view: crate::ui::embeds::OnView = std::rc::Rc::new(|_, _, _| {});
+                    let on_menu: crate::ui::embeds::OnMenu = std::rc::Rc::new(|_, _, _, _| {});
+                    let ectx = crate::ui::embeds::EmbedCtx {
+                        s,
+                        channel,
+                        key: &m.id,
+                        server: server.as_deref(),
+                        p: &p,
+                        on_view,
+                        on_menu,
+                        state: state.clone(),
+                        held: crate::ui::embeds::held_set(cx),
+                        can_remove: false,
+                        app: cx,
+                        rtl: msg_rtl,
+                    };
+                    body = body.child(
+                        v_flex().gap(px(4.)).mt(px(2.)).children(crate::ui::embeds::message_embeds(&ectx, Some(&list))),
+                    );
                 }
                 if !m.components.is_empty() {
-                    body = body.children(components::blocks(
-                        state,
-                        channel,
-                        &m.id,
-                        &m.components,
-                        server.as_deref(),
-                        cx,
-                    ));
+                    body = body.child(v_flex().gap(px(8.)).mt(px(4.)).children(components::with_dir(msg_rtl, || {
+                        components::blocks(state, channel, &m.id, &m.components, server.as_deref(), cx)
+                    })));
                 }
                 let (ch, id) = (channel.to_owned(), m.id.clone());
                 let only = row()
@@ -1302,45 +1487,22 @@ pub fn bot_stopped(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<
 
 // ------------------------------------------------------------------- link
 
-/// Zrzur's own sites: these open without a warning (`isOwnDomain`).
-fn own_domain(host: &str) -> bool {
-    let h = host.to_ascii_lowercase();
-    h == "zrzur.com" || h.ends_with(".zrzur.com") || h == "zrzur.cc"
-}
-
 /// A link from a bot: only `http(s)`; Zrzur's own sites open at once, any
-/// other site after the link warning (`warnBeforeLeaving`).
+/// other site after the link warning (`warnBeforeLeaving`). The rules live
+/// in `zrzur_logic::common::link_safety::bot_link` (URL-parsed host).
 pub fn open_link(url: &str, window: &mut Window, cx: &mut App) {
-    let lower = url.to_ascii_lowercase();
-    let Some(rest) = lower
-        .strip_prefix("https://")
-        .or_else(|| lower.strip_prefix("http://"))
-    else {
-        return;
-    };
-    let host = rest
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("")
-        .rsplit('@')
-        .next()
-        .unwrap_or("")
-        .split(':')
-        .next()
-        .unwrap_or("")
-        .to_owned();
-    if host.is_empty() {
-        return;
+    use zrzur_logic::common::link_safety::{BotLink, bot_link};
+    match bot_link(url) {
+        None => {}
+        Some(BotLink::Open(url)) => cx.open_url(url.as_str()),
+        Some(BotLink::Warn { url, host }) => {
+            let view = cx.new(|_| LinkWarning {
+                url: url.to_string(),
+                host,
+            });
+            crate::ui::modals::frame::open(window, cx, crate::ui::modals::frame::Size::Md, false, view);
+        }
     }
-    if own_domain(&host) {
-        cx.open_url(url);
-        return;
-    }
-    let view = cx.new(|_| LinkWarning {
-        url: url.to_owned(),
-        host,
-    });
-    crate::ui::modals::frame::open(window, cx, crate::ui::modals::frame::Size::Md, false, view);
 }
 
 /// `LinkWarning.tsx` (the parts a bot's link button needs).
@@ -1423,8 +1585,18 @@ pub fn dev_preview(
                 { "type": "Separator", "divider": true, "spacing": "Small" },
                 { "type": "ActionRow", "components": [
                     { "type": "StringSelect", "custom_id": "s", "placeholder": "Choose a colour", "options": [
-                        { "label": "Red", "value": "red" }, { "label": "Blue", "value": "blue", "description": "Like the sky" }
+                        { "label": "Red", "value": "red", "emoji": "🍎", "description": "Warm and bright" },
+                        { "label": "Blue", "value": "blue", "emoji": "🌊", "description": "Like the sky" },
+                        { "label": "Green", "value": "green", "emoji": "🌿" }
                     ]}
+                ]},
+                { "type": "ActionRow", "components": [
+                    { "type": "UserSelect", "custom_id": "u", "placeholder": "Pick a member" }
+                ]},
+                { "type": "ActionRow", "components": [
+                    { "type": "Button", "style": "Secondary", "emoji": "🔴", "custom_id": "x1" },
+                    { "type": "Button", "style": "Secondary", "emoji": "🔵", "custom_id": "o1" },
+                    { "type": "Button", "style": "Primary", "emoji": "🎮", "label": "Play", "custom_id": "p" }
                 ]},
                 { "type": "Container", "accent": "#55DCC8", "components": [
                     { "type": "Section", "text": ["A section with a button"], "button": { "type": "Button", "style": "Secondary", "label": "More", "custom_id": "m" } }
@@ -1434,6 +1606,10 @@ pub fn dev_preview(
             let st = self.state.clone();
             let ch = self.channel.clone();
             let picker = command_picker(&st, &ch, "/", 0, |_, _, _| {}, cx);
+            let server = match st.read(cx).store.channels.get(&ch) {
+                Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
+                _ => None,
+            };
             let eph = ephemeral_messages(&st, &ch, &mut self.docs, cx);
             let me = st
                 .read(cx)
@@ -1451,9 +1627,10 @@ pub fn dev_preview(
                 .bg(z::bg_chat())
                 .child(header)
                 .child(
-                    div()
+                    v_flex()
+                        .gap(px(8.))
                         .pl(px(48.))
-                        .children(components::blocks(&st, &ch, "preview", &sample, None, cx)),
+                        .children(components::blocks(&st, &ch, "preview", &sample, server.as_deref(), cx)),
                 )
                 .children(eph)
                 .children(bot_start_bar(&st, &ch, cx))

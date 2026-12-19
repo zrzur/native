@@ -8,7 +8,6 @@ use gpui::{
     Styled, Svg, Window, WindowControlArea, div, img, prelude::FluentBuilder, px, rgb,
     svg,
 };
-use gpui_component::h_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -22,134 +21,10 @@ fn white(alpha: f32) -> Hsla {
     gpui::white().opacity(alpha)
 }
 
-/// The frame's colours, by their web token names. (lane kit, review item 5)
-/// They follow the theme in effect: `crate::ui::kit::set_theme` hands its
-/// tokens to [`tok::set`], so the 1800 `tok::*()` call sites switch with
-/// light mode, presets and accents without a `cx`. Until a theme is set
-/// they are Midnight Pulse (`Tokens::default()`), the values these
-/// functions returned before.
-pub mod tok {
-    use super::*;
-    use crate::theme::Tokens;
-    use std::{cell::RefCell, sync::Arc};
+/// The frame's colours by their web token names: `zrzur_ui_kit::tok` (K38 split).
+pub use zrzur_ui_kit::tok;
 
-    thread_local! {
-        static CURRENT: RefCell<Option<Arc<Tokens>>> = const { RefCell::new(None) };
-    }
-
-    /// Use these tokens from now on (called by `kit::set_theme`).
-    pub fn set(tokens: Arc<Tokens>) {
-        CURRENT.with(|t| *t.borrow_mut() = Some(tokens));
-    }
-
-    /// The tokens in effect on this thread (the UI thread sets them).
-    pub fn current() -> Arc<Tokens> {
-        CURRENT.with(|t| {
-            t.borrow_mut()
-                .get_or_insert_with(|| Arc::new(Tokens::default()))
-                .clone()
-        })
-    }
-
-    fn read<R>(f: impl FnOnce(&Tokens) -> R) -> R {
-        CURRENT.with(|t| {
-            let mut t = t.borrow_mut();
-            f(t.get_or_insert_with(|| Arc::new(Tokens::default())))
-        })
-    }
-
-    /// `--z-bg-frame`: the title bar and the server rail
-    pub fn bg_frame() -> Hsla { read(|t| t.bg_frame) }
-    /// `--z-bg-sidebar` / `--z-bg-nav`
-    pub fn bg_sidebar() -> Hsla { read(|t| t.bg_sidebar) }
-    /// `--z-bg-raised`
-    pub fn bg_raised() -> Hsla { read(|t| t.bg_raised) }
-    /// `--z-bg-dock` (brand shell)
-    pub fn bg_dock() -> Hsla { read(|t| t.bg_dock) }
-    /// `--z-nav-hover`
-    pub fn nav_hover() -> Hsla { read(|t| t.nav_hover) }
-    /// `--z-nav-selected`
-    pub fn nav_selected() -> Hsla { read(|t| t.nav_selected) }
-    /// `--z-border-subtle`: rgb(255 255 255 / 0.06)
-    pub fn border_subtle() -> Hsla { read(|t| t.border_subtle) }
-    /// `--z-border-soft`
-    pub fn border_soft() -> Hsla { read(|t| t.border_soft) }
-    /// `--z-border-strong` (slate 2)
-    pub fn border_strong() -> Hsla { read(|t| t.border_strong) }
-    /// `--z-dock-border`: fg-primary 9%
-    pub fn dock_border() -> Hsla { read(|t| t.fg_primary.opacity(0.09)) }
-    pub fn fg_primary() -> Hsla { read(|t| t.fg_primary) }
-    pub fn fg_secondary() -> Hsla { read(|t| t.fg_secondary) }
-    pub fn fg_muted() -> Hsla { read(|t| t.fg_muted) }
-    /// `--z-icon-muted` (= `--z-nav-icon`), as the browser resolves it
-    pub fn icon_muted() -> Hsla { read(|t| t.icon_muted) }
-    /// `--z-icon-neutral`
-    pub fn icon_neutral() -> Hsla { read(|t| t.icon_neutral) }
-    /// `--z-icon-accent` (lane icons): what icon.css mixes 18% of into
-    /// `currentColor` for icons without a role colour
-    pub fn icon_accent() -> Hsla { read(|t| t.icon_accent) }
-    /// `--z-icon-hover`
-    pub fn icon_hover() -> Hsla { read(|t| t.icon_hover) }
-    /// `--z-icon-active` (accent text)
-    pub fn icon_active() -> Hsla { read(|t| t.icon_active) }
-    pub fn accent() -> Hsla { read(|t| t.accent) }
-    /// `--z-accent-fill`: the filled buttons' colour
-    pub fn accent_fill() -> Hsla { read(|t| t.accent_fill) }
-    pub fn mention_badge() -> Hsla { read(|t| t.mention_badge) }
-    /// `--z-unread` (header primary)
-    pub fn unread() -> Hsla { read(|t| t.unread) }
-    /// `--z-danger` (text and icons)
-    pub fn danger() -> Hsla { read(|t| t.danger) }
-    /// `--z-danger-strong` (fills)
-    pub fn danger_strong() -> Hsla { read(|t| t.danger_strong) }
-    pub fn presence_online() -> Hsla { read(|t| t.presence_online) }
-    pub fn status_warning() -> Hsla { read(|t| t.status_warning) }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        fn close(a: Hsla, hex: u32, alpha: f32) {
-            let a: gpui::Rgba = a.into();
-            let b: gpui::Rgba = gpui::rgb(hex);
-            let d = (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs();
-            assert!(d < 0.03 && (a.a - alpha).abs() < 0.01, "{a:?} vs #{hex:06X}/{alpha}");
-        }
-
-        /// Midnight Pulse: the values the frame used before it followed the theme.
-        #[test]
-        fn default_is_midnight_pulse() {
-            close(bg_frame(), 0x0A0B12, 1.);
-            close(bg_sidebar(), 0x11121C, 1.);
-            close(bg_raised(), 0x191B2A, 1.);
-            close(border_soft(), 0x22253A, 1.);
-            close(border_strong(), 0x2E3249, 1.);
-            close(fg_primary(), 0xF0F1F8, 1.);
-            close(fg_secondary(), 0xA1A5B8, 1.);
-            close(accent(), 0xE0195F, 1.);
-            close(danger(), 0xF27488, 1.);
-            close(danger_strong(), 0xD92D2D, 1.);
-        }
-
-        /// Light mode reaches every `tok::*()` caller.
-        #[test]
-        fn follows_light_theme() {
-            let s = crate::theme::ThemeSettings { dark: false, ..Default::default() };
-            set(Arc::new(Tokens::compute(&s)));
-            assert!(fg_primary().l < 0.4, "light theme ink is dark");
-            assert!(bg_sidebar().l > 0.6, "light theme sidebar is light");
-            set(Arc::new(Tokens::default()));
-        }
-    }
-}
-
-/// `a` mixed into `b` by `share` (CSS `color-mix(in srgb, a share, b)`).
-pub fn mix(a: Hsla, b: Hsla, share: f32) -> Hsla {
-    let a: Rgba = a.into();
-    let b: Rgba = b.into();
-    let m = |x: f32, y: f32| x * share + y * (1. - share);
-    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
-}
+pub use crate::theme::tokens::mix_straight as mix; // (lane infra) color-mix, alpha mixed too
 
 /// One of the web's icons (`assets/frame/icons/<name>.svg`), `size` px,
 /// in the text colour (the web's `currentColor`).
@@ -186,18 +61,72 @@ impl gpui::RenderOnce for FrameIcon {
     }
 }
 
-/// The web's `initialsText`: the letter each word is known by, at most two;
-/// an Arabic word by the letter after its article; Arabic letters kept apart
-/// by a zero-width non-joiner.
-pub fn initials(input: &str) -> String {
-    zrzur_logic::common::initials::initials_text(input, 2)
-}
+/// The web's `initialsText` (in the kit).
+pub use zrzur_ui_kit::avatar::initials;
 
 /// A rounded-square picture as the web's `Avatar shape="rounded-square"`:
 /// the image, else the initials on `surface-container-low`. The web draws it
 /// in a 32-unit box, so radius 10 and type 12 px scale with the size.
 pub fn square_avatar(url: Option<String>, name: &str, size: f32) -> AnyElement {
     square_avatar_on(url, name, size, tok::bg_sidebar())
+}
+
+/// The corner of a server's rounded square, as a share of its size: the
+/// Zrzur button at the top of the rail (48 px, radius 14). Maher,
+/// 2026-12-18: every server icon is shaped like that button, not a circle.
+pub const SERVER_CORNER: f32 = 14. / 48.;
+
+/// The corner radius of a server icon `size` px wide ([`SERVER_CORNER`]).
+pub fn server_radius(size: f32) -> gpui::Pixels {
+    px(size * SERVER_CORNER)
+}
+
+/// A server's icon, everywhere (rail, tabs, headers, invites, cards): a
+/// rounded square like the Zrzur button at the top of the rail
+/// ([`server_radius`]), the image clipped to it, else the initials on
+/// `surface-container-low`.
+pub fn server_icon(url: Option<String>, name: &str, size: f32) -> AnyElement {
+    server_icon_on(url, name, size, tok::bg_sidebar())
+}
+
+/// [`server_icon`] on another fallback colour.
+pub fn server_icon_on(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla) -> AnyElement {
+    picture(url, name, size, fallback_bg, server_radius(size))
+}
+
+/// A person's (or a chat's) picture where it sits among server icons (the
+/// rail's unread conversations, a DM's place in the title bar): it stays a
+/// circle, as every user avatar.
+pub fn round_icon(url: Option<String>, name: &str, size: f32) -> AnyElement {
+    picture(url, name, size, tok::bg_sidebar(), px(size / 2.))
+}
+
+/// The image clipped to `radius`, else the initials on `fallback_bg`.
+fn picture(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla, radius: gpui::Pixels) -> AnyElement {
+    let k = size / 32.;
+    match url {
+        Some(u) => img(SharedString::from(u))
+            .size(px(size))
+            .flex_none()
+            .rounded(radius)
+            .object_fit(gpui::ObjectFit::Cover)
+            .into_any_element(),
+        None => div()
+            .size(px(size))
+            .flex_none()
+            .rounded(radius)
+            .overflow_hidden()
+            .bg(fallback_bg)
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(12. * k))
+            .line_height(px(12. * k))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(tok::fg_primary())
+            .child(crate::ui::dir_text::auto_line(initials(name)))
+            .into_any_element(),
+    }
 }
 
 /// `square_avatar` where the page sets `surface-container-low` to another
@@ -237,7 +166,7 @@ use gpui::StyledImage as _;
 /// What the centre of the title bar shows for the current route (the web's
 /// `usePlaceLabel`): a picture or an icon, and a name.
 enum Place {
-    Picture { url: Option<String>, name: String },
+    Picture { url: Option<String>, name: String, round: bool },
     /// (lane rtlfix) a group: `GroupPicture` (initials on primary)
     Group { id: String, url: Option<String>, name: String },
     Icon { icon: &'static str, name: String },
@@ -246,16 +175,16 @@ enum Place {
 fn place(s: &AppState) -> Place {
     if let Some(server) = s.current_server().and_then(|id| s.store.servers.get(id)) {
         let url = server.icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
-        return Place::Picture { url, name: server.name.clone() };
+        return Place::Picture { url, name: server.name.clone(), round: false };
     }
     match &s.route {
         Route::Conversation(id) => match s.store.channels.get(id) {
             Some(v0::Channel::SavedMessages { .. }) => Place::Icon { icon: "notebook", name: t("Saved notes").into_owned() },
             Some(ch @ v0::Channel::DirectMessage { .. }) => {
                 let partner = s.store.dm_partner(ch);
-                let name = partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+                let name = partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
                 let url = partner.and_then(|u| super::avatar::user_avatar(s, &u.id, None));
-                Place::Picture { url, name }
+                Place::Picture { url, name, round: true }
             }
             Some(v0::Channel::Group { id, name, icon, .. }) => {
                 let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
@@ -303,7 +232,8 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
             .into_any_element(),
         (None, Some(s)) => {
             let (pic, name): (AnyElement, String) = match place(s) {
-                Place::Picture { url, name } => (square_avatar(url, &name, 18.), name),
+                Place::Picture { url, name, round: false } => (server_icon(url, &name, 18.), name),
+                Place::Picture { url, name, round: true } => (round_icon(url, &name, 18.), name),
                 Place::Group { id, url, name } => (super::avatar::chat_picture(s, &id, url, &name, 18.), name),
                 Place::Icon { icon: i, name } => {
                     (div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(), name)
@@ -332,11 +262,66 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
         (None, None) => div().into_any_element(),
     };
 
-    let maximised = window.is_maximized();
     // (lane voicex) in-app tabs: the tab bar takes the mark's and the centre's place
     // (lane screens) not on phones: the strip has no room there (the place
     // shows in the header instead)
     let strip = state.filter(|_| !crate::ui::screens::phone()).and_then(|_| crate::ui::tabs::strip::render(window, cx));
+    bar(centre, strip, true, bg, window, cx)
+}
+
+/// The bar of a window beside the main one (a side window, the call): the
+/// main window's bar, its place in the centre, the same three buttons; no
+/// update button and no tabs. Nothing when the system draws the frame
+/// ("Zrzur title bar" off).
+pub fn window_bar(centre: AnyElement, window: &Window, cx: &App) -> Option<AnyElement> {
+    crate::desktop::started()
+        .custom_frame
+        .then(|| bar(centre, None, false, tok::bg_frame(), window, cx).into_any_element())
+}
+
+/// `WindowOptions` for such a window: drawn by us like the main window
+/// (`TitleBar::window_options`), unless the system draws the frames.
+pub fn window_options(options: gpui::WindowOptions) -> gpui::WindowOptions {
+    if !crate::desktop::started().custom_frame {
+        return options;
+    }
+    let title = options.titlebar.as_ref().and_then(|t| t.title.clone());
+    gpui::WindowOptions {
+        titlebar: Some(gpui::TitlebarOptions { title, ..gpui_component::TitleBar::title_bar_options() }),
+        app_owns_titlebar_drag: true,
+        ..options
+    }
+}
+
+/// The place of a side window in its bar's centre, as the main window's.
+pub fn place_centre(s: &AppState, path: &str) -> AnyElement {
+    let l = crate::ui::tabs::label(s, path, false);
+    let pic: AnyElement = match (&l.image, l.icon) {
+        (Some(url), _) if l.server_name.is_some() || matches!(crate::ui::tabs::path_route(path), Route::Server(_)) => {
+            server_icon(url.clone(), &l.name, 18.)
+        }
+        (Some(url), _) => round_icon(url.clone(), &l.name, 18.),
+        (None, Some(i)) => div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(),
+        (None, None) => div().into_any_element(),
+    };
+    let name = match &l.server_name {
+        Some(sv) => format!("{} · {sv}", l.name),
+        None => l.name.clone(),
+    };
+    crate::ui::kit::hrow()
+        .gap(px(8.))
+        .min_w_0()
+        .text_size(px(13.))
+        .line_height(px(19.5))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(tok::fg_primary())
+        .child(pic)
+        .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&name)))
+        .into_any_element()
+}
+
+fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
+    let maximised = window.is_maximized();
     let has_strip = strip.is_some();
     let control = |id: &'static str, area: WindowControlArea, name: &'static str, size: f32, close: bool| {
         div()
@@ -360,7 +345,9 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
         .relative()
         .flex_none()
         .w_full()
-        .h(px(32.))
+        // Titlebar.tsx `data-tabs`: a taller row (42 px) once tabs are on, so
+        // the 32 px tabs keep 5 px above and under (lane detailA)
+        .h(px(if has_strip { 42. } else { 32. }))
         .flex()
         .items_center()
         .bg(bg)
@@ -390,7 +377,7 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
             crate::ui::kit::hrow()
                 .h_full()
                 .flex_none()
-                .children(crate::platform::update::title_bar_button(cx))
+                .children(main.then(|| crate::platform::update::title_bar_button(cx)).flatten())
                 .child(control("win-min", WindowControlArea::Min, "minus", 16., false))
                 .child(control(
                     "win-max",

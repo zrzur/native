@@ -58,9 +58,9 @@ fn plain(content: &str) -> String {
     zrzur_markdown::parse(content).plain_text()
 }
 
-/// The author's name as a message shows it (masquerade first).
+/// The author's name as a message shows it (masquerade, webhook, person).
 fn author_name(state: &AppState, m: &v0::Message, server: Option<&str>) -> String {
-    m.masquerade.as_ref().and_then(|q| q.name.clone()).unwrap_or_else(|| state.store.display_name(&m.author, server))
+    crate::ui::people::message_name(&state.store, m, server)
 }
 
 fn server_of(state: &AppState, channel: &str) -> Option<String> {
@@ -126,11 +126,8 @@ impl DeleteMessage {
         let m = find_message(s, &self.channel, &self.message)?;
         let server = server_of(s, &self.channel);
         let name = author_name(s, &m, server.as_deref());
-        let url = m
-            .masquerade
-            .as_ref()
-            .and_then(|q| q.avatar.clone())
-            .or_else(|| user_avatar(s, &m.author, server.as_deref()));
+        // `Message.avatarURL` (an outside masquerade picture only through the proxy)
+        let url = crate::ui::avatar::message_avatar(s, &m, server.as_deref());
         let words = m.content.as_deref().map(plain).unwrap_or_default();
         let files = m.attachments.as_ref().map(|a| a.len()).unwrap_or(0);
         Some(
@@ -423,9 +420,11 @@ pub fn open_remind_message(
         .as_ref()
         .and_then(|(_, due)| Local.timestamp_millis_opt(*due).single())
         .unwrap_or_else(|| suggested_custom_time(now));
+    // (lane functest) the web's `markdownToText`: mentions as @names (was the
+    // raw `<@id>`), the rest of the text as written
     let words: String = find_message(state.read(cx), channel, message)
         .and_then(|m| m.content)
-        .map(|c| plain(&c))
+        .map(|c| zrzur_core::notify::markdown_to_text(&state.read(cx).store, &c))
         .unwrap_or_default()
         .chars()
         .take(140)
@@ -572,7 +571,7 @@ impl Render for RemindMessage {
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .text_color(p.fg_secondary)
-                    .line_clamp(2)
+                    .text_ellipsis().line_clamp(2)
                     .child(self.words.clone()),
             );
         }
@@ -890,7 +889,7 @@ impl ForwardMessage {
             .border_1()
             .border_color(frame::box_border())
             .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_muted).child(author))
-            .child(div().text_size(px(14.)).text_color(p.fg_primary).line_clamp(2).child(text))
+            .child(div().text_size(px(14.)).text_color(p.fg_primary).text_ellipsis().line_clamp(2).child(text))
             .into_any_element()
     }
 }

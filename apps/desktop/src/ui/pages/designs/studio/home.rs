@@ -800,7 +800,7 @@ fn row(studio: &mut Studio, item: &Value, index: usize, narrow: bool, me: gpui::
         .px(px(16.))
         .py(px(12.))
         .when(index > 0, |d| d.border_t_1().border_color(tok::border_subtle()))
-        .when(picked, |d| d.bg(tok::accent().opacity(0.08)))
+        .when(picked, |d| d.bg(tok::accent_14()))
         .child(line)
         .children(note)
         .into_any_element()

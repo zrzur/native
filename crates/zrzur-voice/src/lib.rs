@@ -20,9 +20,12 @@
 //! microphone test, and DeepFilterNet's model is loaded only when chosen.
 
 pub mod audio;
+pub mod colour;
 mod call;
 #[cfg(feature = "camera")]
 pub mod camera;
+// (lane e2ee) end-to-end encrypted calls (0029)
+pub mod e2ee;
 pub mod keys;
 pub mod loopback;
 pub mod session;
@@ -37,7 +40,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use audio::Shared;
-pub use call::{Bitrate, Call, CallEvent, Person, Signal, screen_audio_key};
+pub use call::{Bitrate, Call, CallEncryption, CallEvent, Person, Signal, encryption_of, screen_audio_key};
+pub use colour::Matrix;
 pub use video::{Picture, VideoSource, Videos};
 
 /// Audio engines running now (a call or a microphone test)
@@ -176,6 +180,7 @@ impl Voice {
             volumes: self.volumes.clone(),
             bitrate,
             headless: false,
+            e2ee: None,
         }
     }
 
@@ -316,9 +321,18 @@ pub struct Joining {
     volumes: HashMap<String, f32>,
     bitrate: Bitrate,
     headless: bool,
+    /// (lane e2ee) Where the first call key comes from when the server
+    /// says the call is end-to-end encrypted
+    e2ee: Option<crate::e2ee::KeySource>,
 }
 
 impl Joining {
+    /// (lane e2ee) An encrypted chat's call takes its first key from `source`
+    pub fn with_e2ee(mut self, source: crate::e2ee::KeySource) -> Self {
+        self.e2ee = Some(source);
+        self
+    }
+
     /// Join without opening the microphone and speakers (tests, bots):
     /// send with `Call::frames`, read what is heard with
     /// `Shared::heard_level`.
@@ -343,6 +357,25 @@ impl Joining {
             previous_session: None,
         };
         let answer = api.join_call(&self.channel, &data).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+        // (lane e2ee) an encrypted chat's call: never a plain call instead,
+        // no key, no join
+        let keys = if crate::e2ee::join_says_encrypted(&answer) {
+            let Some(source) = self.e2ee else { anyhow::bail!("E2eeCallNotReady") };
+            let first = source().await.map_err(|e| anyhow::anyhow!("{e}"))?;
+            Some(crate::e2ee::CallKeys::new(first))
+        } else if zrzur_core::known_encrypted::has(&self.channel) {
+            // (security M1) a chat known to be encrypted: no plain call when
+            // the server answers without encryption
+            anyhow::bail!("{}", zrzur_core::known_encrypted::REQUIRED);
+        } else {
+            None
+        };
+        // the call server's address comes from the API: only TLS (or this
+        // computer), so the join token and the call keys never go in clear
+        if !call_url_allowed(&answer.url) {
+            anyhow::bail!("CallServerNotSecure");
+        }
+        let _ = events.send(CallEvent::Answer { video: answer.video, screen_cap: answer.screen_quality });
         let connecting = Call::connect(
             self.channel,
             me,
@@ -353,6 +386,7 @@ impl Joining {
             self.volumes,
             self.bitrate,
             events,
+            keys,
         );
         tokio::time::timeout(std::time::Duration::from_secs(20), connecting)
             .await
@@ -403,5 +437,33 @@ mod tests {
         v.set_volume("a", 4.0);
         assert_eq!(v.volume("a"), 3.0);
         assert_eq!(v.volume("b"), 1.0);
+    }
+}
+
+/// A LiveKit address the client may use: `wss`/`https`, or `ws`/`http` on
+/// this computer only
+pub fn call_url_allowed(url: &str) -> bool {
+    let as_ws = if let Some(rest) = url.strip_prefix("https://") {
+        format!("wss://{rest}")
+    } else if let Some(rest) = url.strip_prefix("http://") {
+        format!("ws://{rest}")
+    } else {
+        url.to_owned()
+    };
+    zrzur_core::net_policy::ws_url_allowed(&as_ws)
+}
+
+#[cfg(test)]
+mod call_url_tests {
+    #[test]
+    fn only_tls_or_this_computer() {
+        use super::call_url_allowed as ok;
+        assert!(ok("wss://voice.zrzur.com"));
+        assert!(ok("https://voice.zrzur.com"));
+        assert!(ok("ws://127.0.0.1:7880"));
+        assert!(ok("http://localhost:7880"));
+        assert!(!ok("ws://voice.example.com"));
+        assert!(!ok("http://voice.example.com"));
+        assert!(!ok("ftp://x"));
     }
 }

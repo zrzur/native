@@ -233,6 +233,8 @@ pub enum Art {
     Community,
     People,
     Copy,
+    /// (lane dmove) "Move from Discord": a box with its lid and an arrow
+    Move,
 }
 
 const LIGHT: &str = "#F0F1F8";
@@ -246,6 +248,7 @@ fn art_body(a: Art) -> String {
         Art::Friends => format!(r#"<circle cx="20.6" cy="12.4" r="3.4" fill="{c}"/><path d="M14.5 22.8c.6-3.5 2.9-5.6 6.1-5.6 3.2 0 5.5 2.1 6.1 5.6.1.7-.4 1.2-1 1.2H15.5c-.6 0-1.1-.5-1-1.2Z" fill="{c}"/><circle cx="12.4" cy="12" r="4" fill="{l}"/><path d="M5.3 22.6c.7-4 3.4-6.4 7.1-6.4s6.4 2.4 7.1 6.4c.1.8-.5 1.4-1.2 1.4H6.5c-.7 0-1.3-.6-1.2-1.4Z" fill="{l}"/>"#),
         Art::Community => format!(r#"<circle cx="8.4" cy="13.2" r="2.9" fill="{c}"/><circle cx="23.6" cy="13.2" r="2.9" fill="{c}"/><path d="M3.4 22.6c.4-3 2.4-4.8 5-4.8 2.7 0 4.6 1.8 5 4.8.1.7-.4 1.4-1.1 1.4H4.5c-.7 0-1.2-.7-1.1-1.4ZM18.6 22.6c.4-3 2.3-4.8 5-4.8 2.6 0 4.6 1.8 5 4.8.1.7-.4 1.4-1.1 1.4h-7.8c-.7 0-1.2-.7-1.1-1.4Z" fill="{c}"/><circle cx="16" cy="11.6" r="3.9" fill="{l}"/><path d="M9.2 23.5c.5-4.1 3.2-6.7 6.8-6.7s6.3 2.6 6.8 6.7c.1.8-.5 1.5-1.3 1.5H10.5c-.8 0-1.4-.7-1.3-1.5Z" fill="{l}"/>"#),
         Art::Copy => format!(r#"<rect x="12.5" y="7" width="12.5" height="14.5" rx="3" fill="{c}"/><rect x="7" y="11" width="12.5" height="14.5" rx="3" fill="{l}"/><rect x="9.8" y="15" width="7" height="2" rx="1" fill="{c}"/><rect x="9.8" y="19" width="4.6" height="2" rx="1" fill="{c}"/>"#),
+        Art::Move => format!(r#"<rect x="5" y="12.5" width="15" height="13" rx="3" fill="{l}"/><rect x="4" y="8.5" width="17" height="5" rx="2.2" fill="{c}"/><path d="M21.6 17.8h3.1l-1.1-1.1a1.25 1.25 0 0 1 1.8-1.8l3.3 3.3c.5.5.5 1.3 0 1.8l-3.3 3.3a1.25 1.25 0 0 1-1.8-1.8l1.1-1.1h-3.1a1.3 1.3 0 0 1 0-2.6Z" fill="{c}"/>"#),
         Art::People => format!(r#"<path d="M9.5 7.5h13A4.5 4.5 0 0 1 27 12v7a4.5 4.5 0 0 1-4.5 4.5h-6.3l-4.3 3.3c-.7.5-1.6 0-1.6-.8v-2.5h-.8A4.5 4.5 0 0 1 5 19v-7a4.5 4.5 0 0 1 4.5-4.5Z" fill="{l}"/><path d="M16 20c-3.1-2.2-5-3.8-5-5.9a2.6 2.6 0 0 1 5-.9 2.6 2.6 0 0 1 5 .9c0 2.1-1.9 3.7-5 5.9Z" fill="{c}"/>"#),
     }
 }
@@ -301,12 +304,7 @@ fn row(id: &'static str, a: Art, label: impl Into<SharedString>, on_pick: impl F
         .child(icon(if is_rtl() { "caret-left" } else { "caret-right" }, 16., tok::icon_muted()))
 }
 
-/// CSS `color-mix(in srgb, a share, b)`
-fn mix(a: gpui::Hsla, b: gpui::Hsla, share: f32) -> gpui::Hsla {
-    let (a, b): (gpui::Rgba, gpui::Rgba) = (a.into(), b.into());
-    let m = |x: f32, y: f32| x * share + y * (1. - share);
-    gpui::Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: 1. }.into()
-}
+use crate::theme::tokens::mix_opaque as mix; // (lane infra) color-mix, opaque
 
 /// `SectionTitle`: 13/600, muted, 16 above and 8 below.
 fn section_title(s: impl Into<SharedString>) -> impl IntoElement {
@@ -357,7 +355,7 @@ impl CreateServerFlow {
     fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let me = {
             let s = state.read(cx);
-            s.store.me.clone().map(|id| s.store.display_name(&id, None)).unwrap_or_default()
+            s.store.me.clone().map(|id| crate::ui::people::name_in(&s.store, &id, None)).unwrap_or_default()
         };
         // `defaultName`: "<name>'s server", the name cut to fit
         let empty = t_args("{name}'s server", &[("name", "".into())]);
@@ -595,7 +593,10 @@ impl CreateServerFlow {
         let state = self.state.clone();
         let p = colors(cx);
         let importing = super::server_import::availability(&self.state, cx).0;
+        // (lane dmove) `moveAvailability(client).open`
+        let moving = crate::ui::discord_move::available(&self.state, cx);
         let w = weak.clone();
+        let move_state = self.state.clone();
         v_flex()
             .child(row("flow-custom", Art::Scratch, t("Start from scratch").into_owned(), pick(TemplateId::Custom)))
             .child(section_title(t("Or start ready-made").into_owned()))
@@ -605,11 +606,24 @@ impl CreateServerFlow {
                     .child(row("flow-gaming", Art::Gaming, t("Gaming community").into_owned(), pick(TemplateId::Gaming)))
                     .child(row("flow-friends", Art::Friends, t("Friends").into_owned(), pick(TemplateId::Friends))),
             )
-            // "Copy a server setup", 16 apart (`Apart`), when the server has it
-            .when(importing, |d| {
-                d.child(div().h(px(16.))).child(row("flow-copy", Art::Copy, t("Copy a server setup").into_owned(), move |window, cx| {
-                    let _ = w.update(cx, |v, cx| v.copy(window, cx));
-                }))
+            // "Move from Discord" and "Copy a server setup", 16 apart
+            // (`Apart`), each when the server has it (`Rows`)
+            .when(importing || moving, |d| {
+                d.child(div().h(px(16.))).child(
+                    v_flex()
+                        .gap(px(8.))
+                        .when(moving, |d| {
+                            d.child(row("flow-discord-move", Art::Move, t("Move from Discord").into_owned(), move |window, cx| {
+                                frame::close(window, cx);
+                                crate::ui::discord_move::open(window, cx, &move_state, None);
+                            }))
+                        })
+                        .when(importing, |d| {
+                            d.child(row("flow-copy", Art::Copy, t("Copy a server setup").into_owned(), move |window, cx| {
+                                let _ = w.update(cx, |v, cx| v.copy(window, cx));
+                            }))
+                        }),
+                )
             })
             // `Join`: one line at the foot, the question then the button
             .child(
@@ -695,7 +709,7 @@ impl CreateServerFlow {
             .on_click(move |_, window, cx| {
                 let _ = w.update(cx, |v, cx| v.pick_icon(window, cx));
             })
-            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover)))
+            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().rounded_full().object_fit(gpui::ObjectFit::Cover)))
             .child(
                 div()
                     .absolute()
@@ -728,7 +742,7 @@ impl CreateServerFlow {
                         .when(is_rtl(), |d| d.right(px(56.)))
                         .when(!is_rtl(), |d| d.left(px(56.)))
                         .size(px(24.))
-                        .rounded_full()
+                        .rounded(px(6.)) // (lane buttons) no icon in a circle
                         .flex()
                         .items_center()
                         .justify_center()

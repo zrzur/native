@@ -21,10 +21,10 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, FontWeight, Global, Hsla, Image,
-    ImageFormat, Img, InteractiveElement, IntoElement, ParentElement, Render, Rgba, SharedString,
+    ImageFormat, Img, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -61,6 +61,8 @@ pub mod icons {
         drawing!("lock-simple"),
         drawing!("caret-right"),
         drawing!("caret-down"),
+        // an open select menu (interactions/components.rs)
+        drawing!("caret-up"),
         drawing!("caret-left"),
         drawing!("arrow-square-out"),
         drawing!("archive"),
@@ -87,11 +89,7 @@ pub mod icons {
         static CACHE: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());
     }
 
-    fn hex(c: Hsla) -> (String, f32) {
-        let c: Rgba = c.into();
-        let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
-        (format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b)), c.a)
-    }
+    use crate::theme::tokens::css_hex_alpha as hex; // (lane infra)
 
     fn inner(svg: &str) -> &str {
         let start = svg
@@ -162,9 +160,7 @@ pub mod z {
         }
         .into()
     }
-    pub fn hex(v: u32) -> Hsla {
-        rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 1.)
-    }
+    pub use crate::theme::tokens::hex; // (lane infra) one hex helper
     /// `--z-bg-shell` (= `--z-bg-chat`)
     pub fn bg_shell() -> Hsla {
         let t = crate::ui::frame::tok::current();
@@ -747,15 +743,24 @@ pub fn frame(
         .when(r, |d| d.rounded_tr(radius).rounded_br(radius))
         .overflow_hidden()
         .child(top)
-        .child(
+        .child({
+            // (scrolling) the panel's scrollbar (ui/scrolling.rs)
+            let handle = crate::ui::scrolling::handle(&format!("{id}-body"));
             div()
-                .id(SharedString::from(format!("{id}-body")))
+                .relative()
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
-                .overflow_x_hidden()
-                .child(body),
-        )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("{id}-body")))
+                        .size_full()
+                        .overflow_y_scroll()
+                        .overflow_x_hidden()
+                        .track_scroll(&handle)
+                        .child(body),
+                )
+                .child(crate::ui::scrolling::bar(&handle, SharedString::from(format!("{id}-bar"))))
+        })
 }
 
 /// A centred notice: icon over words (`Empty` in TextSearchSidebar).
@@ -774,7 +779,7 @@ pub fn empty_state(
         .text_size(px(14.))
         .text_color(color)
         .child(icon(glyph, size, icon_color))
-        .children(lines.into_iter().map(|l| div().text_center().child(l)))
+        .children(lines.into_iter().map(|l| div().text_center().child(crate::ui::dir_text::says(l))))
 }
 
 /// The box a notice sits in (`Reason`, `Notice`, `ThreadNotice`): box
@@ -827,20 +832,14 @@ pub fn message_link(
         Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
         _ => None,
     };
-    let name = match &m.masquerade {
-        Some(v0::Masquerade { name: Some(n), .. }) => n.clone(),
-        _ => {
-            let n = s.store.display_name(&m.author, server.as_deref());
-            if n.is_empty() { m.author.clone() } else { n }
-        }
+    // `Message.username` / `Message.avatarURL`: masquerade, webhook, person
+    // (lane people: never the id)
+    let name = match crate::ui::people::carried_name(m) {
+        Some(n) => n,
+        None if m.webhook.is_some() => crate::ui::people::message_name(&s.store, m, server.as_deref()),
+        None => crate::ui::people::name(s, &m.author, server.as_deref()),
     };
-    // `masqueradeAvatarURL`: an outside picture only through the proxy
-    let picture = m
-        .masquerade
-        .as_ref()
-        .and_then(|v| v.avatar.as_deref())
-        .and_then(|a| super::avatar::proxy_file(s, a))
-        .or_else(|| super::avatar::user_avatar(s, &m.author, server.as_deref()));
+    let picture = super::avatar::message_avatar(s, m, server.as_deref());
     let colour = server
         .as_deref()
         .and_then(|sv| role_colour(s, sv, &m.author))
@@ -905,6 +904,16 @@ pub fn message_link(
                                 .truncate()
                                 .child(name),
                         )
+                        // Message.tsx: the webhook mark beside a webhook's name
+                        .when(m.webhook.is_some(), |d| {
+                            d.child(
+                                div()
+                                    .id(SharedString::from(format!("result-webhook-{}", m.id)))
+                                    .flex_none()
+                                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Webhook").into_owned()))
+                                    .child(crate::ui::menus::icons::filled("webhook", 16., z::fg_muted())),
+                            )
+                        })
                         .child(
                             div()
                                 .flex_none()
@@ -940,6 +949,16 @@ pub fn role_colour(s: &AppState, server: &str, user: &str) -> Option<Hsla> {
         }
     }
     best.and_then(|(_, c)| super::chat::css_colour(c))
+}
+
+/// The stops of a member's role colour when it is a gradient (two or
+/// more colours), else none: the name is then drawn in [`role_colour`]
+pub fn role_inks(s: &AppState, server: &str, user: &str) -> Vec<Hsla> {
+    let Some(member) = s.store.member(server, user) else { return vec![] };
+    let Some(srv) = s.store.servers.get(server) else { return vec![] };
+    let best = member.roles.iter().filter_map(|r| srv.roles.get(r)).filter(|r| r.colour.is_some()).min_by_key(|r| r.rank);
+    let inks = best.and_then(|r| r.colour.as_deref()).map(super::chat::css_colours).unwrap_or_default();
+    if inks.len() >= 2 { inks.into_iter().take(5).collect() } else { vec![] }
 }
 
 // ----------------------------------------------------- which panel is open
@@ -1062,6 +1081,7 @@ pub fn open_thread(
         let id = thread.to_owned();
         this.beside = Some(cx.new(|cx| threads::ThreadBeside::new(st, id, window, cx)));
         cx.notify();
+        cx.refresh_windows();
     });
 }
 
@@ -1114,6 +1134,9 @@ impl Panels {
         }
         self.panel = Some(panel);
         cx.notify();
+        // the chat view lays out around the panel (and hides the member
+        // list): it draws again too, not only the panel
+        cx.refresh_windows();
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
@@ -1122,6 +1145,7 @@ impl Panels {
         self.threads = None;
         self.beside = None;
         cx.notify();
+        cx.refresh_windows();
     }
 
     /// Another channel closes the panel (TextChannel.tsx: a new channel id
@@ -1192,7 +1216,7 @@ impl Render for Panels {
 /// - `panel-thread <thread id>` (a thread beside the open channel)
 /// - `panel-preview <what> [arg]`: a window with one part alone
 ///   (`search <query>`, `pins`, `threads`, `forum <channel>`, `gates`,
-///   `interactions`, `extras`)
+///   `interactions`, `extras`, `markdown [text]`, `embed-progress`)
 pub fn dev(state: &Entity<AppState>, name: &str, arg: &str, cx: &mut App) -> bool {
     let channel = state.read(cx).current_channel();
     match name {
@@ -1248,9 +1272,20 @@ fn open_with(
     e.update(cx, |this, cx| this.open(channel, panel, window, cx));
 }
 
-/// Runs `f` with the app's first window (dev commands come without one).
+/// Runs `f` with the app's main window, the biggest one (dev commands
+/// come without one; the overlay and pop-outs are smaller and may come first).
 pub fn with_window(cx: &mut App, f: impl FnOnce(&mut Window, &mut App) + 'static) {
-    let Some(handle) = cx.windows().into_iter().next() else {
+    let mut best: Option<(gpui::AnyWindowHandle, f32)> = None;
+    for w in cx.windows() {
+        if let Ok(area) = w.update(cx, |_, window, _| {
+            let s = window.viewport_size();
+            f32::from(s.width) * f32::from(s.height)
+        }) && best.as_ref().is_none_or(|b| area > b.1)
+        {
+            best = Some((w, area));
+        }
+    }
+    let Some((handle, _)) = best else {
         return;
     };
     let mut f = Some(f);
@@ -1375,6 +1410,11 @@ fn preview(state: Entity<AppState>, what: String, cx: &mut App) {
                         .into(),
                     )
                 }
+                // every text style a message can have (ui/markdown.rs)
+                "markdown" => Some(crate::ui::markdown::dev_preview(state.clone(), arg.clone(), cx)),
+                // bot cards with text and live progress bars (ui/progress_bar.rs),
+                // local only, never sent
+                "embed-progress" => Some(crate::ui::embeds::dev_progress_preview(state.clone(), cx)),
                 "interactions" => Some(crate::ui::interactions::dev_preview(
                     state.clone(),
                     channel.clone(),

@@ -11,6 +11,8 @@
 //! segmentation in the native camera path): the choice is kept, the tiles
 //! other than "Off" are shown disabled.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +21,7 @@ use gpui::{
     Render, RenderImage, SharedString, StatefulInteractiveElement, Styled, StyledImage as _, Window, div, img,
     prelude::FluentBuilder, px,
 };
-use gpui_component::{Icon, menu::PopupMenuItem, v_flex};
+use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 use zrzur_voice::{VideoSource, Videos};
@@ -210,13 +212,13 @@ impl Render for CameraPage {
             let view = view.clone();
             select(&p, "cam-device-s", shown, 220., move |mut menu, _, _| {
                 let v = view.clone();
-                menu = menu.item(PopupMenuItem::new(t("Default").into_owned()).checked(chosen.is_empty()).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(t("Default").into_owned()).checked(chosen.is_empty()).on_click(move |_, _, cx| {
                     voice_prefs::update(|p| p.preferred_video_device.clear());
                     let _ = v.update(cx, |_, cx| cx.notify());
                 }));
                 for name in &devices {
                     let (n, v) = (name.clone(), view.clone());
-                    menu = menu.item(PopupMenuItem::new(name.clone()).checked(*name == chosen).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(name.clone()).checked(*name == chosen).on_click(move |_, _, cx| {
                         let n = n.clone();
                         voice_prefs::update(|p| p.preferred_video_device = n);
                         let _ = v.update(cx, |_, cx| cx.notify());
@@ -250,7 +252,7 @@ impl Render for CameraPage {
         if self.status == Status::On {
             // `Preview`: max 480 wide, 16:9, cover, radius 16, 16px in
             let picture = match &self.frame {
-                Some(f) => img(f.clone()).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+                Some(f) => img(f.clone()).size_full().rounded(px(16.)).object_fit(ObjectFit::Cover).into_any_element(),
                 None => div().into_any_element(),
             };
             test = test.child(
@@ -272,7 +274,8 @@ impl Render for CameraPage {
         for (id, svg) in BUILT_IN {
             let name = names.iter().find(|(n, _)| *n == id).map(|(_, l)| l.clone().into_owned()).unwrap_or_default();
             let pic = Arc::new(Image::from_bytes(ImageFormat::Webp, svg.to_vec()));
-            tiles.push(tile(&p, id, name, selected(id), true, img(pic).size_full().object_fit(ObjectFit::Cover).into_any_element()));
+            // (lane detailA) the tile's inner corners (12 less its 2 px border)
+            tiles.push(tile(&p, id, name, selected(id), true, img(pic).size_full().rounded(px(10.)).object_fit(ObjectFit::Cover).into_any_element()));
         }
         // a grid of 4 columns, 12 apart, rows 16 apart, 16 padding
         let mut grid = v_flex().w_full().p(px(16.)).gap(px(16.));

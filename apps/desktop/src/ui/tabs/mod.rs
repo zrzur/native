@@ -120,6 +120,7 @@ pub fn route_path(route: &Route) -> String {
         Route::EventInvitation { code } => format!("/e/join/{code}"),
         Route::ConnectionReturn { service } => format!("/connections/{service}/return"),
         Route::PublicTournament { id } => format!("/t/{id}"),
+        Route::DiscordMove => "/discord-move".into(),
         // a page added later keeps the build green (it opens Home in a tab)
         #[allow(unreachable_patterns)]
         _ => "/app".into(),
@@ -180,6 +181,7 @@ pub fn path_route(path: &str) -> Route {
         Some("t") if seg.len() >= 2 => Route::PublicTournament { id: seg[1].clone() },
         Some("e") if seg.len() >= 2 => Route::EventLink { path: rest(1).join("/") },
         Some("connections") if seg.len() >= 2 => Route::ConnectionReturn { service: seg[1].clone() },
+        Some("discord-move") => Route::DiscordMove,
         _ => Route::Home,
     }
 }
@@ -229,7 +231,7 @@ pub fn label(s: &AppState, path: &str, tab: bool) -> Label {
             v0::Channel::SavedMessages { .. } => icon("notebook", t("Saved notes").into_owned()),
             ch @ v0::Channel::DirectMessage { .. } => {
                 let partner = s.store.dm_partner(ch);
-                let name = partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+                let name = partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
                 let url = partner.and_then(|u| crate::ui::avatar::user_avatar(s, &u.id, None));
                 Label { name, image: Some(url), icon: None, server_name: None, voice: false }
             }

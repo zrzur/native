@@ -19,10 +19,10 @@ use gpui::{
 };
 use gpui_component::{
     Icon, v_flex,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
 };
 use gpui_kit_assets::IconName as L;
-use reqwest::Url;
+use url::Url;
 use zrzur_i18n::t;
 
 use super::super::home_kit::{hrow, tok};
@@ -251,6 +251,109 @@ impl Video {
     pub fn route(&self) -> Route {
         Route::Video { site: Some(self.site.to_owned()), id: Some(self.id.clone()) }
     }
+    /// `videoPath`
+    pub fn path(&self) -> String {
+        crate::ui::tabs::route_path(&self.route())
+    }
+    /// `videoPlayer`: the player's address. `parent` is the host Twitch
+    /// shows its player on; `play`: start at once (the person just asked
+    /// for it), else it waits for a press on play.
+    pub fn player(&self, parent: &str, play: bool) -> String {
+        let id = self.id.as_str();
+        let yes = if play { "true" } else { "false" };
+        let one = if play { "1" } else { "0" };
+        let parent = if parent.is_empty() { "localhost" } else { parent };
+        match self.site {
+            "youtube" => format!("https://www.youtube-nocookie.com/embed/{}?modestbranding=1&autoplay={one}&rel=0", q(id)),
+            "youtube-short" => format!("https://www.youtube-nocookie.com/embed/{0}?modestbranding=1&autoplay={one}&rel=0&loop=1&playlist={0}", q(id)),
+            "twitch" => format!("https://player.twitch.tv/?channel={}&parent={}&autoplay={yes}", q(id), q(parent)),
+            "twitch-video" => format!("https://player.twitch.tv/?video={}&parent={}&autoplay={yes}", q(id), q(parent)),
+            "twitch-clip" => format!("https://clips.twitch.tv/embed?clip={}&parent={}&autoplay={yes}", q(id), q(parent)),
+            "kick" => format!("https://player.kick.com/{}?autoplay={yes}", q(id)),
+            "vimeo" => {
+                let (video, key) = two(id);
+                let key = if key.is_empty() { String::new() } else { format!("&h={}", q(key)) };
+                format!("https://player.vimeo.com/video/{}?dnt=1&autoplay={one}{key}", q(video))
+            }
+            "dailymotion" => format!("https://www.dailymotion.com/embed/video/{}?autoplay={one}&queue-enable=false", q(id)),
+            "facebook" => format!(
+                "https://www.facebook.com/plugins/video.php?href={}&show_text=false&autoplay={yes}",
+                q(&format!("https://www.facebook.com/watch/?v={id}"))
+            ),
+            "facebook-reel" => format!(
+                "https://www.facebook.com/plugins/video.php?href={}&show_text=false&autoplay={yes}",
+                q(&format!("https://www.facebook.com/reel/{id}"))
+            ),
+            "instagram" => format!("https://www.instagram.com/p/{}/embed/", q(id)),
+            "tiktok" => format!("https://www.tiktok.com/player/v1/{}?autoplay={one}&rel=0&description=1", q(id)),
+            "snapchat" => format!("https://www.snapchat.com/spotlight/{}/embed", q(id)),
+            "douyin" => format!("https://open.douyin.com/player/video?vid={}&autoplay={one}", q(id)),
+            "x" => format!("https://platform.twitter.com/embed/Tweet.html?id={}&dnt=true&theme=dark", q(id)),
+            "streamable" => format!("https://streamable.com/e/{}?autoplay={one}", q(id)),
+            "bilibili" => {
+                let which = match id.strip_prefix("av") {
+                    Some(n) => format!("aid={}", q(n)),
+                    None => format!("bvid={}", q(id)),
+                };
+                format!("https://player.bilibili.com/player.html?{which}&autoplay={one}&high_quality=1&danmaku=0")
+            }
+            "youku" => format!("https://player.youku.com/embed/{}", q(id)),
+            "tencent" => format!("https://v.qq.com/txp/iframe/player.html?vid={}&autoplay={yes}", q(id)),
+            "niconico" => format!("https://embed.nicovideo.jp/watch/{}?autoplay={one}", q(id)),
+            "naver-tv" => format!("https://tv.naver.com/embed/{}?autoPlay={yes}", q(id)),
+            "chzzk-clip" => format!("https://chzzk.naver.com/embed/clip/{}", q(id)),
+            "soop" => format!("https://vod.sooplive.co.kr/player/{}/embed?autoPlay={yes}&showChat=false", q(id)),
+            "ted" => format!("https://embed.ted.com/talks/{}", q(id)),
+            "loom" => format!("https://www.loom.com/embed/{}?autoplay={one}", q(id)),
+            "spotify" => {
+                let (kind, item) = two(id);
+                format!("https://open.spotify.com/embed/{kind}/{}", q(item))
+            }
+            "soundcloud" => format!(
+                "https://w.soundcloud.com/player/?url={}&visual=true&auto_play={yes}",
+                q(&format!("https://soundcloud.com/{}", id.split(':').collect::<Vec<_>>().join("/")))
+            ),
+            "deezer" => {
+                let (kind, item) = two(id);
+                format!("https://widget.deezer.com/widget/dark/{kind}/{}", q(item))
+            }
+            _ => self.on_site(),
+        }
+    }
+}
+
+/// `videoFromEmbed`: a message's player as a video (the link service read
+/// the link: YouTube, Twitch), or the message's own link is one of [`SITES`].
+pub fn video_from_embed(special: &zrzur_core::models::Special, link: Option<&str>) -> Option<Video> {
+    use zrzur_core::models::{Special, TwitchType};
+    match special {
+        Special::YouTube { id, .. } => link.and_then(video_from_link).or_else(|| clean_video("youtube", id)),
+        Special::Twitch { content_type, id } => clean_video(
+            match content_type {
+                TwitchType::Channel => "twitch",
+                TwitchType::Video => "twitch-video",
+                TwitchType::Clip => "twitch-clip",
+            },
+            id,
+        ),
+        _ => link.and_then(video_from_link),
+    }
+}
+
+/// `startVideo` / `videoStarted`: videos asked for in this run (only these
+/// start by themselves; a tab brought back after a restart waits for play).
+static STARTED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn start_video(path: &str) {
+    if let Ok(mut s) = STARTED.lock()
+        && !s.iter().any(|p| p == path)
+    {
+        s.push(path.to_owned());
+    }
+}
+
+pub fn video_started(path: &str) -> bool {
+    STARTED.lock().is_ok_and(|s| s.iter().any(|p| p == path))
 }
 
 /// `cleanVideo`: a site and an id, only when both are known and well formed.
@@ -650,8 +753,43 @@ impl Page {
             Shape::Audio | Shape::Post => 560.,
             Shape::Wide => 960.,
         };
-        let open = parts::icon_button(&p, "video-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), Variant::Filled)
+        // the browser button only shows when the player cannot play here
+        let plays = crate::ui::web_player::supported() && !crate::ui::web_player::failed(&format!("video:{}:{}", video.site, video.id));
+        let open = parts::icon_button(&p, "video-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), if plays { Variant::Outlined } else { Variant::Filled })
             .on_click(move |_, window, cx| crate::ui::interactions::open_link(&page, window, cx));
+        // the site's own player plays here (Windows: a web view, as the
+        // web's frame); elsewhere the stage opens the site in the browser
+        if crate::ui::web_player::supported() {
+            let origin = crate::ui::modals::app_origin();
+            let parent = Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "zrzur.com".into());
+            let address = video.player(&parent, video_started(&video.path()));
+            let key = format!("video:{}:{}", video.site, video.id);
+            let painted = crate::ui::web_player::painted(&key);
+            let failed = crate::ui::web_player::failed(&key);
+            if !failed {
+                return v_flex()
+                    .size_full()
+                    .child(header(Icon::new(L::Play).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned()))
+                    .child(
+                        div().flex_1().min_h_0().w_full().p(px(16.)).flex().items_center().justify_center().child(
+                            div()
+                                .relative()
+                                .w_full()
+                                // a wide video fills the tab's width at 16:9
+                                .when(shape != Shape::Wide, |d| d.max_w(px(stage_w)))
+                                .max_h_full()
+                                .when(shape == Shape::Wide, |d| d.aspect_ratio(16. / 9.))
+                                .when(shape == Shape::Tall, |d| d.h(px(640.)))
+                                .when(shape == Shape::Audio, |d| d.h(px(352.)))
+                                .when(shape == Shape::Post, |d| d.h(px(480.)))
+                                .rounded(px(crate::ui::web_player::RADIUS))
+                                .when(!painted, |d| d.bg(tok::box_bg()))
+                                .child(crate::ui::web_player::surface(key, address, None)),
+                        ),
+                    )
+                    .into_any_element();
+            }
+        }
         v_flex()
             .size_full()
             .child(header(Icon::new(L::Play).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned()))

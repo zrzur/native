@@ -2,13 +2,15 @@
 //! `audit/AuditLog.tsx` (with `auditQuery.ts`): who changed what and when,
 //! by day, filtered by person and kind of action, 50 at a time.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::HashMap;
 
 use gpui::{
     Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{Icon, menu::PopupMenuItem, v_flex};
+use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
 use zrzur_i18n::t;
@@ -249,12 +251,12 @@ impl AuditLogPage {
         let m1 = me.clone();
         let person = parts::select(p, "audit-person", actor_label, 300., move |mut menu, _, _| {
             let m = m1.clone();
-            menu = menu.item(PopupMenuItem::new(t("Everyone").into_owned()).on_click(move |_, _, cx| {
+            menu = menu.item(SelectItem::new(t("Everyone").into_owned()).on_click(move |_, _, cx| {
                 let _ = m.update(cx, |this, cx| this.set_actor(String::new(), cx));
             }));
             for (id, name) in people.clone() {
                 let m = m1.clone();
-                menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(name).on_click(move |_, _, cx| {
                     let id = id.clone();
                     let _ = m.update(cx, |this, cx| this.set_actor(id, cx));
                 }));
@@ -265,7 +267,7 @@ impl AuditLogPage {
         let action = parts::select(p, "audit-action", group_label, 300., move |mut menu, _, _| {
             for (g, name) in groups() {
                 let m = me.clone();
-                menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(name).on_click(move |_, _, cx| {
                     let _ = m.update(cx, |this, cx| this.set_group(g, cx));
                 }));
             }

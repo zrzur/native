@@ -12,9 +12,6 @@ use gpui::{
     AnyElement, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, RenderImage, SharedString,
     StatefulInteractiveElement, Styled, StyledImage as _, div, img, prelude::FluentBuilder, px, rgba,
 };
-use gpui_component::{
-    h_flex,
-};
 use zrzur_i18n::t;
 use zrzur_voice::{Signal, VideoSource};
 
@@ -74,7 +71,8 @@ fn plate_button(id: SharedString, glyph: &'static str, label: String, off: bool,
         .flex()
         .items_center()
         .justify_center()
-        .rounded_full()
+        // (lane buttons) no icon in a circle (Maher)
+        .rounded(px(8.))
         .cursor_pointer()
         .hover(|d| d.bg(rgba(0xffffff29)))
         .child(icon(glyph, 18., color))
@@ -126,7 +124,9 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
 
     // the picture, or the avatar (min(30%, 112 px), at least 48)
     let body = match &d.image {
-        Some(image) => img(image.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element(),
+        // (lane detailA) the tile's inner corners (12 less its 1 px border):
+        // GPUI clips the frame square
+        Some(image) => img(image.clone()).size_full().rounded(px(11.)).object_fit(ObjectFit::Contain).into_any_element(),
         None => {
             let size = (h * 0.3).min(112.).max(48.);
             div().size_full().flex().items_center().justify_center().child(avatar(d.avatar.clone(), size, p, None)).into_any_element()
@@ -233,8 +233,10 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         });
     // the speaking ring lights at once (90 ms) and fades slowly (300 ms)
     let ring_id = SharedString::from(format!("vc-ring:{}:{:?}", d.key.0, d.key.1));
+    // (lane motion) someone joining fades in and settles (kit/pop.rs live_enter)
+    let join_key = format!("{}:{:?}", d.key.0, d.key.1);
     let Some((state, channel)) = d.menu.clone().filter(|_| d.joined && !d.me) else {
-        return crate::ui::kit::presence::ring(border_hover(tile, &ring_id), ring_id, speaking, 12., online);
+        return crate::ui::kit::pop::live_enter(crate::ui::kit::presence::ring(border_hover(tile, &ring_id), ring_id, speaking, 12., online), "vc-tiles", &join_key);
     };
     // the participant menu (ui/menus): local volume, mute for me, and with
     // the right permissions server mute, deafen, move and disconnect
@@ -243,7 +245,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         cx.stop_propagation();
         crate::ui::menus::open_voice_participant_menu(&state, &channel, &who, screen, ev.position, window, cx);
     });
-    crate::ui::kit::presence::ring(border_hover(tile, &ring_id), ring_id, speaking, 12., online)
+    crate::ui::kit::pop::live_enter(crate::ui::kit::presence::ring(border_hover(tile, &ring_id), ring_id, speaking, 12., online), "vc-tiles", &join_key)
 }
 
 /// (lane motion) `transition: border-color .3s ease`: the tile's border

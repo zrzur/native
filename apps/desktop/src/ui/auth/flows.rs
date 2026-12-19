@@ -8,7 +8,7 @@ use gpui::{
     prelude::*, px,
 };
 use gpui_component::input::InputState;
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_core::{Api, ApiError};
 use zrzur_i18n::t;
@@ -482,6 +482,12 @@ impl LoginView {
     /// cancelling the deletion.
     fn keep_account(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy {
+            return;
+        }
+        // (lane passkey) after a passkey sign-in the passkey is asked again
+        if self.passkey_last {
+            self.flow = Flow::Login;
+            self.passkey_sign_in(true, window, cx);
             return;
         }
         let email = self.email.read(cx).value().trim().to_owned();

@@ -11,7 +11,7 @@ use gpui::{
     Context, Div, FontWeight, IntoElement, ObjectFit, ParentElement, SharedString, Styled, Window, div, img, prelude::*,
     px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::t;
 
@@ -143,7 +143,7 @@ impl LoginView {
                     .gap(px(10.))
                     .cursor_pointer()
                     .child(picture(mark, 32.))
-                    .child(text(t("Zrzur").into_owned(), 22., 30., FontWeight::BOLD, p.header_primary))
+                    .child(crate::ui::pages::design_bits::brand_name(p.header_primary))
                     .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Login, window, cx))),
             )
             .child({
@@ -179,7 +179,7 @@ impl LoginView {
                 .bg(box_bg)
                 .border_1()
                 .border_color(box_border)
-                .child(div().h(px(180.)).bg(crate::ui::frame::tok::current().bg_raised))
+                .child(div().h(px(180.)).rounded_t(px(crate::ui::kit::shape::card() - 1.)).bg(crate::ui::frame::tok::current().bg_raised))
                 .child(
                     v_flex()
                         .gap(px(12.))
@@ -252,14 +252,17 @@ impl LoginView {
         let inviter_avatar = self.file(data.get("user_avatar"), "avatars");
         let users = self.art.icon("users", 16., p.fg_secondary, 0., 0.);
 
-        let banner = div().h(px(180.)).w_full().bg(crate::ui::frame::tok::current().bg_raised).overflow_hidden().children(
-            banner.map(|u| img(u).size_full().object_fit(ObjectFit::Cover)),
+        // (lane detailA) the banner takes the card's top corners (GPUI clips
+        // square); the server icon is round, its ring a padding of the page colour
+        let top = crate::ui::kit::shape::card() - 1.;
+        let banner = div().h(px(180.)).w_full().rounded_t(px(top)).bg(crate::ui::frame::tok::current().bg_raised).overflow_hidden().children(
+            banner.map(|u| img(u).size_full().rounded_t(px(top)).object_fit(ObjectFit::Cover)),
         );
-        let icon_el = div().p(px(4.)).rounded(px(14.)).bg(p.bg_app).child(match icon {
-            Some(u) => img(u).size(px(88.)).rounded(px(20.)).object_fit(ObjectFit::Cover).into_any_element(),
+        let icon_el = div().p(px(4.)).rounded_full().bg(p.bg_app).child(match icon {
+            Some(u) => img(u).size(px(88.)).rounded_full().object_fit(ObjectFit::Cover).into_any_element(),
             None => div()
                 .size(px(88.))
-                .rounded(px(20.))
+                .rounded_full()
                 .bg(p.field)
                 .flex()
                 .items_center()

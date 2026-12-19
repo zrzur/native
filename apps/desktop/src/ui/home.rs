@@ -18,7 +18,7 @@ use serde_json::Value;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_args, t_ctx};
 
-use super::avatar::{avatar, presence_of, user_avatar};
+use super::avatar::{Ring, avatar, avatar_on, presence_of, user_avatar};
 use super::frame::square_avatar;
 use super::home_kit::{self as kit, hrow, icon, tok};
 use crate::state::{AppState, Phase, Route, SettingsTarget, StateEvent};
@@ -140,7 +140,7 @@ pub fn conversation_name(s: &AppState, channel: &v0::Channel) -> String {
         v0::Channel::DirectMessage { .. } => s
             .store
             .dm_partner(channel)
-            .map(|u| s.store.display_name(&u.id, None))
+            .map(|u| crate::ui::people::name_in(&s.store, &u.id, None))
             .unwrap_or_default(),
         v0::Channel::Group { name, .. } => name.clone(),
         v0::Channel::TextChannel { name, .. } => name.clone(),
@@ -507,11 +507,12 @@ impl Render for HomeView {
                     .items_center()
                     .gap(px(16.))
                     .min_w_0()
-                    .child(avatar(
+                    .child(avatar_on(
                         me.as_ref().and_then(|u| user_avatar(s, &u.id, None)),
                         64.,
                         &p,
                         Some(presence_of(&p, me.as_ref())),
+                        Ring::on(tok::box_bg()),
                     ))
                     .child(
                         v_flex()
@@ -602,7 +603,7 @@ impl Render for HomeView {
                 grid = grid.child(
                     server_tile(SharedString::from(format!("home-server-{}", server.id)), unread)
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&sid, cx)))
-                        .child(super::frame::square_avatar_on(url, &server.name, 48., tok::bg_raised()))
+                        .child(super::frame::server_icon_on(url, &server.name, 48., tok::bg_raised()))
                         .child(tile_label(&server.name, unread)),
                 );
             }
@@ -641,11 +642,12 @@ impl Render for HomeView {
         if !online.is_empty() {
             let mut row = div().flex().flex_wrap().gap(px(8.));
             for friend in &online {
-                let fname = s.store.display_name(&friend.id, None);
+                let fname = crate::ui::people::name_in(&s.store, &friend.id, None);
                 let (st, fid) = (self.state.clone(), friend.id.clone());
                 row = row.child(
                     hrow()
                         .id(SharedString::from(format!("home-friend-{}", friend.id)))
+                        .group(SharedString::from(format!("home-friend-{}", friend.id)))
                         .max_w(px(220.))
                         .h(px(44.))
                         .gap(px(8.))
@@ -663,11 +665,13 @@ impl Render for HomeView {
                             move |window, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
                         })
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_dm(&fid, cx)))
-                        .child(avatar(
+                        .child(avatar_on(
                             user_avatar(s, &friend.id, None),
                             32.,
                             &p,
                             Some(presence_of(&p, Some(friend))),
+                            // the page under the chip, and its hover fill
+                            Ring::on(tok::bg_page()).hover(SharedString::from(format!("home-friend-{}", friend.id)), tok::bg_raised()),
                         ))
                         .child(
                             kit::auto_dir(&fname)
@@ -697,6 +701,9 @@ impl Render for HomeView {
         // ---- footer: quiet links
         let st = self.state.clone();
         let st2 = self.state.clone();
+        // (lane dmove) "Move a server from Discord", where the move is open
+        let moving = crate::ui::discord_move::available(&self.state, cx);
+        let st_move = self.state.clone();
         let footer = div()
             .flex()
             .flex_wrap()
@@ -705,6 +712,12 @@ impl Render for HomeView {
             .pt(px(16.))
             .border_t_1()
             .border_color(tok::border_subtle())
+            .when(moving, |d| {
+                d.child(
+                    quiet("home-discord-move", "sign-in", t("Move a server from Discord").into_owned())
+                        .on_click(move |_, window, cx| crate::ui::discord_move::open(window, cx, &st_move, None)),
+                )
+            })
             .child(
                 quiet("home-feedback", "chat-centered-text", t("Give feedback").into_owned())
                     .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("feedback".into()), cx))),
@@ -766,6 +779,9 @@ impl HomeView {
             .child(icon("plus", 20., crate::ui::frame::tok::current().on_accent))
             .child(t("Create your server").into_owned());
         let (st1, st2, st3) = (self.state.clone(), self.state.clone(), self.state.clone());
+        // (lane dmove) `moveAvailability(client()).open`
+        let moving = crate::ui::discord_move::available(&self.state, _cx);
+        let st4 = self.state.clone();
         let ways = div()
             .w_full()
             .flex()
@@ -782,6 +798,17 @@ impl HomeView {
                     super::modals::join_server(window, cx, &st1);
                 }),
             )
+            .when(moving, |d| {
+                d.child(
+                    way(
+                        "home-way-discord-move",
+                        "sign-in",
+                        t("Move your server from Discord").into_owned(),
+                        t("Channels, roles and emoji come over in a few clicks.").into_owned(),
+                    )
+                    .on_click(move |_, window, cx| crate::ui::discord_move::open(window, cx, &st4, None)),
+                )
+            })
             .child(
                 way(
                     "home-way-discover",

@@ -16,6 +16,8 @@
 //! toast (the native settings have none yet); text boxes save when they
 //! lose focus or on Enter (the web's `change` event).
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Mutex;
@@ -28,11 +30,10 @@ use gpui::{
 use gpui_component::{
     Icon,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
-    menu::PopupMenuItem,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
-use reqwest::Method;
+use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use zrzur_i18n::t;
@@ -49,6 +50,10 @@ use crate::ui::{api_call, colors};
 /// `resolveAssistant`: (service address, bot id), or None when the page is
 /// switched off.
 pub fn service() -> Option<(String, String)> {
+    // (secfix) the token goes there: only a development build takes an address
+    if !cfg!(debug_assertions) {
+        return None;
+    }
     let url = std::env::var("ZRZUR_ASSISTANT_URL").ok()?.trim().trim_end_matches('/').to_owned();
     let id = std::env::var("ZRZUR_ASSISTANT_BOT_ID").ok()?.trim().to_owned();
     if url.is_empty() || id.is_empty() {
@@ -85,33 +90,22 @@ fn set_session(token: Option<(String, u64)>) {
 }
 
 /// `request`: an answer, or the HTTP status (0: not reached). A 401 ends
-/// the session.
-async fn request(method: Method, path: String, body: Option<Value>) -> Result<Value, u16> {
+/// the session. (lane infra) The client (origin-only redirects, timeouts,
+/// bearer token) lives in `zrzur_core::routes_ui::assistant_request`.
+async fn request(method: Op, path: String, body: Option<Value>) -> Result<Value, u16> {
     let Some((base, _)) = service() else { return Err(0) };
-    let mut req = reqwest::Client::new().request(method, format!("{base}{path}"));
-    if let Some(token) = session_token() {
-        req = req.bearer_auth(token);
+    let r = zrzur_core::routes_ui::assistant_request(&base, session_token(), method, &path, body).await;
+    if matches!(r, Err(401)) {
+        set_session(None);
     }
-    if let Some(body) = body {
-        req = req.json(&body);
-    }
-    let resp = req.send().await.map_err(|_| 0u16)?;
-    let status = resp.status().as_u16();
-    let data: Value = resp.json().await.unwrap_or(Value::Null);
-    if !(200..300).contains(&status) {
-        if status == 401 {
-            set_session(None);
-        }
-        return Err(status);
-    }
-    Ok(data)
+    r
 }
 
 /// A request to the Assistant from a view (`crate::runtime::run` keeps it
 /// on the Tokio runtime).
 fn call<V: 'static>(
     cx: &mut Context<V>,
-    method: Method,
+    method: Op,
     path: String,
     body: Option<Value>,
     done: impl FnOnce(&mut V, Result<Value, u16>, &mut Context<V>) + 'static,
@@ -446,7 +440,7 @@ impl AssistantPage {
                 cx.notify();
                 return;
             };
-            call(cx, Method::POST, "/api/session".into(), Some(json!({ "code": code, "verifier": verifier })), |this: &mut Self, r, cx| {
+            call(cx, Op::Create, "/api/session".into(), Some(json!({ "code": code, "verifier": verifier })), |this: &mut Self, r, cx| {
                 this.busy = false;
                 match r.ok().and_then(|v| Some((v["session"].as_str()?.to_owned(), v["expires_in"].as_u64().unwrap_or(0)))) {
                     Some(session) => {
@@ -468,7 +462,7 @@ impl AssistantPage {
 
     fn load(&mut self, cx: &mut Context<Self>) {
         if self.meta.as_ref().is_none_or(|m| m.is_err()) {
-            call(cx, Method::GET, "/api/meta".into(), None, |this: &mut Self, r, cx| {
+            call(cx, Op::Read, "/api/meta".into(), None, |this: &mut Self, r, cx| {
                 this.meta = Some(r);
                 cx.notify();
             });
@@ -477,8 +471,8 @@ impl AssistantPage {
     }
 
     fn refetch(&mut self, cx: &mut Context<Self>) {
-        call(cx, Method::GET, self.base(), None, |this: &mut Self, r, cx| {
-            if r == Err(401) {
+        call(cx, Op::Read, self.base(), None, |this: &mut Self, r, cx| {
+            if matches!(r, Err(401)) {
                 this.ready = false;
             }
             this.data = Some(r);
@@ -487,7 +481,7 @@ impl AssistantPage {
     }
 
     /// `apply`: the page shows the server's answer, or says what went wrong.
-    fn apply(&mut self, method: Method, path: String, body: Value, cx: &mut Context<Self>) {
+    fn apply(&mut self, method: Op, path: String, body: Value, cx: &mut Context<Self>) {
         self.error = None;
         call(cx, method, path, Some(body), |this: &mut Self, r, cx| {
             match r {
@@ -508,12 +502,12 @@ impl AssistantPage {
 
     fn change_module(&mut self, module: &str, patch: Value, cx: &mut Context<Self>) {
         let path = format!("{}/modules/{}", self.base(), zrzur_core::api::seg(module));
-        self.apply(Method::PATCH, path, patch, cx);
+        self.apply(Op::Change, path, patch, cx);
     }
 
     fn change_global(&mut self, patch: Value, cx: &mut Context<Self>) {
         let path = format!("{}/global", self.base());
-        self.apply(Method::PATCH, path, patch, cx);
+        self.apply(Op::Change, path, patch, cx);
     }
 
     fn config(&self) -> Value {
@@ -602,7 +596,7 @@ impl AssistantPage {
     /// `downloadJson`: asks where, then writes the answer of `path`.
     fn export(&mut self, path: String, name: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let r = crate::runtime::run(request(Method::GET, path, None)).await.unwrap_or(Err(0));
+            let r = crate::runtime::run(request(Op::Read, path, None)).await.unwrap_or(Err(0));
             let data = match r {
                 Ok(d) => d,
                 Err(status) => {
@@ -641,7 +635,7 @@ impl AssistantPage {
                 Some(data) => {
                     this.file_problem = None;
                     let path = format!("{}/import", this.base());
-                    this.apply(Method::POST, path, data, cx);
+                    this.apply(Op::Create, path, data, cx);
                 }
                 None => {
                     this.file_problem = Some(t("That file can't be read.").into_owned());
@@ -715,7 +709,7 @@ fn labelled_select(p: &Palette, id: String, title: String, value: String, items:
         .child(parts::select(p, SharedString::from(id), value, 320., move |mut menu, _, _| {
             for (v, name) in items.clone() {
                 let (w, pick) = (w.clone(), pick.clone());
-                menu = menu.item(PopupMenuItem::new(name).checked(v == chosen).on_click(move |_, _, cx| {
+                menu = menu.item(SelectItem::new(name).checked(v == chosen).on_click(move |_, _, cx| {
                     let _ = w.update(cx, |this, cx| pick(this, v.clone(), cx));
                 }));
             }
@@ -907,7 +901,7 @@ impl AssistantPage {
                         let preset = preset.clone();
                         let _ = w.update(cx, |this, cx| {
                             let path = format!("{}/wizard", this.base());
-                            this.apply(Method::POST, path, json!({ "preset": preset }), cx);
+                            this.apply(Op::Create, path, json!({ "preset": preset }), cx);
                         });
                     })
                     .into_any_element()
@@ -1007,7 +1001,7 @@ impl AssistantPage {
         let above = strings(&data["health"]["rolesAbove"]);
         let w = cx.entity().downgrade();
         let s = self.state.read(cx);
-        let user_name = |id: &str| s.store.user(id).map(|u| u.username.clone()).unwrap_or_else(|| id.to_owned());
+        let user_name = |id: &str| crate::ui::people::username(s, id).unwrap_or_else(|| crate::ui::people::name(s, id, None));
         let mut sec = parts::untitled();
         let mut first = row("assistant-perms", if missing.is_empty() { t("All permissions are in place") } else { t("Some permissions are missing") }.into_owned())
             .icon_el(Icon::new(if missing.is_empty() { L::CircleCheck } else { L::CircleAlert }).size(px(20.)).text_color(if missing.is_empty() { p.success } else { p.warning }))
@@ -1320,7 +1314,7 @@ impl PurgeDialog {
         self.error = None;
         let path = format!("/api/servers/{}/modules/{}/purge", zrzur_core::api::seg(&self.server), zrzur_core::api::seg(&self.module));
         cx.spawn_in(window, async move |this, cx| {
-            let r = crate::runtime::run(request(Method::POST, path, Some(json!({})))).await.unwrap_or(Err(0));
+            let r = crate::runtime::run(request(Op::Create, path, Some(json!({})))).await.unwrap_or(Err(0));
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy = false;
                 match r {

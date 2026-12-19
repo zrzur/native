@@ -1,5 +1,5 @@
 //! Play files headless and print what happens:
-//!   cargo run -p zrzur-media --example probe -- <file-or-url>... [--secs N] [--size WxH]
+//!   cargo run -p zrzur-media --features probe --example probe -- <file-or-url>... [--secs N] [--size WxH]
 //! Env: PROBE_WAVE=1 (waveform and length only), PROBE_DEVICES=1 (list the
 //! speakers as Voice & Video names them), PROBE_DEVICE=<name> (play there),
 //! PROBE_ALL=1 (every poster at once), PROBE_KEEP, PROBE_CAP_MB, PROBE_DEBUG

@@ -5,11 +5,11 @@
 //! the message text size is live. Other choices show the web's layout.
 
 use gpui::{Context, Entity, FontWeight, Hsla, InteractiveElement, StatefulInteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, prelude::FluentBuilder, px, relative, rgb};
-use gpui_component::{Icon, h_flex, v_flex};
+use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
-use super::parts::{self, hrow, row, section, segmented, slider, slider_value, text, toggle};
+use super::parts::{self, hrow, row, section, segmented, slider, slider_value, toggle};
 use crate::state::AppState;
 use crate::ui::colors;
 
@@ -105,19 +105,9 @@ fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), ac
                 .gap(px(4.))
                 .px(px(2.))
                 .child(crate::ui::settings::parts::text_one(t(name), 13., 18., FontWeight::MEDIUM, if active { p.fg_primary } else { p.fg_secondary }).truncate())
-                .child(if active {
-                    div()
-                        .size(px(16.))
-                        .flex_none()
-                        .rounded_full()
-                        .bg(p.accent)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(Icon::new(L::Check).size(px(12.)).text_color(gpui::white()))
-                } else {
-                    crate::ui::kit::hrow().flex_none().gap(px(3.)).child(div().size(px(8.)).rounded_full().bg(c(accent)))
-                }),
+                // (lane sweep) Maher's rule: the accent border marks the
+                // chosen theme; no circled check, every card keeps its dot
+                .child(crate::ui::kit::hrow().flex_none().gap(px(3.)).child(div().size(px(8.)).rounded_full().bg(c(accent)))),
         )
 }
 
@@ -201,7 +191,12 @@ impl Render for AppearancePage {
                 row("ap-screen", t("Screen layout"))
                     .icon(L::Columns2)
                     .description(t("Parts on top of each other for a tall screen, each showing what you choose."))
-                    .navigational(),
+                    .navigational()
+                    // (lane tall) it opened nothing: the row goes to its page
+                    .on_click({
+                        let st = st.clone();
+                        move |_, cx| st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("screen-layout".into()), cx))
+                    }),
             )
             .row(row("ap-density", t("Density")).icon(L::List).description(t("How much space lists and messages use.")).control(segmented(
                 &p,

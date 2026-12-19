@@ -1,0 +1,24 @@
+[package]
+name = "zrzur-ui-kit"
+description = "Zrzur's design kit (the web's components/ui parts), motion, right-to-left text and the image cache, for GPUI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zrzur-design = { path = "../zrzur-design" }
+zrzur-i18n = { path = "../zrzur-i18n" }
+zrzur-bidi = { path = "../zrzur-bidi" }
+zrzur-logic = { path = "../zrzur-logic" }
+gpui = "=0.3.0"
+gpui-component = "=1.0.0"
+gpui-kit-assets = "=1.0.0"
+gpui-base = "=1.0.0"
+# selection.rs: word bounds for a double click (already in Cargo.lock)
+unicode-segmentation = "=1.14.0"
+log = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+# motion.rs: the system's "Animation effects" switch
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }

@@ -4,7 +4,7 @@
 //! ZRZUR_TOKEN=<token> cargo run -p zrzur-core --example hello
 //! ZRZUR_BOT=1 ZRZUR_TOKEN=<bot token> cargo run -p zrzur-core --example hello
 //! ```
-//! `ZRZUR_API` picks the server (default: the local stack, http://127.0.0.1:54702).
+//! `ZRZUR_API` picks the server (default: Zrzur's own, https://api.zrzur.com; the local stack is http://127.0.0.1:54702).
 
 use zrzur_core::prelude::*;
 

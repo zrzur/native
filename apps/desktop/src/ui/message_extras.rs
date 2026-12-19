@@ -629,12 +629,22 @@ pub fn message_request_banner(
     cx: &App,
 ) -> Option<AnyElement> {
     let s = state.read(cx);
-    let Some(v0::Channel::DirectMessage { recipients, .. }) = s.store.channels.get(channel) else {
+    let Some(dm @ v0::Channel::DirectMessage { recipients, .. }) = s.store.channels.get(channel) else {
         return None;
     };
+    // only for a real request (web `isPendingRequest`): sent to me by someone
+    // who is not my friend; never between friends (Maher 2026-12-15). The
+    // under-18 warning also only for someone who is not a friend.
+    let friends = s
+        .store
+        .dm_partner(dm)
+        .is_some_and(|u| u.relationship == v0::RelationshipStatus::Friend);
+    if friends || (!minor && !crate::ui::requests::is_pending_request(s, dm)) {
+        return None;
+    }
     let me = s.store.me().map(|u| u.id.clone())?;
     let other = recipients.iter().find(|r| **r != me)?.clone();
-    let name = s.store.display_name(&other, None);
+    let name = crate::ui::people::name_in(&s.store, &other, None);
     let (ch, st) = (channel.to_owned(), state.clone());
     let (title, body) = if minor {
         (
@@ -671,12 +681,33 @@ pub fn message_request_banner(
                 .on_click(move |_, window, cx| f(window, cx))
                 .child(t(words).into_owned())
         };
+    // accepts the conversation itself (web `acceptRequest`), not a friend
+    // request: between friends that answered "Already friends" and the box
+    // stayed (Maher 2026-12-15)
     let accept = {
-        let (st, other) = (st.clone(), other.clone());
+        let (st, ch) = (st.clone(), ch.clone());
         Box::new(move |_: &mut Window, cx: &mut App| {
-            st.update(cx, |s, cx| {
-                s.relation(crate::state::Relation::Accept, &other, cx)
+            let Some(api) = panels::api(&st, cx) else {
+                return;
+            };
+            let (st, ch) = (st.clone(), ch.clone());
+            cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+                let c = ch.clone();
+                let result = panels::call(async move { api.accept_request(&c).await }).await;
+                let _ = cx.update(|cx| match result {
+                    Ok(()) => st.update(cx, |s, cx| {
+                        if let Some(v0::Channel::DirectMessage { request_for, request_spam, .. }) =
+                            s.store.channels.get_mut(&ch)
+                        {
+                            *request_for = None;
+                            *request_spam = false;
+                        }
+                        cx.notify();
+                    }),
+                    Err(e) => st.update(cx, |s, cx| s.show_error(e.text, cx)),
+                });
             })
+            .detach();
         })
     };
     let block = {
@@ -724,10 +755,12 @@ pub fn message_request_banner(
     Some(
         v_flex()
             .id("message-request")
-            .gap(px(12.))
+            .gap(px(14.))
             .mx(px(16.))
-            .mb(px(8.))
-            .p(px(16.))
+            // in the message box's place: same bottom margin as the box
+            .mb(px(16.))
+            .px(px(20.))
+            .py(px(16.))
             .rounded(px(z::BOX_RADIUS))
             .border_1()
             .border_color(z::box_border())
@@ -755,7 +788,8 @@ pub fn message_request_banner(
                                 panels::start_text(div())
                                     .text_size(px(14.))
                                     .text_color(z::fg_secondary())
-                                    .child(body),
+                                    // (lane sweep) a name in an Arabic sentence: laid out right to left
+                                    .child(crate::ui::dir_text::says(body)),
                             ),
                     ),
             )
@@ -946,7 +980,7 @@ pub fn game_invite_card(
         Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
         _ => None,
     };
-    let author = s.store.display_name(&message.author, server.as_deref());
+    let author = crate::ui::people::name_in(&s.store, &message.author, server.as_deref());
     let game = invite.game.name.clone();
     let art = invite
         .game
@@ -1007,7 +1041,7 @@ pub fn game_invite_card(
                             .items_center()
                             .justify_center()
                             .child(match art {
-                                Some(url) => gpui::img(url).size_full().into_any_element(),
+                                Some(url) => gpui::img(url).size_full().rounded(px(10.)).into_any_element(),
                                 None => div()
                                     .text_size(px(22.))
                                     .font_weight(FontWeight::BOLD)

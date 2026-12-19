@@ -123,19 +123,25 @@ impl Studio {
                 });
                 return;
             };
-            // a name safe on every system
-            let clean: String = name.chars().map(|c| if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() { '-' } else { c }).collect();
-            let clean = if clean.trim().trim_matches('.').is_empty() { "design.png".to_owned() } else { clean.trim().to_owned() };
+            // a name safe on every system (no device names, no invisible
+            // characters); into a folder: a new file, never over one there
+            let clean = zrzur_logic::common::file_name::safe_file_name(&name, "design.png");
             let path = match into {
-                Some(dir) => Some(dir.join(&clean)),
+                Some(dir) => zrzur_logic::common::file_name::create_unique(&dir, &clean, "design.png").ok().map(|(p, _)| p),
                 None => {
                     let rx = cx.update(|cx| cx.prompt_for_new_path(&dir, Some(&clean)));
                     rx.await.ok().and_then(Result::ok).flatten()
                 }
             };
-            if let Some(path) = path
-                && std::fs::write(&path, &bytes).is_err()
-            {
+            let written = path.map(|path| {
+                let ok = std::fs::write(&path, &bytes).is_ok();
+                if ok {
+                    // (a drive without streams keeps the file unmarked)
+                    let _ = zrzur_logic::common::file_name::mark_from_internet(&path);
+                }
+                ok
+            });
+            if written == Some(false) {
                 let _ = this.update(cx, |v, cx| {
                     v.error = Some(t("The copy could not be downloaded.").into_owned());
                     cx.notify();

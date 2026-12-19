@@ -20,7 +20,7 @@ use crate::state::AppState;
 use crate::ui::modals::frame;
 use crate::ui::modals::plus::{self, BillErr};
 use crate::ui::settings::parts::{self, Variant, hrow};
-use crate::ui::{arg, colors, tf};
+use crate::ui::colors;
 
 #[derive(Clone)]
 enum Card {
@@ -89,6 +89,31 @@ pub fn code_in_message(content: &str) -> Option<String> {
     }
 }
 
+/// (lane giftupd) Development builds only: a local stack whose backend
+/// predates K35 (no `POST /billing/gifts/lookup|redeem`, 404) is asked on
+/// the older paths, so gift links can be tested there. A release build
+/// never puts the code in a path.
+async fn old_route_fallback(
+    api: &zrzur_core::Api,
+    code: &str,
+    redeem: bool,
+    first: Result<v0::GiftCode, zrzur_core::ApiError>,
+) -> Result<v0::GiftCode, zrzur_core::ApiError> {
+    #[cfg(debug_assertions)]
+    if let Err(e) = &first
+        && e.status() == Some(404)
+        && is_gift_code(code)
+    {
+        return if redeem {
+            api.post(&format!("/billing/gifts/{code}/redeem"), &serde_json::json!({})).await
+        } else {
+            api.get(&format!("/billing/gifts/{code}")).await
+        };
+    }
+    let _ = (api, code, redeem);
+    first
+}
+
 fn fetch(state: &Entity<AppState>, code: &str, cx: &mut App) {
     let Some(api) = state.read(cx).api.clone() else { return };
     let code = code.to_owned();
@@ -98,7 +123,7 @@ fn fetch(state: &Entity<AppState>, code: &str, cx: &mut App) {
         .or_insert(Card::Loading);
     cx.spawn(async move |cx: &mut AsyncApp| {
         let c = code.clone();
-        let r = crate::runtime::run(async move { api.billing_gift::<v0::GiftCode>(&c).await }).await;
+        let r = crate::runtime::run(async move { old_route_fallback(&api, &c, false, api.billing_gift::<v0::GiftCode>(&c).await).await }).await;
         let _ = cx.update(|cx| {
             let card = match r {
                 Ok(Ok(g)) => Card::Gift(g),
@@ -127,7 +152,7 @@ fn redeem(state: &Entity<AppState>, code: &str, cx: &mut App) {
     cx.refresh_windows();
     cx.spawn(async move |cx: &mut AsyncApp| {
         let c = code.clone();
-        let r = crate::runtime::run(async move { api.billing_redeem_gift::<v0::GiftCode>(&c).await }).await;
+        let r = crate::runtime::run(async move { old_route_fallback(&api, &c, true, api.billing_redeem_gift::<v0::GiftCode>(&c).await).await }).await;
         let _ = cx.update(|cx| {
             cx.default_global::<Cards>().redeeming.remove(&code);
             match r {
@@ -179,7 +204,7 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
             .text_size(px(13.))
             .line_height(px(18.))
             .text_color(p.fg_muted)
-            .line_clamp(2)
+            .text_ellipsis().line_clamp(2)
             .child(s)
     };
     let name = |s: String| {
@@ -205,16 +230,8 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
             )
             .into_any_element(),
         Card::Gift(gift) => {
-            let (me, giver) = {
-                let s = state.read(cx);
-                (
-                    s.store.me.clone(),
-                    s.store
-                        .user(&gift.from)
-                        .map(|_| s.store.display_name(&gift.from, None))
-                        .unwrap_or_default(),
-                )
-            };
+            let me = state.read(cx).store.me.clone();
+            let from_line = matches!(gift.state, v0::GiftCodeState::Open) && Some(&gift.from) != me.as_ref();
             let words = match gift.state {
                 v0::GiftCodeState::Revoked => t("This gift was refunded.").into_owned(),
                 v0::GiftCodeState::Redeemed if gift.redeemed_by.is_some() && gift.redeemed_by == me => {
@@ -224,7 +241,8 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                 v0::GiftCodeState::Open if Some(&gift.from) == me.as_ref() => {
                     t("Your gift, waiting to be redeemed").into_owned()
                 }
-                v0::GiftCodeState::Open => tf("A gift from {0}", &[arg(giver)]),
+                // (lane giftupd) the giver as avatar + name (people::chip), below
+                v0::GiftCodeState::Open => String::new(),
             };
             let open = matches!(gift.state, v0::GiftCodeState::Open);
             let note = gift.note.clone().filter(|n| open && !n.is_empty());
@@ -238,14 +256,15 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
             .child(
                 info()
                     .child(name(plus::gift_name(&gift.item)))
-                    .child(line(words))
+                    .when(from_line, |d| d.child(from_row(state, &gift.from, 13., 18., cx)))
+                    .when(!from_line, |d| d.child(line(words)))
                     .when_some(note, |d, n| {
                         d.child(
                             div()
                                 .text_size(px(13.))
                                 .line_height(px(18.))
                                 .text_color(p.fg_secondary)
-                                .line_clamp(2)
+                                .text_ellipsis().line_clamp(2)
                                 .child(crate::ui::bidi_text::BidiText::new(
                                     SharedString::from(format!("gift-note-{code}")),
                                     format!("\u{201C}{n}\u{201D}"),
@@ -272,4 +291,130 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
             .into_any_element()
         }
     }
+}
+
+/// (lane giftupd) The gift dialog of a gift link opened from its address
+/// (`GiftRedeem.tsx`), refined on Maher's word (2026-12-15): one close
+/// (the title's X, no extra "Close"), the sender as their avatar and name
+/// in one sentence ("A gift from <name>", no quotes), one main action in
+/// the footer (Redeem), and the same dialog turns into the redeemed state
+/// (no second dialog). Used, refunded, own and missing gifts say so.
+pub fn redeem_frame(state: &Entity<AppState>, code: &str, cx: &mut App) -> frame::Frame {
+    use crate::ui::dir_text;
+    let card = cx.try_global::<Cards>().and_then(|c| c.by_code.get(code).cloned());
+    let card = match card {
+        Some(c) => c,
+        None => {
+            fetch(state, code, cx);
+            Card::Loading
+        }
+    };
+    let p = colors(cx);
+    let f = frame::Frame::new("gift-redeem").title(t("Gift").into_owned());
+    let sentence = |s: String, color| {
+        div().text_size(px(14.)).line_height(px(20.)).text_color(color).child(dir_text::says(s))
+    };
+    let mark = || div().flex_none().w(px(40.)).flex().justify_center().child(plus::icon("gift", 28., plus::premium()));
+    match card {
+        Card::Loading => f.child(
+            hrow()
+                .items_center()
+                .gap(px(12.))
+                .min_h(px(48.))
+                .child(frame::spinner(p.accent, SharedString::from(format!("gift-dlg-load-{code}"))))
+                .child(sentence(t("Loading…").into_owned(), p.fg_muted)),
+        ),
+        Card::Missing => f.child(
+            hrow()
+                .items_center()
+                .gap(px(12.))
+                .min_h(px(48.))
+                .child(mark())
+                .child(sentence(t("This gift link doesn't exist.").into_owned(), p.fg_secondary)),
+        ),
+        Card::Gift(gift) => {
+            let me = state.read(cx).store.me.clone();
+            let open = matches!(gift.state, v0::GiftCodeState::Open);
+            let mine = Some(&gift.from) == me.as_ref();
+            let status = match gift.state {
+                v0::GiftCodeState::Revoked => Some(t("This gift was refunded.").into_owned()),
+                v0::GiftCodeState::Redeemed if gift.redeemed_by.is_some() && gift.redeemed_by == me => {
+                    Some(t("You redeemed this gift.").into_owned())
+                }
+                v0::GiftCodeState::Redeemed => Some(t("Someone redeemed this gift already.").into_owned()),
+                v0::GiftCodeState::Open if mine => Some(t("Your gift, waiting to be redeemed").into_owned()),
+                v0::GiftCodeState::Open => None,
+            };
+            let from = from_row(state, &gift.from, 14., 20., cx);
+            let note = gift.note.clone().filter(|n| open && !n.trim().is_empty());
+            let info = v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .text_size(px(16.))
+                        .line_height(px(22.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.fg_primary)
+                        .child(dir_text::says(plus::gift_name(&gift.item))),
+                )
+                // your own gift: no "a gift from" yourself
+                .when(!mine, |d| d.child(from))
+                .when_some(note, |d, n| {
+                    d.child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .text_color(p.fg_secondary)
+                            .text_ellipsis().line_clamp(3)
+                            .child(crate::ui::bidi_text::BidiText::new(
+                                SharedString::from(format!("gift-dlg-note-{code}")),
+                                n,
+                            )),
+                    )
+                })
+                .when_some(status, |d, s| d.child(sentence(s, p.fg_muted)));
+            let body = hrow().items_start().gap(px(12.)).child(mark()).child(info);
+            let f = f.child(body);
+            if open && !mine {
+                let busy = cx.try_global::<Cards>().is_some_and(|c| c.redeeming.contains(code));
+                let (st, c) = (state.clone(), code.to_owned());
+                f.action(
+                    frame::Action::new(t("Redeem").into_owned())
+                        .loading(busy)
+                        .disabled(busy)
+                        .on_click(move |_, cx| redeem(&st, &c, cx)),
+                )
+            } else {
+                f
+            }
+        }
+    }
+}
+
+/// (lane giftupd) "A gift from <giver>": the words around `{0}`, the giver
+/// as `people::chip` (avatar + name, fetched when unknown, "Loading…"
+/// meanwhile, never empty and never an id), in the page's direction.
+fn from_row(state: &Entity<AppState>, from: &str, size: f32, line_h: f32, cx: &App) -> gpui::Div {
+    use crate::ui::dir_text;
+    let p = colors(cx);
+    let template = t("A gift from {0}").into_owned();
+    let (before, after) = template.split_once("{0}").unwrap_or((template.as_str(), ""));
+    let (before, after) = (before.trim().to_owned(), after.trim().to_owned());
+    hrow()
+        .items_center()
+        .gap(px(6.))
+        .min_w_0()
+        .text_size(px(size))
+        .line_height(px(line_h))
+        .text_color(p.fg_secondary)
+        .when(!before.is_empty(), |d| d.child(div().flex_none().child(dir_text::says(before))))
+        .child(
+            div()
+                .min_w_0()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(crate::ui::people::chip(state, from, None, size + 6., cx)),
+        )
+        .when(!after.is_empty(), |d| d.child(div().flex_none().child(dir_text::says(after))))
 }

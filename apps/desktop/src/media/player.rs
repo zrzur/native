@@ -92,7 +92,9 @@ impl Player {
     }
 
     fn video(&self) -> bool {
-        self.engine.has_video()
+        // (lane media) full screen is only ever a video: drawn as one before
+        // the engine has opened the file (else the audio row showed)
+        self.fullscreen || self.engine.has_video()
     }
 
     fn toggle_play(&mut self, cx: &mut Context<Self>) {
@@ -343,6 +345,12 @@ impl Player {
                             .bg(tokens::hex(0xC8CEDE)),
                     ),
             )
+            .on_hover(cx.listener(|p, on: &bool, _, cx| {
+                if !*on && p.dragging != Some(Drag::Volume) {
+                    p.volume_open = false;
+                    cx.notify();
+                }
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|p, ev: &MouseDownEvent, _, cx| {
@@ -360,8 +368,12 @@ impl Player {
             .flex()
             .items_center()
             .gap(px(2.))
-            .on_hover(cx.listener(|p, on: &bool, _, cx| {
-                p.volume_open = *on || p.dragging == Some(Drag::Volume);
+            // (lane media) the popup sits above the group's own box: moving
+            // up onto it left the group and closed it before it could be
+            // reached (full screen), so the popup's box counts as inside
+            .on_hover(cx.listener(|p, on: &bool, window, cx| {
+                let on_popup = p.volume_open && p.volume_box.get().contains(&window.mouse_position());
+                p.volume_open = *on || on_popup || p.dragging == Some(Drag::Volume);
                 cx.notify();
             }))
             .child(
@@ -391,6 +403,9 @@ impl Render for Player {
             // the keys (Escape, Space, F) work at once in the fullscreen window
             self.focused_once = true;
             self.focus.clone().focus(window, cx);
+        }
+        if self.fullscreen {
+            super::set_fullscreen_window(window, cx);
         }
         let p = crate::ui::colors(cx);
         let state = self.engine.state();
@@ -448,12 +463,23 @@ impl Render for Player {
                     .into_owned(),
                 )
             })
-            .when(!failed, |d| {
+            .when(!failed && !rtl, |d| {
                 d.child(media_time(current)).child(
                     div()
                         .opacity(0.65)
                         .child(format!(" / {}", media_time(duration))),
                 )
+            })
+            // (lane media) as the inline player (lane rtlfix) and the web:
+            // `{current}<span> / {duration}</span>` in a right-to-left
+            // paragraph runs its numbers right to left, "0:19 / 0:08"
+            .when(!failed && rtl, |d| {
+                d.child(
+                    div()
+                        .opacity(0.65)
+                        .child(format!("{} / ", media_time(duration))),
+                )
+                .child(media_time(current))
             });
         let seek = self.seek_bar(p.accent, cx);
         let volume = self.volume(fg, cx);
@@ -525,7 +551,7 @@ impl Render for Player {
                     div()
                         .id(SharedString::from(format!("media-bigplay:{}", self.src)))
                         .size(px(60.))
-                        .rounded_full()
+                        .rounded(px(12.)) // (lane buttons) no icon in a circle
                         .flex()
                         .items_center()
                         .justify_center()
@@ -539,6 +565,10 @@ impl Render for Player {
                             inset: false,
                         }])
                         .cursor_pointer()
+                        // (lane media) the picture under it toggles on a click
+                        // too: both together played and paused at once, so
+                        // the button seemed to do nothing
+                        .occlude()
                         .child(icons::filled("play", 26., gpui::white()))
                         .on_click(cx.listener(|p, _, _, cx| p.toggle_play(cx))),
                 )
@@ -565,6 +595,11 @@ impl Render for Player {
                     .px(px(10.))
                     .pb(px(6.))
                     .when(idle, |d| d.opacity(0.))
+                    // (lane media) a press on the bar is the bar's: it does
+                    // not also reach the picture's play/pause under it (the
+                    // two toggles cancelled out). Not `occlude`: the root's
+                    // mouse moves (seek drag, waking the controls) go on.
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .bg(linear_gradient(
                         180.,
                         linear_color_stop(gpui::transparent_black(), 0.),

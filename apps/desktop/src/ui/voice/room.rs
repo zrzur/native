@@ -28,15 +28,21 @@ use crate::voice::{self, Notice, Phase, VoiceState};
 thread_local! {
     /// The call area's size (`--vc-w`, `--vc-h`), measured when drawn
     static AREA: Cell<(f32, f32)> = const { Cell::new((800., 450.)) };
+    /// (lane perffix) the place of a shared screen shown alone
+    static FULL_AREA: Cell<(f32, f32)> = const { Cell::new((800., 450.)) };
 }
 
 /// Measures the element it fills; a new size draws the window again
 fn measure() -> impl IntoElement {
+    measure_into(&AREA)
+}
+
+fn measure_into(slot: &'static std::thread::LocalKey<Cell<(f32, f32)>>) -> impl IntoElement {
     canvas(
-        |bounds, window, _| {
+        move |bounds, window, _| {
             let size = (bounds.size.width / px(1.), bounds.size.height / px(1.));
-            if AREA.with(|a| a.get()) != size {
-                AREA.with(|a| a.set(size));
+            if slot.with(|a| a.get()) != size {
+                slot.with(|a| a.set(size));
                 window.refresh();
             }
         },
@@ -44,6 +50,12 @@ fn measure() -> impl IntoElement {
     )
     .absolute()
     .inset_0()
+}
+
+/// The largest `ratio`-shaped box inside `w` x `h`
+fn fit_in(w: f32, h: f32, ratio: f32) -> (f32, f32) {
+    let (w, h) = (w.max(1.), h.max(1.));
+    if w / h > ratio { (h * ratio, h) } else { (w, w / ratio) }
 }
 
 /// The tiles of the call: each person (you first), and right after them
@@ -75,7 +87,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
         };
         let person = TileData {
             key: (id.clone(), VideoSource::Camera),
-            name: s.store.display_name(&id, server.as_deref()),
+            name: crate::ui::people::name_in(&s.store, &id, server.as_deref()),
             avatar: user_avatar(s, &id, server.as_deref()),
             me: is_me,
             speaking: vs.is_speaking(&id),
@@ -127,7 +139,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
 }
 
 /// `Participants`: the grid, or the focus and the strip
-fn participants(list: &[TileData], vs: &VoiceState, p: &Palette) -> AnyElement {
+fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceState, p: &Palette) -> AnyElement {
     let (aw, ah) = AREA.with(|a| a.get());
     let gap = 8.;
     let focused = vs.focus.as_ref().and_then(|k| list.iter().find(|d| &d.key == k));
@@ -135,13 +147,18 @@ fn participants(list: &[TileData], vs: &VoiceState, p: &Palette) -> AnyElement {
     match focused {
         None => {
             // `max(250px, round(100 / n)% - gap)`, as wide as the height allows
-            let n = list.len().max(1) as f32;
+            let n = (list.len() + gone.len()).max(1) as f32;
             let share = (100. / n).round() / 100.;
             let w = (aw * share - gap).max(250.).min(ah * 16. / 9.).min(aw).max(1.);
             let h = w * 9. / 16.;
             let mut grid = crate::ui::kit::hrow().flex_wrap().justify_center().content_center().min_h_full().gap(px(gap));
             for d in list {
                 grid = grid.child(tile::render(d, w, h, p));
+            }
+            for (_, d, t) in gone {
+                let e = crate::ui::kit::presence::Curve::Bezier(0.4, 0., 1., 1.).ease(*t);
+                let ghost = crate::ui::kit::pop::as_ghost(|| tile::render(d, w, h, p));
+                grid = grid.child(div().flex_none().opacity(1. - e).relative().top(px(8. * e)).child(ghost));
             }
             call.overflow_y_scroll().child(grid).into_any_element()
         }
@@ -228,13 +245,31 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
     };
     let mut row = crate::ui::kit::hrow().flex_none().items_center().justify_center().min_w_0().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(color);
     if let Some(e) = &vs.error {
-        row = row.child(div().min_w_0().when(!crate::ui::is_rtl(), |d| d.mr(px(8.))).when(crate::ui::is_rtl(), |d| d.ml(px(8.))).text_size(px(13.)).line_height(px(18.)).text_color(tok::status_warning()).child(e.clone()));
+        row = row.child(div().min_w_0().when(!crate::ui::is_rtl(), |d| d.mr(px(8.))).when(crate::ui::is_rtl(), |d| d.ml(px(8.))).text_size(px(13.)).line_height(px(18.)).text_color(tok::status_warning()).child(call_error_text(e)));
     }
     if !notices_only {
         row = row
             .child(crate::ui::voice_panel::signal_bars(vs.phase, vs.signal, 18.))
             // "Connected" fades after a few seconds on the web: kept short here
             .when(vs.phase != Phase::Connected, |r| r.child(div().when(!crate::ui::is_rtl(), |d| d.pl(px(8.))).when(crate::ui::is_rtl(), |d| d.pr(px(8.))).child(text.into_owned())));
+    }
+    // (security M1) `CallEncryptionLock warningsOnly`: a call that should be
+    // encrypted says so when someone is not, or cannot be decrypted
+    if let Some((text, _)) = call_encryption_text(vs.encryption, true) {
+        row = row.child(
+            crate::ui::kit::hrow()
+                .min_w_0()
+                .items_start()
+                .gap(px(4.))
+                .when(!crate::ui::is_rtl(), |d| d.ml(px(8.)))
+                .when(crate::ui::is_rtl(), |d| d.mr(px(8.)))
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(tok::status_warning())
+                .child(div().h(px(18.)).flex().items_center().child(icon("lock-simple-open", 14., tok::status_warning())))
+                .child(crate::ui::dir_text::says(text)),
+        );
     }
     if let Some(n) = vs.notice {
         row = row.child(
@@ -277,12 +312,14 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
     let (fg, bg, hover) = match tone {
         Tone::Neutral => (tok::fg_primary(), crate::ui::frame::mix(tok::fg_primary(), raised, 0.10), crate::ui::frame::mix(tok::fg_primary(), raised, 0.18)),
         Tone::Off => (tok::danger(), tok::danger_muted(), crate::ui::frame::mix(tok::danger(), raised, 0.30)),
-        Tone::On => (tok::on_accent(), tok::accent(), tok::accent_hover()),
+        Tone::On => (tok::on_accent(), crate::ui::frame::tok::current().accent_fill, tok::accent_hover()),
         Tone::Danger => (tok::on_accent(), tok::danger_strong(), crate::ui::frame::mix(gpui::black(), tok::danger_strong(), 0.12)),
     };
     div()
         .id(id)
-        .size(px(48.))
+        .h(px(48.))
+        // compoundVariants: sm + danger is 64 wide
+        .w(px(if tone == Tone::Danger { 64. } else { 48. }))
         .flex()
         .flex_none()
         .items_center()
@@ -304,6 +341,7 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
 /// `VoiceCallCardActions size="sm"`: on the whole window, the call's own
 /// buttons
 pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx: &App) -> AnyElement {
+    let _ = server_call;
     let unmuted = !(vs.muted() || vs.deafened()) && vs.can_speak;
     let connected = vs.phase == Phase::Connected;
     let st = state.clone();
@@ -361,18 +399,8 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
             !connected || vs.share_busy,
             move |cx| super::screen::toggle(&st3, cx),
         ))
-        .when(server_call, |r| {
-            let open = vs.soundboard_open;
-            let st4 = state.clone();
-            r.child(control(
-                "vc-sounds",
-                "music-note",
-                t("Soundboard").into_owned(),
-                if open { Tone::On } else { Tone::Neutral },
-                !connected,
-                move |cx| super::soundboard::toggle(&st4, cx),
-            ))
-        })
+        // (lane buttons, Maher) no soundboard here: it is in the voice panel
+        // on the left already, so it never shows twice
         // your own temporary room (or one you moderate): its controls
         .when(vs.channel.as_deref().is_some_and(|c| crate::ui::modals::voice_dialogs::controls_room(state.read(cx), c)), |r| {
             let locked = vs.channel.as_deref().is_some_and(|c| {
@@ -401,8 +429,41 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
         .into_any_element()
 }
 
+/// Which of the call's button rows goes under the call (one at most, so
+/// the buttons never show twice)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum CallRow {
+    /// none: the voice panel on the left carries the buttons
+    None,
+    /// a shared screen in focus: mute, deafen, "More", hang up
+    Essentials,
+    /// every button (`VoiceCallCardActions`)
+    Actions,
+}
+
+/// The row for the call view: the call's own window (`own_window`), full
+/// screen and phones have no voice panel beside them, so the view carries
+/// the buttons itself; a shared screen in focus always gets the short row.
+pub(crate) fn call_row(screen_focus: bool, fullscreen: bool, phone: bool, own_window: bool) -> CallRow {
+    if screen_focus {
+        CallRow::Essentials
+    } else if fullscreen || phone || own_window {
+        CallRow::Actions
+    } else {
+        CallRow::None
+    }
+}
+
 /// The active call: what goes in the voice channel's stage
 pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &mut Window, cx: &App) -> AnyElement {
+    render_in(state, vs, p, false, window, cx)
+}
+
+/// The active call; `own_window`: drawn in the call's own window
+/// (`parity/popout.rs`), which has no voice panel, so the one row of call
+/// buttons is always here (the window adds none of its own: it showed the
+/// buttons twice, Maher 2026-12-18)
+pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_window: bool, window: &mut Window, cx: &App) -> AnyElement {
     let list = tiles(state, vs, cx);
     let fullscreen = vs.fullscreen;
     let server_call = vs
@@ -413,17 +474,38 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
     if let Some(key) = &vs.screen_full
         && let Some(d) = list.iter().find(|d| &d.key == key)
     {
-        let vp = window.viewport_size();
-        let (w, h) = (vp.width / px(1.), vp.height / px(1.));
-        return div()
+        // (lane perffix) the picture fits the place the call has, in its own
+        // shape (was: window-sized from the stage's corner, so it covered
+        // the channel list and was cut at the right and bottom)
+        let (aw, ah) = FULL_AREA.with(|a| a.get());
+        let r = d.image.as_ref().map(|img| {
+            let s = img.size(0);
+            (s.width.0 as f32 / s.height.0.max(1) as f32).max(0.1)
+        });
+        // (Maher 2026-12-16) room around it, as Discord: it ran edge to
+        // edge on black, pressed against the window's sides and corners
+        const GAP: f32 = 16.;
+        let (w, h) = fit_in((aw - 2. * GAP).max(1.), (ah - 2. * GAP).max(1.), r.unwrap_or(16. / 9.));
+        let picture = div()
             .id("vc-screen-full")
-            .absolute()
-            .inset_0()
-            .bg(gpui::black())
+            .relative()
+            .w_full()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_hidden()
             .flex()
             .items_center()
             .justify_center()
-            .child(tile::render(d, w, h, p))
+            .child(measure_into(&FULL_AREA))
+            .child(tile::render(d, w, h, p));
+        // the call's own window keeps its one row of buttons under the
+        // picture (Escape brings the rest back)
+        return v_flex()
+            .size_full()
+            .min_h_0()
+            .child(picture)
+            .when(own_window, |v| v.child(crate::ui::kit::hrow().flex_none().w_full().justify_center().pb(px(12.)).child(actions(state, vs, server_call, cx))))
             .into_any_element();
     }
     let others_label = if vs.show_bar { t("Hide others") } else { t("Show others") }.into_owned();
@@ -434,14 +516,14 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
     // fading in while the pointer moves (ui/screens/call_bar.rs)
     let screen_focus = crate::ui::screens::call_bar::screen_in_focus(vs);
     let fade = if screen_focus { crate::ui::screens::call_bar::opacity(window, cx) } else { 1. };
-    let middle = if screen_focus {
-        crate::ui::screens::call_bar::faded(crate::ui::screens::call_bar::essentials(state, vs, server_call, cx), fade)
-    } else {
-        // (lane screens) phones: the dock with the call buttons is behind
-        // the menu, so the call view carries them, as the web's phone call
-        (fullscreen || crate::ui::screens::phone()).then(|| actions(state, vs, server_call, cx))
-    };
     let phone = crate::ui::screens::phone();
+    // (lane screens) phones: the dock with the call buttons is behind the
+    // menu, so the call view carries them, as the web's phone call
+    let middle = match call_row(screen_focus, fullscreen, phone, own_window) {
+        CallRow::Essentials => crate::ui::screens::call_bar::faded(crate::ui::screens::call_bar::essentials(state, vs, server_call, cx), fade),
+        CallRow::Actions => Some(actions(state, vs, server_call, cx)),
+        CallRow::None => None,
+    };
     let end = crate::ui::kit::hrow()
         .flex_1()
         .self_center()
@@ -461,7 +543,20 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, window: &m
         .when(screen_focus, |v| v.on_mouse_move(|_, _, cx| crate::ui::screens::call_bar::touch(cx)))
         .children(super::stage::render(state, vs, p, cx))
         .children(weak_network(vs))
-        .child(participants(&list, vs, p))
+        .child({
+            // (lane motion) someone leaving fades out in place (220 ms) before the
+            // grid closes up (kit/pop.rs exit hold); joining plays in tile.rs
+            let gone = crate::ui::kit::pop::keep_leaving(
+                "vc-tiles-leave",
+                list.iter().map(|d| (format!("{}:{:?}", d.key.0, d.key.1), d.clone())).collect(),
+                220,
+                window,
+            );
+            for (k, _, _) in &gone {
+                crate::ui::kit::pop::forget("vc-tiles", k);
+            }
+            participants(&list, &gone, vs, p)
+        })
         .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
         })
@@ -502,4 +597,47 @@ pub fn on_escape(cx: &mut App) -> bool {
 #[allow(dead_code)]
 fn id(s: String) -> SharedString {
     SharedString::from(s)
+}
+
+/// A failed join in words (the kinds the call layer gives; anything else as it came)
+fn call_error_text(e: &str) -> String {
+    match e.trim() {
+        "E2eeRequired" => t("This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join.").into_owned(),
+        "E2eeCallNotReady" => t("The call's encryption is not ready on this device yet. Unlock encryption and try again.").into_owned(),
+        "CallServerNotSecure" => t("The call server's address is not secure, so you did not join.").into_owned(),
+        other => other.to_owned(),
+    }
+}
+
+/// `CallEncryptionLock`: what to say of the call's encryption, and whether
+/// it is the good news (`On`); `warnings_only` leaves `On` unsaid
+pub fn call_encryption_text(e: zrzur_voice::CallEncryption, warnings_only: bool) -> Option<(String, bool)> {
+    use zrzur_voice::CallEncryption as E;
+    match e {
+        E::On if !warnings_only => Some((t("End-to-end encrypted").into_owned(), true)),
+        E::Partial => Some((t("Not everyone in this call is encrypted").into_owned(), false)),
+        E::Failing => Some((t("Can't decrypt someone in this call. They may need to update the app.").into_owned(), false)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CallRow, call_row};
+
+    #[test]
+    fn the_call_window_carries_one_row_of_buttons() {
+        // the call's own window: every button, or the short row on a shared screen
+        assert_eq!(call_row(false, false, false, true), CallRow::Actions);
+        assert_eq!(call_row(true, false, false, true), CallRow::Essentials);
+        assert_eq!(call_row(true, true, false, true), CallRow::Essentials);
+    }
+
+    #[test]
+    fn the_channel_page_leaves_the_buttons_to_the_voice_panel() {
+        assert_eq!(call_row(false, false, false, false), CallRow::None);
+        assert_eq!(call_row(false, true, false, false), CallRow::Actions);
+        assert_eq!(call_row(false, false, true, false), CallRow::Actions);
+        assert_eq!(call_row(true, false, false, false), CallRow::Essentials);
+    }
 }

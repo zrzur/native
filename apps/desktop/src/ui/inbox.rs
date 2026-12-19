@@ -106,11 +106,13 @@ pub struct Inbox {
     /// Each load gets a number; an older, slower one never wins
     latest: u64,
     loading_more: bool,
+    /// (lane tall) shown as a part of the tall layout: fills it, no cap
+    pub(crate) fill: bool,
     _subs: Vec<Subscription>,
 }
 
 impl Inbox {
-    fn new(state: Entity<AppState>, view: View, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(state: Entity<AppState>, view: View, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let more_lists = state.read(cx).config.as_ref().is_some_and(|c| c.feature("saved_reminders"));
         let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search saved messages").into_owned()));
         let subs = vec![
@@ -138,6 +140,7 @@ impl Inbox {
             state,
             view,
             more_lists,
+            fill: false,
             mentions: Load::Loading,
             saved: Load::Loading,
             reminders: Load::Loading,
@@ -473,8 +476,9 @@ impl Render for Inbox {
         };
         v_flex()
             .w_full()
-            .when(self.more_lists, |d| d.h(px(560.)))
-            .max_h(px(560.))
+            .when(self.more_lists && !self.fill, |d| d.h(px(560.)))
+            .when(!self.fill, |d| d.max_h(px(560.)))
+            .when(self.fill, |d| d.size_full().min_h_0())
             .pt(px(16.))
             .px(px(12.))
             .pb(px(12.))
@@ -495,7 +499,8 @@ fn center(icon_name: &'static str, text: String) -> AnyElement {
         .line_height(px(20.))
         .text_color(tok::fg_muted())
         .child(icon(icon_name, 22., tok::fg_muted()))
-        .child(div().text_center().child(text))
+        // (lane sweep) the full stop (and "30") of an Arabic sentence in order
+        .child(div().text_center().child(crate::ui::dir_text::says(text)))
         .into_any_element()
 }
 
@@ -617,10 +622,14 @@ impl Inbox {
             .get("masquerade")
             .and_then(|q| kit::js(q, "name"))
             .or_else(|| m.get("webhook").and_then(|w| kit::js(w, "name")))
+            .filter(|n| !n.trim().is_empty())
             .map(str::to_owned)
             .unwrap_or_else(|| {
-                if s.store.users.contains_key(&author) {
-                    s.store.display_name(&author, server.as_deref())
+                if m.get("webhook").is_some_and(|w| w.is_object()) {
+                    // a webhook is no person: never asked for as one
+                    t("Webhook").into_owned()
+                } else if s.store.users.contains_key(&author) {
+                    crate::ui::people::name_in(&s.store, &author, server.as_deref())
                 } else {
                     self.users
                         .get(&author)
@@ -629,9 +638,20 @@ impl Inbox {
                         .to_owned()
                 }
             });
-        let picture = user_avatar(s, &author, server.as_deref()).or_else(|| {
-            let file = self.users.get(&author)?.get("avatar")?;
-            kit::file_url_of(s, file, "avatars")
+        // `Message.avatarURL`: masquerade (through the proxy), webhook, person
+        let masquerade_pic = m
+            .get("masquerade")
+            .and_then(|q| kit::js(q, "avatar"))
+            .and_then(|a| crate::ui::avatar::proxy_file(s, a));
+        let webhook_pic = m.get("webhook").filter(|w| w.is_object()).map(|w| {
+            let files = s.config.as_ref().and_then(|c| c.files_url());
+            crate::ui::avatar::webhook_avatar_url(files.as_deref(), &author, kit::js(w, "avatar"))
+        });
+        let picture = masquerade_pic.or(webhook_pic).or_else(|| {
+            user_avatar(s, &author, server.as_deref()).or_else(|| {
+                let file = self.users.get(&author)?.get("avatar")?;
+                kit::file_url_of(s, file, "avatars")
+            })
         });
         let place = place_of(s, &channel);
         let preview = preview_of(s, m);
@@ -668,7 +688,7 @@ impl Inbox {
                         .items_baseline()
                         .min_w_0()
                         .child(
-                            kit::auto_dir(&name)
+                            kit::auto_name(&name)
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
@@ -717,7 +737,7 @@ impl Inbox {
         } else if !preview.is_empty() {
             body = body.child(
                 kit::auto_dir(&preview)
-                    .line_clamp(2)
+                    .text_ellipsis().line_clamp(2)
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .text_color(tok::fg_secondary()),
@@ -1054,7 +1074,7 @@ fn preview_of(s: &AppState, m: &Value) -> String {
             (Some(b'@'), Some(j)) => {
                 let id = &after[2..j];
                 out.push('@');
-                out.push_str(&s.store.display_name(id, None));
+                out.push_str(&crate::ui::people::name_in(&s.store, id, None));
                 rest = &after[j + 1..];
             }
             (Some(b'#'), Some(j)) => {

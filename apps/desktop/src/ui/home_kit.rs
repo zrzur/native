@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, BoxShadow, FontWeight, Hsla, Image, ImageFormat, Img, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
-    StatefulInteractiveElement, Styled, div, img, point, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{Sizable as _, spinner::Spinner, v_flex};
 use zrzur_i18n::t;
@@ -42,9 +42,7 @@ pub mod tok {
         }
         .into()
     }
-    pub fn hex(v: u32) -> Hsla {
-        rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 1.)
-    }
+    pub use crate::theme::tokens::hex; // (lane infra) one hex helper
     /// `--z-bg-page` / `--z-bg-chat`
     pub fn bg_page() -> Hsla {
         let t = crate::ui::frame::tok::current();
@@ -228,75 +226,6 @@ pub fn popover_lift() -> Vec<BoxShadow> {
 
 // --------------------------------------------------------------- icons
 
-macro_rules! drawing {
-    ($name:literal) => {
-        ($name, include_str!(concat!("../../assets/home/icons/", $name, ".svg")))
-    };
-}
-
-const DRAWINGS: &[(&str, &str)] = &[
-    drawing!("arrow-square-out"),
-    drawing!("at"),
-    drawing!("books"),
-    drawing!("bookmark-simple"),
-    drawing!("calendar"),
-    drawing!("caret-down"),
-    drawing!("caret-left"),
-    drawing!("caret-right"),
-    drawing!("caret-up"),
-    drawing!("chat-centered-text"),
-    drawing!("chat-circle"),
-    drawing!("chats-circle"),
-    drawing!("check"),
-    drawing!("clock"),
-    drawing!("code"),
-    drawing!("compass"),
-    drawing!("confetti"),
-    drawing!("cpu"),
-    drawing!("dots-three-vertical"),
-    drawing!("eye-slash"),
-    drawing!("flask"),
-    drawing!("game-controller"),
-    drawing!("gear-six"),
-    drawing!("globe"),
-    drawing!("heart"),
-    drawing!("house"),
-    drawing!("lightning"),
-    drawing!("link"),
-    drawing!("magnifying-glass"),
-    drawing!("medal"),
-    drawing!("megaphone"),
-    drawing!("music-note"),
-    drawing!("note-pencil"),
-    drawing!("paint-brush"),
-    drawing!("paperclip"),
-    drawing!("pencil-simple"),
-    drawing!("plus"),
-    drawing!("robot"),
-    drawing!("seal-check"),
-    drawing!("shield-check"),
-    drawing!("smiley"),
-    drawing!("sparkle"),
-    drawing!("squares-four"),
-    drawing!("translate"),
-    drawing!("trophy"),
-    drawing!("user-plus"),
-    drawing!("users"),
-    drawing!("users-three"),
-    drawing!("warning"),
-    drawing!("warning-circle"),
-    drawing!("warning-octagon"),
-    drawing!("wrench"),
-    drawing!("x"),
-    drawing!("arrow-left"),
-    drawing!("crown"),
-    drawing!("feather"),
-    drawing!("lock-simple"),
-    drawing!("upload-simple"),
-    drawing!("info"),
-    drawing!("image"),
-    drawing!("gif"),
-];
 
 macro_rules! mood_file {
     ($name:literal) => {
@@ -356,16 +285,9 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
     } else {
         name
     };
-    let (c, alpha) = css_hex(color);
-    let pic = cached(format!("icon|{name}|{size}|{c}|{alpha}"), || {
-        let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
-        let body = inner(drawing).replace("currentColor", &c);
-        let s = size; // GPUI draws an SVG picture at 2x its own size already
-        format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="1.5">{body}</g></svg>"#
-        )
-    });
-    img(pic).size(px(size)).flex_none()
+    // the app's one icon registry (the same drawings; reply, send, sign-in…
+    // mirror in right-to-left like the web's styles.css)
+    crate::ui::menus::icons::icon(name, size, color)
 }
 
 /// An empty place's mood, painted in `color` (the web masks the white
@@ -468,6 +390,9 @@ pub fn page_header(icon_name: &'static str) -> gpui::Div {
         .rounded(px(6.))
         .cursor_pointer()
         .tooltip(crate::ui::kit::tooltip::tooltip(t("Toggle main sidebar").into_owned()))
+        // (lane tall) it had no click: the list in or out (the tall
+        // layout's lists over the page)
+        .on_click(|_, _, cx| crate::ui::screens::toggle_sidebar(cx))
         .child(
             div()
                 .opacity(0.45)
@@ -552,6 +477,14 @@ pub fn auto_dir(text: &str) -> gpui::Div {
     if rtl { d.text_right() } else { d }
 }
 
+/// A name in a row (a person, a team): its own reading direction like
+/// [`auto_dir`], but placed at the row's start like the web's `<bdi>` in
+/// a line, never pushed to the far side by its letters (an Arabic name in a
+/// German inbox sat at the right, away from its picture, Maher 2026-12-17)
+pub fn auto_name(text: &str) -> gpui::Div {
+    start(div().child(crate::ui::dir_text::name_one(text)))
+}
+
 /// A line read right to left: GPUI lays a line out with a left-to-right
 /// base, so a Latin name or the full stop of an Arabic sentence lands at
 /// the wrong end. RIGHT-TO-LEFT MARKs at both ends make the shaper
@@ -614,7 +547,7 @@ pub fn round_action(id: impl Into<gpui::ElementId>, name: &'static str, hover: H
         .group(group.clone())
         .flex_none()
         .size(px(34.))
-        .rounded_full()
+        .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
         .flex()
         .items_center()
         .justify_center()

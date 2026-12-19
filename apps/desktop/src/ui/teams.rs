@@ -18,7 +18,7 @@ use serde_json::Value;
 use zrzur_i18n::{t, t_ctx};
 
 use super::frame::square_avatar;
-use super::home_kit::{self as kit, Art, hrow, icon, tok};
+use super::home_kit::{self as kit, hrow, icon, tok};
 use super::settings::parts::{self, Variant};
 use crate::state::{AppState, Phase, Route, StateEvent};
 
@@ -426,7 +426,7 @@ impl Render for TeamsView {
             for r in invites {
                 let id = kit::js(r, "_id").unwrap_or_default().to_owned();
                 let by = kit::js(r, "by")
-                    .map(|b| self.state.read(cx).store.display_name(b, None))
+                    .map(|b| crate::ui::people::name_in(&self.state.read(cx).store, b, None))
                     .unwrap_or_default();
                 let (v1, v2, id1, id2) = (view.clone(), view.clone(), id.clone(), id.clone());
                 let actions = hrow()
@@ -576,8 +576,10 @@ impl TeamsView {
             .child(
                 div()
                     .h(px(64.))
+                    // (lane detailA) the band takes the card's top corners (GPUI clips square)
+                    .rounded_t(px(crate::ui::kit::shape::card() - 1.))
                     .bg(tok::hex(0x141B3A))
-                    .when_some(banner, |d, url| d.child(img(url).size_full().object_fit(ObjectFit::Cover))),
+                    .when_some(banner, |d, url| d.child(img(url).size_full().rounded_t(px(crate::ui::kit::shape::card() - 1.)).object_fit(ObjectFit::Cover))),
             )
             .child(
                 hrow()
@@ -1084,8 +1086,8 @@ impl TeamsDiscover {
     /// `WordMenu` for the language: the chosen one's name (or "Any
     /// language") with a caret; the list opens under it.
     fn language_menu(&self, cx: &Context<Self>) -> AnyElement {
-        use gpui_component::button::{Button, ButtonVariants as _};
-        use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+        // (lane controls) the app's one select with the word as its trigger
+        use crate::ui::kit::select::{Select, SelectItem, chevron};
         let chosen = !self.language.is_empty();
         let label = if chosen {
             super::language_names::language_name(&self.language)
@@ -1094,26 +1096,7 @@ impl TeamsDiscover {
         };
         let me = cx.entity().downgrade();
         let current = self.language.clone();
-        Button::new("discover-team-language")
-            .ghost()
-            .p_0()
-            // a word of the `Words` row: 44 high, never cut
-            .h(px(44.))
-            .flex_none()
-            .child(
-                hrow()
-                    .flex_none()
-                    .whitespace_nowrap()
-                    .gap(px(4.))
-                    .items_center()
-                    .text_size(px(18.))
-                    .line_height(px(24.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if chosen { tok::fg_primary() } else { tok::fg_muted() })
-                    .child(div().flex_none().child(crate::ui::dir_text::says_line(label.clone())))
-                    .child(icon("caret-down", 16., if chosen { tok::fg_primary() } else { tok::fg_muted() })),
-            )
-            .dropdown_menu(move |mut menu, _, _| {
+        Select::menu("discover-team-language", label, move |mut menu, _, _| {
                 let options = std::iter::once(String::new()).chain(PLAY_LANGUAGES.iter().map(|c| (*c).to_owned()));
                 for code in options {
                     let name = if code.is_empty() {
@@ -1123,7 +1106,7 @@ impl TeamsDiscover {
                     };
                     let me = me.clone();
                     let checked = code == current;
-                    menu = menu.item(PopupMenuItem::new(name).checked(checked).on_click(move |_, _, cx| {
+                    menu = menu.item(SelectItem::new(name).checked(checked).on_click(move |_, _, cx| {
                         let code = code.clone();
                         let _ = me.update(cx, |this, cx| {
                             this.language = code;
@@ -1132,6 +1115,25 @@ impl TeamsDiscover {
                     }));
                 }
                 menu
+            })
+            .compact()
+            .menu_min_w(200.)
+            .trigger(move |ts, _, _| {
+                let color = if chosen { tok::fg_primary() } else { tok::fg_muted() };
+                // a word of the `Words` row: 44 high, never cut
+                hrow()
+                    .h(px(44.))
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .gap(px(4.))
+                    .items_center()
+                    .text_size(px(18.))
+                    .line_height(px(24.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(color)
+                    .child(div().flex_none().child(crate::ui::dir_text::says_line(ts.label)))
+                    .child(chevron(ts.open, 16., color))
+                    .into_any_element()
             })
             .into_any_element()
     }

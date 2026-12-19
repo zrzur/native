@@ -2,7 +2,6 @@
 //! `ServerStatusBadges.tsx`, `badges/BadgeMark.tsx` `BadgeTag`).
 
 use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, Styled, div, px};
-use gpui_component::h_flex;
 use zrzur_i18n::t;
 
 use super::badges;
@@ -40,16 +39,23 @@ pub fn official_label() -> AnyElement {
     badge_tag("shield-check", t("Official").into_owned()).into_any_element()
 }
 
-/// `ServerStatusBadges`: Official (flag 1) and Verified (flag 2), the
-/// server's trusted flags only
-pub fn server_status_badges(flags: u32, size: f32, key: &str) -> Option<AnyElement> {
-    let mut ids = vec![];
+/// The one mark of a server's trusted flags (`listingBadge`): Zrzur's own
+/// official mark for an official server (flag 1), else the verified seal
+/// (flag 2). Never both: an official server that is also verified shows the
+/// official mark only.
+pub fn server_mark_id(flags: u32) -> Option<&'static str> {
     if flags & 1 != 0 {
-        ids.push("server_official");
+        Some("server_official")
+    } else if flags & 2 != 0 {
+        Some("server_verified")
+    } else {
+        None
     }
-    if flags & 2 != 0 {
-        ids.push("server_verified");
-    }
+}
+
+/// `ServerStatusBadges`: the server's one trusted mark ([`server_mark_id`])
+pub fn server_status_badges(flags: u32, size: f32, key: &str) -> Option<AnyElement> {
+    let ids: Vec<&str> = server_mark_id(flags).into_iter().collect();
     if ids.is_empty() {
         return None;
     }
@@ -144,4 +150,29 @@ pub fn server_tag_in(
             .child(crate::ui::settings::server::server_tag::pill_in(ink, &look))
             .into_any_element(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::server_mark_id;
+    use crate::ui::discover::Listing;
+    use crate::ui::discover_parts::listing_badge;
+
+    #[test]
+    fn one_server_mark_official_wins() {
+        assert_eq!(server_mark_id(0), None);
+        assert_eq!(server_mark_id(1), Some("server_official"));
+        assert_eq!(server_mark_id(2), Some("server_verified"));
+        assert_eq!(server_mark_id(3), Some("server_official"));
+        assert_eq!(server_mark_id(4), None);
+    }
+
+    #[test]
+    fn discover_reads_official_from_bit_one() {
+        let l = |flags: i64| Listing::from(&serde_json::json!({"_id": "s", "name": "n", "flags": flags}), false).unwrap();
+        assert_eq!(listing_badge(&l(1)), Some("server_official"));
+        assert_eq!(listing_badge(&l(2)), Some("server_verified"));
+        assert_eq!(listing_badge(&l(3)), Some("server_official"));
+        assert_eq!(listing_badge(&l(0)), None);
+    }
 }

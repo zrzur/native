@@ -8,16 +8,20 @@ use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
-use super::avatar::{avatar, presence_of, user_avatar};
+use super::avatar::{presence_of, user_avatar};
 use super::frame::{icon, tok};
 use crate::state::{AppState, SettingsTarget};
 
 /// `--z-dock-gap`
 pub const GAP: f32 = 8.;
+/// (lane detailA) The bottom bars' one height: the account card here and
+/// the message box beside it (chat.rs) are both 56, border included, and
+/// both sit `GAP` above the window's bottom, so their edges line up.
+pub const BAR_H: f32 = 56.;
 
 /// The card, placed by the caller (absolute, `GAP` from the bottom and
 /// both sides of the rail + list).
@@ -26,7 +30,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     let s = state.read(cx);
     let rtl = super::is_rtl();
     let me = s.store.me();
-    let name = me.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+    let name = me.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
     let status = me.map(status_line).unwrap_or_default();
     let picture = me.and_then(|u| user_avatar(s, &u.id, None));
     let presence = me.map(|u| presence_of(&p, Some(u)));
@@ -56,26 +60,24 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                     move |_, window, cx| super::inbox::open(window, cx, &st, super::inbox::View::Mentions)
                 })
                 .child(
+                // AccountBar.tsx MentionCount: 16 px pill at top -3 / end -4
+                // with a 2 px ring of the dock (one clean edge; lane detailA)
                 div().when(mentions > 0, |d| {
                     d.absolute()
-                        .top(px(-3.))
-                        .when(!rtl, |d| d.right(px(-4.)))
-                        .when(rtl, |d| d.left(px(-4.)))
-                        .min_w(px(20.))
-                        .h(px(20.))
-                        .px(px(6.))
-                        .rounded_full()
-                        .border(px(2.))
-                        .border_color(tok::bg_dock())
-                        .bg(tok::mention_badge())
-                        .text_color(gpui::white())
-                        .text_size(px(11.))
-                        .line_height(px(11.))
-                        .font_weight(FontWeight::BOLD)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(if mentions > 99 { "99+".to_string() } else { mentions.to_string() })
+                        .top(px(-5.))
+                        .when(!rtl, |d| d.right(px(-6.)))
+                        .when(rtl, |d| d.left(px(-6.)))
+                        .child(crate::ui::kit::badge::ringed(
+                            crate::ui::kit::badge::count_pill(
+                                if mentions > 99 { "99+".to_string() } else { mentions.to_string() },
+                                tok::mention_badge(),
+                                16.,
+                                4.,
+                                11.,
+                            ),
+                            2.,
+                            tok::bg_dock(),
+                        ))
                 }),
             ),
         )
@@ -118,6 +120,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     // identity: picture, name and status; it opens the profile menu
     let identity = crate::ui::kit::hrow()
         .id("dock-identity")
+        .group("dock-identity")
         .flex_1()
         .min_w_0()
         .gap(px(8.))
@@ -139,7 +142,10 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 crate::ui::menus::open_account_menu(&st, at, window, cx);
             }
         })
-        .child(avatar_in_dock(picture, presence, &p, tok::bg_dock()))
+        // the web's `AccountBar`: 40 px in the card (44 only when compact),
+        // so the round picture keeps 8 px of card around it and does not
+        // fill the card's rounded corner
+        .child(avatar_in_dock(picture, 40., presence, &p, tok::bg_dock()))
         .child(
             v_flex()
                 .min_w_0()
@@ -167,7 +173,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     v_flex()
         .relative()
         .justify_end()
-        .min_h(px(56.))
+        .min_h(px(BAR_H))
         .rounded(px(12.))
         .border_1()
         .border_color(tok::dock_border())
@@ -187,16 +193,19 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 )),
         )
         .children(super::voice_panel::render(state, cx))
-        // AccountRow: 54 px, 8 px at the start and 6 at the end
+        // AccountRow: 54 px (the bar less its border), 8 px at the start and 6 at the end
         .child(
             crate::ui::kit::hrow()
-                .h(px(54.))
+                .h(px(BAR_H - 2.))
                 .gap(px(8.))
                 .when(!rtl, |d| d.pl(px(8.)).pr(px(6.)))
                 .when(rtl, |d| d.pr(px(8.)).pl(px(6.)))
                 .child(identity)
                 .child(controls),
         )
+        // the card sits over the channel list: a click on it never reaches
+        // the row under it (the row's invite and settings buttons)
+        .occlude()
         .into_any_element()
 }
 
@@ -215,6 +224,7 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .child(
             div()
                 .id("dock-identity")
+                .group("dock-identity")
                 .flex_none()
                 .p(px(4.))
                 .rounded(px(12.))
@@ -232,17 +242,20 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
                     }
                 })
                 // no card under it: the dot is cut out of the frame colour
-                .child(avatar_in_dock(picture, presence, &p, tok::bg_frame())),
+                .child(avatar_in_dock(picture, 44., presence, &p, tok::bg_frame())),
         )
+        // the card sits over the channel list: a click on it never reaches
+        // the row under it (the row's invite and settings buttons)
+        .occlude()
         .into_any_element()
 }
 
-/// The 44 px picture with its status dot cut out of the dock colour.
-fn avatar_in_dock(picture: Option<String>, presence: Option<gpui::Hsla>, p: &crate::theme::Palette, cut: gpui::Hsla) -> AnyElement {
-    let mut p = *p;
-    // the status dot's cut-out matches what is under it, not the channel list
-    p.bg_sidebar = cut;
-    avatar(picture, 44., &p, presence)
+/// The dock's picture (`size` px) with its status dot cut out of the dock colour.
+fn avatar_in_dock(picture: Option<String>, size: f32, presence: Option<super::avatar::Presence>, p: &crate::theme::Palette, cut: gpui::Hsla) -> AnyElement {
+    // the status dot's cut-out matches what is under it, not the channel
+    // list, and the card's hover fill over it
+    let ring = super::avatar::Ring::on(cut).hover("dock-identity", tok::fg_primary().opacity(0.06));
+    super::avatar::avatar_on(picture, size, p, presence, ring)
 }
 
 /// `controlButton`: 32 x 32, radius 8, `--z-icon-neutral`; hover only

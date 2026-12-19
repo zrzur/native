@@ -10,7 +10,7 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -139,7 +139,7 @@ fn card(state: &Entity<AppState>, id: &str, permissions: Option<i64>, load: &Loa
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .text_color(p.fg_muted)
-                        .line_clamp(2)
+                        .text_ellipsis().line_clamp(2)
                         .child(line),
                 ),
         )

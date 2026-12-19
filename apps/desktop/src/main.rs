@@ -11,13 +11,15 @@ mod devtools;
 mod features_dev;
 mod assets;
 mod errors;
-mod image_cache;
+use zrzur_ui_kit::image_cache; // (K38 split) in the kit crate
 mod startup;
 mod redraw;
 mod game_mode;
 mod logic;
 mod media;
 mod desktop;
+// (lane e2ee) end-to-end encryption (0023)
+mod e2ee;
 mod notify;
 mod overlay;
 // (lane parity) back/forward, zoom, window place, toasts, taskbar, idle, crash notice, call pop-out
@@ -29,29 +31,47 @@ mod session;
 mod accounts;
 mod state;
 mod subscribers;
-mod theme;
+// the design tokens live in crates/zrzur-design (K38 split); `crate::theme::…` paths keep working
+use zrzur_design as theme;
 mod ui;
 mod voice;
 
 use gpui::prelude::*;
-use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowOptions, px, size};
 use gpui_component::{Root, TitleBar};
 
 pub const DEFAULT_API: &str = "https://api.zrzur.com";
 
+/// (secfix) The start arguments, split: options only before a link
+/// (`zrzur_core::links::command_line`), so a link cannot add `--api`.
+pub fn command_line() -> zrzur_core::links::CommandLine {
+    zrzur_core::links::command_line(std::env::args().skip(1))
+}
+
+/// `--api <url>` / `ZRZUR_API`: kept for people who host their own server.
+/// Another server than Zrzur's is always named on the sign-in page, and
+/// the first sign-in there asks once (ui/login.rs).
 fn api_from_args() -> String {
-    let mut args = std::env::args().skip(1);
-    while let Some(a) = args.next() {
-        if a == "--api"
-            && let Some(url) = args.next()
-        {
-            return url;
+    let chosen = command_line().value("--api").map(str::to_owned);
+    let chosen = chosen.or_else(|| std::env::var("ZRZUR_API").ok());
+    match chosen {
+        // https, or http on this computer only (the token goes there)
+        Some(url) if zrzur_core::net_policy::api_url_allowed(&url) => url,
+        Some(_) => {
+            log::warn!("api: the address given is not https (nor this computer); using the default");
+            DEFAULT_API.to_owned()
         }
+        None => DEFAULT_API.to_owned(),
     }
-    std::env::var("ZRZUR_API").unwrap_or_else(|_| DEFAULT_API.to_owned())
 }
 
 fn main() {
+    // (lane infra) this exe started as the crash monitor: serve, then end
+    if platform::minidump::serve_if_monitor() {
+        return;
+    }
+    // (K38 split) what the kit crate asks of the app, before anything draws
+    ui::kit::install_host();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,zrzur=info")).init();
     startup::begin();
     // the instance config as last answered opens the socket at once (startup)
@@ -132,6 +152,8 @@ fn main() {
             startup::mark("init done, opening the window");
             let opened = cx.open_window(options, move |window, cx| {
                 redraw::set_main(window.window_handle(), cx);
+                // (lane detailA) Windows 11 round corners (overlay/win.rs)
+                overlay::win::round_corners(overlay::win::hwnd_of(window));
                 let view = cx.new(|cx| ui::ZrzurApp::new(state.clone(), window, cx));
                 cx.new(|cx| Root::new(view, window, cx))
             });

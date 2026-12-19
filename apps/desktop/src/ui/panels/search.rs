@@ -20,7 +20,6 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    h_flex,
     input::{Input, InputEvent, InputState},
     spinner::Spinner,
     v_flex,
@@ -32,7 +31,7 @@ use zrzur_i18n::{t, t_ctx};
 
 use super::{Docs, Failure, call, icon, row, start_text, z};
 use crate::state::AppState;
-use crate::ui::{arg, colors, tf};
+use crate::ui::{arg, colors};
 
 // ------------------------------------------------------------------ syntax
 
@@ -1300,11 +1299,24 @@ impl Render for SearchBox {
         let p = colors(cx);
         let weak = cx.weak_entity();
         let st = self.state.clone();
+        // (lane buttons) SearchField `transition: width 160ms ease, border-color
+        // 160ms ease, box-shadow 220ms ease`
+        let grow_w = crate::ui::kit::search_grow::width("search-field-w", wide, window, cx);
+        let grow_t = crate::ui::kit::search_grow::progress("search-field-t", wide, window, cx);
+        let grow_shadow: Vec<gpui::BoxShadow> = crate::ui::frame::tok::current()
+            .field_focus_shadow()
+            .into_iter()
+            .map(|mut s| {
+                s.color = s.color.opacity(s.color.a * grow_t);
+                s
+            })
+            .collect();
         let field = crate::ui::kit::hrow()
             .id("search-field")
             .group("search-field")
             .h(px(32.))
-            .w(px(if wide { 300. } else { 200. }))
+            .w(px(grow_w))
+            .shadow(grow_shadow)
             .when(!super::rtl(), |d| d.ml(px(4.)).pl(px(12.)).pr(px(4.)))
             // Arabic: magnifier at the start (right), as the web's mirrored field
             .when(super::rtl(), |d| d.mr(px(4.)).pr(px(12.)).pl(px(4.)))
@@ -1312,11 +1324,11 @@ impl Render for SearchBox {
             .items_center()
             .rounded(px(10.))
             .border_1()
-            .border_color(if wide {
-                z::accent()
-            } else {
-                crate::ui::chat::tokens::dock_border()
-            })
+            .border_color(crate::ui::kit::presence::lerp_color(
+                crate::ui::chat::tokens::dock_border(),
+                z::accent(),
+                grow_t,
+            ))
             .bg(crate::ui::chat::tokens::sheen(
                 crate::ui::chat::tokens::dock_bg(),
             ))
@@ -1384,6 +1396,7 @@ impl Render for SearchBox {
                         .border_color(z::popover_border())
                         .bg(z::popover_bg())
                         .shadow_lg()
+                        .occlude()
                         .children(list.into_iter().enumerate().map(|(i, s)| {
                             let w = weak.clone();
                             let chosen = s.clone();
@@ -1437,7 +1450,8 @@ impl Render for SearchBox {
                         })),
                 ),
             )
-            .with_priority(1)
+            // `List`: z-index 100 in a portal, over the header and its pills
+            .with_priority(100)
         });
         div().relative().child(field).children(popup)
     }

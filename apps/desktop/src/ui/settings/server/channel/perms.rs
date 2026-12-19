@@ -131,6 +131,8 @@ pub struct ChannelPermissionsPage {
     people_busy: Option<String>,
     people_error: Option<String>,
     picking: bool,
+    /// (lane features) the picker adds a member override instead
+    pick_override: bool,
     search: Entity<InputState>,
     found: Vec<(String, String, String, Option<String>)>,
     searching: bool,
@@ -203,6 +205,20 @@ impl ChannelPermissionsPage {
                             }
                         }
                         "chperm-sync" => this.open_sync(window, cx),
+                        // (lane features) `chperm-search <name>`: the member
+                        // override picker searching; `chperm-pick-first`: its first answer
+                        "chperm-search" => {
+                            let q = cmd.arg.clone();
+                            this.pick_override = true;
+                            this.picking = false;
+                            this.search.update(cx, |s, cx| s.set_value(q, window, cx));
+                            this.run_search(cx);
+                        }
+                        "chperm-pick-first" => {
+                            if let Some(id) = this.found.first().map(|f| f.0.clone()) {
+                                this.picked(id, cx);
+                            }
+                        }
                         "chperm-pick" => {
                             this.picking = !this.picking;
                             cx.notify();
@@ -230,6 +246,7 @@ impl ChannelPermissionsPage {
             people_busy: None,
             people_error: None,
             picking: false,
+            pick_override: false,
             search,
             found: vec![],
             searching: false,
@@ -313,11 +330,11 @@ impl ChannelPermissionsPage {
     fn person(&self, s: &AppState, server: &str, id: &str) -> Person {
         // never a raw id: someone who left is named as such, and keeps Remove
         let name = if s.store.member(server, id).is_some() {
-            s.store.display_name(id, Some(server))
+            crate::ui::people::name_in(&s.store, id, Some(server))
         } else if self.gone.contains(id) {
             t("A member who left").into_owned()
         } else {
-            let n = s.store.display_name(id, None);
+            let n = crate::ui::people::name_in(&s.store, id, None);
             if n.is_empty() {
                 t("Member").into_owned()
             } else {
@@ -401,6 +418,113 @@ impl ChannelPermissionsPage {
                 cx.notify();
             },
         );
+    }
+
+    /// `MemberPicker`: the search field and its answers (people already
+    /// listed, you and the owner left out).
+    fn picker_el(
+        &self,
+        p: &crate::theme::Palette,
+        exclude: &HashSet<&str>,
+        weak: &WeakEntity<Self>,
+        window: &Window,
+        cx: &gpui::App,
+    ) -> AnyElement {
+        let text_now = self.search.read(cx).value().trim().to_owned();
+        let mut picker = v_flex().gap(px(8.)).child(layout::field(
+            p,
+            "channel-people-search",
+            Some(t("Add people").into_owned().into()),
+            &self.search,
+            None,
+            window,
+            cx,
+        ));
+        if !text_now.is_empty() {
+            let choices: Vec<_> = self
+                .found
+                .iter()
+                .filter(|f| !exclude.contains(f.0.as_str()))
+                .collect();
+            let mut results = v_flex()
+                .gap(px(2.))
+                .max_h(px(176.))
+                .p(px(6.))
+                .rounded(px(6.))
+                .bg(p.field);
+            if choices.is_empty() {
+                let hint = if self.searching {
+                    t("Searching…")
+                } else if self.search_failed {
+                    t("The search did not work. Try again.")
+                } else {
+                    t("No member with this name.")
+                };
+                results = results.child(layout::start(
+                    text(hint.into_owned(), 13., 18., FontWeight::NORMAL, p.fg_muted)
+                        .px(px(8.))
+                        .py(px(4.)),
+                ));
+            }
+            for (id, name, username, url) in choices {
+                let uid = id.clone();
+                let w = weak.clone();
+                let hover = p.hover;
+                results = results.child(
+                    hrow()
+                        .id(SharedString::from(format!(
+                            "channel-people-picker-result-{id}"
+                        )))
+                        .min_h(px(36.))
+                        .px(px(8.))
+                        .gap(px(8.))
+                        .items_center()
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .hover(move |d| d.bg(hover))
+                        .on_click(move |_, _, cx| {
+                            let _ = w.update(cx, |this, cx| this.picked(uid.clone(), cx));
+                        })
+                        .child(avatar(url.clone(), 24., p, None))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(14.))
+                                .text_color(p.fg_primary)
+                                .child(name.clone()),
+                        )
+                        .child(div().flex_1())
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(p.fg_muted)
+                                .child(format!("@{username}")),
+                        ),
+                );
+            }
+            picker = picker.child(results);
+        }
+        visibility::picker_box().child(picker).into_any_element()
+    }
+
+    /// (lane features) a picked person: let in / keep out (People), or a
+    /// member override of their own opened in the editor (Member overrides)
+    fn picked(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.pick_override {
+            self.pick_override = false;
+            self.search.update(cx, |_, cx| cx.notify());
+            let (st, ch) = (self.state.clone(), self.channel.clone());
+            go(&st, &ch, &format!("permissions/@{id}"), cx);
+            cx.notify();
+        } else {
+            self.add(id, cx);
+        }
+    }
+
+    /// (lane features) a member override cleared (nothing allowed, nothing denied)
+    fn clear_override(&mut self, id: String, cx: &mut Context<Self>) {
+        self.save_member(id, (0, 0), |_, _| {}, cx);
     }
 
     fn add(&mut self, id: String, cx: &mut Context<Self>) {
@@ -565,6 +689,7 @@ impl ChannelPermissionsPage {
                         d.on_click(move |_, _, cx| {
                             let _ = w.update(cx, |this, cx| {
                                 this.picking = !this.picking;
+                                this.pick_override = false;
                                 this.people_error = None;
                                 cx.notify();
                             });
@@ -586,82 +711,8 @@ impl ChannelPermissionsPage {
                 .map(|x| x.as_str())
                 .chain([me.as_str(), owner.as_str()])
                 .collect();
-            let text_now = self.search.read(cx).value().trim().to_owned();
-            let mut picker = v_flex().gap(px(8.)).child(layout::field(
-                p,
-                "channel-people-search",
-                Some(t("Add people").into_owned().into()),
-                &self.search,
-                None,
-                window,
-                cx,
-            ));
-            if !text_now.is_empty() {
-                let choices: Vec<_> = self
-                    .found
-                    .iter()
-                    .filter(|f| !exclude.contains(f.0.as_str()))
-                    .collect();
-                let mut results = v_flex()
-                    .gap(px(2.))
-                    .max_h(px(176.))
-                    .p(px(6.))
-                    .rounded(px(6.))
-                    .bg(p.field);
-                if choices.is_empty() {
-                    let hint = if self.searching {
-                        t("Searching…")
-                    } else if self.search_failed {
-                        t("The search did not work. Try again.")
-                    } else {
-                        t("No member with this name.")
-                    };
-                    results = results.child(layout::start(
-                        text(hint.into_owned(), 13., 18., FontWeight::NORMAL, p.fg_muted)
-                            .px(px(8.))
-                            .py(px(4.)),
-                    ));
-                }
-                for (id, name, username, url) in choices {
-                    let uid = id.clone();
-                    let w = weak.clone();
-                    let hover = p.hover;
-                    results = results.child(
-                        hrow()
-                            .id(SharedString::from(format!(
-                                "channel-people-picker-result-{id}"
-                            )))
-                            .min_h(px(36.))
-                            .px(px(8.))
-                            .gap(px(8.))
-                            .items_center()
-                            .rounded(px(6.))
-                            .cursor_pointer()
-                            .hover(move |d| d.bg(hover))
-                            .on_click(move |_, _, cx| {
-                                let _ = w.update(cx, |this, cx| this.add(uid.clone(), cx));
-                            })
-                            .child(avatar(url.clone(), 24., p, None))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(px(14.))
-                                    .text_color(p.fg_primary)
-                                    .child(name.clone()),
-                            )
-                            .child(div().flex_1())
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(p.fg_muted)
-                                    .child(format!("@{username}")),
-                            ),
-                    );
-                }
-                picker = picker.child(results);
-            }
-            out.push(visibility::picker_box().child(picker).into_any_element());
+            let picker = self.picker_el(p, &exclude, weak, window, cx);
+            out.push(picker);
         }
 
         for id in people {
@@ -853,7 +904,7 @@ impl Render for ChannelPermissionsPage {
         let mut any = false;
         for (id, role) in roles.iter().filter(|(id, _)| set(id)) {
             any = true;
-            with = with.child(role_row(id, role, grants(overrides.roles[id])));
+            with = with.row_el(role_row(id, role, grants(overrides.roles[id])));
         }
         if !any {
             with = with.row(
@@ -876,8 +927,32 @@ impl Render for ChannelPermissionsPage {
             m.sort_by(|a, b| a.0.cmp(&b.0));
             m
         };
-        if !members.is_empty() {
+        // (lane features) a member of one's own: "Add people" searches by
+        // name and opens the editor for them; each override can be cleared
+        if !members.is_empty() || can_edit {
             let mut sec = parts::section(t("Member overrides").into_owned());
+            if can_edit {
+                let w = weak.clone();
+                let label = if self.pick_override { t("Close") } else { t("Add people") }.into_owned();
+                sec = sec.row(
+                    row("channel-override-add", t("Members").into_owned())
+                        .icon(L::UserPlus)
+                        .control(parts::button(&p, "channel-override-add-btn", label, Variant::Tonal).on_click(move |_, _, cx| {
+                            let _ = w.update(cx, |this, cx| {
+                                this.pick_override = !this.pick_override;
+                                this.picking = false;
+                                cx.notify();
+                            });
+                        })),
+                );
+                if self.pick_override {
+                    let me = s.store.me.clone().unwrap_or_default();
+                    let owner = s.store.servers.get(&server).map(|v| v.owner.clone()).unwrap_or_default();
+                    let exclude: HashSet<&str> = members.iter().map(|m| m.0.as_str()).chain([me.as_str(), owner.as_str()]).collect();
+                    sec = sec.child(self.picker_el(&p, &exclude, &weak, window, cx));
+                }
+            }
+            let busy = self.people_busy.is_some();
             for (id, value) in members {
                 let person = self.person(s, &server, &id);
                 let (st, ch, path) = (
@@ -893,7 +968,20 @@ impl Render for ChannelPermissionsPage {
                     .icon_el(avatar(person.avatar, 20., &p, None))
                     .navigational()
                     .description(grants(value))
-                    .on_click(move |_, cx| go(&st, &ch, &path, cx)),
+                    .on_click(move |_, cx| go(&st, &ch, &path, cx))
+                    .when(can_edit, |r| {
+                        let (w, uid) = (weak.clone(), id.clone());
+                        r.control(
+                            parts::button(&p, SharedString::from(format!("channel-override-remove-{id}")), t("Remove").into_owned(), Variant::Text)
+                                .when(busy, |d| d.opacity(0.5))
+                                .when(!busy, |d| {
+                                    d.on_click(move |_, _, cx| {
+                                        cx.stop_propagation();
+                                        let _ = w.update(cx, |this, cx| this.clear_override(uid.clone(), cx));
+                                    })
+                                }),
+                        )
+                    }),
                 );
             }
             col = col.child(sec.render(&p));
@@ -904,7 +992,7 @@ impl Render for ChannelPermissionsPage {
         let mut any = false;
         for (id, role) in roles.iter().filter(|(id, _)| !set(id)) {
             any = true;
-            without = without.child(role_row(id, role, t("No permissions set yet").into_owned()));
+            without = without.row_el(role_row(id, role, t("No permissions set yet").into_owned()));
         }
         if !any {
             without = without.row(

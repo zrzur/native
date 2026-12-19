@@ -1,5 +1,7 @@
 [workspace]
 resolver = "3"
+# upstream crates we carry (see [patch.crates-io] at the end)
+exclude = ["vendor"]
 members = [
     "crates/zrzur-types",
     "crates/zrzur-core",
@@ -11,8 +13,15 @@ members = [
     "crates/zrzur-logic",
     "crates/zrzur-media",
     "crates/zrzur-ffi",
+    # (lane e2ee) end-to-end encryption on the web's own MLS core
+    "crates/zrzur-mls",
+    "crates/zrzur-e2ee-client",
     # one crate to build on (core + features), and the app template
     "crates/zrzur",
+    # (K38 split) the app in crates: tokens, then the UI kit
+    "crates/zrzur-design",
+    "crates/zrzur-ui-kit",
+    "crates/zrzur-ui-settings",
     "apps/desktop",
     "apps/template",
 ]
@@ -36,7 +45,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 futures-util = "0.3"
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "multipart", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "multipart", "stream", "http2", "gzip", "brotli"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 async-channel = "2"
 dirs = "6"
@@ -64,6 +73,13 @@ incremental = false
 # tract-linalg, deep-filter-rt) stays at 3 for real-time audio.
 [profile.release.package.zrzur-desktop]
 opt-level = "s"
+# (K38 split) the app's UI moved into crates keeps the app's level
+[profile.release.package.zrzur-design]
+opt-level = "s"
+[profile.release.package.zrzur-ui-kit]
+opt-level = "s"
+[profile.release.package.zrzur-ui-settings]
+opt-level = "s"
 # the phone apps' core library (was its own workspace's profile)
 [profile.release.package.zrzur-ffi]
 opt-level = "s"
@@ -78,11 +94,21 @@ opt-level = "s"
 [profile.release.package.tract-transformers]
 opt-level = "s"
 
+# Debug builds keep line tables only (file:line in backtraces, no full
+# variable info): smaller exe, faster link (stack research 2026-12-15, Maher OK)
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 opt-level = 2
 # the media engine copies every video frame pixel by pixel: unoptimised it
 # costs a whole core in full screen in the debug app (lane media)
 [profile.dev.package.zrzur-media]
+opt-level = 2
+# the same for a shared screen: every frame is turned to YUV pixel by pixel
+# in BT.709 (zrzur-voice `colour.rs`): ~6 ms a 1080p frame at this level on
+# one core, several times that unoptimised
+[profile.dev.package.zrzur-voice]
 opt-level = 2
 
 # Release code with the debug-only test hooks (dev token, dev commands), to
@@ -95,3 +121,10 @@ overflow-checks = false
 # MB of code pages
 lto = "thin"
 codegen-units = 16
+
+# Our copies of upstream GPUI crates, same versions, with small fixes
+# (Maher 2026-12-18, K29). Notices: vendor/README.md.
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+gpui-base = { path = "vendor/gpui-base" }
+gpui_platform_windows = { path = "vendor/gpui_platform_windows" }

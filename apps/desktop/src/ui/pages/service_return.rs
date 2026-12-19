@@ -21,7 +21,8 @@ use crate::ui::home_kit::tok;
 use crate::ui::kit::button::Button;
 
 /// `SERVICE_IDS`
-const SERVICE_IDS: [&str; 6] = ["twitch", "github", "battlenet", "spotify", "xbox", "playstation"];
+/// (lane dmove) `isSignInServiceId`: Discord too (proposal 0047)
+const SERVICE_IDS: [&str; 7] = ["twitch", "github", "battlenet", "spotify", "xbox", "playstation", "discord"];
 
 #[derive(Clone, Debug, PartialEq)]
 enum Status {
@@ -42,6 +43,49 @@ struct Return {
 
 static CURRENT: Mutex<Option<Return>> = Mutex::new(None);
 
+/// (secfix) How long a started sign-in waits for its return link.
+const PENDING_FOR: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// (secfix) Sign-ins this device started (service, the flow's `state` when
+/// the start address carried one, when): a return link is accepted only
+/// for one of these, once, within [`PENDING_FOR`]. Kept in memory only.
+static STARTED: Mutex<Vec<(String, Option<String>, std::time::Instant)>> = Mutex::new(Vec::new());
+
+/// The `state` of a service's sign-in address: its own query, or (Steam's
+/// OpenID) the query of the `openid.return_to` address inside it.
+fn state_of(url: &str) -> Option<String> {
+    let u = url::Url::parse(url).ok()?;
+    let pairs: Vec<(String, String)> = u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    if let Some((_, s)) = pairs.iter().find(|(k, _)| k == "state") {
+        return Some(s.clone());
+    }
+    let inner = pairs.iter().find(|(k, _)| k == "openid.return_to").map(|(_, v)| v.clone())?;
+    let inner = url::Url::parse(&inner).ok()?;
+    inner.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned())
+}
+
+/// (secfix) Settings → Connections opened `url` for `service`: its return
+/// link may come back now.
+pub fn started(service: &str, url: &str) {
+    let mut list = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    list.retain(|(s, _, at)| s != service && at.elapsed() < PENDING_FOR);
+    list.push((service.to_owned(), state_of(url), std::time::Instant::now()));
+}
+
+/// (secfix) The return of a sign-in this device started (taken: once).
+fn take_started(service: &str, link_state: &str) -> bool {
+    let mut list = STARTED.lock().unwrap_or_else(|e| e.into_inner());
+    list.retain(|(_, _, at)| at.elapsed() < PENDING_FOR);
+    let Some(i) = list
+        .iter()
+        .position(|(s, st, _)| s == service && st.as_deref().is_none_or(|st| st == link_state))
+    else {
+        return false;
+    };
+    list.remove(i);
+    true
+}
+
 /// A `zrzur://connections/<service>/return` link arrived: show the page and
 /// finish the link.
 pub fn open(state: &Entity<AppState>, service: String, query: Vec<(String, String)>, cx: &mut App) {
@@ -52,7 +96,13 @@ pub fn open(state: &Entity<AppState>, service: String, query: Vec<(String, Strin
     let get = |k: &str| query.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone()).unwrap_or_default();
     let link_state = get("state");
     let code = get("code");
-    let status = if service == "steam" {
+    // (secfix) only the return of a sign-in started here, once: a link
+    // from a message or a page cannot finish someone else's connection
+    let ours = take_started(&service, &link_state);
+    let status = if !ours && !query.iter().any(|(k, _)| k == "error") {
+        log::warn!("connections: a return link for a sign-in this device did not start; ignored");
+        Status::Failed(t("Something went wrong").into_owned())
+    } else if service == "steam" {
         Status::Working
     } else if !SERVICE_IDS.contains(&service.as_str()) {
         Status::Failed(t("Something went wrong").into_owned())
@@ -109,6 +159,8 @@ fn open_connections(state: &Entity<AppState>, cx: &mut App) {
 /// the system had passed it.
 pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
     if let Some(crate::platform::links::Link::ConnectionReturn { service, query }) = crate::platform::links::parse(arg) {
+        // the development command stands for a sign-in started here
+        started(&service, "");
         open(state, service, query, cx);
     }
 }
@@ -177,4 +229,27 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
         .bg(tok::bg_page())
         .text_color(tok::fg_primary())
         .child(card)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // K46: a desktop sign-in starts with the web's origin; the state the
+    // server marked (`d.`) is read from the service's page either way
+    #[test]
+    fn a_desktop_sign_in_state_is_read() {
+        let twitch = "https://id.twitch.tv/oauth2/authorize?client_id=x&redirect_uri=https%3A%2F%2Fzrzur.com%2Fconnections%2Ftwitch%2Freturn&state=d.0123456789abcdef0123456789abcdef";
+        assert_eq!(state_of(twitch).as_deref(), Some("d.0123456789abcdef0123456789abcdef"));
+        let steam = "https://steamcommunity.com/openid/login?openid.mode=checkid_setup&openid.return_to=https%3A%2F%2Fzrzur.com%2Fconnections%2Fsteam%2Freturn%3Fstate%3Dd.abc0123456789abcdef&openid.realm=https%3A%2F%2Fzrzur.com";
+        assert_eq!(state_of(steam).as_deref(), Some("d.abc0123456789abcdef"));
+    }
+
+    #[test]
+    fn only_the_started_state_comes_back_once() {
+        started("battlenet", "https://oauth.battle.net/authorize?state=d.first0123456789abcd");
+        assert!(!take_started("battlenet", "d.other0123456789abcd"));
+        assert!(take_started("battlenet", "d.first0123456789abcd"));
+        assert!(!take_started("battlenet", "d.first0123456789abcd"));
+    }
 }

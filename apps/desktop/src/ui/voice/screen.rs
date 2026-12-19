@@ -16,8 +16,7 @@ use gpui::{
 };
 use gpui_component::{
     Disableable as _, WindowExt as _,
-    button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    button::{Button, ButtonVariants as _}, v_flex,
 };
 use zrzur_i18n::t;
 use zrzur_voice::screen::{Content, Kind, Limit, Source};
@@ -39,15 +38,30 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
     let saved = crate::ui::modals::voice_dialogs::screen_share_saved();
     if !saved.ask {
         let api = state.read(cx).api.clone();
+        let cap = voice::share_cap(cx);
         cx.spawn(async move |cx| {
-            let limit = voice::share_limit(api).await;
+            // the commentary room's cap comes last
+            let limit = voice::share_limit(api).await.capped(cap);
             let offered = limit.offered();
             let quality = crate::ui::settings::voice_prefs::resolve_quality(&offered, &saved.quality).unwrap_or(Limit::BASIC);
             let content = match saved.content {
                 crate::ui::modals::voice_dialogs::ScreenShareContent::Detail => Content::Detail,
                 crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
             };
-            let _ = cx.update(|cx| voice::start_share(Kind::Screen, None, quality, content, cx));
+            let _ = cx.update(|cx| {
+                // no picker: the computer's sound as Settings › Voice ›
+                // "Share sound" says (off by default, K35)
+                let audio = saved.audio && zrzur_voice::loopback::supported();
+                voice::start_share_with(Kind::Screen, None, quality, content, audio, cx);
+                // off: offered here, for this share
+                if !audio && zrzur_voice::loopback::supported() {
+                    // (lane motion) the app's one toast; the action closes it
+                    let note = crate::ui::kit::snackbar::SnackbarItem::new(t("Share audio").into_owned())
+                        .closeable()
+                        .action(t("Turn on").into_owned(), |_, cx| voice::turn_on_share_audio(cx));
+                    crate::ui::kit::snackbar::Snackbars::show(note, cx);
+                }
+            });
         })
         .detach();
         return;
@@ -130,8 +144,10 @@ impl Picker {
         .detach();
         // the qualities your account allows
         let api = state.read(cx).api.clone();
+        let cap = voice::share_cap(cx);
         cx.spawn(async move |this, cx| {
-            let limit = voice::share_limit(api).await;
+            // the commentary room's cap comes last
+            let limit = voice::share_limit(api).await.capped(cap);
             let _ = this.update(cx, |p, cx| {
                 p.qualities = limit.offered();
                 // `offeredQuality`: the saved one when offered, else the
@@ -164,6 +180,8 @@ impl Picker {
         Self { sources: None, chosen: None, tab: Kind::Screen, qualities: vec![Limit::BASIC], quality: 0, content: match crate::ui::modals::voice_dialogs::screen_share_saved().content {
             crate::ui::modals::voice_dialogs::ScreenShareContent::Detail => Content::Detail,
             crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
+        // "Share audio" starts at Settings › Voice › "Share sound" (off by
+        // default, K35) and can be changed here for this share
         }, audio: crate::ui::modals::voice_dialogs::screen_share_saved().audio, started: false }
     }
 
@@ -219,9 +237,8 @@ impl Picker {
             Content::Detail => crate::ui::modals::voice_dialogs::ScreenShareContent::Detail,
             Content::Motion => crate::ui::modals::voice_dialogs::ScreenShareContent::Motion,
         };
-        saved.audio = self.audio;
         crate::ui::modals::voice_dialogs::save_screen_share(&saved);
-        voice::start_share(kind, Some(id), limit, self.content, cx);
+        voice::start_share_with(kind, Some(id), limit, self.content, self.audio, cx);
         window.close_dialog(cx);
     }
 
@@ -259,26 +276,11 @@ impl Picker {
             .border_color(tok::border_subtle())
             .when(chosen, |d| d.border_2().border_color(tok::accent()))
             .child(match &s.thumb {
-                Some(t) => img(t.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element(),
+                Some(t) => img(t.clone()).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain).into_any_element(),
                 None => icon(glyph, 32., tok::fg_muted()).into_any_element(),
-            })
-            .when(chosen, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top(px(8.))
-                        .right(px(8.))
-                        .size(px(22.))
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(tok::accent())
-                        .border_2()
-                        .border_color(tok::bg_raised())
-                        .child(icon("check", 14., tok::on_accent())),
-                )
             });
+        // (lane polish3) the chosen one shows by its accent border only: no
+        // check circle (Maher's rule, docs/design/README.md)
         let fg = if chosen { tok::fg_primary() } else { tok::fg_secondary() };
         v_flex()
             .id(SharedString::from(format!("share-source:{}", s.source.id)))

@@ -1,55 +1,88 @@
-//! (lane pagesx) The start screen, ported from
-//! `components/ui/components/design/LoadingScreen.tsx`: the approved B mark
-//! glides (`assets/web/loader-glide.svg`: 2400 ms, translateX ±12 and
-//! rotate ±2deg on cubic-bezier(.45,0,.25,1), still under reduced motion)
-//! in a 72 px box at the centre; after `TROUBLESHOOTING_DELAY` one quiet
-//! line under the logo says Zrzur is reconnecting. The status API probe is
-//! off on the web (`STATUS_API_URL` is empty), so no incident notice.
+//! (lane pagesx, lane motion) The start screen. Ported from
+//! `components/ui/components/design/LoadingScreen.tsx` (the B mark in a
+//! 72 px box at the centre), then changed on Maher's word (2026-12-15):
+//! while the app starts it shows ONLY the Zrzur mark, centred, breathing
+//! calmly (no quiet line, no title-bar content, no toasts, no half-drawn
+//! page), and then fades into the app.
+//!
+//! - [`loading_screen`]: the mark alone; the breath runs off one clock, so
+//!   it does not jump when the screen turns into the cover.
+//! - [`cover`]: drawn over the app's body once it is ready. The app is laid
+//!   out underneath for [`SETTLE`] ms (first layout, first pictures asked
+//!   for), then the cover fades out over [`FADE`] ms, standard curve.
+//!   Reduced motion: no breath, a 120 ms fade.
+//! - [`covering`]: true until the fade starts; the title bar draws no
+//!   signed-in content and the snackbars wait while it is.
+//!
+//! Frames are asked for only while the screen or the cover is drawn.
 
-use std::time::Duration;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt as _, App, FontWeight, Hsla, IntoElement, ParentElement, Styled, Transformation, div,
-    point, px, radians, svg,
+    AnyElement, App, Hsla, InteractiveElement as _, IntoElement, ParentElement, Styled, Transformation,
+    Window, div, px, size, svg,
 };
-use gpui_component::v_flex;
-use zrzur_i18n::t;
 
 use crate::ui::kit::motion;
+use crate::ui::kit::presence::Curve;
 
-/// How long to wait before the quiet line shows (ms)
-const TROUBLESHOOTING_DELAY: u64 = 6_000;
-/// The spinner box (`Spinner`: 72 x 72)
+/// The mark's box (`Spinner`: 72 x 72)
 const BOX: f32 = 72.;
-/// loader-glide.svg's viewBox is -24 -24 304 304 around the 256 mark
-const SCALE: f32 = BOX / 304.;
+/// One breath (ms): calm, slower than a spinner
+const BREATH: f32 = 2200.;
+/// The app lays itself out under the cover this long before it fades (ms)
+const SETTLE: u64 = 260;
+/// The cover's fade (ms)
+const FADE: u64 = 240;
 
-/// The start screen; `bg` is the page behind it, `muted` the quiet line.
-pub fn loading_screen(bg: Hsla, muted: Hsla, cx: &App) -> impl IntoElement {
-    let still = motion::reduced(cx);
-    let ease = motion::cubic_bezier(0.45, 0., 0.25, 1.);
-    let mark = svg()
-        .path("frame/mark-white.svg")
-        .size(px(256. * SCALE))
-        .text_color(gpui::white());
-    let mark = if still {
-        mark.into_any_element()
+static CLOCK: OnceLock<Instant> = OnceLock::new();
+/// When the app below became ready (set by [`cover`])
+static READY: OnceLock<Instant> = OnceLock::new();
+/// The cover is gone for good (after the first fade)
+static DONE: AtomicBool = AtomicBool::new(false);
+
+fn clock() -> Instant {
+    *CLOCK.get_or_init(Instant::now)
+}
+
+fn still(cx: &App) -> bool {
+    motion::reduced(cx) || crate::ui::kit::presence::css_still()
+}
+
+/// The mark, breathing: opacity .72 → 1 and size 1 → 1.04, ease-in-out.
+fn mark(fg: Hsla, still: bool, window: &mut Window) -> AnyElement {
+    let (o, s) = if still {
+        (1., 1.)
     } else {
-        mark.with_animation(
-            "loading-glide",
-            Animation::new(Duration::from_millis(2400)).repeat(),
-            move |el, d| {
-                // keyframes 0%,100% → -1, 50% → +1, the curve on each half
-                let pos = if d < 0.5 { -1. + 2. * ease(d * 2.) } else { 1. - 2. * ease((d - 0.5) * 2.) };
-                el.with_transformation(
-                    Transformation::translate(point(px(12. * SCALE * pos), px(0.)))
-                        .with_rotation(radians((2. * pos).to_radians())),
-                )
-            },
+        let t = (clock().elapsed().as_secs_f32() * 1000. % BREATH) / BREATH;
+        // 0 → 1 → 0 over one breath, eased on each half
+        let half = if t < 0.5 { t * 2. } else { 2. - t * 2. };
+        let v = Curve::EaseInOut.ease(half);
+        window.request_animation_frame();
+        (0.72 + 0.28 * v, 1. + 0.04 * v)
+    };
+    div()
+        .flex_none()
+        .size(px(BOX))
+        .flex()
+        .items_center()
+        .justify_center()
+        .opacity(o)
+        .child(
+            svg()
+                .path("frame/mark-white.svg")
+                .size(px(BOX))
+                .text_color(fg)
+                .with_transformation(Transformation::scale(size(s, s))),
         )
         .into_any_element()
-    };
+}
 
+/// The start screen: `bg` the page, `fg` the mark.
+pub fn loading_screen(bg: Hsla, fg: Hsla, window: &mut Window, cx: &App) -> impl IntoElement {
+    let still = still(cx);
     div()
         .relative()
         .flex()
@@ -59,41 +92,52 @@ pub fn loading_screen(bg: Hsla, muted: Hsla, cx: &App) -> impl IntoElement {
         .items_center()
         .justify_center()
         .bg(bg)
-        .child(
-            div()
-                .flex_none()
-                .size(px(BOX))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(mark),
-        )
-        // `Quiet`: absolute at calc(50% + 52px), 14 px / 500, centred
-        .child(
-            v_flex()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .items_center()
-                .justify_center()
-                .child(
-                    div()
-                        // a centred block of 124 + 20 puts the line's top 52 px below the middle
-                        .mt(px(124.))
-                        .h(px(20.))
-                        .line_height(px(20.))
-                        .w_full()
-                        .text_center()
-                        .text_size(px(14.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(muted)
-                        .child(t("Zrzur is reconnecting…").into_owned())
-                        .with_animation(
-                            "loading-quiet",
-                            Animation::new(Duration::from_millis(TROUBLESHOOTING_DELAY)),
-                            |el, d| el.opacity(if d >= 1. { 1. } else { 0. }),
-                        ),
-                ),
-        )
+        .child(mark(fg, still, window))
+}
+
+/// Whether the start cover still hides the app (before its fade starts).
+pub fn covering() -> bool {
+    if DONE.load(Ordering::Relaxed) {
+        return false;
+    }
+    READY.get().is_none_or(|at| at.elapsed() < Duration::from_millis(motion::slow(SETTLE)))
+}
+
+/// The cover over the ready app's body: put it last in a `relative()` body.
+/// None once it has faded.
+pub fn cover(bg: Hsla, fg: Hsla, window: &mut Window, cx: &App) -> Option<AnyElement> {
+    if DONE.load(Ordering::Relaxed) {
+        return None;
+    }
+    let at = *READY.get_or_init(Instant::now);
+    let reduced = still(cx);
+    let fade = motion::slow(if reduced { 120 } else { FADE });
+    let settle = motion::slow(SETTLE);
+    let ms = at.elapsed().as_millis() as u64;
+    if ms >= settle + fade {
+        DONE.store(true, Ordering::Relaxed);
+        // one more frame, so what waited on the cover (toasts) draws
+        window.refresh();
+        return None;
+    }
+    let o = if ms <= settle {
+        1.
+    } else {
+        let t = (ms - settle) as f32 / fade as f32;
+        1. - if reduced { t } else { Curve::Standard.ease(t) }
+    };
+    window.request_animation_frame();
+    Some(
+        div()
+            .id("boot-cover")
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            // the app below takes no clicks until it shows
+            .occlude()
+            .opacity(o)
+            .child(loading_screen(bg, fg, window, cx))
+            .into_any_element(),
+    )
 }

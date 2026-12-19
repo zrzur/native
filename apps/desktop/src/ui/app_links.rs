@@ -109,6 +109,23 @@ pub fn channel_link(href: &str) -> Option<(String, Option<String>)> {
     is_id(channel).then(|| (channel.to_owned(), message.filter(|m| is_id(m)).map(|m| (*m).to_owned())))
 }
 
+/// (G-036) A channel mention's click (channels.tsx: a link to
+/// `/channel/<id>`): the server channel, else the conversation.
+pub fn open_channel(channel: &str, state: &Entity<AppState>, cx: &mut App) {
+    if !is_id(channel) {
+        return;
+    }
+    let route = {
+        let s = state.read(cx);
+        let server = s.store.servers.iter().find(|(_, sv)| sv.channels.iter().any(|c| c == channel)).map(|(id, _)| id.clone());
+        match server {
+            Some(server) => Route::Channel { server, channel: channel.to_owned() },
+            None => Route::Conversation(channel.to_owned()),
+        }
+    };
+    state.update(cx, |s, cx| s.navigate(route, cx));
+}
+
 /// Opens `href` in the app when it is one of our own links; false when the
 /// caller should open it as an outside link.
 pub fn open_in_app(href: &str, state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> bool {
@@ -162,6 +179,17 @@ pub fn open_in_app(href: &str, state: &Entity<AppState>, window: &mut Window, cx
         ["server", server, ..] if is_id(server) => {
             let server = (*server).to_owned();
             state.update(cx, |s, cx| s.open_server(&server, cx));
+            return true;
+        }
+        // (lane gaps) `/discover/bots/:id`: that bot's listing page
+        ["discover", "bots", id] if is_id(id) => {
+            crate::ui::discover::open_bot_listing(state, id, cx);
+            return true;
+        }
+        // (lane gaps) `/voice-sign-in?code=…`: approve a Zrzur Voice sign-in
+        ["voice-sign-in"] => {
+            let code = crate::ui::modals::voice_sign_in::code_of(url.query().unwrap_or_default());
+            crate::ui::modals::voice_sign_in::open(window, cx, state, code);
             return true;
         }
         ["friends"] => Some(Route::Friends),

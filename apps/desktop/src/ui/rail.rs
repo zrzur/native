@@ -16,7 +16,7 @@ use zrzur_logic::state::ordering::ResolvedEntry;
 use zrzur_i18n::t;
 
 use super::avatar::file_url;
-use super::frame::{icon, square_avatar, tok};
+use super::frame::{icon, tok};
 use crate::state::{AppState, Route};
 use crate::theme::sizes;
 
@@ -61,7 +61,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 div()
                     .relative()
                     .size(px(48.))
-                    .rounded(px(14.))
+                    .rounded(super::frame::server_radius(48.))
                     .bg(crate::ui::kit::presence::lerp_color(tok::bg_sidebar(), tok::bg_raised(), if home_selected { 1. } else { hover_t }))
                     .flex()
                     .items_center()
@@ -74,25 +74,18 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                     )
                     .when(requests > 0, |d| {
                         d.child(
+                            // one clean ring in the frame colour (lane detailA)
                             div()
                                 .absolute()
                                 .top_0()
                                 .when(rtl, |d| d.left_0())
                                 .when(!rtl, |d| d.right_0())
-                                .min_w(px(22.))
-                                .h(px(22.))
-                                .px(px(7.))
-                                .rounded_full()
-                                .border(px(2.))
-                                .border_color(tok::bg_frame())
-                                .bg(tok::danger_strong())
-                                .text_color(gpui::white())
-                                .text_size(px(11.))
-                                .font_weight(FontWeight::EXTRA_BOLD)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(requests.to_string()),
+                                .child(crate::ui::kit::badge::ringed(
+                                    crate::ui::kit::badge::count_pill(requests.to_string(), tok::danger_strong(), 18., 5., 11.)
+                                        .font_weight(FontWeight::EXTRA_BOLD),
+                                    2.,
+                                    tok::bg_frame(),
+                                )),
                         )
                     })
                     // ReleaseBadge overlay: 16 px pill, 6 px under the tile
@@ -138,15 +131,16 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         s.store.conversations().into_iter().filter(|c| s.store.is_unread(channel_id(c))).collect();
     for channel in unread.iter().take(9) {
         let id = channel_id(channel).to_owned();
-        let (name, url) = match channel {
+        let (name, url, person) = match channel {
             v0::Channel::DirectMessage { .. } => {
                 let partner = s.store.dm_partner(channel);
                 (
-                    partner.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default(),
+                    partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default(),
                     partner.and_then(|u| super::avatar::user_avatar(s, &u.id, None)),
+                    true,
                 )
             }
-            v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| file_url(s, f))),
+            v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| file_url(s, f)), false),
             _ => continue,
         };
         let mentions = s.store.mention_count(&id);
@@ -158,7 +152,16 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 .cursor_pointer()
                 .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(id.clone()), cx)))
-                .child(with_badge(square_avatar(url, &name, 48.), &key, mentions, true, rtl, cx)),
+                // a person stays round, as every avatar; a group takes the
+                // rail's rounded square
+                .child(with_badge(
+                    if person { super::frame::round_icon(url, &name, 48.) } else { super::frame::server_icon(url, &name, 48.) },
+                    &key,
+                    mentions,
+                    true,
+                    rtl,
+                    cx,
+                )),
         );
     }
 
@@ -185,12 +188,12 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         match item {
             ResolvedEntry::Server { id } => {
                 if let Some(e) = server_entry(state, s, &id, current.as_deref(), rtl, true, cx) {
-                    list = list.child(parted(&id, shift, e.into_any_element()));
+                    list = list.child(settling(&id, parted(&id, shift, e.into_any_element())));
                 }
             }
             ResolvedEntry::Folder { id, folder, servers } => {
                 let e = folder_entry(state, s, &id, &folder, &servers, current.as_deref(), rtl, cx);
-                list = list.child(parted(&id, shift, e.into_any_element()));
+                list = list.child(settling(&id, parted(&id, shift, e.into_any_element())));
             }
         }
     }
@@ -212,7 +215,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             })
             .flex_none()
             .size(px(48.))
-            .rounded(px(14.))
+            .rounded(super::frame::server_radius(48.))
             .cursor_pointer()
             .flex()
             .items_center()
@@ -245,7 +248,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 crate::ui::kit::presence::hovered("rail-discover-hover", 120, move |hover_t| {
                 div()
                     .size(px(48.))
-                    .rounded(px(14.))
+                    .rounded(super::frame::server_radius(48.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -285,7 +288,7 @@ fn server_entry(state: &Entity<AppState>, s: &AppState, id: &str, current: Optio
                 cx.stop_propagation();
                 crate::ui::menus::open_server_menu(&mst, &mid, None, ev.position, window, cx)
             })
-            .child(with_badge(square_avatar(url, &server.name, 48.), id, mentions, false, rtl, cx))
+            .child(with_badge(super::frame::server_icon(url, &server.name, 48.), id, mentions, false, rtl, cx))
             .into_any_element(),
     )
 }
@@ -322,11 +325,11 @@ fn folder_entry(
         Bar::None
     };
 
-    // the picture: 48, rounded like a server (radius 15)
+    // the picture: 48, the rounded square of a server
     let picture = if collapsed && !servers.is_empty() {
         div()
             .size(px(48.))
-            .rounded(px(15.))
+            .rounded(super::frame::server_radius(48.))
             .overflow_hidden()
             .bg(colour.opacity(0.28))
             .p(px(6.))
@@ -338,7 +341,7 @@ fn folder_entry(
             .children(servers.iter().take(4).filter_map(|sid| {
                 let sv = s.store.servers.get(sid)?;
                 let url = sv.icon.as_ref().and_then(|f| file_url(s, f));
-                Some(square_avatar(url, &sv.name, 16.5))
+                Some(super::frame::server_icon(url, &sv.name, 16.5))
             }))
             .into_any_element()
     } else {
@@ -398,7 +401,7 @@ struct RailDrag {
 impl gpui::Render for RailDrag {
     fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
         // lifted: a little transparent, as the web's railGhost
-        div().opacity(0.95).child(square_avatar(self.url.clone(), &self.name, 48.))
+        div().opacity(0.95).child(super::frame::server_icon(self.url.clone(), &self.name, 48.))
     }
 }
 
@@ -483,6 +486,14 @@ fn parted(id: &str, shift: f32, el: AnyElement) -> AnyElement {
     .into_any_element()
 }
 
+/// (lane dnd) railDrag's `SETTLE_MS`: after a drop the entries glide into
+/// their new places (200 ms, cubic-bezier(0.2, 0, 0, 1)) instead of jumping.
+fn settling(id: &str, el: AnyElement) -> AnyElement {
+    let armed = PART_DROP.with(|d| d.get()).is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(300));
+    crate::ui::dnd::glide::glide(format!("rail-settle:{id}"), el, crate::ui::dnd::glide::Axis::Vertical, armed, 0., 200, crate::ui::dnd::channels::EASE)
+        .into_any_element()
+}
+
 /// `setServerOrder`: moves a top-level entry before `before` (or to the end).
 fn move_entry(state: &Entity<AppState>, moved: &str, before: Option<&str>, cx: &App) {
     if Some(moved) == before {
@@ -544,7 +555,7 @@ fn entry(id: impl Into<gpui::ElementId>, bar: Bar, rtl: bool) -> gpui::Stateful<
 /// The mention count (or the unread dot) on the top-end corner of a 48 px
 /// picture (`Unreads.Graphic`: r 5 at 27,5 of 32 units, with the cut-out).
 /// (lane pagesx) `key` names the counter, so a new mention rolls it (`RollingCount` in `Unreads`).
-fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, _rtl: bool, cx: &App) -> AnyElement {
+pub(crate) fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, _rtl: bool, cx: &App) -> AnyElement {
     if mentions == 0 && !dot {
         return picture;
     }
@@ -565,29 +576,28 @@ fn with_badge(picture: AnyElement, key: &str, mentions: usize, dot: bool, _rtl: 
         .size(px(48.))
         .child(picture)
         .child(div().absolute().inset_0().overflow_hidden().child(crate::ui::kit::presence::badge_pop(
-            div()
-                .absolute()
-                .top(px(-3.))
-                .right(px(-3.))
-                .min_w(px(21.))
-                .h(px(21.))
-                .rounded_full()
-                .border(px(3.))
-                .border_color(tok::bg_frame())
-                .bg(fill)
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(gpui::white())
-                .text_size(px(10.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .children(text.map(|text| -> AnyElement {
-                    if mentions < 100 {
-                        crate::ui::pages::design_bits::rolling_count(&format!("rail:{key}"), mentions as u64, 10., 15., gpui::white(), cx)
-                    } else {
-                        text.into_any_element()
-                    }
-                })),
+            // one clean 3 px ring in the frame colour (lane detailA)
+            div().absolute().top(px(-3.)).right(px(-3.)).child(crate::ui::kit::badge::ringed(
+                div()
+                    .min_w(px(15.))
+                    .h(px(15.))
+                    .bg(fill)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(gpui::white())
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .children(text.map(|text| -> AnyElement {
+                        if mentions < 100 {
+                            crate::ui::pages::design_bits::rolling_count(&format!("rail:{key}"), mentions as u64, 10., 15., gpui::white(), cx)
+                        } else {
+                            text.into_any_element()
+                        }
+                    })),
+                3.,
+                tok::bg_frame(),
+            )),
             "rail",
             kind,
         )))

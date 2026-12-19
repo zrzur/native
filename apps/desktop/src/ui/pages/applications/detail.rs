@@ -736,12 +736,8 @@ fn file_icon(content_type: &str) -> L {
 /// A file's bytes, asked for with the session: the server gives these
 /// files only to the applicant and the reviewers.
 async fn bytes_of(api: zrzur_core::Api, url: String) -> anyhow::Result<Vec<u8>> {
-    let mut req = api.http().get(&url);
-    if let Some(token) = api.token() {
-        req = req.header("X-Session-Token", token);
-    }
-    let answer = req.send().await?.error_for_status()?;
-    Ok(answer.bytes().await?.to_vec())
+    // (lane infra) the request itself lives in the core
+    api.session_file_bytes(&url).await.map_err(anyhow::Error::msg)
 }
 
 fn picture_format(content_type: &str) -> Option<ImageFormat> {
@@ -754,24 +750,10 @@ fn picture_format(content_type: &str) -> Option<ImageFormat> {
     })
 }
 
-/// A file name safe to save under (no folders, no reserved characters).
+/// A file name safe to save under (no folders, no reserved characters, no
+/// device names, no invisible characters).
 fn safe_name(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|c| {
-            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let cleaned = cleaned.trim().trim_matches('.').to_owned();
-    if cleaned.is_empty() {
-        "file".into()
-    } else {
-        cleaned
-    }
+    zrzur_logic::common::file_name::safe_file_name(name, "file")
 }
 
 /// `AnswerFiles`: pictures as tiles that open larger in place, every other
@@ -839,7 +821,7 @@ pub fn answer_files(
                             cx.notify();
                         });
                     })
-                    .child(img(image).size_full().object_fit(ObjectFit::Cover))
+                    .child(img(image).size_full().rounded(px(10.)).object_fit(ObjectFit::Cover))
                 }
                 None => tile,
             };
@@ -874,6 +856,7 @@ pub fn answer_files(
                             let result = crate::runtime::run(async move {
                                 let bytes = bytes_of(api, url).await?;
                                 std::fs::write(&path, &bytes)?;
+                                let _ = zrzur_logic::common::file_name::mark_from_internet(&path);
                                 anyhow::Ok(())
                             })
                             .await;

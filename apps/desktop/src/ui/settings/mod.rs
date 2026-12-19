@@ -14,6 +14,8 @@
 //! | `SettingsTabs.tsx`                    | [`parts::text_tabs`] + [`SettingsView`] |
 
 pub mod account;
+// lane passkey: the Passkeys rows of Security
+pub mod passkeys;
 pub mod appearance;
 // lane motion: AnimationSettings.tsx "Animations" section (wire into appearance)
 pub mod animations;
@@ -24,7 +26,7 @@ pub mod blocked;
 pub mod plus;
 pub mod plus_history;
 pub mod plus_page;
-pub mod parts;
+pub use zrzur_ui_settings::parts; // (K38 split) in crates/zrzur-ui-settings
 pub mod language;
 pub mod native;
 pub mod notifications;
@@ -36,6 +38,8 @@ pub mod profile_look;
 pub mod server_profiles;
 pub mod server;
 pub mod sessions;
+// (lane e2ee) Settings › Encryption (0023)
+pub mod encryption;
 // lane setx
 pub mod setx_kit;
 pub mod connected_apps;
@@ -54,30 +58,29 @@ pub mod event_notices;
 pub mod voice_live;
 pub mod connections;
 pub mod programs;
-pub mod appearance_preview;
+ // (K38 split) in crates/zrzur-ui-settings
 pub mod birth_month;
-pub mod data_table;
+ // (K38 split) in crates/zrzur-ui-settings
 pub mod setx_dev;
 pub mod voice_ptt;
-pub mod leave_guard;
+pub use zrzur_ui_settings::leave_guard; // (K38 split) in crates/zrzur-ui-settings
 // lane routes
 pub mod support;
 
 use std::collections::HashMap;
 
-use gpui::{StyledImage, 
-    AnyView, AppContext, BoxShadow, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
+use gpui::{AnyView, AppContext, BoxShadow, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
     IntoElement, KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, actions,
     div, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{Icon, h_flex, v_flex};
+use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::{t, t_ctx};
 
 use super::colors;
 use crate::state::{AppState, SettingsTarget, StateEvent};
 use crate::theme::Palette;
-use crate::ui::avatar::{avatar, presence_of, user_avatar};
+use crate::ui::avatar::{avatar_on, presence_of, user_avatar};
 use crate::ui::is_rtl;
 use parts::{hrow, text};
 
@@ -144,6 +147,8 @@ fn user_groups() -> Vec<Group> {
                 entry("data", &[], L::CloudDownload, t("Save data")),
                 // `native` (Native.tsx): the desktop app's own settings
                 entry("native", &[], L::Monitor, t("Desktop")),
+                // (lane tall) the tall screen, where people look for it
+                entry("screen-layout", &[], L::Smartphone, t("Screen layout")),
                 entry("advanced", &[], L::FlaskConical, t("Advanced")),
             ],
         },
@@ -249,6 +254,7 @@ impl SettingsView {
             SettingsTarget::User(p) => match p.as_str() {
                 "account" => cx.new(|cx| account::AccountPage::new(state, window, cx)).into(),
                 "sessions" => cx.new(|cx| sessions::SessionsPage::new(state, window, cx)).into(),
+                "encryption" => cx.new(|cx| encryption::EncryptionPage::new(state, window, cx)).into(),
                 "profile" => cx.new(|cx| profile::ProfilePage::new(state, window, cx)).into(),
                 "privacy" | "ignored" | "my-data" => cx.new(|cx| privacy::PrivacyPage::new(state, p.clone(), cx)).into(),
                 "blocked" => cx.new(|cx| blocked::BlockedPage::new(state, cx)).into(),
@@ -367,7 +373,16 @@ impl Render for SettingsView {
         // lane plus: the Billing group, shown like the web
         let groups = plus::with_billing(groups, matches!(self.target, SettingsTarget::User(_)), cx);
         let page = self.page(window, cx);
-        let rtl = is_rtl();
+        // (lane features) web: every settings page opens at its top; the
+        // shared scroll is set back when the page changes
+        {
+            thread_local! { static SHOWN: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
+            let id = self.page_id();
+            if SHOWN.with(|s| s.replace(id.clone()) != id) {
+                setx_dev::content_scroll().set_offset(gpui::point(px(0.), px(0.)));
+            }
+        }
+        let _rtl = is_rtl();
         let sidebar = self.sidebar(&p, &groups, cx);
         let content = self.content(&p, &groups, page, cx);
         // (lane screens) phones: the list or the page (Sidebar.tsx / Content.tsx `_phone`)
@@ -434,8 +449,12 @@ impl SettingsView {
             .flex_basis(px(218.))
             .h_full()
             .items_start()
-            .when(rtl, |d| d.pr(px(8.)).justify_end())
-            .when(!rtl, |d| d.pl(px(8.)).justify_end())
+            // the list at the row's end, beside the page (`justify-content:
+            // flex-end`), so list and page stay one group in the middle of a
+            // wide window in both directions
+            .when(rtl, |d| d.pr(px(8.)))
+            .when(!rtl, |d| d.pl(px(8.)))
+            .map(crate::ui::kit::justify_row_end)
             .overflow_y_scroll()
             // (lane screens) phones: the list is the screen (`width: 100%`, 12 px in)
             .map(|d| {
@@ -530,18 +549,25 @@ impl SettingsView {
             .when(rtl, |d| d.border_r_1().rounded_tr(px(10.)))
             .when(!rtl, |d| d.border_l_1().rounded_tl(px(10.)))
             .child(
+                // (scrolling) the page's scrollbar (ui/scrolling.rs)
                 div()
-                    .id("settings-content")
+                    .relative()
                     .w_full()
                     .max_w(px(920.))
                     .flex_shrink_1()
                     .min_w_0()
                     .h_full()
-                    .overflow_y_scroll()
-                    // lane setx: the dev command `settings-scroll` moves it
-                    .track_scroll(&setx_dev::content_scroll())
-                    // (lane screens) Content.tsx `_tablet: { padding: 16px }`
-                    .child(div().w_full().map(|d| if crate::ui::screens::desktop() { d.px(px(40.)).pt(px(32.)).pb(px(32.)) } else { d.p(px(16.)) }).child(column)),
+                    .child(
+                        div()
+                            .id("settings-content")
+                            .size_full()
+                            .overflow_y_scroll()
+                            // lane setx: the dev command `settings-scroll` moves it
+                            .track_scroll(&setx_dev::content_scroll())
+                            // (lane screens) Content.tsx `_tablet: { padding: 16px }`
+                            .child(div().w_full().map(|d| if crate::ui::screens::desktop() { d.px(px(40.)).pt(px(32.)).pb(px(32.)) } else { d.p(px(16.)) }).child(column)),
+                    )
+                    .child(crate::ui::scrolling::bar(&setx_dev::content_scroll(), "settings-bar")),
             )
             .child(
                 v_flex()
@@ -689,7 +715,7 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
     let rtl = is_rtl();
     let s = state.read(cx);
     let me = s.store.me();
-    let name = me.map(|u| s.store.display_name(&u.id, None)).unwrap_or_default();
+    let name = me.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
     let pic = me.and_then(|u| user_avatar(s, &u.id, None));
     let presence = presence_of(p, me);
     let hover = p.hover;
@@ -697,6 +723,7 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
     let ring = if selected { p.accent } else { gpui::transparent_black() };
     hrow()
         .id("settings-account-card")
+        .group("settings-account-card")
         .min_h(px(56.))
         .p(px(8.))
         .when(rtl, |d| d.ml(px(12.)))
@@ -718,7 +745,7 @@ fn account_card(p: &Palette, state: &Entity<AppState>, selected: bool, cx: &mut 
                 .p(px(2.))
                 .rounded_full()
                 .shadow(vec![BoxShadow { color: ring, offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(2.), inset: false }])
-                .child(avatar(pic, 36., p, Some(presence))),
+                .child(avatar_on(pic, 36., p, Some(presence), crate::ui::avatar::Ring::on(p.bg_app).hover("settings-account-card", hover))),
         )
         .child(
             v_flex()
@@ -739,20 +766,9 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
     let s = state.read(cx);
     let srv = s.store.servers.get(server);
     let name = srv.map(|s| s.name.clone()).unwrap_or_default();
-    let icon = match srv.and_then(|v| v.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f)) {
-        Some(url) => gpui::img(SharedString::from(url)).size_full().object_fit(gpui::ObjectFit::Cover).into_any_element(),
-        None => div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(p.boxed)
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(p.fg_primary)
-            .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(&name)))
-            .into_any_element(),
-    };
+    // server icons are one rounded square everywhere: the one helper
+    let url = srv.and_then(|v| v.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f));
+    let icon = crate::ui::frame::server_icon_on(url, &name, 36., p.boxed);
     hrow()
         .min_h(px(48.))
         .p(px(8.))
@@ -761,7 +777,7 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
         .mb(px(4.))
         .gap(px(10.))
         .items_center()
-        .child(div().flex_none().size(px(36.)).rounded(px(10.)).overflow_hidden().child(icon))
+        .child(div().flex_none().size(px(36.)).child(icon))
         .child(
             v_flex()
                 .min_w_0()
@@ -774,7 +790,6 @@ fn server_card(p: &Palette, state: &Entity<AppState>, server: &str, cx: &mut Con
 /// The `append` under the user settings list: app version with its
 /// release badge, then the source and notices links, half strong.
 fn version_lines(p: &Palette) -> impl IntoElement {
-    let rtl = is_rtl();
     let link = |id: &'static str, label: String, url: &'static str| {
         div()
             .id(id)
@@ -812,10 +827,13 @@ fn version_lines(p: &Palette) -> impl IntoElement {
         )
         .child(hrow().gap(px(4.)).child(t("Zrzur for Desktop").into_owned()).child(env!("CARGO_PKG_VERSION")))
         .child(
+            // on the start side like the lines above (a physical
+            // `justify_start` put it on the left in Arabic), wrapping
+            // inside the list's width
             hrow()
+                .flex_wrap()
                 .gap(px(6.))
                 .opacity(0.5)
-                .when(rtl, |d| d.justify_start())
                 .child(link("settings-source", t("Source code").into_owned(), "https://github.com/zrzur"))
                 .child(link("settings-notices", t("Third-party notices").into_owned(), "https://github.com/zrzur")),
         )

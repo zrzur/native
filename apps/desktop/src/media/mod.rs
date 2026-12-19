@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
+    AnyElement, App, Bounds, IntoElement, ObjectFit, ParentElement as _,
     Pixels, RenderImage, Styled as _, StyledImage as _, Window, canvas, div, img,
 };
 use parking_lot::Mutex;
@@ -189,8 +189,8 @@ pub fn collect(after: Duration, cx: &mut App) -> usize {
                 return true;
             }
             s.asked.insert(src.clone(), Instant::now());
-            match s.images.get(src).and_then(|p| p.seen.lock().view) {
-                Some(v) => views.push(v),
+            match s.images.get(src).map(|p| p.seen.lock().views.clone()).filter(|v| !v.is_empty()) {
+                Some(v) => views.extend(v),
                 None => refresh = true,
             }
             false
@@ -248,6 +248,10 @@ struct Surfaces {
     /// a source shown in its fullscreen window: the inline view of it
     /// reports no size
     fullscreen: Option<String>,
+    /// (lane media) the fullscreen player's window: its surface reports
+    /// the size and visibility even when the system does not call the
+    /// window full screen
+    fullscreen_window: Option<gpui::AnyWindowHandle>,
 }
 
 struct Picture {
@@ -260,7 +264,10 @@ struct Picture {
 /// redrawn for a new frame, not every window)
 struct Seen {
     at: Instant,
-    view: Option<gpui::EntityId>,
+    /// (lane media) every view that drew it lately, newest last (the chat
+    /// row and its fullscreen window draw the same file: both are told of
+    /// a new frame; one view only left the fullscreen player frozen)
+    views: Vec<gpui::EntityId>,
 }
 
 impl gpui::Global for Surfaces {}
@@ -286,7 +293,7 @@ fn refresh_image(
         image: None,
         seen: Arc::new(Mutex::new(Seen {
             at: Instant::now(),
-            view: None,
+            views: Vec::new(),
         })),
     });
     let mut old = None;
@@ -335,7 +342,8 @@ pub fn surface(src: &str, window: &mut Window, cx: &mut App) -> AnyElement {
         .try_global::<Surfaces>()
         .and_then(|s| s.fullscreen.as_deref())
         != Some(src)
-        || window.is_fullscreen();
+        || window.is_fullscreen()
+        || cx.try_global::<Surfaces>().and_then(|s| s.fullscreen_window) == Some(window.window_handle());
     let e2 = e.clone();
     div()
         .relative()
@@ -355,10 +363,18 @@ pub fn surface(src: &str, window: &mut Window, cx: &mut App) -> AnyElement {
                     // nearest the middle of the view: its poster first
                     let dy = f32::from(bounds.center().y - mask.center().y).abs();
                     let near = visible || dy < f32::from(mask.size.height);
-                    *seen.lock() = Seen {
-                        at: Instant::now(),
-                        view: Some(window.current_view()),
-                    };
+                    {
+                        let mut s = seen.lock();
+                        s.at = Instant::now();
+                        let v = window.current_view();
+                        if s.views.last() != Some(&v) {
+                            s.views.retain(|x| *x != v);
+                            s.views.push(v);
+                            if s.views.len() > 4 {
+                                s.views.remove(0);
+                            }
+                        }
+                    }
                     if report {
                         let s = window.scale_factor();
                         let w = (f32::from(bounds.size.width) * s).round() as u32;
@@ -426,8 +442,8 @@ fn ensure_pump(cx: &mut App) {
                         // a video drawn by a view: that view again (a
                         // window refresh alone skips cached views, so a
                         // poster or a paused seek would not show)
-                        match pic.and_then(|p| p.seen.lock().view) {
-                            Some(v) => views.push(v),
+                        match pic.map(|p| p.seen.lock().views.clone()).filter(|v| !v.is_empty()) {
+                            Some(v) => views.extend(v),
                             None => redraw = true,
                         }
                     }
@@ -446,8 +462,8 @@ fn ensure_pump(cx: &mut App) {
                     last_tick = Instant::now();
                     for (src, e) in &engines {
                         if matches!(e.state(), State::Playing | State::Loading) {
-                            match s.images.get(src).and_then(|p| p.seen.lock().view) {
-                                Some(v) => views.push(v),
+                            match s.images.get(src).map(|p| p.seen.lock().views.clone()).filter(|v| !v.is_empty()) {
+                                Some(v) => views.extend(v),
                                 None => redraw = true,
                             }
                         }
@@ -460,6 +476,12 @@ fn ensure_pump(cx: &mut App) {
                     crate::startup::count("media pump: refresh_windows");
                     cx.refresh_windows();
                 }
+                let mut once = Vec::with_capacity(views.len());
+                views.retain(|v| {
+                    let fresh = !once.contains(v);
+                    once.push(*v);
+                    fresh
+                });
                 for v in &views {
                     crate::startup::count("media pump: view notify");
                     cx.notify(*v);
@@ -502,7 +524,20 @@ pub fn drop_surface(src: &str, cx: &mut App) {
 }
 
 fn set_fullscreen_src(src: Option<String>, cx: &mut App) {
-    surfaces(cx).fullscreen = src;
+    let s = surfaces(cx);
+    if src.is_none() {
+        s.fullscreen_window = None;
+    }
+    s.fullscreen = src;
+}
+
+/// (lane media) The fullscreen player draws in `window`
+fn set_fullscreen_window(window: &Window, cx: &mut App) {
+    let h = window.window_handle();
+    let s = surfaces(cx);
+    if s.fullscreen_window != Some(h) {
+        s.fullscreen_window = Some(h);
+    }
 }
 
 // ------------------------------------------------------------ msgx swap point

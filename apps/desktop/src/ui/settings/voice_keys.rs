@@ -8,11 +8,13 @@
 //! mouse hook (`zrzur_voice::keys`) while you are in a call, and the test
 //! below listens until it is stopped.
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
     AnyElement, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use gpui_component::{menu::PopupMenuItem, v_flex};
+use gpui_component::{v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -342,7 +344,7 @@ impl Render for GameKeysPage {
                 move |mut menu, _, _| {
                     for ms in RELEASE_DELAYS {
                         let v = delay_view.clone();
-                        menu = menu.item(PopupMenuItem::new(delay_label(ms)).checked(ms == delay).on_click(move |_, _, cx| {
+                        menu = menu.item(SelectItem::new(delay_label(ms)).checked(ms == delay).on_click(move |_, _, cx| {
                             voice_prefs::update(|p| p.ptt_release_delay = ms);
                             let _ = v.update(cx, |_, cx| cx.notify());
                         }));
@@ -377,7 +379,7 @@ impl Render for GameKeysPage {
         let test_view = view.clone();
         sec = sec.row(
             row("gk-test", t("Test your keys"))
-                .icon(L::CircleCheck)
+                .icon(L::Keyboard) // (lane sweep) no check marks as row icons
                 .description_el(test_desc)
                 .disabled(!on)
                 .control(parts::button(&p, "gk-test-b", if testing { t("Stop test") } else { t("Start test") }, Variant::Tonal).when_off(!on).on_click(

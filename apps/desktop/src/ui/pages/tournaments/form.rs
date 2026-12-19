@@ -655,7 +655,27 @@ impl Form {
         if !self.format_allowed(&self.format, &pk) {
             out.insert("format", t("This format needs a server at level 3.").into_owned());
         }
+        // (lane events, Maher 2026-12-15) a tournament needs its picture, like a
+        // Discover listing: an uploaded one or the catalogue game's art
+        if !self.has_picture() {
+            out.insert("picture", t("Choose a game picture").into_owned());
+        }
         out
+    }
+
+    /// (lane events) a picture of its own, or the catalogue game's art
+    fn has_picture(&self) -> bool {
+        self.game_icon.is_some()
+            || self.icon_preview.is_some()
+            || self
+                .game_ref
+                .as_ref()
+                .is_some_and(|g| ["icon", "cover"].iter().any(|k| data::s(g, k).is_some_and(|u| !u.is_empty())))
+    }
+
+    /// (lane events) a wide picture for the band: the catalogue game's cover
+    fn has_banner(&self) -> bool {
+        self.game_ref.as_ref().is_some_and(|g| data::s(g, "cover").is_some_and(|u| !u.is_empty()))
     }
 
     fn commentators(&self, cx: &App) -> Vec<String> {
@@ -1074,6 +1094,16 @@ thread_local! {
 
 /// `FormatGlyph`: the bracket, the table or the groups, in `color`.
 fn format_glyph(format: &'static str, color: Hsla) -> AnyElement {
+    format_glyph_sized(format, color, 28.)
+}
+
+/// (lane events) `FormatGlyph` for any format name, `size` square (the hero's stats)
+pub(super) fn format_glyph_el(format: &str, color: Hsla, size: f32) -> AnyElement {
+    let f = FORMATS.iter().find(|x| **x == format).copied().unwrap_or("SingleElimination");
+    format_glyph_sized(f, color, size)
+}
+
+fn format_glyph_sized(format: &'static str, color: Hsla, size: f32) -> AnyElement {
     let rgb = color.to_rgb();
     let hex = ((rgb.r * 255.).round() as u32) << 16 | ((rgb.g * 255.).round() as u32) << 8 | (rgb.b * 255.).round() as u32;
     let image = GLYPHS.with(|cache| {
@@ -1102,7 +1132,7 @@ fn format_glyph(format: &'static str, color: Hsla) -> AnyElement {
             })
             .clone()
     });
-    img(image).size(px(28.)).object_fit(ObjectFit::Contain).into_any_element()
+    img(image).size(px(size)).object_fit(ObjectFit::Contain).into_any_element()
 }
 
 /// `Field`: a label over a control, a hint and a problem under it.
@@ -1510,7 +1540,7 @@ impl Form {
                         .when_some(name_shown, |d, pr| d.child(problem_line(pr)))
                         .when(name_len > limits::NAME, |d| d),
                 )
-                .child(grid().child(game_col).child(field(t("Picture").into_owned(), picture, None, None).flex_none().min_w(px(0.)))),
+                .child(grid().child(game_col).child(field(t("Picture").into_owned(), picture, None, shown("picture")).flex_none().min_w(px(0.)))),
         );
 
         // ---- the format
@@ -1576,18 +1606,8 @@ impl Form {
                             )
                             .child(kit::start(div()).text_size(px(13.)).line_height(px(17.)).text_color(tok::fg_secondary()).child(describe.into_owned())),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(18.))
-                            .rounded(px(999.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .border_1()
-                            .when(on, |d| d.border_color(p.accent).bg(p.accent).child(kit::icon("check", 12., gpui::white())))
-                            .when(!on, |d| d.border_color(tok::fg_primary().opacity(0.22))),
-                    )
+                    // (lane events) the web's round check mark left out: selection is
+                    // the accent border alone (Maher's rule, no check marks)
                     .into_any_element(),
             );
         }
@@ -2137,6 +2157,12 @@ impl Form {
                 .child(parts::note(t("Commentators can share their screen to show the game.").into_owned()));
         }
         stack = stack.child(room);
+
+        // ---- (lane events) the art it needs, like a Discover listing
+        stack = stack.child(super::super::art_rule::checklist(&[
+            (t("Picture").into_owned(), self.has_picture()),
+            (zrzur_i18n::t_ctx(crate::ui::discover_listing::LISTING_CTX, "Banner").into_owned(), self.has_banner() || self.has_picture()),
+        ]));
 
         // ---- trouble, and the bar
         if let Some(e) = &self.error {

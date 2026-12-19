@@ -20,9 +20,9 @@ mod requests;
 
 use gpui::{
     AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Window, prelude::FluentBuilder, px,
 };
-use gpui_component::{WindowExt as _, notification::Notification, v_flex};
+use gpui_component::{WindowExt as _, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
@@ -69,9 +69,9 @@ pub(super) fn edit_server<V: 'static>(
 
 /// `useSaved()`: the "Saved" snackbar for a change applied on its own.
 pub(super) fn saved(handle: gpui::AnyWindowHandle, cx: &mut App) {
-    let _ = handle.update(cx, |_, w, cx| {
-        w.push_notification(Notification::new().message(t("Saved").into_owned()), cx)
-    });
+    // (lane motion) the app's one toast
+    let _ = handle;
+    crate::ui::kit::snackbar::notify(t("Saved").into_owned(), cx);
 }
 
 /// The server's channels in the server's order: (id, name, voice).

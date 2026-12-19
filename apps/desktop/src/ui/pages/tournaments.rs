@@ -125,6 +125,37 @@ impl Page {
                 }
                 true
             }
+            // (lane events) `tournament-nth <n> [tab]`: open the n-th tournament of the tab shown
+            "tournament-nth" => {
+                let n = words.first().and_then(|w| w.parse::<usize>().ok()).unwrap_or(0);
+                if let Some((server, l)) = &self.list
+                    && let Some(id) = l.read(cx).nth_id(n)
+                {
+                    let path = std::iter::once(id).chain(words.get(1).cloned()).collect();
+                    let server = server.clone();
+                    self.state.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server, path }, cx));
+                }
+                true
+            }
+            // (lane events) `tournament-calendar <toggle|ics>`
+            "tournament-calendar" => {
+                if let Some((_, d)) = &self.detail {
+                    let what = words.first().cloned().unwrap_or_default();
+                    d.update(cx, |d, cx| d.dev_calendar(&what, cx));
+                }
+                true
+            }
+            // (lane events) `tournament-first [tab]`: open the first tournament of the list shown
+            "tournament-first" => {
+                if let Some((server, l)) = &self.list
+                    && let Some(id) = l.read(cx).first_id()
+                {
+                    let path = std::iter::once(id).chain(words.first().cloned()).collect();
+                    let server = server.clone();
+                    self.state.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server, path }, cx));
+                }
+                true
+            }
             "tournament-reload" => {
                 if let Some((_, d)) = &self.detail {
                     d.update(cx, |d, cx| d.reload(cx));

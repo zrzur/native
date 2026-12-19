@@ -10,7 +10,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::input::{Textarea, TextareaState};
-use gpui_component::{WindowExt as _, h_flex, v_flex};
+use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -38,8 +38,8 @@ pub fn visible_sections(sections: Option<&[String]>) -> Vec<String> {
 
 /// `ProfileSection`: a small title over its content, no box.
 pub fn section(title: Option<String>) -> gpui::Div {
-    v_flex().gap(px(8.)).min_w(px(0.)).text_color(super::tone::fg_secondary()).when_some(title, |d, title| {
-        d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_muted()).child(title))
+    v_flex().gap(px(8.)).min_w(px(0.)).text_color(super::tone::ink2()).when_some(title, |d, title| {
+        d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_muted()).child(crate::ui::dir_text::says(&title)))
     })
 }
 
@@ -62,7 +62,7 @@ pub fn chip() -> gpui::Div {
 }
 
 pub fn plain(text: String) -> gpui::Div {
-    div().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::fg_secondary()).child(text)
+    div().text_size(px(13.)).line_height(px(20.)).text_color(super::tone::ink2()).child(text)
 }
 
 /// `PrivateNotice`: a lock and the words.
@@ -72,8 +72,8 @@ pub fn lock_notice(strong: Option<String>, text: String) -> gpui::Div {
         .gap(px(12.))
         .text_size(px(13.))
         .line_height(px(18.))
-        .text_color(super::tone::fg_secondary())
-        .child(icons::icon("lock-simple", 20., super::tone::fg_secondary()))
+        .text_color(super::tone::ink2())
+        .child(icons::icon("lock-simple", 20., super::tone::ink2()))
         .child(
             v_flex()
                 .gap(px(2.))
@@ -83,9 +83,17 @@ pub fn lock_notice(strong: Option<String>, text: String) -> gpui::Div {
 }
 
 /// `ProfileSkeleton`: quiet bars while the profile loads.
+/// (ProfileCard.tsx `Skeleton`: 16 px bars at 40 %, 100 %, 72 %, a 120 px
+/// box, 100 %; gap 12, radius 8, the box 10)
 pub fn skeleton() -> gpui::Div {
-    let bar = |w: f32| div().h(px(12.)).w(gpui::relative(w)).rounded(px(6.)).bg(super::tone::bg_raised());
-    v_flex().gap(px(8.)).child(bar(0.35)).child(bar(0.9)).child(bar(0.7))
+    let bar = |w: f32| div().h(px(16.)).w(gpui::relative(w)).rounded(px(8.)).bg(super::tone::bg_raised());
+    v_flex()
+        .gap(px(12.))
+        .child(bar(0.4))
+        .child(bar(1.))
+        .child(bar(0.72))
+        .child(div().h(px(120.)).w_full().rounded(px(10.)).bg(super::tone::bg_raised()))
+        .child(bar(1.))
 }
 
 /// `BotLabel`: the filled "Bot" tag (a check when verified; "Official bot"
@@ -195,7 +203,7 @@ pub fn links(list: &[String], window: &Window, fit: super::chip_row::Fit) -> Opt
             .id(SharedString::from(format!("profile-link-{i}")))
             .cursor_pointer()
             .hover(|d| d.bg(super::tone::nav_hover()))
-            .tooltip(crate::ui::kit::tooltip::tooltip(url.clone()))
+            .tooltip(crate::ui::profile::glass::tooltip(url.clone()))
             .on_click(move |_, window, cx| crate::ui::interactions::open_link(&open, window, cx))
             .child(icons::icon("link", 14., super::tone::fg_primary()))
             .child(div().max_w(px(110.)).truncate().font_weight(FontWeight::SEMIBOLD).child(name))
@@ -225,11 +233,12 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
         return None;
     }
     let owner = perm::is_owner(s, server);
+    let in_card = fit.is_some();
     // `ProfileChipRow` (`all` on the full profile): the card folds the rest
     let mut hidden = 0;
     if let Some(fit) = fit.as_ref().filter(|f| !f.open) {
         let widths: Vec<f32> = list.iter().map(|(_, r)| super::chip_row::text_width(window, &r.name, FontWeight::MEDIUM) + 12. + 4. + 26.).collect();
-        let room = fit.room - if editable { 28. + super::chip_row::GAP } else { 0. };
+        let room = fit.room - if editable { super::chip_row::text_width(window, &t("Add role"), FontWeight::MEDIUM) + 24. + super::chip_row::GAP } else { 0. };
         if let Some(keep) = super::chip_row::fits(&widths, room) {
             hidden = list.len() - keep;
             list.truncate(keep);
@@ -251,13 +260,14 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .tooltip(crate::ui::kit::tooltip::tooltip(tf("Remove {0}", &[arg(name.clone())])))
+                .tooltip(crate::ui::profile::glass::tooltip(tf("Remove {0}", &[arg(name.clone())])))
                 .on_click(move |_, _, cx| remove_role(&st, &sid, &uid, &roles, &rid, cx))
                 .into_any_element()
         } else {
-            div().size(px(12.)).rounded_full().bg(colour).into_any_element()
+            // ProfileRoles: an 8 px dot (12 px only where it removes the role)
+            div().size(px(8.)).rounded_full().bg(colour).into_any_element()
         };
-        chip().child(dot).child(div().truncate().child(role.name.clone())).into_any_element()
+        chip().child(dot).child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&role.name))).into_any_element()
     });
     let mut row = row().when(!folded, |d| d.flex_wrap()).gap(px(8.)).children(chips);
     if let Some(fit) = fit.filter(|_| hidden > 0) {
@@ -269,8 +279,7 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
             chip()
                 .id("role-add")
                 .cursor_pointer()
-                .hover(|d| d.bg(super::tone::nav_hover()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Add role").into_owned()))
+                .hover(|d| d.bg(super::tone::nav_hover()).text_color(super::tone::fg_primary()))
                 .on_click(move |_, window, cx| {
                     crate::ui::menus::hooks::open(
                         crate::ui::menus::hooks::Dialog::UserProfileRoles { server: sid.clone(), user: uid.clone() },
@@ -279,10 +288,14 @@ pub fn roles(state: &Entity<AppState>, s: &AppState, server: &str, member: &v0::
                         &st,
                     )
                 })
-                .child(icons::icon("plus", 14., super::tone::fg_primary())),
+                // the words, no "+" (Maher: no cross shapes, 2026-12-11)
+                .text_color(super::tone::ink2())
+                .child(t("Add role").into_owned()),
         );
     }
-    Some(section(Some(tf("Roles in {0}", &[arg(sv.name.clone())]))).child(row))
+    // the card says "Roles"; the full profile "Roles in {server}"
+    let title = if in_card { t("Roles").into_owned() } else { tf("Roles in {0}", &[arg(crate::ui::pages::applications::isolate(&sv.name))]) /* (lane sweep) name kept whole */ };
+    Some(section(Some(title)).child(row))
 }
 
 fn remove_role(state: &Entity<AppState>, server: &str, user: &str, roles: &[String], role: &str, cx: &mut App) {
@@ -319,18 +332,19 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
                 .cursor_pointer()
                 .hover(|d| d.bg(super::tone::nav_hover()))
                 .on_click(move |_, window, cx| {
-                    window.close_dialog(cx);
+                    super::close_shown(window, cx);
                     st.update(cx, |s, cx| s.open_server(&sid, cx));
                 })
-                .child(crate::ui::frame::square_avatar(icon, &sv.name, 18.))
-                .child(div().truncate().child(sv.name.clone()))
+                // the server's rounded square (Maher 2026-12-18), 16 px as the web
+                .child(crate::ui::frame::server_icon(icon, &sv.name, 16.))
+                .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&sv.name)))
         }));
         out = out.child(label(t("Servers").into_owned())).child(row);
     }
     if !friends.is_empty() {
         let row = row().flex_wrap().gap(px(8.)).children(friends.into_iter().map(|id| {
             let st = state.clone();
-            let name = s.store.display_name(&id, None);
+            let name = crate::ui::people::name_in(&s.store, &id, None);
             let pic = crate::ui::avatar::user_avatar(s, &id, None);
             let uid = id.clone();
             chip()
@@ -338,11 +352,11 @@ pub fn mutuals(state: &Entity<AppState>, s: &AppState, m: &v0::MutualResponse, p
                 .cursor_pointer()
                 .hover(|d| d.bg(super::tone::nav_hover()))
                 .on_click(move |_, window, cx| {
-                    window.close_dialog(cx);
+                    super::close_shown(window, cx);
                     super::open(window, cx, &st, &uid, None);
                 })
-                .child(crate::ui::avatar::avatar(pic, 18., p, None))
-                .child(div().truncate().child(name))
+                .child(crate::ui::avatar::avatar(pic, 16., p, None))
+                .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&name)))
         }));
         out = out.child(label(t("Friends").into_owned())).child(row);
     }
@@ -356,14 +370,23 @@ pub fn joined(s: &AppState, user: &str, server: Option<&str>, member: Option<&v0
     let date = |ms: i64| crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::LongDate).trim().to_owned();
     let since = date(crate::ui::time::ulid_ms(user));
     let fact = |pic: gpui::AnyElement, text: String| {
-        row().items_start().gap(px(8.)).min_w(px(0.)).child(div().mt(px(2.)).flex_shrink_0().child(pic)).child(div().min_w(px(0.)).child(text))
+        // (lane profile) the mark in a 20 px slot, centred on the 20 px line
+        row()
+            .items_start()
+            .gap(px(8.))
+            .min_w(px(0.))
+            .child(div().size(px(20.)).flex_shrink_0().flex().items_center().justify_center().child(pic))
+            .child(div().min_w(px(0.)).child(crate::ui::dir_text::says(&text)))
     };
     let mut facts = v_flex()
         .gap(px(4.))
         .text_size(px(13.))
         .line_height(px(20.))
-        .text_color(super::tone::fg_secondary())
-        .child(fact(icons::icon("robot", 16., super::tone::fg_secondary()).into_any_element(), tf("Zrzur since {0}", &[arg(since)])));
+        .text_color(super::tone::ink2())
+        // (lane people) the Zrzur mark (`zrzur-app-mark.svg`), never a robot;
+        // in the card's ink so it suits a themed profile too (no tile: Maher's
+        // no-icon-tiles rule)
+        .child(fact(crate::ui::kit::icon::bot_icon(16., super::tone::ink2()).into_any_element(), tf("Zrzur since {0}", &[arg(since)])));
     if let (Some(sid), Some(m)) = (server, member)
         && let Some(sv) = s.store.servers.get(sid)
     {
@@ -371,8 +394,8 @@ pub fn joined(s: &AppState, user: &str, server: Option<&str>, member: Option<&v0
         let joined_ms = m.joined_at.to_unix_timestamp_ms();
         let icon = sv.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
         facts = facts.child(fact(
-            crate::ui::frame::square_avatar(icon, &sv.name, 16.),
-            tf("in {0} since {1}", &[arg(sv.name.clone()), arg(date(joined_ms))]),
+            crate::ui::frame::server_icon(icon, &sv.name, 16.),
+            tf("in {0} since {1}", &[arg(crate::ui::pages::applications::isolate(&sv.name)), arg(date(joined_ms))]),
         ));
     }
     section(None).child(facts)
@@ -535,7 +558,8 @@ impl Note {
     where
         V: NoteHost,
     {
-        let me = state.read(cx).store.me.clone().unwrap_or_default();
+        // (secfix) the account's key (server and user), not the bare user id
+        let me = state.read(cx).open_account_key().unwrap_or_default();
         let key = local_key(&me, them);
         let local = state.update(cx, |s, _| read_local(s, &me, &key));
         let me2 = me.clone();
@@ -581,7 +605,8 @@ impl Note {
         let text: String = text.chars().take(MAX_NOTE).collect();
         self.value = text.clone();
         if !self.synced {
-            let me = state.read(cx).store.me.clone().unwrap_or_default();
+            // (secfix) the account's key (server and user)
+            let me = state.read(cx).open_account_key().unwrap_or_default();
             write_local(&me, &local_key(&me, them), Some(&text));
             return;
         }

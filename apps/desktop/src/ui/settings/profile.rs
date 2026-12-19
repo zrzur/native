@@ -21,7 +21,7 @@ use zrzur_i18n::t;
 
 use super::parts::{self, Variant, hrow, row, section, text};
 use crate::state::AppState;
-use crate::ui::avatar::{avatar, presence_of, user_avatar};
+use crate::ui::avatar::{avatar, avatar_on, presence_of, user_avatar};
 use crate::ui::{api_call, colors, is_rtl};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -492,6 +492,7 @@ impl Render for ProfilePage {
                 .border_1()
                 .border_color(parts::card_border())
                 .bg(popover_bg())
+                .shadow(parts::card_lift())
                 .child(div().flex_1().min_w_0().child(words))
                 .child(parts::button(&p, "reset-profile", t("Reset"), Variant::Text).on_click(cx.listener(Self::reset)))
                 .child(
@@ -504,7 +505,9 @@ impl Render for ProfilePage {
                     .when(self.busy || !dirty, |d| d.opacity(0.5))
                     .on_click(cx.listener(Self::save)),
                 );
-            super::leave_guard::bar(&p, bar, "profile-save")
+            // (lane features) `SaveBar` is `position: sticky; bottom: 16px`:
+            // pinned at the window's foot while its place is below it
+            super::server::layout::sticky("profile-save", div().w_full().child(super::leave_guard::bar(&p, bar.w_full(), "profile-save")))
         });
 
         let column = v_flex()
@@ -621,7 +624,7 @@ impl Render for ProfilePage {
                             .bg(popover_bg())
                             .child(match &self.avatar_pick {
                                 Some(path) => img(path.clone()).size(px(80.)).rounded_full().object_fit(ObjectFit::Cover).into_any_element(),
-                                None => avatar(my_avatar, 80., &p, Some(presence)).into_any_element(),
+                                None => avatar_on(my_avatar, 80., &p, Some(presence), crate::ui::avatar::Ring::on(popover_bg())).into_any_element(),
                             }),
                     )
                     .child(name_el)

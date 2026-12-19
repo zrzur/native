@@ -1,0 +1,15 @@
+# area: screen share
+# log: warn,zrzur::voice=debug,zrzur_voice::screen=debug,livekit=info
+# needs: a voice <channel>; a second account to watch helps
+# expect: sharing starts (the picker, or the main screen at once), full screen toggles, stops cleanly
+voice-join <channel>
+wait 5
+voice-share-now
+wait 5
+voice-full
+wait 2
+voice-full
+wait 1
+voice-unshare
+wait 2
+voice-leave

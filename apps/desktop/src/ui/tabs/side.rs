@@ -15,7 +15,7 @@ use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,
     Render, StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_i18n::t;
 
 use super::{Label, path_route};
@@ -37,6 +37,11 @@ thread_local! {
     static AREA: Cell<Option<Bounds<Pixels>>> = const { Cell::new(None) };
     static DRAGGING: Cell<bool> = const { Cell::new(false) };
     static VIEW: std::cell::RefCell<Option<Entity<PlaceView>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `SideViewContext.listOpen`
+pub fn list_open() -> bool {
+    LIST_OPEN.with(Cell::get)
 }
 
 /// `SideViewContext.toggleList`
@@ -76,6 +81,10 @@ impl PlaceView {
     pub fn new(state: Entity<AppState>, path: String, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         Self { state, path, chat: None, friends: None, home: None, pages: None, discover: None, teams: None, width: Default::default() }
+    }
+
+    pub fn state(&self) -> &Entity<AppState> {
+        &self.state
     }
 
     pub fn path(&self) -> &str {
@@ -269,7 +278,8 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
     let least = MIN_SIDE + if list_open { LIST_WIDTH } else { 0. };
     let side_w = if width > 0. { (share_of(width, list_open) * width).max(least).min(width - MIN_SIDE).max(160.) } else { least };
     let route = path_route(&path);
-    let full_page = matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. });
+    // (Maher 2026-12-18) a video tab is the video alone: no list beside it
+    let full_page = matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Video { .. });
     let server_id = match &route {
         Route::Channel { server, .. } | Route::Server(server) | Route::Lobby { server } | Route::ServerEvents { server, .. } => {
             Some(server.clone())

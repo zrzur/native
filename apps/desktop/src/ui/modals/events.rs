@@ -9,6 +9,8 @@
 //! | `events/MemberPicker.tsx`   | [`MemberPicker`]                   |
 //! | `events/eventCovers.tsx`    | [`cover_svg`], [`drawn_cover`]     |
 
+#[allow(unused_imports)]
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -24,7 +26,6 @@ use gpui::{
 use gpui_component::{
     Icon, WindowExt as _,
     input::{InputEvent, InputState, Textarea, TextareaState},
-    menu::{PopupMenu, PopupMenuItem},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -310,11 +311,11 @@ pub fn date_time_field<V: 'static>(
     let base = value.or(min);
     let time = {
         let me = me.clone();
-        let menu = move |menu: PopupMenu, _: &mut Window, _: &mut Context<PopupMenu>| {
+        let menu = move |menu: SelectMenu, _: &mut Window, _: &mut gpui::App| {
             let mut menu = menu.scrollable(true).max_h(px(288.));
             for m in slots.iter().copied() {
                 let me = me.clone();
-                menu = menu.item(PopupMenuItem::new(time_label(m)).checked(own == Some(m)).on_click(
+                menu = menu.item(SelectItem::new(time_label(m)).checked(own == Some(m)).on_click(
                     move |_, window, cx| {
                         let day = base.map(|d| d.date_naive()).unwrap_or_else(|| Local::now().date_naive());
                         let _ = me.update(cx, |v, cx| {
@@ -607,7 +608,7 @@ thread_local! {
 }
 
 /// `DrawnCover`: one drawn cover filling its box (made once, then kept).
-pub fn drawn_cover(kind: usize, plain: bool) -> impl IntoElement {
+pub fn drawn_cover(kind: usize, plain: bool) -> gpui::Img {
     let image = DRAWN.with(|cache| {
         cache
             .borrow_mut()
@@ -807,7 +808,7 @@ impl MemberPicker {
         let s = self.state.read(cx);
         match s.store.user(id) {
             Some(_) => (
-                s.store.display_name(id, Some(&self.server)),
+                crate::ui::people::name_in(&s.store, id, Some(&self.server)),
                 crate::ui::avatar::user_avatar(s, id, Some(&self.server)),
             ),
             None => (t("Member").into_owned(), crate::ui::avatar::user_avatar(s, id, None)),
@@ -1450,6 +1451,7 @@ fn problem_text(code: &str) -> String {
         "place" => t("Choose where it takes place.").into_owned(),
         "roles" => t("Choose at least one role that sees this event.").into_owned(),
         "invited" => t("Choose at least one person to invite.").into_owned(),
+        "cover" => t("No cover yet").into_owned(),
         "seats" => zrzur_i18n::t_args(
             "The seat limit is a number from 1 to {MAX_SEATS}.",
             &[("MAX_SEATS", arg(zrzur_i18n::current().format_number(zrzur_i18n::Arg::Int(MAX_SEATS))))],
@@ -1506,6 +1508,8 @@ pub struct ServerEventEditor {
     attendee_list: String,
     reminders: Vec<u32>,
     cover: Cover,
+    /// (lane events) the dialog body's scroll (dev `scroll <px>`)
+    scroll: gpui::ScrollHandle,
     cover_too_big: bool,
     cover_wrong_type: bool,
     template: String,
@@ -1647,6 +1651,7 @@ impl ServerEventEditor {
                 .unwrap_or_else(|| "Organisers".into()),
             reminders,
             cover,
+            scroll: gpui::ScrollHandle::new(),
             cover_too_big: false,
             cover_wrong_type: false,
             template: "blank".into(),
@@ -1693,6 +1698,8 @@ impl ServerEventEditor {
             "seats" => self.limited = arg != "off",
             "pick" => self.start_pick.open = !self.start_pick.open,
             "ok" => self.submit(false, window, cx),
+            // (lane events) `scroll <px>`: look further down the dialog
+            "scroll" => self.scroll.set_offset(gpui::point(px(0.), px(-arg.parse::<f32>().unwrap_or(0.)))),
             "draft" => self.submit(true, window, cx),
             _ => {}
         }
@@ -1839,6 +1846,10 @@ impl ServerEventEditor {
             Some("invited")
         } else if self.limited && self.seat_count(cx).is_none() {
             Some("seats")
+        } else if self.cover == Cover::None {
+            // (lane events, Maher 2026-12-15) every event has its cover, like a
+            // Discover listing: an own picture or a ready one
+            Some("cover")
         } else {
             None
         };
@@ -2164,13 +2175,13 @@ fn select_menu<V: 'static>(
     options: Vec<(String, String)>,
     current: String,
     on_pick: fn(&mut V, String, &mut Window, &mut Context<V>),
-) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+) -> impl Fn(SelectMenu, &mut Window, &mut gpui::App) -> SelectMenu + 'static {
     move |menu, _, _| {
         let mut menu = menu.scrollable(true).max_h(px(320.));
         for (value, label) in options.iter().cloned() {
             let me = me.clone();
             let checked = value == current;
-            menu = menu.item(PopupMenuItem::new(label).checked(checked).on_click(move |_, window, cx| {
+            menu = menu.item(SelectItem::new(label).checked(checked).on_click(move |_, window, cx| {
                 let value = value.clone();
                 let _ = me.update(cx, |v, cx| {
                     on_pick(v, value, window, cx);
@@ -2403,11 +2414,16 @@ impl Render for ServerEventEditor {
         let dashed = p.fg_primary.opacity(0.22);
         let dashed_hover = p.fg_primary.opacity(0.4);
         let preview_inner: AnyElement = match &self.cover {
-            Cover::Ready(k) => drawn_cover(*k, false).into_any_element(),
-            Cover::Stored(url) => {
-                img(SharedString::from(url.clone())).size_full().object_fit(ObjectFit::Cover).into_any_element()
+            // (lane detailA) the field's corners: GPUI clips children square
+            Cover::Ready(k) => drawn_cover(*k, false).rounded(px(crate::ui::kit::shape::field())).into_any_element(),
+            Cover::Stored(url) => img(SharedString::from(url.clone()))
+                .size_full()
+                .rounded(px(crate::ui::kit::shape::field()))
+                .object_fit(ObjectFit::Cover)
+                .into_any_element(),
+            Cover::Picked(path) => {
+                img(path.clone()).size_full().rounded(px(crate::ui::kit::shape::field())).object_fit(ObjectFit::Cover).into_any_element()
             }
-            Cover::Picked(path) => img(path.clone()).size_full().object_fit(ObjectFit::Cover).into_any_element(),
             Cover::None => v_flex()
                 .items_center()
                 .gap(px(6.))
@@ -2442,7 +2458,7 @@ impl Render for ServerEventEditor {
                             .rounded(px(6.))
                             .overflow_hidden()
                             .bg(p.bg_input)
-                            .child(drawn_cover(i, false)),
+                            .child(drawn_cover(i, false).rounded(px(6.))),
                     ),
             );
         }
@@ -2700,6 +2716,11 @@ impl Render for ServerEventEditor {
                         t("Upload a picture of your own; it is cropped to 16:9. The ready covers are there if you have none.").into_owned(),
                     )
                     .child(cover_panel)
+                    // (lane events) the art it needs, like a Discover listing
+                    .child(gpui::div().px(gpui::px(16.)).py(gpui::px(12.)).child(crate::ui::pages::art_rule::checklist(&[(
+                        zrzur_i18n::t_ctx(crate::ui::discover_listing::LISTING_CTX, "Banner").into_owned(),
+                        self.cover != Cover::None,
+                    )])))
                     .render(&p),
             )
             .child(parts::untitled().child(who).render(&p))
@@ -2721,6 +2742,7 @@ impl Render for ServerEventEditor {
 
         let can_submit = !self.title.read(cx).value().trim().is_empty() && !self.saving;
         let mut f = Frame::new("server-event-editor")
+            .track_scroll(&self.scroll)
             .title(if existing { t("Edit event") } else { t("New event") }.into_owned())
             .creation()
             .show_close(false)

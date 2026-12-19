@@ -48,7 +48,7 @@ A token comes from the environment, never from a file in the repository and neve
 |---|---|
 | `ZRZUR_TOKEN` | the token (a person's session token, or a bot's) |
 | `ZRZUR_BOT=1` | the token is a bot's (sent as `X-Bot-Token`) |
-| `ZRZUR_API` | the API address; default **the local stack** `http://127.0.0.1:54702`, so nothing reaches a real server by accident |
+| `ZRZUR_API` | the API address; default Zrzur's own server `https://api.zrzur.com`; set `http://127.0.0.1:54702` for the local stack |
 
 A bot token comes from the developer portal (Settings → Developers → your bot). Invite the bot to a
 server before it can see anything there.

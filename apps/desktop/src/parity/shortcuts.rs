@@ -4,7 +4,6 @@
 //! (Ctrl+E, Ctrl+Shift+U, Ctrl+Shift+8, Ctrl+F) are in `ui/chat/parity_keys.rs`.
 
 use gpui::{App, Entity, Window};
-use gpui_component::WindowExt as _;
 use zrzur_i18n::t;
 
 use crate::state::{AppState, Route};
@@ -32,5 +31,6 @@ pub fn toggle_streamer(cx: &mut App) {
 /// engine) are not in the desktop app yet, so the key says where it works
 /// instead of doing nothing.
 pub fn save_clip(window: &mut Window, cx: &mut App) {
-    window.push_notification(t("In a voice room where clips are on.").into_owned(), cx);
+    let _ = window;
+    crate::ui::kit::snackbar::notify(t("In a voice room where clips are on.").into_owned(), cx);
 }

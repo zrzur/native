@@ -28,6 +28,15 @@ pub mod output;
 #[cfg(windows)]
 mod player;
 mod stream;
+/// (lane media) Ogg/WebM Opus read here and decoded by libopus (voice notes)
+pub mod opus;
+// (lane verify) the test binary links libwebrtc (and its libopus) as the app does
+#[cfg(all(test, feature = "libopus"))]
+use webrtc_sys as _;
+#[cfg(windows)]
+mod pcm;
+/// (secfix) which containers and codecs reach the decoders
+pub mod sniff;
 /// voice notes' waveform (`readVoice`), lane msgx; (lane xplat) on every
 /// system, decoding only on Windows so far (see wave.rs)
 pub mod wave;

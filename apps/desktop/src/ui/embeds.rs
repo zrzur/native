@@ -6,9 +6,16 @@
 //!   opens the image viewer, a right click the file menu;
 //! - a video (and a website's own video): `MediaPlayer` on the app's player
 //!   engine (`messages::media::video_player`), played in place;
-//! - a website or a bot's text embed: the card (`TextEmbed`), whose site
-//!   player (YouTube, Spotify, …) shows as its picture with a play mark that
-//!   opens the page, as there are no web frames here.
+//! - a site's own player (`SpecialEmbed`: YouTube, Twitch, Kick, Spotify,
+//!   …): on its own, without the card, at the size of the web's player
+//!   (`getSize` through `fitMessageMedia`). The site's own player plays in
+//!   place (WebView2, ui/web_player) once it may load; before that, and
+//!   without WebView2, a video site is its picture with the play button and
+//!   a music site its player card (cover, title, words, play): a press loads
+//!   the player (without WebView2: opens the page through the link rules).
+//!   Apple Music and a listed site off the SDK's host list sit inside the
+//!   card, as on the web;
+//! - a website or a bot's text embed: the card (`TextEmbed`).
 //!
 //! With them: the remove-previews X (`MessageEmbeds` `Corner`) and Save
 //! data's tap-to-load tiles (`HeldMedia`, `saveData.ts` `holdsLinkMedia`).
@@ -17,9 +24,9 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit, ParentElement,
-    Pixels, Point, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
-    prelude::FluentBuilder, px,
+    AnyElement, App, BoxShadow, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ObjectFit,
+    ParentElement, Pixels, Point, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
+    linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{Icon, h_flex, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -53,6 +60,9 @@ pub struct EmbedCtx<'a> {
     pub can_remove: bool,
     /// the video players read their engines from here
     pub app: &'a App,
+    /// The message's direction ([`message_rtl`], the interface's): every
+    /// card, player and remove X starts on this side (Maher 2026-12-18).
+    pub rtl: bool,
 }
 
 impl EmbedCtx<'_> {
@@ -278,14 +288,14 @@ fn fit(w: f32, h: f32) -> (f32, f32) {
     (w * scale, h * scale)
 }
 
-/// `isPlayerEmbed`: the site plays in its own frame.
+/// `isPlayerEmbed` (`PLAYER_PROVIDERS`): the site plays in its own frame.
+/// Lightspeed and X posts are plain cards, as on the web.
 fn is_player(special: Option<&v0::Special>) -> bool {
     matches!(
         special,
         Some(
             v0::Special::YouTube { .. }
                 | v0::Special::Twitch { .. }
-                | v0::Special::Lightspeed { .. }
                 | v0::Special::Spotify { .. }
                 | v0::Special::Soundcloud
                 | v0::Special::Bandcamp { .. }
@@ -346,7 +356,7 @@ fn media_box(
         })
         .map(|d| match held {
             Some(tile) => d.child(tile),
-            None => d.child(img(SharedString::from(shown_url)).size_full().object_fit(ObjectFit::Contain)),
+            None => d.child(img(SharedString::from(shown_url)).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain)),
         })
         .into_any_element()
 }
@@ -379,16 +389,216 @@ fn video_box(cx: &EmbedCtx, id: String, link: String, (w, h): (f32, f32)) -> Any
         .into_any_element()
 }
 
-/// A site player (YouTube, Vimeo, Spotify, …): the web shows the site's own
-/// frame; here its picture with the play mark, and a click opens the page
-/// through the link rules (no web frames in the native app).
-fn player_box(cx: &EmbedCtx, id: String, shown_url: String, image: String, page: String, (w, h): (f32, f32)) -> AnyElement {
-    let (fw, fh) = fit(w, h);
-    let on_menu = cx.on_menu.clone();
-    let held = cx.holds(&image).then(|| held_tile(cx, format!("{id}:held"), image.clone(), false, false, None));
-    let open = page.clone();
+// -------------------------------------------------------- SpecialEmbed
+
+/// How a site's player is drawn here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlayerLook {
+    /// a video or a stream: the picture with the play button
+    Video,
+    /// a song, album or playlist: the player card (cover, title, words)
+    Music,
+}
+
+/// The sites of the "Player" kind that play sound, not pictures.
+const MUSIC_SITES: &[&str] = &["Deezer", "Apple Podcasts", "Mixcloud", "Tidal"];
+
+/// The SDK's `PLAYERS` hosts (`playerAddress`): only these "Player"
+/// addresses become a player of their own; any other stays in the card.
+const PLAYER_HOSTS: &[&str] = &[
+    "player.vimeo.com",
+    "www.dailymotion.com",
+    "www.tiktok.com",
+    "www.instagram.com",
+    "widget.deezer.com",
+    "embed.podcasts.apple.com",
+    "player.kick.com",
+    "www.mixcloud.com",
+    "embed.tidal.com",
+    "www.loom.com",
+    "player.bilibili.com",
+    "embed.ted.com",
+    "coub.com",
+    "store.steampowered.com",
+    "www.facebook.com",
+];
+
+/// `playerProvider(playerKey(special)).name`: the site's name.
+fn player_name(special: &v0::Special) -> Option<String> {
+    Some(
+        match special {
+            v0::Special::YouTube { .. } => "YouTube",
+            v0::Special::Twitch { .. } => "Twitch",
+            v0::Special::Spotify { .. } => "Spotify",
+            v0::Special::Soundcloud => "SoundCloud",
+            v0::Special::Bandcamp { .. } => "Bandcamp",
+            v0::Special::AppleMusic { .. } => "Apple Music",
+            v0::Special::Streamable { .. } => "Streamable",
+            v0::Special::Player { provider, .. } => return Some(provider.clone()).filter(|p| !p.is_empty()),
+            _ => return None,
+        }
+        .to_owned(),
+    )
+}
+
+/// `playerAddress`: https on a listed player host, nothing else.
+fn player_host_ok(address: &str) -> bool {
+    url::Url::parse(address).is_ok_and(|u| {
+        u.scheme() == "https"
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.port().is_none()
+            && u.host_str().is_some_and(|h| PLAYER_HOSTS.contains(&h))
+    })
+}
+
+/// `Embed`'s player match: a player with an address (`embedURL`) shows on
+/// its own; Apple Music (no address in the SDK) and a "Player" off the
+/// host list show inside the card.
+pub(crate) fn player_alone(special: &v0::Special) -> bool {
+    match special {
+        v0::Special::AppleMusic { .. } => false,
+        v0::Special::Player { embed_url, .. } => player_host_ok(embed_url),
+        s => is_player(Some(s)),
+    }
+}
+
+/// `SpecialEmbed.getSize` (the player's own size, before
+/// `fitMessageMedia`) and how it is drawn.
+pub(crate) fn player_layout(special: &v0::Special, video: Option<&v0::Video>) -> Option<(PlayerLook, f32, f32)> {
+    let wide = (1280., 720.);
+    let own = video.filter(|v| v.width > 0 && v.height > 0).map(|v| (v.width as f32, v.height as f32)).unwrap_or(wide);
+    let (look, (w, h)) = match special {
+        v0::Special::YouTube { .. } | v0::Special::Streamable { .. } => (PlayerLook::Video, own),
+        v0::Special::Twitch { .. } => (PlayerLook::Video, wide),
+        v0::Special::Spotify { .. } => (PlayerLook::Music, (420., 355.)),
+        v0::Special::Soundcloud => (PlayerLook::Music, (480., 460.)),
+        v0::Special::Bandcamp { .. } => (PlayerLook::Music, own),
+        v0::Special::AppleMusic { track_id, .. } => (PlayerLook::Music, (450., if track_id.is_some() { 175. } else { 450. })),
+        v0::Special::Player { provider, width, height, .. } => {
+            let look = if MUSIC_SITES.contains(&provider.as_str()) { PlayerLook::Music } else { PlayerLook::Video };
+            (look, if *width > 0 && *height > 0 { (*width as f32, *height as f32) } else { wide })
+        }
+        _ => return None,
+    };
+    Some((look, w, h))
+}
+
+/// The picture of a player: the embed's own, else (YouTube) the video's
+/// still. Always through our link proxy, never the site's address.
+fn player_picture(w: &v0::WebsiteMetadata) -> Option<String> {
+    w.image.as_ref().map(|i| i.url.clone()).or_else(|| match &w.special {
+        Some(v0::Special::YouTube { id, .. }) if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') => {
+            Some(format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"))
+        }
+        _ => None,
+    })
+}
+
+/// The play button of the app's own video player (`media::player`):
+/// 60, accent, radius 12, never a circle.
+fn play_button(p: &Palette, size: f32, group: SharedString) -> gpui::Div {
+    let (accent, hover) = (p.accent, p.accent_hover);
     div()
+        .flex_none()
+        .size(px(size))
+        .rounded(px(size / 5.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(accent)
+        .group_hover(group, move |d| d.bg(hover))
+        .shadow(vec![BoxShadow {
+            color: gpui::black().opacity(0.45),
+            offset: point(px(0.), px(8.)),
+            blur_radius: px(28.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .child(super::menus::icons::filled("play", size * 0.43, gpui::white()))
+}
+
+/// `SpecialEmbed`: the site's player at the web's size. Where WebView2 is
+/// there (ui/web_player) the site's own player plays in place once it may
+/// load (pressed, the site allowed before or "Always load", not while
+/// saving data), as the web's iframe; until then, and without WebView2,
+/// its picture comes through our proxy (none while saving data) with the
+/// play button: a press loads the player, or without WebView2 opens the
+/// page through the link rules. `corner`: the remove X stands over the
+/// player's top corner on this side (`true` = left). Returns the player
+/// and the direction its own words read in.
+fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Option<bool>) -> Option<(AnyElement, bool)> {
+    let special = w.special.as_ref()?;
+    let (look, pw, ph) = player_layout(special, w.video.as_ref())?;
+    let (fw, fh) = fit(pw, ph);
+    let page = w.original_url.clone().filter(|u| !u.is_empty()).or_else(|| w.url.clone())?;
+    // the site's own player (the SDK's `embedURL`), when it can play here
+    let consent_key = super::web_player::player_key(special);
+    let address = consent_key.as_ref().filter(|_| super::web_player::supported()).and_then(|_| {
+        let origin = super::modals::app_origin();
+        let parent = url::Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "zrzur.com".into());
+        super::web_player::address(special, w.url.as_deref(), &parent)
+    });
+    // a page that did not come keeps its picture, and a press opens it
+    let address = address.filter(|_| !super::web_player::failed(&id));
+    // the player plays here now: its page over its picture (the picture
+    // shows until the page has painted)
+    let live = match (consent_key.as_deref(), address.as_deref()) {
+        (Some(k), Some(a)) if super::web_player::loads(k, &id, cx.held.is_some()) => {
+            Some(if super::web_player::pressed(&id) { super::web_player::start_on_click(a) } else { a.to_owned() })
+        }
+        _ => None,
+    };
+    // (Maher 2026-12-18) the player at once, never the picture card first:
+    // its exact place on a plain surface until its page has painted
+    if let Some(a) = live {
+        let painted = super::web_player::painted(&id);
+        let el = div()
+            .relative()
+            .flex_none()
+            .w(px(fw))
+            .h(px(fh))
+            .max_w_full()
+            .rounded(px(super::web_player::RADIUS))
+            // nothing of ours around the page once it shows: a surface
+            // under it would show as a dark rim along its rounded corners
+            .when(!painted, |d| d.bg(tokens::box_bg()).border_1().border_color(tokens::box_border()))
+            .child(super::web_player::surface(id, a, corner))
+            .into_any_element();
+        return Some((el, cx.rtl));
+    }
+    let p = cx.p;
+    let name = player_name(special).or_else(|| w.site_name.clone()).unwrap_or_default();
+    let picture = player_picture(w);
+    let shown = picture.as_deref().filter(|u| !cx.holds(u)).and_then(|u| proxied(cx.s, u));
+    let title = w.title.clone().filter(|t| !t.is_empty());
+    let words = match special {
+        v0::Special::YouTube { creator_name: Some(c), .. } if !c.is_empty() => Some(c.clone()),
+        _ => w.description.clone().filter(|d| !d.is_empty()),
+    };
+    // laid out from the message's side (the interface's), whatever its words
+    let rtl = card_dir(cx.rtl, &format!("{} {}", title.as_deref().unwrap_or(""), words.as_deref().unwrap_or(""))).side_rtl;
+    let group = SharedString::from(format!("player:{id}"));
+    let on_menu = cx.on_menu.clone();
+    let menu_file = w.image.as_ref().map(|i| i.url.clone());
+    let open = page.clone();
+    // a press loads the player (the web's "Load": the site is allowed from
+    // then on); the tooltip says who it connects to, as the web's note
+    let load = consent_key.filter(|_| address.is_some()).map(|k| (k, id.clone()));
+    let tip = match &load {
+        Some((k, _)) => {
+            let (_, company) = super::web_player::provider(k);
+            zrzur_i18n::t_args(
+                "Loading this connects to {0}. They get your IP address and may store cookies.",
+                &[("0", zrzur_i18n::Arg::Str(company.into()))],
+            )
+        }
+        None => zrzur_i18n::t("Open in your browser").into_owned(),
+    };
+
+    let frame = div()
         .id(SharedString::from(id))
+        .group(group.clone())
         .relative()
         .flex_none()
         .w(px(fw))
@@ -396,45 +606,221 @@ fn player_box(cx: &EmbedCtx, id: String, shown_url: String, image: String, page:
         .max_w_full()
         .rounded(px(10.))
         .overflow_hidden()
-        .bg(gpui::black())
         .cursor_pointer()
-        .on_click(move |_, window, cx| super::link_open::open_user_link(&open, &open, window, cx))
-        .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
-            cx.stop_propagation();
-            on_menu(MenuFile::Embed(image.clone()), ev.position, window, cx);
+        .tooltip(crate::ui::kit::tooltip::tooltip(tip))
+        .on_click(move |_, window, cx| match &load {
+            Some((k, embed)) => {
+                super::web_player::press(k, embed);
+                window.refresh();
+            }
+            None => super::link_open::open_user_link(&open, &open, window, cx),
         })
-        .map(|d| match held {
-            Some(tile) => d.child(tile),
-            None => d.child(img(SharedString::from(shown_url)).size_full().object_fit(ObjectFit::Cover)).child(
-                div().absolute().inset_0().flex().items_center().justify_center().child(
+        .when_some(menu_file, |d, file| {
+            d.on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                on_menu(MenuFile::Embed(file.clone()), ev.position, window, cx);
+            })
+        });
+    let align = move |d: gpui::Div| if rtl { d.items_end().text_right() } else { d.items_start().text_left() };
+
+    let el = match look {
+        // the player before it plays: its picture across the whole frame,
+        // the site and the title along the top, the play button centred
+        PlayerLook::Video => frame
+            .bg(tokens::hex(0x080A10))
+            .when_some(shown, |d, src| d.child(img(SharedString::from(src)).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+            .child(
+                align(
                     div()
-                        .size(px(56.))
-                        .rounded_full()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
                         .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(gpui::black().opacity(0.55))
-                        .child(Icon::new(L::Play).size(px(26.)).text_color(gpui::white())),
-                ),
-            ),
-        })
-        .into_any_element()
+                        .flex_col()
+                        .gap(px(2.))
+                        .pt(px(12.))
+                        .px(px(14.))
+                        .pb(px(28.))
+                        .bg(linear_gradient(
+                            180.,
+                            linear_color_stop(tokens::rgba(8, 10, 18, 0.88), 0.),
+                            linear_color_stop(gpui::transparent_black(), 1.),
+                        )),
+                )
+                .when(!name.is_empty(), |d| {
+                    d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(gpui::white().opacity(0.78)).child(name.clone()))
+                })
+                .when_some(title.clone(), |d, t| {
+                    d.child(
+                        div()
+                            .w_full()
+                            .text_size(px(15.))
+                            .line_height(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(gpui::white())
+                            .text_ellipsis()
+                            .line_clamp(2)
+                            .child(t),
+                    )
+                }),
+            )
+            .child(div().absolute().inset_0().flex().items_center().justify_center().child(play_button(p, 60., group)))
+            .into_any_element(),
+        // the music player: cover, site, title and words, play
+        PlayerLook::Music => {
+            let short = fh < 260.;
+            let cover_size = if short { fh - 32. } else { (fw * 0.42).min(fh - 32. - 64.).max(96.) };
+            let cover = div()
+                .flex_none()
+                .size(px(cover_size))
+                .rounded(px(8.))
+                .overflow_hidden()
+                .bg(tokens::bg_raised())
+                .when_some(shown, |d, src| d.child(img(SharedString::from(src)).size_full().object_fit(ObjectFit::Cover)));
+            let heading = align(div().flex().flex_col().min_w_0().gap(px(4.)))
+                .when(!name.is_empty(), |d| {
+                    d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(name.clone()))
+                })
+                .when_some(title.clone(), |d, t| {
+                    d.child(
+                        div()
+                            .w_full()
+                            .text_size(px(16.))
+                            .line_height(px(22.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.fg_primary)
+                            .text_ellipsis()
+                            .line_clamp(2)
+                            .child(t),
+                    )
+                });
+            let words_el = move |lines: usize| {
+                words.clone().map(|w| {
+                    div()
+                        .w_full()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .text_color(p.fg_secondary)
+                        .text_ellipsis()
+                        .line_clamp(lines)
+                        .map(|d| if rtl { d.text_right() } else { d.text_left() })
+                        .child(w)
+                })
+            };
+            // the play button at the end of the line (the left in Arabic)
+            let play_row = div().w_full().flex().when(rtl, |d| d.justify_start()).when(!rtl, |d| d.justify_end()).child(play_button(p, 44., group));
+            let row = move || h_flex().w_full().gap(px(16.)).items_start().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the message (card_dir)
+            let body = if short {
+                row().h_full().child(cover).child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .gap(px(4.))
+                        .child(heading.w_full())
+                        .children(words_el(2))
+                        .child(div().flex_1())
+                        .child(play_row),
+                )
+            } else {
+                div().size_full().child(
+                    v_flex()
+                        .size_full()
+                        .gap(px(12.))
+                        .child(row().child(cover).child(v_flex().flex_1().min_w_0().child(heading.w_full())))
+                        .children(words_el(3))
+                        .child(div().flex_1())
+                        .child(play_row),
+                )
+            };
+            frame
+                .p(px(16.))
+                .bg(tokens::box_bg())
+                .border_1()
+                .border_color(tokens::box_border())
+                .child(body)
+                .into_any_element()
+        }
+    };
+    Some((el, rtl))
+}
+
+/// `WatchLarge` (proposal 0040), as a plain icon under the remove X
+/// (Maher 2026-12-18: not a boxed button under the player): for a video of
+/// a site the video page plays, while its switch (Advanced, "Video tab") is
+/// on. It opens large, in a new tab while tabs are on, else in place of the
+/// conversation; shown while the message or its player is hovered.
+fn watch_large(cx: &EmbedCtx, ix: usize, special: &v0::Special, page: &str) -> Option<AnyElement> {
+    let on = crate::logic::stores().lock().settings.get_bool("advanced:video_tab") == Some(true);
+    let video = on.then(|| super::pages::video::video_from_embed(special, Some(page))).flatten()?;
+    let p = cx.p;
+    let tabs = super::tabs::enabled();
+    let label = if tabs { zrzur_i18n::t("Watch in a new tab") } else { zrzur_i18n::t("Watch large") };
+    let state = cx.state.clone();
+    let (muted, primary) = (p.fg_muted, p.fg_primary);
+    // shown while the message is hovered (its row's group), as the X
+    let group = SharedString::from("msg");
+    let over_player = super::web_player::pointer_over(&format!("embed:{}:{ix}", cx.key));
+    Some(
+        div()
+            .id(SharedString::from(format!("watch-large:{}:{ix}", cx.key)))
+            .size(px(24.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .opacity(if over_player { 1. } else { 0. })
+            .group_hover(group, |d| d.opacity(1.))
+            .tooltip(crate::ui::kit::tooltip::tooltip(label.into_owned()))
+            .child(Icon::new(L::Play).size(px(16.)).text_color(muted))
+            .hover(move |d| d.text_color(primary))
+            .on_mouse_down(MouseButton::Left, move |_: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                let path = video.path();
+                super::pages::video::start_video(&path);
+                if !(tabs && super::tabs::open_path(&path, cx)) {
+                    let route = video.route();
+                    state.update(cx, |s, cx| s.navigate(route, cx));
+                }
+            })
+            .into_any_element(),
+    )
 }
 
 // --------------------------------------------------------------- Embed
 
 /// `MessageEmbeds`: every embed the message shows, in order.
 pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyElement> {
-    // each sits at the start side of the message (the right in Arabic),
-    // whatever direction its own words take
-    let rtl = super::is_rtl();
-    shown(embeds.unwrap_or(&[]))
+    // each sits at the start side of the message (its language: the right
+    // for an Arabic message), whatever direction its own words take
+    let rtl = cx.rtl;
+    let all = embeds.unwrap_or(&[]);
+    shown(all)
         .enumerate()
         .filter_map(|(ix, e)| {
-            let (el, card_rtl) = embed(cx, ix, e)?;
-            let corner = (cx.can_remove && !matches!(e, v0::Embed::Text(_))).then(|| remove_corner(cx, ix, card_rtl.is_some_and(|r| r != rtl)));
+            // its place among all the message's embeds (a live progress
+            // bar is kept by it)
+            let raw = all.iter().position(|x| std::ptr::eq(x, e)).unwrap_or(ix);
+            let (el, card_rtl) = embed(cx, ix, raw, e)?;
+            // (Maher 2026-12-18) beside a site's player, not over it
+            let beside = matches!(e, v0::Embed::Website(w) if w.special.as_ref().is_some_and(|sp| is_player(Some(sp)) && player_alone(sp)));
+            let mut corner = (cx.can_remove && !matches!(e, v0::Embed::Text(_))).then(|| remove_corner(cx, ix, card_rtl.is_some_and(|r| r != rtl), beside));
+            // beside a player: the X, then "Watch large" under it, one column
+            if let v0::Embed::Website(w) = e
+                && beside
+                && let Some(special) = w.special.as_ref()
+                && let Some(page) = w.original_url.as_deref().filter(|u| !u.is_empty()).or(w.url.as_deref())
+                && let Some(watch) = watch_large(cx, ix, special, page)
+            {
+                let (x, at_start) = match corner.take() {
+                    Some((x, at_start)) => (Some(x), at_start),
+                    None => (None, false),
+                };
+                corner = Some((v_flex().flex_none().gap(px(2.)).children(x).child(watch).into_any_element(), at_start));
+            }
             Some(match corner {
-                None => div().flex().when(rtl, |d| d.justify_end()).child(el).into_any_element(),
+                None => div().flex().w_full().min_w_0().when(rtl, |d| d.justify_end()).child(el).into_any_element(),
                 // `Frame`: a row, the X pulled back over the card's end
                 // (its start when the card reads the other way)
                 Some((corner, at_start)) => {
@@ -443,8 +829,10 @@ pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyEle
                     row = if at_start { row.child(corner).child(el) } else { row.child(el).child(corner) };
                     div()
                         .flex()
+                        .w_full()
+                        .min_w_0()
                         .when(rtl, |d| d.justify_end())
-                        .child(row.when(rtl, |d| d.flex_row_reverse()))
+                        .child(row.min_w_0().when(rtl, |d| d.flex_row_reverse()))
                         .into_any_element()
                 }
             })
@@ -457,34 +845,38 @@ pub fn message_embeds(cx: &EmbedCtx, embeds: Option<&[v0::Embed]>) -> Vec<AnyEle
 /// shown while the card is hovered. A press asks first; with Shift the
 /// previews go at once. Returns the element and whether it stands at the
 /// card's start.
-fn remove_corner(cx: &EmbedCtx, ix: usize, at_start: bool) -> (AnyElement, bool) {
+/// `beside` (a site's player): a plain X just outside the player's top end
+/// corner, no box (Maher 2026-12-18: not over the video, not in a square).
+fn remove_corner(cx: &EmbedCtx, ix: usize, at_start: bool, beside: bool) -> (AnyElement, bool) {
     let p = cx.p;
     let group = SharedString::from(format!("embed-frame:{}:{ix}", cx.key));
     let (state, channel, message) = (cx.state.clone(), cx.channel.to_owned(), cx.key.to_owned());
-    let rtl = super::is_rtl();
+    let rtl = cx.rtl;
     // margin-inline-start -38 (end side) or margin-inline-end -38 (start side)
     let pull_left = at_start == rtl;
     let (muted, primary) = (p.fg_muted, p.fg_primary);
+    // over a playing player the pointer is on the web page, which GPUI
+    // does not see: the player says so (ui/web_player)
+    let over_player = super::web_player::pointer_over(&format!("embed:{}:{ix}", cx.key));
     let el = div()
         .relative()
         .flex_none()
-        .mt(px(6.))
-        .when(pull_left, |d| d.ml(px(-38.)).mr(px(6.)))
-        .when(!pull_left, |d| d.mr(px(-38.)).ml(px(6.)))
+        .when(!beside, |d| d.mt(px(6.)))
+        .when(!beside && pull_left, |d| d.ml(px(-38.)).mr(px(6.)))
+        .when(!beside && !pull_left, |d| d.mr(px(-38.)).ml(px(6.)))
+        .when(beside, |d| d.mx(px(2.)))
         .child(
             div()
                 .id(SharedString::from(format!("embed-remove:{}:{ix}", cx.key)))
-                .size(px(32.))
+                .size(px(if beside { 24. } else { 32. }))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(8.))
-                .bg(tokens::bg_raised())
-                .border_1()
-                .border_color(tokens::border_subtle())
+                .when(!beside, |d| d.rounded(px(8.)).bg(tokens::bg_raised()).border_1().border_color(tokens::border_subtle()))
                 .cursor_pointer()
-                .opacity(0.)
-                .group_hover(group, |d| d.opacity(1.))
+                .opacity(if over_player { 1. } else { 0. })
+                // beside a player: while the message is hovered (its row)
+                .group_hover(if beside { SharedString::from("msg") } else { group }, |d| d.opacity(1.))
                 .tooltip(crate::ui::kit::tooltip::tooltip(zrzur_i18n::t("Remove link previews").into_owned()))
                 .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
@@ -507,7 +899,7 @@ fn remove_corner(cx: &EmbedCtx, ix: usize, at_start: bool) -> (AnyElement, bool)
 }
 
 /// `Embed`
-fn embed(cx: &EmbedCtx, ix: usize, e: &v0::Embed) -> Option<(AnyElement, Option<bool>)> {
+fn embed(cx: &EmbedCtx, ix: usize, raw: usize, e: &v0::Embed) -> Option<(AnyElement, Option<bool>)> {
     let gif = is_gif(e);
     let key = format!("embed:{}:{ix}", cx.key);
     let (image, video): (Option<&v0::Image>, Option<&v0::Video>) = match e {
@@ -524,13 +916,56 @@ fn embed(cx: &EmbedCtx, ix: usize, e: &v0::Embed) -> Option<(AnyElement, Option<
     if let Some(v) = video {
         return Some((video_box(cx, key, v.url.clone(), (v.width as f32, v.height as f32)), None));
     }
+    // a site's own player shows alone, not in our card (`Embed`'s match)
+    if let v0::Embed::Website(w) = e
+        && let Some(special) = w.special.as_ref()
+        && is_player(Some(special))
+        && player_alone(special)
+        && let Some((el, _)) = special_box(cx, key.clone(), w, None)
+    {
+        // no direction of its own: the remove X stays at the frame's end
+        // side of the message (a card's own direction hid it in Arabic)
+        return Some((el, None));
+    }
     match e {
-        v0::Embed::Website(_) | v0::Embed::Text(_) => Some(text_embed(cx, &key, e)),
+        v0::Embed::Website(_) | v0::Embed::Text(_) => Some(text_embed(cx, &key, raw, e)),
         _ => None,
     }
 }
 
 // ----------------------------------------------------------- TextEmbed
+
+/// Where a card (embed, link card, a bot's card) lays out from, and the
+/// direction its lines are ordered in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CardDir {
+    /// The start side: the stripe, the author, title, words, fields and
+    /// footer line up here, the picture goes to the other end.
+    side_rtl: bool,
+    /// The direction a line without letters of its own reads in ("0:44 /
+    /// 3:39"): the card's own words, as the bot wrote them. (A progress bar
+    /// drawn as a bar starts on `side_rtl`, the interface's side.)
+    words_rtl: bool,
+}
+
+/// (Maher 2026-12-18) A card starts on its message's side
+/// ([`message_rtl`], the interface's): from the left in English, an Arabic
+/// card too, from the right in Arabic, an English card too. The card's own
+/// words only order its letterless lines ("0:44 / 3:39" stays as the bot
+/// wrote it).
+fn card_dir(message_rtl: bool, words: &str) -> CardDir {
+    CardDir { side_rtl: message_rtl, words_rtl: card_rtl(words).unwrap_or(message_rtl) }
+}
+
+/// (Maher 2026-12-18, evening) The direction every message lays out in: the
+/// interface's. In English everything starts at the left (Arabic words
+/// too, each line still read in its own order), in Arabic at the right, so
+/// the eye never jumps from side to side: text, files, cards, players and
+/// bot components. Replaces the per-message rule of the afternoon (from the
+/// message's own words). The one place that decides it.
+pub fn message_rtl(ui_rtl: bool) -> bool {
+    ui_rtl
+}
 
 /// `direction`: the card reads in the direction of its first strong letter.
 fn card_rtl(text: &str) -> Option<bool> {
@@ -562,20 +997,23 @@ fn field_rows(fields: &[v0::EmbedField]) -> Vec<Vec<&v0::EmbedField>> {
 
 fn link_text(id: String, text: String, url: Option<String>, size: f32, weight: FontWeight, colour: gpui::Hsla) -> AnyElement {
     let el = div().id(SharedString::from(id)).min_w_0().truncate().text_size(px(size)).font_weight(weight).text_color(colour);
+    // read in its own direction, the ellipsis at its own end, drawn at the
+    // card's start (mixed Arabic and Latin titles ran in the wrong order)
+    let line = crate::ui::dir_text::name_one(&text);
     match url {
         Some(u) => {
             let shown = text.clone();
             el.cursor_pointer()
                 .on_click(move |_, window, cx| super::link_open::open_user_link(&u, &shown, window, cx))
-                .child(text)
+                .child(line)
                 .into_any_element()
         }
-        None => el.child(text).into_any_element(),
+        None => el.child(line).into_any_element(),
     }
 }
 
-/// The card and the direction its own words read in (`dir`).
-fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bool>) {
+/// The card and the side it starts on (its message's, [`card_dir`]).
+fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElement, Option<bool>) {
     let p = cx.p;
     let (website, rich) = match e {
         v0::Embed::Website(w) => (Some(w), None),
@@ -590,6 +1028,12 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     let icon = icon.and_then(|u| proxied(cx.s, &u));
     let fields = rich.and_then(|r| r.fields.clone()).unwrap_or_default();
     let rows = field_rows(&fields);
+    // the stripe's colour: the progress bar fills with it too
+    let accent = colour.as_deref().and_then(super::chat::css_colour);
+    // a bot's live progress bar (proposal 0050): it replaces the card's
+    // text bars (sent for older apps)
+    let live = rich.and_then(|_| zrzur_core::embed_progress::get(cx.key, raw));
+    let bars = |f: &mut dyn FnMut() -> AnyElement| super::progress_bar::with_card(accent, live.is_some(), f);
 
     let words = [
         title.clone(),
@@ -601,9 +1045,9 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
     .flatten()
     .collect::<Vec<_>>()
     .join(" ");
-    let dir = card_rtl(&words);
-    let rtl = dir.unwrap_or_else(super::is_rtl);
-    let row = move || h_flex().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: the card's own direction (dir=auto)
+    let CardDir { side_rtl: rtl, words_rtl } = card_dir(cx.rtl, &words);
+    let dir = Some(rtl);
+    let row = move || h_flex().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the message (card_dir)
     let align = move |d: gpui::Div| if rtl { d.text_right() } else { d.text_left() };
 
     let mut content = v_flex().flex_1().min_w_0().gap(px(8.)).when(rtl, |d| d.items_end());
@@ -653,11 +1097,17 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         let el = if rich.is_some() {
             let doc = zrzur_markdown::parse(&d);
             let ctx = Ctx { store: &cx.s.store, server: cx.server, p, key: &format!("{key}:desc") };
-            div().w_full().text_size(px(14.)).line_height(px(20.)).child(markdown::with_block_dir(rtl, || markdown::render(&ctx, &doc))).into_any_element()
+            let el = bars(&mut || markdown::with_start_side(rtl, || markdown::with_block_dir(words_rtl, || markdown::render(&ctx, &doc))));
+            long_description(cx, key, &d, el)
         } else {
-            align(div().w_full().text_size(px(14.)).line_height(px(20.))).child(d).into_any_element()
+            align(div().w_full().text_size(px(14.)).line_height(px(20.))).child(crate::ui::dir_text::auto_at(&d, rtl)).into_any_element()
         };
         content = content.child(el);
+    }
+
+    // the live bar, under the words; it moves by itself
+    if let Some(progress) = live {
+        content = content.child(bars(&mut || super::progress_bar::live(p, progress, rtl)));
     }
 
     // `FieldRow`s: gap 8 between rows, 16 between fields
@@ -666,21 +1116,73 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         for (i, f) in fs.iter().enumerate() {
             let doc = zrzur_markdown::parse(&f.value);
             let ctx = Ctx { store: &cx.s.store, server: cx.server, p, key: &format!("{key}:f{r}:{i}") };
-            // one direction for the field (name and value), from its
-            // first strong letter, else the card's
-            let frtl = card_rtl(&format!("{} {}", f.name, f.value)).unwrap_or(rtl);
-            let name = div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary);
-            let name = if frtl { name.text_right() } else { name.text_left() };
+            // the field's lines read in one direction (name and value),
+            // from its first strong letter, else the card's words'; both
+            // start on the card's side
+            let frtl = card_rtl(&format!("{} {}", f.name, f.value)).unwrap_or(words_rtl);
+            let name = align(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary));
             line = line.child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(name.child(markdown_shortcodes(&f.name)))
-                    .child(div().text_size(px(14.)).line_height(px(20.)).child(markdown::with_fixed_dir(frtl, || markdown::render(&ctx, &doc)))),
+                    .child(name.child(crate::ui::dir_text::auto_line(markdown_shortcodes(&f.name))))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .child(bars(&mut || markdown::with_start_side(rtl, || markdown::with_fixed_dir(frtl, || markdown::render(&ctx, &doc))))),
+                    ),
             );
         }
         content = content.child(line);
+    }
+
+    // `Attachment` for a bot's uploaded file (`embed.media`): the web shows
+    // it in the card; here the card stayed empty (Sanad's posts on Zrzur
+    // Team, Maher 2026-12-17). A picture opens the viewer, a song or video
+    // plays, anything else is a row that opens the file.
+    if let Some(file) = rich.and_then(|r| r.media.as_ref())
+        && let Some(src) = crate::ui::avatar::file_url(cx.s, file)
+    {
+        let el: AnyElement = if matches!(file.metadata, v0::Metadata::Image { .. }) || file.content_type.starts_with("image/") {
+            let (w, h) = super::chat::fit_message_media(&file.metadata);
+            let viewer = Viewer::file(cx.s, file, Some(cx.channel));
+            let on_view = cx.on_view.clone();
+            div()
+                .id(SharedString::from(format!("{key}:media")))
+                .flex_none()
+                .w(px(w))
+                .h(px(h))
+                .max_w_full()
+                .rounded(px(10.))
+                .overflow_hidden()
+                .cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    if let Some(v) = viewer.clone() {
+                        on_view(v, window, cx);
+                    }
+                })
+                .child(img(SharedString::from(src)).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain))
+                .into_any_element()
+        } else if let Some(player) = super::messages::media::attachment(file, &src, p, cx.app) {
+            player
+        } else {
+            let open = format!("{src}/original");
+            row()
+                .id(SharedString::from(format!("{key}:media")))
+                .min_w_0()
+                .gap(px(8.))
+                .items_center()
+                .cursor_pointer()
+                .text_size(px(14.))
+                .text_color(p.fg_primary)
+                .child(div().flex_none().child(super::chat::icons::icon("file", 20., p.fg_muted)))
+                .child(div().min_w_0().truncate().child(file.filename.clone()))
+                .on_click(move |_, window, cx| super::link_open::open_file_link(&open, window, cx))
+                .into_any_element()
+        };
+        content = content.child(el);
     }
 
     // a bot's picture (`EmbedImage`: at most 320 high, radius 10)
@@ -692,21 +1194,19 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         });
     }
 
-    // the site's media
+    // the site's media: its player (Apple Music, a site off the player
+    // list), else its video, else its large picture
     if let Some(w) = website {
-        if is_player(w.special.as_ref()) || w.video.is_some() || w.image.as_ref().is_some_and(|i| matches!(i.size, v0::ImageSize::Large)) {
-            if let Some(i) = w.image.as_ref().filter(|i| is_player(w.special.as_ref()) || matches!(i.size, v0::ImageSize::Large) || w.video.is_some())
-                && let Some(shown) = proxied(cx.s, &i.url)
-                && (w.video.is_none() || is_player(w.special.as_ref()))
-            {
-                let dims = (i.width as f32, i.height as f32);
-                content = content.child(match w.url.clone().filter(|_| is_player(w.special.as_ref())) {
-                    Some(page) => player_box(cx, format!("{key}:player"), shown, i.url.clone(), page, dims),
-                    None => media_box(cx, format!("{key}:media"), shown, i.url.clone(), dims, false),
-                });
-            } else if let Some(v) = w.video.as_ref() {
-                content = content.child(video_box(cx, format!("{key}:video"), v.url.clone(), (v.width as f32, v.height as f32)));
+        if is_player(w.special.as_ref()) {
+            if let Some((el, _)) = special_box(cx, format!("{key}:player"), w, None) {
+                content = content.child(el);
             }
+        } else if let Some(v) = w.video.as_ref() {
+            content = content.child(video_box(cx, format!("{key}:video"), v.url.clone(), (v.width as f32, v.height as f32)));
+        } else if let Some(i) = w.image.as_ref().filter(|i| matches!(i.size, v0::ImageSize::Large))
+            && let Some(shown) = proxied(cx.s, &i.url)
+        {
+            content = content.child(media_box(cx, format!("{key}:media"), shown, i.url.clone(), (i.width as f32, i.height as f32), false));
         }
     }
 
@@ -728,8 +1228,12 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
                 .gap(px(8.))
                 .text_size(px(12.))
                 .text_color(p.fg_muted)
+                .w_full()
+                .min_w_0()
                 .when_some(pic, |d, src| d.child(img(SharedString::from(src)).flex_none().size(px(20.)).rounded_full().object_fit(ObjectFit::Cover)))
-                .child(words),
+                // a long footer wraps inside the card (it ran off its edge)
+                // in its own direction: "الأذكار: حصن المسلم" keeps its colon
+                .child(align(div().flex_1().min_w_0()).child(crate::ui::dir_text::auto_at(&words, rtl))),
         );
     }
 
@@ -771,30 +1275,108 @@ fn text_embed(cx: &EmbedCtx, key: &str, e: &v0::Embed) -> (AnyElement, Option<bo
         None
     };
 
-    let accent = colour.as_deref().and_then(super::chat::css_colour);
     let wide = !rows.is_empty();
+    let radius = px(crate::ui::kit::shape::card());
+    // (Maher 2026-12-16: in the narrow side chat a card ran off the right
+    // edge) as wide as its content up to 420 / 520, never wider than the
+    // message column: it shrinks with it and its fields wrap
     let card = row()
-        .flex_none()
+        .flex_shrink(1.)
+        .min_w_0()
         .max_w(px(if wide { 520. } else { 420. }))
         .items_start()
         .gap(px(12.))
         .p(px(12.))
-        .rounded(px(crate::ui::kit::shape::card()))
         .bg(tokens::box_bg())
-        .border_1()
         .border_color(tokens::box_border())
-        // `border-inline-start: 2px solid colour` (GPUI has one border
-        // colour per box: the rule is a bar of its own on the start edge)
-        .when_some(accent, |d, c| {
-            let bar = div().absolute().top_0().bottom_0().w(px(2.)).bg(c);
-            d.relative().child(if rtl { bar.right_0().rounded_r(px(16.)) } else { bar.left_0().rounded_l(px(16.)) })
-        })
         .text_color(p.fg_secondary)
         .text_size(px(13.))
         .line_height(px(20.))
         .child(content)
         .children(thumb);
-    (card.into_any_element(), dir)
+    let Some(c) = accent else {
+        return (card.rounded(radius).border_1().into_any_element(), dir);
+    };
+    // the colour on the start edge, 4 px (`border-inline-start` of the
+    // web's TextEmbed): drawn as the card's own start edge, so it follows
+    // the card's rounded corners top and bottom (a coloured box behind the
+    // card left the card's square start corners standing in it); the
+    // content keeps its place 4 px further in
+    let framed = card
+        .relative()
+        .max_w(px(if wide { 524. } else { 424. }))
+        .rounded(radius)
+        .border_1()
+        .when(!rtl, |d| d.pl(px(16.)))
+        .when(rtl, |d| d.pr(px(16.)))
+        .child(crate::ui::kit::shape::start_stripe_dir(4., c, crate::ui::kit::shape::card(), 1., rtl));
+    (framed.into_any_element(), dir)
+}
+
+/// `LongDescription`: a bot's description longer than this starts folded.
+const FOLD_AT: usize = 600;
+/// Folded: about twelve lines (`maxHeight: 240px`), fading out over the
+/// last 30 % (`mask-image: linear-gradient(black 70%, transparent)`).
+const FOLD_HEIGHT: f32 = 240.;
+
+thread_local! {
+    /// Long descriptions opened with "Show more" in this session.
+    static OPEN_DESCRIPTIONS: std::cell::RefCell<HashSet<String>> = Default::default();
+}
+
+fn folds(text: &str) -> bool {
+    text.chars().count() > FOLD_AT
+}
+
+/// `LongDescription` (TextEmbed.tsx): 14/20; a long one (bots may send up
+/// to 4096 characters) starts folded so one card never fills the channel,
+/// with "Show more" / "Show less" (12/600, the link colour, 4 above).
+fn long_description(cx: &EmbedCtx, key: &str, text: &str, body: AnyElement) -> AnyElement {
+    let p = cx.p;
+    let body = div().w_full().text_size(px(14.)).line_height(px(20.)).child(body);
+    if !folds(text) {
+        return body.into_any_element();
+    }
+    let id = format!("{key}:desc");
+    let open = OPEN_DESCRIPTIONS.with(|o| o.borrow().contains(&id));
+    let card = tokens::box_bg();
+    let label = if open { zrzur_i18n::t("Show less") } else { zrzur_i18n::t("Show more") }.into_owned();
+    let link = p.link;
+    v_flex()
+        .w_full()
+        .gap(px(4.))
+        .child(body.when(!open, |d| {
+            d.relative().max_h(px(FOLD_HEIGHT)).overflow_hidden().child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(FOLD_HEIGHT * 0.3))
+                    .bg(linear_gradient(180., linear_color_stop(card.opacity(0.), 0.), linear_color_stop(card, 1.))),
+            )
+        }))
+        .child(
+            div()
+                .id(SharedString::from(format!("{id}:more")))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(link)
+                .cursor_pointer()
+                .hover(|d| d.underline())
+                .on_click(move |_, window, _| {
+                    OPEN_DESCRIPTIONS.with(|o| {
+                        let mut o = o.borrow_mut();
+                        if !o.remove(&id) {
+                            o.insert(id.clone());
+                        }
+                    });
+                    window.refresh();
+                })
+                .child(label),
+        )
+        .into_any_element()
 }
 
 /// `renderSimpleMarkdown` for titles and field names: emoji shortcodes.
@@ -802,12 +1384,117 @@ fn markdown_shortcodes(text: &str) -> String {
     markdown::shortcodes(&zrzur_markdown::parse(text).plain_text()).into_owned()
 }
 
+/// Development: `panel-preview embed-progress` draws bot cards with
+/// progress bars, in both directions: a music bot's text bar (Melzo's
+/// format), a live bar that moves by itself and a paused one. Local cards,
+/// never sent.
+pub fn dev_progress_preview(state: Entity<AppState>, cx: &mut App) -> gpui::AnyView {
+    use zrzur_core::embed_progress::{Progress, set};
+    const KEY: &str = "embed-progress-demo";
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    set(KEY, 1, Progress { started_at: now - 44_000, duration_ms: 219_000, paused_at: None });
+    set(KEY, 2, Progress { started_at: now - 150_000, duration_ms: 3_723_000, paused_at: Some(now - 20_000) });
+    let embed = |v: serde_json::Value| serde_json::from_value::<v0::Embed>(v).expect("demo embed");
+    let field = |n: &str, v: &str| serde_json::json!({ "name": n, "value": v, "inline": true });
+    let embeds = vec![
+        embed(serde_json::json!({
+            "type": "Text", "title": "Now playing", "colour": "#DCE775",
+            "description": "**Saif Amer – Aybaah (Exclusive Audio)**\nHGuitaraStudio - حيدر كيتارا\n\n`▬▬▬●▬▬▬▬▬▬▬▬▬`\n`0:44 / 3:39`",
+            "fields": [field("Requested by", "Maher"), field("Volume", "80%"), field("Loop", "off")]
+        })),
+        embed(serde_json::json!({
+            "type": "Text", "title": "Live progress", "colour": "#7C5CFF",
+            "description": "يتحرك الشريط وحده كل ثانية\n`▬▬🔘▬▬▬▬▬▬▬ 0:44/3:39`"
+        })),
+        embed(serde_json::json!({ "type": "Text", "title": "Paused", "description": "A long stream, paused." })),
+        embed(serde_json::json!({
+            "type": "Text", "title": "Other formats",
+            "description": "`━━━━━━●──────────` [1:05/2:52]\n▰▰▰▰▱▱▱▱▱▱\n⏸ ■■■■■■□□□□ 2:00 | 4:00\n───── not a bar ─────"
+        })),
+    ];
+    struct Preview {
+        state: Entity<AppState>,
+        embeds: Vec<v0::Embed>,
+    }
+    impl gpui::Render for Preview {
+        fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            let p = crate::ui::colors(cx);
+            let s = self.state.read(cx);
+            let side = |rtl: bool| {
+                let ecx = EmbedCtx {
+                    s,
+                    channel: "",
+                    key: KEY,
+                    server: None,
+                    p: &p,
+                    on_view: Rc::new(|_, _, _| {}),
+                    on_menu: Rc::new(|_, _, _, _| {}),
+                    state: self.state.clone(),
+                    held: None,
+                    can_remove: false,
+                    app: cx,
+                    rtl,
+                };
+                v_flex().flex_1().min_w_0().gap(px(12.)).children(message_embeds(&ecx, Some(&self.embeds)))
+            };
+            h_flex().p(px(24.)).gap(px(32.)).size_full().items_start().text_color(p.fg_primary).child(side(false)).child(side(true)) // ltr-ok: both directions side by side
+        }
+    }
+    gpui::AppContext::new(cx, |_| Preview { state, embeds }).into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_interface_decides_where_a_card_starts() {
+        // English interface: an Arabic card starts on the left and still
+        // reads right to left
+        assert_eq!(card_dir(message_rtl(false), "الأذكار: حصن المسلم"), CardDir { side_rtl: false, words_rtl: true });
+        // Arabic interface: an English card starts on the right; its
+        // letterless lines ("0:44 / 3:39", the progress bar) stay in the
+        // bot's left-to-right order
+        assert_eq!(
+            card_dir(message_rtl(true), "Now playing Requested by Volume Loop 0:44 / 3:39"),
+            CardDir { side_rtl: true, words_rtl: false }
+        );
+        // same language: nothing to choose
+        assert_eq!(card_dir(message_rtl(true), "مرحبا"), CardDir { side_rtl: true, words_rtl: true });
+        assert_eq!(card_dir(message_rtl(false), "Hello"), CardDir { side_rtl: false, words_rtl: false });
+        // no letters at all: the interface's direction for both
+        assert_eq!(card_dir(message_rtl(true), "0:44 / 3:39 ▬▬●▬▬"), CardDir { side_rtl: true, words_rtl: true });
+        assert_eq!(card_dir(message_rtl(false), "▬●▬"), CardDir { side_rtl: false, words_rtl: false });
+    }
+
+    #[test]
+    fn every_message_takes_the_interfaces_direction() {
+        // (Maher 2026-12-18, evening) one side for everything: the
+        // message's own words no longer decide
+        assert!(!message_rtl(false));
+        assert!(message_rtl(true));
+    }
+
     fn image(url: &str) -> v0::Embed {
         v0::Embed::Image(v0::Image { url: url.into(), width: 10, height: 10, size: v0::ImageSize::Large })
+    }
+
+    #[test]
+    fn long_descriptions_fold_as_the_web() {
+        assert!(!folds(&"a".repeat(600)));
+        assert!(folds(&"a".repeat(601)));
+        // characters, not bytes: 400 Arabic letters are 800 bytes
+        assert!(!folds(&"ب".repeat(400)));
+    }
+
+    #[test]
+    fn field_rows_as_the_web() {
+        let f = |name: &str, inline: bool| v0::EmbedField { name: name.into(), value: "v".into(), inline };
+        let fields = [f("a", true), f("b", true), f("c", true), f("d", true), f("e", false), f("g", true), f("h", true)];
+        let names: Vec<Vec<&str>> = field_rows(&fields).iter().map(|r| r.iter().map(|x| x.name.as_str()).collect()).collect();
+        // three inline at most, a non-inline field alone, inline after it starts a new row
+        assert_eq!(names, vec![vec!["a", "b", "c"], vec!["d"], vec!["e"], vec!["g", "h"]]);
+        assert!(field_rows(&[]).is_empty());
     }
 
     #[test]
@@ -817,5 +1504,56 @@ mod tests {
         assert!(!is_gif(&image("https://example.com/x.gif")));
         assert!(is_only_media("https://example.com/x.png", Some(&[image("https://example.com/x.png")])));
         assert!(!is_only_media("look https://example.com/x.png", Some(&[image("https://example.com/x.png")])));
+    }
+
+    fn player(provider: &str, embed_url: &str, width: u32, height: u32) -> v0::Special {
+        v0::Special::Player { provider: provider.into(), embed_url: embed_url.into(), width, height }
+    }
+
+    #[test]
+    fn player_sizes_as_the_web() {
+        use PlayerLook::*;
+        let yt = v0::Special::YouTube { id: "x".into(), creator_name: None, creator_url: None, timestamp: None };
+        assert_eq!(player_layout(&yt, None), Some((Video, 1280., 720.)));
+        let tall = v0::Video { url: String::new(), width: 720, height: 1280 };
+        assert_eq!(player_layout(&yt, Some(&tall)), Some((Video, 720., 1280.)));
+        let twitch = v0::Special::Twitch { content_type: v0::TwitchType::Channel, id: "x".into() };
+        assert_eq!(player_layout(&twitch, Some(&tall)), Some((Video, 1280., 720.)));
+        assert_eq!(player_layout(&v0::Special::Streamable { id: "x".into() }, None), Some((Video, 1280., 720.)));
+        assert_eq!(player_layout(&v0::Special::Spotify { content_type: "track".into(), id: "x".into() }, None), Some((Music, 420., 355.)));
+        assert_eq!(player_layout(&v0::Special::Soundcloud, None), Some((Music, 480., 460.)));
+        let bandcamp = v0::Special::Bandcamp { content_type: v0::BandcampType::Album, id: "x".into() };
+        assert_eq!(player_layout(&bandcamp, None), Some((Music, 1280., 720.)));
+        let song = v0::Special::AppleMusic { album_id: "1".into(), track_id: Some("2".into()) };
+        let album = v0::Special::AppleMusic { album_id: "1".into(), track_id: None };
+        assert_eq!(player_layout(&song, None), Some((Music, 450., 175.)));
+        assert_eq!(player_layout(&album, None), Some((Music, 450., 450.)));
+        let kick = player("Kick", "https://player.kick.com/maherco", 1280, 720);
+        assert_eq!(player_layout(&kick, None), Some((Video, 1280., 720.)));
+        assert_eq!(player_layout(&player("Deezer", "https://widget.deezer.com/widget/dark/track/1", 420, 152), None), Some((Music, 420., 152.)));
+        assert_eq!(player_layout(&player("Vimeo", "https://player.vimeo.com/video/1", 0, 0), None), Some((Video, 1280., 720.)));
+        // plain cards on the web
+        let ls = v0::Special::Lightspeed { content_type: v0::LightspeedType::Channel, id: "x".into() };
+        assert!(!is_player(Some(&ls)));
+        assert_eq!(player_layout(&ls, None), None);
+        assert_eq!(player_layout(&v0::Special::GIF, None), None);
+        // fitted as `fitMessageMedia`: a 16:9 player is 420 x 236
+        let (w, h) = fit(1280., 720.);
+        assert_eq!((w.round(), h.round()), (420., 236.));
+        assert_eq!(fit(420., 355.), (420., 355.));
+    }
+
+    #[test]
+    fn player_alone_or_in_the_card() {
+        let yt = v0::Special::YouTube { id: "x".into(), creator_name: None, creator_url: None, timestamp: None };
+        assert!(player_alone(&yt));
+        assert!(player_alone(&v0::Special::Spotify { content_type: "track".into(), id: "x".into() }));
+        assert!(player_alone(&player("Kick", "https://player.kick.com/maherco", 1280, 720)));
+        // no address in the SDK: inside the card
+        assert!(!player_alone(&v0::Special::AppleMusic { album_id: "1".into(), track_id: None }));
+        assert!(!player_alone(&player("Kick", "https://evil.example/maherco", 1280, 720)));
+        assert!(!player_alone(&player("Kick", "http://player.kick.com/maherco", 1280, 720)));
+        assert_eq!(player_name(&player("Kick", "https://player.kick.com/x", 1, 1)).as_deref(), Some("Kick"));
+        assert_eq!(player_name(&v0::Special::Soundcloud).as_deref(), Some("SoundCloud"));
     }
 }

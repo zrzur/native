@@ -810,7 +810,7 @@ impl Render for GeneralTab {
                 .when(rtl, |d| d.left(px(if small { 4. } else { 8. })))
                 .when(!rtl, |d| d.right(px(if small { 4. } else { 8. })))
                 .size(px(if small { 24. } else { 28. }))
-                .rounded_full()
+                .rounded(px(6.)) // (lane buttons) no icon in a circle
                 .bg(gpui::rgba(0x0000008C))
                 .flex()
                 .items_center()
