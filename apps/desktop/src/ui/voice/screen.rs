@@ -16,7 +16,7 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render,
     RenderImage, SharedString, StatefulInteractiveElement, Styled, StyledImage as _, Window, div, img, prelude::FluentBuilder,
-    px,
+    px, relative,
 };
 use gpui_component::{
     Disableable as _, WindowExt as _,
@@ -25,7 +25,8 @@ use gpui_component::{
 use zrzur_i18n::t;
 use zrzur_voice::screen::{Content, Kind, Limit, Source};
 
-use super::{icon, tok};
+use super::{icon, tok, vector_icon};
+use crate::ui::kit::presence::{self, Curve};
 use crate::state::AppState;
 use crate::ui::{arg, tf};
 use crate::voice;
@@ -93,6 +94,9 @@ fn open_with(state: &Entity<AppState>, preview: bool, window: &mut Window, cx: &
         crate::ui::modals::frame::shell(dialog, cx).close_button(false).child(shown.clone())
     });
     crate::ui::modals::dev_view(cx, &view, Picker::dev);
+    // (fixO) the arrows move between the tabs: the picker holds the focus
+    let focus = view.read(cx).focus.clone();
+    window.defer(cx, move |window, cx| window.focus(&focus, cx));
     view
 }
 
@@ -111,6 +115,45 @@ pub fn open_preview(state: &Entity<AppState>, cx: &mut App) {
 const WIDTH: f32 = 960.;
 /// The previews' place (two columns of 16:9 cards, scrolling)
 const GRID_H: f32 = 520.;
+
+/// (fixO) The tabs and SD / HD sit in a strip sunk below the dialog; the
+/// chosen one is a raised pill (`--z-tab-active-bg` with the tab lift),
+/// as Discord's share window shows it. Before, the strip was
+/// `--z-bg-input` and the chosen one `--z-nav-selected`: the same colour
+/// in the Zrzur theme (both #1D1F31), so nothing showed which was open.
+fn strip_bg() -> gpui::Hsla {
+    tok::bg_app()
+}
+
+/// The raised pill under the chosen one of `count` equal slots; it slides
+/// to `slot` (counted from the left: a row mirrors in right-to-left), at
+/// once with reduced motion
+fn slide_pill(id: &'static str, slot: usize, count: usize, window: &mut Window, cx: &mut App) -> AnyElement {
+    let at = presence::tween(id, slot as f32, 220, Curve::Standard, window, cx);
+    let n = count.max(1) as f32;
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(relative(at / n))
+        .w(relative(1. / n))
+        .rounded(px(8.))
+        .bg(crate::ui::settings::parts::tab_active_bg())
+        .shadow(vec![gpui::BoxShadow {
+            color: gpui::hsla(0., 0., 0., 0.35),
+            offset: gpui::point(px(0.), px(1.)),
+            blur_radius: px(2.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+        .into_any_element()
+}
+
+/// Slot `i` of `count` counted from the left of a row that mirrors in
+/// right-to-left
+fn slot_from_left(i: usize, count: usize) -> usize {
+    if crate::ui::is_rtl() { count - 1 - i } else { i }
+}
 
 /// The picker's tabs (Discord: Applications, Entire Screen, Devices)
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -154,6 +197,8 @@ pub struct Picker {
     /// The tab was chosen by hand (the first list does not move it)
     tab_set: bool,
     preview: bool,
+    /// (fixO) the picker takes the keys: the arrows move between the tabs
+    focus: gpui::FocusHandle,
 }
 
 impl Picker {
@@ -263,6 +308,7 @@ impl Picker {
             settings_closed_at: None,
             tab_set: false,
             preview,
+            focus: cx.focus_handle(),
         }
     }
 
@@ -301,6 +347,26 @@ impl Picker {
 
     fn list(&self, kind: Kind) -> Vec<&Shown> {
         self.sources.iter().flatten().filter(|s| s.source.kind == kind).collect()
+    }
+
+    /// (fixO) Left / right: the tab beside the open one, as the strip shows
+    /// them (mirrored in right-to-left)
+    fn on_key(&mut self, ev: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        const ORDER: [Tab; 3] = [Tab::Windows, Tab::Screens, Tab::Devices];
+        let at = ORDER.iter().position(|t| *t == self.tab).unwrap_or(0);
+        let rtl = crate::ui::is_rtl();
+        let next = match ev.keystroke.key.as_str() {
+            "right" if !rtl => at.checked_add(1),
+            "left" if rtl => at.checked_add(1),
+            "left" => at.checked_sub(1),
+            "right" => at.checked_sub(1),
+            _ => return,
+        };
+        if let Some(tab) = next.and_then(|i| ORDER.get(i)) {
+            self.open_tab(*tab);
+            cx.stop_propagation();
+            cx.notify();
+        }
     }
 
     fn open_tab(&mut self, tab: Tab) {
@@ -386,52 +452,58 @@ impl Picker {
     }
 
     /// One window or screen: its live picture (16:9), and its name under it
-    fn card(&self, s: &Shown, cx: &mut Context<Self>) -> AnyElement {
+    fn card(&self, s: &Shown, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let chosen = self.chosen == Some((s.source.kind, s.source.id));
         let glyph = if s.source.kind == Kind::Screen { "monitor" } else { "app-window" };
         let key = (s.source.kind, s.source.id);
-        let group = SharedString::from(format!("share-card:{}", s.source.id));
+        // (fixO) hover: the picture lifts 2 px and its border comes up
+        // (150 ms ease; still with reduced motion)
+        let (lift, sensor) = presence::hover(SharedString::from(format!("share-card-hover:{}", s.source.id)), 150, Curve::Ease, window, cx);
+        let border = if chosen { tok::accent() } else { presence::lerp_color(gpui::transparent_black(), tok::border_strong(), lift) };
         let preview = div()
             .relative()
+            .top(px(-2. * lift))
             .w_full()
             .aspect_ratio(16. / 9.)
             .flex()
             .items_center()
             .justify_center()
             .overflow_hidden()
-            .rounded(px(8.))
+            .rounded(px(10.))
             .bg(tok::bg_app())
             .border_2()
-            .border_color(gpui::transparent_black())
-            .group_hover(group.clone(), |d| d.border_color(tok::border_strong()))
             // the chosen one shows by its accent border only: no check
             // circle (Maher's rule, docs/design/README.md)
-            .when(chosen, |d| d.border_color(tok::accent()).group_hover(group.clone(), |d| d.border_color(tok::accent())))
+            .border_color(border)
+            .when(lift > 0.01, |d| d.shadow_md())
             .child(match &s.thumb {
-                Some(t) => img(t.clone()).size_full().rounded(px(6.)).object_fit(ObjectFit::Cover).into_any_element(),
-                None => icon(glyph, 32., tok::fg_muted()).into_any_element(),
+                // the picture's corners follow the border's inner edge
+                Some(t) => img(t.clone()).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover).into_any_element(),
+                None => vector_icon(glyph, 32., tok::fg_muted()).into_any_element(),
             });
-        let fg = if chosen { tok::fg_primary() } else { tok::fg_secondary() };
+        let fg = if chosen || lift > 0.5 { tok::fg_primary() } else { tok::fg_secondary() };
         v_flex()
             .id(SharedString::from(format!("share-source:{}", s.source.id)))
-            .group(group)
+            .relative()
             .flex_1()
             .min_w_0()
             .gap(px(8.))
             .cursor_pointer()
             .text_color(fg)
-            .hover(|d| d.text_color(tok::fg_primary()))
             .child(preview)
             .child(
                 crate::ui::kit::hrow()
                     .min_w_0()
+                    .items_center()
                     .gap(px(8.))
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(20.))
-                    .child(icon(glyph, 16., fg))
+                    // the same window / monitor icon as the tabs, centred on the name's line
+                    .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(vector_icon(glyph, 16., fg)))
                     .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&self.label(&s.source)))),
             )
+            .child(sensor)
             .on_click(cx.listener(move |p, ev: &gpui::ClickEvent, window, cx| {
                 p.chosen = Some(key);
                 if ev.click_count() >= 2 {
@@ -456,40 +528,52 @@ impl Picker {
             .into_any_element()
     }
 
-    /// The tabs across the top: one strip, the open tab lit
-    fn tabs(&self, cx: &mut Context<Self>) -> AnyElement {
-        let mut tabs = crate::ui::kit::hrow().w_full().p(px(4.)).gap(px(4.)).rounded(px(12.)).bg(tok::bg_input());
-        for (tab, name, glyph) in [(Tab::Windows, t("Windows"), "app-window"), (Tab::Screens, t("Entire screen"), "monitor"), (Tab::Devices, t("Devices"), "video-camera")] {
+    /// The tabs across the top: a sunk strip, the open tab on a raised pill
+    /// that slides between them (fixO)
+    fn tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let tabs = [(Tab::Windows, t("Windows"), "app-window"), (Tab::Screens, t("Entire screen"), "monitor"), (Tab::Devices, t("Devices"), "video-camera")];
+        let open = tabs.iter().position(|(tab, _, _)| *tab == self.tab).unwrap_or(0);
+        let pill = slide_pill("share-tab-pill", slot_from_left(open, tabs.len()), tabs.len(), window, cx);
+        // the slots with no gap, so the pill's thirds match them exactly
+        let mut row = crate::ui::kit::hrow().relative().w_full().child(pill);
+        for (tab, name, glyph) in tabs {
             let selected = self.tab == tab;
             let fg = if selected { tok::fg_primary() } else { tok::fg_secondary() };
-            tabs = tabs.child(
+            let group = SharedString::from(format!("share-tab:{tab:?}"));
+            row = row.child(
                 crate::ui::kit::hrow()
-                    .id(SharedString::from(format!("share-tab:{tab:?}")))
+                    .id(group.clone())
+                    .group(group.clone())
                     .flex_1()
                     .min_w_0()
                     .h(px(32.))
+                    .px(px(12.))
                     .justify_center()
+                    .items_center()
                     .gap(px(8.))
                     .rounded(px(8.))
                     .text_size(px(14.))
+                    .line_height(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(fg)
-                    .cursor_pointer()
-                    .when(selected, |d| d.bg(tok::nav_selected()))
-                    .when(!selected, |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
-                    .child(icon(glyph, 16., fg))
-                    .child(div().truncate().child(name.into_owned()))
+                    .when(!selected, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+                    // the outline set's icon, as the call bar's: 18 px on the
+                    // label's 20 px line, centred with it
+                    .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(
+                        vector_icon(glyph, 18., fg).when(!selected, |d| d.group_hover(group.clone(), |d| d.text_color(tok::fg_primary()))),
+                    ))
+                    .child(div().min_w_0().truncate().child(name.into_owned()))
                     .on_click(cx.listener(move |p, _, _, cx| {
                         p.open_tab(tab);
                         cx.notify();
                     })),
             );
         }
-        tabs.into_any_element()
+        div().w_full().p(px(4.)).rounded(px(12.)).bg(strip_bg()).child(row).into_any_element()
     }
 
     /// The previews of the open tab, two to a row
-    fn body(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn body(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(kind) = self.tab.kind() else {
             // Devices: Zrzur streams screens and windows; a camera goes in
             // the call by its own button
@@ -507,12 +591,13 @@ impl Picker {
             };
         }
         let ids: Vec<(Kind, u64)> = shown.iter().map(|s| (s.source.kind, s.source.id)).collect();
-        let mut grid = v_flex().id("share-grid").h(px(GRID_H)).gap(px(20.)).overflow_y_scroll();
+        // (fixO) room above the first row for the hover lift
+        let mut grid = v_flex().id("share-grid").h(px(GRID_H)).pt(px(4.)).gap(px(20.)).overflow_y_scroll();
         for row in ids.chunks(2) {
             let mut r = crate::ui::kit::hrow().gap(px(16.)).items_start();
             for key in row {
                 if let Some(s) = self.sources.iter().flatten().find(|s| (s.source.kind, s.source.id) == *key) {
-                    r = r.child(self.card(s, cx));
+                    r = r.child(self.card(s, window, cx));
                 }
             }
             if row.len() < 2 {
@@ -559,11 +644,13 @@ impl Picker {
 
     /// SD and HD side by side; HD off when the account (or the room) does
     /// not allow 1080p, with the reason on hover
-    fn sd_hd(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn sd_hd(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let hd_ok = self.hd_index().is_some();
         let hd = self.is_hd();
         let why = if voice::share_cap(cx) == Some(720) { t("This room allows up to 720p.") } else { t("HD streaming comes with Zrzur Plus.") }.into_owned();
-        let mut row = crate::ui::kit::hrow().flex_none().p(px(4.)).gap(px(4.)).rounded(px(12.)).bg(tok::bg_input());
+        // (fixO) the tabs' look: a sunk strip, the chosen one on the sliding pill
+        let pill = slide_pill("share-sd-hd-pill", slot_from_left(usize::from(hd), 2), 2, window, cx);
+        let mut row = crate::ui::kit::hrow().relative().child(pill);
         for (on, name) in [(false, "SD"), (true, "HD")] {
             let selected = hd == on;
             let disabled = on && !hd_ok;
@@ -578,7 +665,7 @@ impl Picker {
                 .text_size(px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
-                .when(selected, |d| d.bg(tok::nav_selected()))
+                .line_height(px(20.))
                 .when(disabled, |d| d.opacity(0.45).cursor_not_allowed())
                 .when(!disabled && !selected, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
                 .child(name)
@@ -591,7 +678,7 @@ impl Picker {
                 }));
             row = row.child(item);
         }
-        row.into_any_element()
+        div().flex_none().p(px(4.)).rounded(px(12.)).bg(strip_bg()).child(row).into_any_element()
     }
 
     /// A row of the settings card: a radio dot at the end
@@ -724,7 +811,7 @@ impl Picker {
 }
 
 impl Render for Picker {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rtl = crate::ui::is_rtl();
         let can_start = self.chosen.is_some() && !self.started && self.tab != Tab::Devices;
         let open = self.settings_open;
@@ -736,11 +823,12 @@ impl Render for Picker {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(10.))
-            .bg(if open { tok::nav_selected() } else { tok::bg_input() })
+            .rounded(px(12.))
+            // (fixO) a raised button beside the strips: lighter on hover and while its card is open
+            .bg(if open { crate::ui::settings::parts::tab_active_bg() } else { tok::bg_input() })
             .cursor_pointer()
-            .hover(|d| d.bg(tok::nav_hover()))
-            .child(icon("gear-six", 22., tok::fg_primary()))
+            .hover(|d| d.bg(crate::ui::settings::parts::tab_active_bg()))
+            .child(vector_icon("gear-six", 20., tok::fg_primary()))
             .tooltip(crate::ui::kit::tooltip::tooltip(t("Stream settings").into_owned()))
             .on_click(cx.listener(|p, _, _, cx| {
                 // the click that closed the card (outside it, on the gear) does not open it again
@@ -766,7 +854,7 @@ impl Render for Picker {
                     .child(div().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(if self.custom { t("Custom") } else { t("Gaming") }.into_owned()))
                     .child(Self::parts_row(self.details())),
             )
-            .child(self.sd_hd(cx))
+            .child(self.sd_hd(window, cx))
             .child(
                 Button::new("share-start")
                     .primary()
@@ -777,6 +865,10 @@ impl Render for Picker {
                     .on_click(cx.listener(|p, _, window, cx| p.start(window, cx))),
             )
             .child(gear);
-        v_flex().gap(px(20.)).child(self.tabs(cx)).child(self.body(cx)).child(footer)
+        v_flex()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
+            .gap(px(16.))
+            .child(self.tabs(window, cx)).child(self.body(window, cx)).child(footer)
     }
 }
