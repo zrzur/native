@@ -682,7 +682,7 @@ fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, total:
                 .flex_1()
                 .gap(px(6.))
                 .child(div().min_w_0().truncate().text_size(px(13.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(title))
-                .children(sub.map(|s| div().min_w_0().truncate().text_size(px(12.5)).text_color(tok::fg_muted()).child(s))),
+                .children(sub.map(|s| div().min_w_0().truncate().text_size(px(12.)).text_color(tok::fg_muted()).child(s))),
         )
         .when(dragging && !folded, |d| {
             d.child(div().flex_none().text_size(px(12.)).text_color(tok::fg_muted()).child(format!("{:.0}%", part.size / total.max(1.) * 100.)))
@@ -701,7 +701,7 @@ fn bar(state: &Entity<AppState>, part: &Part, index: usize, count: usize, total:
                 .border_1()
                 .border_color(tok::border_strong())
                 .cursor_pointer()
-                .text_size(px(12.5))
+                .text_size(px(12.))
                 .text_color(tok::fg_secondary())
                 .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
                 .tooltip(control_tip(&format!("part-shows-{}", part.id), t_args("Change what this part shows: {0}", &[("0", Arg::Str(name.clone().into()))])))
