@@ -16,7 +16,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, WindowExt as _,
-    input::{Input, InputState},
+    input::InputState,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -291,10 +291,14 @@ pub fn field(
     window: &Window,
     cx: &App,
 ) -> gpui::Div {
+    use crate::ui::kit::text_field::{FieldLook, ease_focus, field_frame_still, field_input};
     let focus = focused(input, window, cx);
     let len = input.read(cx).value().chars().count();
-    let hover = parts::field_border_hover();
     let near_colour = p.warning;
+    // (lane inputs) the one field look
+    let id: ElementId = id.into();
+    let look = FieldLook::focused(focus);
+    let frame = ease_focus(field_frame_still(id.clone(), look).child(field_input(input, false)), id, look);
     v_flex()
         .w_full()
         .gap(px(8.))
@@ -312,23 +316,7 @@ pub fn field(
                     }),
             )
         })
-        .child(
-            hrow()
-                .id(id)
-                .w_full()
-                .min_h(px(44.))
-                .px(px(14.))
-                .gap(px(10.))
-                .items_center()
-                .rounded(px(crate::ui::kit::shape::field()))
-                .bg(p.field)
-                .border_1()
-                .border_color(if focus { p.accent } else { parts::field_border() })
-                .when(!focus, |d| d.hover(move |d| d.border_color(hover)))
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(Input::new(input).appearance(false).w_full()),
-        )
+        .child(frame)
 }
 
 /// The helper line under a field (12/16 muted).

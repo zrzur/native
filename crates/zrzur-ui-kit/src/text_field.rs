@@ -11,9 +11,9 @@
 //! is at least 72 high.
 
 use gpui::{
-    AnyElement, App, ElementId, Entity, Focusable, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, BoxShadow, Div, ElementId, Entity, Focusable, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{Input, InputState},
@@ -21,7 +21,197 @@ use gpui_component::{
 };
 use zrzur_i18n::t;
 
-use super::{hrow, icon::icon, surface::ring_1, tokens, tooltip::tooltip};
+use super::{
+    hrow, icon::icon,
+    presence::{Curve, lerp_color, tween},
+    tokens,
+    tooltip::tooltip,
+};
+
+// ------------------------------------------------------------ the field frame
+//
+// (lane inputs) One look for every text box in the app: [`field_frame`] is
+// the box (one rounded rect on the field surface, 1px border, hover, the
+// focus ring easing in, invalid and disabled), [`field_input`] the text box
+// inside it with GPUI-component's own padding taken off (it added 10px to
+// ours, so text sat 25px in), [`focus_glow`] the ring alone for boxes drawn
+// elsewhere (selects, search).
+
+/// How long the focus ring takes to come in or go (`ease`).
+pub const FIELD_FOCUS_MS: u32 = 150;
+/// The inline padding before text, icon or prefix (plus the 1px border).
+pub const FIELD_PAD_X: f32 = 13.;
+
+/// What a field frame shows right now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FieldLook {
+    pub focused: bool,
+    pub invalid: bool,
+    pub disabled: bool,
+    /// A textarea: at least 72 high, content at the top.
+    pub multiline: bool,
+}
+
+impl FieldLook {
+    pub fn focused(focused: bool) -> Self {
+        Self { focused, ..Self::default() }
+    }
+    pub fn invalid(mut self, on: bool) -> Self {
+        self.invalid = on;
+        self
+    }
+    pub fn disabled(mut self, on: bool) -> Self {
+        self.disabled = on;
+        self
+    }
+    pub fn multiline(mut self, on: bool) -> Self {
+        self.multiline = on;
+        self
+    }
+}
+
+/// A field's corner radius for its height: the list rows' curve (16 on 52)
+/// scaled down, 14 on the 44 high field, following the theme's radius.
+pub fn field_radius(height: f32) -> f32 {
+    let theme = crate::tok::current().radius / 10.;
+    (height * 0.32 * theme).clamp(6., 16.)
+}
+
+/// The focus ring as shadows at `t` (0 rest, 1 focused): a 1px band inside
+/// the border (inset, so a clipping parent can never cut it) and a soft
+/// glow outside. Together with the border it reads as one 2px ring with
+/// the field's own corners.
+pub fn focus_glow(colour: Hsla, t: f32) -> Vec<BoxShadow> {
+    if t <= 0. {
+        return vec![];
+    }
+    let t = t.min(1.);
+    vec![
+        BoxShadow {
+            color: colour.opacity(colour.a * 0.6 * t),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(2.),
+            inset: true,
+        },
+        BoxShadow {
+            color: colour.opacity(colour.a * 0.22 * t),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(8.),
+            spread_radius: px(0.),
+            inset: false,
+        },
+    ]
+}
+
+/// 0 → 1 as the field takes the keyboard, back as it leaves
+/// ([`FIELD_FOCUS_MS`], `ease`; at once with reduced motion).
+pub fn focus_progress(
+    id: impl Into<ElementId>,
+    focused: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    tween(id, if focused { 1. } else { 0. }, FIELD_FOCUS_MS, Curve::Ease, window, cx)
+}
+
+/// The field box (a row: put icons, prefix, [`field_input`], buttons in it).
+pub fn field_frame(
+    id: impl Into<ElementId>,
+    look: FieldLook,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let id = id.into();
+    let t = focus_progress((id.clone(), "field-focus"), look.focused, window, cx);
+    field_frame_at(id, look, t)
+}
+
+/// [`field_frame`] with the focus progress given (for callers without a
+/// `&mut Window`: pass 0 or 1).
+pub fn field_frame_at(id: impl Into<ElementId>, look: FieldLook, t: f32) -> Stateful<Div> {
+    let tk = crate::tok::current();
+    let min_h = if look.multiline { 72. } else { 44. };
+    let lit = if look.invalid { tk.danger } else { tk.accent };
+    let rest = if look.invalid { tk.danger } else { tk.field_border };
+    let hover = tk.field_border_hover;
+    let calm = t <= 0. && !look.invalid && !look.disabled;
+    hrow()
+        .id(id)
+        .relative()
+        .w_full()
+        .min_h(px(min_h))
+        .gap(px(10.))
+        .px(px(FIELD_PAD_X))
+        .map(|d| if look.multiline { d.items_start().py(px(11.)) } else { d.items_center() })
+        .rounded(px(field_radius(44.)))
+        .bg(tk.field_bg)
+        .border_1()
+        .border_color(lerp_color(rest, lit, t))
+        .shadow(focus_glow(lit, t))
+        .when(calm, move |d| d.hover(move |s| s.border_color(hover)))
+        .when(look.disabled, |d| d.opacity(tk.disabled_opacity))
+        .when(!look.disabled, |d| d.cursor_text())
+        .text_size(px(15.))
+        .line_height(px(20.))
+        .text_color(tk.fg_primary)
+}
+
+/// For callers with only `&Window` / `&App`: the frame drawn at rest or
+/// focused; finish it with [`ease_focus`] once its children are in.
+pub fn field_frame_still(id: impl Into<ElementId>, look: FieldLook) -> Stateful<Div> {
+    field_frame_at(id, look, if look.focused { 1. } else { 0. })
+}
+
+/// Eases the focus ring of a [`field_frame_still`] in over
+/// [`FIELD_FOCUS_MS`] when the field has just taken the keyboard (GPUI plays
+/// an animation once per id while it stays drawn; the id changes with the
+/// focus, so it plays again on the next focus). Leaving is at once.
+pub fn ease_focus(
+    frame: Stateful<Div>,
+    id: impl Into<ElementId>,
+    look: FieldLook,
+) -> AnyElement {
+    use gpui::AnimationExt as _;
+    if !look.focused || crate::presence::css_still() {
+        return frame.into_any_element();
+    }
+    let tk = crate::tok::current();
+    let lit = if look.invalid { tk.danger } else { tk.accent };
+    let rest = if look.invalid { tk.danger } else { tk.field_border };
+    let anim = gpui::Animation::new(std::time::Duration::from_millis(FIELD_FOCUS_MS as u64))
+        .with_easing(crate::motion::cubic_bezier(0.25, 0.1, 0.25, 1.));
+    frame
+        .with_animation((id.into(), "field-focus-in"), anim, move |el, t| {
+            el.border_color(lerp_color(rest, lit, t)).shadow(focus_glow(lit, t))
+        })
+        .into_any_element()
+}
+
+/// A whole bare field (no label): the frame around the text box, its focus
+/// read from the box. Chain size changes (`.min_h`, `.w`) onto it.
+pub fn field_box(
+    id: impl Into<ElementId>,
+    state: &Entity<InputState>,
+    look: FieldLook,
+    ltr: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let focused = state.read(cx).focus_handle(cx).is_focused(window);
+    let look = FieldLook { focused, ..look };
+    let disabled = look.disabled;
+    field_frame(id, look, window, cx).child(field_input(state, ltr).disabled(disabled))
+}
+
+/// The text box for inside a [`field_frame`]: no look of its own and no
+/// padding of its own, so text, placeholder and caret start where the
+/// frame's padding ends. `ltr`: links, codes, addresses and numbers stay
+/// left to right in Arabic too.
+pub fn field_input(state: &Entity<InputState>, ltr: bool) -> Input {
+    let input = Input::new(state).appearance(false).w_full().px(px(1.));
+    if ltr { input.text_align(gpui::TextAlign::Left) } else { input }
+}
 
 #[derive(IntoElement)]
 pub struct TextField {
@@ -39,6 +229,7 @@ pub struct TextField {
     suffix: Option<SharedString>,
     start_icon: Option<&'static str>,
     multiline: bool,
+    ltr: bool,
 }
 
 impl TextField {
@@ -60,6 +251,7 @@ impl TextField {
             suffix: None,
             start_icon: None,
             multiline: false,
+            ltr: false,
         }
     }
     pub fn label(mut self, l: impl Into<SharedString>) -> Self {
@@ -118,6 +310,11 @@ impl TextField {
         self.multiline = true;
         self
     }
+    /// Links, codes, e-mail addresses: left to right in Arabic too.
+    pub fn ltr(mut self) -> Self {
+        self.ltr = true;
+        self
+    }
 }
 
 impl RenderOnce for TextField {
@@ -131,22 +328,6 @@ impl RenderOnce for TextField {
         // the eye: shown / hidden, kept between frames
         let shown = window.use_keyed_state((self.id.clone(), "shown"), cx, |_, _| false);
         let is_shown = *shown.read(cx);
-        let border = if invalid {
-            tk.danger
-        } else if focused {
-            tk.accent
-        } else {
-            tk.field_border
-        };
-        let ring = if focused {
-            if invalid {
-                ring_1(tk.danger)
-            } else {
-                tk.field_focus_shadow()
-            }
-        } else {
-            vec![]
-        };
         let head = (self.label.is_some() || self.counter.is_some() || self.label_aside.is_some())
             .then(|| {
                 hrow()
@@ -180,14 +361,11 @@ impl RenderOnce for TextField {
                         )
                     })
             });
-        let hover_border = tk.field_border_hover;
-        let input = Input::new(&self.state)
-            .appearance(false)
+        let input = field_input(&self.state, self.ltr)
             .disabled(self.disabled)
             // (lane infra) the field's label names the text box for screen
             // readers (else gpui-component falls back to the placeholder)
-            .when_some(self.label.clone(), |d, l| d.aria_label(l))
-            .w_full();
+            .when_some(self.label.clone(), |d, l| d.aria_label(l));
         let eye_label: SharedString = if is_shown {
             t("Hide password")
         } else {
@@ -240,6 +418,15 @@ impl RenderOnce for TextField {
                 .text_color(tk.fg_muted)
                 .child(s)
         };
+        let frame = field_frame(
+            self.id.clone(),
+            FieldLook::focused(focused)
+                .invalid(invalid)
+                .disabled(self.disabled)
+                .multiline(self.multiline),
+            window,
+            cx,
+        );
         let lead_color = if focused {
             tk.accent_text
         } else {
@@ -250,26 +437,7 @@ impl RenderOnce for TextField {
             .gap(px(8.))
             .when_some(head, |d, h| d.child(h))
             .child(
-                hrow()
-                    .id(self.id.clone())
-                    .w_full()
-                    .gap(px(10.))
-                    .min_h(px(if self.multiline { 72. } else { 44. }))
-                    .px(px(14.))
-                    .when(self.multiline, |d| d.items_start().py(px(11.)))
-                    .when(!self.multiline, |d| d.items_center())
-                    .rounded(px(tk.shape_field()))
-                    .bg(tk.field_bg)
-                    .border_1()
-                    .border_color(border)
-                    .shadow(ring)
-                    .when(!focused && !invalid, move |d| {
-                        d.hover(move |s| s.border_color(hover_border))
-                    })
-                    .when(self.disabled, |d| d.opacity(tk.disabled_opacity))
-                    .text_size(px(15.))
-                    .line_height(px(20.))
-                    .text_color(tk.fg_primary)
+                frame
                     .when_some(self.start_icon, |d, n| d.child(icon(n, 18., lead_color)))
                     .when_some(self.prefix, |d, p| d.child(affix(p)))
                     .child(div().flex_1().min_w_0().child(input))

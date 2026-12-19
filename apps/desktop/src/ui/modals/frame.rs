@@ -26,7 +26,7 @@ use gpui::{
 };
 use gpui_component::{
     Icon, WindowExt as _,
-    input::{Input, InputState},
+    input::InputState,
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -675,10 +675,36 @@ pub fn text_field(
     input: &Entity<InputState>,
     counter: Option<usize>,
 ) -> gpui::Div {
+    text_field_dir(window, cx, label, input, counter, false)
+}
+
+/// [`text_field`] for links and codes: left to right in Arabic too.
+pub fn text_field_ltr(
+    window: &Window,
+    cx: &App,
+    label: Option<SharedString>,
+    input: &Entity<InputState>,
+    counter: Option<usize>,
+) -> gpui::Div {
+    text_field_dir(window, cx, label, input, counter, true)
+}
+
+fn text_field_dir(
+    window: &Window,
+    cx: &App,
+    label: Option<SharedString>,
+    input: &Entity<InputState>,
+    counter: Option<usize>,
+    ltr: bool,
+) -> gpui::Div {
+    use crate::ui::kit::text_field::{FieldLook, ease_focus, field_frame_still, field_input};
     let p = colors(cx);
     let focused = input.read(cx).focus_handle(cx).is_focused(window);
     let len = input.read(cx).value().chars().count();
-    let hover_border = parts::field_border_hover();
+    // (lane inputs) the one field look
+    let look = FieldLook::focused(focused);
+    let frame = field_frame_still(("field", input.entity_id()), look).child(field_input(input, ltr));
+    let frame = ease_focus(frame, ("field", input.entity_id()), look);
     v_flex()
         .w_full()
         .gap(px(8.))
@@ -707,24 +733,7 @@ pub fn text_field(
                     }),
             )
         })
-        .child(
-            parts::hrow()
-                .id(("field", input.entity_id()))
-                .w_full()
-                .min_h(px(44.))
-                .px(px(14.))
-                .gap(px(10.))
-                .items_center()
-                .rounded(px(tk().shape_field()))
-                .bg(tk().field_bg)
-                .border_1()
-                .border_color(if focused { p.accent } else { parts::field_border() })
-                .when(focused, |d| d.shadow(tk().field_focus_shadow()))
-                .when(!focused, |d| d.hover(move |d| d.border_color(hover_border)))
-                .text_size(px(15.))
-                .text_color(p.fg_primary)
-                .child(Input::new(input).appearance(false).w_full()),
-        )
+        .child(frame)
 }
 
 /// The helper line under a field (12px muted).

@@ -549,8 +549,20 @@ fn option(id: impl Into<gpui::ElementId>, label: String, on: bool, set: impl Fn(
         .into_any_element()
 }
 
-fn field_box(input: AnyElement) -> AnyElement {
-    div().w(px(280.)).min_h(px(36.)).px(px(10.)).flex().items_center().rounded(px(8.)).border_1().border_color(tok::field_border()).bg(tok::bg_input()).child(div().flex_1().min_w_0().child(input)).into_any_element()
+/// (lane inputs) the app's one field look, 280 wide and 36 high
+fn field_box(
+    id: &'static str,
+    state: &gpui::Entity<gpui_component::input::InputState>,
+    window: &mut Window,
+    cx: &mut gpui::App,
+) -> AnyElement {
+    use crate::ui::kit::text_field::{FieldLook, field_box, field_radius};
+    field_box(id, state, FieldLook::default(), false, window, cx)
+        .w(px(280.))
+        .min_h(px(36.))
+        .rounded(px(field_radius(36.)))
+        .text_size(px(14.))
+        .into_any_element()
 }
 
 impl Render for Pack {
@@ -803,11 +815,11 @@ impl Render for Pack {
                 sec = sec.row(sp::row("pack-others", t("Does it include parts made by others?").into_owned()).control(yes_no("pack-others", self.others, |p, v| p.others = Some(v))));
             }
             if self.own == Some("licensed") || self.others == Some(true) {
-                sec = sec.row(sp::row("pack-others-text", t("Source and licence").into_owned()).control(field_box(Input::new(&self.others_text).appearance(false).into_any_element())));
+                sec = sec.row(sp::row("pack-others-text", t("Source and licence").into_owned()).control(field_box("pack-others-text-field", &self.others_text, window, cx)));
             }
             sec = sec.row(sp::row("pack-ai", t("Does it include parts made with AI tools?").into_owned()).control(yes_no("pack-ai", self.ai, |p, v| p.ai = Some(v))));
             if self.ai == Some(true) {
-                sec = sec.row(sp::row("pack-ai-text", t("Which parts and which tool").into_owned()).control(field_box(Input::new(&self.ai_text).appearance(false).into_any_element())));
+                sec = sec.row(sp::row("pack-ai-text", t("Which parts and which tool").into_owned()).control(field_box("pack-ai-text-field", &self.ai_text, window, cx)));
             }
             let has_effect = self.rows.iter().any(|r| r.include && self.kind_of(r) == "effects");
             let words = if has_effect {

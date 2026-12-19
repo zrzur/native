@@ -23,7 +23,7 @@ use gpui::{
     ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     v_flex,
 };
 use serde_json::json;
@@ -199,7 +199,7 @@ impl BirthMonthField {
 }
 
 impl Render for BirthMonthField {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let me = cx.entity();
         let shown = if self.month == 0 { t("Month").into_owned() } else { month_name(self.month) };
@@ -224,18 +224,18 @@ impl Render for BirthMonthField {
             Problem::Format => t("Enter the year with 4 digits, for example 1994."),
             Problem::Range => t("Check the month and year of birth."),
         });
-        let year = div()
-            .w(px(120.))
-            .h(px(40.))
-            .px(px(12.))
-            .flex()
-            .items_center()
-            .rounded(px(crate::ui::kit::shape::field()))
-            .bg(p.field)
-            .border_1()
-            .border_color(if problem.is_some() { p.danger } else { parts::field_border() })
-            .when(self.disabled, |d| d.opacity(0.5))
-            .child(Input::new(&self.year).appearance(false).disabled(self.disabled).w_full());
+        // (lane inputs) the app's one field look; a year reads left to right
+        let year = crate::ui::kit::text_field::field_box(
+            "birth-year",
+            &self.year,
+            crate::ui::kit::text_field::FieldLook::default().invalid(problem.is_some()).disabled(self.disabled),
+            true,
+            window,
+            cx,
+        )
+        .w(px(120.))
+        .min_h(px(40.))
+        .rounded(px(crate::ui::kit::text_field::field_radius(40.)));
         v_flex()
             .w_full()
             .gap(px(8.))
@@ -248,7 +248,7 @@ impl Render for BirthMonthField {
                             .id("birth-month-box")
                             .track_focus(&self.focus)
                             .rounded(px(10.))
-                            .when(self.focus.is_focused(_window), |d| d.border_1().border_color(p.accent))
+                            .when(self.focus.is_focused(window), |d| d.border_1().border_color(p.accent))
                             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
                                 this.focus.clone().focus(window, cx);
                                 cx.notify();

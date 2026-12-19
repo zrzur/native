@@ -39,6 +39,13 @@ on an upgrade and offered upstream.
 
 ## gpui 0.3.0 (Apache-2.0, Zed Industries)
 
+- Drop shadows with a spread grow their corner radii as CSS does
+  (`r + s`, less while `r < s`, square corners stay square). GPUI kept the
+  element's radii for the spread shape, so a ring drawn as a spread shadow
+  (focus rings: `0 0 0 1px accent`) was full width along the sides and thin
+  or gone at the corners: the text fields' "cut corners".
+  File: `src/window.rs` (`paint_drop_shadows`, `spread_corner_radii`).
+
 - Hover follows the pointer when it does not move: `MouseExited` now sets
   `Window::mouse_position` to where the pointer went (so the next frame's
   hit test is empty) and then re-runs the mouse-move listeners there

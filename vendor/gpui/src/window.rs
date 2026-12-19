@@ -5442,6 +5442,34 @@ impl Window {
         corner_radii: Corners<Pixels>,
         shadows: &[BoxShadow],
     ) {
+        /// (Zrzur) A drop shadow's corner radii after its spread, as CSS
+        /// draws them (CSS Backgrounds 3, `box-shadow`): a corner of radius
+        /// `r` grows by the spread `s`, by less while `r < s`
+        /// (`s * (1 + (r/s - 1)^3)`), and a square corner stays square; a
+        /// negative spread shrinks it, down to square. GPUI kept the
+        /// element's radii, so a ring made with a spread (a focus ring) was
+        /// full width along the sides and thinned away at the corners.
+        fn spread_corner_radii(radii: Corners<Pixels>, spread: Pixels) -> Corners<Pixels> {
+            let grow = |r: Pixels| {
+                let (r, s) = (r.0, spread.0);
+                if s >= 0. {
+                    if r <= 0. || s == 0. {
+                        return px(r.max(0.));
+                    }
+                    let f = if r >= s { 1. } else { 1. + (r / s - 1.).powi(3) };
+                    px(r + s * f)
+                } else {
+                    px((r + s).max(0.))
+                }
+            };
+            Corners {
+                top_left: grow(radii.top_left),
+                top_right: grow(radii.top_right),
+                bottom_right: grow(radii.bottom_right),
+                bottom_left: grow(radii.bottom_left),
+            }
+        }
+
         self.invalidator.debug_assert_paint();
 
         let scale_factor = self.scale_factor();
@@ -5466,7 +5494,9 @@ impl Window {
                 corner_radii: Corners::default(),
                 color: shadow.color.opacity(opacity),
                 shape_bounds,
-                shape_corner_radii: corner_radii.scale(scale_factor),
+                // (Zrzur) the spread grows the corners too, as in CSS
+                shape_corner_radii: spread_corner_radii(corner_radii, shadow.spread_radius)
+                    .scale(scale_factor),
                 inset: false.into(),
                 pad: 0,
             });

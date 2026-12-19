@@ -25,14 +25,8 @@ pub fn field(id: &'static str, t: f32) -> gpui::Stateful<gpui::Div> {
     let border = lerp_color(tk.field_border, tk.accent, t);
     let magnifier = lerp_color(tk.fg_muted, tk.accent_text, t);
     let hover_border = tk.fg_primary.opacity(0.18);
-    let shadow: Vec<gpui::BoxShadow> = tk
-        .field_focus_shadow()
-        .into_iter()
-        .map(|mut s| {
-            s.color = s.color.opacity(s.color.a * t);
-            s
-        })
-        .collect();
+    // (lane inputs) the text fields' focus ring
+    let shadow = super::text_field::focus_glow(tk.accent, t);
     let open = t > 0.5;
     super::hrow()
         .id(id)

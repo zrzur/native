@@ -17,7 +17,7 @@ use gpui::{
     Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, WeakEntity, Window, div, img, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{InputEvent, InputState, Textarea, TextareaState},
     v_flex,
 };
 use serde_json::{Value, json};
@@ -1166,19 +1166,15 @@ fn counter(value: &str, limit: usize) -> AnyElement {
     div().text_color(if n + 4 >= limit { tok::warning() } else { tok::fg_muted() }).child(format!("{n} / {limit}")).into_any_element()
 }
 
-fn field_box(input: AnyElement) -> AnyElement {
-    div()
-        .w_full()
-        .min_h(px(40.))
-        .px(px(12.))
-        .flex()
-        .items_center()
-        .rounded(px(10.))
-        .border_1()
-        .border_color(tok::field_border())
-        .bg(tok::bg_input())
-        .child(div().flex_1().min_w_0().child(input))
-        .into_any_element()
+/// (lane inputs) the app's one field look, 40 high
+fn field_box(
+    id: &'static str,
+    state: &gpui::Entity<gpui_component::input::InputState>,
+    window: &mut gpui::Window,
+    cx: &mut gpui::App,
+) -> AnyElement {
+    use crate::ui::kit::text_field::{FieldLook, field_box};
+    field_box(id, state, FieldLook::default(), false, window, cx).min_h(px(40.)).into_any_element()
 }
 
 impl Editor {
@@ -1958,9 +1954,9 @@ impl Render for Editor {
                 let desc_v = self.description.read(cx).value().to_string();
                 let words = parts::panel(t("Name and words").into_owned())
                     .child(parts::panel_text(t("Write them in your own language. They show on the design's public page.")))
-                    .child(field(t("Name").into_owned(), field_box(Input::new(&self.name).appearance(false).into_any_element()), Some(counter(&name_v, 32))))
+                    .child(field(t("Name").into_owned(), field_box("design-name", &self.name, window, cx), Some(counter(&name_v, 32))))
                     .child(field(t("Description").into_owned(), Textarea::new(&self.description).into_any_element(), Some(counter(&desc_v, 280))))
-                    .child(field(t("Tags").into_owned(), field_box(Input::new(&self.tags).appearance(false).into_any_element()), Some(div().child(t("Up to 8, separated by commas").into_owned()).into_any_element())));
+                    .child(field(t("Tags").into_owned(), field_box("design-tags", &self.tags, window, cx), Some(div().child(t("Up to 8, separated by commas").into_owned()).into_any_element())));
                 let first = places(&kind)[0];
                 let stage = self.stage_box().child(self.preview(Some(first), cx)).into_any_element();
                 split(words.into_any_element(), side(vec![stage]))
@@ -2000,7 +1996,7 @@ impl Render for Editor {
                         )
                     })
                     .when(r.own == Some("licensed") || r.others == Some(true), |d| {
-                        d.child(field(t("Source and licence").into_owned(), field_box(Input::new(&self.others_text).appearance(false).into_any_element()), Some(counter(&others_text, 280))))
+                        d.child(field(t("Source and licence").into_owned(), field_box("design-others-text", &self.others_text, window, cx), Some(counter(&others_text, 280))))
                     });
                     let ai_text = self.ai_text.read(cx).value().to_string();
                     let ai = question(t("3. Does it include parts made with AI tools?").into_owned(), Some(t("Allowed if you have the right to use them and say so here.").into_owned()))
@@ -2012,7 +2008,7 @@ impl Render for Editor {
                                 .child(self.option("rights-ai-no", t("No").into_owned(), r.ai == Some(false), |e, _| e.rights.ai = Some(false), cx))
                                 .child(self.option("rights-ai-yes", t("Yes").into_owned(), r.ai == Some(true), |e, _| e.rights.ai = Some(true), cx)),
                         )
-                        .when(r.ai == Some(true), |d| d.child(field(t("Which parts and which tool").into_owned(), field_box(Input::new(&self.ai_text).appearance(false).into_any_element()), Some(counter(&ai_text, 280)))));
+                        .when(r.ai == Some(true), |d| d.child(field(t("Which parts and which tool").into_owned(), field_box("design-ai-text", &self.ai_text, window, cx), Some(counter(&ai_text, 280)))));
                     // the Creator Terms: no real person in an effect; elsewhere only with consent
                     let words = if self.is_effect() {
                         "I confirm this is true, the work shows no real person, and I accept the <0>Creator Terms</0> (version {CREATOR_TERMS_VERSION})."

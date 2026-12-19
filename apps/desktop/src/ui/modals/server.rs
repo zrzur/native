@@ -411,7 +411,8 @@ impl Render for JoinServer {
             .child(
                 frame::column()
                     .child(frame::text(t("Use a code or invite link").into_owned()))
-                    .child(frame::text_field(
+                    // (lane inputs) a code or link reads left to right in Arabic too
+                    .child(frame::text_field_ltr(
                         window,
                         cx,
                         Some(t("Code").into_owned().into()),

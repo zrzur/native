@@ -1189,7 +1189,7 @@ impl Render for InteractionsEndpoint {
                         t("Commands, buttons and forms go to your server instead of the gateway. It must check our signature.")
                             .into_owned(),
                     ))
-                    .child(kit::field("interactions-url", &self.url).label(t("Address").into_owned()).render(window, cx))
+                    .child(kit::field("interactions-url", &self.url).label(t("Address").into_owned()).ltr().render(window, cx))
                     .when(self.replacing, |d| {
                         d.child(div().text_color(p.danger).child(
                             t("The current secret stops working at once. Your server fails every check until it has the new one.")

@@ -831,7 +831,7 @@ impl ServerImport {
         let p = colors(cx);
         let weak = cx.entity().downgrade();
         let address = code_in(self.link.read(cx).value().as_ref()).map(|c| format!("{TEMPLATE_ADDRESS}{c}"));
-        let mut col = stack().child(frame::text_field(window, cx, Some(t("Template link").into_owned().into()), &self.link, None));
+        let mut col = stack().child(frame::text_field_ltr(window, cx, Some(t("Template link").into_owned().into()), &self.link, None));
         if !self.pasting {
             let w = weak.clone();
             col = col.child(text_link("import-paste", t("No link? Paste the template text instead").into_owned(), p.link).on_click(

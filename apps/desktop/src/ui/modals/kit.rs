@@ -11,10 +11,9 @@ use gpui::{
     AnyElement, App, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{
-    input::{Input, InputState},
-    v_flex,
-};
+use gpui_component::{input::InputState, v_flex};
+
+use crate::ui::kit::text_field::{FieldLook, ease_focus, field_frame_still, field_input};
 
 use crate::ui::colors;
 use crate::ui::settings::parts::{self, hrow};
@@ -137,13 +136,6 @@ impl Field {
         let st = self.state.read(cx);
         let len = st.value().chars().count();
         let focused = st.focus_handle(cx).is_focused(window);
-        let border = if self.invalid {
-            p.error
-        } else if focused {
-            p.accent
-        } else {
-            parts::field_border()
-        };
         let head = (self.label.is_some() || self.max.is_some()).then(|| {
             hrow()
                 .w_full()
@@ -166,38 +158,26 @@ impl Field {
                     )
                 })
         });
-        let mut input = Input::new(&self.state).appearance(false).disabled(self.disabled).w_full();
+        // (lane inputs) the one field look and its unpadded text box
+        let mut input = field_input(&self.state, self.ltr).disabled(self.disabled);
         if self.masked {
             input = input.mask_toggle();
         }
-        if self.ltr {
-            input = input.text_align(gpui::TextAlign::Left);
-        }
-        let hover_border = parts::field_border_hover();
+        let look = FieldLook::focused(focused).invalid(self.invalid).disabled(self.disabled).multiline(self.multiline);
+        let frame = field_frame_still(self.id.clone(), look);
         v_flex()
             .w_full()
             .gap(px(8.))
             .when_some(head, |d, h| d.child(h))
             .child(
-                hrow()
-                    .id(self.id)
-                    .w_full()
-                    .gap(px(10.))
-                    .min_h(px(if self.multiline { 72. } else { 44. }))
-                    .px(px(14.))
-                    .when(self.multiline, |d| d.items_start())
-                    .when(!self.multiline, |d| d.items_center())
-                    .rounded(px(10.))
-                    .bg(p.field)
-                    .border_1()
-                    .border_color(border)
-                    .when(!focused && !self.invalid, move |d| d.hover(move |d| d.border_color(hover_border)))
-                    .when(self.disabled, |d| d.opacity(0.5))
-                    .text_size(px(15.))
-                    .text_color(p.fg_primary)
-                    .when_some(self.prefix, |d, e| d.child(div().flex_none().text_size(px(14.)).text_color(p.fg_muted).child(e)))
-                    .child(div().flex_1().min_w_0().child(input))
-                    .when_some(self.suffix, |d, e| d.child(div().flex_none().text_size(px(14.)).text_color(p.fg_muted).child(e))),
+                ease_focus(
+                    frame
+                        .when_some(self.prefix, |d, e| d.child(div().flex_none().text_size(px(14.)).text_color(p.fg_muted).child(e)))
+                        .child(div().flex_1().min_w_0().child(input))
+                        .when_some(self.suffix, |d, e| d.child(div().flex_none().text_size(px(14.)).text_color(p.fg_muted).child(e))),
+                    self.id,
+                    look,
+                ),
             )
             .when_some(self.helper, |d, h| d.child(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(h))))
             .into_any_element()
