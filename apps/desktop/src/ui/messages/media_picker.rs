@@ -649,18 +649,15 @@ fn picker_state(icon: &str, title: String, body: Option<String>, action: Option<
         .into_any_element()
 }
 
-/// `.z-gif-skeleton`: 112 px raised blocks, two columns, pulsing.
+/// `.z-gif-skeleton`: 112 px raised blocks, two columns, pulsing
+/// (`z-gif-pulse 1.2s ease-in-out infinite alternate`: to .35 and back in
+/// 2.4 s; still with reduced motion).
 fn skeletons(square: bool, p: &crate::theme::Palette) -> AnyElement {
     let cell = |i: usize| {
         let d = div().flex_1().rounded(px(8.)).bg(p.boxed);
         let d = if square { d.h(px(88.)) } else { d.h(px(112.)) };
-        d.with_animation(
-            SharedString::from(format!("gif-skeleton:{i}")),
-            gpui::Animation::new(Duration::from_millis(1200)).repeat(),
-            |d, t| d.opacity(1. - 0.65 * (if t < 0.5 { t * 2. } else { 2. - t * 2. })),
-        )
+        crate::ui::kit::skeleton::pulse_with(d, SharedString::from(format!("gif-skeleton:{i}")), 2400, 0.35)
     };
-    use gpui::AnimationExt as _;
     v_flex()
         .gap(px(6.))
         .children((0..4).map(|r| crate::ui::kit::hrow().gap(px(6.)).child(cell(r * 2)).child(cell(r * 2 + 1))))

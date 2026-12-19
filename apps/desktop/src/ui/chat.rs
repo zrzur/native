@@ -4201,7 +4201,8 @@ impl Render for ChatView {
             self.forum = None;
             None
         };
-        let loading = self.state.read(cx).store.messages.get(&channel).is_none();
+        // (dev) `skeleton-hold on` keeps the placeholders up for a look
+        let loading = self.state.read(cx).store.messages.get(&channel).is_none() || crate::ui::kit::skeleton::held();
         // (G-043) a page that failed: "Couldn't load messages." and "Try again"
         let failure = crate::ui::messages::load_failure::get(&channel);
         let initial_failure = (failure == Some(crate::ui::messages::load_failure::Side::Initial))
@@ -4460,12 +4461,15 @@ impl Render for ChatView {
                                 div().flex_1().min_h_0().w_full().child(forum).into_any_element()
                             } else if loading {
                                 // HistoryScroller's Placeholders: rows of
-                                // grey messages from the bottom, shimmering
+                                // messages from the bottom, shimmering, laid
+                                // out like the rows that replace them (their
+                                // 12 px sides, the last row's 26 px below)
                                 div()
                                     .flex_1()
                                     .min_h_0()
                                     .w_full()
                                     .px(px(12.))
+                                    .pb(px(26.))
                                     .child(crate::ui::kit::skeleton::messages("history-skeleton", 30, true, cx))
                                     .into_any_element()
                             } else {

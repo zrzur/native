@@ -1,27 +1,34 @@
 //! Loading placeholders, ported from the web's
-//! `channels/text/history/Placeholders.tsx`: grey frames in the shape of
-//! what is on its way (a 36 px round avatar, a name line, one to three text
-//! lines), in the theme's slate steps, with the `skeletonShimmer` light
-//! passing over them (1.5 s, endless).
+//! `channels/text/history/Placeholders.tsx`: frames in the shape of what is
+//! on its way (a 36 px round avatar, a name line, one to three text lines),
+//! with the `skeletonShimmer` light passing over them (1.5 s, endless).
 //!
-//! GPUI 0.3 gradients have two stops, so the web's three-stop band
-//! (slate-1 25%, slate-2 50%, slate-1 75%) is two halves side by side:
-//! slate-1 → slate-2, then slate-2 → slate-1. All frames share one clock, as
-//! the web's `background-attachment: fixed` keeps them in step. The device's
-//! reduced motion stops the light (`_motionReduce: animation none`).
+//! The web paints each frame with one wide gradient fixed to the page
+//! (`background-attachment: fixed`, 200 % of the page wide: base to 25 %,
+//! light at 50 %, base again from 75 %), moving from `200%` to `-200%`, so
+//! every frame on screen shows its own slice of the same light, in step.
+//!
+//! Here each frame paints itself ([`shimmer`]): the light's strength is
+//! worked out at the frame's place in the window and drawn as the frame's own
+//! rounded background. (An earlier port laid a square band over a rounded
+//! frame; GPUI clips children to a rectangle, not to the rounded shape, so the
+//! band drew square avatars with a notch where the circle showed.)
+//!
+//! The light runs left to right, and right to left when the interface reads
+//! right to left. The device's reduced motion (and the app's own) stops it:
+//! the frames stay in the base colour (`_motionReduce: animation none`).
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ElementId, Hsla, IntoElement, ParentElement, Styled, div, linear_color_stop, linear_gradient,
-    prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, Bounds, Corners, ElementId, Hsla, IntoElement, ParentElement, Pixels, Styled, Window, canvas,
+    div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, size,
 };
 
-use super::presence::{Curve, looping};
-
-/// `skeletonShimmer 1.5s`: the band crosses twice in one run (the gradient
-/// is 200% wide and moves 400%).
+/// `skeletonShimmer 1.5s` moves the 200 %-wide gradient 400 %: the light
+/// crosses the page twice in one run, once every 750 ms.
 const SWEEP_MS: f32 = 750.;
 
 fn epoch() -> Instant {
@@ -29,37 +36,137 @@ fn epoch() -> Instant {
     *E.get_or_init(Instant::now)
 }
 
-/// Where the band is now, -1 (before the start edge) to 1 (past the end).
-fn band_at() -> f32 {
+/// How far the light has come in its current crossing (0..1).
+fn phase() -> f32 {
     let ms = epoch().elapsed().as_secs_f32() * 1000. / super::motion::slow(1) as f32;
-    (ms % SWEEP_MS) / SWEEP_MS * 2. - 1.
+    (ms % SWEEP_MS) / SWEEP_MS
+}
+
+/// The skeleton's two colours: the theme's slate steps (base, light), a
+/// step above the conversation so the frames read as content on its way.
+/// (The web's `surface-container-highest` is the rail, darker than the
+/// conversation; on the native surfaces that left the frames as dark holes
+/// that hardly showed, so the slate steps stay.)
+pub fn colours(cx: &App) -> (Hsla, Hsla) {
+    let t = super::tokens(cx);
+    (t.slate1, t.slate2)
+}
+
+/// The light's strength (0..1) at `u`, a place along one period of the
+/// web's gradient: 0 up to 25 %, up to 1 at 50 %, down to 0 at 75 %.
+fn strength(u: f32) -> f32 {
+    let u = u.rem_euclid(1.);
+    if u <= 0.25 || u >= 0.75 {
+        0.
+    } else if u <= 0.5 {
+        (u - 0.25) / 0.25
+    } else {
+        (0.75 - u) / 0.25
+    }
+}
+
+/// Where `x` (window px) sits in the gradient's period, for a window `vw`
+/// wide at `phase`. The period is two windows wide and moves one period per
+/// crossing; in right to left the page is read from its right edge.
+fn place(x: f32, vw: f32, phase: f32, rtl: bool) -> f32 {
+    let x = if rtl { vw - x } else { x };
+    let period = 2. * vw.max(1.);
+    (x - phase * period) / period
+}
+
+/// The window x of every corner of the light (where it starts, peaks, ends)
+/// strictly between `from` and `to`, in order.
+fn bends(from: f32, to: f32, vw: f32, phase: f32, rtl: bool) -> Vec<f32> {
+    let period = 2. * vw.max(1.);
+    let mut out = Vec::new();
+    for n in -3..=3 {
+        for u in [0.25f32, 0.5, 0.75] {
+            let along = phase * period + (n as f32 + u) * period;
+            let x = if rtl { vw - along } else { along };
+            if x > from && x < to {
+                out.push(x);
+            }
+        }
+    }
+    out.sort_by(|a, b| a.total_cmp(b));
+    out
+}
+
+/// Paint one frame in `bounds`, rounded `radius`, at the light's current
+/// place (or still in `base` when `phase` is `None`).
+fn paint(bounds: Bounds<Pixels>, radius: f32, base: Hsla, light: Hsla, phase: Option<f32>, rtl: bool, window: &mut Window) {
+    let (x0, w, h) = (f32::from(bounds.origin.x), f32::from(bounds.size.width), f32::from(bounds.size.height));
+    if w <= 0. || h <= 0. {
+        return;
+    }
+    let r = radius.min(w / 2.).min(h / 2.).max(0.);
+    let Some(phase) = phase else {
+        window.paint_quad(fill(bounds, base).corner_radii(px(r)));
+        return;
+    };
+    let vw = f32::from(window.viewport_size().width);
+    let colour = |x: f32| zrzur_design::tokens::lerp(base, light, strength(place(x, vw, phase, rtl)));
+    // Between two corners of the light its strength changes evenly, so each
+    // piece is one two-stop gradient. Corners inside the rounded ends are
+    // left out (a piece there would bend the frame's rounding).
+    let mut cuts = vec![x0];
+    cuts.extend(bends(x0 + r, x0 + w - r, vw, phase, rtl));
+    cuts.push(x0 + w);
+    let last = cuts.len() - 2;
+    for (i, pair) in cuts.windows(2).enumerate() {
+        let (a, b) = (pair[0], pair[1]);
+        // each later piece starts a pixel early, over the one before, so no
+        // seam of the surface behind shows between them
+        let start = if i == 0 { a } else { a - 1. };
+        let corners = Corners {
+            top_left: px(if i == 0 { r } else { 0. }),
+            bottom_left: px(if i == 0 { r } else { 0. }),
+            top_right: px(if i == last { r } else { 0. }),
+            bottom_right: px(if i == last { r } else { 0. }),
+        };
+        let piece = Bounds::new(point(px(start), bounds.origin.y), size(px(b - start), bounds.size.height));
+        let paint = linear_gradient(90., linear_color_stop(colour(start), 0.), linear_color_stop(colour(b), 1.));
+        window.paint_quad(fill(piece, paint).corner_radii(corners));
+    }
+    window.request_animation_frame();
+}
+
+/// Hold the history's placeholders on screen (development: screenshots
+/// of the loading state; the `skeleton-hold on|off` dev command).
+static HOLD: AtomicBool = AtomicBool::new(false);
+
+pub fn hold(on: bool) {
+    HOLD.store(on, Ordering::Relaxed);
+}
+
+pub fn held() -> bool {
+    HOLD.load(Ordering::Relaxed)
+}
+
+/// One placeholder shape that fills the size it is given, rounded `radius`,
+/// with the light passing over it. Size it like any element (`.w()`, `.h()`,
+/// `.size_full()`, `.max_w_full()`).
+pub fn shimmer(radius: f32, cx: &App) -> impl IntoElement + Styled {
+    let (base, light) = colours(cx);
+    let rtl = super::rtl();
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let phase = (!super::presence::css_still()).then(phase);
+            paint(bounds, radius, base, light, phase, rtl, window)
+        },
+    )
 }
 
 /// One placeholder frame `w` × `h` (px), rounded `radius`, with the light
-/// passing over it. `id` must be unique among the frames on screen.
-pub fn frame(id: impl Into<ElementId>, w: f32, h: f32, radius: f32, cx: &App) -> AnyElement {
-    let t = super::tokens(cx);
-    let (base, light) = (t.slate1, t.slate2);
-    let still = div().relative().flex_none().w(px(w)).h(px(h)).rounded(px(radius)).overflow_hidden().bg(base);
-    looping(still, id, 1500, Curve::Linear, -2., move |d, rest| {
-        // `rest` is -2 only when the device asks for less motion
-        if rest <= -2. {
-            return d;
-        }
-        d.child(band(band_at(), base, light))
-    })
+/// passing over it. It never grows wider than its parent.
+pub fn frame(_id: impl Into<ElementId>, w: f32, h: f32, radius: f32, cx: &App) -> AnyElement {
+    shimmer(radius, cx).flex_none().w(px(w)).max_w_full().h(px(h)).into_any_element()
 }
 
-fn band(at: f32, base: Hsla, light: Hsla) -> impl IntoElement {
-    div()
-        .absolute()
-        .top_0()
-        .h_full()
-        .w(relative(1.))
-        .left(relative(at))
-        .flex()
-        .child(div().h_full().w(relative(0.5)).bg(linear_gradient(90., linear_color_stop(base, 0.), linear_color_stop(light, 1.))))
-        .child(div().h_full().w(relative(0.5)).bg(linear_gradient(90., linear_color_stop(light, 0.), linear_color_stop(base, 1.))))
+/// A round placeholder (an avatar) `d` px across.
+pub fn circle(d: f32, cx: &App) -> AnyElement {
+    shimmer(d / 2., cx).flex_none().size(px(d)).into_any_element()
 }
 
 /// A small fixed "random" from `seed` (the web picks widths with
@@ -70,44 +177,97 @@ fn pick(seed: u32, n: u32) -> u32 {
     x % n
 }
 
-/// `Placeholders`: rows of placeholder messages (avatar, name, 1–3 lines),
-/// laid out from the `end` (bottom, as the newest messages sit) or the top.
-/// `rows`: how many (the web draws 30 and clips them).
-pub fn messages(id: &str, rows: u32, end: bool, cx: &App) -> AnyElement {
-    let rtl = super::rtl();
-    // 1em = 14px (the message size); widths 5–9em and 15–24em
+/// The geometry of a message row in the history (chat.rs `render_message`),
+/// so the placeholders sit exactly where the messages will.
+pub mod row {
+    /// `margin-top: --message-group-spacing (12) + 4` above a group
+    pub const GROUP_GAP: f32 = 16.;
+    /// the row's padding above and below (a group's first message)
+    pub const PAD_Y: f32 = 2.;
+    /// the mention bar's room on the start side
+    pub const BAR: f32 = 2.;
+    /// the avatar column (the avatar centred in it) and the avatar's drop
+    pub const INFO_W: f32 = 60.;
+    pub const AVATAR: f32 = 36.;
+    pub const AVATAR_TOP: f32 = 2.;
+    /// between the avatar column and the text
+    pub const GAP: f32 = 8.;
+    /// the name row (`h 24`, the name 14 px)
+    pub const NAME_ROW: f32 = 24.;
+    /// the room kept free at the text's end
+    pub const END_PAD: f32 = 16.;
+    /// one line of message text: 24 px (26 in right to left), the text 16 px
+    pub fn line(rtl: bool) -> f32 {
+        if rtl { 26. } else { 24. }
+    }
+}
+
+/// The widths (px) of one placeholder message: its name, and its one to
+/// three lines (`Placeholders.tsx`: 5–9 em and 15–24 em, 1 em = 14 px).
+pub fn message_shape(i: u32) -> (f32, Vec<f32>) {
     let em = 14.;
+    let seed = i * 7 + 1;
+    let name = (pick(seed, 5) + 5) as f32 * em;
+    let lines = pick(seed + 3, 3) + 1;
+    (name, (0..lines).map(|l| (pick(seed + 11 + l, 10) + 15) as f32 * em).collect())
+}
+
+/// `Placeholders`: rows of placeholder messages (avatar, name, 1–3 lines)
+/// laid out like the messages that replace them (the same avatar column,
+/// name row and line height), from the `end` (bottom, where the newest
+/// messages sit) or the top. `rows`: how many (the web draws 30 and clips
+/// them).
+pub fn messages(_id: &str, rows: u32, end: bool, cx: &App) -> AnyElement {
+    use row::*;
+    let rtl = super::rtl();
+    let line = row::line(rtl);
+    // a bar's height: the name 0.8 em of 14 px, the text 16 px (`--message-size`)
+    let (name_h, text_h) = (11., 16.);
     let list = (0..rows).map(|i| {
-        let seed = i * 7 + 1;
-        let name_w = (pick(seed, 5) + 5) as f32 * em;
-        let lines = pick(seed + 3, 3) + 1;
+        let (name_w, lines) = message_shape(i);
         let avatar = div()
-            .w(px(52.))
+            .w(px(INFO_W))
             .flex_none()
             .flex()
-            .when(!rtl, |d| d.justify_end())
-            .px(px(4.))
-            .child(frame(ElementId::Name(format!("{id}-a{i}").into()), 36., 36., 18., cx));
-        let mut text = div().flex().flex_col().gap(px(4.)).child(frame(
-            ElementId::Name(format!("{id}-n{i}").into()),
-            name_w,
-            em * 0.8,
-            4.,
-            cx,
-        ));
-        for l in 0..lines {
-            let w = (pick(seed + 11 + l, 10) + 15) as f32 * em;
-            text = text.child(div().mt(px(4.)).child(frame(ElementId::Name(format!("{id}-c{i}-{l}").into()), w, 18., 4., cx)));
-        }
-        div().flex().when(rtl, |d| d.flex_row_reverse()).child(avatar).child(text)
+            .justify_center()
+            .pt(px(AVATAR_TOP))
+            .child(circle(AVATAR, cx));
+        // a bar on its line, at the line's start (the right in right to left)
+        let bar = |w: f32, h: f32, room: f32| {
+            div()
+                .w_full()
+                .h(px(room))
+                .flex()
+                .items_center()
+                .when(rtl, |d| d.justify_end())
+                .child(frame("", w, h, (h / 2.).min(6.), cx))
+        };
+        let text = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .when(!rtl, |d| d.pr(px(END_PAD)))
+            .when(rtl, |d| d.pl(px(END_PAD)))
+            .child(bar(name_w, name_h, NAME_ROW))
+            .children(lines.into_iter().map(|w| bar(w, text_h, line)));
+        div().w_full().pt(px(GROUP_GAP)).child(
+            super::hrow()
+                .w_full()
+                .items_start()
+                .py(px(PAD_Y))
+                .when(!rtl, |d| d.pl(px(BAR)))
+                .when(rtl, |d| d.pr(px(BAR)))
+                .gap(px(GAP))
+                .child(avatar)
+                .child(text),
+        )
     });
     div()
         .size_full()
         .overflow_hidden()
         .flex()
         .flex_col()
-        .gap(px(14.))
-        .py(px(12.))
         .when(end, |d| d.justify_end())
         .children(list)
         .into_any_element()
@@ -133,4 +293,57 @@ where
         let stops = [(0., 1.), (0.5, low), (1., 1.)];
         d.opacity(super::presence::keyframes_eased(&stops, t, super::presence::Curve::EaseInOut))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn light_is_a_soft_peak_in_the_middle_of_its_period() {
+        assert_eq!(strength(0.1), 0.);
+        assert_eq!(strength(0.25), 0.);
+        assert!((strength(0.375) - 0.5).abs() < 1e-5);
+        assert!((strength(0.5) - 1.).abs() < 1e-5);
+        assert_eq!(strength(0.8), 0.);
+        // one period on, the same
+        assert!((strength(1.5) - 1.).abs() < 1e-5);
+        assert!((strength(-0.5) - 1.).abs() < 1e-5);
+    }
+
+    #[test]
+    fn light_moves_with_the_reading_direction() {
+        // the pattern runs toward larger u as x grows; time moves it on
+        // toward the reading direction's end (right, or left in rtl)
+        assert!(place(510., 1000., 0., false) > place(500., 1000., 0., false));
+        assert!(place(500., 1000., 0.1, false) < place(500., 1000., 0., false));
+        assert!(place(510., 1000., 0., true) < place(500., 1000., 0., true));
+        assert!(place(500., 1000., 0.1, true) < place(500., 1000., 0., true));
+        // the peak (u = 0.5) a moment later is further right, or further left
+        let peak = |phase: f32, rtl: bool| bends(-5000., 5000., 1000., phase, rtl).into_iter().find(|x| (place(*x, 1000., phase, rtl).rem_euclid(1.) - 0.5).abs() < 1e-4 && *x > -500. && *x < 1500.).unwrap();
+        assert!(peak(0.1, false) > peak(0.0, false), "left to right");
+        assert!(peak(0.1, true) < peak(0.0, true), "right to left");
+    }
+
+    #[test]
+    fn bends_are_the_lights_corners_inside_the_span() {
+        let b = bends(0., 4000., 1000., 0., false);
+        // period 2000: corners at 500, 1000, 1500, 2500, 3000, 3500
+        assert_eq!(b, vec![500., 1000., 1500., 2500., 3000., 3500.]);
+        for x in b {
+            let u = place(x, 1000., 0., false).rem_euclid(1.);
+            assert!([0.25, 0.5, 0.75].iter().any(|c| (u - c).abs() < 1e-4));
+        }
+        assert!(bends(510., 990., 1000., 0., false).is_empty());
+    }
+
+    #[test]
+    fn placeholder_messages_have_web_widths() {
+        for i in 0..30 {
+            let (name, lines) = message_shape(i);
+            assert!((70. ..=126.).contains(&name));
+            assert!((1..=3).contains(&lines.len()));
+            assert!(lines.iter().all(|w| (210. ..=336.).contains(w)));
+        }
+    }
 }

@@ -119,17 +119,19 @@ fn banner_area(s: &AppState, item: Option<&Listing>, compact: bool) -> AnyElemen
     area.into_any_element()
 }
 
-fn skeleton(width: f32, height: f32) -> gpui::Div {
-    div().h(px(height)).w(gpui::relative(width)).rounded(px(6.)).bg(tok::box_bg())
+/// A title or text line on its way: the history's shimmering frame
+/// (kit `skeleton`), so every loading line looks and moves the same.
+fn skeleton(width: f32, height: f32, cx: &gpui::App) -> AnyElement {
+    crate::ui::kit::skeleton::shimmer(6., cx).h(px(height)).w(gpui::relative(width)).into_any_element()
 }
 
-fn loading_page(s: &AppState, compact: bool) -> AnyElement {
+fn loading_page(s: &AppState, compact: bool, cx: &gpui::App) -> AnyElement {
     v_flex()
         .gap(px(16.))
         .child(banner_area(s, None, compact))
-        .child(skeleton(0.4, 32.).mt(px(24.)))
-        .child(skeleton(0.7, 16.))
-        .child(skeleton(0.7, 16.))
+        .child(div().mt(px(24.)).child(skeleton(0.4, 32., cx)))
+        .child(skeleton(0.7, 16., cx))
+        .child(skeleton(0.7, 16., cx))
         .into_any_element()
 }
 
@@ -634,7 +636,7 @@ impl Render for ServerPage {
         let s = self.state.read(cx);
         let p = super::colors(cx);
         let item = match &self.server {
-            Load::Loading => return page_frame(back, loading_page(s, compact)),
+            Load::Loading => return page_frame(back, loading_page(s, compact, cx)),
             Load::Failed => {
                 let v = cx.entity();
                 let retry = parts::button(&p, "discover-page-retry", t("Try again").into_owned(), Variant::Tonal)
@@ -1047,7 +1049,7 @@ impl Render for BotPage {
         let back = back_link(move |cx| go(Go::Back, cx));
         let s = self.state.read(cx);
         let Some(item) = self.item.clone() else {
-            return page_frame(back, loading_page(s, compact));
+            return page_frame(back, loading_page(s, compact, cx));
         };
         let p = super::colors(cx);
 

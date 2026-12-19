@@ -46,6 +46,13 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // lane overlay (overlay/mod.rs): `overlay on|off|open|close|toggle|
                 // preview|toast <text>|corner <n>|pin <widget>|always on|off|state`
                 // (lane controls) `select-open <element id>`: opens that select
+                // (fixH) `skeleton-hold on|off`: the history's loading
+                // placeholders stay up (screenshots of the loading state)
+                if cmd == "skeleton-hold" {
+                    crate::ui::kit::skeleton::hold(rest != "off");
+                    let _ = cx.update(|cx| cx.refresh_windows());
+                    continue;
+                }
                 if cmd == "select-open" {
                     crate::ui::kit::select::dev_open(&rest);
                     let _ = cx.update(|cx| cx.refresh_windows());

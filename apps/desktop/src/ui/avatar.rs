@@ -239,6 +239,11 @@ pub fn avatar_on(url: Option<String>, size: f32, p: &Palette, presence: Option<P
                 let bg = p.field;
                 move || div().size_full().rounded_full().bg(bg).into_any_element()
             })
+            // the round disc while the picture is on its way, not a hole
+            .with_loading({
+                let bg = p.field;
+                move || div().size_full().rounded_full().bg(bg).into_any_element()
+            })
             .into_any_element(),
         None => div().size(px(size)).rounded_full().bg(p.field).into_any_element(),
     };
