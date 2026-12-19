@@ -11,6 +11,10 @@ on:
       version:
         description: "Product version (YY.M.N); empty = crate version"
         required: false
+      check:
+        description: "cargo check only on Linux and macOS (fast, no packages, Windows skipped)"
+        type: boolean
+        default: false
   # pull_request:
   #   paths: ["apps/**", "crates/**", "Cargo.toml", "Cargo.lock", "scripts/**", "packaging/**"]
 
@@ -18,7 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-build-${{ github.ref }}
+  # a check run does not cancel a full build (and the other way round)
+  group: native-build-${{ github.ref }}-${{ inputs.check }}
   cancel-in-progress: true
 
 env:
@@ -54,9 +59,14 @@ jobs:
       - name: Rust (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      - name: Check
+        if: ${{ inputs.check }}
+        run: bash scripts/build.sh --check
       - name: Build and package
+        if: ${{ !inputs.check }}
         run: OUT=dist bash scripts/build.sh
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.check }}
         with:
           name: zrzur-linux
           path: dist/*
@@ -76,9 +86,14 @@ jobs:
       - name: CMake
         run: brew list cmake >/dev/null 2>&1 || brew install cmake
       - uses: Swatinem/rust-cache@v2
-      - name: Build and package (unsigned)
+      - name: Check
+        if: ${{ inputs.check }}
+        run: bash scripts/build.sh --check
+      - name: Build and package (ad-hoc signed)
+        if: ${{ !inputs.check }}
         run: OUT=dist bash scripts/build.sh
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.check }}
         with:
           name: zrzur-${{ matrix.os }}
           path: |
@@ -87,6 +102,7 @@ jobs:
           retention-days: 7
 
   windows:
+    if: ${{ !inputs.check }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
