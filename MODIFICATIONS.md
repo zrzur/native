@@ -26,7 +26,8 @@ The web client's own record of changes is its `MODIFICATIONS.md`.
 
 ## Vendored crates (Apache-2.0)
 
-`vendor/gpui`, `vendor/gpui_platform_windows` (Zed Industries) and `vendor/gpui-base`
+`vendor/gpui`, `vendor/gpui_platform_windows`, `vendor/gpui_platform_apple`,
+`vendor/gpui_renderer_wgpu` (Zed Industries) and `vendor/gpui-base`
 (Longbridge) are copies of the crates.io releases with Zrzur's changes. Each modified file
 carries a notice at its top, each change is marked `(Zrzur)` in the code, and every change
 and file is listed in `vendor/README.md`. Their `LICENSE-APACHE` files are kept.

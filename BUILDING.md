@@ -33,6 +33,12 @@ sudo apt install build-essential clang cmake pkg-config \
   libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 ```
 
+WebRTC (LiveKit's `libwebrtc.a`) is built against Chromium's own libc++ and
+needs **clang 21 or newer** for the C++ glue (`webrtc-sys` stops with "clang++ is
+clang 18, but ... requires clang 21"). Ubuntu 24.04 ships 18: install 21 from
+LLVM's repository (apt.llvm.org, `llvm-toolchain-noble-21`) and build with
+`CC=clang-21 CXX=clang++-21`, as `.github/workflows/native-build.yml` does.
+
 Running needs a Vulkan driver (`mesa-vulkan-drivers` on most computers).
 An AppImage is made only when `appimagetool` is on `PATH`.
 
@@ -61,8 +67,35 @@ SDK. The crates below the app can be checked from Linux with `zig cc` as the C c
 ## Signing (not done by the scripts)
 
 - **Windows:** sign `zrzur.exe` and the installer (Authenticode, `signtool sign /fd sha256 /tr <timestamp url>`), else SmartScreen warns.
-- **macOS:** needs an Apple Developer ID. `codesign --deep --options runtime --entitlements <file> -s "Developer ID Application: …" Zrzur.app` (entitlements: microphone, camera, network client), then `xcrun notarytool submit … --wait` and `xcrun stapler staple` on the `.dmg`. Unsigned apps open only after right-click → Open.
+- **macOS:** `scripts/build.sh` signs the app ad hoc (`codesign --sign -`), which is
+  not a Developer ID signature; set `MAC_SIGN_IDENTITY="Developer ID Application: …"`
+  to sign with a real one (hardened runtime). Full signing needs an Apple Developer ID. `codesign --deep --options runtime --entitlements <file> -s "Developer ID Application: …" Zrzur.app` (entitlements: microphone, camera, network client), then `xcrun notarytool submit … --wait` and `xcrun stapler staple` on the `.dmg`. Until then see *Opening the unsigned Mac app* below.
 - **Linux:** none required; a signed apt repository or a detached GPG signature of the files is optional.
+
+### Opening the unsigned Mac app
+
+Zrzur has no Apple Developer ID yet, so the Mac app is signed ad hoc only and
+not notarised. macOS refuses to open it the first time. What people do once:
+
+1. Open `Zrzur-<version>-macos-<arch>.dmg` (`arm64` for Apple silicon M1 and
+   later, `x86_64` for Intel Macs) and drag **Zrzur** onto **Applications**.
+2. Open Zrzur from Applications. macOS says it cannot check it; click **Done**
+   (or **Cancel**).
+3. **macOS 15 Sequoia and later:** System Settings → Privacy & Security, scroll
+   to Security, click **Open Anyway** beside "Zrzur was blocked", confirm with
+   the password or Touch ID, then **Open Anyway** again.
+   **macOS 11–14:** right-click (Control-click) Zrzur in Applications → **Open**
+   → **Open**.
+
+After that it opens normally. Alternative in Terminal (removes the download
+mark): `xattr -dr com.apple.quarantine /Applications/Zrzur.app`. If macOS ever
+says the app "is damaged", that mark is the cause and the same command fixes it.
+
+Microphone and camera are asked for the first time a call uses them (the texts
+are in `packaging/macos/Info.plist`). Screen sharing needs System Settings →
+Privacy & Security → Screen & System Audio Recording → Zrzur on; macOS asks the
+first time and may need Zrzur restarted. With the ad-hoc signature macOS may ask
+again for these after each update (the permission is tied to the exact build).
 
 ### Update signing (required for in-app updates)
 

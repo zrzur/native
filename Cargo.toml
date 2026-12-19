@@ -128,3 +128,7 @@ codegen-units = 16
 gpui = { path = "vendor/gpui" }
 gpui-base = { path = "vendor/gpui-base" }
 gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
+# (lane xplat) the macOS (Core Text) and Linux (cosmic-text) text systems,
+# patched for the vendored gpui's LineLayout::rtl
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
+gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }

@@ -95,15 +95,37 @@ case "$os" in
     install -m755 "$bin" "$app/Contents/MacOS/zrzur"
     sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
     # the icon: icon.png -> AppIcon.icns (sips and iconutil ship with macOS)
-    set_dir="$(mktemp -d)/AppIcon.iconset"; mkdir -p "$set_dir"
+    tmp="$(mktemp -d)"
+    set_dir="$tmp/AppIcon.iconset"; mkdir -p "$set_dir"
+    # sizes up to the source's own (never scaled up)
+    src_px="$(sips -g pixelWidth packaging/icons/icon.png | awk '/pixelWidth/ {print $2}')"
     for s in 16 32 128 256 512; do
       sips -z $s $s packaging/icons/icon.png --out "$set_dir/icon_${s}x${s}.png" >/dev/null
-      d=$((s * 2)); sips -z $d $d packaging/icons/icon.png --out "$set_dir/icon_${s}x${s}@2x.png" >/dev/null
+      d=$((s * 2))
+      if [ "$d" -le "$src_px" ]; then
+        sips -z $d $d packaging/icons/icon.png --out "$set_dir/icon_${s}x${s}@2x.png" >/dev/null
+      fi
     done
     iconutil -c icns "$set_dir" -o "$app/Contents/Resources/AppIcon.icns"
+    plutil -lint "$app/Contents/Info.plist" >/dev/null
+    # ad-hoc signature over the whole bundle (no Apple Developer ID yet): an
+    # Apple silicon Mac runs no unsigned code, and the bundle's Info.plist
+    # (microphone, camera) is sealed with it. People still have to allow the
+    # first start once (BUILDING.md, "Opening the unsigned Mac app").
+    if [ -z "${MAC_SIGN_IDENTITY:-}" ]; then
+      codesign --force --deep --sign - "$app"
+    else
+      codesign --force --deep --options runtime --sign "$MAC_SIGN_IDENTITY" "$app"
+    fi
+    codesign --verify --deep --strict "$app"
+    # the disk image shows the app beside a link to Applications (drag to install)
+    stage="$tmp/dmg"; mkdir -p "$stage"
+    cp -R "$app" "$stage/"
+    ln -s /Applications "$stage/Applications"
     dmg="$out/Zrzur-$version-macos-$arch.dmg"; rm -f "$dmg"
-    hdiutil create -quiet -volname Zrzur -srcfolder "$app" -ov -format UDZO "$dmg"
-    echo "unsigned: sign with codesign --options runtime and notarise (BUILDING.md) before giving it to people"
+    hdiutil create -quiet -volname Zrzur -srcfolder "$stage" -ov -format UDZO "$dmg"
+    rm -rf "$tmp"
+    [ -n "${MAC_SIGN_IDENTITY:-}" ] || echo "ad-hoc signed only: sign with a Developer ID and notarise (BUILDING.md) when Zrzur has one"
     ;;
   *) echo "unsupported system: $os (Windows: scripts/build.ps1)" >&2; exit 1 ;;
 esac

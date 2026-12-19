@@ -14,6 +14,12 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Zrzur uses the microphone in voice channels and calls.</string>
   <key>NSCameraUsageDescription</key><string>Zrzur uses the camera when you turn on video in a call.</string>
+  <!-- screen sharing: macOS has no Info.plist text for screen recording; the
+       system asks the first time a screen is shared (Privacy & Security >
+       Screen & System Audio Recording) -->
+  <key>LSApplicationCategoryType</key><string>public.app-category.social-networking</string>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

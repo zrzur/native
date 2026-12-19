@@ -22,7 +22,8 @@ Upstream works this code is ported from or uses:
 
 vendor/ holds modified copies of upstream Rust crates, each under the Apache
 License 2.0 with its own LICENSE-APACHE file kept:
-  - gpui 0.3.0 and gpui_platform_windows 0.3.0, Copyright Zed Industries, Inc.
+  - gpui 0.3.0, gpui_platform_windows 0.3.0, gpui_platform_apple 0.3.0 and
+    gpui_renderer_wgpu 0.3.0, Copyright Zed Industries, Inc.
   - gpui-base 1.0.0, Copyright Longbridge
 Every modified file carries a notice at its top; the changes are listed in
 vendor/README.md.

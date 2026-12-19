@@ -39,6 +39,18 @@ jobs:
             libasound2-dev libpulse-dev libssl-dev libdbus-1-dev libzstd-dev \
             libgl-dev libegl-dev libgbm-dev libdrm-dev libglib2.0-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      # webrtc-sys links LiveKit's libwebrtc.a, built against Chromium's own
+      # libc++, which needs clang 21 or newer (Ubuntu 24.04 ships 18): LLVM's
+      # apt repository, and CC/CXX pointed at it for every C/C++ crate
+      - name: Clang 21
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list
+          sudo apt-get update
+          sudo apt-get install -y clang-21
+          echo "CC=clang-21" >> "$GITHUB_ENV"
+          echo "CXX=clang++-21" >> "$GITHUB_ENV"
+          clang++-21 --version
       - name: Rust (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2

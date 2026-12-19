@@ -37,6 +37,21 @@ on an upgrade and offered upstream.
   `handle_mouse_leave_msg`, `report_pointer_outside`,
   `leave_if_pointer_outside` in `src/events.rs`.
 
+## gpui_platform_apple 0.3.0 and gpui_renderer_wgpu 0.3.0 (Apache-2.0, Zed Industries)
+
+- The macOS text system (Core Text, `gpui_platform_apple`) and the Linux one
+  (cosmic-text, `gpui_renderer_wgpu`) build the `LineLayout` with every field
+  named, so they no longer compiled once our gpui added `LineLayout::rtl`.
+  Both now set it empty, as the Windows text system does through
+  `..Default::default()`: a line the platform shaped carries no right-to-left
+  ranges; they are set only by gpui-base's bidi layout. No other change.
+  Files: `gpui_platform_apple/src/text_system.rs`,
+  `gpui_renderer_wgpu/src/cosmic_text_system.rs`.
+- `gpui_renderer_wgpu/Cargo.toml`: the dev-dependencies and the
+  `layout_line` bench are left out (only the library is built here; as a
+  path crate their dev-dependencies would otherwise enter the workspace's
+  `Cargo.lock`).
+
 ## gpui 0.3.0 (Apache-2.0, Zed Industries)
 
 - Drop shadows with a spread grow their corner radii as CSS does
@@ -174,7 +189,8 @@ on an upgrade and offered upstream.
 
 Every file below differs from the published crate and carries a one-line
 notice at its top. Compared with the crates.io sources (`gpui` 0.3.0,
-`gpui_platform_windows` 0.3.0, `gpui-base` 1.0.0).
+`gpui_platform_windows` 0.3.0, `gpui_platform_apple` 0.3.0,
+`gpui_renderer_wgpu` 0.3.0, `gpui-base` 1.0.0).
 
 - `vendor/gpui/src/elements/div.rs`
 - `vendor/gpui/src/elements/img.rs`
@@ -185,6 +201,9 @@ notice at its top. Compared with the crates.io sources (`gpui` 0.3.0,
 - `vendor/gpui/src/text_system/line.rs`
 - `vendor/gpui/src/text_system/line_layout.rs`
 - `vendor/gpui/src/window.rs`
+- `vendor/gpui_platform_apple/src/text_system.rs`
+- `vendor/gpui_renderer_wgpu/Cargo.toml`
+- `vendor/gpui_renderer_wgpu/src/cosmic_text_system.rs`
 - `vendor/gpui_platform_windows/src/direct_write.rs`
 - `vendor/gpui_platform_windows/src/events.rs`
 - `vendor/gpui_platform_windows/src/platform.rs`
