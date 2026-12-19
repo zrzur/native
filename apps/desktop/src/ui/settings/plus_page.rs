@@ -151,7 +151,7 @@ impl Render for PlusPage {
                             .text_size(px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(premium_text)
-                            .child(t("For the people who keep Zrzur flying.").into_owned()),
+                            .child(crate::ui::dir_text::says(t("For the people who keep Zrzur flying."))),
                     ),
             );
 
@@ -499,7 +499,7 @@ impl Render for PlusPage {
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.fg_primary)
                     .child(billing::icon("heart", 16., billing::premium()))
-                    .child(t("Thank you for helping Zrzur grow.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("Thank you for helping Zrzur grow."))),
             );
         page = page.child(story);
         page.into_any_element()

@@ -1417,11 +1417,11 @@ fn panel() -> gpui::Div {
 }
 
 fn panel_title(p: &crate::theme::Palette, s: impl Into<SharedString>) -> gpui::Div {
-    div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(s.into())
+    div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(crate::ui::dir_text::says(Into::<SharedString>::into(s)))
 }
 
 fn consent_hint(p: &crate::theme::Palette, s: impl Into<SharedString>) -> gpui::Div {
-    div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(s.into())
+    div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(Into::<SharedString>::into(s)))
 }
 
 fn divider() -> gpui::Div {

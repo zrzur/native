@@ -533,7 +533,10 @@ fn member_row(
                         .line_height(px(16.))
                         .truncate()
                         .text_color(p.fg_muted)
-                        .child(st)
+                        // (fixE) in its own direction (`dir="auto"`): an Arabic
+                        // status read left to right put its "/help" first;
+                        // a slash command keeps its `/` in front either way
+                        .child(crate::ui::dir_text::name_one(&st))
                 })),
         )
         .into_any_element()

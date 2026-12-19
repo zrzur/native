@@ -469,7 +469,7 @@ fn code_box(p: &Palette, lead: String, code: String, until: Option<i64>) -> AnyE
         .rounded(px(8.))
         .border_1()
         .border_color(card_border())
-        .child(start(div().text_size(px(13.)).text_color(p.fg_secondary)).child(lead))
+        .child(start(div().text_size(px(13.)).text_color(p.fg_secondary)).child(crate::ui::dir_text::says(lead)))
         .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(code))
         .when_some(until, |d, u| d.child(hint(p, tx("It is shown only now and works until {0}.", &[&kit::long_date(u)]))))
         .into_any_element()

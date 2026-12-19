@@ -1010,9 +1010,12 @@ impl LineLayoutCache {
             layout
         } else {
             let text = SharedString::from(text);
-            let mut layout = self
-                .platform_text_system
-                .layout_line(&text, font_size, runs);
+            let mut layout = if reads_right_to_left(&text) {
+                self.layout_marked_rtl(&text, font_size, runs)
+            } else {
+                self.platform_text_system
+                    .layout_line(&text, font_size, runs)
+            };
 
             if let Some(force_width) = force_width {
                 apply_force_width_to_layout(&mut layout, force_width);
@@ -1031,6 +1034,44 @@ impl LineLayoutCache {
             current_frame.used_lines.push(key);
             layout
         }
+    }
+
+    /// (Zrzur) [`reads_right_to_left`]: shaped between two RIGHT-TO-LEFT
+    /// MARKs (strong, zero width), so the neutrals at its ends resolve to
+    /// right to left instead of the left-to-right base every platform
+    /// shaper uses: "إصدار التطبيق:" ends in its colon on the left, an
+    /// Arabic sentence in its full stop on the left. Glyph indices are
+    /// mapped back to `text`.
+    fn layout_marked_rtl(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
+        const RLM: &str = "\u{200F}";
+        let marked = format!("{RLM}{text}{RLM}");
+        let mut marked_runs: SmallVec<[FontRun; 4]> = SmallVec::from(runs);
+        if let Some(first) = marked_runs.first_mut() {
+            first.len += RLM.len();
+        }
+        if let Some(last) = marked_runs.last_mut() {
+            last.len += RLM.len();
+        }
+        let mut layout = self
+            .platform_text_system
+            .layout_line(&marked, font_size, &marked_runs);
+        let start = RLM.len();
+        let end = start + text.len();
+        for run in &mut layout.runs {
+            let glyphs = std::mem::take(&mut run.glyphs).into_vec();
+            run.glyphs = ShapedGlyphs::from_vec(
+                glyphs
+                    .into_iter()
+                    .filter(|g| g.index >= start && g.index < end)
+                    .map(|mut g| {
+                        g.index -= start;
+                        g
+                    })
+                    .collect(),
+            );
+        }
+        layout.len = text.len();
+        layout
     }
 
     fn clear_if_font_generation_changed(&self) -> usize {
@@ -1164,10 +1205,49 @@ impl AsCacheKeyRef for CacheKeyRef<'_> {
     }
 }
 
+/// (Zrzur) A line laid out right to left as a whole: its first strong
+/// letter (outside isolates) is Arabic, Hebrew or another right-to-left
+/// script, and it carries no direction mark or embedding of its own (text
+/// the app already arranged, a visual-order run, is left as it is). Like
+/// the web's `dir="auto"` for the neutrals at its edges.
+pub(crate) fn reads_right_to_left(text: &str) -> bool {
+    let marked = |c: char| matches!(c, '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{202A}'..='\u{202E}');
+    if text.chars().any(marked) {
+        return false;
+    }
+    let mut isolated = 0usize;
+    for c in text.chars() {
+        match c {
+            '\u{2066}'..='\u{2068}' => isolated += 1,
+            '\u{2069}' => isolated = isolated.saturating_sub(1),
+            _ if isolated > 0 => {}
+            _ if matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF) => {
+                return true;
+            }
+            _ if c.is_alphabetic() => return false,
+            _ => {}
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{GlyphId, NoopTextSystem, TextRun, TextSystem, WindowTextSystem, font};
+
+    #[test]
+    fn right_to_left_lines_by_their_first_strong_letter() {
+        assert!(reads_right_to_left("إصدار التطبيق:"));
+        assert!(reads_right_to_left("12 رسالة."));
+        assert!(reads_right_to_left("\u{2066}v26\u{2069} الإصدار"));
+        assert!(!reads_right_to_left("/play | melzobot.xyz"));
+        assert!(!reads_right_to_left("Steam مفعّل"));
+        assert!(!reads_right_to_left("1.0.0"));
+        // arranged by the app already: left as it is
+        assert!(!reads_right_to_left("\u{200F}مرحبا.\u{200F}"));
+        assert!(!reads_right_to_left("\u{200E}/play\u{200E}"));
+    }
 
     #[test]
     fn shape_line_shares_its_text_with_the_layout_cache() {

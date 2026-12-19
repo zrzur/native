@@ -298,7 +298,7 @@ impl Render for ActivityPage {
                 .gap(px(6.))
                 .items_center()
                 .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
-                .child(t("Type this code in the extension:").into_owned())
+                .child(crate::ui::dir_text::says(t("Type this code in the extension:")))
                 .child(
                     div()
                         .id("activity-pairing-code")

@@ -110,13 +110,24 @@ fn visual(s: &str, base: BaseDirection) -> SharedString {
     join_runs(rtl, &runs, None)
 }
 
+/// Text already arranged by [`line`], [`auto_line`] or [`says_line`] (a
+/// direction mark at its start and at its end), or marked left to right by
+/// its caller.
+fn settled(s: &str) -> bool {
+    s.starts_with(LRM) || (s.starts_with(RLM) && (s.ends_with(RLM) || s.ends_with(LRM)))
+}
+
 /// A sentence of the interface, in the interface's direction.
 pub fn says(s: impl AsRef<str>) -> AnyElement {
     let s = s.as_ref();
-    // already settled by `line` / `auto_line` / `says_line`
-    if s.starts_with(RLM) || s.starts_with(LRM) {
+    // already settled by `line` / `auto_line` / `says_line` (a mark at both
+    // ends). (fixE) A translation that only starts with an RLM (ar
+    // "\u{200F}BattleTag الخاص بك…", so a browser reads it right to left)
+    // is not settled: drawn as it was, its full stop sat on the right.
+    if settled(s) {
         return SharedString::from(s.to_owned()).into_any_element();
     }
+    let s = s.strip_prefix(RLM).filter(|r| !r.contains(RLM) && !r.contains(LRM)).unwrap_or(s);
     // GPUI also misorders a wrapped Arabic sentence with numbers (lines
     // swapped, round 8, plus.rs consent): long or numbered ones get BidiText
     let laid_out = mixed(s) || (has_rtl(s) && (s.chars().any(|c| c.is_ascii_digit()) || s.chars().count() > 60));
@@ -153,7 +164,9 @@ pub fn auto(s: impl AsRef<str>) -> AnyElement {
         return line(s).into_any_element();
     }
     let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
-    BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).into_any_element()
+    // (fixE) every line starts on the interface's side, each read in its
+    // own order (Maher 2026-12-18): Arabic lines on the left in English
+    BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).align(Some(fallback)).into_any_element()
 }
 
 /// [`auto`] in a card that starts on one side (`rtl`): ordered in its own
@@ -200,61 +213,47 @@ fn shape_visual(vis: &SharedString, window: &mut Window) -> (ShapedLine, Pixels)
 
 impl OneLine {
     /// The text that fits `width`, in visual order, and whether it reads
-    /// right to left. Like the browser's `text-overflow: ellipsis`, glyphs
-    /// are taken off the line's end edge as seen (the left of a
-    /// right-to-left line) and the ellipsis sits on that edge.
+    /// right to left. (fixE) The logical end is cut, like a string's end in
+    /// any other language: "القرآن الكريم | Holy Quran" keeps
+    /// "القرآن الكريم | Holy…", not the visual left edge's "…an" (glyphs
+    /// taken off the left of a right-to-left line kept the tail of its
+    /// Latin words and cut the start of the name). The ellipsis is a
+    /// neutral at the end, so it sits where the line ends (left in Arabic).
     fn fit(&self, width: Pixels, window: &mut Window) -> (ShapedLine, Pixels, bool) {
         let (rtl, runs) = visual_runs(&self.text, self.base);
         let (shaped, lh) = shape_visual(&join_runs(rtl, &runs, None), window);
         if shaped.width <= width {
             return (shaped, lh, rtl);
         }
-        // every char with its run, in visual order, left to right
-        let mut units: Vec<(usize, char)> = Vec::new();
-        for (i, (text, run_rtl)) in runs.iter().enumerate() {
-            let chars: Vec<char> = text.chars().collect();
-            if *run_rtl {
-                units.extend(chars.into_iter().rev().map(|c| (i, c)));
-            } else {
-                units.extend(chars.into_iter().map(|c| (i, c)));
-            }
-        }
-        let n = units.len();
-        if n == 0 {
-            return (shaped, lh, rtl);
-        }
-        let build = |cut: usize| -> SharedString {
-            let kept = if rtl { &units[cut..] } else { &units[..n - cut] };
-            let mut parts: Vec<(String, bool)> = Vec::new();
-            let mut i = 0;
-            while i < kept.len() {
-                let run = kept[i].0;
-                let mut j = i;
-                while j < kept.len() && kept[j].0 == run {
-                    j += 1;
-                }
-                let run_rtl = runs[run].1;
-                let mut text: Vec<char> = kept[i..j].iter().map(|(_, c)| *c).collect();
-                if run_rtl {
-                    text.reverse();
-                }
-                parts.push((text.into_iter().collect(), run_rtl));
-                i = j;
-            }
-            join_runs(rtl, &parts, Some(rtl))
-        };
-        // the fewest chars taken off that fit
-        let (mut lo, mut hi) = (1usize, n);
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            if shape_visual(&build(mid), window).0.width <= width {
-                hi = mid;
-            } else {
-                lo = mid + 1;
-            }
-        }
-        (shape_visual(&build(lo), window).0, lh, rtl)
+        let (rtl, cut) = cut_logical(&self.text, self.base, |vis| shape_visual(vis, window).0.width <= width);
+        (shape_visual(&cut, window).0, lh, rtl)
     }
+}
+
+/// The longest start of `text` (whole graphemes, trailing spaces dropped)
+/// that `fits` with an ellipsis after it, in visual order, and whether the
+/// line reads right to left (the direction of the whole text).
+fn cut_logical(text: &str, base: BaseDirection, mut fits: impl FnMut(&SharedString) -> bool) -> (bool, SharedString) {
+    use unicode_segmentation::UnicodeSegmentation;
+    let (rtl, _) = visual_runs(text, base);
+    let fixed = BaseDirection::Fixed(if rtl { Direction::Rtl } else { Direction::Ltr });
+    let ends: Vec<usize> = text.grapheme_indices(true).map(|(i, g)| i + g.len()).collect();
+    let build = |k: usize| -> SharedString {
+        let kept = if k == 0 { "" } else { text[..ends[k - 1]].trim_end() };
+        let (_, runs) = visual_runs(&format!("{kept}{ELLIPSIS}"), fixed);
+        join_runs(rtl, &runs, None)
+    };
+    // the most graphemes kept that fit (none: the ellipsis alone)
+    let (mut lo, mut hi) = (0usize, ends.len().saturating_sub(1));
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if fits(&build(mid)) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    (rtl, build(lo))
 }
 
 /// The first line's runs in visual order, left to right (text of each in
@@ -406,6 +405,22 @@ mod tests {
         assert!(mixed("الدردشة في Zrzur Voice"));
         assert!(!mixed("مرحبا 2026."));
         assert!(!mixed("Hello."));
+    }
+
+    #[test]
+    fn a_long_arabic_name_loses_its_logical_end() {
+        let name = "القرآن الكريم | Holy Quran";
+        let plain = |v: &SharedString| v.chars().filter(|c| *c != RLM && *c != LRM).collect::<String>();
+        // room for 20 characters: the start of the name stays
+        let (rtl, cut) = cut_logical(name, BaseDirection::Auto { fallback: Direction::Ltr }, |v| plain(v).chars().count() <= 20);
+        assert!(rtl);
+        let shown = plain(&cut);
+        assert!(shown.contains("القرآن الكريم") && shown.contains("Hol") && !shown.contains("an…") && !shown.contains("…an"), "{shown:?}");
+        assert!(shown.starts_with(ELLIPSIS), "the ellipsis ends the line on the left: {shown:?}");
+        // a Latin name keeps its start too, the ellipsis on the right
+        let (rtl, cut) = cut_logical("Zrzur Developers", BaseDirection::Auto { fallback: Direction::Ltr }, |v| plain(v).chars().count() <= 8);
+        assert!(!rtl);
+        assert_eq!(plain(&cut), "Zrzur D…");
     }
 
     #[test]

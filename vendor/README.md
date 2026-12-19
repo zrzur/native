@@ -59,6 +59,15 @@ on an upgrade and offered upstream.
   Every `LineLayout { .. }` literal in the vendored crates gained
   `..Default::default()`.
   Files: `src/text_system/line_layout.rs`, `src/text_system/line.rs`.
+- Right-to-left lines keep their edge punctuation (fixE, 2026-12-19): a
+  line whose first strong letter (outside isolates) is right to left and
+  that carries no direction mark or embedding of its own is shaped between
+  two RIGHT-TO-LEFT MARKs and its glyph indices mapped back
+  (`reads_right_to_left`, `LineLayoutCache::layout_marked_rtl` in
+  `src/text_system/line_layout.rs`). Every shaper lays a line out with a
+  left-to-right base, so a plain Arabic string put its full stop or colon
+  on the right ("إصدار التطبيق:" read ":إصدار التطبيق"). Text the app
+  already arranged (marks, visual-order runs) is shaped as before.
 - `Hitbox::covered_in(area, window)` and `Hitbox::was_drawn(window)`: what
   hitboxes drawn after an element cover of it in the last frame (later
   siblings, menus, popovers, dialogs): each one's bounds (clipped to its own

@@ -350,7 +350,7 @@ impl ReportsPage {
         col = col.child(fact(p, t("Ground").into_owned(), ground_line));
         let det = if e["automated_detection"].as_bool() == Some(true) { &yes } else { &no };
         let dec = if e["automated_decision"].as_bool() == Some(true) { &yes } else { &no };
-        col = col.child(fact(p, t("Automated tools").into_owned(), format!("{} {det} · {} {dec}", t("Used to find it:"), t("Used to decide:"))));
+        col = col.child(fact(p, t("Automated tools").into_owned(), crate::ui::dir_text::says(format!("{} {det} · {} {dec}", t("Used to find it:"), t("Used to decide:")))));
         let scope = kit::s(e, "territorial_scope");
         let scope = if scope.is_empty() || scope.eq_ignore_ascii_case("worldwide") { t("Worldwide").into_owned() } else { scope.to_owned() };
         col = col.child(fact(p, t("Where it applies").into_owned(), scope));
@@ -404,7 +404,7 @@ impl ReportsPage {
             .child(start(div().text_size(px(12.)).text_color(p.fg_muted)).child(when))
             .child(self.statement(p, e, out_of_court));
         if let Some(note) = e["appeal_note"].as_str().filter(|n| !n.is_empty()) {
-            col = col.child(notice(p, format!("{} {note}", t("Reviewer's answer:"))));
+            col = col.child(notice(p, crate::ui::dir_text::says(format!("{} {note}", t("Reviewer's answer:")))));
         }
         if e["appealable"].as_bool() == Some(true) {
             let view = cx.entity().downgrade();
@@ -495,7 +495,7 @@ impl ReportsPage {
                     cx.notify();
                 });
             }
-            col = col.child(notice(p, format!("{} {request}", t("A reviewer asked:"))));
+            col = col.child(notice(p, crate::ui::dir_text::says(format!("{} {request}", t("A reviewer asked:")))));
             if let Some(b) = self.boxes.get(&id) {
                 let empty_text = b.read(cx).value().trim().is_empty();
                 let view = cx.entity().downgrade();

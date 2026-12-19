@@ -468,13 +468,15 @@ pub fn start(d: gpui::Div) -> gpui::Div {
 }
 
 /// Wraps a string for the reading direction of its own words (the web's
-/// `dir="auto"`, `<bdi>`): first strong letter decides.
+/// `dir="auto"`, `<bdi>`): first strong letter decides the order.
+/// (fixE) The interface decides the side it starts on (Maher 2026-12-18):
+/// an Arabic description in the English interface starts on the left, an
+/// English one in the Arabic interface on the right. It used to follow its
+/// own letters (an Arabic Discover card sat at the right in English).
 pub fn auto_dir(text: &str) -> gpui::Div {
-    let rtl = zrzur_bidi::first_strong_direction(text).map(|d| d.is_rtl()).unwrap_or_else(is_rtl);
     // (lane kit) the web's dir="auto": a Latin-first name with Arabic in it
     // ("Native زرزور") is put in visual order too, else GPUI turns it round
-    let d = div().child(crate::ui::dir_text::auto_one(text));
-    if rtl { d.text_right() } else { d }
+    start(div().child(crate::ui::dir_text::name_one(text)))
 }
 
 /// A name in a row (a person, a team): its own reading direction like

@@ -399,9 +399,11 @@ fn check_el(p: &Palette, id: SharedString, on: bool, disabled: bool, label: AnyE
 fn para(p: &Palette, lead: Option<String>, body: String) -> AnyElement {
     let mut d = start(div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary));
     if let Some(l) = lead {
-        d = d.child(div().font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(l));
+        d = d.child(div().font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(crate::ui::dir_text::says(l)));
     }
-    d.child(body).into_any_element()
+    // (fixE) `says`: an Arabic sentence ends on the left (full stop, colon)
+    // and wraps in reading order; a plain string read left to right
+    d.child(crate::ui::dir_text::says(body)).into_any_element()
 }
 
 fn link(p: &Palette, id: &'static str, label: String, url: &'static str) -> AnyElement {
@@ -421,7 +423,7 @@ fn link(p: &Palette, id: &'static str, label: String, url: &'static str) -> AnyE
 }
 
 fn error_line(p: &Palette, s: String) -> AnyElement {
-    start(div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.danger)).child(s).into_any_element()
+    start(div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.danger)).child(crate::ui::dir_text::says(s)).into_any_element()
 }
 
 /// `Consent` box (the web's bordered group).
@@ -869,7 +871,9 @@ impl ConnectionsPage {
         let repos = if id == "github" { account["repos"].as_array().filter(|r| !r.is_empty()).cloned() } else { None };
         if let Some(repos) = repos {
             let shown_repos: Vec<u64> = account["shown_repos"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
-            body.push(para(p, None, tx("Repositories to show (up to {0})", &[&MAX_SHOWN_REPOS.to_string()])));
+            // the catalogues' key names its argument (`{MAX_SHOWN_REPOS}`, as
+            // the web extracts it): a `{0}` key found no translation
+            body.push(para(p, None, repos_heading()));
             for repo in &repos {
                 let rid = repo["id"].as_u64().unwrap_or(0);
                 let on = shown_repos.contains(&rid);
@@ -976,7 +980,7 @@ impl ConnectionsPage {
             v_flex()
                 .w_full()
                 .gap(px(10.))
-                .child(start(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted)).child(small))
+                .child(start(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted)).child(crate::ui::dir_text::says(small)))
                 .child(actions)
                 .into_any_element(),
         );
@@ -1029,8 +1033,31 @@ impl Render for ConnectionsPage {
             "From Steam. Steam is a trademark of Valve Corporation; Zrzur is not affiliated with Valve. Game pictures, achievement names and icons belong to their owners.",
             "Twitch, GitHub and Battle.net are trademarks of their owners. Zrzur is not affiliated with them or endorsed by them.",
         ] {
-            page = page.child(start(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted)).child(t(line).into_owned()));
+            page = page.child(start(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted)).child(crate::ui::dir_text::says(t(line))));
         }
         page.into_any_element()
+    }
+}
+
+/// "Repositories to show (up to 6)", by the catalogues' own key.
+fn repos_heading() -> String {
+    zrzur_i18n::t_args(
+        "Repositories to show (up to {MAX_SHOWN_REPOS})",
+        &[("MAX_SHOWN_REPOS", crate::ui::arg(MAX_SHOWN_REPOS.to_string()))],
+    )
+}
+
+#[cfg(test)]
+mod repos_heading_tests {
+    use super::*;
+
+    #[test]
+    fn the_heading_is_translated_and_filled() {
+        let key = "Repositories to show (up to {MAX_SHOWN_REPOS})";
+        for locale in zrzur_i18n::available() {
+            assert!(zrzur_i18n::I18n::get(*locale).is_translated(None, key), "{locale:?}");
+        }
+        let shown = repos_heading();
+        assert!(shown.contains('6') && !shown.contains('{'), "{shown}");
     }
 }

@@ -605,7 +605,7 @@ impl ProfileLook {
                     .gap(px(8.))
                     .text_size(px(13.))
                     .text_color(p.fg_muted)
-                    .child(t("Designs couldn't load.").into_owned())
+                    .child(crate::ui::dir_text::says(t("Designs couldn't load.")))
                     .child(
                         div()
                             .id("shelf-retry")
@@ -617,7 +617,7 @@ impl ProfileLook {
                     .into_any_element(),
             )
         } else if !loading && items.is_empty() {
-            Some(div().text_size(px(13.)).text_color(p.fg_muted).when(rtl, |d| d.text_right()).child(t("Nobody has published one yet.").into_owned()).into_any_element())
+            Some(div().text_size(px(13.)).text_color(p.fg_muted).when(rtl, |d| d.text_right()).child(crate::ui::dir_text::says(t("Nobody has published one yet."))).into_any_element())
         } else {
             None
         };

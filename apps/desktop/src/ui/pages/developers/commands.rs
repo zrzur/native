@@ -1155,7 +1155,7 @@ impl CommandsTab {
                     .child(
                         kit::start(div())
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(t("Fix these before saving:").into_owned()),
+                            .child(crate::ui::dir_text::says(t("Fix these before saving:"))),
                     )
                     .child(v_flex().mt(px(8.)).gap(px(2.)).children(all.iter().map(|pr| bullet(problem_text(pr))))),
                 tok::danger(),

@@ -222,6 +222,14 @@ where
         {
             bytes[a.start - hard.start..a.end - hard.start].fill(b'!');
         }
+        // A slash command's `/` reads with its Latin name: an 'a' (class L)
+        // stands for it, so `/play` in a right-to-left line stays `/play`
+        // (alone the neutral took the line's direction and read `play/`)
+        for i in command_slashes(&text[hard.clone()]) {
+            if bytes[i] == b'/' {
+                bytes[i] = b'a';
+            }
+        }
         let proxy = String::from_utf8(bytes).expect("atoms lie on char boundaries");
         let bidi = ParagraphBidiInfo::new(&proxy, Some(dir.level()));
 
@@ -368,6 +376,20 @@ fn after_leading_slash(text: &str, pos: usize) -> bool {
         return false;
     }
     back.next().is_none_or(|c| c.is_whitespace() || matches!(c, '\u{2066}'..='\u{2069}'))
+}
+
+/// Byte offsets of the `/` that starts a slash command with a Latin name
+/// (`/play`, `/quran start`): at the start of the text or after a space, an
+/// isolate mark or an opening bracket or quote, and followed by an ASCII
+/// letter or digit. Paths (`a/b`) and addresses (`https://`) are left alone.
+pub(crate) fn command_slashes(text: &str) -> impl Iterator<Item = usize> + '_ {
+    text.match_indices('/').map(|(i, _)| i).filter(move |&i| {
+        let next_ok = text[i + 1..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric());
+        let prev_ok = text[..i].chars().next_back().is_none_or(|c| {
+            c.is_whitespace() || matches!(c, '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '(' | '[' | '{' | '"' | '\'' | '«' | '“' | '‘')
+        });
+        next_ok && prev_ok
+    })
 }
 
 /// Break one hard line into line ranges (each with "ends at a forced
@@ -677,5 +699,33 @@ mod slash_tests {
         assert!(!after_leading_slash("a/b", 2));
         assert!(!after_leading_slash("https://x.y/path", 12));
         assert!(!after_leading_slash("/ x", 1));
+    }
+
+    #[test]
+    fn command_slashes_found() {
+        let found = |s: &str| super::command_slashes(s).collect::<Vec<_>>();
+        assert_eq!(found("/play"), vec![0]);
+        assert_eq!(found("شغّل /play الآن"), vec!["شغّل ".len()]);
+        assert_eq!(found("(/help)"), vec![1]);
+        assert!(found("a/b").is_empty());
+        assert!(found("https://x.y/path").is_empty());
+        assert!(found("1 / 2").is_empty());
+        assert!(found("/آية").is_empty());
+    }
+
+    #[test]
+    fn a_command_in_an_arabic_line_keeps_its_slash_in_front() {
+        use super::{BaseDirection, LayoutOptions, layout_paragraph};
+        use crate::Direction;
+        for text in ["اكتب /play للتشغيل", "/play"] {
+            let options = LayoutOptions { base: BaseDirection::Fixed(Direction::Rtl), max_width: f32::INFINITY, atoms: &[] };
+            let layout = layout_paragraph(text, &options, |s, _| s.chars().count() as f32);
+            let line = &layout.lines[0];
+            let slash = text.find('/').unwrap();
+            // the run holding the slash is left to right and also holds "play"
+            let run = line.runs.iter().find(|r| r.range.contains(&slash)).unwrap();
+            assert!(!run.is_rtl, "{text:?}: {:?}", line.runs);
+            assert!(text[run.range.clone()].contains("/play"), "{text:?}: {:?}", line.runs);
+        }
     }
 }
