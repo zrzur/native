@@ -52456,3 +52456,19 @@ msgstr "تسمح هذه الغرفة بدقة حتى 720p."
 #: native/apps/desktop/src/ui
 msgid "Invite to voice"
 msgstr "دعوة إلى المحادثة الصوتية"
+
+#: native/apps/desktop/src/ui
+msgid "Small card"
+msgstr "بطاقة صغيرة"
+
+#: native/apps/desktop/src/ui
+msgid "Medium card"
+msgstr "بطاقة متوسطة"
+
+#: native/apps/desktop/src/ui
+msgid "Large card"
+msgstr "بطاقة كبيرة"
+
+#: native/apps/desktop/src/ui
+msgid "Card size"
+msgstr "حجم البطاقة"

@@ -50614,3 +50614,19 @@ msgstr "В этой комнате доступно до 720p."
 #: native/apps/desktop/src/ui
 msgid "Invite to voice"
 msgstr "Пригласить в голосовой канал"
+
+#: native/apps/desktop/src/ui
+msgid "Small card"
+msgstr "Маленькая карточка"
+
+#: native/apps/desktop/src/ui
+msgid "Medium card"
+msgstr "Средняя карточка"
+
+#: native/apps/desktop/src/ui
+msgid "Large card"
+msgstr "Большая карточка"
+
+#: native/apps/desktop/src/ui
+msgid "Card size"
+msgstr "Размер карточки"

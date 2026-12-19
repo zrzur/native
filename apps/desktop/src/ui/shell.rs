@@ -396,7 +396,9 @@ impl Render for Shell {
             });
         // the quieter notice (web snackbar) over the bottom centre of the main area
         // the call's card, unless its own page is on screen
-        let on_call_page = matches!(&route_now, Route::Channel { channel, .. } if crate::voice::current_channel(cx).as_deref() == Some(channel.as_str()));
+        // (fixL) or a part / split view's side shows the call already
+        let on_call_page = matches!(&route_now, Route::Channel { channel, .. } if crate::voice::current_channel(cx).as_deref() == Some(channel.as_str()))
+            || crate::ui::voice::float::call_shown_elsewhere(&route_now, cx);
         let float = crate::ui::voice::float::render(&self.state, on_call_page, window, cx);
         // (lane voicex) Screen layout's parts on a tall window, else split view's side
         crate::ui::screen_parts::set_window(window, cx);

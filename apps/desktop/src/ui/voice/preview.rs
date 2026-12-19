@@ -131,8 +131,6 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
     let you_muted = |id: &str| voice::get(cx).is_some_and(|v| v.read(cx).volume(id) == 0.0);
     let hovered = HOVER.with(|h| h.borrow().clone());
     let previewable = may_preview(s, channel);
-    // (fixK) Discord's "Invite to Voice" under the people of your own call
-    let in_this_call = list.iter().any(|r| r.live);
     // Base: margin-block 4, inline-start 32 (gap-xl), inline-end 8; outline colour
     let mut col = v_flex().min_w_0().my(px(4.)).text_color(p.channels_default).rounded(px(10.));
     col = if is_rtl() { col.mr(px(32.)).ml(px(8.)) } else { col.ml(px(32.)).mr(px(8.)) };
@@ -230,27 +228,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                 .when(hover_card, |d| d.child(card(&key))),
         );
     }
-    if in_this_call && zrzur_core::permissions::can(&s.store, channel, zrzur_core::permissions::Permission::InviteOthers) {
-        let (st, ch) = (state.clone(), channel.to_owned());
-        col = col.child(
-            crate::ui::kit::hrow()
-                .id(SharedString::from(format!("vc-side-invite:{channel}")))
-                .min_w_0()
-                .min_h(px(34.))
-                .p(px(4.))
-                .gap(px(8.))
-                .rounded(px(10.))
-                .text_color(p.channels_default)
-                .hover(|d| d.bg(tok::nav_hover()).text_color(p.fg_primary))
-                .cursor_pointer()
-                .child(div().flex_none().size(px(24.)).flex().items_center().justify_center().child(super::icon("user-plus", 18., p.channels_default)))
-                .child(div().flex_1().min_w_0().truncate().text_size(px(15.)).line_height(px(22.4)).child(t("Invite to voice").into_owned()))
-                .child(super::icon(if is_rtl() { "caret-left" } else { "caret-right" }, 14., p.channels_default))
-                .on_click(move |_, window, cx| {
-                    crate::ui::modals::create_invite(window, cx, &st, &ch);
-                }),
-        );
-    }
+    // (fixL) inviting is the call bar's button only (Maher 2026-12-19)
     Some(col.into_any_element())
 }
 

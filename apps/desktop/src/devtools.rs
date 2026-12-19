@@ -142,7 +142,9 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         // `dlg mode custom`, `dlg hd on` drive it
                         "voice-picker-preview" => crate::ui::voice::screen::open_preview(&state, cx),
                         // (fixK) `voice-fake <channel> [people] [chat]`: the call view of
-                        // a made-up call in a window of its own (nothing is joined)
+                        // a made-up call in a window of its own (nothing is joined);
+                        // (fixL) `voice-fake <channel> [people] float`: the room's chat
+                        // with the floating call card over it
                         "voice-fake" => voice_fake_preview(state.clone(), rest.clone(), cx),
                         // (lane perffix) `voice-share-now [w h fps]`: the first screen at that size
                         "voice-share-now" => crate::voice::start_share(
@@ -445,6 +447,8 @@ struct VoiceFake {
     channel: String,
     call: crate::voice::VoiceState,
     chat: bool,
+    /// (fixL) the floating call card over the chat instead of the call view
+    float: bool,
     opened: std::time::Instant,
 }
 
@@ -479,7 +483,19 @@ impl gpui::Render for VoiceFake {
                 .child(gpui::div().text_size(gpui::px(14.)).text_color(tok).child("(the room's chat)"))
                 .into_any_element()
         });
-        let page = crate::ui::voice_channel::render_with(&self.state, &self.channel, chat, Some(&self.call), window, cx);
+        let page = if self.float {
+            gpui::div()
+                .relative()
+                .size_full()
+                .children(chat)
+                .child(crate::ui::voice::float::area_probe())
+                .child(crate::ui::voice::float::card(&self.state, &self.call, window, cx))
+                // its menus (sizes, More) open here too
+                .child(crate::ui::menus::overlay(cx))
+                .into_any_element()
+        } else {
+            crate::ui::voice_channel::render_with(&self.state, &self.channel, chat, Some(&self.call), window, cx)
+        };
         let page = gpui::div().flex_1().min_w_0().h_full().child(page);
         let row = gpui_component::h_flex() // ltr-ok: dev preview window, mirrored by hand
             .size_full()
@@ -494,9 +510,24 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
     use gpui::AppContext as _;
     use gpui::prelude::*;
     let mut words = rest.split_whitespace();
-    let channel = words.next().unwrap_or_default().to_owned();
+    let mut channel = words.next().unwrap_or_default().to_owned();
+    // (fixL) `auto`: a voice channel you may invite people to
+    if channel == "auto" {
+        let s = state.read(cx);
+        let mut ids: Vec<&String> = s
+            .store
+            .channels
+            .keys()
+            .filter(|c| crate::ui::voice_channel::is_voice(s, c) && zrzur_core::permissions::can(&s.store, c, zrzur_core::permissions::Permission::InviteOthers))
+            .collect();
+        ids.sort();
+        channel = ids.first().map(|c| c.to_string()).unwrap_or_default();
+        log::info!("voice-fake: channel {channel}");
+    }
     let count: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1).clamp(1, 12);
-    let chat = words.next() != Some("nochat");
+    let third = words.next();
+    let chat = third != Some("nochat");
+    let float = third == Some("float");
     let (me, others) = {
         let s = state.read(cx);
         let me = s.store.me().map(|u| u.id.clone()).unwrap_or_default();
@@ -514,7 +545,7 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
     let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(1440.), gpui::px(860.)), cx);
     let options = gpui::WindowOptions { window_bounds: Some(gpui::WindowBounds::Windowed(bounds)), ..Default::default() };
     cx.open_window(options, move |window, cx| {
-        let view = cx.new(|_| VoiceFake { state, channel, call, chat, opened: std::time::Instant::now() });
+        let view = cx.new(|_| VoiceFake { state, channel, call, chat, float, opened: std::time::Instant::now() });
         cx.new(|cx| gpui_component::Root::new(view, window, cx))
     })
     .detach_and_log_err(cx);

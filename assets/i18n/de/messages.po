@@ -52295,3 +52295,19 @@ msgstr "Dieser Raum erlaubt bis zu 720p."
 #: native/apps/desktop/src/ui
 msgid "Invite to voice"
 msgstr "Zum Sprachkanal einladen"
+
+#: native/apps/desktop/src/ui
+msgid "Small card"
+msgstr "Kleine Karte"
+
+#: native/apps/desktop/src/ui
+msgid "Medium card"
+msgstr "Mittlere Karte"
+
+#: native/apps/desktop/src/ui
+msgid "Large card"
+msgstr "Große Karte"
+
+#: native/apps/desktop/src/ui
+msgid "Card size"
+msgstr "Kartengröße"

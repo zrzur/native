@@ -50614,3 +50614,19 @@ msgstr "此房间最高允许 720p。"
 #: native/apps/desktop/src/ui
 msgid "Invite to voice"
 msgstr "邀请加入语音"
+
+#: native/apps/desktop/src/ui
+msgid "Small card"
+msgstr "小卡片"
+
+#: native/apps/desktop/src/ui
+msgid "Medium card"
+msgstr "中卡片"
+
+#: native/apps/desktop/src/ui
+msgid "Large card"
+msgstr "大卡片"
+
+#: native/apps/desktop/src/ui
+msgid "Card size"
+msgstr "卡片大小"

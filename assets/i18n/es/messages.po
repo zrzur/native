@@ -50614,3 +50614,19 @@ msgstr "Esta sala permite hasta 720p."
 #: native/apps/desktop/src/ui
 msgid "Invite to voice"
 msgstr "Invitar al canal de voz"
+
+#: native/apps/desktop/src/ui
+msgid "Small card"
+msgstr "Tarjeta pequeña"
+
+#: native/apps/desktop/src/ui
+msgid "Medium card"
+msgstr "Tarjeta mediana"
+
+#: native/apps/desktop/src/ui
+msgid "Large card"
+msgstr "Tarjeta grande"
+
+#: native/apps/desktop/src/ui
+msgid "Card size"
+msgstr "Tamaño de la tarjeta"

@@ -302,7 +302,10 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
 }
 
 /// `IconButton size="sm" variant="toolbar"` (36 px, toolbar colours)
-fn toolbar_button(id: &'static str, glyph: &'static str, label: String, on: impl Fn(&mut App) + 'static) -> AnyElement {
+/// (fixL) `on` gets the window the click came from: a handler that asked
+/// `cx.active_window()` for it and called `update` got nothing back, as that
+/// window is the one handling the click (the call bar's invite did nothing)
+fn toolbar_button(id: &'static str, glyph: &'static str, label: String, on: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
     div()
         .id(id)
         .size(px(36.))
@@ -320,7 +323,10 @@ fn toolbar_button(id: &'static str, glyph: &'static str, label: String, on: impl
         }))
         .child(crate::ui::kit::alive::sensor(id))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
-        .on_click(move |_, _, cx| on(cx))
+        .on_click(move |_, window, cx| {
+            log::info!("call bar: {id}");
+            on(window, cx)
+        })
         .into_any_element()
 }
 
@@ -382,6 +388,7 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_click(move |_, _, cx| {
             if !disabled {
+                log::info!("call bar: {id}");
                 on(cx)
             }
         })
@@ -609,18 +616,13 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
     let can_invite = server_call && channel.as_deref().is_some_and(|c| zrzur_core::permissions::can(&state.read(cx).store, c, zrzur_core::permissions::Permission::InviteOthers));
     let invite = can_invite.then(|| {
         let (st, ch) = (state.clone(), channel.clone().unwrap_or_default());
-        toolbar_button("vc-invite", "user-plus", t("Invite to voice").into_owned(), move |cx| {
-            if let Some(w) = cx.active_window() {
-                let (st, ch) = (st.clone(), ch.clone());
-                let _ = w.update(cx, move |_, window, cx| {
-                    crate::ui::modals::create_invite(window, cx, &st, &ch);
-                });
-            }
+        toolbar_button("vc-invite", "user-plus", t("Invite to voice").into_owned(), move |window, cx| {
+            crate::ui::modals::create_invite(window, cx, &st, &ch);
         })
     });
     let popout = (!own_window && !fullscreen && !crate::parity::popout::is_open()).then(|| {
         let st = state.clone();
-        toolbar_button("vc-popout", "arrow-square-out", t("Open in a new window").into_owned(), move |cx| crate::parity::popout::open(&st, cx))
+        toolbar_button("vc-popout", "arrow-square-out", t("Open in a new window").into_owned(), move |_, cx| crate::parity::popout::open(&st, cx))
     });
     let alone = server_call && !fullscreen && vs.focus.is_none() && vs.people.is_empty() && can_invite;
     let end = crate::ui::kit::hrow()
@@ -629,9 +631,9 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         .gap(px(8.))
         .p(px(8.))
         .justify_end()
-        .when(vs.focus.is_some(), |r| r.child(toolbar_button("vc-others", "users", others_label, |cx| voice::toggle_show_bar(cx))))
+        .when(vs.focus.is_some(), |r| r.child(toolbar_button("vc-others", "users", others_label, |_, cx| voice::toggle_show_bar(cx))))
         .children(popout)
-        .child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |cx| voice::toggle_fullscreen(cx)))
+        .when(!in_parts || fullscreen, |r| r.child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |_, cx| voice::toggle_fullscreen(cx))))
         .into_any_element();
     let end = if screen_focus { crate::ui::screens::call_bar::faded(end, fade) } else { Some(end) };
     v_flex()

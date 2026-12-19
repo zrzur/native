@@ -52293,3 +52293,19 @@ msgstr "This room allows up to 720p."
 #: native/apps/desktop/src/ui
 msgid "Invite to voice"
 msgstr "Invite to voice"
+
+#: native/apps/desktop/src/ui
+msgid "Small card"
+msgstr "Small card"
+
+#: native/apps/desktop/src/ui
+msgid "Medium card"
+msgstr "Medium card"
+
+#: native/apps/desktop/src/ui
+msgid "Large card"
+msgstr "Large card"
+
+#: native/apps/desktop/src/ui
+msgid "Card size"
+msgstr "Card size"

@@ -1,14 +1,17 @@
 //! The call while you look at another page (the web's
 //! `callCard/VoiceCallCardFloat.tsx`, `VoiceCallCardPiP.tsx` and
-//! `floatingDrag.ts`): a small card in a corner of the window with who is
-//! in the call (or the focused video), a click goes back to the call, and
-//! the call's small buttons. Drag it; it settles in the nearest corner,
+//! `floatingDrag.ts`): a small card over the main area with who is in the
+//! call (or the focused video), a click goes back to the call, and the
+//! call's small buttons. Drag it anywhere in the main area (a press only
+//! counts as a drag once the pointer moved 4 px, so a drag never opens the
+//! call); it stays where it was put, measured from its nearest corner, and
+//! comes in three sizes (right click, or "More" on the small card). Both are
 //! remembered on this device.
 
 use std::cell::{Cell, RefCell};
 
 use gpui::{
-    AnyElement, App, BoxShadow, Entity, InteractiveElement, IntoElement, ObjectFit, ParentElement, StatefulInteractiveElement, Styled,
+    AnyElement, App, BoxShadow, Entity, InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, Point, StatefulInteractiveElement, Styled,
     StyledImage as _, Window, div, hsla, img, point, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
@@ -21,14 +24,14 @@ use crate::ui::avatar::{avatar, user_avatar};
 use crate::ui::colors;
 use crate::voice::{self, Phase};
 
-/// Room between the card and the window's edge
-pub const EDGE_GAP: f32 = 16.;
-/// Room kept above the card (the channel header) and below (the composer)
+/// Room kept between the card and the main area's edges
+pub const EDGE_GAP: f32 = 8.;
+/// Where the card starts: this far in from the side...
+pub const START_GAP: f32 = 16.;
+/// ...and below the channel header
 pub const TOP_GAP: f32 = 16. + 56.;
-pub const BOTTOM_GAP: f32 = 16. + 56.;
-/// Size of the floating card
-pub const FLOAT_W: f32 = 300.;
-pub const FLOAT_H: f32 = 170.;
+/// How far the pointer moves (px) before a press becomes a drag
+pub const DRAG_THRESHOLD: f32 = 4.;
 
 /// A corner: top or bottom, left or right
 #[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
@@ -39,13 +42,115 @@ pub enum Corner {
     Br,
 }
 
+impl Corner {
+    fn left(self) -> bool {
+        matches!(self, Corner::Tl | Corner::Bl)
+    }
+    fn top(self) -> bool {
+        matches!(self, Corner::Tl | Corner::Tr)
+    }
+}
+
+/// Where the card is: its nearest corner and its distance from that
+/// corner's two edges, so it keeps its place when the window changes size
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Place {
+    pub corner: Corner,
+    pub dx: f32,
+    pub dy: f32,
+}
+
+/// The card's size, chosen from its menu (Maher 2026-12-19: small first)
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub enum CardSize {
+    #[default]
+    Small,
+    Medium,
+    Large,
+}
+
+impl CardSize {
+    pub const ALL: [CardSize; 3] = [CardSize::Small, CardSize::Medium, CardSize::Large];
+
+    /// Width and height of the card
+    pub fn dims(self) -> (f32, f32) {
+        match self {
+            CardSize::Small => (184., 92.),
+            CardSize::Medium => (256., 136.),
+            CardSize::Large => (300., 170.),
+        }
+    }
+    /// One button of the card's row
+    fn button(self) -> f32 {
+        match self {
+            CardSize::Small => 28.,
+            CardSize::Medium => 32.,
+            CardSize::Large => 34.,
+        }
+    }
+    fn glyph(self) -> f32 {
+        match self {
+            CardSize::Small => 16.,
+            CardSize::Medium => 17.,
+            CardSize::Large => 18.,
+        }
+    }
+    fn avatar(self) -> f32 {
+        match self {
+            CardSize::Small => 24.,
+            CardSize::Medium => 28.,
+            CardSize::Large => 32.,
+        }
+    }
+    fn gap(self) -> f32 {
+        match self {
+            CardSize::Small => 6.,
+            _ => 8.,
+        }
+    }
+    /// The small card keeps mute, deafen and hang up in its row; camera,
+    /// screen and its own window go under "More"
+    pub fn every_button(self) -> bool {
+        self != CardSize::Small
+    }
+    fn label(self) -> String {
+        match self {
+            CardSize::Small => t("Small card"),
+            CardSize::Medium => t("Medium card"),
+            CardSize::Large => t("Large card"),
+        }
+        .into_owned()
+    }
+}
+
+/// What is remembered on this device
+#[derive(Clone, Copy, PartialEq, Debug, Default, serde::Serialize, serde::Deserialize)]
+struct Saved {
+    #[serde(default)]
+    size: CardSize,
+    #[serde(default)]
+    place: Option<Place>,
+}
+
+/// A press on the card: where it went down (area pixels), the pointer's
+/// offset in the card, where the card is now, and whether it became a drag
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Drag {
+    press: (f32, f32),
+    off: (f32, f32),
+    pos: (f32, f32),
+    moved: bool,
+}
+
 thread_local! {
-    static CORNER: RefCell<Option<Corner>> = const { RefCell::new(None) };
-    /// A drag: the pointer's offset in the card, and where the card is now
-    static DRAG: Cell<Option<((f32, f32), (f32, f32))>> = const { Cell::new(None) };
-    /// The main content area (origin and size, window pixels), measured by
-    /// [`area_probe`]: the card stays inside it, never over the sidebar
-    static AREA: Cell<Option<((f32, f32), (f32, f32))>> = const { Cell::new(None) };
+    static SAVED: RefCell<Option<Saved>> = const { RefCell::new(None) };
+    static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
+    /// The last press was a drag: the click that ends it is not a click
+    static WAS_DRAG: Cell<bool> = const { Cell::new(false) };
+    /// The main content area of each window (origin and size, window
+    /// pixels), measured by [`area_probe`]: the card stays inside it, never
+    /// over the sidebar
+    static AREA: RefCell<std::collections::HashMap<gpui::WindowId, ((f32, f32), (f32, f32))>> = RefCell::new(Default::default());
 }
 
 /// Put inside the main content area (a `relative` box) next to the card:
@@ -53,10 +158,10 @@ thread_local! {
 /// main content's top-end corner.
 pub fn area_probe() -> impl IntoElement {
     gpui::canvas(
-        |bounds, _, _| {
+        |bounds, window, _| {
             let o = (bounds.origin.x / px(1.), bounds.origin.y / px(1.));
             let sz = (bounds.size.width / px(1.), bounds.size.height / px(1.));
-            AREA.with(|a| a.set(Some((o, sz))));
+            AREA.with(|a| a.borrow_mut().insert(window.window_handle().window_id(), (o, sz)));
         },
         |_, _, _, _| {},
     )
@@ -64,27 +169,50 @@ pub fn area_probe() -> impl IntoElement {
     .inset_0()
 }
 
-fn corner_path() -> std::path::PathBuf {
-    crate::session::data_dir().join("voice-card-corner.json")
+fn saved_path() -> std::path::PathBuf {
+    crate::session::data_dir().join("voice-card.json")
 }
 
-/// The corner the card was last put in (top right by default)
-fn saved_corner() -> Corner {
-    CORNER.with(|c| {
-        *c.borrow_mut()
-            .get_or_insert_with(|| std::fs::read(corner_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Corner::Tr))
+/// The card's place and size as saved (the older corner-only file is read
+/// once as the place)
+fn saved() -> Saved {
+    SAVED.with(|c| {
+        *c.borrow_mut().get_or_insert_with(|| {
+            std::fs::read(saved_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| {
+                let corner: Option<Corner> =
+                    std::fs::read(crate::session::data_dir().join("voice-card-corner.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+                Saved { size: CardSize::Small, place: corner.map(|c| Place { corner: c, dx: START_GAP, dy: TOP_GAP }) }
+            })
+        })
     })
 }
 
-fn save_corner(corner: Corner) {
-    CORNER.with(|c| *c.borrow_mut() = Some(corner));
+fn store(next: Saved) {
+    SAVED.with(|c| *c.borrow_mut() = Some(next));
     let _ = std::fs::create_dir_all(crate::session::data_dir());
-    if let Ok(json) = serde_json::to_vec(&corner) {
-        let _ = std::fs::write(corner_path(), json);
+    if let Ok(json) = serde_json::to_vec(&next) {
+        let _ = std::fs::write(saved_path(), json);
     }
 }
 
-/// Keep a card's top-left point so the whole card stays on screen
+/// The card's size now
+pub fn card_size() -> CardSize {
+    saved().size
+}
+
+/// Choose the card's size (kept on this device)
+pub fn set_card_size(size: CardSize, cx: &mut App) {
+    store(Saved { size, ..saved() });
+    cx.refresh_windows();
+}
+
+/// The first place: the main area's top-end corner (top left in a
+/// right-to-left language)
+pub fn default_place(rtl: bool) -> Place {
+    Place { corner: if rtl { Corner::Tl } else { Corner::Tr }, dx: START_GAP, dy: TOP_GAP }
+}
+
+/// Keep a card's top-left point so the whole card stays in the area
 pub fn clamp_to_view(p: (f32, f32), card: (f32, f32), view: (f32, f32)) -> (f32, f32) {
     let x = p.0.min(view.0 - card.0 - EDGE_GAP).max(EDGE_GAP);
     let y = p.1.min(view.1 - card.1 - EDGE_GAP).max(EDGE_GAP);
@@ -103,33 +231,78 @@ pub fn nearest_corner(top_left: (f32, f32), card: (f32, f32), view: (f32, f32)) 
     }
 }
 
-/// Where a card goes in a corner
-pub fn corner_position(corner: Corner, card: (f32, f32), view: (f32, f32)) -> (f32, f32) {
-    let x = if matches!(corner, Corner::Tl | Corner::Bl) { EDGE_GAP } else { view.0 - EDGE_GAP - card.0 };
-    let y = if matches!(corner, Corner::Tl | Corner::Tr) { TOP_GAP } else { view.1 - BOTTOM_GAP - card.1 };
+/// The card's top-left point for a place
+pub fn position_of(place: Place, card: (f32, f32), view: (f32, f32)) -> (f32, f32) {
+    let x = if place.corner.left() { place.dx } else { view.0 - place.dx - card.0 };
+    let y = if place.corner.top() { place.dy } else { view.1 - place.dy - card.1 };
     clamp_to_view((x, y), card, view)
 }
 
-/// A 34 px round button of the small card (`VoiceCallCardActions size="xs"`)
-fn small(id: &'static str, glyph: &'static str, label: String, fg: gpui::Hsla, bg: gpui::Hsla, disabled: bool, on: impl Fn(&mut App) + 'static) -> AnyElement {
+/// The place of a card whose top-left point is `pos`
+pub fn place_of(pos: (f32, f32), card: (f32, f32), view: (f32, f32)) -> Place {
+    let corner = nearest_corner(pos, card, view);
+    let dx = if corner.left() { pos.0 } else { view.0 - pos.0 - card.0 };
+    let dy = if corner.top() { pos.1 } else { view.1 - pos.1 - card.1 };
+    Place { corner, dx, dy }
+}
+
+/// Whether the pointer went far enough from where it was pressed to drag
+pub fn past_threshold(press: (f32, f32), now: (f32, f32)) -> bool {
+    let (dx, dy) = (now.0 - press.0, now.1 - press.1);
+    dx * dx + dy * dy >= DRAG_THRESHOLD * DRAG_THRESHOLD
+}
+
+/// The pointer moved to `now` during the press `d`: the press becomes a drag
+/// once past the threshold, then the card follows, inside the area
+fn follow(d: Drag, now: (f32, f32), card: (f32, f32), view: (f32, f32)) -> Drag {
+    if !d.moved && !past_threshold(d.press, now) {
+        return d;
+    }
+    Drag { moved: true, pos: clamp_to_view((now.0 - d.off.0, now.1 - d.off.1), card, view), ..d }
+}
+
+/// The press ends: a drag keeps the card where it was let go
+fn end_press(card: (f32, f32), view: (f32, f32)) -> bool {
+    let Some(d) = DRAG.with(|c| c.take()) else { return false };
+    if d.moved {
+        WAS_DRAG.with(|w| w.set(true));
+        let place = place_of(d.pos, card, view);
+        log::info!("voice card: moved to {place:?}");
+        store(Saved { place: Some(place), ..saved() });
+    }
+    true
+}
+
+/// A round-cornered button of the card (`VoiceCallCardActions size="xs"`)
+#[allow(clippy::too_many_arguments)]
+fn small(
+    id: &'static str,
+    size: CardSize,
+    glyph: &'static str,
+    label: String,
+    fg: gpui::Hsla,
+    bg: gpui::Hsla,
+    disabled: bool,
+    on: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
+) -> AnyElement {
     div()
         .id(id)
-        .size(px(34.))
+        .size(px(size.button()))
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
         // (lane buttons) no icon in a circle (Maher): the call bar's rounded square
-        .rounded(px(10.))
+        .rounded(px(if size == CardSize::Small { 8. } else { 10. }))
         .bg(bg)
         .when(disabled, |d| d.opacity(0.4))
         .when(!disabled, |d| d.cursor_pointer())
-        .child(icon(glyph, 18., fg))
+        .child(icon(glyph, size.glyph(), fg))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(move |_, _, cx| {
+        .on_click(move |ev, window, cx| {
             if !disabled {
-                on(cx)
+                on(ev.position(), window, cx)
             }
         })
         .into_any_element()
@@ -144,6 +317,83 @@ fn back_to_call(state: &Entity<AppState>, cx: &mut App) {
         None => return,
     };
     state.update(cx, |s, cx| s.navigate(route, cx));
+}
+
+/// The three sizes, the one in use marked
+fn size_entries() -> Vec<crate::ui::menus::Entry> {
+    use crate::ui::menus::{Entry, Item};
+    let now = card_size();
+    let mut out = vec![Entry::Heading(t("Card size").into_owned().into())];
+    for size in CardSize::ALL {
+        out.push(
+            Item::new(format!("pip-size-{size:?}"), size.label())
+                .selected(size == now)
+                .on(move |_, cx| set_card_size(size, cx))
+                .into(),
+        );
+    }
+    out
+}
+
+/// The card's menu: its sizes; on the small card, also the buttons it has
+/// no room for
+fn open_menu(state: &Entity<AppState>, at: Point<Pixels>, with_buttons: bool, window: &mut Window, cx: &mut App) {
+    use crate::ui::menus::{Build, Entry, Item, Menu};
+    let st = state.clone();
+    let build: Build = std::rc::Rc::new(move |_, cx| {
+        let mut entries = Vec::new();
+        if with_buttons && let Some(v) = voice::get(cx) {
+            let vs = v.read(cx);
+            let sharing = vs.sharing();
+            let st3 = st.clone();
+            let st4 = st.clone();
+            entries.push(
+                Item::new("pip-more-camera", if vs.camera_on() { t("Stop camera") } else { t("Start camera") }.into_owned())
+                    .icon(if vs.camera_on() { "video-camera" } else { "video-camera-slash" })
+                    .disabled(vs.phase != Phase::Connected || vs.camera_busy)
+                    .on(|_, cx| voice::toggle_camera(cx))
+                    .into(),
+            );
+            entries.push(
+                Item::new("pip-more-share", if sharing { t("Stop sharing") } else { t("Share screen") }.into_owned())
+                    .icon("monitor-arrow-up")
+                    .disabled(vs.phase != Phase::Connected || vs.share_busy)
+                    .on(move |_, cx| super::screen::toggle(&st3, cx))
+                    .into(),
+            );
+            entries.push(
+                Item::new("pip-more-popout", t("Open in a new window").into_owned())
+                    .icon("arrow-square-out")
+                    .on(move |_, cx| crate::parity::popout::open(&st4, cx))
+                    .into(),
+            );
+            entries.push(Entry::Divider);
+        }
+        entries.extend(size_entries());
+        Menu::new(entries)
+    });
+    crate::ui::menus::open_at(at, Some(state), build, window, cx);
+}
+
+/// (fixL, Maher 2026-12-19) the call is on screen beside the page already:
+/// a part of the tall layout shows it (the call, its screen share, or the
+/// room as a place), or split view's side is the room. The card would only
+/// repeat it then.
+pub fn call_shown_elsewhere(route: &Route, cx: &App) -> bool {
+    let Some(room) = voice::current_channel(cx) else { return false };
+    let is_room = |path: &str| matches!(crate::ui::tabs::path_route(path), Route::Channel { channel, .. } if channel == room);
+    if crate::ui::screen_parts::on_for(route) {
+        if crate::ui::screen_parts::tower_on() {
+            return false;
+        }
+        let side = crate::ui::tabs::side_path();
+        return crate::ui::settings::screen_layout::get().parts.iter().filter(|p| !p.folded).any(|p| match p.kind.as_str() {
+            "call" | "stage" => true,
+            "place" => p.path.as_deref().is_some_and(is_room) || side.as_deref().is_some_and(is_room),
+            _ => false,
+        });
+    }
+    crate::ui::tabs::split_shown() && crate::ui::tabs::side_path().as_deref().is_some_and(is_room)
 }
 
 /// The card; nothing when there is no call or its page is shown
@@ -162,17 +412,25 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
     }
     // a focused video shows in the card: keep receiving it
     voice::mark_seen(cx);
+    Some(card(state, v.read(cx), window, cx))
+}
+
+/// The card for the call `vs` (also drawn by the dev-only `voice-fake …
+/// float`, where its buttons reach no call)
+pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Window, cx: &App) -> AnyElement {
     let p = colors(cx);
-    let vs = v.read(cx);
     let s = state.read(cx);
     let vp = window.viewport_size();
     // positions are local to the main area (the card is drawn inside it);
     // pointer positions come in window pixels, less the area's origin
-    let (origin, view) = AREA.with(|a| a.get()).unwrap_or(((0., 0.), (vp.width / px(1.), vp.height / px(1.))));
-    let card = ((FLOAT_W).min(view.0 - 2. * EDGE_GAP).max(0.), (FLOAT_H).min(view.1 - 2. * EDGE_GAP).max(0.));
-    let at = match DRAG.with(|d| d.get()) {
-        Some((_, pos)) => pos,
-        None => corner_position(saved_corner(), card, view),
+    let (origin, view) = AREA.with(|a| a.borrow().get(&window.window_handle().window_id()).copied()).unwrap_or(((0., 0.), (vp.width / px(1.), vp.height / px(1.))));
+    let size = card_size();
+    let (w, h) = size.dims();
+    let card = (w.min(view.0 - 2. * EDGE_GAP).max(0.), h.min(view.1 - 2. * EDGE_GAP).max(0.));
+    let drag = DRAG.with(|d| d.get());
+    let at = match drag {
+        Some(d) => d.pos,
+        None => position_of(saved().place.unwrap_or_else(|| default_place(crate::ui::is_rtl())), card, view),
     };
     let server = match vs.channel.as_deref().and_then(|c| s.store.channels.get(c)) {
         Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
@@ -185,26 +443,28 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
     if let Some(k) = vs.focus.as_ref() {
         super::views::shown(k, card.0, card.1);
     }
+    let face = size.avatar();
     let inner: AnyElement = match video {
         Some(image) => img(image).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain).into_any_element(),
         None => {
             let me = vs.me.clone().unwrap_or_default();
-            let mut row = crate::ui::kit::hrow().flex_wrap().justify_center().items_center().gap(px(8.));
+            let mut row = crate::ui::kit::hrow().flex_wrap().justify_center().items_center().gap(px(size.gap()));
             let mut people: Vec<(String, bool)> = vec![(me.clone(), vs.muted() || vs.deafened() || !vs.can_speak)];
             people.extend(vs.people.iter().map(|p| (p.id.clone(), p.muted)));
+            let badge = if size == CardSize::Small { 14. } else { 16. };
             for (id, muted) in people {
                 let speaking = vs.is_speaking(&id);
                 row = row.child(
                     div()
                         .relative()
-                        .size(px(36.))
+                        .size(px(face + 4.))
                         .flex()
                         .items_center()
                         .justify_center()
                         .rounded_full()
                         .border_2()
                         .border_color(if speaking { tok::presence_online() } else { gpui::transparent_black() })
-                        .child(avatar(user_avatar(s, &id, server.as_deref()), 32., &p, None))
+                        .child(avatar(user_avatar(s, &id, server.as_deref()), face, &p, None))
                         .when(muted, |d| {
                             d.child(
                                 // one clean ring (lane detailA)
@@ -214,7 +474,7 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
                                     .absolute()
                                     .right(px(-4.))
                                     .bottom(px(-4.))
-                                    .size(px(16.))
+                                    .size(px(badge))
                                     .flex()
                                     .items_center()
                                     .justify_center()
@@ -222,7 +482,7 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
                                     .border_2()
                                     .border_color(tok::bg_raised())
                                     .bg(tok::danger_strong())
-                                    .child(icon("microphone-slash", 10., gpui::white())),
+                                    .child(icon("microphone-slash", badge - 6., gpui::white())),
                             )
                         }),
                 );
@@ -234,7 +494,7 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
     let back = div()
         .id("pip-back")
         .flex_1()
-        .min_h(px(44.))
+        .min_h(px(face + 8.))
         .w_full()
         .flex()
         .items_center()
@@ -244,8 +504,10 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
         .child(inner)
         .tooltip(crate::ui::kit::tooltip::tooltip(t("Return to voice channel").into_owned()))
         .on_click(move |_, _, cx| {
-            // the end of a drag is not a click
-            if DRAG.with(|d| d.get()).is_none() {
+            // a press that moved the card is a drag, not a click
+            let dragged = WAS_DRAG.with(|w| w.replace(false)) || DRAG.with(|d| d.get()).is_some_and(|d| d.moved);
+            if !dragged {
+                log::info!("voice card: back to the call");
                 back_to_call(&st, cx)
             }
         });
@@ -255,58 +517,73 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
     let neutral = crate::ui::frame::mix(tok::fg_primary(), tok::bg_raised(), 0.10);
     let (st1, st2, st3) = (state.clone(), state.clone(), state.clone());
     let sharing = vs.sharing();
+    let every = size.every_button();
     let actions = crate::ui::kit::hrow()
         .flex_none()
-        .gap(px(8.))
+        .gap(px(size.gap()))
         .justify_center()
         .child(small(
             "pip-mic",
+            size,
             if unmuted { "microphone" } else { "microphone-slash" },
             if unmuted { t("Mute") } else { t("Unmute") }.into_owned(),
             if unmuted { tok::fg_primary() } else { tok::danger() },
             if unmuted { neutral } else { tok::danger_muted() },
             !vs.can_speak,
-            move |cx| voice::toggle_mute(&st1, cx),
+            move |_, _, cx| voice::toggle_mute(&st1, cx),
         ))
         .child(small(
             "pip-deafen",
+            size,
             if deaf { "headphones-slash" } else { "speaker-high" },
             if vs.deafened() { t("Undeafen") } else { t("Deafen") }.into_owned(),
             if deaf { tok::danger() } else { tok::fg_primary() },
             if deaf { tok::danger_muted() } else { neutral },
             !vs.can_hear,
-            move |cx| voice::toggle_deafen(&st2, cx),
+            move |_, _, cx| voice::toggle_deafen(&st2, cx),
         ))
-        .child(small(
-            "pip-camera",
-            if vs.camera_on() { "video-camera" } else { "video-camera-slash" },
-            if vs.camera_on() { t("Stop camera") } else { t("Start camera") }.into_owned(),
-            if vs.camera_on() { tok::on_accent() } else { tok::fg_primary() },
-            if vs.camera_on() { tok::accent() } else { neutral },
-            vs.phase != Phase::Connected || vs.camera_busy,
-            |cx| voice::toggle_camera(cx),
-        ))
-        .child(small(
-            "pip-share",
-            "monitor-arrow-up",
-            if sharing { t("Stop sharing") } else { t("Share screen") }.into_owned(),
-            if sharing { tok::on_accent() } else { tok::fg_primary() },
-            if sharing { tok::accent() } else { neutral },
-            vs.phase != Phase::Connected || vs.share_busy,
-            move |cx| super::screen::toggle(&st3, cx),
-        ))
-        // (lane parity) Discord's "Pop Out": the call in a window of its own
-        .child({
-            let st = state.clone();
-            small("pip-popout", "arrow-square-out", t("Open in a new window").into_owned(), tok::fg_primary(), neutral, false, move |cx| {
-                crate::parity::popout::open(&st, cx)
+        .when(every, |r| {
+            r.child(small(
+                "pip-camera",
+                size,
+                if vs.camera_on() { "video-camera" } else { "video-camera-slash" },
+                if vs.camera_on() { t("Stop camera") } else { t("Start camera") }.into_owned(),
+                if vs.camera_on() { tok::on_accent() } else { tok::fg_primary() },
+                if vs.camera_on() { tok::accent() } else { neutral },
+                vs.phase != Phase::Connected || vs.camera_busy,
+                |_, _, cx| voice::toggle_camera(cx),
+            ))
+            .child(small(
+                "pip-share",
+                size,
+                "monitor-arrow-up",
+                if sharing { t("Stop sharing") } else { t("Share screen") }.into_owned(),
+                if sharing { tok::on_accent() } else { tok::fg_primary() },
+                if sharing { tok::accent() } else { neutral },
+                vs.phase != Phase::Connected || vs.share_busy,
+                move |_, _, cx| super::screen::toggle(&st3, cx),
+            ))
+            // (lane parity) Discord's "Pop Out": the call in a window of its own
+            .child({
+                let st = state.clone();
+                small("pip-popout", size, "arrow-square-out", t("Open in a new window").into_owned(), tok::fg_primary(), neutral, false, move |_, _, cx| {
+                    crate::parity::popout::open(&st, cx)
+                })
             })
         })
-        .child(small("pip-leave", "phone-disconnect", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), false, |cx| voice::leave(cx)));
+        // the small card: camera, screen, its own window and the sizes
+        .when(!every, |r| {
+            let st = state.clone();
+            r.child(small("pip-more", size, "dots-three", t("More").into_owned(), tok::fg_primary(), neutral, false, move |at, window, cx| {
+                open_menu(&st, at, true, window, cx)
+            }))
+        })
+        .child(small("pip-leave", size, "phone-disconnect", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), false, |_, _, cx| voice::leave(cx)));
 
-    let dragging = DRAG.with(|d| d.get()).is_some();
-    Some(
-        v_flex()
+    let dragging = drag.is_some_and(|d| d.moved);
+    let st_menu = state.clone();
+    let pad = if size == CardSize::Small { 6. } else { 8. };
+    v_flex()
             .id("voice-pip")
             .absolute()
             .left(px(at.0))
@@ -315,9 +592,9 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
             .h(px(card.1))
             .items_center()
             .justify_end()
-            .gap(px(8.))
-            .p(px(8.))
-            .rounded(px(16.))
+            .gap(px(size.gap()))
+            .p(px(pad))
+            .rounded(px(if size == CardSize::Small { 14. } else { 16. }))
             .bg(tok::bg_raised())
             .border_1()
             .border_color(tok::border_subtle())
@@ -325,9 +602,22 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
             .text_color(tok::fg_primary())
             .when(dragging, |d| d.cursor_grabbing())
             .on_mouse_down(gpui::MouseButton::Left, move |ev, window, _| {
-                let (x, y) = (ev.position.x / px(1.) - origin.0, ev.position.y / px(1.) - origin.1);
-                DRAG.with(|d| d.set(Some(((x - at.0, y - at.1), at))));
+                let press = (ev.position.x / px(1.) - origin.0, ev.position.y / px(1.) - origin.1);
+                WAS_DRAG.with(|w| w.set(false));
+                DRAG.with(|d| d.set(Some(Drag { press, off: (press.0 - at.0, press.1 - at.1), pos: at, moved: false })));
                 window.refresh();
+            })
+            // a press let go without moving (before the window listeners below
+            // were put in place)
+            .on_mouse_up(gpui::MouseButton::Left, move |_, window, _| {
+                if end_press(card, view) {
+                    window.refresh();
+                }
+            })
+            // the size menu
+            .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+                cx.stop_propagation();
+                open_menu(&st_menu, ev.position, false, window, cx);
             })
             .child(back)
             .child(actions)
@@ -339,28 +629,30 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
                             return;
                         }
                         window.on_mouse_event(move |ev: &gpui::MouseMoveEvent, phase, window, _| {
-                            if !phase.bubble() || !ev.dragging() {
+                            if !phase.bubble() {
                                 return;
                             }
-                            if let Some((off, _)) = DRAG.with(|d| d.get()) {
-                                let p = clamp_to_view(
-                                    (ev.position.x / px(1.) - origin.0 - off.0, ev.position.y / px(1.) - origin.1 - off.1),
-                                    card,
-                                    view,
-                                );
-                                DRAG.with(|d| d.set(Some((off, p))));
-                                window.refresh();
+                            // the button came up outside the window: the press is over
+                            if !ev.dragging() {
+                                if end_press(card, view) {
+                                    window.refresh();
+                                }
+                                return;
+                            }
+                            if let Some(d) = DRAG.with(|d| d.get()) {
+                                let now = (ev.position.x / px(1.) - origin.0, ev.position.y / px(1.) - origin.1);
+                                let next = follow(d, now, card, view);
+                                if next != d {
+                                    DRAG.with(|c| c.set(Some(next)));
+                                    window.refresh();
+                                }
                             }
                         });
                         window.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, window, _| {
                             if !phase.bubble() {
                                 return;
                             }
-                            if let Some((_, pos)) = DRAG.with(|d| d.take()) {
-                                // a press without a move is a click: the corner stays
-                                if pos != corner_position(saved_corner(), card, view) {
-                                    save_corner(nearest_corner(pos, card, view));
-                                }
+                            if end_press(card, view) {
                                 window.refresh();
                             }
                         });
@@ -369,21 +661,85 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
                 .absolute()
                 .inset_0(),
             )
-            .into_any_element(),
-    )
+            .into_any_element()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const VIEW: (f32, f32) = (1200., 800.);
+
     #[test]
-    fn a_card_settles_in_the_nearest_corner() {
-        let view = (1200., 800.);
-        let card = (FLOAT_W, FLOAT_H);
-        assert_eq!(nearest_corner((10., 10.), card, view), Corner::Tl);
-        assert_eq!(nearest_corner((900., 600.), card, view), Corner::Br);
-        assert_eq!(corner_position(Corner::Tr, card, view), (1200. - 16. - 300., 72.));
-        assert_eq!(corner_position(Corner::Bl, card, view), (16., 800. - 72. - 170.));
+    fn a_card_starts_in_the_top_end_corner() {
+        let card = CardSize::Small.dims();
+        assert_eq!(position_of(default_place(false), card, VIEW), (1200. - 16. - card.0, 72.));
+        assert_eq!(position_of(default_place(true), card, VIEW), (16., 72.));
+    }
+
+    #[test]
+    fn a_card_stays_where_it_was_put() {
+        let card = CardSize::Medium.dims();
+        for pos in [(40., 300.), (700., 90.), (500., 600.), (EDGE_GAP, EDGE_GAP)] {
+            let place = place_of(pos, card, VIEW);
+            let back = position_of(place, card, VIEW);
+            assert!((back.0 - pos.0).abs() < 0.01 && (back.1 - pos.1).abs() < 0.01, "{pos:?} -> {back:?}");
+        }
+        // measured from its nearest corner: it keeps its distance to the
+        // bottom-right edges when the window grows
+        let place = place_of((900., 600.), card, VIEW);
+        assert_eq!(place.corner, Corner::Br);
+        assert_eq!(position_of(place, card, (1400., 900.)), (1100., 700.));
+    }
+
+    #[test]
+    fn a_card_never_leaves_the_area() {
+        let card = CardSize::Large.dims();
+        assert_eq!(clamp_to_view((-50., 5000.), card, VIEW), (EDGE_GAP, 800. - card.1 - EDGE_GAP));
+        let far = Place { corner: Corner::Tl, dx: 5000., dy: -20. };
+        assert_eq!(position_of(far, card, VIEW), (1200. - card.0 - EDGE_GAP, EDGE_GAP));
+    }
+
+    #[test]
+    fn a_small_move_is_still_a_click() {
+        assert!(!past_threshold((100., 100.), (100., 100.)));
+        assert!(!past_threshold((100., 100.), (102., 103.)));
+        assert!(past_threshold((100., 100.), (104., 100.)));
+        assert!(past_threshold((100., 100.), (100., 96.)));
+        let card = CardSize::Small.dims();
+        let press = Drag { press: (100., 100.), off: (20., 20.), pos: (80., 80.), moved: false };
+        // under the threshold the card does not move and it is not a drag
+        let d = follow(press, (102., 101.), card, VIEW);
+        assert_eq!(d, press);
+        // past it, the card follows the pointer, down and to the right too
+        let d = follow(d, (160., 240.), card, VIEW);
+        assert!(d.moved);
+        assert_eq!(d.pos, (140., 220.));
+        // once a drag, small moves follow as well
+        let d = follow(d, (161., 240.), card, VIEW);
+        assert_eq!(d.pos, (141., 220.));
+    }
+
+    #[test]
+    fn sizes_go_from_small_to_large() {
+        assert_eq!(CardSize::default(), CardSize::Small);
+        let [s, m, l] = CardSize::ALL.map(CardSize::dims);
+        assert!(s.0 < m.0 && m.0 < l.0 && s.1 < m.1 && m.1 < l.1);
+        assert_eq!(l, (300., 170.));
+        // the small card keeps mute, deafen, More and hang up on one row
+        let row = |n: f32, size: CardSize| n * size.button() + (n - 1.) * size.gap() + 12.;
+        assert!(row(4., CardSize::Small) <= s.0);
+        assert!(row(6., CardSize::Medium) <= m.0);
+        assert!(row(6., CardSize::Large) <= l.0);
+        assert!(!CardSize::Small.every_button() && CardSize::Medium.every_button());
+    }
+
+    #[test]
+    fn saved_choices_read_back() {
+        let s = Saved { size: CardSize::Large, place: Some(Place { corner: Corner::Bl, dx: 30., dy: 40. }) };
+        let json = serde_json::to_vec(&s).unwrap();
+        assert_eq!(serde_json::from_slice::<Saved>(&json).unwrap(), s);
+        // an older file without a size gives the small card
+        assert_eq!(serde_json::from_slice::<Saved>(b"{}").unwrap().size, CardSize::Small);
     }
 }
