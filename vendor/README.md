@@ -116,6 +116,8 @@ on an upgrade and offered upstream.
   over a few frames (`Window::queue_smooth_scroll`, `step_smooth_scroll` in
   `src/window.rs`, exponential with `SMOOTH_TIME` 30 ms) as pixel events at
   the pointer; touchpads and reduced motion scroll directly.
+- A list's scroll handler is called after the list is let go (`src/elements/list.rs`,
+  27.0.1): a handler that asked the list anything closed the app.
 - `ListState::estimate_unmeasured_heights` (`src/elements/list.rs`): items not
   measured yet count as the average measured height, items spliced in get
   that guess, and a width change keeps each item's old height as its guess,

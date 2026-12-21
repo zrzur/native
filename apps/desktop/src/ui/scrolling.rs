@@ -223,6 +223,18 @@ mod tests {
         assert!(slower.speed < normal.speed && normal.speed < faster.speed);
     }
 
+    /// 27.0.1: a wheel notch in any chat closed the app. The chat's scroll
+    /// handler asks the list where it is, and GPUI's list called it while
+    /// it was still borrowed. The vendored list now calls it once it is
+    /// free (gpui's own tests do not run in this workspace, so the change is
+    /// guarded here; on screen: test-27.0.1/ov/wheel.ps1).
+    #[test]
+    fn the_list_tells_its_scroll_handler_once_it_is_free() {
+        let list = include_str!("../../../../vendor/gpui/src/elements/list.rs");
+        assert!(list.contains("let handler = list_state.0.borrow_mut().scroll_handler.take();"));
+        assert!(!list.contains("if let Some(handler) = self.scroll_handler.as_mut()"));
+    }
+
     #[test]
     fn reduced_motion_turns_smooth_off() {
         // smooth is off by default since 27.0.1; turned on, reduced motion still stops it

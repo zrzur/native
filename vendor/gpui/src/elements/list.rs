@@ -893,13 +893,12 @@ impl StateInner {
         height: Pixels,
         delta: Point<Pixels>,
         current_view: EntityId,
-        window: &mut Window,
         cx: &mut App,
-    ) {
+    ) -> Option<ListScrollEvent> {
         // Drop scroll events after a reset, since we can't calculate
         // the new logical scroll top without the item heights
         if self.reset || delta.y == px(0.) {
-            return;
+            return None;
         }
 
         let padding = self.last_padding.unwrap_or_default();
@@ -919,24 +918,18 @@ impl StateInner {
             self.follow_state.stop_following();
         }
 
-        if let Some(handler) = self.scroll_handler.as_mut() {
-            let visible_range = Self::visible_range(&self.items, height, scroll_top);
-            handler(
-                &ListScrollEvent {
-                    visible_range,
-                    count: self.items.summary().count,
-                    is_scrolled: self.scroll_anchor.is_some(),
-                    is_following_tail: matches!(
-                        self.follow_state,
-                        FollowState::Tail { is_following: true }
-                    ),
-                },
-                window,
-                cx,
-            );
-        }
-
         cx.notify(current_view);
+        // (Zrzur) told by the caller, once the list is no longer borrowed: a
+        // handler that asked the list anything ("at the end?") crashed
+        Some(ListScrollEvent {
+            visible_range: Self::visible_range(&self.items, height, scroll_top),
+            count: self.items.summary().count,
+            is_scrolled: self.scroll_anchor.is_some(),
+            is_following_tail: matches!(
+                self.follow_state,
+                FollowState::Tail { is_following: true }
+            ),
+        })
     }
 
     fn logical_scroll_top(&self) -> ListOffset {
@@ -1648,14 +1641,22 @@ impl Element for List {
                 accumulated_scroll_delta =
                     accumulated_scroll_delta.coalesce(ScrollDelta::Pixels(event.felt_delta()));
                 let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
-                list_state.0.borrow_mut().scroll(
+                let scrolled = list_state.0.borrow_mut().scroll(
                     &scroll_top,
                     height,
                     pixel_delta,
                     current_view,
-                    window,
                     cx,
-                )
+                );
+                if let Some(event) = scrolled {
+                    let handler = list_state.0.borrow_mut().scroll_handler.take();
+                    if let Some(mut handler) = handler {
+                        handler(&event, window, cx);
+                        // unless it set another one
+                        let state = &mut *list_state.0.borrow_mut();
+                        state.scroll_handler.get_or_insert(handler);
+                    }
+                }
             }
         });
 
