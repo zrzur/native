@@ -41,4 +41,21 @@ impl Api {
     pub async fn handoff_allow(&self, code: &str) -> Result<()> {
         self.send_raw(Method::POST, &format!("/auth/session/handoff/{}/allow", seg(code)), None, &Extra::default()).await.map(|_| ())
     }
+
+    /// `POST /auth/session/handoff` with `qr` (proposal 0058 D2): signed
+    /// out, ask a phone that is signed in to let this app in. The answer is
+    /// `{ code, secret, expires_in, number }`: show `code` as a QR
+    /// (`zrzur://qr-sign-in?code=…`) and `number` beside it.
+    pub async fn handoff_start_qr(&self, name: &str) -> Result<Value> {
+        let body = serde_json::json!({ "name": name, "qr": true });
+        self.request(Method::POST, "/auth/session/handoff", Some(body), &Extra::default()).await
+    }
+
+    /// `POST /auth/session/handoff/:code/claim` with the secret: `{ result:
+    /// "Waiting" }` until the phone allows it, then `{ result: "Success",
+    /// …session }` once.
+    pub async fn handoff_claim(&self, code: &str, secret: &str) -> Result<Value> {
+        let body = serde_json::json!({ "secret": secret });
+        self.request(Method::POST, &format!("/auth/session/handoff/{}/claim", seg(code)), Some(body), &Extra::default()).await
+    }
 }
