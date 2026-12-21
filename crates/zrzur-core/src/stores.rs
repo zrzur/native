@@ -46,6 +46,8 @@ pub type PrivateSink = Box<dyn Fn(&str, &Value) -> bool + Send>;
 pub struct Stores {
     disk: Disk,
     queue: WriteQueue,
+    /// Told when a write is queued, so the writer can sleep while none waits
+    wake: Option<Box<dyn Fn() + Send>>,
     /// Where [`PRIVATE_KEYS`] are saved (the open account's encrypted cache)
     private: Option<PrivateSink>,
     pub sync: Sync,
@@ -135,6 +137,7 @@ impl Stores {
             server_folders: hydrate(&disk),
             queue: WriteQueue::default(),
             private: None,
+            wake: None,
             disk,
         }
     }
@@ -182,6 +185,7 @@ impl Stores {
         if self.sync.touch_if_syncable(key, now_ms()) {
             self.queue.touch(SyncStore::KEY, now);
         }
+        self.queued();
     }
 
     fn persist(&self, key: &str) {
@@ -202,6 +206,23 @@ impl Stores {
         };
         if let Err(e) = self.disk.set(key, &value) {
             log::warn!("state: could not save {key}: {e}");
+        }
+    }
+
+    /// `wake` is called whenever a write is queued: the writer sleeps until
+    /// then instead of waking on a timer.
+    pub fn set_wake(&mut self, wake: impl Fn() + Send + 'static) {
+        self.wake = Some(Box::new(wake));
+    }
+
+    /// When the next queued write is due; `None`: nothing waits.
+    pub fn next_due(&self) -> Option<Instant> {
+        self.queue.next_due()
+    }
+
+    fn queued(&self) {
+        if let Some(wake) = &self.wake {
+            wake();
         }
     }
 
@@ -242,6 +263,7 @@ impl Stores {
             self.queue.touch(key, now);
         }
         self.queue.touch(SyncStore::KEY, now);
+        self.queued();
     }
 
     /// `save()`: the body for `Api::set_settings(&body, Some(ts))`, or
@@ -255,6 +277,7 @@ impl Stores {
         let body = sync.take_payload(self, ts);
         self.sync = sync;
         self.queue.touch(SyncStore::KEY, Instant::now());
+        self.queued();
         Some((body, ts))
     }
 }

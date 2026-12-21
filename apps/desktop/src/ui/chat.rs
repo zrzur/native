@@ -700,6 +700,8 @@ impl ChatView {
                     }
                     this.place_pending = current.as_ref().and_then(|c| this.places.get(c).cloned());
                     this.channel = current;
+                    // a room still counting down its slowmode: the timer wakes for it
+                    crate::wake::started();
                     this.update_placeholder(window, cx);
                     this.restore_draft(window, cx);
                     this.reply_to = None;
@@ -723,10 +725,24 @@ impl ChatView {
             }),
         ];
 
-        // Typing marks expire on their own; redraw once a second while any show.
+        // Typing marks expire on their own; redraw once a second while any
+        // show (or a slowmode wait counts down), asleep otherwise.
+        let mut woken = crate::wake::typing_or_wait();
         let typing_timer = cx.spawn(async move |this, cx| {
+            use futures::StreamExt as _;
             loop {
-                cx.background_executor().timer(Duration::from_secs(1)).await;
+                let busy = this
+                    .read_with(cx, |this, cx| {
+                        this.channel.as_deref().is_some_and(|c| {
+                            !this.state.read(cx).store.typing_in(c).is_empty() || crate::ui::messages::slowmode::ticking(c)
+                        })
+                    })
+                    .unwrap_or(false);
+                if busy {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                } else if woken.next().await.is_none() {
+                    break;
+                }
                 let alive = this
                     .update(cx, |this, cx| {
                         let expired = this.state.update(cx, |s, _| s.store.expire_typing());

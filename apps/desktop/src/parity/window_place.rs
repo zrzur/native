@@ -109,7 +109,7 @@ fn place_of(bounds: WindowBounds) -> Option<WindowPlace> {
     (place.width >= 200. && place.height >= 150. && place.x > -30000. && place.y > -30000.).then_some(place)
 }
 
-/// Writes the place when it changes (looked at every two seconds, and once
+/// Writes the place when it changes (looked at every half minute, and once
 /// more when the app quits).
 pub fn watch(window: AnyWindowHandle, cx: &mut App) {
     let read = move |cx: &mut App| window.update(cx, |_, w, _| place_of(w.window_bounds())).ok().flatten();
@@ -133,7 +133,8 @@ struct Watch {
 impl gpui::Global for Watch {}
 
 /// (lane toggles) Settings › Desktop: on keeps the place (looked at every
-/// two seconds), off drops the look at once.
+/// half minute: the quit saves it anyway, this only covers a crash; it was
+/// every two seconds, a wake for nothing), off drops the look at once.
 pub fn set_enabled(on: bool, cx: &mut App) {
     let Some(window) = cx.try_global::<Watch>().map(|w| w.window) else { return };
     if !on {
@@ -147,7 +148,7 @@ pub fn set_enabled(on: bool, cx: &mut App) {
     let mut last = crate::desktop::load().window;
     let task = cx.spawn(async move |cx: &mut AsyncApp| {
         loop {
-            cx.background_executor().timer(Duration::from_secs(2)).await;
+            cx.background_executor().timer(Duration::from_secs(30)).await;
             let Some(now) = cx.update(|cx| read(cx)) else { continue };
             if Some(now) != last && may_keep() {
                 last = Some(now);

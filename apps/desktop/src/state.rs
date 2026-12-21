@@ -188,10 +188,18 @@ impl AppState {
             signin: Default::default(),
         };
         state.resume_session(cx);
-        // typing notices expire on their own
+        // typing notices expire on their own: every 2 s while any shows,
+        // asleep otherwise (a new notice wakes it)
+        let mut woken = crate::wake::typing_or_wait();
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            use futures::StreamExt as _;
             loop {
-                cx.background_executor().timer(Duration::from_secs(2)).await;
+                let busy = this.read_with(cx, |this, _| this.store.typing.values().any(|u| !u.is_empty())).unwrap_or(false);
+                if busy {
+                    cx.background_executor().timer(Duration::from_secs(2)).await;
+                } else if woken.next().await.is_none() {
+                    break;
+                }
                 let alive = this.update(cx, |this, cx| {
                     if !this.store.expire_typing().is_empty() {
                         cx.notify();
@@ -709,7 +717,11 @@ impl AppState {
                 let shared = std::sync::Arc::new((*e).clone());
                 // (settings changed on another device: the core applies them to
                 // the stores, SyncWorker REMOTE->LOCAL)
+                let typing = matches!(*e, zrzur_core::types::EventV1::ChannelStartTyping { .. });
                 let changes = self.store.apply(*e);
+                if typing {
+                    crate::wake::started();
+                }
                 // (lane functest) the open server went away for us (kicked,
                 // banned, deleted, left on another device): away from it, as
                 // the web's `ServerHome.tsx` (`!server()` -> "/") does

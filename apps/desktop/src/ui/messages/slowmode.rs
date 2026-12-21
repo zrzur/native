@@ -21,6 +21,7 @@ thread_local! {
 /// `UserSlowmodes`: remember each channel's wait.
 pub fn on_gateway(e: &EventV1, cx: &mut App) {
     if let EventV1::UserSlowmodes { slowmodes } = e {
+        crate::wake::started();
         let now = Instant::now();
         WAITS.with(|w| {
             let mut w = w.borrow_mut();

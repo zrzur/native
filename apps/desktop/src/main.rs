@@ -37,6 +37,7 @@ mod subscribers;
 use zrzur_design as theme;
 mod ui;
 mod voice;
+mod wake;
 
 use gpui::prelude::*;
 use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowOptions, px, size};

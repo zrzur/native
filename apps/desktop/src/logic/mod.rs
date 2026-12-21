@@ -26,13 +26,37 @@ pub fn stores() -> &'static Mutex<Stores> {
     zrzur_core::stores::global_or_init(&crate::platform::services::DesktopPaths, || sys_locale::get_locales().collect())
 }
 
-/// Starts the disk writer (every 300 ms it writes the stores whose delay is
-/// over) and the settings sync. Call once at startup.
+/// Starts the disk writer and the settings sync. Call once at startup.
+///
+/// The writer sleeps while no write waits (it used to wake every 300 ms for
+/// nothing): a queued write wakes it, it waits until that write is due,
+/// writes, and sleeps again.
 pub fn init(cx: &mut gpui::App) {
-    let _ = stores();
+    use futures::StreamExt as _;
+    let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
+    stores().lock().set_wake(move || {
+        let _ = tx.unbounded_send(());
+    });
     cx.spawn(async move |cx| {
         loop {
-            cx.background_executor().timer(std::time::Duration::from_millis(300)).await;
+            let next = stores().lock().next_due();
+            match next {
+                None => {
+                    if rx.next().await.is_none() {
+                        break;
+                    }
+                }
+                Some(at) => {
+                    let wait = at.saturating_duration_since(std::time::Instant::now());
+                    if !wait.is_zero() {
+                        // a sooner write (one without a delay) may be queued meanwhile
+                        let timer = cx.background_executor().timer(wait);
+                        futures::pin_mut!(timer);
+                        let _ = futures::future::select(timer, rx.next()).await;
+                    }
+                }
+            }
+            while let Ok(Some(())) = rx.try_next() {}
             stores().lock().flush_due();
         }
     })
