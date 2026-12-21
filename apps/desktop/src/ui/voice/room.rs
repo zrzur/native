@@ -139,13 +139,84 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
     out
 }
 
-/// `Participants`: the grid, or the focus and the strip
+/// The speaking ring's glow reaches 3 px outside a tile (kit presence
+/// `Ring`): the tiles keep that much room from the scrolled area's edges,
+/// which cut it otherwise
+const RING_ROOM: f32 = 4.;
+/// People side by side under a large tile
+const PER_ROW: usize = 4;
+const TOGGLE_H: f32 = 28.;
+
+/// (Maher 2026-12-21) The people under a large tile: never more than four in
+/// a row and always four whole ones, the rest four by four beneath. Two rows
+/// at once (one in a low call); with more, a part of the next one shows and
+/// the wheel goes on. Gives a tile's width and height and the rows' height.
+pub(super) fn others_rows(n: usize, w: f32, h: f32) -> (f32, f32, f32) {
+    let gap = 8.;
+    let total = n.div_ceil(PER_ROW).max(1);
+    let shown = total.min(if h < 420. { 1 } else { 2 });
+    let share = if shown == 1 { 0.2 } else { 0.34 };
+    let by_h = ((h * share - gap * (shown as f32 - 1.)) / shown as f32).max(72.) * 16. / 9.;
+    let tile_w = by_h.min((w - gap * (PER_ROW as f32 - 1.)) / PER_ROW as f32).max(1.);
+    let tile_h = tile_w * 9. / 16.;
+    let more = if total > shown { gap + tile_h * 0.3 } else { 0. };
+    (tile_w, tile_h, shown as f32 * tile_h + (shown as f32 - 1.) * gap + more)
+}
+
+/// The people of [`others_rows`], everyone but `big`
+pub(super) fn others_grid(list: &[TileData], big: &TileData, (tile_w, tile_h, height): (f32, f32, f32), p: &Palette) -> AnyElement {
+    let gap = 8.;
+    let row_w = PER_ROW as f32 * tile_w + (PER_ROW as f32 - 1.) * gap + 1.;
+    let mut rows = crate::ui::kit::hrow().flex_none().w(px(row_w)).flex_wrap().justify_center().gap(px(gap));
+    for d in list.iter().filter(|d| d.key != big.key) {
+        rows = rows.child(div().flex_none().child(tile::render(d, tile_w, tile_h, p)));
+    }
+    v_flex()
+        .id("vc-others-rows")
+        .flex_none()
+        .w_full()
+        .h(px(height + RING_ROOM * 2.))
+        .p(px(RING_ROOM))
+        .items_center()
+        .overflow_y_scroll()
+        .child(rows)
+        .into_any_element()
+}
+
+/// Hides the people under a large tile and brings them back: right above
+/// them, with how many they are
+fn others_toggle(shown: bool, n: usize) -> AnyElement {
+    let label = if shown { t("Hide others") } else { t("Show others") }.into_owned();
+    crate::ui::kit::hrow()
+        .flex_none()
+        .w_full()
+        .h(px(TOGGLE_H))
+        .justify_center()
+        .child(
+            crate::ui::kit::hrow()
+                .id("vc-others")
+                .h(px(TOGGLE_H))
+                .px(px(10.))
+                .gap(px(6.))
+                .rounded(px(8.))
+                .cursor_pointer()
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_secondary())
+                .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
+                .active(|d| d.opacity(0.8))
+                .on_click(|_, _, cx| voice::toggle_show_bar(cx))
+                .child(icon("users", 16., tok::fg_secondary()))
+                .child(label)
+                .child(div().text_color(tok::fg_muted()).child(n.to_string()))
+                .child(icon(if shown { "caret-down" } else { "caret-up" }, 14., tok::fg_muted())),
+        )
+        .into_any_element()
+}
+
+/// `Participants`: the grid, or the focus and the others under it
 fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceState, p: &Palette) -> AnyElement {
     let (aw, ah) = AREA.with(|a| a.get());
-    // the speaking ring's glow reaches 3 px outside a tile (kit presence
-    // `Ring`): the tiles keep that much room from the scrolled area's edges,
-    // which cut it otherwise
-    const RING_ROOM: f32 = 4.;
     let (aw, ah) = ((aw - RING_ROOM * 2.).max(1.), (ah - RING_ROOM * 2.).max(1.));
     let gap = 8.;
     let focused = vs.focus.as_ref().and_then(|k| list.iter().find(|d| &d.key == k));
@@ -172,8 +243,11 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
             call.overflow_y_scroll().child(div().flex_none().w_full().p(px(RING_ROOM)).child(grid)).into_any_element()
         }
         Some(big) => {
-            let strip_h = if vs.show_bar { (ah * 0.2).max(100.) } else { 0. };
-            let fh = (ah - strip_h - 4. - RING_ROOM * 2.).max(60.);
+            let others = list.iter().filter(|d| d.key != big.key).count();
+            let row = others_rows(others, aw, ah);
+            let strip_h = if vs.show_bar && others > 0 { row.2 + 4. + RING_ROOM * 2. } else { 0. };
+            let bar_h = if others > 0 { TOGGLE_H + 4. } else { 0. };
+            let fh = (ah - strip_h - bar_h - RING_ROOM * 2.).max(60.);
             // a picture keeps its own shape; a person 16:9
             let (w, h) = match &big.image {
                 Some(img) => {
@@ -188,20 +262,8 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
                 }
             };
             let focus_box = div().h_0().flex_1().flex().flex_col().justify_center().items_center().min_w_0().max_w_full().p(px(RING_ROOM)).child(tile::render(big, w, h, p));
-            // (lane screens) `justify-content: safe center`: centred while the
-            // tiles fit, from the start (and scrolling) once they do not, so
-            // none is cut at either end; each tile keeps its size (a tall
-            // window gave a 0.2 x height strip whose tiles were squeezed)
-            let others = list.iter().filter(|d| d.key != big.key).count() as f32;
-            let tile_w = strip_h * 16. / 9.;
-            let fits = others * tile_w + (others - 1.).max(0.) * gap <= aw;
-            let mut strip = h_flex().id("vc-strip").flex_none().w_full().h(px(strip_h + RING_ROOM * 2.)).p(px(RING_ROOM)).gap(px(gap)).when(fits, |d| d.justify_center()).overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
-            if vs.show_bar {
-                for d in list.iter().filter(|d| d.key != big.key) {
-                    strip = strip.child(div().flex_none().child(tile::render(d, tile_w, strip_h, p)));
-                }
-            }
-            call.child(focus_box).child(strip).into_any_element()
+            let strip = (vs.show_bar && others > 0).then(|| others_grid(list, big, row, p));
+            call.child(focus_box).children((others > 0).then(|| others_toggle(vs.show_bar, others))).children(strip).into_any_element()
         }
     }
 }
@@ -595,7 +657,6 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
             .when(own_window, |v| v.child(crate::ui::kit::hrow().flex_none().w_full().justify_center().pb(px(12.)).child(actions(state, vs, server_call, cx))))
             .into_any_element();
     }
-    let others_label = if vs.show_bar { t("Hide others") } else { t("Show others") }.into_owned();
     let full_label = if fullscreen { t("Exit full screen") } else { t("Full screen") }.into_owned();
     let channel = vs.channel.clone();
     let st = state.clone();
@@ -633,7 +694,6 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         .gap(px(8.))
         .p(px(8.))
         .justify_end()
-        .when(vs.focus.is_some(), |r| r.child(toolbar_button("vc-others", "users", others_label, |_, cx| voice::toggle_show_bar(cx))))
         .children(popout)
         .when(!in_parts || fullscreen, |r| r.child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |_, cx| voice::toggle_fullscreen(cx))))
         .into_any_element();
@@ -733,6 +793,24 @@ mod tests {
         // on a shared screen
         assert_eq!(call_row(false), CallRow::Actions);
         assert_eq!(call_row(true), CallRow::Essentials);
+    }
+
+    #[test]
+    fn four_whole_people_in_a_row_under_a_large_tile() {
+        for (w, h) in [(1180., 850.), (700., 850.), (1900., 900.), (480., 400.)] {
+            for n in 1..=16 {
+                let (tw, th, height) = super::others_rows(n, w, h);
+                assert!(4. * tw + 3. * 8. <= w + 0.5, "{n} in {w}: {tw}");
+                assert!(height >= th && height < h * 0.6, "{n} in {w}x{h}: {height}");
+            }
+        }
+        // the fifth goes beneath, nobody of eight is hidden, of nine some are
+        let rows = |n| {
+            let (_, th, height) = super::others_rows(n, 1180., 850.);
+            (height + 8.) / (th + 8.)
+        };
+        assert!((rows(4) - 1.).abs() < 0.01 && (rows(5) - 2.).abs() < 0.01 && (rows(8) - 2.).abs() < 0.01);
+        assert!(rows(9) > 2.1 && rows(9) < 3.);
     }
 
     #[test]

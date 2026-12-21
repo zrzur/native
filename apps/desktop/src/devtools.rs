@@ -213,6 +213,12 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                             if who == "me" {
                                 who = crate::voice::get(cx).and_then(|v| v.read(cx).me.clone()).unwrap_or_default();
                             }
+                            // `share`: the shared screen of the call
+                            if who == "share" {
+                                let id = crate::voice::get(cx).and_then(|v| v.read(cx).media.iter().find(|(_, m)| m.screen).map(|(id, _)| id.clone()));
+                                crate::voice::set_focus(id.map(|id| (id, zrzur_voice::VideoSource::Screen)), cx);
+                                return;
+                            }
                             let src = if it.next() == Some("screen") { zrzur_voice::VideoSource::Screen } else { zrzur_voice::VideoSource::Camera };
                             // (lane perffix) sets the focus (a screen that starts is
                             // already focused by itself, so a toggle took it away);

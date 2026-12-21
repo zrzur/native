@@ -331,21 +331,18 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut 
     let others_label = if vs.show_bar { t("Hide others") } else { t("Show others") }.into_owned();
     let tiles: AnyElement = match focused {
         Some(big) => {
-            let strip_h = if vs.show_bar { (inner_h * 0.25).max(64.) } else { 0. };
-            let fh = inner_h - strip_h - 12.;
-            let mut strip = h_flex().id("dm-strip").h(px(strip_h)).gap(px(8.)).justify_center().overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
-            if vs.show_bar {
-                for d in list.iter().filter(|d| d.key != big.key) {
-                    strip = strip.child(tile::render(d, strip_h * 16. / 9., strip_h, &p));
-                }
-            }
+            // four in a row, the rest beneath, as in a voice room
+            let others = list.iter().filter(|d| d.key != big.key).count();
+            let row = super::room::others_rows(others, vw * 0.6, inner_h);
+            let strip = (vs.show_bar && others > 0).then(|| super::room::others_grid(&list, &big, row, &p));
+            let fh = inner_h - if strip.is_some() { row.2 + 20. } else { 0. };
             v_flex()
                 .flex_1()
                 .min_h_0()
                 .gap(px(12.))
                 .items_center()
                 .child(tile::render(&big, fh * 16. / 9., fh, &p))
-                .child(strip)
+                .children(strip)
                 .into_any_element()
         }
         None => {

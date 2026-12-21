@@ -653,7 +653,12 @@ pub fn dev_fake_call(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         };
         let mut ids: Vec<String> = s.store.members.keys().filter(|(sv, u)| *sv == server && *u != me).map(|(_, u)| u.clone()).collect();
         ids.sort();
+        // more people than the server's loaded members: anybody known here
+        let mut more: Vec<String> = s.store.users.keys().filter(|u| **u != me && !ids.contains(u)).cloned().collect();
+        more.sort();
+        ids.extend(more);
         ids.truncate(count);
+        println!("fake call: /server/{server}/channel/{channel} with {}", ids.len());
         (me, ids)
     };
     entity(cx).update(cx, |v, cx| {

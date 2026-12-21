@@ -128,8 +128,11 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         // GPUI clips the frame square
         Some(image) => img(image.clone()).size_full().rounded(px(11.)).object_fit(ObjectFit::Contain).into_any_element(),
         None => {
-            let size = (h * 0.3).min(112.).max(48.);
-            div().size_full().flex().items_center().justify_center().child(avatar(d.avatar.clone(), size, p, None)).into_any_element()
+            // a low tile (four in a row in a narrow call): the picture stays
+            // clear of the name beneath it
+            let low = h < 110.;
+            let size = if low { (h * 0.4).clamp(20., 40.) } else { (h * 0.3).min(112.).max(48.) };
+            div().size_full().flex().items_center().justify_center().when(low, |d| d.items_start().pt(px(h * 0.12))).child(avatar(d.avatar.clone(), size, p, None)).into_any_element()
         }
     };
 
@@ -177,10 +180,10 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         .min_w_0()
         .max_w_full()
         .gap(px(8.))
-        .px(px(10.))
-        .py(px(4.))
-        .rounded(px(10.))
-        .text_size(px(13.))
+        .px(px(if h < 110. { 7. } else { 10. }))
+        .py(px(if h < 110. { 1. } else { 4. }))
+        .rounded(px(if h < 110. { 7. } else { 10. }))
+        .text_size(px(if h < 110. { 11.5 } else { 13. }))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(gpui::white())
         .bg(rgba(0x000000a6))
@@ -189,7 +192,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
     let overlay = div()
         .absolute()
         .inset_0()
-        .p(px(10.))
+        .p(px(if h < 110. { 5. } else { 10. }))
         .flex()
         .items_end()
         .child(plate)
