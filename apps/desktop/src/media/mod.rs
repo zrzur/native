@@ -18,6 +18,7 @@
 //!   `media-test <url-or-path>`.
 
 pub mod download;
+pub mod keys;
 pub mod player;
 
 use std::collections::HashMap;

@@ -50832,3 +50832,9 @@ msgstr "Показывать мою камеру"
 
 msgid "Show people without video"
 msgstr "Показывать участников без видео"
+
+msgid "Play here"
+msgstr "Смотреть здесь"
+
+msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
+msgstr "При просмотре здесь загружается плеер самого сайта: он занимает больше памяти, и сайт видит ваше посещение. Это можно отключить в настройках конфиденциальности."

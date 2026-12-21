@@ -52511,3 +52511,9 @@ msgstr "Show my own camera"
 
 msgid "Show people without video"
 msgstr "Show people without video"
+
+msgid "Play here"
+msgstr "Play here"
+
+msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
+msgstr "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."

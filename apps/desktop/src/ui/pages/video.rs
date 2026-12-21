@@ -755,7 +755,7 @@ impl Page {
         };
         // the browser button only shows when the player cannot play here
         let plays = crate::ui::web_player::inline_enabled() && !crate::ui::web_player::failed(&format!("video:{}:{}", video.site, video.id));
-        let open = parts::icon_button(&p, "video-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), if plays { Variant::Outlined } else { Variant::Filled })
+        let open = parts::icon_button(&p, "video-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), if plays || crate::ui::web_player::supported() { Variant::Outlined } else { Variant::Filled })
             .on_click(move |_, window, cx| crate::ui::interactions::open_link(&page, window, cx));
         // the site's own player plays here (Windows: a web view, as the
         // web's frame); elsewhere the stage opens the site in the browser
@@ -790,6 +790,16 @@ impl Page {
                     .into_any_element();
             }
         }
+        // players are off by default (memory): a press here turns them on, as
+        // the switch on the privacy page does, and starts this video
+        let path = video.path();
+        let here = (crate::ui::web_player::supported() && !crate::ui::web_player::inline_enabled()).then(|| {
+            parts::button(&p, "video-here", t("Play here").into_owned(), Variant::Filled).on_click(cx.listener(move |_, _, _, cx| {
+                crate::ui::web_player::set_always_load(true);
+                start_video(&path);
+                cx.notify();
+            }))
+        });
         v_flex()
             .size_full()
             .child(header(Icon::new(L::Play).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned()))
@@ -818,7 +828,17 @@ impl Page {
                                 .text_color(tok::fg_secondary())
                                 .child(crate::ui::dir_text::says_line(crate::ui::tf("{0} video", &[name.into()]))),
                         )
-                        .child(open),
+                        .child(hrow().gap(px(8.)).children(here).child(open))
+                        .children(crate::ui::web_player::supported().then(|| {
+                            div()
+                                .max_w(px(420.))
+                                .px(px(16.))
+                                .text_center()
+                                .text_size(px(12.5))
+                                .line_height(px(18.))
+                                .text_color(tok::fg_muted())
+                                .child(crate::ui::dir_text::says(t("Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings.")))
+                        })),
                 ),
             )
             .into_any_element()

@@ -144,6 +144,10 @@ on an upgrade and offered upstream.
   bytes as `img()` does, for tests. Pictures made in code are held within a
   budget (`code_images` in `src/elements/img.rs`).
 
+- `App::hide_cursor_until_mouse_moves` (`src/app.rs`): the platform's own
+  call, open to the app (a video full screen hides the pointer with its
+  controls).
+
 ## gpui-base 1.0.0 (Apache-2.0, Longbridge)
 
 - Inputs show mixed Arabic and Latin in visual order:
@@ -206,6 +210,7 @@ notice at its top. Compared with the crates.io sources (`gpui` 0.3.0,
 `gpui_platform_windows` 0.3.0, `gpui_platform_apple` 0.3.0,
 `gpui_renderer_wgpu` 0.3.0, `gpui-base` 1.0.0).
 
+- `vendor/gpui/src/app.rs`
 - `vendor/gpui/src/elements/div.rs`
 - `vendor/gpui/src/elements/img.rs`
 - `vendor/gpui/src/elements/list.rs`
