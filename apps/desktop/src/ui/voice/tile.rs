@@ -58,6 +58,34 @@ impl TileData {
     pub fn is_screen(&self) -> bool {
         self.key.1 == VideoSource::Screen
     }
+
+    /// A plain camera tile for tests
+    #[cfg(test)]
+    pub fn test(id: &str) -> Self {
+        TileData {
+            key: (id.to_owned(), VideoSource::Camera),
+            name: id.to_owned(),
+            avatar: None,
+            me: false,
+            speaking: false,
+            muted: false,
+            deafened: false,
+            muted_by_you: false,
+            server_muted: false,
+            server_deafened: false,
+            camera: false,
+            sharing: false,
+            quality: None,
+            image: None,
+            stream_audio: false,
+            stream_muted: false,
+            focused: false,
+            screen_full: false,
+            live: None,
+            joined: true,
+            menu: None,
+        }
+    }
 }
 
 /// The plate's small round button (`StreamSoundButton`, 28 px)

@@ -50823,3 +50823,12 @@ msgstr "返回游戏"
 #: native/apps/desktop/src/overlay
 msgid "Drag a part to move it. Pinned parts stay over the game."
 msgstr "拖动部件即可移动。已固定的部件会留在游戏上方。"
+
+msgid "Grid view"
+msgstr "网格视图"
+
+msgid "Show my own camera"
+msgstr "显示我的摄像头"
+
+msgid "Show people without video"
+msgstr "显示没有视频的人"

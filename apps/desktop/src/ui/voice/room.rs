@@ -136,7 +136,71 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
         out.push(person);
         out.extend(screen);
     }
-    out
+    view_options(out, vs.hide_own_camera, vs.hide_without_video)
+}
+
+/// The call's "More" options on the tiles: your own camera shows your
+/// picture instead; people without a camera (and not sharing) leave the
+/// tiles. If that would leave nothing, everyone stays.
+pub(crate) fn view_options(mut tiles: Vec<TileData>, hide_own_camera: bool, hide_without_video: bool) -> Vec<TileData> {
+    if hide_own_camera {
+        for t in tiles.iter_mut().filter(|t| t.me && t.key.1 == VideoSource::Camera) {
+            t.image = None;
+            t.camera = false;
+        }
+    }
+    if hide_without_video {
+        let kept: Vec<TileData> = tiles.iter().filter(|t| t.key.1 == VideoSource::Screen || t.camera).cloned().collect();
+        if !kept.is_empty() {
+            return kept;
+        }
+    }
+    tiles
+}
+
+/// The call's "More" menu (Discord's "..."): the grid, your own camera,
+/// people without video, and the voice settings.
+pub(crate) fn more_menu(state: &Entity<AppState>, at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut App) {
+    use crate::ui::menus::{self, Entry, Item, Menu};
+    let st = state.clone();
+    let build: menus::Build = std::rc::Rc::new(move |_, cx| {
+        let Some(v) = voice::get(cx) else { return Menu::new(vec![]) };
+        let vs = v.read(cx);
+        let (grid, own, without) = (vs.focus.is_none(), !vs.hide_own_camera, !vs.hide_without_video);
+        let check = |item: Item, on: bool| if on { item.action("check") } else { item };
+        let st = st.clone();
+        let mut menu = Menu::new(vec![
+            Entry::from(check(
+                Item::new("vc-more-grid", t("Grid view").into_owned()).keep_open().on(|_, cx| {
+                    voice::update(cx, |vs, _| vs.focus = None);
+                    menus::refresh(cx);
+                }),
+                grid,
+            )),
+            Entry::from(check(
+                Item::new("vc-more-own", t("Show my own camera").into_owned()).keep_open().on(|_, cx| {
+                    voice::update(cx, |vs, _| vs.hide_own_camera = !vs.hide_own_camera);
+                    menus::refresh(cx);
+                }),
+                own,
+            )),
+            Entry::from(check(
+                Item::new("vc-more-without", t("Show people without video").into_owned()).keep_open().on(|_, cx| {
+                    voice::update(cx, |vs, _| vs.hide_without_video = !vs.hide_without_video);
+                    menus::refresh(cx);
+                }),
+                without,
+            )),
+            Entry::Divider,
+            Item::new("vc-more-settings", t("Voice settings").into_owned())
+                .icon("sliders-horizontal")
+                .on(move |_, cx| st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("voice".into()), cx)))
+                .into(),
+        ]);
+        menu.min_w = 260.;
+        menu
+    });
+    menus::open_at(at, Some(state), build, window, cx);
 }
 
 /// The speaking ring's glow reaches 3 px outside a tile (kit presence
@@ -688,12 +752,15 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         let st = state.clone();
         toolbar_button("vc-popout", "arrow-square-out", t("Open in a new window").into_owned(), move |_, cx| crate::parity::popout::open(&st, cx))
     });
+    let st_more = state.clone();
+    let more = toolbar_button("vc-more", "dots-three", t("More").into_owned(), move |window, cx| more_menu(&st_more, window.mouse_position(), window, cx));
     let end = crate::ui::kit::hrow()
         .flex_1()
         .self_center()
         .gap(px(8.))
         .p(px(8.))
         .justify_end()
+        .child(more)
         .children(popout)
         .when(!in_parts || fullscreen, |r| r.child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |_, cx| voice::toggle_fullscreen(cx))))
         .into_any_element();
@@ -811,6 +878,32 @@ mod tests {
         };
         assert!((rows(4) - 1.).abs() < 0.01 && (rows(5) - 2.).abs() < 0.01 && (rows(8) - 2.).abs() < 0.01);
         assert!(rows(9) > 2.1 && rows(9) < 3.);
+    }
+
+    #[test]
+    fn more_menu_options_filter_the_tiles() {
+        use super::view_options;
+        let tile = |id: &str, me: bool, camera: bool, screen: bool| {
+            let mut t = super::TileData::test(id);
+            t.me = me;
+            t.camera = camera;
+            if screen {
+                t.key.1 = zrzur_voice::VideoSource::Screen;
+            }
+            t
+        };
+        let all = vec![tile("me", true, true, false), tile("a", false, false, false), tile("b", false, true, false), tile("a", false, false, true)];
+        // nothing hidden: all four
+        assert_eq!(view_options(all.clone(), false, false).len(), 4);
+        // your own camera off: your tile stays, without its video
+        let own = view_options(all.clone(), true, false);
+        assert_eq!(own.len(), 4);
+        assert!(!own[0].camera);
+        // without video left out; shares stay
+        let kept: Vec<_> = view_options(all.clone(), false, true).into_iter().map(|t| (t.key.0, t.key.1 == zrzur_voice::VideoSource::Screen)).collect();
+        assert_eq!(kept, vec![("me".to_string(), false), ("b".to_string(), false), ("a".to_string(), true)]);
+        // nobody with video: everyone stays rather than an empty call
+        assert_eq!(view_options(vec![tile("a", false, false, false)], false, true).len(), 1);
     }
 
     #[test]

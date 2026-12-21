@@ -52665,3 +52665,12 @@ msgstr "العودة إلى اللعبة"
 #: native/apps/desktop/src/overlay
 msgid "Drag a part to move it. Pinned parts stay over the game."
 msgstr "اسحب أي جزء لتحريكه. الأجزاء المثبّتة تبقى فوق اللعبة."
+
+msgid "Grid view"
+msgstr "عرض الشبكة"
+
+msgid "Show my own camera"
+msgstr "إظهار كاميرتي"
+
+msgid "Show people without video"
+msgstr "إظهار من ليس لديهم فيديو"

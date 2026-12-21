@@ -56,6 +56,9 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 open_category_menu(&state, &server, &category, channels, at_fixed, window, cx)
             }
             "menu-channel" => open_channel_menu(&state, &a(0), at_fixed, window, cx),
+            // the call's "More" menu and the microphone menu, at `x y`
+            "menu-call-more" => crate::ui::voice::room::more_menu(&state, at, window, cx),
+            "menu-mic" => crate::ui::pages::device_menu::open(crate::ui::pages::device_menu::DeviceKind::Input, at, &state, window, cx),
             "menu-message" => {
                 let target = MessageMenuTarget {
                     channel: a(0),

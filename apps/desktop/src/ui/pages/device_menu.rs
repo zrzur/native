@@ -120,6 +120,30 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
                 .into_any_element()
         })));
     }
+    // the microphone's noise suppression, as Discord's "Input profile" (it was
+    // only in Settings): the level now, its four choices beside it
+    if input {
+        entries.push(Entry::Divider);
+        let current = settings.suppression;
+        let levels = zrzur_voice::Suppression::ALL
+            .into_iter()
+            .map(|level| {
+                let mut item = Item::new(format!("device-ns-{level:?}"), crate::ui::voice_settings::suppression_name(level))
+                    .selected(level == current)
+                    .on(move |_, cx| {
+                        crate::voice::update_settings(cx, move |s: &mut Settings| s.suppression = level);
+                    });
+                if level == current {
+                    item = item.action("check");
+                }
+                item.into()
+            })
+            .collect();
+        entries.push(Entry::Sub(
+            Item::new("device-noise", t("Noise suppression").into_owned()).sub(crate::ui::voice_settings::suppression_name(current)),
+            levels,
+        ));
+    }
     entries.push(Entry::Divider);
     // `SliderRow`: the label, then the slider (0..200 %, the desktop's range)
     entries.push(Entry::Custom(Rc::new(move |_, cx| {

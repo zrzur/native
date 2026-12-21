@@ -50823,3 +50823,12 @@ msgstr "Вернуться в игру"
 #: native/apps/desktop/src/overlay
 msgid "Drag a part to move it. Pinned parts stay over the game."
 msgstr "Перетащите часть, чтобы переместить её. Закреплённые части остаются поверх игры."
+
+msgid "Grid view"
+msgstr "Сетка"
+
+msgid "Show my own camera"
+msgstr "Показывать мою камеру"
+
+msgid "Show people without video"
+msgstr "Показывать участников без видео"

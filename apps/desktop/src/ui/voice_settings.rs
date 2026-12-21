@@ -203,7 +203,7 @@ fn volume(p: &Palette, id: &'static str, value: f32, input: bool) -> impl IntoEl
         .child(slider_value(p, format!("{:.0}%", value * 100.0)))
 }
 
-fn suppression_name(level: Suppression) -> String {
+pub(crate) fn suppression_name(level: Suppression) -> String {
     match level {
         Suppression::Off => t("Off"),
         Suppression::Standard => t("Standard"),

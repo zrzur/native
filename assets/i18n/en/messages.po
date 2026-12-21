@@ -52502,3 +52502,12 @@ msgstr "Back to the game"
 #: native/apps/desktop/src/overlay
 msgid "Drag a part to move it. Pinned parts stay over the game."
 msgstr "Drag a part to move it. Pinned parts stay over the game."
+
+msgid "Grid view"
+msgstr "Grid view"
+
+msgid "Show my own camera"
+msgstr "Show my own camera"
+
+msgid "Show people without video"
+msgstr "Show people without video"

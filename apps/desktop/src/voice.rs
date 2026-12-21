@@ -73,6 +73,10 @@ pub struct VoiceState {
     seen: Option<Instant>,
     /// The soundboard card is open
     pub soundboard_open: bool,
+    /// The call's "More" menu (Discord's): your own camera hidden from you,
+    /// people without a camera or a share left out of the tiles
+    pub hide_own_camera: bool,
+    pub hide_without_video: bool,
     /// The ringtone playing
     ringer: Option<zrzur_voice::sound::Sound>,
     /// (fixU) the taskbar flashes for a ringing call
@@ -168,6 +172,8 @@ impl VoiceState {
             video_serial: 0,
             seen: None,
             soundboard_open: false,
+            hide_own_camera: false,
+            hide_without_video: false,
             ringer: None,
             ringer_flash: false,
             _video: None,
@@ -1027,6 +1033,15 @@ pub fn toggle_focus(key: VideoKey, cx: &mut App) {
     let v = entity(cx);
     v.update(cx, |vs, cx| {
         vs.toggle_focus(key);
+        cx.notify();
+    });
+}
+
+/// Changes the call's view state (the "More" menu's options) and redraws.
+pub fn update(cx: &mut App, f: impl FnOnce(&mut VoiceState, &mut Context<VoiceState>)) {
+    let v = entity(cx);
+    v.update(cx, |vs, cx| {
+        f(vs, cx);
         cx.notify();
     });
 }
