@@ -4978,8 +4978,8 @@
     },
     {
       "path": "apps/desktop/src/ui/auth/flows.rs",
-      "sha256": "8d59c74983148d5831af6424aa93616aa165e13bf616d8461c9da6e147f53cd5",
-      "bytes": 51443,
+      "sha256": "5afe68ff3f61141bb4f8741d6d1d43a7b7314ce3a4487f3d73bf4352a71b5892",
+      "bytes": 51631,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5302,8 +5302,8 @@
     },
     {
       "path": "apps/desktop/src/ui/login_qr.rs",
-      "sha256": "f1017f9ba95754e8315b306d32b3a8c6f7dbae5b657c983bd9715f3d6d35e4b9",
-      "bytes": 15266,
+      "sha256": "316068d217890bfc4aad7ded3d69d99351d38963ca1a2a1ef2600176ca62a022",
+      "bytes": 15644,
       "category": "product-source-or-build-manifest"
     },
     {
