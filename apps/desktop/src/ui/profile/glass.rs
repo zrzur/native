@@ -7,7 +7,7 @@
 //! - chips, fields, edge buttons, item tiles: `--profile-chip` (black 24 %
 //!   over the gradient) with a 1 px `--profile-line` (ink 12 %) — `tone`;
 //! - the status bubble and the corner buttons: the web's dark glass (black
-//!   42 %, a 1 px white 18 % edge, radius 10), see-through; GPUI has no
+//!   42 %, here 56 % so they read over a white banner, a 1 px white 18 % edge, radius 10), see-through; GPUI has no
 //!   backdrop blur, so what is behind shows unblurred;
 //! - lines between sections: `--profile-line`, faded out at both ends
 //!   ([`hairline`], beyond the web);
@@ -48,22 +48,26 @@ pub fn corner_button(id: &'static str, icon: &'static str, tip: String) -> gpui:
         .rounded(px(10.))
         .border_1()
         .border_color(gpui::white().opacity(0.18))
-        .bg(gpui::black().opacity(0.42))
-        .hover(|d| d.bg(gpui::black().opacity(0.58)))
-        .active(|d| d.bg(gpui::black().opacity(0.70)))
+        .bg(gpui::black().opacity(BUBBLE))
+        .hover(|d| d.bg(gpui::black().opacity(0.68)))
+        .active(|d| d.bg(gpui::black().opacity(0.78)))
         .cursor_pointer()
         .tooltip(tooltip(tip))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(crate::ui::menus::icons::icon(icon, 18., gpui::white()))
 }
 
-/// The web's dark glass: black 42 % see-through, a 1 px white 18 % edge
+/// How dark the glass over a banner is (the status, the corner buttons): the web's 42 % left its white words
+/// at 3:1 over a white banner; this is the least that reads (4.5:1) on any
+pub const BUBBLE: f32 = 0.56;
+
+/// The status's dark glass: black [`BUBBLE`] see-through, a 1 px white 18 % edge
 fn dark_glass(d: gpui::Div) -> gpui::Div {
-    d.border_1().border_color(gpui::white().opacity(0.18)).bg(gpui::black().opacity(0.42))
+    d.border_1().border_color(gpui::white().opacity(0.18)).bg(gpui::black().opacity(BUBBLE))
 }
 
 /// `Bubble`: the custom status across the banner's edge, as wide as its
-/// words, one line with "…", in the web's dark glass (black 42 %, white 18 %
+/// words, one line with "…", in dark glass ([`BUBBLE`], white 18 %
 /// edge, white 12/16 words; GPUI has no backdrop blur).
 /// (Maher 2026-12-18) Drawn as a thought: two glass dots rise from the
 /// picture to a round cloud, the small one nearest the picture and lowest,
