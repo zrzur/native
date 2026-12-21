@@ -335,6 +335,7 @@ fn folder_entry(
             .p(px(6.))
             .flex()
             .flex_wrap()
+            .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
             .content_center()
             .justify_center()
             .gap(px(3.))

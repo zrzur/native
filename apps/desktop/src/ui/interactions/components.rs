@@ -7,7 +7,7 @@
 //! only from `https` addresses or the message's own files.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -77,7 +77,21 @@ fn doc(content: &str) -> Rc<zrzur_markdown::Document> {
 #[derive(Default)]
 struct Menus {
     open: Option<String>,
-    picked: HashMap<String, HashSet<String>>,
+    /// in the order they were picked (sent so, as the web's array)
+    picked: HashMap<String, Vec<String>>,
+    /// what was last sent per field: closing a list without Confirm goes
+    /// back to it, so the field never shows unsent picks (`committed`)
+    committed: HashMap<String, Vec<String>>,
+    /// the menu each field's picks belong to ([`hash_of`] the component): a
+    /// bot that changes the menu starts it over from its own defaults
+    made_for: HashMap<String, u64>,
+    /// the open list's search words and its highlighted row (`active`)
+    query: String,
+    active: usize,
+    /// the open list takes the keyboard (arrows, Enter, typing)
+    focus: Option<gpui::FocusHandle>,
+    /// the open list's rows, scrolled to the highlighted one
+    scroll: gpui::ScrollHandle,
     /// when a click outside closed a list: the same click on its field
     /// must not open it again
     closed_at: Option<(String, std::time::Instant)>,
@@ -174,6 +188,13 @@ pub(super) fn mark_element(mark: &Mark) -> Option<AnyElement> {
 }
 impl gpui::Global for Menus {}
 
+/// Another account: no menu keeps what the last one picked.
+pub(super) fn forget(cx: &mut App) {
+    if cx.has_global::<Menus>() {
+        cx.set_global(Menus::default());
+    }
+}
+
 fn menus(cx: &mut App) -> &mut Menus {
     if !cx.has_global::<Menus>() {
         cx.set_global(Menus::default());
@@ -252,8 +273,20 @@ fn block(
     server: Option<&str>,
     cx: &App,
 ) -> AnyElement {
-    let p = colors(cx);
     match b {
+        // (C10) a row with square (emoji only) buttons is a game board: the
+        // same left-to-right layout in every language, kept at the start
+        v0::ComponentBlock::ActionRow { components } if components.iter().any(is_square) => row()
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .flex_row() // ltr-ok: a game board reads the same in every language
+                    .flex_wrap()
+                    .gap(px(8.))
+                    .children(components.iter().map(|c| component(state, channel, message, c, server, cx))),
+            )
+            .into_any_element(),
         v0::ComponentBlock::ActionRow { components } => row()
             .flex_wrap()
             .gap(px(8.))
@@ -284,60 +317,23 @@ fn block(
                     .as_ref()
                     .map(|c| component(state, channel, message, c, server, cx)),
             )
-            .children(
-                thumbnail
-                    .as_ref()
-                    .and_then(|m| media(state, message, m, 80., cx)),
-            )
-            .into_any_element(),
-        v0::ComponentBlock::Gallery { items } => at_start(row())
-            .flex_wrap()
-            .gap(px(4.))
-            .max_w(px(520.))
-            .children(items.iter().filter_map(|m| {
-                media(
-                    state,
-                    message,
-                    m,
-                    if items.len() == 1 { 400. } else { 168. },
-                    cx,
-                )
+            .children(thumbnail.as_ref().map(|m| {
+                // `ThumbBox`: an 84 px square at the section's end
+                div().flex_none().size(px(84.)).rounded(px(8.)).overflow_hidden().child(media(state, channel, message, m, cx))
             }))
             .into_any_element(),
-        v0::ComponentBlock::File {
-            attachment,
-            spoiler,
-        } => {
-            let name = file_of(state, message, attachment, cx)
-                .map(|f| f.filename)
-                .unwrap_or_else(|| attachment.clone());
-            at_start(row())
-                .items_center()
-                .gap(px(8.))
-                .max_w(px(400.))
-                .px(px(12.))
-                .py(px(10.))
-                .rounded(px(10.))
-                .border_1()
-                .border_color(z::border_subtle())
-                .bg(z::bg_raised())
-                .text_size(px(14.))
-                .text_color(p.fg_primary)
-                .child(icon("copy", 18., z::icon_muted()))
-                .child(div().truncate().child(if *spoiler {
-                    t("Spoiler").into_owned()
-                } else {
-                    name
-                }))
-                .into_any_element()
-        }
+        v0::ComponentBlock::Gallery { items } => gallery(state, channel, message, items, cx),
+        // (C6) the file is drawn with the message's own files (its card,
+        // download, preview and spoiler), once: never a second card here
+        v0::ComponentBlock::File { .. } => div().into_any_element(),
         v0::ComponentBlock::Separator { divider, spacing } => {
             let gap = if matches!(spacing, v0::SeparatorSpacing::Large) {
                 16.
             } else {
                 8.
             };
-            div()
+            // (rtl) from the start edge, like the blocks around it
+            at_start(div())
                 .w_full()
                 .max_w(px(520.))
                 .py(px(gap / 2.))
@@ -345,7 +341,7 @@ fn block(
                 .into_any_element()
         }
         v0::ComponentBlock::Container {
-            components, accent, ..
+            components, accent, spoiler,
         } => {
             let colour = accent
                 .as_deref()
@@ -366,11 +362,15 @@ fn block(
                 .border_1()
                 .border_color(z::box_border())
                 .child(crate::ui::kit::shape::start_stripe_dir(4., colour, 8., 1., rtl))
-                .children(
-                    components
-                        .iter()
-                        .map(|c| block(state, channel, message, c, server, cx)),
-                )
+                .child(veil(
+                    *spoiler,
+                    || format!("{message}:card:{}", hash_of(b)),
+                    v_flex().w_full().gap(px(8.)).children(
+                        components
+                            .iter()
+                            .map(|c| block(state, channel, message, c, server, cx)),
+                    ),
+                ))
                 .into_any_element()
         }
         v0::ComponentBlock::Field {
@@ -422,47 +422,230 @@ fn file_of(state: &Entity<AppState>, message: &str, id: &str, cx: &App) -> Optio
         .and_then(|a| a.iter().find(|f| f.id == id).cloned())
 }
 
-/// A picture of a gallery or section (`MediaBlocks`): `https` only, or a
-/// file of the same message.
-fn media(
-    state: &Entity<AppState>,
-    message: &str,
-    m: &v0::MediaItem,
-    size: f32,
-    cx: &App,
-) -> Option<AnyElement> {
-    let url = match (&m.url, &m.attachment) {
+thread_local! {
+    /// The open chat's picture viewer (set by the chat as it draws)
+    static VIEWER: RefCell<Option<crate::ui::embeds::OnView>> = const { RefCell::new(None) };
+    /// Spoiler pictures the reader asked to see (`Veil`), by message and source
+    static SHOWN: RefCell<std::collections::HashSet<String>> = RefCell::new(Default::default());
+}
+
+/// The chat hands its viewer over, so a bot's pictures open in it.
+pub fn set_viewer(v: crate::ui::embeds::OnView) {
+    VIEWER.with(|x| *x.borrow_mut() = Some(v));
+}
+
+pub(super) fn viewer() -> Option<crate::ui::embeds::OnView> {
+    VIEWER.with(|x| x.borrow().clone())
+}
+
+/// The same words for the same block or menu, as the bot sent it.
+fn hash_of(x: &impl serde::Serialize) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    serde_json::to_string(x).unwrap_or_default().hash(&mut h);
+    h.finish()
+}
+
+/// `Veil`: a hidden card's content under a cover until a click shows it;
+/// nothing in it can be read or pressed before.
+fn veil(hidden: bool, key: impl FnOnce() -> String, content: gpui::Div) -> AnyElement {
+    if !hidden {
+        return content.into_any_element();
+    }
+    let key = key();
+    if SHOWN.with(|x| x.borrow().contains(&key)) {
+        return content.into_any_element();
+    }
+    div()
+        .relative()
+        .w_full()
+        .min_h(px(48.))
+        .child(content.opacity(0.))
+        .child(
+            div()
+                .id(SharedString::from(format!("veil-{key}")))
+                .absolute()
+                .inset_0()
+                .occlude()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .child(
+                    div()
+                        .px(px(14.))
+                        .min_h(px(32.))
+                        .flex()
+                        .items_center()
+                        .rounded_full()
+                        .bg(gpui::black().opacity(0.72))
+                        .hover(|s| s.bg(gpui::black().opacity(0.85)))
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(gpui::white())
+                        .child(t("Spoiler").into_owned()),
+                )
+                .on_click(move |_, _, cx| {
+                    SHOWN.with(|x| x.borrow_mut().insert(key.clone()));
+                    cx.refresh_windows();
+                }),
+        )
+        .into_any_element()
+}
+
+/// Files a bot hid (`File` blocks with `spoiler`): the message's file list
+/// covers them as it does `SPOILER_…` ones.
+pub fn hidden_files(blocks: &[v0::ComponentBlock]) -> std::collections::HashSet<String> {
+    blocks
+        .iter()
+        .flat_map(|b| match b {
+            v0::ComponentBlock::File { attachment, spoiler, .. } if *spoiler => vec![attachment.clone()],
+            v0::ComponentBlock::Container { components, .. } => hidden_files(components).into_iter().collect(),
+            _ => vec![],
+        })
+        .collect()
+}
+
+/// `placedAttachments`: files a bot's blocks already show as pictures (a
+/// gallery's or a section's); the message's file list leaves them out.
+pub fn placed_pictures(blocks: &[v0::ComponentBlock]) -> std::collections::HashSet<String> {
+    let mut ids = std::collections::HashSet::new();
+    fn visit(blocks: &[v0::ComponentBlock], ids: &mut std::collections::HashSet<String>) {
+        for b in blocks {
+            match b {
+                v0::ComponentBlock::Gallery { items } => ids.extend(items.iter().filter_map(|i| i.attachment.clone())),
+                v0::ComponentBlock::Section { thumbnail: Some(t), .. } => ids.extend(t.attachment.clone()),
+                v0::ComponentBlock::Container { components, .. } => visit(components, ids),
+                _ => {}
+            }
+        }
+    }
+    visit(blocks, &mut ids);
+    ids
+}
+
+/// `Gallery`: one to ten pictures. One fills the width, two sit side by
+/// side, three put the first one large, four make a square, more fill rows
+/// of three.
+fn gallery(state: &Entity<AppState>, channel: &str, message: &str, items: &[v0::MediaItem], cx: &App) -> AnyElement {
+    const W: f32 = 520.;
+    let cell = |m: &v0::MediaItem, h: f32| div().flex_1().min_w_0().h(px(h)).child(media(state, channel, message, m, cx));
+    let grid = v_flex().w_full().max_w(px(W)).gap(px(4.)).rounded(px(8.)).overflow_hidden();
+    let body = match items {
+        [] => return div().into_any_element(),
+        [one] => {
+            // its own shape, at most 360 tall
+            let h = one
+                .attachment
+                .as_ref()
+                .and_then(|a| file_of(state, message, a, cx))
+                .and_then(|f| match f.metadata {
+                    v0::Metadata::Image { width, height, .. } if width > 0 => Some((W * height as f32 / width as f32).min(360.)),
+                    _ => None,
+                })
+                .unwrap_or(280.);
+            grid.child(cell(one, h))
+        }
+        [a, b] => grid.child(row().gap(px(4.)).child(cell(a, 200.)).child(cell(b, 200.))),
+        [a, b, c] => grid.child(
+            row()
+                .gap(px(4.))
+                // `2fr 1fr`: the first one twice as wide, both rows tall
+                .child(div().flex_basis(px(0.)).min_w_0().h(px(264.)).child(media(state, channel, message, a, cx)).map(|mut d| {
+                    d.style().flex_grow = Some(2.);
+                    d
+                }))
+                .child(v_flex().flex_1().min_w_0().gap(px(4.)).child(cell(b, 130.)).child(cell(c, 130.))),
+        ),
+        [a, b, c, d] => grid
+            .child(row().gap(px(4.)).child(cell(a, 150.)).child(cell(b, 150.)))
+            .child(row().gap(px(4.)).child(cell(c, 150.)).child(cell(d, 150.))),
+        many => grid.children(many.chunks(3).map(|three| {
+            row()
+                .gap(px(4.))
+                .children(three.iter().map(|m| cell(m, 140.)))
+                // a short last row keeps the columns
+                .children((three.len()..3).map(|_| div().flex_1()))
+        })),
+    };
+    at_start(div()).w_full().child(body).into_any_element()
+}
+
+/// A picture of a gallery or section (`MediaImage` in its `Veil`): a file of
+/// the same message (opens in the viewer), or an outside picture through
+/// the media proxy only. Fills the box it is put in.
+fn media(state: &Entity<AppState>, channel: &str, message: &str, m: &v0::MediaItem, cx: &App) -> AnyElement {
+    let s = state.read(cx);
+    let file = m.attachment.as_ref().and_then(|a| file_of(state, message, a, cx));
+    let url = match (&m.url, &file) {
+        (_, Some(f)) => crate::ui::avatar::file_url(s, f),
         // (privacy lane) a bot's outside picture only through the media proxy
-        (Some(u), _) if u.to_ascii_lowercase().starts_with("https://") => crate::ui::avatar::proxy_file(state.read(cx), u),
-        (_, Some(a)) => file_of(state, message, a, cx)
-            .and_then(|f| crate::ui::avatar::file_url(state.read(cx), &f)),
+        (Some(u), None) if u.to_ascii_lowercase().starts_with("https://") || u.to_ascii_lowercase().starts_with("http://") => {
+            crate::ui::avatar::proxy_file(s, u).filter(|p| p != u)
+        }
         _ => None,
     };
-    let frame = div()
-        .size(px(size))
-        .rounded(px(8.))
-        .overflow_hidden()
-        .bg(z::bg_raised());
-    Some(
-        match url {
-            Some(u) if !m.spoiler => frame.child(img(SharedString::from(u)).size_full().rounded(px(8.))),
-            Some(_) => frame
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(13.))
-                .text_color(z::fg_secondary())
-                .child(t("Spoiler").into_owned()),
-            None => frame
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(12.))
-                .text_color(z::fg_muted())
-                .child(t("Image not available").into_owned()),
-        }
-        .into_any_element(),
-    )
+    let key = format!("{message}:{}", m.attachment.clone().or(m.url.clone()).unwrap_or_default());
+    let veiled = m.spoiler && !SHOWN.with(|x| x.borrow().contains(&key));
+    let frame = div().id(SharedString::from(format!("media-{key}"))).relative().size_full().overflow_hidden().bg(z::bg_input());
+    let Some(u) = url else {
+        return frame
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_h(px(80.))
+            .p(px(8.))
+            .text_size(px(12.))
+            .text_color(z::fg_muted())
+            .child(t("Image not available").into_owned())
+            .into_any_element();
+    };
+    let view = file.as_ref().and_then(|f| crate::ui::image_viewer::Viewer::file(s, f, Some(channel)));
+    frame
+        .when(!veiled, |d| d.child(gpui::StyledImage::object_fit(img(SharedString::from(u)).size_full(), gpui::ObjectFit::Cover)))
+        .when(!veiled && view.is_some(), move |d| {
+            d.cursor_pointer().on_click(move |_, window, cx| {
+                if let (Some(v), Some(open)) = (view.clone(), viewer()) {
+                    open(v, window, cx);
+                }
+            })
+        })
+        // `VeilButton`: "Spoiler" over the hidden picture; a click shows it
+        .when(veiled, move |d| {
+            d.flex().items_center().justify_center().cursor_pointer().child(
+                div()
+                    .px(px(14.))
+                    .min_h(px(32.))
+                    .flex()
+                    .items_center()
+                    .rounded_full()
+                    .bg(gpui::black().opacity(0.72))
+                    .hover(|s| s.bg(gpui::black().opacity(0.85)))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(gpui::white())
+                    .child(t("Spoiler").into_owned()),
+            )
+            .on_click(move |_, _, cx| {
+                SHOWN.with(|x| x.borrow_mut().insert(key.clone()));
+                cx.refresh_windows();
+            })
+        })
+        .into_any_element()
+}
+
+/// The grey of Secondary and Link buttons: the text colour 12% into the
+/// raised surface (`color-mix` in MessageComponents.tsx)
+fn secondary_bg() -> gpui::Hsla {
+    let (a, b) = (z::fg_primary(), z::bg_raised());
+    let (a, b, w) = (gpui::Rgba::from(a), gpui::Rgba::from(b), 0.12);
+    gpui::Hsla::from(gpui::Rgba { r: a.r * w + b.r * (1. - w), g: a.g * w + b.g * (1. - w), b: a.b * w + b.b * (1. - w), a: 1. })
+}
+
+/// `data-square`: a button with no words (spaces and zero-width marks aside)
+fn is_square(c: &v0::Component) -> bool {
+    matches!(c, v0::Component::Button { label, .. }
+        if label.as_deref().is_none_or(|l| l.chars().all(|ch| ch.is_whitespace() || ch == '\u{200b}')))
 }
 
 fn component(
@@ -498,12 +681,14 @@ fn component(
                 v0::ButtonStyle::Primary => (z::accent(), gpui::white()),
                 v0::ButtonStyle::Success => (z::success(), z::hex(0x0A0B12)),
                 v0::ButtonStyle::Danger => (z::danger_strong(), gpui::white()),
-                _ => (z::rgba(0x2a, 0x2c, 0x40, 1.), z::fg_primary()),
+                // `secondary`: the text colour 12% into the raised surface,
+                // so it follows the theme, light or dark
+                _ => (secondary_bg(), z::fg_primary()),
             };
             let link = matches!(style, v0::ButtonStyle::Link)
                 .then(|| url.clone())
                 .flatten();
-            let square = label.as_deref().is_none_or(str::is_empty);
+            let square = is_square(c);
             let id = SharedString::from(format!(
                 "component-{message}-{}",
                 custom_id.clone().or(url.clone()).unwrap_or_default()
@@ -521,7 +706,7 @@ fn component(
                     .messages
                     .get(channel)
                     .and_then(|l| l.by_id.get(message))
-                    .is_some_and(|m| m.author == "00000000000000000000000000")
+                    .is_some_and(|m| m.author == super::tickets::SYSTEM_AUTHOR)
             })
             .map(str::to_owned);
             let button = row()
@@ -534,17 +719,41 @@ fn component(
                 .gap(px(6.))
                 .items_center()
                 .justify_center()
+                .relative()
                 .rounded(px(8.))
+                .border_1()
+                .border_color(z::fg_primary().opacity(0.08))
                 .bg(bg)
                 .text_color(fg)
                 .font_weight(FontWeight::MEDIUM)
                 .when(off, |d| d.opacity(0.5).cursor_not_allowed())
                 .when(!off, |d| d.cursor_pointer().hover(|s| s.opacity(0.92)))
-                // a custom emoji shows its picture, as Discord
-                .children(emoji.as_deref().and_then(|e| emoji_element(e, if square { 22. } else { 18. })))
-                .children(label.clone())
-                .when(link.is_some(), |d| {
-                    d.child(icon("arrow-square-out", 16., fg)) // (lane icons) LinkButton: 16
+                // `notForYou`: why it does nothing for this person
+                .when(!ok, |d| d.tooltip(crate::ui::kit::tooltip::tooltip(t("Only some people can use this.").into_owned())))
+                .child(
+                    // waiting for the bot: the spinner over the label, the
+                    // width kept (`aria-busy`)
+                    row()
+                        .gap(px(6.))
+                        .items_center()
+                        .when(busy, |d| d.opacity(0.))
+                        // a custom emoji shows its picture, as Discord
+                        .children(emoji.as_deref().and_then(|e| emoji_element(e, if square { 22. } else { 18. })))
+                        .children(label.clone())
+                        .when(link.is_some(), |d| {
+                            d.child(icon("arrow-square-out", 16., fg)) // (lane icons) LinkButton: 16
+                        }),
+                )
+                .when(busy, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(crate::ui::modals::frame::spinner(fg, SharedString::from(format!("busy-{message}-{}", custom_id.clone().unwrap_or_default())))),
+                    )
                 })
                 .when(!off, move |d| {
                     d.on_click(move |_, window, cx| match &link {
@@ -556,6 +765,8 @@ fn component(
                                         let form = cid.strip_prefix("za:apply:").filter(|f| !f.is_empty());
                                         crate::ui::pages::applications::apply::apply(&st2, srv, form, Some(&ch), window, cx);
                                     }
+                                    // (B5) ticket actions run in the app (`ticketActions.ts`)
+                                    _ if super::tickets::run(&st2, &ch, cid, None, window, cx) => {}
                                     _ => use_component(&st2, &ch, &msg, cid, None, cx),
                                 }
                             }
@@ -580,11 +791,13 @@ fn component(
             custom_id,
             options,
             placeholder,
+            min_values,
             max_values,
             disabled,
             restrict,
-            ..
         } => {
+            // `initial`: the options the bot marked default
+            let initial: Vec<String> = options.iter().filter(|o| o.default).map(|o| o.value.clone()).collect();
             let opts: Vec<Opt> = options
                 .iter()
                 .map(|o| Opt {
@@ -601,23 +814,27 @@ fn component(
                 custom_id,
                 opts,
                 placeholder.clone(),
-                max_values.unwrap_or(1),
+                (min_values.unwrap_or(1), max_values.unwrap_or(1)),
+                initial,
                 *disabled || !allowed(s, restrict, server),
+                hash_of(c),
                 cx,
             )
         }
-        v0::Component::UserSelect { custom_id, placeholder, max_values, disabled, restrict, .. }
-        | v0::Component::MentionableSelect { custom_id, placeholder, max_values, disabled, restrict, .. }
-        | v0::Component::RoleSelect { custom_id, placeholder, max_values, disabled, restrict, .. }
-        | v0::Component::ChannelSelect { custom_id, placeholder, max_values, disabled, restrict, .. } => select(
+        v0::Component::UserSelect { custom_id, placeholder, min_values, max_values, default_values, disabled, restrict }
+        | v0::Component::MentionableSelect { custom_id, placeholder, min_values, max_values, default_values, disabled, restrict }
+        | v0::Component::RoleSelect { custom_id, placeholder, min_values, max_values, default_values, disabled, restrict }
+        | v0::Component::ChannelSelect { custom_id, placeholder, min_values, max_values, default_values, disabled, restrict, .. } => select(
             state,
             channel,
             message,
             custom_id,
             entity_options(s, server, c),
             placeholder.clone(),
-            max_values.unwrap_or(1),
+            (min_values.unwrap_or(1), max_values.unwrap_or(1)),
+            default_values.clone(),
             *disabled || !allowed(s, restrict, server),
+            hash_of(c),
             cx,
         ),
         // form fields only appear in a bot's form (modal.rs)
@@ -630,7 +847,15 @@ fn component(
 /// bot's form (modal.rs).
 pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Component) -> Vec<Opt> {
     match c {
-        v0::Component::UserSelect { .. } | v0::Component::MentionableSelect { .. } => server
+        v0::Component::MentionableSelect { custom_id, .. } => {
+            // members and roles (`MessageComponents.tsx`: both lists)
+            let users = v0::Component::UserSelect { custom_id: custom_id.clone(), placeholder: None, min_values: None, max_values: None, disabled: false, restrict: None, default_values: vec![] };
+            let roles = v0::Component::RoleSelect { custom_id: custom_id.clone(), placeholder: None, min_values: None, max_values: None, disabled: false, restrict: None, default_values: vec![] };
+            let mut all = entity_options(s, server, &users);
+            all.extend(entity_options(s, server, &roles));
+            all
+        }
+        v0::Component::UserSelect { .. } => server
             .map(|sv| {
                 let mut v: Vec<Opt> = s
                     .store
@@ -651,7 +876,6 @@ pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Compone
                     })
                     .collect();
                 v.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
-                v.truncate(100);
                 v
             })
             .unwrap_or_default(),
@@ -671,14 +895,20 @@ pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Compone
             roles.sort_by_key(|(rank, _)| *rank);
             roles.into_iter().map(|(_, o)| o).collect()
         }
-        v0::Component::ChannelSelect { .. } => server
+        // `channelOptions`: text channels the person can see, of the kinds
+        // (`channel_types`) the bot asked for
+        v0::Component::ChannelSelect { channel_types, .. } => server
             .and_then(|sv| s.store.servers.get(sv))
             .map(|srv| {
+                let kinds = channel_types.as_deref().unwrap_or_default();
                 srv.channels
                     .iter()
+                    .filter(|c| zrzur_core::permissions::can(&s.store, c, zrzur_core::permissions::Permission::ViewChannel))
                     .filter_map(|c| match s.store.channels.get(c) {
-                        Some(v0::Channel::TextChannel { name, .. }) => {
-                            Some(Opt { value: c.clone(), label: name.clone(), description: None, mark: Mark::Channel })
+                        Some(v0::Channel::TextChannel { name, voice, .. }) => {
+                            let kind = if voice.is_some() { v0::CommandChannelType::Voice } else { v0::CommandChannelType::Text };
+                            (kinds.is_empty() || kinds.contains(&kind))
+                                .then(|| Opt { value: c.clone(), label: name.clone(), description: None, mark: Mark::Channel })
                         }
                         _ => None,
                     })
@@ -686,6 +916,61 @@ pub(super) fn entity_options(s: &AppState, server: Option<&str>, c: &v0::Compone
             })
             .unwrap_or_default(),
         _ => vec![],
+    }
+}
+
+/// One open select menu's actions, shared by clicks and keys.
+#[derive(Clone)]
+struct Pick {
+    state: Entity<AppState>,
+    channel: String,
+    message: String,
+    custom_id: String,
+    key: String,
+    multi: bool,
+    min: u8,
+    max: u8,
+    /// what the field shows now
+    now: Vec<String>,
+}
+
+impl Pick {
+    /// `toggle`: one choice sends at once; several are ticked up to `max`
+    fn toggle(&self, v: &str, window: &mut gpui::Window, cx: &mut App) {
+        let m = menus(cx);
+        if self.multi {
+            let list = m.picked.entry(self.key.clone()).or_insert_with(|| self.now.clone());
+            if let Some(at) = list.iter().position(|x| x == v) {
+                list.remove(at);
+            } else if list.len() < self.max as usize {
+                list.push(v.to_owned());
+            }
+        } else {
+            m.picked.insert(self.key.clone(), vec![v.to_owned()]);
+            m.committed.insert(self.key.clone(), vec![v.to_owned()]);
+            m.open = None;
+            self.send(vec![v.to_owned()], window, cx);
+        }
+        cx.refresh_windows();
+    }
+
+    /// Confirm (several choices): sends when at least `min` are ticked
+    fn confirm(&self, window: &mut gpui::Window, cx: &mut App) {
+        let m = menus(cx);
+        let values: Vec<String> = m.picked.get(&self.key).cloned().unwrap_or_else(|| self.now.clone());
+        if values.len() < self.min as usize || values.len() > self.max as usize {
+            return;
+        }
+        m.open = None;
+        m.committed.insert(self.key.clone(), values.clone());
+        self.send(values, window, cx);
+        cx.refresh_windows();
+    }
+
+    fn send(&self, values: Vec<String>, window: &mut gpui::Window, cx: &mut App) {
+        if !super::tickets::run(&self.state, &self.channel, &self.custom_id, Some(&values), window, cx) {
+            use_component(&self.state, &self.channel, &self.message, &self.custom_id, Some(values), cx);
+        }
     }
 }
 
@@ -699,22 +984,29 @@ fn select(
     custom_id: &str,
     options: Vec<Opt>,
     placeholder: Option<String>,
-    max: u8,
+    (min, max): (u8, u8),
+    initial: Vec<String>,
     disabled: bool,
+    made: u64,
     cx: &App,
 ) -> AnyElement {
     const WIDTH: f32 = 400.;
     let key = format!("{message}:{custom_id}");
     let m = cx.try_global::<Menus>();
     let open = m.is_some_and(|m| m.open.as_deref() == Some(key.as_str()));
-    let picked: HashSet<String> = m.and_then(|m| m.picked.get(&key).cloned()).unwrap_or_default();
+    // what is picked now, else what was sent, else the bot's defaults
+    // (picks for a menu the bot has since changed do not count)
+    let kept = m.filter(|m| m.made_for.get(&key).is_none_or(|h| *h == made));
+    let committed: Vec<String> = kept.and_then(|m| m.committed.get(&key).cloned()).unwrap_or_else(|| initial.clone());
+    let picked: Vec<String> = kept.and_then(|m| m.picked.get(&key).cloned()).unwrap_or_else(|| committed.clone());
+    let full = max > 1 && picked.len() >= max as usize;
     let busy = store(cx).is_some_and(|x| x.busy.contains(&key));
     let error = store(cx).and_then(|x| x.component_errors.get(&key).cloned());
     let off = disabled || busy;
     let multi = max > 1;
 
     // the field: what is chosen (with its mark), or the placeholder
-    let chosen: Vec<&Opt> = options.iter().filter(|o| picked.contains(&o.value)).collect();
+    let chosen: Vec<&Opt> = picked.iter().filter_map(|v| options.iter().find(|o| o.value == *v)).collect();
     let shown: AnyElement = match chosen.as_slice() {
         [] => div()
             .min_w_0()
@@ -754,7 +1046,7 @@ fn select(
         .when(off, |d| d.opacity(0.5).cursor_not_allowed())
         .when(!off && !open, |d| d.hover(|s| s.border_color(z::border_strong())))
         .when(!off, |d| {
-            d.cursor_pointer().on_click(move |_, _, cx| {
+            d.cursor_pointer().on_click(move |_, window, cx| {
                 let m = menus(cx);
                 // the click that closed it from outside is not a new one
                 let just_closed = m
@@ -762,6 +1054,20 @@ fn select(
                     .take()
                     .is_some_and(|(k, at)| k == k1 && at.elapsed() < std::time::Duration::from_millis(300));
                 m.open = if just_closed || m.open.as_deref() == Some(k1.as_str()) { None } else { Some(k1.clone()) };
+                if m.open.is_some() {
+                    m.query.clear();
+                    m.active = 0;
+                    m.scroll = gpui::ScrollHandle::new();
+                    let h = match menus(cx).focus.clone() {
+                        Some(h) => h,
+                        None => {
+                            let h = cx.focus_handle();
+                            menus(cx).focus = Some(h.clone());
+                            h
+                        }
+                    };
+                    window.focus(&h, cx);
+                }
                 cx.refresh_windows();
             })
         })
@@ -771,7 +1077,12 @@ fn select(
             gpui::canvas(
                 move |bounds, window, cx| {
                     let room = window.viewport_size().height - bounds.bottom();
-                    menus(cx).room.insert(kr, f32::from(room));
+                    let m = menus(cx);
+                    if m.made_for.insert(kr.clone(), made).is_some_and(|before| before != made) {
+                        m.picked.remove(&kr);
+                        m.committed.remove(&kr);
+                    }
+                    m.room.insert(kr, f32::from(room));
                 },
                 |_, _, _, _| {},
             )
@@ -789,10 +1100,39 @@ fn select(
     // a row per choice; the chosen ones in the accent, never a check mark
     let list = open.then(|| {
         let k_out = key.clone();
-        let rows = options.iter().map(|o| {
-            let (st, ch, msg, cid, k, v) =
-                (state.clone(), channel.to_owned(), message.to_owned(), custom_id.to_owned(), key.clone(), o.value.clone());
+        let mm = cx.try_global::<Menus>();
+        // `filtered`: the search words in the label or the description
+        let query = mm.map(|m| m.query.clone()).unwrap_or_default();
+        let q = query.trim().to_lowercase();
+        let searchable = options.len() > 6;
+        let shown_opts: Vec<&Opt> = options
+            .iter()
+            .filter(|o| {
+                q.is_empty()
+                    || o.label.to_lowercase().contains(&q)
+                    || o.description.as_deref().is_some_and(|d| d.to_lowercase().contains(&q))
+            })
+            .collect();
+        let active = mm.map(|m| m.active).unwrap_or(0).min(shown_opts.len().saturating_sub(1));
+        let scroll = mm.map(|m| m.scroll.clone()).unwrap_or_default();
+        let focus = mm.and_then(|m| m.focus.clone());
+        let pick = Pick {
+            state: state.clone(),
+            channel: channel.to_owned(),
+            message: message.to_owned(),
+            custom_id: custom_id.to_owned(),
+            key: key.clone(),
+            multi,
+            min,
+            max,
+            now: picked.clone(),
+        };
+        let rows = shown_opts.iter().enumerate().map(|(ix, o)| {
             let on = picked.contains(&o.value);
+            // at the limit, the others wait until one is removed
+            let waits = full && !on;
+            let lit = ix == active;
+            let (pk, v) = (pick.clone(), o.value.clone());
             let (line, r) = text_row(&o.label);
             line
                 .id(SharedString::from(format!("option-{key}-{}", o.value)))
@@ -804,22 +1144,17 @@ fn select(
                 .border_1()
                 .border_color(if on { z::accent() } else { gpui::transparent_black() })
                 .when(on, |d| d.bg(z::accent_muted()))
-                .when(!on, |d| d.hover(|s| s.bg(z::float_hover())))
-                .cursor_pointer()
-                .on_click(move |_, _, cx| {
-                    let m = menus(cx);
-                    if multi {
-                        let set = m.picked.entry(k.clone()).or_default();
-                        if !set.remove(&v) && set.len() < max as usize {
-                            set.insert(v.clone());
-                        }
-                    } else {
-                        m.picked.insert(k.clone(), HashSet::from([v.clone()]));
-                        m.open = None;
-                        use_component(&st, &ch, &msg, &cid, Some(vec![v.clone()]), cx);
+                // the row the keys are on (`data-active`), also under the mouse
+                .when(!on && lit && !waits, |d| d.bg(z::float_hover()))
+                .when(waits, |d| d.opacity(0.5).cursor_not_allowed())
+                .when(!waits, |d| d.cursor_pointer())
+                .on_hover(move |inside, _, cx| {
+                    if *inside && menus(cx).active != ix {
+                        menus(cx).active = ix;
+                        cx.refresh_windows();
                     }
-                    cx.refresh_windows();
                 })
+                .on_click(move |_, window, cx| pk.toggle(&v, window, cx))
                 .children(mark_element(&o.mark))
                 .child(
                     v_flex()
@@ -839,31 +1174,124 @@ fn select(
                         })),
                 )
         });
-        let empty = options.is_empty().then(|| {
-            div().px(px(10.)).py(px(8.)).text_size(px(14.)).text_color(z::fg_muted()).child(t("No results").into_owned())
+        let empty = shown_opts.is_empty().then(|| {
+            div().px(px(10.)).py(px(8.)).text_size(px(14.)).text_color(z::fg_muted()).child(t("Nothing found").into_owned())
+        });
+        // `SearchInput` over a list of more than six: what is typed goes here
+        let search = searchable.then(|| {
+            row()
+                .mb(px(4.))
+                .gap(px(8.))
+                .items_center()
+                .h(px(32.))
+                .px(px(10.))
+                .rounded(px(6.))
+                .border_1()
+                .border_color(z::accent())
+                .bg(z::bg_input())
+                .text_size(px(14.))
+                .child(icon("magnifying-glass", 16., z::icon_muted()))
+                .child(if query.is_empty() {
+                    div().flex_1().min_w_0().text_color(z::fg_muted()).child(t("Search").into_owned())
+                } else {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(z::fg_primary())
+                        .child(crate::ui::dir_text::auto_line(&query))
+                })
         });
         let done = multi.then(|| {
-            let (st, ch, msg, cid, k) = (state.clone(), channel.to_owned(), message.to_owned(), custom_id.to_owned(), key.clone());
-            row().justify_end().pt(px(4.)).child(panels::button(
-                SharedString::from(format!("select-done-{key}")),
-                panels::Variant::Filled,
-                panels::Size::Xs,
-                false,
-                t("Done").into_owned(),
-                move |_, _, cx| {
-                    let m = menus(cx);
-                    m.open = None;
-                    let values: Vec<String> = m.picked.get(&k).map(|s| s.iter().cloned().collect()).unwrap_or_default();
-                    use_component(&st, &ch, &msg, &cid, Some(values), cx);
-                    cx.refresh_windows();
-                },
-            ))
+            let pk = pick.clone();
+            let few = picked.len() < min as usize;
+            // `PanelFooter`: how many of how many, and Confirm
+            row()
+                .justify_between()
+                .items_center()
+                .pt(px(4.))
+                .px(px(6.))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(z::fg_muted())
+                        .child(crate::ui::dir_text::says_line(super::tf(
+                            "{0} of {1} selected",
+                            &[super::arg(picked.len().to_string()), super::arg(max.to_string())],
+                        ))),
+                )
+                .child(panels::button(
+                    SharedString::from(format!("select-done-{key}")),
+                    panels::Variant::Filled,
+                    panels::Size::Xs,
+                    few,
+                    t("Confirm").into_owned(),
+                    move |_, window, cx| pk.confirm(window, cx),
+                ))
         });
+        // the keys (`onKeyDown`): arrows, Home/End, Page up/down, Space ticks
+        // (multi), Enter picks (Ctrl+Enter confirms), Escape closes; typing
+        // searches a long list
+        let values: Vec<(String, bool)> = shown_opts.iter().map(|o| (o.value.clone(), full && !picked.contains(&o.value))).collect();
+        let (pk, sc, kk) = (pick.clone(), scroll.clone(), key.clone());
+        let on_key = move |ev: &gpui::KeyDownEvent, window: &mut gpui::Window, cx: &mut App| {
+            let ks = &ev.keystroke;
+            let n = values.len();
+            let m = menus(cx);
+            let at = m.active.min(n.saturating_sub(1));
+            let to = |i: isize, m: &mut Menus| {
+                m.active = i.clamp(0, n.saturating_sub(1) as isize) as usize;
+                sc.scroll_to_item(m.active);
+            };
+            match ks.key.as_str() {
+                "down" => to(at as isize + 1, m),
+                "up" => to(at as isize - 1, m),
+                "pagedown" => to(at as isize + 6, m),
+                "pageup" => to(at as isize - 6, m),
+                "home" if !searchable => to(0, m),
+                "end" if !searchable => to(n as isize - 1, m),
+                "escape" => {
+                    m.open = None;
+                    m.picked.remove(&kk);
+                    cx.stop_propagation();
+                }
+                "enter" if multi && ks.modifiers.control => pk.confirm(window, cx),
+                "enter" => {
+                    if let Some((v, waits)) = values.get(at).filter(|(_, w)| !w) {
+                        let _ = waits;
+                        pk.toggle(v, window, cx);
+                    }
+                }
+                "space" if multi && !searchable => {
+                    if let Some((v, _)) = values.get(at).filter(|(_, w)| !w) {
+                        pk.toggle(v, window, cx);
+                    }
+                }
+                "backspace" if searchable => {
+                    m.query.pop();
+                    m.active = 0;
+                }
+                _ => {
+                    let typed = ks.key_char.as_deref().filter(|_| !ks.modifiers.control && !ks.modifiers.alt && !ks.modifiers.platform);
+                    match typed {
+                        Some(c) if searchable && !c.chars().any(char::is_control) => {
+                            m.query.push_str(c);
+                            m.active = 0;
+                            sc.scroll_to_item(0);
+                        }
+                        _ => return,
+                    }
+                }
+            }
+            cx.stop_propagation();
+            cx.refresh_windows();
+        };
         // about how tall the list is: a row is 38 px, 54 with a description
-        let tall = (options.iter().map(|o| if o.description.is_some() { 56. } else { 40. }).sum::<f32>()
+        let tall = (shown_opts.iter().map(|o| if o.description.is_some() { 56. } else { 40. }).sum::<f32>()
             + if multi { 40. } else { 0. }
+            + if searchable { 36. } else { 0. }
             + 10.)
-            .clamp(46., 320.);
+            .clamp(46., 356.);
         let up = cx
             .try_global::<Menus>()
             .and_then(|m| m.room.get(&key))
@@ -882,31 +1310,41 @@ fn select(
                     .w(px(WIDTH))
                     .when(up, |d| d.mb(px(4.)))
                     .when(!up, |d| d.mt(px(4.)))
-                    .max_h(px(320.))
-                    .overflow_y_scroll()
                     .p(px(4.))
-                    .gap(px(2.))
                     .rounded(px(8.))
                     .border_1()
                     .border_color(z::popover_border())
                     .bg(z::popover_bg())
                     .shadow_lg()
+                    .when_some(focus, |d, h| d.track_focus(&h))
+                    .on_key_down(on_key)
                     .on_mouse_down_out(move |_, _, cx| {
                         let m = menus(cx);
                         if m.open.as_deref() == Some(k_out.as_str()) {
                             m.open = None;
+                            m.picked.remove(&k_out);
                             m.closed_at = Some((k_out.clone(), std::time::Instant::now()));
                             cx.refresh_windows();
                         }
                     })
-                    .children(rows)
-                    .children(empty)
+                    .children(search)
+                    .child(
+                        v_flex()
+                            .id(SharedString::from(format!("select-rows-{key}")))
+                            .max_h(px(280.))
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .gap(px(2.))
+                            .children(rows)
+                            .children(empty),
+                    )
                     .children(done),
             ),
         )
-        .with_priority(1)
-    });
-    v_flex()
+        // over a dialog (its surface is a deferred layer at 100) and under menus (200):
+        // at 1 the list opened beneath the dialog, unseen (Maher 2026-12-20, invite dialog)
+        .with_priority(150)
+    });    v_flex()
         .w(px(WIDTH))
         .max_w_full()
         .child(trigger)

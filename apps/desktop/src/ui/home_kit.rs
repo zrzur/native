@@ -264,8 +264,9 @@ fn inner(svg: &str) -> &str {
 
 fn cached(key: String, make: impl FnOnce() -> String) -> Arc<Image> {
     CACHE.with(|c| {
-        c.borrow_mut()
-            .entry(key)
+        let mut c = c.borrow_mut();
+        crate::ui::kit::icon::room(&mut c);
+        c.entry(key)
             .or_insert_with(|| Arc::new(Image::from_bytes(ImageFormat::Svg, make().into_bytes())))
             .clone()
     })

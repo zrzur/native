@@ -56,7 +56,7 @@ impl Default for VoicePrefs {
             screen_share_quality_ask: true,
             // off until chosen (K35; the web's default is on)
             screen_share_audio: false,
-            game_keys: true,
+            game_keys: false,
             game_binds: BTreeMap::new(),
             ptt_release_delay: DEFAULT_RELEASE_DELAY,
             input_sensitivity_auto: true,

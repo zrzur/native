@@ -44,6 +44,9 @@ pub const MAX_WIDTH: u32 = 1920;
 /// The most pictures a second turned for the screen: a camera 30, a shared
 /// screen up to 60 (a "1080p 60" share was shown at 30)
 pub const MAX_FPS: u32 = 30;
+/// How often a video no view draws is renewed, and how wide it is kept
+pub const HIDDEN_EVERY: Duration = Duration::from_secs(2);
+pub const HIDDEN_WIDTH: u32 = 256;
 pub const MAX_SCREEN_FPS: u32 = 60;
 
 /// One picture, BGRA, `width * height * 4` bytes
@@ -63,6 +66,8 @@ pub struct Videos {
     serial: AtomicU64,
     /// How wide each video is drawn now, in device px ([`Videos::set_drawn`])
     drawn: Mutex<HashMap<(String, VideoSource), u32>>,
+    /// The call is not on screen at all ([`Videos::set_nothing_drawn`])
+    nothing_drawn: std::sync::atomic::AtomicBool,
 }
 
 /// The width a picture is made for a view `drawn` device px wide: a step
@@ -86,6 +91,25 @@ impl Videos {
     /// each video). A video not listed is made at full size.
     pub fn set_drawn(&self, drawn: HashMap<(String, VideoSource), u32>) {
         *self.drawn.lock() = drawn;
+        self.nothing_drawn.store(false, Ordering::Relaxed);
+    }
+
+    /// The call is not on screen (another page, minimised): no video is drawn
+    pub fn set_nothing_drawn(&self) {
+        self.nothing_drawn.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether `id`'s video is drawn now: `None` while no view has said
+    /// what it draws (then everything counts as drawn).
+    pub fn is_drawn(&self, id: &str, source: VideoSource) -> Option<bool> {
+        if self.nothing_drawn.load(Ordering::Relaxed) {
+            return Some(false);
+        }
+        let drawn = self.drawn.lock();
+        if drawn.is_empty() {
+            return None;
+        }
+        Some(drawn.contains_key(&(id.to_owned(), source)))
     }
 
     /// The width to make `id`'s video at now ([`width_for`])
@@ -200,7 +224,14 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
                 log::info!("video in: {id} {source:?} {}x{} at {fps:.1} fps", size.0, size.1);
                 (counted, since) = (0, Instant::now());
             }
-            if last.elapsed() < every {
+            // a video no view draws (scrolled away, behind a focused one,
+            // the call on another page) is kept as a small still, renewed
+            // every 2 s, instead of full-size pictures at full rate: with
+            // many people in a room each undrawn video cost a 1920 px
+            // conversion 30-60 times a second
+            let hidden = videos.is_drawn(&id, source) == Some(false);
+            let wait = if hidden { HIDDEN_EVERY } else { every };
+            if last.elapsed() < wait {
                 continue;
             }
             last = Instant::now();
@@ -213,7 +244,8 @@ pub(crate) fn spawn_reader(track: RemoteVideoTrack, id: String, source: VideoSou
                 }
             }
             let mut i420 = frame.buffer.to_i420();
-            let (w, h, bgra) = to_bgra(&mut i420, videos.width_for(&id, source), matrix);
+            let width = if hidden { HIDDEN_WIDTH } else { videos.width_for(&id, source) };
+            let (w, h, bgra) = to_bgra(&mut i420, width, matrix);
             if w >= 2 && h >= 2 {
                 videos.put(&id, source, w, h, bgra);
             }

@@ -50699,3 +50699,63 @@ msgstr "角色名称样式"
 #: native/apps/desktop/src/ui
 msgid "Members show the name style of their highest role that has one, instead of their own. Off: everyone shows their own."
 msgstr "成员显示其拥有名称样式的最高角色的样式，而不是自己的。关闭时：每个人显示自己的样式。"
+
+#: native/apps/desktop/src/ui
+msgid "Open where it was"
+msgstr "在上次的位置打开"
+
+#: native/apps/desktop/src/ui
+msgid "The window opens at its last size and place."
+msgstr "窗口以上次的大小和位置打开。"
+
+#: native/apps/desktop/src/ui
+msgid "Flash the taskbar button"
+msgstr "闪烁任务栏按钮"
+
+#: native/apps/desktop/src/ui
+msgid "The button flashes when a notification comes while Zrzur is in the background."
+msgstr "Zrzur 在后台时收到通知，按钮会闪烁。"
+
+#: native/apps/desktop/src/ui
+msgid "Unread count on the taskbar"
+msgstr "任务栏上的未读数"
+
+#: native/apps/desktop/src/ui
+msgid "A red badge with the number of unread conversations and mentions."
+msgstr "红色角标显示未读对话和提及的数量。"
+
+#: native/apps/desktop/src/ui
+msgid "Notice after a crash"
+msgstr "崩溃后提示"
+
+#: native/apps/desktop/src/ui
+msgid "The next start says so and offers to send the crash log. Nothing is sent without your click."
+msgstr "下次启动时会提示，并可发送崩溃日志。未经你点击不会发送任何内容。"
+
+#: native/apps/desktop/src/ui
+msgid "Idle when away"
+msgstr "离开时显示闲置"
+
+#: native/apps/desktop/src/ui
+msgid "After ten minutes without a key or the mouse, Online becomes Idle, and Online again when you are back."
+msgstr "十分钟没有按键或鼠标操作后，在线变为闲置，回来后恢复在线。"
+
+#: native/apps/desktop/src/ui
+msgid "Step aside for games"
+msgstr "为游戏让路"
+
+#: native/apps/desktop/src/ui
+msgid "While a full-screen game is in front, Zrzur runs at a lower priority. Calls keep going."
+msgstr "全屏游戏在前台时，Zrzur 以较低优先级运行。通话不受影响。"
+
+#: native/apps/desktop/src/ui
+msgid "Keep a crash report"
+msgstr "保留崩溃报告"
+
+#: native/apps/desktop/src/ui
+msgid "A small helper process watches Zrzur and saves a report on this computer if it crashes. It uses some memory. Changes after a restart."
+msgstr "一个小型辅助进程监视 Zrzur，崩溃时在本机保存报告。会占用一些内存。重启后生效。"
+
+#: native/apps/desktop/src/ui
+msgid "Effects, avatar decorations and nameplates people add to their profiles. Effects never play with reduced motion on."
+msgstr "大家添加到个人资料的特效、头像装饰和名牌。减少动态效果时特效从不播放。"

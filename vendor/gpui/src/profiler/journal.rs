@@ -62,7 +62,10 @@ const MAX_INTERVAL_EVENTS: usize = 16 * 1024;
 // metadata. The poll floor and frame cadence bound the event rate to roughly
 // 10k per second in the worst case, so this holds several seconds of
 // worst-case traffic between consumer drains.
-const MAX_JOURNAL_ENTRIES: usize = (4 * 1024 * 1024) / core::mem::size_of::<JournalSlot>();
+// (Zrzur 27.0.1 RAM) 4 MiB while developing; 512 KiB in a release, where
+// only hang detection reads it
+const MAX_JOURNAL_ENTRIES: usize =
+    (if cfg!(debug_assertions) { 4 * 1024 * 1024 } else { 512 * 1024 }) / core::mem::size_of::<JournalSlot>();
 
 // Absorbs brief collisions with a collector reading the exact slot being
 // wrapped. The foreground never waits for a reader; queued entries are retried

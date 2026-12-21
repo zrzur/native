@@ -10,6 +10,8 @@ pub mod crash;
 pub mod identity;
 pub mod instance;
 pub mod links;
+// (27.0.1) where the memory is, on request (ZRZUR_MEM_REPORT)
+pub mod mem_report;
 // (lane infra) native crash dumps (local only)
 pub mod minidump;
 // (release 27, B1) moving from the 26.5 (Tauri) app: settings, one note
@@ -22,6 +24,7 @@ pub mod pipe_security;
 pub mod services;
 // lane select: the system spell checker per OS (ui/spellcheck.rs)
 pub mod spell;
+pub mod trim;
 pub mod update;
 
 use gpui::{AnyWindowHandle, App, Entity};
@@ -41,6 +44,7 @@ pub fn early() -> bool {
     moved::import();
     // (lane infra) native faults leave a minidump in the data folder
     minidump::start();
+    mem_report::start();
     identity::register();
     // a toast clicked after Zrzur closed starts it and is answered here
     #[cfg(windows)]

@@ -366,6 +366,13 @@ impl Store {
 
     // ------------------------------------------------------------- writes
 
+    /// Whether an older page (asked for before `before`) still joins the
+    /// history held. When the channel was pruned or dropped meanwhile it does
+    /// not: adding it would leave a hole that never fills.
+    pub fn joins(&self, channel: &str, before: Option<&str>) -> bool {
+        before.is_none() || self.messages.get(channel).and_then(|l| l.oldest()) == before
+    }
+
     /// A page of messages from `GET /channels/:id/messages`.
     pub fn apply_page(
         &mut self,

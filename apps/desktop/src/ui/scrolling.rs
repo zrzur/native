@@ -90,7 +90,7 @@ pub struct Scrolling {
 
 impl Default for Scrolling {
     fn default() -> Self {
-        Self { speed: Speed::Normal, smooth: true, bars: Bars::Hover }
+        Self { speed: Speed::Normal, smooth: false, bars: Bars::Hover }
     }
 }
 
@@ -225,7 +225,9 @@ mod tests {
 
     #[test]
     fn reduced_motion_turns_smooth_off() {
-        let s = Scrolling::default();
+        // smooth is off by default since 27.0.1; turned on, reduced motion still stops it
+        let s = Scrolling { smooth: true, ..Scrolling::default() };
+        assert!(!Scrolling::default().smooth);
         assert!(s.feel(false).smooth);
         assert!(!s.feel(true).smooth);
         assert!(!Scrolling { smooth: false, ..s }.feel(false).smooth);

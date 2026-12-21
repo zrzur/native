@@ -18,7 +18,10 @@ pub fn runtime() -> &'static tokio::runtime::Runtime {
         tokio::runtime::Builder::new_multi_thread()
             // (perf) API, gateway, pictures, e2ee and voice signalling share these:
             // two made a picture wait behind a large JSON answer
-            .worker_threads(std::thread::available_parallelism().map_or(4, |n| n.get().clamp(4, 8)))
+            .worker_threads(3)
+        // (27.0.1 RAM) three workers keep pictures from waiting behind JSON;
+        // blocking jobs (files, DNS) get a small pool that ends when idle
+        .max_blocking_threads(8)
             .thread_name("zrzur-core")
             .enable_all()
             .build()

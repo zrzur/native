@@ -37,7 +37,7 @@ enum KbPhase {
 impl StaticPage {
     pub fn new(state: Entity<AppState>, page: String, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        let flags = HashMap::from([("profile_effects", true), ("name_styles", true), ("blur", true)]);
+        let flags = HashMap::from([("profile_effects", false), ("name_styles", false), ("blur", false)]);
         Self { state, page, flags, choice: HashMap::new(), kb: None, kb_listen: None }
     }
 
@@ -71,6 +71,7 @@ impl StaticPage {
                 });
                 match key {
                     "name_styles" => crate::ui::profile::name_style::set_shown(v),
+                    "profile_effects" => crate::ui::profile::looks::set_effects_shown(v),
                     // the tab bar comes or goes (ui/tabs)
                     "tabs" => crate::ui::tabs::dev(if v { "on" } else { "off" }, cx),
                     _ => {}
@@ -564,7 +565,7 @@ impl StaticPage {
                 "profile_effects",
                 L::Sparkles,
                 "Show profile effects",
-                "Play the short effects people add to their profiles. They never play with reduced motion on.",
+                "Effects, avatar decorations and nameplates people add to their profiles. Effects never play with reduced motion on.",
                 cx,
             ))
             .row(setting(

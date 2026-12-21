@@ -430,6 +430,12 @@ impl Api {
         self.post("/interactions/", body).await
     }
 
+    /// `POST /interactions/autocomplete`: ask a bot for an option's values;
+    /// they come back as `InteractionAutocompleteResult`.
+    pub async fn interaction_autocomplete(&self, body: &Value) -> Result<Value> {
+        self.post("/interactions/autocomplete", body).await
+    }
+
     /// `PUT /channels/:id/permissions/default` with the caller's body
     /// (`{ permissions: { allow, deny } }`, or a number for a group)
     pub async fn put_channel_default_permissions(&self, channel: &str, body: &Value) -> Result<()> {

@@ -110,7 +110,7 @@ pub fn view(state: &Entity<AppState>, message: &str, sticker: Option<&v0::Messag
     let removed_bg = p.boxed;
     let removed_fg = p.fg_muted;
     let fallback_label = label.clone();
-    let picture = img(SharedString::from(url))
+    let picture = img(SharedString::from(crate::image_cache::fit_shown(&url, 160., 160.)))
         .size(px(160.))
         .object_fit(ObjectFit::Contain)
         .with_fallback(move || {

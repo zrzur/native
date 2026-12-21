@@ -114,6 +114,11 @@ pub fn open_in_app(href: &str, state: &Entity<AppState>, window: &mut Window, cx
             return true;
         }
         OwnLink::Bot { id, permissions } => {
+            // (B6) `?start`: the conversation with the bot, Start waiting
+            if let Some(payload) = crate::ui::interactions::start_of(href) {
+                crate::ui::interactions::open_bot_start(state, &id, payload, window, cx);
+                return true;
+            }
             crate::ui::modals::bots::open_add_bot(window, cx, state, &id, permissions);
             return true;
         }

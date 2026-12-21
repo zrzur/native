@@ -228,7 +228,7 @@ impl Render for DiscoverTournaments {
         // the servers tab's header (the sky) is drawn by discover.rs, edge to edge
 
         // region as Discover's words, the status a word with a list
-        let mut words = div().flex().flex_wrap().items_center().gap_x(px(16.)).gap_y(px(4.));
+        let mut words = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).items_center().gap_x(px(16.)).gap_y(px(4.));
         for value in REGIONS {
             let current = self.region == if value == "All" { "" } else { value };
             let v = view.clone();

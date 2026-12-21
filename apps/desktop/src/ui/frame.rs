@@ -105,7 +105,7 @@ pub fn round_icon(url: Option<String>, name: &str, size: f32) -> AnyElement {
 fn picture(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla, radius: gpui::Pixels) -> AnyElement {
     let k = size / 32.;
     match url {
-        Some(u) => img(SharedString::from(u))
+        Some(u) => img(SharedString::from(crate::image_cache::fit_shown(&u, size, size)))
             .size(px(size))
             .flex_none()
             .rounded(radius)
@@ -135,7 +135,7 @@ pub fn square_avatar_on(url: Option<String>, name: &str, size: f32, fallback_bg:
     let k = size / 32.;
     let radius = px(10. * k);
     match url {
-        Some(u) => img(SharedString::from(u))
+        Some(u) => img(SharedString::from(crate::image_cache::fit_shown(&u, size, size)))
             .size(px(size))
             .flex_none()
             .rounded(radius)

@@ -148,6 +148,24 @@ pub fn set_place_route(ids: &[gpui::EntityId], route: &Route) {
     });
 }
 
+/// A page made inside `parent` (made when it is first shown) shows the
+/// parent's own place, if the parent has one
+pub fn inherit_place_route(parent: gpui::EntityId, child: gpui::EntityId) {
+    PLACE_ROUTES.with(|m| {
+        let mut m = m.borrow_mut();
+        if let Some(r) = m.get(&parent).cloned() {
+            m.insert(child, r);
+        }
+    });
+}
+
+/// A page let go: its place goes with it
+pub fn forget_place_route(id: gpui::EntityId) {
+    PLACE_ROUTES.with(|m| {
+        m.borrow_mut().remove(&id);
+    });
+}
+
 /// The route of a web address (Home for one the app does not know)
 pub fn path_route(path: &str) -> Route {
     let path = path.split(['?', '#']).next().unwrap_or_default();

@@ -81,7 +81,7 @@ minidumper = "0.11"
 [target.'cfg(windows)'.dependencies]
 # `#[implement]` of the toast activator (parity/toast_activator.rs) names this crate
 windows-core = "0.62"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Security"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Security", "Win32_System_Memory"] }
 # lane parity: toasts with reply and picture, the taskbar badge and flash, the
 # time since the last input (the version and features the workspace already builds)
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Graphics_Gdi", "Data_Xml_Dom", "UI_Notifications", "Win32_UI_Notifications", "Foundation", "Foundation_Collections", "Win32_Globalization", "Win32_Networking_WindowsWebServices"] }
@@ -125,3 +125,6 @@ mac-runtime-shaders = ["gpui_platform/runtime_shaders"]
 [build-dependencies]
 embed-resource = "3"
 
+[dev-dependencies]
+# animated test pictures (ui/profile/motion_tests.rs); already built for image
+png = "0.18"

@@ -65,9 +65,11 @@ pub(crate) fn designs_page() -> Hsla {
     crate::ui::frame::tok::current().bg_frame
 }
 
-/// `--z-designs-art-ground`: designs are always shown on the dark card ground.
+/// `--z-designs-art-ground`: the tiles' ground. The theme's own card surface
+/// (`--z-box-bg`, as the "Your look" card and the search box), not a fixed
+/// blue-grey that stood apart from the page (Maher, 2026-12-20).
 fn art_ground() -> Hsla {
-    tok::hex(0x1a1c2b)
+    tok::box_bg()
 }
 
 fn gradient(a: u32, b: u32, angle: f32) -> gpui::Background {
@@ -1663,8 +1665,11 @@ fn font_weight(font: &str) -> FontWeight {
 
 /// `StyleCard`: a small profile card in a style's colours.
 fn style_card(theme: [u32; 2], name_colour: u32, weight: FontWeight, avatar: Option<String>, name: String, p: &crate::theme::Palette) -> AnyElement {
+    // rounded like the tile round it: no square corners at the top
     v_flex()
         .size_full()
+        .rounded(px(10.))
+        .overflow_hidden()
         .child(div().h(relative(0.4)).w_full().bg(gradient(theme[0], theme[1], 180.)))
         .child(
             v_flex()

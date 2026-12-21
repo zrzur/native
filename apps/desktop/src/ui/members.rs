@@ -29,7 +29,8 @@ pub fn render(_state: &Entity<AppState>, _cx: &App) -> Option<gpui::Div> {
 /// One entry of the list: a category title or a member.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Item {
-    Title(String, usize),
+    /// a group's title, its count, and the hoisted role it stands for
+    Title(String, usize, Option<String>),
     Member(String, bool),
 }
 
@@ -76,12 +77,12 @@ pub(crate) fn group(
             continue;
         }
         list.sort_by(|a, b| compare_names_in(lang, &a.0, &b.0).then_with(|| a.1.cmp(&b.1)));
-        let title = match i {
-            i if i < n => hoisted[i].1.clone(),
-            i if i == n => online_title.to_owned(),
-            _ => offline_title.to_owned(),
+        let (title, role) = match i {
+            i if i < n => (hoisted[i].1.clone(), Some(hoisted[i].0.clone())),
+            i if i == n => (online_title.to_owned(), None),
+            _ => (offline_title.to_owned(), None),
         };
-        items.push(Item::Title(title, list.len()));
+        items.push(Item::Title(title, list.len(), role));
         let online = i <= n;
         items.extend(list.into_iter().map(|(_, uid)| Item::Member(uid, online)));
     }
@@ -183,8 +184,9 @@ fn server_items(store: &zrzur_core::store::Store, server_id: &str, channel: &str
     items
 }
 
-/// A `CategoryTitle`: bottom-aligned in its 44 px slot.
-fn title_row(title: &str, count: usize, cx: &App) -> gpui::AnyElement {
+/// A `CategoryTitle`: bottom-aligned in its 44 px slot; a hoisted role's
+/// icon first (`RoleIcon`: 16 px, cover, `--borderRadius-sm`).
+fn title_row(title: &str, count: usize, icon: Option<String>, cx: &App) -> gpui::AnyElement {
     let p = colors(cx);
     let rtl = super::is_rtl();
     super::kit::hrow()
@@ -200,6 +202,14 @@ fn title_row(title: &str, count: usize, cx: &App) -> gpui::AnyElement {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.fg_muted)
         .whitespace_nowrap()
+        .children(icon.map(|url| {
+            use gpui::StyledImage as _;
+            gpui::img(gpui::SharedString::from(crate::image_cache::fit_shown(&url, 16., 16.)))
+                .flex_none()
+                .size(px(16.))
+                .rounded(px(crate::ui::kit::shape::SM))
+                .object_fit(gpui::ObjectFit::Cover)
+        }))
         .child(super::dir_text::auto_line(title))
         // (lane rtlfix) `<span>{" – "}{count}</span>` in a right-to-left
         // paragraph: the dash takes the paragraph's direction ("5 –" seen)
@@ -210,7 +220,14 @@ fn title_row(title: &str, count: usize, cx: &App) -> gpui::AnyElement {
 /// One entry drawn: a title or a member row.
 fn item_row(state: &Entity<AppState>, item: &Item, server_id: &str, channel: &str, cx: &App) -> gpui::AnyElement {
     match item {
-        Item::Title(title, count) => title_row(title, *count, cx),
+        Item::Title(title, count, role) => {
+            let s = state.read(cx);
+            let icon = role
+                .as_ref()
+                .and_then(|r| s.store.servers.get(server_id)?.roles.get(r)?.icon.as_ref())
+                .and_then(|f| super::avatar::file_url(s, f));
+            title_row(title, *count, icon, cx)
+        }
         Item::Member(uid, online) => {
             let owner = state.read(cx).store.servers.get(server_id).is_some_and(|s| &s.owner == uid);
             member_row(state, cx, uid, *online, Some(server_id), owner, Some(channel.to_owned()))
@@ -394,21 +411,30 @@ fn member_row(
         None if is_online => p.fg_primary,
         None => p.fg_muted,
     };
-    // a gradient role colour runs across the name (`ColouredText`); a name
-    // with Arabic letters keeps its first colour, so its order stays right
-    let inks: Vec<gpui::Hsla> = server
-        .map(|sv| crate::ui::panels::role_inks(s, sv, &uid))
-        .unwrap_or_default()
-        .into_iter()
-        .map(|c| if is_online { c } else { c.opacity(0.6) })
-        .collect();
-    // a role's name style (proposal 0052): the highest role with one gives
-    // the font, effect and colours here, over the member's own style
-    let role_look = server
-        .map(|sv| crate::ui::profile::name_style::member_resolved(s, Some(sv), &uid))
-        .filter(|r| r.source == zrzur_logic::text::role_name_style::Source::Role)
-        .map(|r| crate::ui::profile::name_style::NameLook::of_resolved(&r));
-    let full_colour = role.unwrap_or(p.fg_primary);
+    // `Username` with the person's style: their font, colours and effect, or
+    // their highest role's name style (proposal 0052, `member_look`); a
+    // gradient role colour runs across the name
+    let look = crate::ui::profile::name_style::member_look(s, server, &uid);
+    // (lane worn) `nameplateBackground`: the person's nameplate behind the
+    // row, the moving original while the row is hovered (`useDesignMotion`)
+    let style = user.and_then(|u| u.style.as_ref());
+    let hover_key = gpui::SharedString::from(format!("plate:{uid}"));
+    let row_hovered = crate::ui::profile::worn::hovered(&hover_key);
+    let plate = crate::ui::profile::worn::nameplate(
+        s,
+        style,
+        row_hovered && crate::ui::profile::looks::motion(cx),
+        // what is under the row: the list, or the row's own hover fill
+        if row_hovered { p.hover } else { p.bg_chat },
+        crate::ui::kit::shape::chip(),
+    );
+    let plated = plate.is_some();
+    // `plateInk.ts`: on a plate the words take the plate's ink; a name in
+    // its own or a role colour keeps it
+    let ink = crate::ui::frame::tok::current().plate_ink;
+    let name_word = zrzur_logic::text::plate_ink::plate_word(plated, look.has_own_colour(), role.is_some());
+    let name_fallback = if name_word == zrzur_logic::text::plate_ink::PlateWord::Ink { if is_online { ink } else { ink.opacity(0.6) } } else { colour };
+    let status_colour = if plated { ink } else { p.fg_muted };
     let (st, open_uid, sid) = (state.clone(), uid.clone(), server.map(str::to_owned));
     // the row's place on screen, for the card beside it
     let row_bounds = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
@@ -431,6 +457,9 @@ fn member_row(
         .rounded(px(8.))
         .cursor_pointer()
         .hover(|d| d.bg(p.hover))
+        .on_hover(crate::ui::profile::worn::track_hover(hover_key))
+        // the plate first: the row's content sits over it
+        .children(plate)
         // `floatingUserMenus`: the card beside the row (`UserCard`,
         // `right-start`, 5 px off; the list is at the edge, so it flips
         // to the other side, top lined up with the row)
@@ -478,13 +507,21 @@ fn member_row(
                 )
             },
         )
-        .child(div().when(!is_online, |d| d.opacity(0.3)).child(avatar_on(
-            user_avatar(s, &uid, server),
+        // `AvatarDecoration size 32` round the picture
+        .child(div().when(!is_online, |d| d.opacity(0.3)).child(crate::ui::profile::worn::decorated(
+            s,
+            style,
             32.,
-            &p,
-            Some(presence_of(&p, user)),
-            // the list's own surface, and the row's hover fill over it
-            Ring::on(p.bg_chat).hover(gpui::SharedString::from(format!("member-row:{uid}")), p.hover),
+            &format!("member:{uid}"),
+            avatar_on(
+                user_avatar(s, &uid, server),
+                32.,
+                &p,
+                Some(presence_of(&p, user)),
+                // the list's own surface, and the row's hover fill over it
+                Ring::on(p.bg_chat).hover(gpui::SharedString::from(format!("member-row:{uid}")), p.hover),
+            ),
+            cx,
         )))
         .child(
             v_flex()
@@ -502,23 +539,17 @@ fn member_row(
                                 .text_size(px(15.))
                                 .line_height(px(20.))
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(colour)
-                                .map(|d| {
-                                    if let Some(look) = role_look {
-                                        d.overflow_hidden().when(!is_online, |d| d.opacity(0.6)).child(crate::ui::profile::name_style::styled_name(
-                                            name.clone(),
-                                            look,
-                                            15.,
-                                            20.,
-                                            FontWeight::MEDIUM,
-                                            full_colour,
-                                        ))
-                                    } else if inks.len() >= 2 && !crate::ui::dir_text::has_rtl(&name) {
-                                        d.child(crate::ui::settings::profile_look::painted_name(&name, &inks, colour))
-                                    } else {
-                                        d.child(crate::ui::dir_text::auto_one(&name))
-                                    }
-                                }),
+                                .text_color(name_fallback)
+                                .overflow_hidden()
+                                .when(!is_online && look.has_own_colour(), |d| d.opacity(0.6))
+                                .child(crate::ui::profile::name_style::styled_name(
+                                    name.clone(),
+                                    look,
+                                    15.,
+                                    20.,
+                                    FontWeight::MEDIUM,
+                                    name_fallback,
+                                )),
                         )
                         // (lane badges) MemberSidebar.tsx: `BotLabel`, then
                         // `BadgeMark id="server_owner" size="xs" mode="hover"`
@@ -548,7 +579,7 @@ fn member_row(
                         .text_size(px(12.))
                         .line_height(px(16.))
                         .truncate()
-                        .text_color(p.fg_muted)
+                        .text_color(status_colour)
                         // (fixE) in its own direction (`dir="auto"`): an Arabic
                         // status read left to right put its "/help" first;
                         // a slash command keeps its `/` in front either way
@@ -595,14 +626,14 @@ mod tests {
         assert_eq!(
             items,
             vec![
-                Item::Title("Saqr".into(), 1),
+                Item::Title("Saqr".into(), 1, Some("BOT".into())),
                 Item::Member("1".into(), true),
-                Item::Title("Member".into(), 1),
+                Item::Title("Member".into(), 1, Some("MEM".into())),
                 Item::Member("2".into(), true),
-                Item::Title("Online".into(), 1),
+                Item::Title("Online".into(), 1, None),
                 Item::Member("6".into(), true),
                 // offline members never go under their role
-                Item::Title("Offline".into(), 3),
+                Item::Title("Offline".into(), 3, None),
                 Item::Member("5".into(), false),
                 Item::Member("3".into(), false),
                 Item::Member("4".into(), false),
@@ -613,7 +644,7 @@ mod tests {
     #[test]
     fn the_highest_hoisted_role_wins_and_empty_groups_are_left_out() {
         let items = group(&hoisted(), vec![m("1", "a", true, &["MEM", "BOT"])], "Online", "Offline", "en");
-        assert_eq!(items, vec![Item::Title("Saqr".into(), 1), Item::Member("1".into(), true)]);
+        assert_eq!(items, vec![Item::Title("Saqr".into(), 1, Some("BOT".into())), Item::Member("1".into(), true)]);
         assert!(group(&hoisted(), vec![], "Online", "Offline", "en").is_empty());
     }
 
@@ -632,7 +663,7 @@ mod tests {
         let mut hidden = m("2", "b", true, &[]);
         hidden.sees = false;
         let items = group(&[], vec![m("1", "a", true, &[]), hidden], "Online", "Offline", "en");
-        assert_eq!(items, vec![Item::Title("Online".into(), 1), Item::Member("1".into(), true)]);
+        assert_eq!(items, vec![Item::Title("Online".into(), 1, None), Item::Member("1".into(), true)]);
     }
 }
 
@@ -659,7 +690,7 @@ pub fn slim(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<gpui::A
         let p = colors(cx);
         range
             .map(|i| match &items[i] {
-                Item::Title(title, count) => div()
+                Item::Title(title, count, _) => div()
                     .h(px(44.))
                     .w_full()
                     .flex()

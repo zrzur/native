@@ -274,8 +274,15 @@ impl AppState {
                 self.store.apply(zrzur_core::types::EventV1::Message(*message));
                 cx.emit(StateEvent::Messages(channel));
             }
-            CoreEvent::Page { channel, page, newest } => {
+            CoreEvent::Page { channel, page, newest, before } => {
                 self.loading_older = None;
+                // pruned while the page was on its way: it would leave a hole.
+                // Scrolling up asks again from where the history starts now
+                if !self.store.joins(&channel, before.as_deref()) {
+                    log::debug!("an older page no longer joins its history: dropped");
+                    cx.emit(StateEvent::OlderLoaded(channel));
+                    return;
+                }
                 crate::ui::messages::load_failure::clear(&channel);
                 let (messages, users, members) = match page {
                     v0::BulkMessageResponse::JustMessages(m) => (m, vec![], vec![]),
@@ -455,6 +462,7 @@ impl AppState {
             self.core.sign_out();
         }
         self.drop_session(cx);
+        crate::ui::interactions::forget_account(cx);
         // (lane accounts) another account is signed in here: open it instead
         // of the sign-in page (the web's `logout`)
         self.open_next_account(cx);
@@ -489,6 +497,8 @@ impl AppState {
         self.core.stop();
         self.reset_account_state();
         crate::accounts::close_open_parts(cx);
+        // the bots' private answers were this account's alone (`forgetStoredEphemeral`)
+        crate::ui::interactions::forget_account(cx);
     }
 
     /// (lane accounts) Nothing of the account left stays in memory: its
@@ -917,6 +927,10 @@ impl AppState {
         if let Some(c) = self.current_channel() {
             self.sync_members_for(&c);
             self.load_messages(c, cx);
+        } else {
+            // a page with no channel (Home, Designs, Discover): no channel is
+            // on screen, so each keeps only its newest messages
+            self.trim_hidden_channels();
         }
         // (lane features) a group is read again when it opens, so its
         // members match the server's (a missed join/leave event)
@@ -981,10 +995,45 @@ impl AppState {
 
     // ----------------------------------------------------------- messages
 
+    /// Every channel keeps only its newest `KEEP_HIDDEN` messages: none is on
+    /// screen (a page such as Home or Designs is).
+    fn trim_hidden_channels(&mut self) {
+        for (id, list) in self.store.messages.iter_mut() {
+            if !on_screen(id) {
+                prune_hidden(id, list);
+            }
+        }
+    }
+
+    /// The web's message pruner: channels not on screen keep their newest
+    /// `KEEP_HIDDEN` messages, and only the last `KEEP_CHANNELS` channels
+    /// opened keep any (a dropped one loads again when opened). Before
+    /// 27.0.1 every message of every channel visited stayed in memory.
+    fn trim_message_history(&mut self, opening: &str) {
+        const KEEP_CHANNELS: usize = 20;
+        let recent = {
+            let mut recent = RECENT_CHANNELS.lock().unwrap_or_else(|e| e.into_inner());
+            recent.retain(|c| c != opening);
+            recent.push_front(opening.to_string());
+            recent.truncate(KEEP_CHANNELS);
+            recent.clone()
+        };
+        // the main view's channel, when a side view opens another one
+        let main = self.current_channel();
+        let shown = |id: &str| id == opening || main.as_deref() == Some(id) || on_screen(id);
+        self.store.messages.retain(|id, _| recent.contains(id) || shown(id));
+        for (id, list) in self.store.messages.iter_mut() {
+            if !shown(id) {
+                prune_hidden(id, list);
+            }
+        }
+    }
+
     pub const PAGE: usize = zrzur_core::session::PAGE;
 
     /// Fetches the newest page when the channel is not live in the store.
     pub fn load_messages(&mut self, channel: String, cx: &mut Context<Self>) {
+        self.trim_message_history(&channel);
         // (lane routes) a jump opened the channel on the history around a
         // message (ui/jump.rs); opened otherwise, it goes back to the present
         if crate::ui::jump::take_skip(&channel, cx) {
@@ -1454,3 +1503,135 @@ impl AppState {
         cx.notify();
     }
 }
+
+/// Messages a channel not on screen keeps (the web's pruner).
+const KEEP_HIDDEN: usize = 100;
+/// ... or back to the message being read there, up to this many.
+const KEEP_READING: usize = 400;
+
+thread_local! {
+    /// Channels drawn beside the main view (a split view's side, a window of
+    /// their own, a call's chat, the overlay), and by how many views
+    static ON_SCREEN: std::cell::RefCell<std::collections::HashMap<String, usize>> = Default::default();
+    /// The message at the top of each channel left scrolled up
+    static READING: std::cell::RefCell<std::collections::HashMap<String, String>> = Default::default();
+}
+
+/// While it lives, a channel's history is never pruned: a view shows it.
+pub struct OnScreen(String);
+
+impl OnScreen {
+    pub fn new(channel: &str) -> Self {
+        ON_SCREEN.with(|o| *o.borrow_mut().entry(channel.to_owned()).or_default() += 1);
+        Self(channel.to_owned())
+    }
+
+    pub fn channel(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Drop for OnScreen {
+    fn drop(&mut self) {
+        // (the thread's own end: nothing left to count)
+        let _ = ON_SCREEN.try_with(|o| {
+            let mut o = o.borrow_mut();
+            if let Some(n) = o.get_mut(&self.0) {
+                *n -= 1;
+                if *n == 0 {
+                    o.remove(&self.0);
+                }
+            }
+        });
+    }
+}
+
+fn on_screen(channel: &str) -> bool {
+    ON_SCREEN.with(|o| o.borrow().contains_key(channel))
+}
+
+/// Where a channel is being read (`None`: at its newest message), so its
+/// place is still there on return.
+pub fn set_reading(channel: &str, message: Option<&str>) {
+    READING.with(|r| {
+        let mut r = r.borrow_mut();
+        match message {
+            Some(m) if r.get(channel).is_some_and(|x| x == m) => {}
+            Some(m) => {
+                r.insert(channel.to_owned(), m.to_owned());
+            }
+            None => {
+                r.remove(channel);
+            }
+        }
+    });
+}
+
+/// A channel not on screen keeps its newest messages, and those back to the
+/// one being read.
+fn prune_hidden(channel: &str, list: &mut zrzur_core::store::ChannelMessages) {
+    let read = READING.with(|r| r.borrow().get(channel).cloned());
+    let back = read.map_or(0, |m| list.by_id.range(m..).count());
+    let keep = back.clamp(KEEP_HIDDEN, KEEP_READING);
+    if list.len() > keep {
+        list.prune(keep);
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    fn message(n: usize) -> v0::Message {
+        serde_json::from_value(serde_json::json!({ "_id": format!("{n:026}"), "channel": "c", "author": "a", "content": "x" })).expect("a message")
+    }
+
+    fn filled(range: std::ops::Range<usize>) -> zrzur_core::store::ChannelMessages {
+        let mut list = zrzur_core::store::ChannelMessages::default();
+        range.for_each(|n| list.insert(message(n)));
+        list
+    }
+
+    #[test]
+    fn a_channel_left_keeps_its_newest_and_the_place_being_read() {
+        let mut list = filled(0..600);
+        set_reading("read", Some(&format!("{:026}", 350)));
+        prune_hidden("read", &mut list);
+        assert_eq!(list.len(), 250);
+        assert_eq!(list.oldest(), Some(format!("{:026}", 350).as_str()));
+        // very far up: bounded
+        set_reading("read", Some(&format!("{:026}", 0)));
+        let mut far = filled(0..600);
+        prune_hidden("read", &mut far);
+        assert_eq!(far.len(), KEEP_READING);
+        // at the newest message
+        set_reading("read", None);
+        prune_hidden("read", &mut list);
+        assert_eq!(list.len(), KEEP_HIDDEN);
+    }
+
+    #[test]
+    fn a_channel_is_on_screen_while_any_view_shows_it() {
+        let (a, b) = (OnScreen::new("two"), OnScreen::new("two"));
+        drop(a);
+        assert!(on_screen("two"));
+        drop(b);
+        assert!(!on_screen("two"));
+    }
+
+    #[test]
+    fn an_older_page_joins_only_the_history_it_was_asked_for() {
+        let mut store = zrzur_core::store::Store::default();
+        assert!(store.joins("c", None));
+        assert!(!store.joins("c", Some("x")), "the channel was dropped");
+        store.messages.insert("c".into(), filled(0..300));
+        let before = store.messages["c"].oldest().map(str::to_owned);
+        assert!(store.joins("c", before.as_deref()));
+        store.messages.get_mut("c").expect("there").prune(100);
+        assert!(!store.joins("c", before.as_deref()), "it was pruned meanwhile");
+    }
+}
+
+/// Channels opened most recently first (`AppState::trim_message_history`).
+static RECENT_CHANNELS: std::sync::Mutex<std::collections::VecDeque<String>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());

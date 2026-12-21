@@ -233,6 +233,8 @@ impl Render for ZrzurApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let phase = self.state.read(cx).phase.clone();
+        // pictures decode at the size they are shown (image_cache::fit_shown)
+        crate::image_cache::set_scale(window.scale_factor());
         // players not drawn in this frame hide (web_player)
         web_player::after_frame(window);
         // start-up timing (startup.rs)

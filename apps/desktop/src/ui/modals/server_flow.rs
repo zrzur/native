@@ -691,7 +691,8 @@ impl CreateServerFlow {
         let busy = self.busy;
         let p = colors(cx);
         // `IconPicker`: the 80 px round picture (dashed while empty), the
-        // upload sign over it, the plus badge at its top corner
+        // upload sign over it (no plus badge: a cross shape in a coloured
+        // box, and it took no click; Maher 2026-12-20)
         let empty = self.icon.is_none();
         let w = weak.clone();
         let picture = div()
@@ -733,23 +734,7 @@ impl CreateServerFlow {
             .relative()
             .self_center()
             .min_h(px(80.))
-            .child(hrow().items_center().gap(px(8.)).child(picture).children(remove))
-            .when(empty, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .when(is_rtl(), |d| d.right(px(56.)))
-                        .when(!is_rtl(), |d| d.left(px(56.)))
-                        .size(px(24.))
-                        .rounded(px(6.)) // (lane buttons) no icon in a circle
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(tok::accent())
-                        .child(icon("plus", 14., gpui::white())),
-                )
-            });
+            .child(hrow().items_center().gap(px(8.)).child(picture).children(remove));
 
         // `Rules`: the whole row is the target; the link stays its own
         let w = weak.clone();

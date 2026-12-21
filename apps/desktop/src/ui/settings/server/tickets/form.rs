@@ -493,7 +493,7 @@ impl Render for FormBuilder {
         let fields = self.fields();
         if self.cards.len() < MAX_BLOCKS && !self.disabled {
             if self.adding {
-                let mut grid = div().w_full().flex().flex_wrap().gap(px(8.));
+                let mut grid = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
                 for kind in FIELD_KINDS {
                     let (label, hint, icon) = kind_info(kind);
                     let can = fields < MAX_FIELDS;

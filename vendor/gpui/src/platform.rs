@@ -3628,10 +3628,32 @@ pub(crate) fn decode_static_image_fit(
     format: image::ImageFormat,
     fit: ImageFit,
 ) -> Result<SmallVec<[Frame; 1]>> {
-    let decoder = image::ImageReader::with_format(Cursor::new(bytes), format)
-        .into_decoder()
-        .context("creating image decoder")?;
+    let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+    reader.limits(decode_limits(MAX_DECODE_SIDE));
+    let decoder = reader.into_decoder().context("creating image decoder")?;
     decode_static_image_from_decoder_fit(decoder, fit)
+}
+
+/// (Zrzur, security review 27.0.1) The largest picture decoded at all: a
+/// 32 MB file can hold an 11000 px square, 500 MB once decoded, before it is
+/// scaled down. Bigger ones are refused (as the toast pictures already are).
+const MAX_DECODE_SIDE: u32 = 8192;
+/// The same for one frame of an animation (its whole canvas)
+const MAX_ANIMATED_DECODE_SIDE: u32 = 4096;
+
+fn decode_limits(side: u32) -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(side);
+    limits.max_image_height = Some(side);
+    limits.max_alloc = Some(320 * 1024 * 1024);
+    limits
+}
+
+fn limit_decoder(decoder: &mut impl image::ImageDecoder, side: u32) -> Result<()> {
+    let (w, h) = decoder.dimensions();
+    anyhow::ensure!(w <= side && h <= side, "picture too large to decode ({w}x{h})");
+    decoder.set_limits(decode_limits(side)).context("decoder limits")?;
+    Ok(())
 }
 
 fn decode_static_image_from_decoder_fit(
@@ -3644,7 +3666,7 @@ fn decode_static_image_from_decoder_fit(
     let mut image = DynamicImage::from_decoder(decoder).context("decoding image")?;
     image.apply_orientation(orientation);
 
-    let mut data = fit_buffer(image.into_rgba8(), fit);
+    let mut data = cap_buffer(fit_buffer(image.into_rgba8(), fit), MAX_STATIC_SIDE);
     for pixel in data.chunks_exact_mut(4) {
         pixel.swap(0, 2);
     }
@@ -3652,34 +3674,233 @@ fn decode_static_image_from_decoder_fit(
     Ok(SmallVec::from_elem(Frame::new(data), 1))
 }
 
+/// (Zrzur) The longest side a still picture is kept at, whatever its file
+/// is: a 4000x3000 link preview would be 48 MB decoded for an 88 px box.
+const MAX_STATIC_SIDE: u32 = 2048;
+/// (Zrzur) The longest side an animation frame is kept at when the caller
+/// gave no size hint.
+const MAX_ANIMATED_SIDE: u32 = 1024;
+/// (Zrzur) Decoded bytes one animation may hold (all frames). Past it every
+/// other frame is dropped (its time given to the frame before), again as
+/// needed: the animation plays at a lower frame rate instead of holding
+/// hundreds of MB.
+const MAX_ANIMATION_BYTES: usize = 48 * 1024 * 1024;
+
+/// (Zrzur) `buffer` scaled down so its longest side is at most `max`.
+pub(crate) fn cap_buffer(buffer: image::RgbaImage, max: u32) -> image::RgbaImage {
+    let (w, h) = buffer.dimensions();
+    let long = w.max(h);
+    if long <= max || w == 0 || h == 0 {
+        return buffer;
+    }
+    let scale = max as f64 / long as f64;
+    let nw = ((w as f64 * scale).round() as u32).clamp(1, w);
+    let nh = ((h as f64 * scale).round() as u32).clamp(1, h);
+    image::imageops::resize(&buffer, nw, nh, image::imageops::FilterType::Triangle)
+}
+
+/// (Zrzur) A frame's delay as browsers play it: 10 ms or less (0 and 1
+/// hundredths in a GIF, often written by tools that mean s fast as you
+/// like) is 100 ms, so a design plays at the same speed as on the web
+/// (nimationLength.ts).
+pub(crate) fn browser_delay(delay: image::Delay) -> image::Delay {
+    let (n, d) = delay.numer_denom_ms();
+    if (n as f64) <= 10. * d.max(1) as f64 {
+        image::Delay::from_numer_denom_ms(100, 1)
+    } else {
+        delay
+    }
+}
+
+/// (Zrzur) `a` and `b` played one after the other, as one delay.
+fn add_delays(a: image::Delay, b: image::Delay) -> image::Delay {
+    let ms = |d: image::Delay| {
+        let (n, d) = d.numer_denom_ms();
+        n as f64 / d.max(1) as f64
+    };
+    image::Delay::from_numer_denom_ms(((ms(a) + ms(b)) * 1000.).round() as u32, 1000)
+}
+
+/// (Zrzur) The smallest share of its shown size an animation is made to
+/// fit [`MAX_ANIMATION_BYTES`] at before frames are dropped instead.
+const MIN_ANIMATION_SCALE: f64 = 0.5;
+
+/// (Zrzur) The size each frame of an animation of `count` frames of `w` x
+/// `h` is kept at: scaled to cover `fit` (not for a small gain), within
+/// [`MAX_ANIMATED_SIDE`], then smaller still, down to
+/// [`MIN_ANIMATION_SCALE`], until every frame fits in
+/// [`MAX_ANIMATION_BYTES`]. A browser decodes frames as it plays and shows
+/// them all; holding them all here, a long design cut to a quarter of its
+/// frames played at a few frames a second. Somewhat softer art at its own
+/// frame rate is far closer to the web.
+pub(crate) fn animation_size(w: u32, h: u32, fit: ImageFit, count: Option<usize>) -> (u32, u32) {
+    if w == 0 || h == 0 {
+        return (w, h);
+    }
+    let mut s = 1f64;
+    if let Some((fw, fh)) = fit.filter(|(fw, fh)| *fw > 0 && *fh > 0) {
+        let cover = (fw as f64 / w as f64).max(fh as f64 / h as f64);
+        if cover < 0.85 {
+            s = cover;
+        }
+    }
+    let long = w.max(h) as f64 * s;
+    if long > MAX_ANIMATED_SIDE as f64 {
+        s *= MAX_ANIMATED_SIDE as f64 / long;
+    }
+    if let Some(n) = count.filter(|n| *n > 1) {
+        let bytes = w as f64 * s * h as f64 * s * 4. * n as f64;
+        if bytes > MAX_ANIMATION_BYTES as f64 {
+            s *= (MAX_ANIMATION_BYTES as f64 / bytes).sqrt().max(MIN_ANIMATION_SCALE);
+        }
+    }
+    if s >= 1. {
+        return (w, h);
+    }
+    (((w as f64 * s).floor() as u32).clamp(1, w), ((h as f64 * s).floor() as u32).clamp(1, h))
+}
+
+/// (Zrzur) Frames in an animated GIF, APNG or WebP, read from its bytes
+/// without decoding (as `animationLength.ts` reads their times).
+pub(crate) fn count_frames(bytes: &[u8]) -> Option<usize> {
+    let at = |i: usize| bytes.get(i).copied();
+    if bytes.starts_with(b"GIF8") {
+        let mut i = 13usize;
+        let packed = at(10)?;
+        if packed & 0x80 != 0 {
+            i += 3 * (1 << ((packed & 0x07) + 1));
+        }
+        let mut frames = 0;
+        let skip_blocks = |mut i: usize| -> Option<usize> {
+            while at(i)? != 0 {
+                i += at(i)? as usize + 1;
+            }
+            Some(i + 1)
+        };
+        while let Some(block) = at(i) {
+            match block {
+                0x3b => break,
+                0x21 => i = skip_blocks(i + 2)?,
+                0x2c => {
+                    let local = at(i + 9)?;
+                    i += 10;
+                    if local & 0x80 != 0 {
+                        i += 3 * (1 << ((local & 0x07) + 1));
+                    }
+                    i = skip_blocks(i + 1)?;
+                    frames += 1;
+                }
+                _ => break,
+            }
+        }
+        return Some(frames);
+    }
+    if bytes.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) {
+        let mut i = 8usize;
+        while i + 12 <= bytes.len() {
+            let size = u32::from_be_bytes(bytes[i..i + 4].try_into().ok()?) as usize;
+            if &bytes[i + 4..i + 8] == b"acTL" {
+                return Some(u32::from_be_bytes(bytes.get(i + 8..i + 12)?.try_into().ok()?) as usize);
+            }
+            if &bytes[i + 4..i + 8] == b"IDAT" {
+                return None;
+            }
+            i += 12 + size;
+        }
+        return None;
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        let (mut i, mut frames) = (12usize, 0);
+        while i + 8 <= bytes.len() {
+            let size = u32::from_le_bytes(bytes[i + 4..i + 8].try_into().ok()?) as usize;
+            if &bytes[i..i + 4] == b"ANMF" {
+                frames += 1;
+            }
+            i += 8 + size + (size & 1);
+        }
+        return Some(frames);
+    }
+    None
+}
+
+fn frame_bytes(frame: &Frame) -> usize {
+    let (w, h) = frame.buffer().dimensions();
+    w as usize * h as usize * 4
+}
+
+/// (Zrzur) Keeps every other frame of `frames`, each kept frame taking the
+/// time of the one dropped after it.
+fn halve_frames(frames: SmallVec<[Frame; 1]>) -> SmallVec<[Frame; 1]> {
+    let mut out: SmallVec<[Frame; 1]> = SmallVec::new();
+    let mut it = frames.into_iter();
+    while let Some(keep) = it.next() {
+        let keep = match it.next() {
+            Some(drop) => {
+                let delay = add_delays(keep.delay(), drop.delay());
+                let (left, top) = (keep.left(), keep.top());
+                Frame::from_parts(keep.into_buffer(), left, top, delay)
+            }
+            None => keep,
+        };
+        out.push(keep);
+    }
+    out
+}
+
 fn decode_animated_frames<'a>(
     decoder: impl image::AnimationDecoder<'a>,
     format_name: &str,
     fit: ImageFit,
+    count: Option<usize>,
 ) -> Result<SmallVec<[Frame; 1]>> {
-    let mut frames = SmallVec::new();
+    // (Zrzur) the size every frame is kept at, from the first frame
+    let mut keep_at: Option<(u32, u32)> = None;
+    let mut frames: SmallVec<[Frame; 1]> = SmallVec::new();
+    // (Zrzur) bounded: see MAX_ANIMATION_BYTES. `step` frames of the file
+    // make one kept frame once the animation had to be thinned.
+    let mut total = 0usize;
+    let mut step = 1usize;
+    let mut skipped = 0usize;
 
     for frame in decoder.into_frames() {
         match frame {
             Ok(frame) => {
+                if skipped + 1 < step {
+                    // thinned: this frame's time goes to the last kept one
+                    skipped += 1;
+                    if let Some(last) = frames.pop() {
+                        let delay = add_delays(last.delay(), browser_delay(frame.delay()));
+                        let (left, top) = (last.left(), last.top());
+                        frames.push(Frame::from_parts(last.into_buffer(), left, top, delay));
+                    }
+                    continue;
+                }
+                skipped = 0;
                 // (Zrzur) each frame scaled as it comes: the full-size frames
                 // are never all held at once
-                let mut frame = if fit.is_some() {
-                    let (left, top, delay) = (frame.left(), frame.top(), frame.delay());
-                    let (w, h) = frame.buffer().dimensions();
-                    let buffer = fit_buffer(frame.into_buffer(), fit);
-                    let (nw, nh) = buffer.dimensions();
-                    let sx = |v: u32| (v as u64 * nw as u64 / w.max(1) as u64) as u32;
-                    let sy = |v: u32| (v as u64 * nh as u64 / h.max(1) as u64) as u32;
-                    Frame::from_parts(buffer, sx(left), sy(top), delay)
+                let (left, top, delay) = (frame.left(), frame.top(), browser_delay(frame.delay()));
+                let (w, h) = frame.buffer().dimensions();
+                let target = *keep_at.get_or_insert_with(|| animation_size(w, h, fit, count));
+                let buffer = if target == (w, h) {
+                    frame.into_buffer()
                 } else {
-                    frame
+                    image::imageops::resize(&frame.into_buffer(), target.0, target.1, image::imageops::FilterType::Triangle)
                 };
+                let (nw, nh) = buffer.dimensions();
+                let sx = |v: u32| (v as u64 * nw as u64 / w.max(1) as u64) as u32;
+                let sy = |v: u32| (v as u64 * nh as u64 / h.max(1) as u64) as u32;
+                let mut frame = Frame::from_parts(buffer, sx(left), sy(top), delay);
                 // Convert from RGBA to BGRA.
                 for pixel in frame.buffer_mut().chunks_exact_mut(4) {
                     pixel.swap(0, 2);
                 }
+                total += frame_bytes(&frame);
                 frames.push(frame);
+                while total > MAX_ANIMATION_BYTES && frames.len() > 1 {
+                    frames = halve_frames(frames);
+                    total = frames.iter().map(frame_bytes).sum();
+                    step *= 2;
+                }
             }
             Err(err) => {
                 log::debug!("Skipping {format_name} frame due to decode error: {err}");
@@ -3700,8 +3921,9 @@ pub(crate) fn decode_gif_image(bytes: &[u8]) -> Result<SmallVec<[Frame; 1]>> {
 
 /// (Zrzur) [`decode_gif_image`] scaled down to `fit`.
 pub(crate) fn decode_gif_image_fit(bytes: &[u8], fit: ImageFit) -> Result<SmallVec<[Frame; 1]>> {
-    let decoder = GifDecoder::new(Cursor::new(bytes))?;
-    decode_animated_frames(decoder, "GIF", fit)
+    let mut decoder = GifDecoder::new(Cursor::new(bytes))?;
+    limit_decoder(&mut decoder, MAX_ANIMATED_DECODE_SIDE)?;
+    decode_animated_frames(decoder, "GIF", fit, count_frames(bytes))
 }
 
 pub(crate) fn decode_webp_image(bytes: &[u8]) -> Result<SmallVec<[Frame; 1]>> {
@@ -3711,17 +3933,47 @@ pub(crate) fn decode_webp_image(bytes: &[u8]) -> Result<SmallVec<[Frame; 1]>> {
 /// (Zrzur) [`decode_webp_image`] scaled down to `fit`.
 pub(crate) fn decode_webp_image_fit(bytes: &[u8], fit: ImageFit) -> Result<SmallVec<[Frame; 1]>> {
     let mut decoder = WebPDecoder::new(Cursor::new(bytes))?;
+    let side = if decoder.has_animation() { MAX_ANIMATED_DECODE_SIDE } else { MAX_DECODE_SIDE };
+    limit_decoder(&mut decoder, side)?;
 
     if decoder.has_animation() {
         let _ = decoder.set_background_color(Rgba([0, 0, 0, 0]));
-        decode_animated_frames(decoder, "WebP", fit)
+        decode_animated_frames(decoder, "WebP", fit, count_frames(bytes))
     } else {
         decode_static_image_from_decoder_fit(decoder, fit)
     }
 }
 
+/// (Zrzur) A PNG scaled down to `fit`: an animated one (APNG, which the
+/// server takes for decorations, nameplates, frames and effects) plays like
+/// a GIF; upstream GPUI decoded every PNG as a still, so an APNG design
+/// stood on its first frame.
+pub(crate) fn decode_png_image_fit(bytes: &[u8], fit: ImageFit) -> Result<SmallVec<[Frame; 1]>> {
+    let mut decoder = image::codecs::png::PngDecoder::new(Cursor::new(bytes))?;
+    if decoder.is_apng()? {
+        limit_decoder(&mut decoder, MAX_ANIMATED_DECODE_SIDE)?;
+        return decode_animated_frames(decoder.apng()?, "APNG", fit, count_frames(bytes));
+    }
+    decode_static_image_fit(bytes, image::ImageFormat::Png, fit)
+}
+
+/// (Zrzur) Decodes picture bytes the way `img()` does for a picture from
+/// the network (GIF, APNG and WebP animated, each frame at the time a
+/// browser shows it), scaled down to `fit` (width, height) if given. For
+/// tests and tools that check what is drawn.
+pub fn decode_image_bytes(bytes: &[u8], fit: Option<(u32, u32)>) -> Result<Arc<RenderImage>> {
+    let format = image::guess_format(bytes)?;
+    let frames = match format {
+        image::ImageFormat::Gif => decode_gif_image_fit(bytes, fit)?,
+        image::ImageFormat::WebP => decode_webp_image_fit(bytes, fit)?,
+        image::ImageFormat::Png => decode_png_image_fit(bytes, fit)?,
+        _ => decode_static_image_fit(bytes, format, fit)?,
+    };
+    Ok(Arc::new(RenderImage::new(frames)))
+}
+
 #[derive(Default)]
-struct ImageAssetClaims(FxHashMap<u64, usize>);
+pub(crate) struct ImageAssetClaims(pub(crate) FxHashMap<u64, usize>);
 
 impl Global for ImageAssetClaims {}
 
@@ -3811,7 +4063,7 @@ impl Image {
     pub fn to_image_data(&self, svg_renderer: SvgRenderer) -> Result<Arc<RenderImage>> {
         let frames = match self.format {
             ImageFormat::Gif => decode_gif_image(&self.bytes)?,
-            ImageFormat::Png => decode_static_image(&self.bytes, image::ImageFormat::Png)?,
+            ImageFormat::Png => decode_png_image_fit(&self.bytes, None)?,
             ImageFormat::Jpeg => decode_static_image(&self.bytes, image::ImageFormat::Jpeg)?,
             ImageFormat::Webp => decode_webp_image(&self.bytes)?,
             ImageFormat::Bmp => decode_static_image(&self.bytes, image::ImageFormat::Bmp)?,

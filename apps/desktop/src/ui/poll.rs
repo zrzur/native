@@ -235,8 +235,9 @@ pub fn web_icon(name: &str, size: f32, color: Hsla) -> Img {
     );
     let key = format!("{name}|{size}|{hex}|{}", rgba.a);
     let picture = CACHE.with(|c| {
-        c.borrow_mut()
-            .entry(key)
+        let mut drawn = c.borrow_mut();
+        crate::ui::kit::icon::room(&mut drawn);
+        drawn.entry(key)
             .or_insert_with(|| {
                 let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
                 let start = drawing.find("<svg").and_then(|i| drawing[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);

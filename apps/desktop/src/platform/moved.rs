@@ -127,8 +127,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("locale")).unwrap(), "ar");
         let c: crate::desktop::DesktopConfig = serde_json::from_str(&std::fs::read_to_string(dir.join("desktop.json")).unwrap()).unwrap();
         assert!(!c.minimise_to_tray && c.start_minimised_to_tray && !c.custom_frame && !c.spellchecker);
-        // the rest keeps this app's defaults
-        assert!(c.crash_notice && c.update_check);
+        // the rest keeps this app's defaults (optional ones off since 27.0.1)
+        assert!(!c.crash_notice && c.update_check && !c.crash_dumps);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

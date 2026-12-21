@@ -52378,3 +52378,63 @@ msgstr "Role name styles"
 #: native/apps/desktop/src/ui
 msgid "Members show the name style of their highest role that has one, instead of their own. Off: everyone shows their own."
 msgstr "Members show the name style of their highest role that has one, instead of their own. Off: everyone shows their own."
+
+#: native/apps/desktop/src/ui
+msgid "Open where it was"
+msgstr "Open where it was"
+
+#: native/apps/desktop/src/ui
+msgid "The window opens at its last size and place."
+msgstr "The window opens at its last size and place."
+
+#: native/apps/desktop/src/ui
+msgid "Flash the taskbar button"
+msgstr "Flash the taskbar button"
+
+#: native/apps/desktop/src/ui
+msgid "The button flashes when a notification comes while Zrzur is in the background."
+msgstr "The button flashes when a notification comes while Zrzur is in the background."
+
+#: native/apps/desktop/src/ui
+msgid "Unread count on the taskbar"
+msgstr "Unread count on the taskbar"
+
+#: native/apps/desktop/src/ui
+msgid "A red badge with the number of unread conversations and mentions."
+msgstr "A red badge with the number of unread conversations and mentions."
+
+#: native/apps/desktop/src/ui
+msgid "Notice after a crash"
+msgstr "Notice after a crash"
+
+#: native/apps/desktop/src/ui
+msgid "The next start says so and offers to send the crash log. Nothing is sent without your click."
+msgstr "The next start says so and offers to send the crash log. Nothing is sent without your click."
+
+#: native/apps/desktop/src/ui
+msgid "Idle when away"
+msgstr "Idle when away"
+
+#: native/apps/desktop/src/ui
+msgid "After ten minutes without a key or the mouse, Online becomes Idle, and Online again when you are back."
+msgstr "After ten minutes without a key or the mouse, Online becomes Idle, and Online again when you are back."
+
+#: native/apps/desktop/src/ui
+msgid "Step aside for games"
+msgstr "Step aside for games"
+
+#: native/apps/desktop/src/ui
+msgid "While a full-screen game is in front, Zrzur runs at a lower priority. Calls keep going."
+msgstr "While a full-screen game is in front, Zrzur runs at a lower priority. Calls keep going."
+
+#: native/apps/desktop/src/ui
+msgid "Keep a crash report"
+msgstr "Keep a crash report"
+
+#: native/apps/desktop/src/ui
+msgid "A small helper process watches Zrzur and saves a report on this computer if it crashes. It uses some memory. Changes after a restart."
+msgstr "A small helper process watches Zrzur and saves a report on this computer if it crashes. It uses some memory. Changes after a restart."
+
+#: native/apps/desktop/src/ui
+msgid "Effects, avatar decorations and nameplates people add to their profiles. Effects never play with reduced motion on."
+msgstr "Effects, avatar decorations and nameplates people add to their profiles. Effects never play with reduced motion on."

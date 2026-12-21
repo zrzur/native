@@ -101,8 +101,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     let vs = v.read(cx);
     let channel = vs.channel.clone()?;
     let sharing = vs.sharing();
-    // (fixW) the share picker's listers are made while you are in the call
-    super::voice::screen::keep_warm();
+    // (27.0.1) the share picker's listers are no longer made ahead for the
+    // whole call: each holds a graphics device (tens of MB) for 10 minutes.
+    // Hovering or pressing the share button still makes them (`prewarm`).
     let camera = vs.camera_on();
     let soundboard_open = vs.soundboard_open;
     let s = state.read(cx);

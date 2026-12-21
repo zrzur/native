@@ -298,6 +298,11 @@ impl SliderState {
         self
     }
 
+    /// Whether the knob is being dragged now
+    pub fn is_dragging(&self) -> bool {
+        self.dragging
+    }
+
     /// Set the value of the slider.
     pub fn set_value(
         &mut self,

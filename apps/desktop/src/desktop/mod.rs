@@ -48,24 +48,29 @@ pub struct DesktopConfig {
     pub remember_window: bool,
     /// Count the emoji picked for "Most used" (`ui/emoji_prefs.rs`)
     pub emoji_most_used: bool,
+    /// A helper process that writes a minidump when Zrzur crashes
+    /// (`platform/minidump.rs`): a second zrzur.exe, so off by default
+    /// (Maher 2026-12-20: every optional feature starts off)
+    pub crash_dumps: bool,
 }
 
 impl Default for DesktopConfig {
     fn default() -> Self {
         Self {
-            minimise_to_tray: true,
+            minimise_to_tray: false,
             start_minimised_to_tray: false,
             custom_frame: true,
             window: None,
-            spellchecker: true,
+            spellchecker: false,
             game_mode: false,
             auto_idle: false,
             taskbar_flash: false,
             taskbar_badge: false,
-            crash_notice: true,
+            crash_notice: false,
             update_check: true,
-            remember_window: true,
+            remember_window: false,
             emoji_most_used: false,
+            crash_dumps: false,
         }
     }
 }

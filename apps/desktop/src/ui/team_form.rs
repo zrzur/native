@@ -683,7 +683,7 @@ impl TeamForm {
             );
         }
         let muted = css_hex(tok::fg_secondary());
-        let mut shapes = div().flex().flex_wrap().gap(px(4.));
+        let mut shapes = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(4.));
         for shape in data::SHAPES {
             let chosen = self.crest.shape == *shape;
             let v = view.clone();
@@ -718,7 +718,7 @@ impl TeamForm {
                 })
             },
         );
-        let mut symbols = div().flex().flex_wrap().gap(px(4.));
+        let mut symbols = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(4.));
         let classic = self.crest_set == "classic";
         let glyph = css_hex(tok::fg_primary());
         let keep = self.original.as_ref().and_then(|t| t.get("crest")).and_then(|c| c.get("symbol")).and_then(Value::as_str).map(str::to_owned);
@@ -753,7 +753,7 @@ impl TeamForm {
             );
         }
         let swatches = |accent: bool| {
-            let mut row = div().flex().flex_wrap().gap(px(6.)).items_center();
+            let mut row = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(6.)).items_center();
             if accent {
                 let v = view.clone();
                 let chosen = self.crest.accent.is_none();
@@ -914,7 +914,7 @@ impl TeamForm {
         let tag_problem = if !tag_text.is_empty() { problems[1] } else { None };
         let identity = boxed()
             .child(box_title(t("Crest and name").into_owned()))
-            .child(div().flex().flex_wrap().gap(px(24.)).child(stage).child(pickers))
+            .child(div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(24.)).child(stage).child(pickers))
             .child(
                 v_flex()
                     .gap(px(6.))
@@ -926,6 +926,7 @@ impl TeamForm {
                 div()
                     .flex()
                     .flex_wrap()
+                    .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
                     .gap(px(16.))
                     .child(
                         div().flex_1().min_w(px(240.)).child(
@@ -1007,7 +1008,7 @@ impl TeamForm {
         }
 
         // about
-        let mut chips = div().flex().flex_wrap().gap(px(6.));
+        let mut chips = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(6.));
         for g in &self.games {
             let v = view.clone();
             let name = g.clone();
@@ -1074,7 +1075,7 @@ impl TeamForm {
             }
             menu
         });
-        let mut langs = div().flex().flex_wrap().gap(px(6.));
+        let mut langs = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(6.));
         for code in PLAY_LANGUAGES {
             let on = self.languages.iter().any(|l| l == code);
             let v = view.clone();

@@ -230,7 +230,7 @@ impl Render for ServerCard {
             .flex_none()
             .w_full()
             .bg(linear_gradient(135., linear_color_stop(mix(tone, bg, 0.55), 0.), linear_color_stop(mix(tone, bg, 0.18), 1.)))
-            .when_some(pr.banner.clone(), |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Cover)));
+            .when_some(pr.banner.clone(), |d, u| d.child(img(SharedString::from(crate::image_cache::fit_shown(&u, 360., 112.))).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Cover)));
         let logo = div()
             .absolute()
             .top(px(68.))

@@ -1030,6 +1030,9 @@ pub struct App {
 
     // assets
     pub(crate) loading_assets: FxHashMap<(TypeId, u64), Box<dyn Any>>,
+    /// Zrzur: the image cache every new window starts with as its default
+    /// (see `Window::set_default_image_cache`).
+    pub(crate) default_image_cache: Option<crate::AnyImageCache>,
     asset_source: Arc<dyn AssetSource>,
     pub(crate) svg_renderer: SvgRenderer,
     http_client: Arc<dyn HttpClient>,
@@ -1126,6 +1129,7 @@ impl App {
                 hang_monitor: None,
                 svg_renderer: SvgRenderer::new(asset_source.clone()),
                 loading_assets: Default::default(),
+                default_image_cache: None,
                 asset_source,
                 http_client,
                 globals_by_type: Default::default(),
@@ -3380,6 +3384,12 @@ impl App {
     /// Reset the prompt builder to the default implementation.
     pub fn reset_prompt_builder(&mut self) {
         self.prompt_builder = Some(PromptBuilder::Default);
+    }
+
+    /// Zrzur: the image cache every window opened from now on uses for
+    /// pictures that have no `image_cache(...)` element around them.
+    pub fn set_default_image_cache(&mut self, image_cache: impl Into<crate::AnyImageCache>) {
+        self.default_image_cache = Some(image_cache.into());
     }
 
     /// Remove an asset from GPUI's cache

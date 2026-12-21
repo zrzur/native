@@ -94,9 +94,9 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
     let hex = format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b));
     let key = format!("{name}|{size}|{hex}|{}", c.a);
     let picture = CACHE.with(|cache| {
-        cache
-            .borrow_mut()
-            .entry(key)
+        let mut drawn = cache.borrow_mut();
+        crate::ui::kit::icon::room(&mut drawn);
+        drawn.entry(key)
             .or_insert_with(|| {
                 let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
                 let start = drawing.find("<svg").and_then(|i| drawing[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);

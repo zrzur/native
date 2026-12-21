@@ -111,8 +111,20 @@ pub fn dev_view<V: 'static>(
     view: &Entity<V>,
     f: fn(&mut V, &str, &str, &mut Window, &mut gpui::Context<V>),
 ) {
-    let view = view.clone();
-    set_dev_target(cx, move |cmd, arg, window, cx| view.update(cx, |v, cx| f(v, cmd, arg, window, cx)));
+    // weak, and only in debug builds: a strong handle here kept the last
+    // dialog alive after it closed, in release builds too. The screen-share
+    // picker then went on listing and capturing every screen and window
+    // every 3 s for the whole call (27.0.0: +60-90 MB and dozens of driver
+    // threads).
+    #[cfg(debug_assertions)]
+    {
+        let view = view.downgrade();
+        set_dev_target(cx, move |cmd, arg, window, cx| {
+            let _ = view.update(cx, |v, cx| f(v, cmd, arg, window, cx));
+        });
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = (cx, view, f);
 }
 
 /// Runs a core API call off the UI thread and hands the result (or the

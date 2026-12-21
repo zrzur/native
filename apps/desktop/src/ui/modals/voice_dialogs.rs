@@ -610,7 +610,7 @@ impl RoomOp {
 
     /// (development builds) What the server would answer for `c`, as its
     /// route does (`voice_rooms.rs`); for the made-up room of `modal room-fake`
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, test))]
     fn fake(&self, c: &v0::Channel) -> Option<v0::Channel> {
         const VIEW: i64 = 1 << 20;
         let mut v = serde_json::to_value(c).ok()?;

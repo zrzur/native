@@ -142,6 +142,11 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
 /// `Participants`: the grid, or the focus and the strip
 fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceState, p: &Palette) -> AnyElement {
     let (aw, ah) = AREA.with(|a| a.get());
+    // the speaking ring's glow reaches 3 px outside a tile (kit presence
+    // `Ring`): the tiles keep that much room from the scrolled area's edges,
+    // which cut it otherwise
+    const RING_ROOM: f32 = 4.;
+    let (aw, ah) = ((aw - RING_ROOM * 2.).max(1.), (ah - RING_ROOM * 2.).max(1.));
     let gap = 8.;
     let focused = vs.focus.as_ref().and_then(|k| list.iter().find(|d| &d.key == k));
     let call = v_flex().id("vc-call").relative().flex_1().min_h_0().gap(px(4.)).child(measure());
@@ -164,11 +169,11 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
                 let ghost = crate::ui::kit::pop::as_ghost(|| tile::render(d, w, h, p));
                 grid = grid.child(div().flex_none().opacity(1. - e).relative().top(px(8. * e)).child(ghost));
             }
-            call.overflow_y_scroll().child(grid).into_any_element()
+            call.overflow_y_scroll().child(div().flex_none().w_full().p(px(RING_ROOM)).child(grid)).into_any_element()
         }
         Some(big) => {
             let strip_h = if vs.show_bar { (ah * 0.2).max(100.) } else { 0. };
-            let fh = (ah - strip_h - 4.).max(60.);
+            let fh = (ah - strip_h - 4. - RING_ROOM * 2.).max(60.);
             // a picture keeps its own shape; a person 16:9
             let (w, h) = match &big.image {
                 Some(img) => {
@@ -182,7 +187,7 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
                     (h * 16. / 9., h)
                 }
             };
-            let focus_box = div().h_0().flex_1().flex().flex_col().justify_center().items_center().min_w_0().max_w_full().child(tile::render(big, w, h, p));
+            let focus_box = div().h_0().flex_1().flex().flex_col().justify_center().items_center().min_w_0().max_w_full().p(px(RING_ROOM)).child(tile::render(big, w, h, p));
             // (lane screens) `justify-content: safe center`: centred while the
             // tiles fit, from the start (and scrolling) once they do not, so
             // none is cut at either end; each tile keeps its size (a tall
@@ -190,7 +195,7 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
             let others = list.iter().filter(|d| d.key != big.key).count() as f32;
             let tile_w = strip_h * 16. / 9.;
             let fits = others * tile_w + (others - 1.).max(0.) * gap <= aw;
-            let mut strip = h_flex().id("vc-strip").flex_none().w_full().h(px(strip_h)).gap(px(gap)).when(fits, |d| d.justify_center()).overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
+            let mut strip = h_flex().id("vc-strip").flex_none().w_full().h(px(strip_h + RING_ROOM * 2.)).p(px(RING_ROOM)).gap(px(gap)).when(fits, |d| d.justify_center()).overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
             if vs.show_bar {
                 for d in list.iter().filter(|d| d.key != big.key) {
                     strip = strip.child(div().flex_none().child(tile::render(d, tile_w, strip_h, p)));

@@ -75,45 +75,116 @@ pub fn owns(route: &Route) -> bool {
 }
 
 /// All pages of this lane, one entity for the shell to hold.
+///
+/// A page is made when it is first shown and let go as soon as another place
+/// is on screen (27.0.1, Maher: "a page nobody is using must be stopped"):
+/// its lists, pictures, open cards and timers (a tournament's 1 s ticker and
+/// 20 s reloads, Designs' community lists) go with it. Coming back loads it
+/// again, as the web does on a route change.
 pub struct Pages {
     state: Entity<AppState>,
-    events: Entity<events::EventsPage>,
-    my_events: Entity<events::MyEventsPage>,
-    badges: Entity<badges::BadgeGuide>,
-    tournaments: Entity<tournaments::Page>,
-    leagues: Entity<leagues::Page>,
-    designs: Entity<designs::Page>,
-    applications: Entity<applications::Page>,
-    lobby: Entity<lobby::Page>,
-    developers: Entity<developers::Page>,
-    browse: Entity<browse::Page>,
-    video: Entity<video::Page>,
-    event_link: Entity<event_links::LinkPage>,
+    events: Option<Entity<events::EventsPage>>,
+    my_events: Option<Entity<events::MyEventsPage>>,
+    badges: Option<Entity<badges::BadgeGuide>>,
+    tournaments: Option<Entity<tournaments::Page>>,
+    leagues: Option<Entity<leagues::Page>>,
+    designs: Option<Entity<designs::Page>>,
+    applications: Option<Entity<applications::Page>>,
+    lobby: Option<Entity<lobby::Page>>,
+    developers: Option<Entity<developers::Page>>,
+    browse: Option<Entity<browse::Page>>,
+    video: Option<Entity<video::Page>>,
+    event_link: Option<Entity<event_links::LinkPage>>,
+    /// a tournament's public page, by its id. Each set of pages has its own:
+    /// with one for the whole app, a split view's other side dropped it on
+    /// every drawing and it loaded for ever
+    public: Option<(String, Entity<tournaments::public::PublicTournament>)>,
+}
+
+/// Every page slot of [`Pages`], for `$m!(field)` once each.
+macro_rules! each_page {
+    ($m:ident) => {
+        $m!(events);
+        $m!(my_events);
+        $m!(badges);
+        $m!(tournaments);
+        $m!(leagues);
+        $m!(designs);
+        $m!(applications);
+        $m!(lobby);
+        $m!(developers);
+        $m!(browse);
+        $m!(video);
+        $m!(event_link);
+    };
+}
+
+/// The page in `$field`, made now if it is not there (and showing its
+/// parent's own place in a split view's side or a layout part).
+macro_rules! shown_page {
+    ($this:ident, $field:ident, $ty:ty, $window:ident, $cx:ident) => {{
+        if $this.$field.is_none() {
+            let state = $this.state.clone();
+            let page = $cx.new(|cx| <$ty>::new(state, $window, cx));
+            crate::ui::tabs::inherit_place_route($cx.entity_id(), page.entity_id());
+            $this.$field = Some(page);
+        }
+        $this.$field.clone().expect("made above").into_any_element()
+    }};
 }
 
 impl Pages {
     /// (lane voicex) this set and its pages, for `tabs::set_place_route`
     /// (a copy in split view's side or a Screen layout part)
     pub fn place_ids(&self, own: gpui::EntityId) -> Vec<gpui::EntityId> {
-        vec![
-            own,
-            self.events.entity_id(),
-            self.my_events.entity_id(),
-            self.badges.entity_id(),
-            self.tournaments.entity_id(),
-            self.leagues.entity_id(),
-            self.designs.entity_id(),
-            self.applications.entity_id(),
-            self.lobby.entity_id(),
-            self.developers.entity_id(),
-            self.browse.entity_id(),
-            self.video.entity_id(),
-            self.event_link.entity_id(),
-        ]
+        let mut ids = vec![own];
+        macro_rules! id {
+            ($f:ident) => {
+                if let Some(p) = &self.$f {
+                    ids.push(p.entity_id());
+                }
+            };
+        }
+        each_page!(id);
+        ids
     }
 
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe(&state, |_, state, cx| {
+    /// Lets go of every page but `keep` (a field name; None keeps none).
+    /// A page with something typed and not saved stays: a look at a chat
+    /// must not lose it.
+    fn let_go_except(&mut self, keep: Option<&str>, cx: &mut Context<Self>) {
+        let mut typed: Vec<&str> = vec![];
+        if keep != Some("tournaments") && self.tournaments.as_ref().is_some_and(|p| p.update(cx, |p, _| p.keep_form_only())) {
+            typed.push("tournaments");
+        }
+        if self.applications.as_ref().is_some_and(|p| p.read(cx).has_unsaved(cx)) {
+            typed.push("applications");
+        }
+        if self.developers.as_ref().is_some_and(|p| p.read(cx).has_unsaved()) {
+            typed.push("developers");
+        }
+        macro_rules! drop_page {
+            ($f:ident) => {
+                if keep != Some(stringify!($f))
+                    && !typed.contains(&stringify!($f))
+                    && let Some(p) = self.$f.take()
+                {
+                    crate::ui::tabs::forget_place_route(p.entity_id());
+                }
+            };
+        }
+        each_page!(drop_page);
+    }
+
+    pub fn new(state: Entity<AppState>, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe(&state, |this: &mut Self, state, cx| {
+            // off every page (a chat, Home, Discover): none is kept, as the
+            // shell no longer draws this set and its render would not run
+            let route = crate::ui::tabs::route_for(cx.entity_id(), state.read(cx));
+            if !owns(&route) {
+                this.let_go_except(None, cx);
+                this.public = None;
+            }
             // the Events row of the server on screen loads its list
             let server = state.read(cx).current_server().map(str::to_owned);
             if let Some(server) = server {
@@ -128,23 +199,21 @@ impl Pages {
             }
         })
         .detach();
-        let events = cx.new(|cx| events::EventsPage::new(state.clone(), window, cx));
-        let my_events = cx.new(|cx| events::MyEventsPage::new(state.clone(), window, cx));
-        let badges = cx.new(|cx| badges::BadgeGuide::new(state.clone(), window, cx));
         Self {
-            tournaments: cx.new(|cx| tournaments::Page::new(state.clone(), window, cx)),
-            leagues: cx.new(|cx| leagues::Page::new(state.clone(), window, cx)),
-            designs: cx.new(|cx| designs::Page::new(state.clone(), window, cx)),
-            applications: cx.new(|cx| applications::Page::new(state.clone(), window, cx)),
-            lobby: cx.new(|cx| lobby::Page::new(state.clone(), window, cx)),
-            developers: cx.new(|cx| developers::Page::new(state.clone(), window, cx)),
-            browse: cx.new(|cx| browse::Page::new(state.clone(), window, cx)),
-            video: cx.new(|cx| video::Page::new(state.clone(), window, cx)),
-            event_link: cx.new(|cx| event_links::LinkPage::new(state.clone(), window, cx)),
             state,
-            events,
-            my_events,
-            badges,
+            events: None,
+            my_events: None,
+            badges: None,
+            tournaments: None,
+            leagues: None,
+            designs: None,
+            applications: None,
+            lobby: None,
+            developers: None,
+            browse: None,
+            video: None,
+            event_link: None,
+            public: None,
         }
     }
 
@@ -227,58 +296,102 @@ impl Pages {
             "badges" => {
                 state.update(cx, |s, cx| s.navigate(Route::Badges, cx));
                 if let Some(b) = first {
-                    self.badges.update(cx, |v, cx| v.open_badge(Some(b), cx));
+                    if let Some(p) = &self.badges {
+                        p.update(cx, |v, cx| v.open_badge(Some(b), cx));
+                    }
                 }
             }
             "events-tab" => {
                 let tab = first.unwrap_or_default();
-                self.events.update(cx, |v, cx| v.set_tab_name(&tab, cx));
+                if let Some(p) = &self.events {
+                    p.update(cx, |v, cx| v.set_tab_name(&tab, cx));
+                }
             }
             // (lane features) `events-answer <server> <event> <Going|Maybe|NotGoing>`
             "events-answer" => {
                 let answer = arg.split_whitespace().nth(2).unwrap_or_default().to_owned();
                 if let (Some(server), Some(event)) = (first.clone(), second.clone()) {
-                    self.events.update(cx, |v, cx| v.dev_answer(&server, &event, &answer, cx));
+                    if let Some(p) = &self.events {
+                        p.update(cx, |v, cx| v.dev_answer(&server, &event, &answer, cx));
+                    }
                 }
             }
             "my-events-tab" => {
                 let tab = first.unwrap_or_default();
-                self.my_events.update(cx, |v, cx| v.set_tab_name(&tab, cx));
+                if let Some(p) = &self.my_events {
+                    p.update(cx, |v, cx| v.set_tab_name(&tab, cx));
+                }
             }
             _ => {
-                // the other pages' own commands
-                let _ = self.tournaments.update(cx, |v, cx| v.dev(name, arg, cx))
-                    || self.leagues.update(cx, |v, cx| v.dev(name, arg, cx))
-                    || self.designs.update(cx, |v, cx| v.dev(name, arg, cx))
-                    || self.applications.update(cx, |v, cx| v.dev(name, arg, cx))
-                    || self.lobby.update(cx, |v, cx| v.dev(name, arg, cx))
-                    || self.developers.update(cx, |v, cx| v.dev(name, arg, cx))
-                    || self.browse.update(cx, |v, cx| v.dev(name, arg, cx))
-                    || self.video.update(cx, |v, cx| v.dev(name, arg, cx));
+                // the other pages' own commands (a page is there only while
+                // it is shown: open it first)
+                let mut done = false;
+                macro_rules! try_dev {
+                    ($f:ident) => {
+                        if !done && let Some(p) = &self.$f {
+                            done = p.update(cx, |v, cx| v.dev(name, arg, cx));
+                        }
+                    };
+                }
+                try_dev!(tournaments);
+                try_dev!(leagues);
+                try_dev!(designs);
+                try_dev!(applications);
+                try_dev!(lobby);
+                try_dev!(developers);
+                try_dev!(browse);
+                try_dev!(video);
+                let _ = done;
             }
         }
     }
 }
 
 impl Render for Pages {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let _window = &mut *window;
         // (lane voicex) a copy in split view's side or a Screen layout part
         // shows its own place (`tabs::route_for`)
-        match crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx)) {
-            Route::ServerEvents { .. } => self.events.clone().into_any_element(),
-            Route::MyEvents => self.my_events.clone().into_any_element(),
-            Route::Badges => self.badges.clone().into_any_element(),
-            Route::ServerTournaments { .. } => self.tournaments.clone().into_any_element(),
-            Route::Leagues { .. } => self.leagues.clone().into_any_element(),
-            Route::Designs { .. } => self.designs.clone().into_any_element(),
-            Route::ServerApplications { .. } => self.applications.clone().into_any_element(),
-            Route::Lobby { .. } => self.lobby.clone().into_any_element(),
-            Route::Developers { .. } => self.developers.clone().into_any_element(),
-            Route::Browse { .. } => self.browse.clone().into_any_element(),
-            Route::Video { .. } => self.video.clone().into_any_element(),
-            Route::EventLink { .. } | Route::EventInvitation { .. } => self.event_link.clone().into_any_element(),
+        let route = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx));
+        // the one page shown stays; every other is let go
+        let keep = match &route {
+            Route::ServerEvents { .. } => Some("events"),
+            Route::MyEvents => Some("my_events"),
+            Route::Badges => Some("badges"),
+            Route::ServerTournaments { .. } => Some("tournaments"),
+            Route::Leagues { .. } => Some("leagues"),
+            Route::Designs { .. } => Some("designs"),
+            Route::ServerApplications { .. } => Some("applications"),
+            Route::Lobby { .. } => Some("lobby"),
+            Route::Developers { .. } => Some("developers"),
+            Route::Browse { .. } => Some("browse"),
+            Route::Video { .. } => Some("video"),
+            Route::EventLink { .. } | Route::EventInvitation { .. } => Some("event_link"),
+            _ => None,
+        };
+        self.let_go_except(keep, cx);
+        if !matches!(&route, Route::PublicTournament { id } if self.public.as_ref().is_some_and(|(p, _)| p == id)) {
+            self.public = None;
+        }
+        match route {
+            Route::ServerEvents { .. } => shown_page!(self, events, events::EventsPage, _window, cx),
+            Route::MyEvents => shown_page!(self, my_events, events::MyEventsPage, _window, cx),
+            Route::Badges => shown_page!(self, badges, badges::BadgeGuide, _window, cx),
+            Route::ServerTournaments { .. } => shown_page!(self, tournaments, tournaments::Page, _window, cx),
+            Route::Leagues { .. } => shown_page!(self, leagues, leagues::Page, _window, cx),
+            Route::Designs { .. } => shown_page!(self, designs, designs::Page, _window, cx),
+            Route::ServerApplications { .. } => shown_page!(self, applications, applications::Page, _window, cx),
+            Route::Lobby { .. } => shown_page!(self, lobby, lobby::Page, _window, cx),
+            Route::Developers { .. } => shown_page!(self, developers, developers::Page, _window, cx),
+            Route::Browse { .. } => shown_page!(self, browse, browse::Page, _window, cx),
+            Route::Video { .. } => shown_page!(self, video, video::Page, _window, cx),
+            Route::EventLink { .. } | Route::EventInvitation { .. } => shown_page!(self, event_link, event_links::LinkPage, _window, cx),
             Route::ConnectionReturn { .. } => service_return::render(&self.state, _window, cx).into_any_element(),
-            Route::PublicTournament { id } => tournaments::public::view(&self.state, &id, cx).into_any_element(),
+            Route::PublicTournament { id } => {
+                let state = self.state.clone();
+                let (_, page) = self.public.get_or_insert_with(|| (id.clone(), tournaments::public::view(&state, &id, cx)));
+                page.clone().into_any_element()
+            }
             Route::DiscordMove => crate::ui::discord_move::flow::page(&self.state, _window, cx).into_any_element(),
             _ => div().into_any_element(),
         }

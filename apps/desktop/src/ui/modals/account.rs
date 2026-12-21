@@ -679,7 +679,9 @@ impl Render for CustomStatus {
                                 .when(!rtl, |d| d.left_0())
                                 .child(picker),
                         )
-                        .with_priority(1),
+                        // over a dialog (its surface is a deferred layer at 100) and under menus (200):
+                        // at 1 the list opened beneath the dialog, unseen (Maher 2026-12-20, invite dialog)
+                        .with_priority(150),
                     )
                 },
             );

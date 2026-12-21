@@ -240,9 +240,9 @@ pub fn badge_image(name: &str, colour: Option<&str>) -> Arc<Image> {
         .map(str::to_lowercase)
         .unwrap_or_else(|| own.to_owned());
     BADGES.with(|cache| {
-        cache
-            .borrow_mut()
-            .entry((badge.to_owned(), main.clone()))
+        let mut c = cache.borrow_mut();
+        crate::ui::kit::icon::room(&mut c);
+        c.entry((badge.to_owned(), main.clone()))
             .or_insert_with(|| {
                 let (m0, m2) = (mix(&main, "#ffffff", 0.42), mix(&main, "#000000", 0.38));
                 let mut svg = String::from(

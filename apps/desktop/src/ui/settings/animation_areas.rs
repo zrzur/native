@@ -180,7 +180,7 @@ pub fn editor(mut s: Section, p: &Palette, cx: &App) -> Section {
     );
 
     // the editor: chips, stage, preview bar
-    let mut chips = div().flex().flex_wrap().gap(px(8.));
+    let mut chips = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
     for (i, a) in MOTION_AREAS.iter().copied().enumerate() {
         let on = a == area;
         let off = !m.area(a).enabled;

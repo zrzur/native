@@ -50699,3 +50699,63 @@ msgstr "Стили имён ролей"
 #: native/apps/desktop/src/ui
 msgid "Members show the name style of their highest role that has one, instead of their own. Off: everyone shows their own."
 msgstr "Участники показывают стиль имени своей самой высокой роли, у которой он есть, вместо своего. Выключено: каждый показывает свой."
+
+#: native/apps/desktop/src/ui
+msgid "Open where it was"
+msgstr "Открывать там, где было"
+
+#: native/apps/desktop/src/ui
+msgid "The window opens at its last size and place."
+msgstr "Окно открывается с последним размером и положением."
+
+#: native/apps/desktop/src/ui
+msgid "Flash the taskbar button"
+msgstr "Мигать кнопкой на панели задач"
+
+#: native/apps/desktop/src/ui
+msgid "The button flashes when a notification comes while Zrzur is in the background."
+msgstr "Кнопка мигает, когда приходит уведомление, а Zrzur в фоне."
+
+#: native/apps/desktop/src/ui
+msgid "Unread count on the taskbar"
+msgstr "Число непрочитанных на панели задач"
+
+#: native/apps/desktop/src/ui
+msgid "A red badge with the number of unread conversations and mentions."
+msgstr "Красный значок с числом непрочитанных бесед и упоминаний."
+
+#: native/apps/desktop/src/ui
+msgid "Notice after a crash"
+msgstr "Уведомление после сбоя"
+
+#: native/apps/desktop/src/ui
+msgid "The next start says so and offers to send the crash log. Nothing is sent without your click."
+msgstr "При следующем запуске об этом будет сказано и предложено отправить журнал сбоя. Без вашего нажатия ничего не отправляется."
+
+#: native/apps/desktop/src/ui
+msgid "Idle when away"
+msgstr "Неактивен, когда вас нет"
+
+#: native/apps/desktop/src/ui
+msgid "After ten minutes without a key or the mouse, Online becomes Idle, and Online again when you are back."
+msgstr "Через десять минут без клавиатуры и мыши «В сети» становится «Неактивен», а при возвращении — снова «В сети»."
+
+#: native/apps/desktop/src/ui
+msgid "Step aside for games"
+msgstr "Уступать играм"
+
+#: native/apps/desktop/src/ui
+msgid "While a full-screen game is in front, Zrzur runs at a lower priority. Calls keep going."
+msgstr "Пока впереди полноэкранная игра, Zrzur работает с пониженным приоритетом. Звонки продолжаются."
+
+#: native/apps/desktop/src/ui
+msgid "Keep a crash report"
+msgstr "Сохранять отчёт о сбое"
+
+#: native/apps/desktop/src/ui
+msgid "A small helper process watches Zrzur and saves a report on this computer if it crashes. It uses some memory. Changes after a restart."
+msgstr "Небольшой вспомогательный процесс следит за Zrzur и сохраняет отчёт на этом компьютере при сбое. Он занимает немного памяти. Вступает в силу после перезапуска."
+
+#: native/apps/desktop/src/ui
+msgid "Effects, avatar decorations and nameplates people add to their profiles. Effects never play with reduced motion on."
+msgstr "Эффекты, украшения аватаров и таблички с именем, которые люди добавляют в профиль. Эффекты не играют при уменьшенном движении."

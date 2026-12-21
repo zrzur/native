@@ -120,6 +120,14 @@ impl PlaceView {
             if !matches!(keep, Route::Channel { .. } | Route::Conversation(_)) {
                 self.chat = None;
             }
+            // its pages too, with their timers and reloads
+            if !crate::ui::pages::owns(&keep)
+                && let Some(p) = self.pages.take()
+            {
+                for id in p.read(cx).place_ids(p.entity_id()) {
+                    super::forget_place_route(id);
+                }
+            }
             cx.notify();
         }
     }

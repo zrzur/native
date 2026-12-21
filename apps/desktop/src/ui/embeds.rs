@@ -358,7 +358,7 @@ fn media_box(
         })
         .map(|d| match held {
             Some(tile) => d.child(tile),
-            None => d.child(img(SharedString::from(shown_url)).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain)),
+            None => d.child(img(SharedString::from(crate::image_cache::fit_shown(&shown_url, fw, fh))).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain)),
         })
         .into_any_element()
 }
@@ -536,7 +536,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
     let page = w.original_url.clone().filter(|u| !u.is_empty()).or_else(|| w.url.clone())?;
     // the site's own player (the SDK's `embedURL`), when it can play here
     let consent_key = super::web_player::player_key(special);
-    let address = consent_key.as_ref().filter(|_| super::web_player::supported()).and_then(|_| {
+    let address = consent_key.as_ref().filter(|_| super::web_player::inline_enabled()).and_then(|_| {
         let origin = super::modals::app_origin();
         let parent = url::Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "zrzur.com".into());
         super::web_player::address(special, w.url.as_deref(), &parent)
@@ -630,7 +630,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
         // the site and the title along the top, the play button centred
         PlayerLook::Video => frame
             .bg(tokens::hex(0x080A10))
-            .when_some(shown, |d, src| d.child(img(SharedString::from(src)).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+            .when_some(shown, |d, src| d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, fw, fh))).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
             .child(
                 align(
                     div()
@@ -679,7 +679,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
                 .rounded(px(8.))
                 .overflow_hidden()
                 .bg(tokens::bg_raised())
-                .when_some(shown, |d, src| d.child(img(SharedString::from(src)).size_full().object_fit(ObjectFit::Cover)));
+                .when_some(shown, |d, src| d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, cover_size, cover_size))).size_full().object_fit(ObjectFit::Cover)));
             let heading = align(div().flex().flex_col().min_w_0().gap(px(4.)))
                 .when(!name.is_empty(), |d| {
                     d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(name.clone()))
@@ -1063,7 +1063,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 .items_center()
                 .gap(px(8.))
                 .min_w_0()
-                .when_some(pic, |d, src| d.child(img(SharedString::from(src)).flex_none().size(px(20.)).rounded_full().object_fit(ObjectFit::Cover)))
+                .when_some(pic, |d, src| d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, 20., 20.))).flex_none().size(px(20.)).rounded_full().object_fit(ObjectFit::Cover)))
                 .child(link_text(format!("{key}:author"), author.name.clone(), author.url.clone(), 13., FontWeight::SEMIBOLD, p.fg_primary)),
         );
     }
@@ -1075,7 +1075,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 .w_full()
                 .items_center()
                 .gap(px(8.))
-                .when_some(icon.clone(), |d, src| d.child(img(SharedString::from(src)).flex_none().size(px(14.))))
+                .when_some(icon.clone(), |d, src| d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, 14., 14.))).flex_none().size(px(14.))))
                 .child(div().min_w_0().truncate().text_size(px(11.)).line_height(px(14.)).font_weight(FontWeight::MEDIUM).child(site)),
         );
     }
@@ -1089,7 +1089,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 .w_full()
                 .items_center()
                 .gap(px(8.))
-                .when_some(icon.clone().filter(|_| website.is_none()), |d, src| d.child(img(SharedString::from(src)).flex_none().size(px(14.))))
+                .when_some(icon.clone().filter(|_| website.is_none()), |d, src| d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, 14., 14.))).flex_none().size(px(14.))))
                 .child(link_text(format!("{key}:title"), text, url.clone(), 15., FontWeight::SEMIBOLD, colour)),
         );
     }
@@ -1165,7 +1165,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                         on_view(v, window, cx);
                     }
                 })
-                .child(img(SharedString::from(src)).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain))
+                .child(img(SharedString::from(crate::image_cache::fit_shown(&src, w, h))).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain))
                 .into_any_element()
         } else if let Some(player) = super::messages::media::attachment(file, &src, p, cx.app) {
             player
@@ -1192,7 +1192,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
         content = content.child(if cx.holds(&src) {
             held_tile(cx, format!("{key}:image"), src, false, false, Some((320., 120.)))
         } else {
-            img(SharedString::from(src)).max_w_full().max_h(px(320.)).rounded(px(10.)).into_any_element()
+            img(SharedString::from(crate::image_cache::fit_shown(&src, 440., 320.))).max_w_full().max_h(px(320.)).rounded(px(10.)).into_any_element()
         });
     }
 
@@ -1232,7 +1232,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 .text_color(p.fg_muted)
                 .w_full()
                 .min_w_0()
-                .when_some(pic, |d, src| d.child(img(SharedString::from(src)).flex_none().size(px(20.)).rounded_full().object_fit(ObjectFit::Cover)))
+                .when_some(pic, |d, src| d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, 20., 20.))).flex_none().size(px(20.)).rounded_full().object_fit(ObjectFit::Cover)))
                 // a long footer wraps inside the card (it ran off its edge)
                 // in its own direction: "الأذكار: حصن المسلم" keeps its colon
                 .child(align(div().flex_1().min_w_0()).child(crate::ui::dir_text::auto_at(&words, rtl))),
@@ -1253,14 +1253,14 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                         on_view(v, window, cx);
                     }
                 })
-                .child(img(SharedString::from(src)).max_w(px(88.)).max_h(px(88.)).rounded(px(6.)).object_fit(ObjectFit::Cover))
+                .child(img(SharedString::from(crate::image_cache::fit_shown(&src, 88., 88.))).max_w(px(88.)).max_h(px(88.)).rounded(px(6.)).object_fit(ObjectFit::Cover))
                 .into_any_element()
         })
     } else if let Some(src) = rich.and_then(|r| r.thumbnail_url.as_deref()).and_then(|u| proxied(cx.s, u)) {
         Some(if cx.holds(&src) {
             held_tile(cx, format!("{key}:thumb"), src, false, true, Some((48., 48.)))
         } else {
-            img(SharedString::from(src)).flex_none().max_w(px(88.)).max_h(px(88.)).rounded(px(6.)).object_fit(ObjectFit::Cover).into_any_element()
+            img(SharedString::from(crate::image_cache::fit_shown(&src, 88., 88.))).flex_none().max_w(px(88.)).max_h(px(88.)).rounded(px(6.)).object_fit(ObjectFit::Cover).into_any_element()
         })
     } else if let Some(w) = website
         && let Some(i) = w.image.as_ref().filter(|i| matches!(i.size, v0::ImageSize::Preview))
@@ -1271,7 +1271,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
         Some(if cx.holds(&i.url) {
             held_tile(cx, format!("{key}:thumb"), i.url.clone(), false, true, Some((48., 48.)))
         } else {
-            img(SharedString::from(src)).flex_none().max_w(px(88.)).max_h(px(88.)).rounded(px(6.)).object_fit(ObjectFit::Cover).into_any_element()
+            img(SharedString::from(crate::image_cache::fit_shown(&src, 88., 88.))).flex_none().max_w(px(88.)).max_h(px(88.)).rounded(px(6.)).object_fit(ObjectFit::Cover).into_any_element()
         })
     } else {
         None

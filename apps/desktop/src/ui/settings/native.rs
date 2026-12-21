@@ -187,6 +187,17 @@ impl Render for NativePage {
         if let Some(r) = self.extra(&p, "native-crash", L::Bug, NATIVE_STRINGS[3], c.crash_notice, |c| c.crash_notice = !c.crash_notice, cx) {
             startup = startup.row(r);
         }
+        // the crash monitor process (`platform/minidump.rs`), off by default
+        startup = startup.row(self.switch(
+            &p,
+            "native-crash-dumps",
+            L::Bug,
+            t("Keep a crash report").into_owned(),
+            t("A small helper process watches Zrzur and saves a report on this computer if it crashes. It uses some memory. Changes after a restart.").into_owned(),
+            c.crash_dumps,
+            |c| c.crash_dumps = !c.crash_dumps,
+            cx,
+        ));
         let status = self
             .extra(&p, "native-idle", L::Moon, NATIVE_STRINGS[4], c.auto_idle, |c| c.auto_idle = !c.auto_idle, cx)
             .map(|r| section(t("Status")).row(r));

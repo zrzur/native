@@ -129,6 +129,18 @@ on an upgrade and offered upstream.
   Discover's cards kept every uploaded banner (up to 1920 px, often animated)
   at full size: 1.0 GB in Discover > Servers. `fit_buffer`,
   `decode_*_fit` in `src/platform.rs`; `split_fit` in `src/elements/img.rs`.
+- Animated pictures play as a browser plays them (27.0.1): an APNG plays
+  (upstream decoded every PNG as a still; `decode_png_image_fit`); a frame of
+  10 ms or less lasts 100 ms (`browser_delay`); frames follow real time
+  whatever the drawing rate (`advance_frames`) and an `img` with no id plays
+  on a shared clock (`frame_on_shared_clock`); they play while the window is
+  on screen (`Window::is_visible`), not only while it has the focus. Each
+  animation is held within `MAX_ANIMATION_BYTES` by first decoding it
+  smaller, down to half its shown size, so every frame stays
+  (`count_frames`, `animation_size`); only past that are frames thinned (each
+  kept frame taking the dropped one's time). `decode_image_bytes` decodes
+  bytes as `img()` does, for tests. Pictures made in code are held within a
+  budget (`code_images` in `src/elements/img.rs`).
 
 ## gpui-base 1.0.0 (Apache-2.0, Longbridge)
 

@@ -623,6 +623,8 @@ impl FriendsView {
         actions = actions.child(more_button(&self.state, user, kind));
 
         let presence = (kind == Kind::Friend).then(|| presence_of(&p, Some(user)));
+        let name_look = crate::ui::profile::name_style::NameLook::of(user.style.as_ref(), true);
+        let styled = name_look.font.is_some() || name_look.has_own_colour() || name_look.effect.is_some();
         hrow()
             .id(SharedString::from(format!("friend-{uid}")))
             .group(group.clone())
@@ -651,13 +653,21 @@ impl FriendsView {
                         .bg(tok::border_subtle()),
                 )
             })
-            .child(avatar_on(
-                user_avatar(s, &uid, None),
+            // (lane worn) `AvatarDecoration size 36` round the picture
+            .child(crate::ui::profile::worn::decorated(
+                s,
+                user.style.as_ref(),
                 36.,
-                &p,
-                presence,
-                // the card under the row, and the row's hover fill over it
-                Ring::on(tok::box_bg()).hover(group.clone(), tok::card_bg_hover()),
+                &format!("friend:{uid}"),
+                avatar_on(
+                    user_avatar(s, &uid, None),
+                    36.,
+                    &p,
+                    presence,
+                    // the card under the row, and the row's hover fill over it
+                    Ring::on(tok::box_bg()).hover(group.clone(), tok::card_bg_hover()),
+                ),
+                cx,
             ))
             .child(
                 v_flex()
@@ -668,7 +678,15 @@ impl FriendsView {
                             .gap(px(6.))
                             .items_baseline()
                             .min_w_0()
-                            .child(
+                            // (lane worn) `<b style={nameStyle(user.style)}>`
+                            .child(if styled {
+                                div()
+                                    .flex()
+                                    .flex_shrink_1()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .child(crate::ui::profile::name_style::styled_name(name.clone(), name_look, 16., 20., FontWeight::SEMIBOLD, tok::fg_primary()))
+                            } else {
                                 kit::auto_dir(&name)
                                     .flex_shrink_1()
                                     .min_w_0()
@@ -676,8 +694,8 @@ impl FriendsView {
                                     .text_size(px(16.))
                                     .line_height(px(20.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(tok::fg_primary()),
-                            )
+                                    .text_color(tok::fg_primary())
+                            })
                             .child(
                                 div()
                                     .flex_none()

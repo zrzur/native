@@ -106,6 +106,15 @@ fn on_key(key: &str, mods: &gpui::Modifiers, window: &mut Window, cx: &mut App) 
     cx.refresh_windows();
 }
 
+/// Closes the matches (the command bar suggests values itself).
+pub fn hide(cx: &mut App) {
+    if cx.has_global::<Ac>() && !cx.global::<Ac>().matches.is_empty() {
+        let g = cx.global_mut::<Ac>();
+        g.matches.clear();
+        g.key = (String::new(), usize::MAX);
+    }
+}
+
 /// `select(index)`: the typed `@query` becomes the replacement and a space.
 fn select(ix: usize, window: &mut Window, cx: &mut App) {
     let g = cx.global_mut::<Ac>();

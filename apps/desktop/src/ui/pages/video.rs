@@ -754,12 +754,12 @@ impl Page {
             Shape::Wide => 960.,
         };
         // the browser button only shows when the player cannot play here
-        let plays = crate::ui::web_player::supported() && !crate::ui::web_player::failed(&format!("video:{}:{}", video.site, video.id));
+        let plays = crate::ui::web_player::inline_enabled() && !crate::ui::web_player::failed(&format!("video:{}:{}", video.site, video.id));
         let open = parts::icon_button(&p, "video-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), if plays { Variant::Outlined } else { Variant::Filled })
             .on_click(move |_, window, cx| crate::ui::interactions::open_link(&page, window, cx));
         // the site's own player plays here (Windows: a web view, as the
         // web's frame); elsewhere the stage opens the site in the browser
-        if crate::ui::web_player::supported() {
+        if crate::ui::web_player::inline_enabled() {
             let origin = crate::ui::modals::app_origin();
             let parent = Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "zrzur.com".into());
             let address = video.player(&parent, video_started(&video.path()));

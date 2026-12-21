@@ -243,8 +243,9 @@ fn picture_look(id: &str, look: Look, big: bool) -> Option<Arc<Image>> {
     let svg = ART.iter().find(|(n, _)| *n == id)?.1;
     let key = format!("{id}{}{}", look.key(), if big { "|2x" } else { "" });
     Some(PICTURES.with(|p| {
-        p.borrow_mut()
-            .entry(key)
+        let mut p = p.borrow_mut();
+        crate::ui::kit::icon::room(&mut p);
+        p.entry(key)
             .or_insert_with(|| {
                 let open_end = svg.find('>').map(|i| i + 1).unwrap_or(0);
                 let body = svg[open_end..].trim_end().trim_end_matches("</svg>");

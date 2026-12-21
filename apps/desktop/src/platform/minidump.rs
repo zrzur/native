@@ -58,7 +58,8 @@ pub fn serve_if_monitor() -> bool {
 /// In the app, after the single-instance check: start the monitor and
 /// attach the crash handler, off the start path (a background thread).
 pub fn start() {
-    if std::env::var_os("ZRZUR_NO_MINIDUMP").is_some_and(|v| v == "1") {
+    // off unless chosen in Settings (a second process costs memory)
+    if !crate::desktop::current().crash_dumps || std::env::var_os("ZRZUR_NO_MINIDUMP").is_some_and(|v| v == "1") {
         return;
     }
     let _ = std::thread::Builder::new().name("crash-monitor".into()).spawn(|| {
@@ -98,14 +99,14 @@ fn attach() -> Result<(), String> {
         };
         // a monitor that ended (it could not open the socket) never answers
         if let Ok(Some(status)) = monitor.try_wait() {
-            let _ = std::fs::remove_file(&socket);
+            remove_socket(&socket);
             return Err(format!("the monitor ended at start ({status}; {last})"));
         }
         if started.elapsed() >= ANSWER_WITHIN {
             let _ = monitor.kill();
             let _ = monitor.wait();
             // a killed monitor cannot remove its socket file: we do
-            let _ = std::fs::remove_file(&socket);
+            remove_socket(&socket);
             return Err(format!("the monitor did not answer within {} s ({last})", ANSWER_WITHIN.as_secs()));
         }
         std::thread::sleep(pause);
@@ -233,7 +234,48 @@ fn clear_stale_sockets(dumps: &Path) {
         let Some(pid) = socket_pid(&entry.file_name().to_string_lossy()) else { continue };
         // our own name: the new monitor replaces it
         if pid != me && !process_alive(pid) {
-            let _ = std::fs::remove_file(entry.path());
+            remove_socket(&entry.path());
+        }
+    }
+}
+
+/// Removes a monitor's socket file. On Windows an AF_UNIX socket file is a
+/// reparse point that `std::fs::remove_file` cannot open ("the system cannot
+/// access the file"), so before 27.0.1 none was ever removed and one piled up
+/// per start (hundreds, which also blocked uninstalling): it is opened as the
+/// reparse point itself and deleted on close.
+fn remove_socket(path: &Path) {
+    if std::fs::remove_file(path).is_ok() {
+        return;
+    }
+    #[cfg(windows)]
+    remove_reparse_point(path);
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn remove_reparse_point(path: &Path) {
+    use std::os::windows::ffi::OsStrExt as _;
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    // SAFETY: a NUL-terminated path; the handle is closed before returning,
+    // which deletes the file (FILE_FLAG_DELETE_ON_CLOSE)
+    unsafe {
+        let handle = CreateFileW(
+            wide.as_ptr(),
+            DELETE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_BACKUP_SEMANTICS,
+            std::ptr::null_mut(),
+        );
+        if handle != INVALID_HANDLE_VALUE {
+            CloseHandle(handle);
         }
     }
 }
@@ -328,8 +370,13 @@ mod tests {
         for p in [&stale, &mine, &dump] {
             std::fs::write(p, b"").unwrap();
         }
+        // a real socket file (a reparse point on Windows), as the monitor makes
+        let stale_real = dir.join("monitor-4294967287.sock");
+        let listener = minidumper::Server::with_name(minidumper::SocketName::Path(&stale_real));
+        drop(listener);
         clear_stale_sockets(&dir);
         assert!(!stale.exists());
+        assert!(std::fs::symlink_metadata(&stale_real).is_err(), "a real socket file is removed too");
         assert!(mine.exists());
         assert!(dump.exists());
         let _ = std::fs::remove_dir_all(&dir);

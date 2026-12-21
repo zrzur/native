@@ -216,7 +216,13 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
 }
 
 fn picture(url: Option<String>) -> Option<gpui::AnyElement> {
-    url.map(|u| img(SharedString::from(u)).size_full().object_fit(ObjectFit::Contain).into_any_element())
+    url.map(|u| img(fitted(&u, STAGE, STAGE)).size_full().object_fit(ObjectFit::Contain).into_any_element())
+}
+
+/// `url` decoded at `w` x `h`, the size it is shown: a 640 px animated
+/// design kept whole is 1.6 MB a frame.
+fn fitted(url: &str, w: f32, h: f32) -> SharedString {
+    SharedString::from(crate::image_cache::fit_shown(url, w, h))
 }
 
 /// The section's title with its "Show more" at the end.
@@ -296,7 +302,7 @@ pub fn wearing(
             .h(px(64.))
             .rounded(px(10.))
             .overflow_hidden()
-            .when_some(plate.clone(), |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Cover)))
+            .when_some(plate.clone(), |d, u| d.child(img(fitted(&u, 448., 64.)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Cover)))
             .child(
                 row()
                     .size_full()
@@ -332,7 +338,7 @@ pub fn wearing(
                     .items_center()
                     .justify_center()
                     .child(crate::ui::avatar::avatar(face.clone(), size, &p, None))
-                    .when_some(deco, |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain)))
+                    .when_some(deco, |d, u| d.child(img(fitted(&u, size * 1.5, size * 1.5)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain)))
                     .into_any_element(),
             ),
             path: path_of(r, "decorations"),
@@ -371,7 +377,7 @@ pub fn wearing(
                     .relative()
                     .size(px(STAGE))
                     .child(mini)
-                    .when_some(frame, |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain)))
+                    .when_some(frame, |d, u| d.child(img(fitted(&u, STAGE, STAGE)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain)))
                     .into_any_element(),
             ),
             path: path_of(r, "frames"),
@@ -386,7 +392,7 @@ pub fn wearing(
                 .rounded(px(6.))
                 .overflow_hidden()
                 .bg(tone::bg_raised())
-                .child(img(SharedString::from(u)).size_full().object_fit(ObjectFit::Cover))
+                .child(img(fitted(&u, STAGE, STAGE)).size_full().object_fit(ObjectFit::Cover))
                 .into_any_element()
         });
         list.push(Tile {

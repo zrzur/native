@@ -8,7 +8,7 @@
 //! - `InteractionHeader.tsx`: "<user> used /command" above an answer
 //!   ([`interaction_header`])
 //! - `EphemeralMessages.tsx`: private answers and progress at the end of
-//!   the timeline ([`ephemeral_messages`])
+//!   the timeline, as rows of the message list ([`timeline_entries`], [`timeline_row`])
 //! - `CommandPicker.tsx`, `commandList.ts`, `builtinCommands.ts`: the list
 //!   over the message box while a `/command` is typed ([`command_picker`],
 //!   [`run_typed_command`])
@@ -20,8 +20,11 @@
 //!   (`modal.rs`)
 
 pub mod builtins;
+pub mod command_text;
 pub mod components;
 pub mod modal;
+pub mod picker;
+pub mod tickets;
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -29,7 +32,7 @@ use std::time::Duration;
 use gpui::{
     AnyElement, AnyView, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, img, prelude::FluentBuilder, px,
+    div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::{Value, json};
@@ -92,9 +95,8 @@ pub struct Interactions {
     early: HashMap<String, v0::InteractionState>,
     /// A bot link's payload waiting for Start, by DM channel
     pub waiting_start: HashMap<String, Option<String>>,
-    /// The command picked from the list, by channel: two bots may both
-    /// have a `/help`, and the one picked is the one that runs
-    picked: HashMap<String, String>,
+    /// Raised when commands change: a list asked for before is dropped
+    generation: u64,
 }
 impl gpui::Global for Interactions {}
 
@@ -186,7 +188,40 @@ fn fail(id: &str, error: String, cx: &mut App) {
     .detach();
 }
 
+/// A private answer lives as long as its interaction token: 15 minutes from
+/// its id (`EPHEMERAL_LIFETIME_MS`); `None` for an id that is no ULID.
+pub fn ephemeral_expiry_ms(id: &str) -> Option<i64> {
+    let at = crate::ui::time::ulid_ms(id);
+    (at > 0).then_some(at + 15 * 60 * 1000)
+}
+
+/// Signed out or another account opened: nothing of this one's commands,
+/// answers or forms stays (`forgetStoredEphemeral`, the store's reset).
+pub fn forget_account(cx: &mut App) {
+    crate::ui::menus::shared::apps::forget();
+    picker::forget(cx);
+    components::forget(cx);
+    if cx.has_global::<Interactions>() {
+        // a list the last account asked for is dropped when it comes
+        let generation = store_mut(cx).generation + 1;
+        cx.set_global(Interactions { generation, ..Default::default() });
+        changed(cx);
+    }
+}
+
 fn add_ephemeral(m: v0::EphemeralMessage, cx: &mut App) {
+    // an expired one is not shown; one that is gets dropped when it expires
+    let now = chrono::Utc::now().timestamp_millis();
+    let expiry = ephemeral_expiry_ms(&m.id).unwrap_or(now + 15 * 60 * 1000);
+    if expiry <= now {
+        return;
+    }
+    let (ch, id) = (m.channel_id.clone(), m.id.clone());
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        cx.background_executor().timer(Duration::from_millis((expiry - now) as u64)).await;
+        cx.update(|cx| dismiss_ephemeral(&ch, &id, cx));
+    })
+    .detach();
     let list = store_mut(cx)
         .ephemeral
         .entry(m.channel_id.clone())
@@ -209,6 +244,17 @@ pub fn dismiss_ephemeral(channel: &str, id: &str, cx: &mut App) {
 fn on_state(id: &str, state: v0::InteractionState, cx: &mut App) {
     if !store_mut(cx).pending.contains_key(id) {
         store_mut(cx).early.insert(id.to_owned(), state);
+        // (B8) a state for an interaction never seen here is kept 10 s only
+        let id = id.to_owned();
+        cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+            cx.background_executor().timer(Duration::from_secs(10)).await;
+            cx.update(|cx| {
+                if cx.has_global::<Interactions>() {
+                    store_mut(cx).early.remove(&id);
+                }
+            });
+        })
+        .detach();
         return;
     }
     match state {
@@ -254,11 +300,15 @@ pub fn on_gateway(e: &EventV1, state: Entity<AppState>, cx: &mut App) {
             // after the state's own update: the form reads it
             cx.defer(move |cx| modal::open_pending(&state, cx));
         }
+        EventV1::InteractionAutocompleteResult { id, choices } => picker::on_autocomplete(id, choices, cx),
         EventV1::ApplicationCommandsUpdate { server_id, .. } => {
-            // loaded again the next time they are needed, in every channel
-            store_mut(cx)
-                .commands
-                .retain(|key, _| !key_of_server(key, server_id));
+            crate::ui::menus::shared::apps::forget();
+            // loaded again the next time they are needed, in every channel;
+            // a bot's global commands may have changed, so the DM lists too;
+            // answers still on their way are dropped (`generations`)
+            let s = store_mut(cx);
+            s.commands.retain(|key, _| !key_of_server(key, server_id) && !key.starts_with("bot:"));
+            s.generation += 1;
             changed(cx);
         }
         _ => {}
@@ -273,9 +323,13 @@ fn start(
     body: Value,
     label: Option<String>,
     component: Option<String>,
+    sent: Option<Sent>,
     cx: &mut App,
 ) {
     let Some(api) = panels::api(state, cx) else {
+        if let Some(done) = sent {
+            done(Err(Some("Unknown".into())), cx);
+        }
         return;
     };
     let channel = body["channel_id"].as_str().unwrap_or_default().to_owned();
@@ -294,6 +348,9 @@ fn start(
             panels::call(async move { api.send_interaction(&body).await }).await;
         let _ = cx.update(|cx| {
             let now = chrono::Utc::now().timestamp_millis();
+            if let Some(done) = sent {
+                done(result.as_ref().map(|_| ()).map_err(|e| e.kind.clone()), cx);
+            }
             match result {
                 Ok(accepted) => {
                     let id = accepted["_id"].as_str().unwrap_or_default().to_owned();
@@ -309,7 +366,15 @@ fn start(
                     {
                         m.application = Some(app.clone());
                     }
-                    if s.pending.contains_key(&id) || id.is_empty() {
+                    if s.pending.contains_key(&id) {
+                        return;
+                    }
+                    // (B8) no id: nothing will finish it, so the button is free again
+                    if id.is_empty() {
+                        if let Some(k) = &component {
+                            s.busy.remove(k);
+                        }
+                        changed(cx);
                         return;
                     }
                     s.pending.insert(
@@ -399,13 +464,26 @@ fn start(
     .detach();
 }
 
+/// What `start` tells its caller: sent, or the error's kind.
+pub type Sent = Box<dyn FnOnce(Result<(), Option<String>>, &mut App)>;
+
 /// `runCommand`.
-pub fn run_command(
+pub fn run_command(state: &Entity<AppState>, channel: &str, command: &v0::ApplicationCommand, options: Vec<Value>, target: Option<String>, cx: &mut App) {
+    run_command_with(state, channel, command, options, target, None, cx)
+}
+
+/// `runCommand` from the command bar: `sent` hears whether the bot got it.
+pub fn run_command_then(state: &Entity<AppState>, channel: &str, command: &v0::ApplicationCommand, options: Vec<Value>, sent: Sent, cx: &mut App) {
+    run_command_with(state, channel, command, options, None, Some(sent), cx)
+}
+
+fn run_command_with(
     state: &Entity<AppState>,
     channel: &str,
     command: &v0::ApplicationCommand,
     options: Vec<Value>,
     target: Option<String>,
+    sent: Option<Sent>,
     cx: &mut App,
 ) {
     let chat_input = matches!(command.kind, v0::ApplicationCommandType::ChatInput);
@@ -429,6 +507,7 @@ pub fn run_command(
         }),
         Some(label),
         None,
+        sent,
         cx,
     );
 }
@@ -460,6 +539,7 @@ pub fn use_component(
         }),
         None,
         Some(key),
+        None,
         cx,
     );
 }
@@ -471,6 +551,7 @@ pub fn submit_modal(
     channel: &str,
     custom_id: &str,
     fields: Vec<Value>,
+    sent: Option<Sent>,
     cx: &mut App,
 ) {
     start(
@@ -486,6 +567,7 @@ pub fn submit_modal(
         }),
         None,
         None,
+        sent,
         cx,
     );
 }
@@ -502,7 +584,14 @@ pub fn run_start(
     if store(cx).is_some_and(|s| s.busy.contains(&key)) {
         return;
     }
-    store_mut(cx).waiting_start.remove(channel);
+    let ch = channel.to_owned();
+    // `markStarted` once the bot has it: on failure Start stays to try again
+    let sent: Sent = Box::new(move |r, cx| {
+        if r.is_ok() {
+            store_mut(cx).waiting_start.remove(&ch);
+            changed(cx);
+        }
+    });
     start(
         state,
         json!({
@@ -515,6 +604,7 @@ pub fn run_start(
         }),
         None,
         Some(key),
+        Some(sent),
         cx,
     );
 }
@@ -586,12 +676,9 @@ pub fn load_commands(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let Some(key) = commands_key(state.read(cx), channel) else {
         return;
     };
-    if store(cx).is_some_and(|s| {
-        matches!(
-            s.commands.get(&key),
-            Some(CommandsLoad::Loading | CommandsLoad::Ready(_))
-        )
-    }) {
+    // a failed list is asked for again when the text changes (the picker
+    // drops it), not on every drawing
+    if store(cx).is_some_and(|s| s.commands.contains_key(&key)) {
         return;
     }
     let Some(api) = panels::api(state, cx) else {
@@ -603,9 +690,34 @@ pub fn load_commands(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     // (lane core) a bot's commands, else the server's for this channel
     let (dm, sv, ch) = command_source(&key);
     let (dm, sv, ch) = (dm.map(str::to_owned), sv.to_owned(), ch.map(str::to_owned));
+    let generation = store_mut(cx).generation;
+    // the bot of a DM, for its picture and name in the bar
+    let dm_app = dm.as_deref().and_then(|bot| state.read(cx).store.users.get(bot)).map(|u| v0::CommandApplication {
+        id: u.id.clone(),
+        username: u.username.clone(),
+        display_name: u.display_name.clone(),
+        avatar: u.avatar.clone(),
+    });
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let result = panels::call(async move { api.commands_for_as::<v0::ServerCommands>(dm.as_deref(), &sv, ch.as_deref()).await }).await;
+        // a DM bot answers with its commands alone (`GET /bots/:id/commands`
+        // is an array); before 27.0.1 it was read as a server's list and
+        // failed, so commands never showed in a DM with a bot
+        let result = panels::call(async move {
+            match dm.as_deref() {
+                Some(bot) => {
+                    let commands = api.commands_for_as::<Vec<v0::ApplicationCommand>>(Some(bot), &sv, ch.as_deref()).await?;
+                    Ok(v0::ServerCommands { applications: dm_app.into_iter().collect(), commands: command_text::dm_commands(commands) })
+                }
+                None => api.commands_for_as::<v0::ServerCommands>(None, &sv, ch.as_deref()).await,
+            }
+        })
+        .await;
         let _ = cx.update(|cx| {
+            if store_mut(cx).generation != generation {
+                store_mut(cx).commands.remove(&key);
+                changed(cx);
+                return;
+            }
             store_mut(cx).commands.insert(
                 key,
                 match result {
@@ -619,434 +731,46 @@ pub fn load_commands(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     .detach();
 }
 
-/// The bot's localised name of a command, or its own.
-fn localized(name: &str, l: &Option<HashMap<String, String>>) -> String {
-    l.as_ref()
-        .and_then(|m| m.get(&locale()).cloned())
-        .unwrap_or_else(|| name.to_owned())
-}
-
 thread_local! {
     /// (G-036) a command mention that was clicked (commands.tsx
-    /// `requestedCommand`): its id and its words, for the open chat
-    static REQUESTED: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+    /// `requestedCommand`): its id and the sub-command words after its name
+    static REQUESTED: std::cell::RefCell<Option<Request>> = const { std::cell::RefCell::new(None) };
+}
+
+struct Request {
+    id: String,
+    path: Vec<String>,
+    at: std::time::Instant,
+    /// the chat that takes it: the first one drawn after the click
+    channel: Option<String>,
 }
 
 /// A command mention in a message was clicked: the open chat starts it.
+/// `name` is the mention's words, `ayah show` for a sub-command.
 pub fn request_command(id: &str, name: &str) {
-    REQUESTED.with(|r| *r.borrow_mut() = Some((id.to_owned(), name.to_owned())));
+    let path = name.split_whitespace().skip(1).map(str::to_owned).collect();
+    REQUESTED.with(|r| *r.borrow_mut() = Some(Request { id: id.to_owned(), path, at: std::time::Instant::now(), channel: None }));
 }
 
-/// The clicked command for `channel`'s message box (`pick(command, path)`):
-/// remembered as picked, and the text `/name sub ` to put in the box.
-pub fn take_requested_command(channel: &str, cx: &mut App) -> Option<String> {
-    let (id, name) = REQUESTED.with(|r| r.borrow_mut().take())?;
-    store_mut(cx).picked.insert(channel.to_owned(), id);
-    Some(command_start(&name))
-}
-
-/// `commandStart`: `/` and the command's words, then a space.
-pub fn command_start(name: &str) -> String {
-    format!("/{} ", name.split_whitespace().collect::<Vec<_>>().join(" "))
-}
-
-/// The typed `/name` at the start of the message box, if any.
-pub fn typed_command(text: &str) -> Option<(&str, &str)> {
-    let rest = text.strip_prefix('/')?;
-    let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-    Some((&rest[..end], rest[end..].trim_start()))
-}
-
-/// The slash commands matching what is typed, best first (`commandList`):
-/// names starting with the text, then names containing it.
-pub fn matching(cx: &App, key: &str, typed: &str) -> Vec<(v0::ApplicationCommand, String)> {
-    let Some(CommandsLoad::Ready(list)) = store(cx).and_then(|s| s.commands.get(key)) else {
-        return vec![];
-    };
-    let typed = typed.to_lowercase();
-    let app_name = |id: &str| {
-        list.applications
-            .iter()
-            .find(|a| a.id == id)
-            .map(|a| a.display_name.clone().unwrap_or_else(|| a.username.clone()))
-            .unwrap_or_default()
-    };
-    let mut out: Vec<(u8, v0::ApplicationCommand, String)> = list
-        .commands
-        .iter()
-        .filter(|c| matches!(c.kind, v0::ApplicationCommandType::ChatInput))
-        .filter_map(|c| {
-            let n = c.name.to_lowercase();
-            let rank = if n.starts_with(&typed) {
-                0
-            } else if n.contains(&typed) {
-                1
-            } else {
-                return None;
-            };
-            Some((rank, c.clone(), app_name(&c.application_id)))
-        })
-        .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.name.cmp(&b.1.name)));
-    out.into_iter().map(|(_, c, a)| (c, a)).collect()
-}
-
-/// Options typed after the command as `name:value` (quotes for spaces);
-/// a command's required option missing is said in words.
-pub fn parse_options(command: &v0::ApplicationCommand, rest: &str) -> Result<Vec<Value>, String> {
-    let mut given: HashMap<String, String> = HashMap::new();
-    let mut chars = rest.trim().chars().peekable();
-    let mut word = String::new();
-    let mut quoted = false;
-    let mut words = vec![];
-    while let Some(c) = chars.next() {
-        match c {
-            '"' => quoted = !quoted,
-            c if c.is_whitespace() && !quoted => {
-                if !word.is_empty() {
-                    words.push(std::mem::take(&mut word));
-                }
-            }
-            c => word.push(c),
+/// Whether a clicked command waits for the chat of `channel`. It is that
+/// chat's from its first drawing on, and forgotten after ten seconds, so it
+/// never fills in another chat's message box later.
+pub fn has_request(channel: &str) -> bool {
+    REQUESTED.with(|r| {
+        let mut r = r.borrow_mut();
+        if r.as_ref().is_some_and(|q| q.at.elapsed() > Duration::from_secs(10)) {
+            *r = None;
         }
-    }
-    if !word.is_empty() {
-        words.push(word);
-    }
-    let mut loose = vec![];
-    for w in words {
-        match w.split_once(':') {
-            Some((k, v)) if command.options.iter().any(|o| o.name == k) => {
-                given.insert(k.to_owned(), v.to_owned());
-            }
-            _ => loose.push(w),
-        }
-    }
-    // the words without a name go to the first text option
-    if !loose.is_empty()
-        && let Some(o) = command.options.iter().find(|o| {
-            matches!(o.kind, v0::CommandOptionType::String) && !given.contains_key(&o.name)
-        })
-    {
-        given.insert(o.name.clone(), loose.join(" "));
-    }
-    let mut out = vec![];
-    for o in &command.options {
-        let label = localized(&o.name, &o.name_localizations);
-        let Some(v) = given.get(&o.name) else {
-            if o.required {
-                return Err(zrzur_i18n::t_args("Fill in \"{0}\".", &[("0", arg(label))]));
-            }
-            continue;
-        };
-        let (kind, value) = match o.kind {
-            v0::CommandOptionType::Integer => (
-                "Integer",
-                json!(v.parse::<i64>().map_err(|_| zrzur_i18n::t_args(
-                    "\"{name}\" needs a number.",
-                    &[("name", arg(label.clone()))]
-                ))?),
-            ),
-            v0::CommandOptionType::Number => (
-                "Number",
-                json!(v.parse::<f64>().map_err(|_| zrzur_i18n::t_args(
-                    "\"{name}\" needs a number.",
-                    &[("name", arg(label.clone()))]
-                ))?),
-            ),
-            v0::CommandOptionType::Boolean => (
-                "Boolean",
-                json!(matches!(v.to_lowercase().as_str(), "true" | "yes" | "1")),
-            ),
-            v0::CommandOptionType::User => (
-                "User",
-                json!(v.trim_start_matches("<@").trim_end_matches('>')),
-            ),
-            v0::CommandOptionType::Channel => (
-                "Channel",
-                json!(v.trim_start_matches("<#").trim_end_matches('>')),
-            ),
-            v0::CommandOptionType::Role => (
-                "Role",
-                json!(v.trim_start_matches("<%").trim_end_matches('>')),
-            ),
-            v0::CommandOptionType::Mentionable => ("Mentionable", json!(v)),
-            _ => ("String", json!(v)),
-        };
-        if let Some(choices) = &o.choices
-            && !choices.is_empty()
-            && !choices
-                .iter()
-                .any(|c| serde_json::to_value(&c.value).ok().as_ref() == Some(&value))
-        {
-            return Err(zrzur_i18n::t_args(
-                "Choose one of the listed values for \"{name}\".",
-                &[("name", arg(label))],
-            ));
-        }
-        out.push(json!({ "name": o.name, "type": kind, "value": value }));
-    }
-    Ok(out)
+        r.as_mut().is_some_and(|q| q.channel.get_or_insert_with(|| channel.to_owned()) == channel)
+    })
 }
 
-/// Enter on a `/command` in the message box: runs it when the bot has it
-/// (`true`: the text was taken). An unknown name returns `false` so the
-/// text goes out as a message, as the web's second Enter does.
-pub fn run_typed_command(
-    state: &Entity<AppState>,
-    channel: &str,
-    text: &str,
-    cx: &mut App,
-) -> bool {
-    let Some((name, rest)) = typed_command(text) else {
-        return false;
-    };
-    let Some(key) = commands_key(state.read(cx), channel) else {
-        return false;
-    };
-    let picked = store_mut(cx).picked.remove(channel);
-    let same: Vec<v0::ApplicationCommand> = matching(cx, &key, name)
-        .into_iter()
-        .map(|(c, _)| c)
-        .filter(|c| c.name.eq_ignore_ascii_case(name))
-        .collect();
-    let Some(command) = same
-        .iter()
-        .find(|c| picked.as_deref() == Some(c.id.as_str()))
-        .or(same.first())
-        .cloned()
-    else {
-        return false;
-    };
-    match parse_options(&command, rest) {
-        Ok(options) => run_command(state, channel, &command, options, None, cx),
-        Err(words) => state.update(cx, |s, cx| s.show_error(words, cx)),
-    }
-    true
-}
-
-/// `CommandPicker`: over the message box while the text starts with `/`.
-/// `None` otherwise. `on_pick` puts `/name ` in the message box.
-pub fn command_picker(
-    state: &Entity<AppState>,
-    channel: &str,
-    text: &str,
-    active: usize,
-    on_pick: impl Fn(String, &mut Window, &mut App) + 'static,
-    cx: &mut App,
-) -> Option<AnyElement> {
-    let (typed, rest) = typed_command(text)?;
-    // the picker closes once options are being typed
-    if !rest.is_empty() || text.ends_with(' ') {
+/// The clicked command: its id and sub-command path (`pick(command, path)`).
+pub(crate) fn take_request(channel: &str) -> Option<(String, Vec<String>)> {
+    if !has_request(channel) {
         return None;
     }
-    let on_pick = std::rc::Rc::new(on_pick);
-    // (G-049) the app's own commands, in every chat, after the bots'
-    let builtins = builtins::matches(typed);
-    let Some(key) = commands_key(state.read(cx), channel) else {
-        return (!builtins.is_empty()).then(|| picker_panel(None, builtin_rows(&builtins, 0, active, &on_pick)));
-    };
-    load_commands(state, channel, cx);
-    let load = store(cx).and_then(|s| s.commands.get(&key).cloned());
-    let mut bot_count = 0;
-    let note = |words: &str| {
-        div()
-            .px(px(12.))
-            .py(px(10.))
-            .text_size(px(14.))
-            .text_color(z::fg_secondary())
-            .child(t(words).into_owned())
-    };
-    let body: AnyElement = match load {
-        Some(CommandsLoad::Loading) | None => note("Loading the commands…").into_any_element(),
-        Some(CommandsLoad::Failed) => {
-            note("Couldn't load the commands. Press Enter again to send it as a message.")
-                .into_any_element()
-        }
-        Some(CommandsLoad::Ready(_)) => {
-            let list = matching(cx, &key, typed);
-            bot_count = list.len().min(25);
-            if list.is_empty() && !builtins.is_empty() {
-                div().into_any_element()
-            } else if list.is_empty() {
-                note("No commands match").into_any_element()
-            } else {
-                // Discord: each command beside its app's picture
-                let pictures: Vec<Option<String>> = list
-                    .iter()
-                    .take(25)
-                    .map(|(c, _)| crate::ui::avatar::user_avatar(state.read(cx), &c.application_id, None))
-                    .collect();
-                v_flex()
-                    .p(px(4.))
-                    .children(list.into_iter().take(25).zip(pictures).enumerate().map(|(i, ((c, app), picture))| {
-                        let pick = on_pick.clone();
-                        let insert = format!("/{} ", c.name);
-                        let (pick_channel, pick_id) = (channel.to_owned(), c.id.clone());
-                        row()
-                            .id(SharedString::from(format!("command-{}", c.id)))
-                            .items_center()
-                            .gap(px(12.))
-                            .min_h(px(44.))
-                            .px(px(12.))
-                            .py(px(6.))
-                            .rounded(px(8.))
-                            .cursor_pointer()
-                            .when(i == active, |d| d.bg(z::float_hover()))
-                            .hover(|s| s.bg(z::float_hover()))
-                            .on_click(move |_, window, cx| {
-                                store_mut(cx).picked.insert(pick_channel.clone(), pick_id.clone());
-                                pick(insert.clone(), window, cx)
-                            })
-                            .child(
-                                img(SharedString::from(picture.unwrap_or_default()))
-                                    .size(px(32.))
-                                    .flex_none()
-                                    .rounded_full(),
-                            )
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(
-                                        row()
-                                            .gap(px(6.))
-                                            .text_size(px(14.))
-                                            .child(
-                                                div()
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(z::fg_primary())
-                                                    .child(format!(
-                                                        // LRMs: "/ayah" reads "/ayah" in Arabic too
-                                                        "\u{200E}/{}\u{200E}",
-                                                        localized(&c.name, &c.name_localizations)
-                                                    )),
-                                            )
-                                            .children(c.options.iter().filter(|o| o.required).map(
-                                                |o| {
-                                                    div().text_color(z::fg_muted()).child(
-                                                        localized(&o.name, &o.name_localizations),
-                                                    )
-                                                },
-                                            )),
-                                    )
-                                    .child(
-                                        panels::start_text(div())
-                                            .text_size(px(13.))
-                                            .text_color(z::fg_secondary())
-                                            .truncate()
-                                            .child(localized(
-                                                &c.description,
-                                                &c.description_localizations,
-                                            )),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_size(px(12.))
-                                    .text_color(z::fg_muted())
-                                    .child(app),
-                            )
-                    }))
-                    .into_any_element()
-            }
-        }
-    };
-    Some(picker_panel(Some(body), builtin_rows(&builtins, bot_count, active, &on_pick)))
-}
-
-/// The picker's box: "Commands", the bots' list, then the app's own.
-fn picker_panel(body: Option<AnyElement>, builtins: Vec<AnyElement>) -> AnyElement {
-    v_flex()
-        .id("command-picker")
-        .mx(px(16.))
-        .mb(px(8.))
-        .max_h(px(360.))
-        .overflow_y_scroll()
-        .rounded(px(10.))
-        .border_1()
-        .border_color(z::popover_border())
-        .bg(z::popover_bg())
-        .shadow_lg()
-        .child(
-            div()
-                .px(px(12.))
-                .pt(px(10.))
-                .pb(px(4.))
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(z::fg_muted())
-                .child(t("Commands").into_owned()),
-        )
-        .children(body)
-        .when(!builtins.is_empty(), |d| d.child(v_flex().px(px(4.)).pb(px(4.)).children(builtins)))
-        .into_any_element()
-}
-
-/// (G-049) The app's own commands in the picker (CommandPicker.tsx
-/// `kind: "builtin"`): its mark where a bot's picture goes (bare, no disc),
-/// `/name`, what it does, and "Zrzur". A click writes `/name ` and the text
-/// follows (`pickBuiltin`).
-fn builtin_rows(
-    list: &[builtins::Builtin],
-    first: usize,
-    active: usize,
-    on_pick: &std::rc::Rc<impl Fn(String, &mut Window, &mut App) + 'static>,
-) -> Vec<AnyElement> {
-    list.iter()
-        .enumerate()
-        .map(|(i, b)| {
-            let pick = on_pick.clone();
-            let insert = format!("/{} ", b.name);
-            row()
-                .id(SharedString::from(format!("builtin-command-{}", b.name)))
-                .items_center()
-                .gap(px(12.))
-                .min_h(px(44.))
-                .px(px(12.))
-                .py(px(6.))
-                .rounded(px(8.))
-                .cursor_pointer()
-                .when(first + i == active, |d| d.bg(z::float_hover()))
-                .hover(|s| s.bg(z::float_hover()))
-                .on_click(move |_, window, cx| pick(insert.clone(), window, cx))
-                .child(
-                    div()
-                        .size(px(32.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(crate::ui::kit::icon::icon(b.icon(), 18., z::fg_secondary())),
-                )
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(z::fg_primary())
-                                // LRMs: "/shrug" reads "/shrug" in Arabic too
-                                .child(format!("\u{200E}/{}\u{200E}", b.name)),
-                        )
-                        // laid out with its own direction: the face reads
-                        // as typed inside an Arabic sentence
-                        .child(
-                            panels::start_text(div()).text_size(px(13.)).text_color(z::fg_secondary()).child(
-                                crate::ui::bidi_text::BidiText::new(
-                                    SharedString::from(format!("builtin-text-{}", b.name)),
-                                    b.description(),
-                                ),
-                            ),
-                        ),
-                )
-                .child(div().flex_none().text_size(px(12.)).text_color(z::fg_muted()).child("Zrzur"))
-                .into_any_element()
-        })
-        .collect()
+    REQUESTED.with(|r| r.borrow_mut().take()).map(|q| (q.id, q.path))
 }
 
 // ------------------------------------------------------------ header
@@ -1063,10 +787,23 @@ pub fn interaction_header(
 ) -> AnyElement {
     let s = state.read(cx);
     let p = colors(cx);
+    // (C3) someone this app has not met yet: asked for (`users.fetch`)
+    if !user.is_empty() && !s.store.users.contains_key(user) {
+        crate::ui::people::want(user);
+    }
     let who = crate::ui::people::name_in(&s.store, user, server);
     let picture = crate::ui::avatar::user_avatar(s, user, server);
-    // LRMs: the command reads "/help" inside an Arabic sentence
-    let command = format!("\u{200E}/{}\u{200E}", name.trim_start_matches('/'));
+    // an Apps command (on a person or a message) has no slash on the web;
+    // a typed one does. LRMs: "/help" reads as typed inside Arabic
+    let bare = name.trim_start_matches('/');
+    let apps_command = store(cx).is_some_and(|st| {
+        let mut found = st.commands.values().filter_map(|l| match l {
+            CommandsLoad::Ready(l) => Some(l.commands.iter().filter(|c| c.name == bare).collect::<Vec<_>>()),
+            _ => None,
+        }).flatten().peekable();
+        found.peek().is_some() && found.all(|c| !matches!(c.kind, v0::ApplicationCommandType::ChatInput))
+    });
+    let command = if apps_command { format!("\u{200E}{bare}\u{200E}") } else { format!("\u{200E}/{bare}\u{200E}") };
     let words: AnyElement = if started {
         div()
             .child(t("started the bot").into_owned())
@@ -1116,12 +853,33 @@ pub fn interaction_header(
         .text_color(z::fg_secondary())
         .child(elbow)
         .child(crate::ui::avatar::avatar(picture, 16., &p, None))
-        .child(
+        .child({
+            // (C3) `floatingUserMenus`: the profile card on a click, the
+            // person's menu on a right click
+            let (st, uid, sv) = (state.clone(), user.to_owned(), server.map(str::to_owned));
+            let (st2, uid2, sv2) = (st.clone(), uid.clone(), sv.clone());
             div()
+                .id(SharedString::from(format!("ix-who-{user}-{name}")))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(z::fg_primary())
-                .child(who),
-        )
+                .cursor_pointer()
+                .hover(|d| d.underline())
+                .on_click(move |ev, window, cx| {
+                    cx.stop_propagation();
+                    crate::ui::profile::open_card(window, cx, &st, &uid, sv.clone(), ev.position());
+                })
+                .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
+                    cx.stop_propagation();
+                    crate::ui::menus::open_user_menu(
+                        &st2,
+                        crate::ui::menus::UserMenuTarget { user: uid2.clone(), server: sv2.clone(), ..Default::default() },
+                        ev.position,
+                        window,
+                        cx,
+                    );
+                })
+                .child(who)
+        })
         .child(words)
         .into_any_element()
 }
@@ -1135,10 +893,10 @@ pub fn message_header(
 ) -> Option<AnyElement> {
     let i = message.interaction.as_ref()?;
     let started = matches!(i.kind, v0::InteractionType::Start);
-    let name = i
-        .name
-        .clone()
-        .or_else(|| store(cx).and_then(|s| s.labels.get(&i.id).cloned()))?;
+    // a Start has no command: "started the bot" (before 27.0.1 it was never
+    // shown, the missing name ended the header)
+    let name = i.name.clone().or_else(|| store(cx).and_then(|s| s.labels.get(&i.id).cloned()));
+    let name = if started { name.unwrap_or_default() } else { name? };
     Some(interaction_header(
         state, &i.user, &name, server, started, cx,
     ))
@@ -1146,9 +904,6 @@ pub fn message_header(
 
 // ------------------------------------------------------------- ephemeral
 
-/// `EphemeralMessages`: the bots' private answers and this person's
-/// interactions in progress, at the end of the timeline. Put after the
-/// last message: `.children(crate::ui::interactions::ephemeral_messages(&self.state, &channel, &mut self.docs, cx))`.
 /// An ephemeral answer's embed as a message's text embed; its uploaded
 /// media are ids the client cannot fetch, the links are kept.
 fn sendable_embed(e: &v0::SendableEmbed) -> v0::Embed {
@@ -1169,12 +924,45 @@ fn sendable_embed(e: &v0::SendableEmbed) -> v0::Embed {
     })
 }
 
-pub fn ephemeral_messages(
-    state: &Entity<AppState>,
-    channel: &str,
-    docs: &mut Docs,
-    cx: &App,
-) -> Option<AnyElement> {
+/// What sits at the end of `channel`'s timeline (`EphemeralMessages`
+/// `entries`): this person's commands in progress and the bots' private
+/// answers, oldest first, each with a key for its row (`ix-p:` / `ix-e:`)
+/// and a signature that changes when what it shows does.
+pub fn timeline_entries(channel: &str, cx: &App) -> Vec<(String, u64)> {
+    use std::hash::{Hash, Hasher};
+    let Some(st) = store(cx) else { return vec![] };
+    let mut out: Vec<(i64, String, u64)> = st
+        .pending
+        .values()
+        .filter(|e| {
+            e.channel == channel
+                // commands show their progress; buttons and menus only
+                // "thinking" (their own wait and failures show at the button)
+                && (e.label.is_some()
+                    || (e.state == PendingState::Failed && e.component.is_none())
+                    || e.state == PendingState::Deferred)
+        })
+        .map(|e| {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            (e.state as u8, &e.error, &e.label).hash(&mut h);
+            (e.created_ms, format!("ix-p:{}", e.id), h.finish())
+        })
+        .collect();
+    for m in st.ephemeral.get(channel).into_iter().flatten() {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&m.content, &m.edited, m.embeds.len(), m.components.len(), st.labels.get(&m.interaction_id)).hash(&mut h);
+        format!("{:?}", m.components).hash(&mut h);
+        out.push((crate::ui::time::ulid_ms(&m.id), format!("ix-e:{}", m.id), h.finish()));
+    }
+    out.sort_by_key(|(at, _, _)| *at);
+    out.into_iter().map(|(_, k, h)| (k, h)).collect()
+}
+
+/// One row of [`timeline_entries`], drawn as a bot's message: a command on
+/// its way ("Sending command…", "<bot> is thinking…", or why it failed), or
+/// a private answer marked as such (`OnlyYou`: a light accent tint, a strip
+/// at its start, "Only you can see this · Dismiss message").
+pub fn timeline_row(state: &Entity<AppState>, channel: &str, key: &str, docs: &mut Docs, cx: &App) -> Option<AnyElement> {
     let st = store(cx)?;
     let s = state.read(cx);
     let p = colors(cx);
@@ -1183,200 +971,167 @@ pub fn ephemeral_messages(
         _ => None,
     };
     let me = s.store.me().map(|u| u.id.clone()).unwrap_or_default();
-    enum Entry<'a> {
-        Pending(&'a Pending),
-        Ephemeral(&'a v0::EphemeralMessage),
-    }
-    let mut entries: Vec<(i64, Entry)> = st
-        .pending
-        .values()
-        .filter(|e| {
-            e.channel == channel
-                && (e.label.is_some()
-                    || (e.state == PendingState::Failed && e.component.is_none())
-                    || e.state == PendingState::Deferred)
-        })
-        .map(|e| (e.created_ms, Entry::Pending(e)))
-        .collect();
-    for m in st.ephemeral.get(channel).into_iter().flatten() {
-        entries.push((crate::ui::time::ulid_ms(&m.id), Entry::Ephemeral(m)));
-    }
-    if entries.is_empty() {
-        return None;
-    }
-    entries.sort_by_key(|(at, _)| *at);
-    let bot_line =
-        |bot: &str, header: Option<AnyElement>, body: AnyElement, only_you: Option<AnyElement>| {
-            let name = crate::ui::people::name_in(&s.store, bot, server.as_deref());
-            let picture = crate::ui::avatar::user_avatar(s, bot, server.as_deref());
-            v_flex()
-                .px(px(16.))
-                .py(px(4.))
-                .children(header.map(|h| div().pl(px(48.)).child(h)))
-                .child(
-                    row()
-                        .gap(px(12.))
-                        .items_start()
-                        .child(
-                            div()
-                                .flex_none()
-                                .child(crate::ui::avatar::avatar(picture, 36., &p, None)),
-                        )
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .gap(px(2.))
-                                .child(
-                                    row()
-                                        .gap(px(8.))
-                                        .items_center()
-                                        .child(
-                                            div()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(z::fg_primary())
-                                                .child(name),
-                                        )
-                                        // (lane badges) EphemeralMessages.tsx `info`: BotLabel
-                                        .child({
-                                            let u = s.store.users.get(bot);
-                                            crate::ui::profile::bot_label(
-                                                u.is_some_and(|u| u.official_bot),
-                                                u.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
-                                                bot,
-                                            )
-                                        }),
-                                )
-                                .child(body)
-                                .children(only_you),
-                        ),
-                )
-                .into_any_element()
-        };
-    let mut out = v_flex();
-    for (_, entry) in entries {
-        match entry {
-            Entry::Pending(e) => {
-                let header = e
-                    .label
-                    .as_ref()
-                    .map(|l| interaction_header(state, &me, l, server.as_deref(), false, cx));
-                let body = match e.state {
-                    PendingState::Failed => row()
-                        .items_center()
-                        .gap(px(6.))
-                        .text_color(z::danger())
-                        .child(icon("warning-circle", 16., z::danger()))
-                        .child(error_text(e.error.as_deref()))
-                        .into_any_element(),
-                    PendingState::Deferred => {
-                        let name = s
-                            .store
-                            .users
-                            .get(&e.application)
-                            .map(|u| crate::ui::people::name_in(&s.store, &u.id, server.as_deref()))
-                            .unwrap_or_else(|| t("The bot").into_owned());
-                        // `Thinking` with its `Dots` (zThinking, lane motion)
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .text_color(z::fg_secondary())
-                            .child(crate::ui::kit::presence::thinking_dots(
-                                SharedString::from(format!("thinking:{}", e.application)),
-                                z::fg_muted(),
-                            ))
-                            .child(crate::ui::dir_text::says_line(tf("{name} is thinking…", &[arg(name)])))
-                            .into_any_element()
-                    }
-                    PendingState::Pending => div()
-                        .text_color(z::fg_secondary())
-                        .child(t("Sending command…").into_owned())
-                        .into_any_element(),
-                };
-                out = out.child(bot_line(&e.application, header, body, None));
-            }
-            Entry::Ephemeral(m) => {
-                let label = st.labels.get(&m.interaction_id).cloned();
-                let header =
-                    label.map(|l| interaction_header(state, &me, &l, server.as_deref(), false, cx));
-                let mut body = v_flex().gap(px(4.));
-                // (Maher 2026-12-18) the answer's direction: the interface's
-                // (embeds::message_rtl)
-                let list: Vec<v0::Embed> = m.embeds.iter().map(sendable_embed).collect();
-                let msg_rtl = crate::ui::embeds::message_rtl(panels::rtl());
-                if let Some(content) = m.content.as_ref().filter(|c| !c.is_empty()) {
-                    let doc = docs.get(&m.id, content);
-                    let ctx = crate::ui::markdown::Ctx {
-                        store: &s.store,
-                        server: server.as_deref(),
-                        p: &p,
-                        key: &m.id,
-                    };
-                    body = body.child(crate::ui::markdown::with_start_side(msg_rtl, || {
-                        crate::ui::markdown::with_block_dir(msg_rtl, || crate::ui::markdown::render(&ctx, doc))
-                    }));
-                }
-                // a bot's answer is often an embed (EphemeralMessages.tsx
-                // draws them as a message's); a picture there opens nothing
-                if !m.embeds.is_empty() {
-                    let on_view: crate::ui::embeds::OnView = std::rc::Rc::new(|_, _, _| {});
-                    let on_menu: crate::ui::embeds::OnMenu = std::rc::Rc::new(|_, _, _, _| {});
-                    let ectx = crate::ui::embeds::EmbedCtx {
-                        s,
-                        channel,
-                        key: &m.id,
-                        server: server.as_deref(),
-                        p: &p,
-                        on_view,
-                        on_menu,
-                        state: state.clone(),
-                        held: crate::ui::embeds::held_set(cx),
-                        can_remove: false,
-                        app: cx,
-                        rtl: msg_rtl,
-                    };
-                    body = body.child(
-                        v_flex().gap(px(4.)).mt(px(2.)).children(crate::ui::embeds::message_embeds(&ectx, Some(&list))),
-                    );
-                }
-                if !m.components.is_empty() {
-                    body = body.child(v_flex().gap(px(8.)).mt(px(4.)).children(components::with_dir(msg_rtl, || {
-                        components::blocks(state, channel, &m.id, &m.components, server.as_deref(), cx)
-                    })));
-                }
-                let (ch, id) = (channel.to_owned(), m.id.clone());
-                let only = row()
-                    .items_center()
-                    .gap(px(6.))
-                    .mt(px(4.))
-                    .text_size(px(12.))
-                    .text_color(z::fg_muted())
-                    .child(icon("eye", 14., z::icon_muted()))
-                    .child(t("Only you can see this").into_owned())
-                    .child("·")
+    let tok = crate::ui::frame::tok::current();
+    // `BotMessage`: picture 36, name, BotLabel, time, "(edited)"
+    let bot_message = |bot: &str, at: Option<String>, edited: bool, header: Option<AnyElement>, body: AnyElement| {
+        let name = crate::ui::people::name_in(&s.store, bot, server.as_deref());
+        let picture = crate::ui::avatar::user_avatar(s, bot, server.as_deref());
+        let u = s.store.users.get(bot);
+        v_flex()
+            .px(px(16.))
+            .py(px(4.))
+            .children(header)
+            .child(
+                row()
+                    .gap(px(12.))
+                    .items_start()
+                    .child(div().flex_none().child(crate::ui::avatar::avatar(picture, 36., &p, None)))
                     .child(
-                        div()
-                            .id(SharedString::from(format!("dismiss-{}", m.id)))
-                            .text_color(z::link())
-                            .cursor_pointer()
-                            .hover(|s| s.underline())
-                            .on_click(move |_, _, cx| dismiss_ephemeral(&ch, &id, cx))
-                            .child(t("Dismiss message").into_owned()),
-                    )
-                    .into_any_element();
-                out = out.child(div().bg(z::accent_muted().opacity(0.25)).child(bot_line(
-                    &m.author,
-                    header,
-                    body.into_any_element(),
-                    Some(only),
-                )));
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(2.))
+                            .child(
+                                row()
+                                    .gap(px(8.))
+                                    .items_center()
+                                    .child(div().font_weight(FontWeight::MEDIUM).text_size(px(16.)).text_color(z::fg_primary()).child(name))
+                                    .child(crate::ui::profile::bot_label(
+                                        u.is_some_and(|u| u.official_bot),
+                                        u.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
+                                        bot,
+                                    ))
+                                    .child(
+                                        row()
+                                            .gap(px(4.))
+                                            .text_size(px(12.))
+                                            .text_color(z::fg_muted())
+                                            .children(at)
+                                            .when(edited, |d| d.child(t("(edited)").into_owned())),
+                                    ),
+                            )
+                            .child(body),
+                    ),
+            )
+    };
+    if let Some(id) = key.strip_prefix("ix-p:") {
+        let e = st.pending.get(id)?;
+        let header = e.label.as_ref().map(|l| interaction_header(state, &me, l, server.as_deref(), false, cx));
+        let body = match e.state {
+            PendingState::Failed => row()
+                .items_center()
+                .gap(px(6.))
+                .text_color(z::danger())
+                .child(icon("warning-circle", 16., z::danger()))
+                .child(error_text(e.error.as_deref()))
+                .into_any_element(),
+            PendingState::Deferred => {
+                let name = s
+                    .store
+                    .users
+                    .get(&e.application)
+                    .map(|u| crate::ui::people::name_in(&s.store, &u.id, server.as_deref()))
+                    .unwrap_or_else(|| t("The bot").into_owned());
+                // `Thinking` with its `Dots` (zThinking, lane motion)
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .italic()
+                    .text_color(z::fg_muted())
+                    .child(crate::ui::kit::presence::thinking_dots(
+                        SharedString::from(format!("thinking:{}", e.application)),
+                        z::fg_muted(),
+                    ))
+                    .child(crate::ui::dir_text::says_line(tf("{name} is thinking…", &[arg(name)])))
+                    .into_any_element()
             }
-        }
+            PendingState::Pending => div().italic().text_color(z::fg_muted()).child(t("Sending command…").into_owned()).into_any_element(),
+        };
+        let at = crate::ui::chat::calendar_ms(e.created_ms);
+        return Some(bot_message(&e.application, at, false, header, body).into_any_element());
     }
-    Some(out.into_any_element())
+    let id = key.strip_prefix("ix-e:")?;
+    let m = st.ephemeral.get(channel)?.iter().find(|m| m.id == id)?;
+    let header = st.labels.get(&m.interaction_id).map(|l| interaction_header(state, &me, l, server.as_deref(), false, cx));
+    let mut body = v_flex().gap(px(4.));
+    // (Maher 2026-12-18) the answer's direction: the interface's
+    let list: Vec<v0::Embed> = m.embeds.iter().map(sendable_embed).collect();
+    let msg_rtl = crate::ui::embeds::message_rtl(panels::rtl());
+    if let Some(content) = m.content.as_ref().filter(|c| !c.is_empty()) {
+        let doc = docs.get(&m.id, content);
+        let ctx = crate::ui::markdown::Ctx { store: &s.store, server: server.as_deref(), p: &p, key: &m.id };
+        body = body.child(crate::ui::markdown::with_start_side(msg_rtl, || {
+            crate::ui::markdown::with_block_dir(msg_rtl, || crate::ui::markdown::render(&ctx, doc))
+        }));
+    }
+    // a bot's answer is often an embed, drawn as a message's
+    if !m.embeds.is_empty() {
+        // pictures open in the chat's viewer, as in any message
+        let on_view: crate::ui::embeds::OnView = components::viewer().unwrap_or_else(|| std::rc::Rc::new(|_, _, _| {}));
+        let on_menu: crate::ui::embeds::OnMenu = std::rc::Rc::new(|_, _, _, _| {});
+        let ectx = crate::ui::embeds::EmbedCtx {
+            s,
+            channel,
+            key: &m.id,
+            server: server.as_deref(),
+            p: &p,
+            on_view,
+            on_menu,
+            state: state.clone(),
+            held: crate::ui::embeds::held_set(cx),
+            can_remove: false,
+            app: cx,
+            rtl: msg_rtl,
+        };
+        body = body.child(v_flex().gap(px(4.)).mt(px(2.)).children(crate::ui::embeds::message_embeds(&ectx, Some(&list))));
+    }
+    if !m.components.is_empty() {
+        body = body.child(v_flex().gap(px(8.)).mt(px(4.)).children(components::with_dir(msg_rtl, || {
+            components::blocks(state, channel, &m.id, &m.components, server.as_deref(), cx)
+        })));
+    }
+    // `Private`: accent 55 % into the text colour, the eye, then Dismiss
+    let ink = gpui::Hsla {
+        h: tok.accent.h,
+        s: tok.accent.s * 0.55 + tok.fg_primary.s * 0.45,
+        l: tok.accent.l * 0.55 + tok.fg_primary.l * 0.45,
+        a: 1.,
+    };
+    let (ch, mid) = (channel.to_owned(), m.id.clone());
+    body = body.child(
+        row()
+            .items_center()
+            .gap(px(4.))
+            .mt(px(2.))
+            .text_size(px(12.))
+            .text_color(ink)
+            .child(icon("eye", 14., ink))
+            .child(t("Only you can see this").into_owned())
+            .child("·")
+            .child(
+                div()
+                    .id(SharedString::from(format!("dismiss-{}", m.id)))
+                    .text_color(z::link())
+                    .cursor_pointer()
+                    .hover(|s| s.underline())
+                    .on_click(move |_, _, cx| dismiss_ephemeral(&ch, &mid, cx))
+                    .child(t("Dismiss message").into_owned()),
+            ),
+    );
+    let at = Some(crate::ui::chat::calendar_time(&m.id));
+    let rtl = panels::rtl();
+    Some(
+        div()
+            .my(px(2.))
+            .bg(tok.accent.opacity(0.07))
+            .border_color(tok.accent)
+            .when(!rtl, |d| d.border_l(px(3.)).rounded_tr(px(8.)).rounded_br(px(8.)))
+            .when(rtl, |d| d.border_r(px(3.)).rounded_tl(px(8.)).rounded_bl(px(8.)))
+            .child(bot_message(&m.author, at, m.edited.is_some(), header, body.into_any_element()))
+            .into_any_element(),
+    )
 }
-
 // ------------------------------------------------------------- bot start
 
 /// The bot of a DM, if the other person is one (`dmBot`).
@@ -1393,6 +1148,50 @@ pub fn dm_bot(s: &AppState, channel: &str) -> Option<v0::User> {
         .cloned()
 }
 
+/// `validStartPayload`: 1-64 of `A-Z a-z 0-9 _ -`, as the server accepts.
+pub fn valid_start_payload(v: &str) -> bool {
+    (1..=64).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// `startOf`: a bot link's `?start[=payload]`. `None`: no `start` key;
+/// `Some(None)`: open the conversation, the payload missing or refused.
+pub fn start_of(href: &str) -> Option<Option<String>> {
+    let url = url::Url::parse(href).ok()?;
+    let (_, v) = url.query_pairs().find(|(k, _)| k == "start")?;
+    Some(Some(v.into_owned()).filter(|v| valid_start_payload(v)))
+}
+
+/// The `bot-start` link: a person's id opens their profile, never a
+/// conversation; a bot's opens the DM with Start waiting (`redirects.tsx`).
+pub fn open_bot_start(state: &Entity<AppState>, bot: &str, payload: Option<String>, window: &mut Window, cx: &mut App) {
+    let Some(api) = state.read(cx).api.clone() else { return };
+    let (st, id, handle) = (state.clone(), bot.to_owned(), window.window_handle());
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        let r = crate::runtime::run(async move {
+            let user = api.user(&id).await?;
+            if user.bot.is_none() {
+                return Ok((user.id, None));
+            }
+            let dm = api.open_dm(&id).await?;
+            Ok::<_, zrzur_core::ApiError>((user.id, Some(dm)))
+        })
+        .await;
+        let _ = handle.update(cx, |_, window, cx| match r {
+            Ok(Ok((user, None))) => crate::ui::profile::open(window, cx, &st, &user, None),
+            Ok(Ok((_, Some(dm)))) => {
+                let channel = dm.id().to_owned();
+                set_waiting_start(&channel, payload, cx);
+                st.update(cx, |s, cx| {
+                    s.upsert_channel(dm, cx);
+                    s.navigate(crate::state::Route::Conversation(channel), cx);
+                });
+            }
+            Ok(Err(e)) => st.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx)),
+            Err(_) => {}
+        });
+    })
+    .detach();
+}
 /// A bot link (`/bot/<id>?start=<payload>`) was opened for this DM: the
 /// Start bar shows until Start is pressed.
 pub fn set_waiting_start(channel: &str, payload: Option<String>, cx: &mut App) {
@@ -1494,16 +1293,23 @@ pub fn bot_stopped(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<
                 false,
                 t("Restart bot").into_owned(),
                 move |_, _, cx| {
-                    st.update(cx, |s, cx| {
-                        s.relation(crate::state::Relation::Unblock, &id, cx)
-                    });
+                    let Some(api) = st.read(cx).api.clone() else { return };
                     let (st, ch, id) = (st.clone(), ch.clone(), id.clone());
-                    // after the unblock has gone out
+                    // unblock, then Start once the server has it (`BotStopped`)
                     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-                        cx.background_executor()
-                            .timer(Duration::from_millis(600))
-                            .await;
-                        let _ = cx.update(|cx| run_start(&st, &ch, &id, None, cx));
+                        let bot = id.clone();
+                        let r = crate::runtime::run(async move { api.unblock(&bot).await }).await;
+                        let _ = cx.update(|cx| match r {
+                            Ok(Ok(user)) => {
+                                st.update(cx, |s, cx| {
+                                    s.store.upsert_user(user);
+                                    cx.notify();
+                                });
+                                run_start(&st, &ch, &id, None, cx);
+                            }
+                            Ok(Err(e)) => st.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx)),
+                            Err(_) => {}
+                        });
                     })
                     .detach();
                 },
@@ -1518,71 +1324,16 @@ pub fn bot_stopped(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<
 /// other site after the link warning (`warnBeforeLeaving`). The rules live
 /// in `zrzur_logic::common::link_safety::bot_link` (URL-parsed host).
 pub fn open_link(url: &str, window: &mut Window, cx: &mut App) {
-    use zrzur_logic::common::link_safety::{BotLink, bot_link};
-    match bot_link(url) {
-        None => {}
-        Some(BotLink::Open(url)) => cx.open_url(url.as_str()),
-        Some(BotLink::Warn { url, host }) => {
-            let view = cx.new(|_| LinkWarning {
-                url: url.to_string(),
-                host,
-            });
-            crate::ui::modals::frame::open(window, cx, crate::ui::modals::frame::Size::Md, false, view);
-        }
+    // only http(s) from a bot; then the app's own link handling, as any link
+    // in a message (`MessageComponents.tsx` `warnBeforeLeaving`): our invite,
+    // server and bot links open inside the app, trusted sites at once, the
+    // rest after the warning with "trust this site" (before 27.0.1 a weaker
+    // dialog of its own, and our links went to the browser)
+    if zrzur_logic::common::link_safety::bot_link(url).is_none() {
+        return;
     }
+    crate::ui::link_open::open_user_link(url, url, window, cx);
 }
-
-/// `LinkWarning.tsx` (the parts a bot's link button needs).
-struct LinkWarning {
-    url: String,
-    host: String,
-}
-
-impl Render for LinkWarning {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        use crate::ui::modals::frame::{Action, ActionVariant, Frame};
-        let insecure = self.url.to_ascii_lowercase().starts_with("http://");
-        let lookalike =
-            !self.host.is_ascii() || self.host.split('.').any(|p| p.starts_with("xn--"));
-        let url = self.url.clone();
-        let note = |words: &str| {
-            div()
-                .p(px(12.))
-                .rounded(px(10.))
-                .bg(z::box_bg())
-                .border_1()
-                .border_color(z::box_border())
-                .text_size(px(14.))
-                .text_color(z::warning())
-                .child(t(words).into_owned())
-        };
-        Frame::new("link-warning")
-            .title(t("External links can be dangerous!").into_owned())
-            .action(Action::close())
-            .action(Action::new(t("Continue").into_owned()).variant(ActionVariant::Primary).on_click(move |window, cx| {
-                crate::ui::modals::frame::close(window, cx);
-                cx.open_url(&url);
-            }))
-            .child(
-                v_flex()
-                    .gap(px(12.))
-                    .child(
-                        v_flex()
-                            .gap(px(2.))
-                            .p(px(12.))
-                            .rounded(px(crate::ui::kit::shape::field()))
-                            .bg(z::bg_input())
-                            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(z::fg_primary()).child(self.host.clone()))
-                            .child(div().text_size(px(13.)).text_color(z::fg_secondary()).child(self.url.clone())),
-                    )
-                    .when(insecure, |d| d.child(note("This site doesn't use a secure connection (no HTTPS). Others on your network could see or change what you send.")))
-                    .when(lookalike, |d| {
-                        d.child(note("This address uses special characters that can imitate another site's name. Check it carefully before you continue."))
-                    }),
-            )
-    }
-}
-
 // -------------------------------------------------------------------- dev
 
 /// A view with the channel's command list, its private answers and every
@@ -1632,12 +1383,12 @@ pub fn dev_preview(
             .unwrap_or_default();
             let st = self.state.clone();
             let ch = self.channel.clone();
-            let picker = command_picker(&st, &ch, "/", 0, |_, _, _| {}, cx);
+            let picker: Option<AnyElement> = None;
             let server = match st.read(cx).store.channels.get(&ch) {
                 Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
                 _ => None,
             };
-            let eph = ephemeral_messages(&st, &ch, &mut self.docs, cx);
+            let eph: Vec<AnyElement> = timeline_entries(&ch, cx).into_iter().filter_map(|(k, _)| timeline_row(&st, &ch, &k, &mut self.docs, cx)).collect();
             let me = st
                 .read(cx)
                 .store
@@ -1693,5 +1444,125 @@ mod command_key_tests {
         assert!(key_of_server("SRV", "SRV"));
         assert!(!key_of_server("SRV2#ROOM", "SRV"));
         assert!(!key_of_server("bot:SRV", "SRV"));
+    }
+}
+
+#[cfg(test)]
+mod sub_command_tests {
+    use super::*;
+
+    /// `/ayah` with the sub-commands `show` (a required `number`) and `random`
+    fn ayah() -> v0::ApplicationCommand {
+        let mut c: v0::ApplicationCommand = serde_json::from_value(json!({
+            "_id": "C1", "application_id": "B1", "type": "ChatInput", "name": "ayah",
+            "description": "Ayahs", "version": "V1", "options": []
+        }))
+        .expect("a command");
+        let option = |v: Value| serde_json::from_value::<v0::ApplicationCommandOption>(v).expect("an option");
+        c.options = vec![
+            option(json!({ "type": "SubCommand", "name": "show", "description": "One ayah",
+                "options": [{ "type": "String", "name": "number", "description": "2:255", "required": true }] })),
+            option(json!({ "type": "SubCommand", "name": "random", "description": "Any ayah" })),
+        ];
+        c
+    }
+
+    /// What the command bar sends for `text` (`run`: level, options, check, wrap)
+    fn send(c: &v0::ApplicationCommand, text: &str) -> Result<Vec<Value>, String> {
+        let l = command_text::Lang { locale: "en".into() };
+        let level = command_text::level(c, text, &l);
+        if level.choosing_sub() {
+            return Err("Choose a sub-command first.".into());
+        }
+        let names: Vec<String> = level.fill().iter().map(|o| l.option(o)).collect();
+        let spans = command_text::parse_options(text, level.prefix, &names);
+        let leaf = command_text::collect(level.fill(), &spans, &command_text::Directory::default(), &command_text::Held::default(), &l, false)
+            .map_err(|e| e.0)?;
+        Ok(command_text::wrap(&level.path, leaf))
+    }
+
+    #[test]
+    fn a_sub_command_wraps_its_options() {
+        let out = send(&ayah(), "/ayah show number:2:255").unwrap();
+        assert_eq!(out, vec![json!({ "name": "show", "type": "SubCommand", "options": [
+            { "name": "number", "type": "String", "value": "2:255" }
+        ] })]);
+        let out = send(&ayah(), "/ayah random ").unwrap();
+        assert_eq!(out, vec![json!({ "name": "random", "type": "SubCommand", "options": [] })]);
+    }
+
+    #[test]
+    fn no_sub_command_is_said_in_words() {
+        assert!(send(&ayah(), "/ayah ").is_err());
+        assert!(send(&ayah(), "/ayah nothing").is_err());
+    }
+
+    #[test]
+    fn a_value_needs_its_name_as_on_the_web() {
+        // before 27.0.1 loose words went to the first text option; the web
+        // asks for `number:` and so does the bar now
+        assert!(send(&ayah(), "/ayah show 2:255").unwrap_err().contains("number"));
+    }}
+
+#[cfg(test)]
+mod ephemeral_tests {
+    use super::ephemeral_expiry_ms;
+
+    // ephemeralStorage.test.ts: an answer lives 15 minutes from its id's time
+    #[test]
+    fn an_answer_expires_fifteen_minutes_after_its_id() {
+        let at = crate::ui::time::ulid_ms("01ARZ3NDEKTSV4RRFFQ69G5FAV");
+        assert_eq!(at, 1_469_922_850_259);
+        assert_eq!(ephemeral_expiry_ms("01ARZ3NDEKTSV4RRFFQ69G5FAV"), Some(at + 900_000));
+    }
+
+    #[test]
+    fn a_bad_id_has_no_expiry() {
+        assert_eq!(ephemeral_expiry_ms(""), None);
+    }
+
+    // botLinks.test.ts: `startOf` and `validStartPayload`
+    #[test]
+    fn a_bot_link_start_payload() {
+        use super::{start_of, valid_start_payload};
+        assert!(valid_start_payload("ref_2026-x"));
+        assert!(!valid_start_payload(""));
+        assert!(!valid_start_payload(&"a".repeat(65)));
+        assert!(!valid_start_payload("a b"));
+        assert_eq!(start_of("https://zrzur.cc/b/01ARZ3NDEKTSV4RRFFQ69G5FAV?start=ref"), Some(Some("ref".into())));
+        // the key alone opens the conversation; a refused payload is dropped
+        assert_eq!(start_of("https://zrzur.cc/b/01ARZ3NDEKTSV4RRFFQ69G5FAV?start"), Some(None));
+        assert_eq!(start_of("https://zrzur.cc/b/01ARZ3NDEKTSV4RRFFQ69G5FAV?start=no%20way"), Some(None));
+        assert_eq!(start_of("https://zrzur.cc/b/01ARZ3NDEKTSV4RRFFQ69G5FAV?permissions=8"), None);
+    }
+
+    // `acceptOf`: image/video/audio by kind, `.ext` by name
+    #[test]
+    fn a_form_takes_only_its_file_kinds() {
+        use super::modal::accepts;
+        assert!(accepts(&[], "x.exe"));
+        assert!(accepts(&["image".into()], "cat.PNG"));
+        assert!(!accepts(&["image".into()], "notes.pdf"));
+        assert!(accepts(&[".pdf".into()], "Notes.PDF"));
+        assert!(!accepts(&[".pdf".into(), "audio".into()], "a.png"));
+    }
+
+    // `placedAttachments`: gallery and thumbnail pictures, inside cards too
+    #[test]
+    fn pictures_in_blocks_are_not_listed_twice() {
+        use zrzur_core::models as v0;
+        let blocks: Vec<v0::ComponentBlock> = serde_json::from_value(serde_json::json!([
+            { "type": "Gallery", "items": [{ "attachment": "A" }, { "url": "https://x.test/p.png" }] },
+            { "type": "Container", "components": [
+                { "type": "Section", "text": ["hi"], "thumbnail": { "attachment": "B" } }
+            ] },
+            { "type": "File", "attachment": "C" }
+        ]))
+        .unwrap();
+        let ids = super::components::placed_pictures(&blocks);
+        assert!(ids.contains("A") && ids.contains("B"));
+        // a file block's file stays in the message's list (drawn there once)
+        assert!(!ids.contains("C"));
+        assert_eq!(ids.len(), 2);
     }
 }

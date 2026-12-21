@@ -198,6 +198,11 @@ pub struct Page {
 }
 
 impl Page {
+    /// A bot is open: its forms may hold changes not saved yet.
+    pub fn has_unsaved(&self) -> bool {
+        self.open_bot.is_some()
+    }
+
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         // debug: `dev-new-app` presses New application (its `onCreate` keeps the token)

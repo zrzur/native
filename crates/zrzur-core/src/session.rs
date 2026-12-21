@@ -64,7 +64,8 @@ pub enum CoreEvent {
     /// `Message` event (the socket's copy follows and is the same).
     Sent(Box<v0::Message>),
     /// A page of messages (`newest`: the latest page, else an older one).
-    Page { channel: String, page: v0::BulkMessageResponse, newest: bool },
+    /// `before`: the message an older page ends at (`None` for the newest page)
+    Page { channel: String, page: v0::BulkMessageResponse, newest: bool, before: Option<String> },
     /// A page request failed.
     PageFailed { channel: String, error: Failure },
     /// A user changed by one of our actions (friend request, block).
@@ -428,7 +429,8 @@ impl AppCore {
             CoreEvent::Sent(m) => {
                 store.apply(crate::types::EventV1::Message((**m).clone()));
             }
-            CoreEvent::Page { channel, page, newest } => {
+            CoreEvent::Page { channel, before, .. } if !store.joins(channel, before.as_deref()) => {}
+            CoreEvent::Page { channel, page, newest, .. } => {
                 let (messages, users, members) = match page.clone() {
                     v0::BulkMessageResponse::JustMessages(m) => (m, vec![], vec![]),
                     v0::BulkMessageResponse::MessagesAndUsers { messages, users, members } => {
@@ -1074,6 +1076,7 @@ impl AppCore {
         let (core, channel) = (self.clone(), channel.to_owned());
         runtime::spawn(async move {
             let newest = before.is_none();
+            let until = before.clone();
             let opts: v0::OptionsQueryMessages = match serde_json::from_value(serde_json::json!({
                 "limit": PAGE, "before": before, "include_users": true
             })) {
@@ -1084,7 +1087,7 @@ impl AppCore {
                 }
             };
             let event = match api.messages(&channel, &opts).await {
-                Ok(page) => CoreEvent::Page { channel, page, newest },
+                Ok(page) => CoreEvent::Page { channel, page, newest, before: until },
                 Err(e) => CoreEvent::PageFailed { channel, error: Failure::Api(e) },
             };
             core.emit(generation, event);

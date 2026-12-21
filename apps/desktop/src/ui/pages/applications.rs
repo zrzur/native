@@ -710,6 +710,11 @@ pub struct Page {
 }
 
 impl Page {
+    /// A private note written and not sent yet.
+    pub fn has_unsaved(&self, cx: &gpui::App) -> bool {
+        !self.note.read(cx).value().trim().is_empty()
+    }
+
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let store = store(cx);
         cx.observe(&store, |_, _, cx| cx.notify()).detach();

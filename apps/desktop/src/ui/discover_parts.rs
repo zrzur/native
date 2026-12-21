@@ -485,7 +485,10 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     // decoded at the band's size, not the upload's (up to 1920 px, often
     // animated: ~8 MB a frame at full size; Discover went past 1 GB)
     let scale = window.scale_factor();
-    let banner_url = input.banner.map(|url| crate::image_cache::fit(&url, 560., 100., scale));
+    // ... and at the width a card has in this window: always at 560 points an
+    // animated banner of 200 frames took ~130 MB on a 274 point card (27.0.1)
+    let wide = (f32::from(window.viewport_size().width) / f32::from(super::discover::columns_for(window))).clamp(256., 560.);
+    let banner_url = input.banner.map(|url| crate::image_cache::fit(&url, wide, 100., scale));
     banner = match (input.art, banner_url) {
         (Some(art), url) => banner.child(art).when_some(url, |d, url| {
             d.child(img(url).absolute().inset_0().size_full().rounded_t(px(top)).object_fit(ObjectFit::Cover))

@@ -598,7 +598,7 @@ fn custom_emoji_object(range: Range<usize>, emoji: &str) -> Option<super::bidi_t
         .child(
             // a square of the emoji size, the picture contained in it (its
             // own shape, no fill behind it); GIF/WebP animate
-            gpui::img(SharedString::from(url))
+            gpui::img(SharedString::from(crate::image_cache::fit_shown(&url, size, size)))
                 .size(px(size))
                 .object_fit(gpui::ObjectFit::Contain)
                 // `CustomEmoji`'s fallback: an emoji that cannot be loaded

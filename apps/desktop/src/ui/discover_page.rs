@@ -1083,14 +1083,14 @@ impl Render for BotPage {
                 let mut list = v_flex().gap(px(8.));
                 for (name, about) in &commands {
                     list = list.child(
-                        kit::start(div().flex().flex_wrap().items_baseline().gap_x(px(12.)).gap_y(px(4.)))
+                        kit::start(div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).items_baseline().gap_x(px(12.)).gap_y(px(4.)))
                             .child(code(name))
                             .when(!about.is_empty(), |d| d.child(kit::auto_dir(about).text_size(px(14.)))),
                     );
                 }
                 part = part.child(list);
             } else {
-                let mut row = div().flex().flex_wrap().gap(px(8.));
+                let mut row = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
                 for (name, _) in &commands {
                     row = row.child(div().px(px(8.)).py(px(2.)).rounded(px(6.)).bg(tok::slate1()).child(code(name)));
                 }

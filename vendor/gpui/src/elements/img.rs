@@ -320,7 +320,7 @@ impl Element for Img {
                     match self.source.use_data(
                         self.image_cache
                             .clone()
-                            .or_else(|| window.image_cache_stack.last().cloned()),
+                            .or_else(|| window.current_image_cache()),
                         window,
                         cx,
                     ) {
@@ -331,19 +331,25 @@ impl Element for Img {
                             if let Some(state) = &mut state {
                                 state.frame_index = state.frame_index.min(max_frame_index);
                                 if frame_count > 1 && !cx.reduce_motion() {
-                                    if window.is_window_active() {
+                                    // (Zrzur) while the window is on screen, as a browser
+                                    // plays a GIF: upstream stopped every animation as
+                                    // soon as another window had the focus, and the
+                                    // designs stood still beside the window in use
+                                    if window.is_visible() {
                                         let current_time = Instant::now();
                                         if let Some(last_frame_time) = state.last_frame_time {
-                                            let elapsed = current_time - last_frame_time;
-                                            let frame_duration =
-                                                Duration::from(data.delay(state.frame_index));
-
-                                            if elapsed >= frame_duration {
-                                                state.frame_index =
-                                                    (state.frame_index + 1) % frame_count;
-                                                state.last_frame_time =
-                                                    Some(current_time - (elapsed - frame_duration));
-                                            }
+                                            // (Zrzur) as many frames as the time that went by:
+                                            // one frame per draw played a 60 fps effect at
+                                            // half speed whenever the window drew 30 times a
+                                            // second (Maher 2026-12-20: "effects too slow")
+                                            let (index, left) = advance_frames(
+                                                state.frame_index,
+                                                current_time - last_frame_time,
+                                                frame_count,
+                                                |i| Duration::from(data.delay(i)),
+                                            );
+                                            state.frame_index = index;
+                                            state.last_frame_time = Some(current_time - left);
                                         } else {
                                             state.last_frame_time = Some(current_time);
                                         }
@@ -355,6 +361,12 @@ impl Element for Img {
                                 }
                                 state.started_loading = None;
                                 frame_index = state.frame_index;
+                            } else if frame_count > 1 && !cx.reduce_motion() {
+                                // (Zrzur) an `img` with no id keeps no frame of its own:
+                                // it stood on its first frame for ever (decorations,
+                                // plates, the Designs page's previews). It plays on one
+                                // clock shared by all such pictures, at each frame's time.
+                                frame_index = frame_on_shared_clock(&data);
                             }
 
                             let image_size = data.render_size(frame_index);
@@ -391,9 +403,8 @@ impl Element for Img {
                                 };
                             }
 
-                            if global_id.is_some()
-                                && data.frame_count() > 1
-                                && window.is_window_active()
+                            if data.frame_count() > 1
+                                && window.is_visible()
                                 && !cx.reduce_motion()
                             {
                                 window.request_animation_frame();
@@ -492,7 +503,7 @@ impl Element for Img {
                 if let Some(Ok(data)) = source.use_data(
                     self.image_cache
                         .clone()
-                        .or_else(|| window.image_cache_stack.last().cloned()),
+                        .or_else(|| window.current_image_cache()),
                     window,
                     cx,
                 ) {
@@ -553,7 +564,13 @@ impl ImageSource {
             }
             ImageSource::Custom(loading_fn) => loading_fn(window, cx),
             ImageSource::Render(data) => Some(Ok(data.to_owned())),
-            ImageSource::Image(data) => window.use_asset::<AssetLogger<ImageDecoder>>(data, cx),
+            ImageSource::Image(data) => {
+                let result = window.use_asset::<AssetLogger<ImageDecoder>>(data, cx);
+                if let Some(Ok(image)) = &result {
+                    code_images::used(data, image, window, cx);
+                }
+                result
+            }
         }
     }
 
@@ -598,6 +615,125 @@ impl ImageSource {
             ImageSource::Image(data) => cx.has_asset::<AssetLogger<ImageDecoder>>(data),
         }
     }
+}
+
+/// (Zrzur) Pictures made in code (img(Arc<Image>): the app's SVG icons,
+/// drawings, previews) are decoded into GPUI's asset store, which never let
+/// one go: every new drawing (a theme, a hover state, the Designs page's sky
+/// at each count of lit birds, 6 MB each) stayed decoded, and in the GPU
+/// atlas, for the life of the app. This keeps a budget over them: once the
+/// decoded total passes it, those not drawn for a while (and not claimed with
+/// Image::claim_asset) are removed from the store and the atlases. One drawn
+/// again is decoded again.
+pub(crate) mod code_images {
+    use super::{AssetLogger, ImageDecoder};
+    use crate::{App, Global, Image, RenderImage, Window};
+    use gpui_util::collections::FxHashMap;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    /// Decoded bytes of code-made pictures kept before old ones are let go
+    const BUDGET: usize = 12 * 1024 * 1024;
+    /// One drawn this recently is on screen
+    const IN_USE: Duration = Duration::from_millis(2000);
+    /// A big one (the Designs sky, 6 MB) not drawn for this long goes even
+    /// under the budget: leaving a page gives its drawings back
+    const BIG: usize = 1024 * 1024;
+    const STALE: Duration = Duration::from_secs(10);
+    /// How often the big ones are looked at while other pictures are drawn
+    const LOOK_EVERY: Duration = Duration::from_secs(5);
+
+    struct Entry {
+        source: Arc<Image>,
+        image: Arc<RenderImage>,
+        used: Instant,
+        bytes: usize,
+    }
+
+    #[derive(Default)]
+    struct CodeImages {
+        items: FxHashMap<u64, Entry>,
+        total: usize,
+        sweep_pending: bool,
+        looked: Option<Instant>,
+    }
+
+    impl Global for CodeImages {}
+
+    fn bytes_of(image: &RenderImage) -> usize {
+        (0..image.frame_count())
+            .map(|i| {
+                let s = image.size(i);
+                s.width.0.max(0) as usize * s.height.0.max(0) as usize * 4
+            })
+            .sum::<usize>()
+            .max(1)
+    }
+
+    pub(super) static HELD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    pub(crate) fn used(source: &Arc<Image>, image: &Arc<RenderImage>, window: &mut Window, cx: &mut App) {
+        let now = Instant::now();
+        let this = cx.default_global::<CodeImages>();
+        match this.items.get_mut(&source.id) {
+            Some(e) if e.image.id == image.id => e.used = now,
+            _ => {
+                let bytes = bytes_of(image);
+                if let Some(old) = this.items.insert(source.id, Entry { source: source.clone(), image: image.clone(), used: now, bytes }) {
+                    this.total = this.total.saturating_sub(old.bytes);
+                }
+                this.total += bytes;
+            }
+        }
+        HELD.store(this.total, std::sync::atomic::Ordering::Relaxed);
+        let look = this.looked.is_none_or(|t| now.duration_since(t) > LOOK_EVERY);
+        if look {
+            this.looked = Some(now);
+        }
+        let stale_big = look && this.items.values().any(|e| e.bytes >= BIG && now.duration_since(e.used) > STALE);
+        if (this.total > BUDGET || stale_big) && !this.sweep_pending {
+            this.sweep_pending = true;
+            window.on_next_frame(|window, cx| sweep(window, cx));
+        }
+    }
+
+    fn sweep(window: &mut Window, cx: &mut App) {
+        let now = Instant::now();
+        let claimed: Vec<u64> = cx
+            .try_global::<crate::platform::ImageAssetClaims>()
+            .map(|c| c.0.keys().copied().collect())
+            .unwrap_or_default();
+        let this = cx.default_global::<CodeImages>();
+        this.sweep_pending = false;
+        let mut old: Vec<(Instant, u64)> = this
+            .items
+            .iter()
+            .filter(|(k, e)| now.duration_since(e.used) > IN_USE && !claimed.contains(k))
+            .map(|(k, e)| (e.used, *k))
+            .collect();
+        old.sort_unstable();
+        let mut gone = Vec::new();
+        for (used, key) in old {
+            let big_and_stale = this.items.get(&key).is_some_and(|e| e.bytes >= BIG) && now.duration_since(used) > STALE;
+            if this.total <= BUDGET * 3 / 4 && !big_and_stale {
+                continue;
+            }
+            if let Some(e) = this.items.remove(&key) {
+                this.total = this.total.saturating_sub(e.bytes);
+                gone.push(e);
+            }
+        }
+        HELD.store(this.total, std::sync::atomic::Ordering::Relaxed);
+        for e in gone {
+            cx.remove_asset::<AssetLogger<ImageDecoder>>(&e.source);
+            cx.drop_image(e.image, Some(&mut *window));
+        }
+    }
+}
+
+/// (Zrzur) Decoded bytes of pictures made in code held now (memory report)
+pub fn code_images_held_bytes() -> usize {
+    code_images::HELD.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 #[derive(Clone)]
@@ -656,6 +792,8 @@ impl Asset for ImageAssetLoader {
                 let data = match format {
                     ImageFormat::Gif => decode_gif_image_fit(&bytes, fit)?,
                     ImageFormat::WebP => decode_webp_image_fit(&bytes, fit)?,
+                    // (Zrzur) an APNG plays
+                    ImageFormat::Png => crate::platform::decode_png_image_fit(&bytes, fit)?,
                     _ => decode_static_image_fit(&bytes, format, fit)?,
                 };
 
@@ -843,8 +981,70 @@ impl From<image::ImageError> for ImageCacheError {
     }
 }
 
+/// (Zrzur) The frame an animated picture with no element state shows now:
+/// its place in its own loop on a clock that started with the app.
+fn frame_on_shared_clock(data: &RenderImage) -> usize {
+    static CLOCK: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let count = data.frame_count();
+    let total: Duration = (0..count).map(|i| Duration::from(data.delay(i))).sum();
+    if count <= 1 || total.is_zero() {
+        return 0;
+    }
+    let elapsed = CLOCK.get_or_init(std::time::Instant::now).elapsed();
+    let mut at = Duration::from_nanos((elapsed.as_nanos() % total.as_nanos()) as u64);
+    for i in 0..count {
+        let d = Duration::from(data.delay(i));
+        if at < d {
+            return i;
+        }
+        at -= d;
+    }
+    count - 1
+}
+
+/// (Zrzur) The frame to show after `elapsed` from the start of frame `index`
+/// (each frame lasting `delay(i)`), and the time already spent in it. A
+/// frame with no delay lasts one draw. Past a whole loop the clock starts
+/// again from the frame reached (a window that was away long).
+#[doc(hidden)]
+pub fn advance_frames(mut index: usize, mut elapsed: Duration, frame_count: usize, delay: impl Fn(usize) -> Duration) -> (usize, Duration) {
+    if frame_count <= 1 {
+        return (0, Duration::ZERO);
+    }
+    let mut steps = 0;
+    loop {
+        let d = delay(index);
+        if d.is_zero() {
+            return ((index + 1) % frame_count, Duration::ZERO);
+        }
+        if elapsed < d {
+            return (index, elapsed);
+        }
+        elapsed -= d;
+        index = (index + 1) % frame_count;
+        steps += 1;
+        if steps >= frame_count {
+            return (index, Duration::ZERO);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn animations_keep_their_own_time() {
+        let ms = |n| Duration::from_millis(n);
+        let d = |_| ms(16);
+        // 50 ms at 16 ms a frame: three frames on, 2 ms into the fourth
+        assert_eq!(super::advance_frames(0, ms(50), 10, d), (3, ms(2)));
+        // wraps around the loop
+        assert_eq!(super::advance_frames(9, ms(20), 10, d), (0, ms(4)));
+        // away for long: no catching up past one loop
+        assert_eq!(super::advance_frames(0, ms(10_000), 10, d).1, Duration::ZERO);
+        // no delay: one frame a draw
+        assert_eq!(super::advance_frames(2, ms(50), 10, |_| Duration::ZERO), (3, Duration::ZERO));
+    }
     use super::*;
     use crate::{IntoElement, ParentElement as _, TestAppContext, canvas, div, point, px, size};
     use image::{Frame, ImageBuffer, Rgba};

@@ -260,7 +260,7 @@ enum Ask {
 /// one capture per screen for the previews: making a screen capturer costs
 /// 250-330 ms, so it is made once and kept, not made for every preview
 /// every 3 s. The screens' captures stop after 30 s without an ask, the
-/// listers after 10 minutes.
+/// listers after a minute.
 fn worker() -> std::sync::mpsc::Sender<Ask> {
     static WORKER: std::sync::OnceLock<Mutex<std::sync::mpsc::Sender<Ask>>> = std::sync::OnceLock::new();
     WORKER
@@ -285,7 +285,8 @@ fn serve(rx: std::sync::mpsc::Receiver<Ask>) {
             Ok(ask) => ask,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 screens.clear();
-                if last_ask.elapsed() > Duration::from_secs(600) {
+                // (27.0.1) a minute, not ten: each lister holds a graphics device
+                if last_ask.elapsed() > Duration::from_secs(60) {
                     listers = None;
                 }
                 continue;
@@ -494,6 +495,8 @@ struct Sender {
     /// Your own tile's picture: every few frames, small
     preview: Option<(Arc<Videos>, String)>,
     count: u32,
+    /// The preview is the small still of a tile not on screen
+    preview_small: bool,
     /// The colour matrix of the codec (your own tile reads it back the same way)
     matrix: Matrix,
 }
@@ -510,12 +513,19 @@ impl Sender {
         // at the width the tile is drawn (it was 640 at 5: in the pop-out or
         // a large tile your share looked blurred and jerky, Maher 2026-12-16)
         self.count = self.count.wrapping_add(1);
+        // not drawn (your tile scrolled away or the call on another page): a
+        // small still every 2 s instead of a full-size picture 30 times a
+        // second (27.0.0 made it at 1920 px whether or not it was seen)
+        let hidden = self.preview.as_ref().is_some_and(|(videos, me)| videos.is_drawn(me, VideoSource::Screen) == Some(false));
+        let every = if hidden { (self.limit.fps * 2).max(1) } else { (self.limit.fps / 30).max(1) };
         if let Some((videos, me)) = &self.preview
-            && self.count % (self.limit.fps / 30).max(1) == 0
+            && self.count % every == 0
         {
             // as wide as your own tile is drawn (full size focused or full screen)
-            let (pw, ph, px) = to_bgra(&mut buffer, videos.width_for(me, VideoSource::Screen), self.matrix);
+            let width = if hidden { crate::video::HIDDEN_WIDTH } else { videos.width_for(me, VideoSource::Screen) };
+            let (pw, ph, px) = to_bgra(&mut buffer, width, self.matrix);
             videos.put(me, VideoSource::Screen, pw, ph, px);
+            self.preview_small = hidden;
         }
         let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };
         self.source.capture_frame(&frame);
@@ -525,12 +535,23 @@ impl Sender {
     }
 
     /// The screen did not change: the last picture again, with the time of now
-    fn send_again(&self) {
+    fn send_again(&mut self) {
         if let Ok(mut l) = self.last.lock()
             && let Some(frame) = l.as_mut()
         {
             frame.timestamp_us = self.started.elapsed().as_micros() as i64;
             self.source.capture_frame(frame);
+            // your tile is on screen again and the picture shared stands
+            // still: made once at its size (it stayed the blurred still)
+            if self.preview_small
+                && let Some((videos, me)) = &self.preview
+                && videos.is_drawn(me, VideoSource::Screen) != Some(false)
+            {
+                let width = videos.width_for(me, VideoSource::Screen);
+                let (pw, ph, px) = to_bgra(&mut frame.buffer, width, self.matrix);
+                videos.put(me, VideoSource::Screen, pw, ph, px);
+                self.preview_small = false;
+            }
         }
     }
 }
@@ -568,7 +589,7 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
                 let _ = ready_tx.send(Err("No screen found to share.".into()));
                 return;
             }
-            let sender = Arc::new(Mutex::new(Sender { source, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0, matrix: content.matrix() }));
+            let sender = Arc::new(Mutex::new(Sender { source, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0, preview_small: false, matrix: content.matrix() }));
             let failed = Arc::new(AtomicBool::new(false));
             let fresh = Arc::new(AtomicBool::new(false));
             let (f, fr, s) = (failed.clone(), fresh.clone(), sender.clone());
@@ -595,7 +616,7 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
                 failed.store(false, Ordering::Relaxed);
                 capturer.capture_frame();
                 if !fresh.load(Ordering::Relaxed) {
-                    if let Ok(s) = sender.lock() {
+                    if let Ok(mut s) = sender.lock() {
                         s.send_again();
                     }
                 }

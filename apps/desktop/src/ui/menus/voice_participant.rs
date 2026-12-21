@@ -247,6 +247,7 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
             let (u1, u2) = (user_id.to_owned(), user_id.to_owned());
             out.push(shared::volume_entry(
                 "stream-volume",
+                user_id,
                 t("Stream volume").into_owned().into(),
                 move |cx| shared::stream_volume(&u1, cx),
                 move |v, cx| shared::set_stream_volume(&u2, v, cx),
@@ -267,6 +268,7 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
             let (u1, u2) = (user_id.to_owned(), user_id.to_owned());
             out.push(shared::volume_entry(
                 "local-volume",
+                user_id,
                 t("Local volume").into_owned().into(),
                 move |cx| shared::user_volume(&u1, cx),
                 move |v, cx| shared::set_user_volume(&u2, v, cx),

@@ -50,9 +50,17 @@ struct Consent {
     always: bool,
     #[serde(default)]
     allowed: Vec<String>,
+    /// (27.0.1) which default the file was written under: before 2 the
+    /// players loaded by default
+    #[serde(default)]
+    version: u32,
     #[serde(skip)]
     pressed: HashSet<String>,
 }
+
+/// (27.0.1, Maher 2026-12-20: no WebView2 by default) files older than this
+/// had players on by default: they start again with players off
+const CONSENT_VERSION: u32 = 2;
 
 fn consent_file() -> PathBuf {
     crate::session::data_dir().join("media-players.json")
@@ -61,13 +69,20 @@ fn consent_file() -> PathBuf {
 fn consent() -> &'static Mutex<Consent> {
     static C: OnceLock<Mutex<Consent>> = OnceLock::new();
     C.get_or_init(|| {
-        // (Maher 2026-12-18: "the videos must play here, like the web") with
-        // no choice made yet, players load at once, as on his web where he
-        // allowed them; the privacy page turns this off
-        let saved = std::fs::read(consent_file())
+        // (27.0.1, Maher 2026-12-20: "we stopped relying on WebView") no
+        // web view unless asked for: a player's card opens the site in the
+        // browser; "Always load media players" on the privacy page plays
+        // them here again. Each player is a WebView2 (some 150 MB in its
+        // own processes), so it is never on by default.
+        let mut saved = std::fs::read(consent_file())
             .ok()
             .and_then(|b| serde_json::from_slice::<Consent>(&b).ok())
-            .unwrap_or(Consent { always: true, ..Consent::default() });
+            .unwrap_or_default();
+        if saved.version < CONSENT_VERSION {
+            saved.always = false;
+            saved.version = CONSENT_VERSION;
+            save(&saved);
+        }
         Mutex::new(saved)
     })
 }
@@ -87,6 +102,7 @@ pub fn always_load() -> bool {
 pub fn set_always_load(on: bool) {
     let mut c = consent().lock();
     c.always = on;
+    c.version = CONSENT_VERSION;
     save(&c);
 }
 
@@ -113,12 +129,19 @@ pub fn press(consent_key: &str, embed: &str) {
     c.pressed.insert(embed.to_owned());
 }
 
-/// Whether this player loads now (`SpecialEmbed`'s `loaded()`): pressed
-/// in this run, else (not while saving data) "Always load" or the site
-/// allowed before.
-pub fn loads(consent_key: &str, embed: &str, save_data: bool) -> bool {
+/// Whether this player loads now: only with "Always load" on (and not
+/// while saving data), or pressed in this run with it on. (27.0.1) A site
+/// allowed before no longer starts a web view by itself in the chat.
+pub fn loads(_consent_key: &str, embed: &str, save_data: bool) -> bool {
     let c = consent().lock();
-    c.pressed.contains(embed) || (!save_data && (c.always || c.allowed.iter().any(|a| a == consent_key)))
+    c.always && (c.pressed.contains(embed) || !save_data)
+}
+
+/// (27.0.1) Whether players play inside the app at all ("Always load
+/// media players", off by default): else a card opens the site in the
+/// browser and no web view is made
+pub fn inline_enabled() -> bool {
+    supported() && consent().lock().always
 }
 
 /// Whether a press loaded this player (its address then asks to start).
@@ -356,6 +379,17 @@ pub fn frame_host(origin: &str) -> Option<String> {
 /// fence as the web: scripts and popups only (no forms, no moving the page
 /// elsewhere, no downloads), autoplay only for a player just pressed, and
 /// the app's origin as the referrer. It holds no script of its own.
+/// `https://host[:port]` of a player's address, for the frame page's
+/// `frame-src` (none for anything not https)
+pub fn player_origin(address: &str) -> Option<String> {
+    let rest = address.strip_prefix("https://")?;
+    let host = rest.split(['/', '?', '#']).next().filter(|h| !h.is_empty())?;
+    if host.contains('@') || !host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':')) {
+        return None;
+    }
+    Some(format!("https://{host}"))
+}
+
 pub fn frame_page(address: &str, play: bool) -> String {
     let attr = address.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;");
     let allow = if play { "autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" } else { "fullscreen; encrypted-media; picture-in-picture; clipboard-write" };
@@ -533,6 +567,15 @@ mod tests {
         assert_eq!(start_on_click("https://open.spotify.com/embed/track/a"), "https://open.spotify.com/embed/track/a");
     }
 
+
+    #[test]
+    fn player_origin_is_the_site_only() {
+        assert_eq!(player_origin("https://www.youtube-nocookie.com/embed/x?a=1").as_deref(), Some("https://www.youtube-nocookie.com"));
+        assert_eq!(player_origin("https://player.kick.com:443/x").as_deref(), Some("https://player.kick.com:443"));
+        assert_eq!(player_origin("http://a.com/x"), None);
+        assert_eq!(player_origin("https://a@b.com/x"), None);
+        assert_eq!(player_origin("https://a.com;script-src *"), None);
+    }
 
     #[test]
     fn frame_page_and_host() {

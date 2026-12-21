@@ -22,6 +22,8 @@ use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_i18n::t;
 
+use crate::image_cache::fit_shown;
+
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::data::{self, s};
 use super::{Page, Tile, try_on};
@@ -109,11 +111,16 @@ fn caption_height(maker: bool) -> f32 {
 }
 
 /// The text on the art ground (`--z-designs-on-art`, `--z-designs-on-art-muted`).
+/// Text over a design's own art (a nameplate): always light.
 pub(super) fn on_art() -> gpui::Hsla {
     tok::hex(0xf7f8fc)
 }
-fn on_art_muted() -> gpui::Hsla {
-    tok::hex(0xf7f8fc).opacity(0.72)
+/// Text on the tile's ground (the theme's card surface): the theme's text.
+fn on_ground() -> gpui::Hsla {
+    tok::fg_primary()
+}
+fn on_ground_muted() -> gpui::Hsla {
+    tok::fg_muted()
 }
 
 impl Page {
@@ -248,7 +255,7 @@ impl Page {
                     div()
                         .relative()
                         .size_full()
-                        .children(still.map(|u| img(u).size_full().object_fit(ObjectFit::Cover)))
+                        .children(still.map(|u| img(fit_shown(&u, inner_w, art_h)).size_full().object_fit(ObjectFit::Cover)))
                         .children(play)
                         .into_any_element()
                 }
@@ -271,7 +278,7 @@ impl Page {
                                 .bg(tok::box_bg())
                                 .child(v_flex().items_center().pt(px(24.)).gap(px(8.)).child(self.worn_avatar(&worn, 64., true, cx)).child(self.styled_name(&worn, 16., cx))),
                         )
-                        .children(url.map(|u| img(u).absolute().inset_0().size_full().object_fit(ObjectFit::Fill)))
+                        .children(url.map(|u| img(fit_shown(&u, inner_w, fh)).absolute().inset_0().size_full().object_fit(ObjectFit::Fill)))
                         .into_any_element()
                 }
                 _ => {
@@ -301,13 +308,13 @@ impl Page {
             // `OpenRing`: a frame nobody wears yet
             Tile::Open => div().size(px(88.)).rounded_full().border_2().border_dashed().border_color(tok::border_strong()).into_any_element(),
             Tile::Type { .. } => {
-                kit::auto_dir(&my_name).max_w_full().truncate().text_size(px(28.)).line_height(px(36.)).font_weight(super::font_weight(s(&wear, "name_font"))).text_color(on_art()).into_any_element()
+                kit::auto_dir(&my_name).max_w_full().truncate().text_size(px(28.)).line_height(px(36.)).font_weight(super::font_weight(s(&wear, "name_font"))).text_color(on_ground()).into_any_element()
             }
             Tile::Ink { colours } => {
                 // never cut: a long name gets smaller until it fits
                 let size = (inner_w / (my_name.chars().count().max(1) as f32 * 0.62)).min(16.);
                 let look = crate::ui::profile::name_style::NameLook::of_value(&json!({ "name_colour": colours.iter().map(|c| data::hex(*c)).collect::<Vec<_>>() }));
-                crate::ui::profile::name_style::styled_name(my_name.clone(), look, size, 24., FontWeight::NORMAL, on_art()).into_any_element()
+                crate::ui::profile::name_style::styled_name(my_name.clone(), look, size, 24., FontWeight::NORMAL, on_ground()).into_any_element()
             }
             Tile::Paint | Tile::Mood { .. } => unreachable!(),
         };
@@ -374,7 +381,7 @@ impl Page {
             )
             .children(maker.map(|m| {
                 let by = kit::plain(&crate::ui::tf("by <0>{0}</0>", &[crate::ui::arg(m)]));
-                kit::auto_dir(&by).w_full().truncate().text_size(px(12.)).line_height(px(16.)).text_color(on_art_muted())
+                kit::auto_dir(&by).w_full().truncate().text_size(px(12.)).line_height(px(16.)).text_color(on_ground_muted())
             }));
         let caption: AnyElement = match link {
             Some(target) => {
@@ -403,7 +410,9 @@ impl Page {
             .overflow_hidden()
             .rounded(px(14.))
             .bg(super::art_ground())
-            .text_color(on_art())
+            .border_1()
+            .border_color(tok::card_border())
+            .text_color(on_ground())
             .child(art)
             .child(caption)
             // the outline says it is on you; the label says it in words
@@ -452,7 +461,7 @@ impl Page {
             .h(px(h))
             .rounded(px(10.))
             .overflow_hidden()
-            .children(plate.clone().map(|u| img(u).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+            .children(plate.clone().map(|u| img(fit_shown(&u, width, h)).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
             .when(plate.is_some(), |d| d.child(div().absolute().inset_0().rounded(px(10.)).border_1().border_color(gpui::white().opacity(0.14))))
             .child(
                 hrow()
@@ -522,7 +531,7 @@ impl Page {
                             .py(px(2.))
                             .rounded(px(6.))
                             .bg(super::art_ground())
-                            .text_color(on_art())
+                            .text_color(on_ground())
                             .text_size(px(12.))
                             .line_height(px(20.))
                             .font_weight(FontWeight::SEMIBOLD)

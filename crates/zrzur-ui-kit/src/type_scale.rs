@@ -35,6 +35,8 @@ pub const TO_CHECK: &[(&str, f32)] = &[
     ("overlay/view.rs", 13.5),
     ("ui/discover_tournaments.rs", 36.),
     ("ui/teams.rs", 36.),
+    // the team card's name (teams page); added 2026-12-20, no web source found
+    ("ui/teams.rs", 17.),
     ("ui/modals/plus_wings.rs", 26.),
     ("ui/pages/lobby.rs", 26.),
     ("ui/pages/tournaments/bracket.rs", 9.),

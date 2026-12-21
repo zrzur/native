@@ -286,8 +286,9 @@ pub fn picture(name: &str, size: f32, color: Hsla, filled: bool) -> Arc<Image> {
     let flip = crate::ui::kit::icon::mirrored(name);
     let key = format!("{name}|{size}|{color}|{alpha}|{filled}|{flip}");
     CACHE.with(|c| {
-        c.borrow_mut()
-            .entry(key)
+        let mut c = c.borrow_mut();
+        crate::ui::kit::icon::room(&mut c);
+        c.entry(key)
             .or_insert_with(|| {
                 let drawing = crate::ui::kit::icon::drawing(name).unwrap_or("<svg></svg>");
                 let body = inner(drawing).replace("currentColor", &color);

@@ -276,7 +276,7 @@ impl StoreKind for Theme {
             surfaces: Some(Surfaces::unified_dark()),
             interface_font: DEFAULT_FONT.into(),
             monospace_font: DEFAULT_MONO_FONT.into(),
-            blur: true,
+            blur: false,
             message_size: 16.0,
             message_group_spacing: 12.0,
         }
@@ -778,7 +778,9 @@ mod tests {
 
     #[test]
     fn snapshot_round_trip_and_checks() {
-        let t = Theme::default_value();
+        // blur is off by default since 27.0.1: the snapshot carries it on
+        let mut t = Theme::default_value();
+        t.blur = true;
         let snap = t.export_snapshot().unwrap();
         let mut other = Theme::default_value();
         other.blur = false;

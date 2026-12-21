@@ -57,7 +57,7 @@ pub fn strip(state: &Entity<AppState>, page: &Value, playing: Option<&str>, set_
         );
 
     // `Strip`: repeat(auto-fill, minmax(112px, 1fr)), 8 apart
-    let mut grid = div().w_full().flex().flex_wrap().gap(px(8.));
+    let mut grid = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
     for item in items.iter().take(6) {
         let id = s(item, "_id").to_owned();
         let name = s(item, "name").to_owned();
@@ -95,7 +95,7 @@ pub fn strip(state: &Entity<AppState>, page: &Value, playing: Option<&str>, set_
                         .relative()
                         .size(px(48.))
                         .child(crate::ui::avatar::avatar(avatar_url.clone(), 48., &p, None))
-                        .children(art.map(|u| img(u).absolute().top(px(-12.)).left(px(-12.)).size(px(72.)).object_fit(ObjectFit::Contain))),
+                        .children(art.map(|u| img(crate::image_cache::fit_shown(&u, 72., 72.)).absolute().top(px(-12.)).left(px(-12.)).size(px(72.)).object_fit(ObjectFit::Contain))),
                 )
                 .child(kit::auto_dir(&name).max_w_full().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD))
                 .child(kit::auto_dir(&maker).max_w_full().truncate().text_size(px(12.)).text_color(tok::fg_muted())),

@@ -150,7 +150,7 @@ pub(crate) fn chip(icon_name: Option<&'static str>, text: impl Into<SharedString
 
 /// `Facts`: what, then its value, in columns of at least 140.
 pub(crate) fn facts(items: Vec<(String, AnyElement)>) -> AnyElement {
-    let mut grid = div().flex().flex_wrap().gap_x(px(16.)).gap_y(px(12.));
+    let mut grid = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap_x(px(16.)).gap_y(px(12.));
     for (label, value) in items {
         grid = grid.child(
             v_flex()
@@ -951,7 +951,7 @@ impl TeamPageView {
         let rtl = super::is_rtl();
 
         // the facts under the name
-        let mut meta = div().flex().flex_wrap().gap(px(6.)).items_center();
+        let mut meta = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(6.)).items_center();
         if let Some(r) = &role {
             meta = meta.child(chip(if r == "Captain" { Some("crown") } else { None }, role_label(r), None));
         }
@@ -1011,7 +1011,7 @@ impl TeamPageView {
         }
 
         // the actions
-        let mut actions = div().flex().flex_wrap().gap(px(8.)).items_center();
+        let mut actions = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.)).items_center();
         let act = |id: &'static str, label: String, variant: Variant, what: &'static str| {
             let v = view.clone();
             parts::button(&p, id, label, variant)
@@ -1554,7 +1554,7 @@ impl TeamPageView {
             )));
         let mut out = v_flex().gap(px(20.)).child(status);
         if self.perks.is_some() {
-            let mut grid = div().flex().flex_wrap().gap(px(12.));
+            let mut grid = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(12.));
             for (lvl, need, lim) in &levels {
                 let unlocked = level >= *lvl;
                 let mut perks = v_flex().gap(px(8.));

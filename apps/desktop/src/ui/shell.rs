@@ -304,6 +304,8 @@ impl Render for Shell {
                 crate::ui::settings::server::layout::clear_view_as();
             }
         }
+        // a voice room's chat is kept only while it is open on screen
+        let mut room_chat_shown = false;
         let main = match route {
             Route::Friends => self.friends.clone().into_any_element(),
             Route::Home => self.home.clone().into_any_element(),
@@ -312,6 +314,7 @@ impl Render for Shell {
             // (lane pagesx) `ServerHome`: the lobby, the first channel, or the empty state
             Route::Server(id) => super::pages::server_home::render(&self.state, &id, window, cx).into_any_element(),
             Route::Channel { channel, .. } if super::voice_channel::is_voice(self.state.read(cx), &channel) => {
+                room_chat_shown = super::voice_channel::chat_open();
                 let chat = super::voice_channel::chat_open().then(|| {
                     let linked = super::voice_channel::room_chat_of(self.state.read(cx), &channel).0;
                     if self.room_chat.as_ref().is_none_or(|(c, _)| c != &linked) {
@@ -326,6 +329,9 @@ impl Render for Shell {
             r if super::pages::owns(&r) => self.pages.clone().into_any_element(),
             _ => self.chat.clone().into_any_element(),
         };
+        if !room_chat_shown {
+            self.room_chat = None;
+        }
         // Interface.tsx: a new server rises the page and the channel list in
         // ("servers"), a new channel fades the page in ("channels")
         let (page_motion, bar_motion) = {

@@ -75,6 +75,7 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
         let (u1, u2) = (uid.clone(), uid.clone());
         out.push(shared::volume_entry(
             "user-volume",
+            &uid,
             t("Volume").into_owned().into(),
             move |cx| shared::user_volume(&u1, cx),
             move |v, cx| shared::set_user_volume(&u2, v, cx),
@@ -98,6 +99,7 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
         let (u1, u2) = (uid.clone(), uid.clone());
         out.push(shared::volume_entry(
             "stream-volume",
+            &uid,
             t("Screen share volume").into_owned().into(),
             move |cx| shared::stream_volume(&u1, cx),
             move |v, cx| shared::set_stream_volume(&u2, v, cx),

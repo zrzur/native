@@ -293,32 +293,56 @@ pub const VOLUME_MAX: f32 = 3.;
 /// the first time the row is drawn and kept while the menu is open.
 pub fn volume_entry(
     id: &'static str,
+    owner: &str,
     label: SharedString,
     get: impl Fn(&App) -> f32 + 'static,
     set: impl Fn(f32, &mut App) + 'static,
 ) -> Entry {
     use gpui::{AppContext as _, Context};
     use gpui_component::slider::{Slider, SliderEvent, SliderState};
-    let slot: Rc<std::cell::RefCell<Option<(Entity<SliderState>, gpui::Subscription)>>> = Rc::default();
+    // The menu is built again on every draw (`build` in the host): a slider
+    // made here each time was a new one every frame, so a drag never
+    // reached it (Maher 2026-12-20: "the volume cannot be moved"). Its state
+    // is kept per menu row and person, and follows changes made elsewhere
+    // (mute for me) while it is not being dragged.
+    thread_local! {
+        static SLIDERS: std::cell::RefCell<std::collections::HashMap<String, (Entity<SliderState>, gpui::Subscription)>> = Default::default();
+    }
+    let key = format!("{id}:{owner}");
     let set = Rc::new(set);
     Entry::Custom(Rc::new(move |window, cx| {
         let value = get(cx);
-        let mut slot_ref = slot.borrow_mut();
-        if slot_ref.is_none() {
-            let state = cx.new(|_: &mut Context<SliderState>| {
-                SliderState::new().min(0.).max(VOLUME_MAX).step(0.1).default_value(value)
-            });
-            let set = set.clone();
-            let sub = cx.subscribe(&state, move |_, ev: &SliderEvent, cx| {
-                if let SliderEvent::Change(v) = ev {
-                    set(v.start(), cx);
-                    super::refresh(cx);
+        let state = SLIDERS.with(|m| m.borrow().get(&key).map(|(s, _)| s.clone()));
+        let state = match state {
+            Some(state) => {
+                let shown = state.read(cx).value().start();
+                if (shown - value).abs() > 0.001 && !state.read(cx).is_dragging() {
+                    state.update(cx, |s, cx| s.set_value(value, window, cx));
                 }
-            });
-            *slot_ref = Some((state, sub));
-        }
-        let (state, _) = slot_ref.as_ref().expect("slider");
-        let _ = window;
+                state
+            }
+            None => {
+                let state = cx.new(|_: &mut Context<SliderState>| {
+                    SliderState::new().min(0.).max(VOLUME_MAX).step(0.01).default_value(value)
+                });
+                let set = set.clone();
+                let sub = cx.subscribe(&state, move |_, ev: &SliderEvent, cx| {
+                    if let SliderEvent::Change(v) = ev {
+                        set(v.start(), cx);
+                        super::refresh(cx);
+                    }
+                });
+                SLIDERS.with(|m| {
+                    let mut m = m.borrow_mut();
+                    // a few people's rows at most: start again past 64
+                    if m.len() > 64 {
+                        m.clear();
+                    }
+                    m.insert(key.clone(), (state.clone(), sub));
+                });
+                state
+            }
+        };
         let pct = format!("{} %", (value * 100.).round() as i32);
         v_flex()
             .id(id)
@@ -336,7 +360,7 @@ pub fn volume_entry(
                     .child(label.clone())
                     .child(div().text_color(look::fg_primary()).child(pct)),
             )
-            .child(Slider::new(state).accessibility_label(label.clone()))
+            .child(Slider::new(&state).accessibility_label(label.clone()))
             .into_any_element()
     }))
 }

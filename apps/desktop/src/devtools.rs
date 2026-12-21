@@ -381,6 +381,10 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 }
                 let _ = state.update(cx, |s, cx| match cmd {
                     "friends" => s.navigate(Route::Friends, cx),
+                    // `go <place>`: any place by its path (`go /designs`)
+                    "go" => {
+                        s.navigate(crate::ui::tabs::path_route(&rest), cx)
+                    }
                     "dm" => s.navigate(Route::Conversation(rest), cx),
                     // `saved`: the Saved Notes conversation
                     "saved" => {

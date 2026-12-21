@@ -28,6 +28,9 @@ pub mod dev_tag;
 pub mod dev_avatar;
 pub(crate) mod interests;
 pub mod looks;
+#[cfg(test)]
+mod motion_tests;
+pub mod worn;
 mod marks;
 // (lane profile) the colour of the picture for a profile without a banner
 pub(crate) mod avatar_tone;
@@ -648,7 +651,9 @@ impl Render for ProfileView {
         let banner = {
             let base = div().id("profile-banner").w_full().h(px(banner_h)).rounded_t(px(corner)).overflow_hidden();
             let base = match &banner_url {
-                Some(url) => base.child(img(SharedString::from(url.clone())).w_full().h(px(banner_h)).rounded_t(px(corner)).object_fit(ObjectFit::Cover)),
+                // decoded at the size it is drawn (3:1 of the card's width): a
+                // moving banner kept at its file's size held every frame at 1920 px
+                Some(url) => base.child(img(SharedString::from(crate::image_cache::fit_shown(url, banner_h * 3., banner_h))).w_full().h(px(banner_h)).rounded_t(px(corner)).object_fit(ObjectFit::Cover)),
                 // `toneBanner`: 160deg, the colour lit at the top corner, deeper below
                 None if picture_tone.is_some() => {
                     let (from, to) = avatar_tone::banner(picture_tone.unwrap_or_default());
@@ -693,7 +698,7 @@ impl Render for ProfileView {
                 .filter(|st| st.decoration.as_deref().is_some_and(|d| d.starts_with("c:")))
                 .and_then(|st| st.decoration_file.clone())
                 .filter(|f| !f.is_empty() && f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-                .and_then(|f| s.config.as_ref()?.files_url().map(|base| format!("{}/decorations/{f}/original", base.trim_end_matches('/'))))
+                .and_then(|f| s.config.as_ref()?.files_url().map(|base| format!("{}/decorations/{f}", base.trim_end_matches('/'))))
         };
         let entity = cx.entity().downgrade();
         let pic = div()
@@ -726,10 +731,23 @@ impl Render for ProfileView {
             // the dot's hole in the card's own colour behind the picture
             .child(avatar_on(avatar_url, pic_size, &p, (!no_dot).then(|| presence_of(&p, user.as_ref())), Ring::on(theme.map_or(card_bg, |t| t.top))))
             // AvatarDecoration: a creator's picture, 1.5x the avatar, centred on it
-            .when_some(decoration, |d, url| {
+            .when_some(decoration, |d, base| {
                 let size = pic_size * 1.5;
+                // `live` (ProfileBanner): it moves without a hover. Both copies
+                // decoded at the size drawn: the original at its file's size
+                // was thinned to a few frames by the animation memory cap and
+                // played choppy; the still shows until the moving copy is in
+                // (no blink), and is all that is asked for without motion.
+                let still = SharedString::from(crate::image_cache::fit_shown(&base, size, size));
+                let picture = if moving {
+                    let original = SharedString::from(crate::image_cache::fit_shown(&format!("{base}/original"), size, size));
+                    let held = still.clone();
+                    img(original).with_loading(move || img(held.clone()).size(px(size)).object_fit(ObjectFit::Contain).into_any_element())
+                } else {
+                    img(still)
+                };
                 d.child(
-                    img(SharedString::from(url))
+                    picture
                         .absolute()
                         .top(px((ring - size) / 2.))
                         .left(px((ring - size) / 2.))
@@ -872,7 +890,7 @@ impl Render for ProfileView {
                     look.inks = vec![name_colour];
                 }
                 let (size, lh) = if card { (18., 24.) } else { (22., 28.) };
-                div().min_w(px(0.)).flex().child(name_style::styled_name(name.clone(), look, size, lh, FontWeight::BOLD, name_colour).moving(!card))
+                div().min_w(px(0.)).flex().child(name_style::styled_name(name.clone(), look, size, lh, FontWeight::BOLD, name_colour).moving(true))
             },
         );
         if official {

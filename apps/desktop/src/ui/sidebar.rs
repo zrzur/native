@@ -373,7 +373,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         .collect();
     // a conversation row by id (for Message requests and the Spam folder)
     let row = |id: &str| match s.store.channels.get(id) {
-        Some(channel) => conversation(state, s, channel, &p),
+        Some(channel) => conversation(state, s, channel, &p, cx),
         None => div().into_any_element(),
     };
     list = list.children(super::requests::message_requests_group(state, cx, row));
@@ -398,7 +398,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         super::avatar::ask_team_chats(state, cx);
     }
     for channel in conversations {
-        list = list.child(conversation(state, s, channel, &p));
+        list = list.child(conversation(state, s, channel, &p, cx));
     }
     list = list.children(super::requests::spam_folder(state, cx, row));
 
@@ -423,7 +423,7 @@ fn home_list(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
 
 /// One conversation (`HomeSidebar` `Entry`): a 44 px row with the picture
 /// (32), the name and the status line (12 px).
-fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p: &crate::theme::Palette) -> AnyElement {
+fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p: &crate::theme::Palette, cx: &App) -> AnyElement {
     let p = *p;
     let (id, name, url, presence, line, group) = match channel {
         v0::Channel::DirectMessage { id, .. } => {
@@ -472,7 +472,23 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
         Attention::Selected => super::avatar::Ring::on(tok::bg_sidebar()).tint(tok::nav_selected()),
         _ => super::avatar::Ring::on(tok::bg_sidebar()).hover(menu_button_group(&row_id), tok::nav_hover()),
     };
-    let picture = if group { super::avatar::chat_picture(s, &id, url, &name, 32.) } else { super::avatar::avatar_on(url, 32., &p, presence, ring) };
+    // (lane worn) a DM: the person's `AvatarDecoration size 32` round the
+    // picture, and their name in its style (`nameStyle`: font, colours,
+    // effect, still)
+    let partner_style = if group { None } else { s.store.dm_partner(channel).and_then(|u| u.style.as_ref()) };
+    let picture = if group {
+        super::avatar::chat_picture(s, &id, url, &name, 32.)
+    } else {
+        crate::ui::profile::worn::decorated(s, partner_style, 32., &format!("conv:{id}"), super::avatar::avatar_on(url, 32., &p, presence, ring), cx)
+    };
+    let name_look = crate::ui::profile::name_style::NameLook::of(partner_style, true);
+    let styled = name_look.font.is_some() || name_look.has_own_colour() || name_look.effect.is_some();
+    let name_ink = match attention {
+        Attention::Muted => tok::fg_muted(),
+        Attention::Normal => tok::fg_secondary(),
+        Attention::Active | Attention::Selected => tok::fg_primary(),
+    };
+    let name_weight = if attention == Attention::Selected { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM };
     menu_button(row_id, attention, picture, true)
         .h(px(44.))
         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(open.clone()), cx)))
@@ -486,7 +502,13 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
                     crate::ui::kit::hrow()
                         .min_w_0()
                         .gap(px(4.))
-                        .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&name)))
+                        .child(div().min_w_0().truncate().map(|d| {
+                            if styled {
+                                d.overflow_hidden().child(crate::ui::profile::name_style::styled_name(name.clone(), name_look, 15., 20., name_weight, name_ink))
+                            } else {
+                                d.child(crate::ui::dir_text::auto_one(&name))
+                            }
+                        }))
                         .when(official, |d| d.child(crate::ui::profile::official_label())),
                 )
                 .when(!line.is_empty(), |d| {

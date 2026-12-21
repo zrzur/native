@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, Corners, ImgResourceLoader, IntoElement, ParentElement, Pixels, RenderImage, Resource, Styled,
+    AnyElement, App, Bounds, Corners, IntoElement, ParentElement, Pixels, RenderImage, Resource, Styled,
     Window, canvas, deferred, div, point, px, size,
 };
 use zrzur_core::models as v0;
@@ -43,12 +43,12 @@ const EFFECT_DURATION_MS: u64 = 4000;
 const EFFECT_LONGEST_MS: u64 = 60_000;
 
 /// `isCommunityRef` + a safe file id (`/^[\w-]+$/`)
-fn community(reference: Option<&str>, file: Option<&str>) -> Option<String> {
+pub(crate) fn community(reference: Option<&str>, file: Option<&str>) -> Option<String> {
     reference.filter(|r| r.starts_with("c:"))?;
     file.filter(|f| !f.is_empty() && f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).map(str::to_owned)
 }
 
-fn media_base(s: &AppState) -> Option<String> {
+pub(crate) fn media_base(s: &AppState) -> Option<String> {
     s.config.as_ref()?.files_url().map(|b| b.trim_end_matches('/').to_owned())
 }
 
@@ -79,9 +79,24 @@ pub fn frame_url(s: &AppState, style: Option<&v0::UserStyle>, moving: bool) -> O
     Some(if moving { format!("{base}/decorations/{file}/original") } else { format!("{base}/decorations/{file}") })
 }
 
+static EFFECTS_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// "Show profile effects" (Advanced > Display, off by default): profile
+/// effects, avatar decorations and nameplates of other people. Before
+/// 27.0.1 the switch was saved but nothing read it.
+pub fn effects_shown() -> bool {
+    static LOADED: std::sync::Once = std::sync::Once::new();
+    LOADED.call_once(|| set_effects_shown(crate::logic::stores().lock().settings.profile_effects));
+    EFFECTS_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_effects_shown(on: bool) {
+    EFFECTS_SHOWN.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Address of a worn effect's file (`effectFileUrl`); none without motion
 pub fn effect_url(s: &AppState, style: Option<&v0::UserStyle>, moving: bool) -> Option<String> {
-    if !moving {
+    if !moving || !effects_shown() {
         return None;
     }
     if let Some(path) = dev_file("ZRZUR_DEV_EFFECT") {
@@ -101,8 +116,12 @@ fn dev_file(var: &str) -> Option<String> {
     std::env::var(var).ok().filter(|p| std::path::Path::new(p).is_file()).map(|p| format!("file:{p}"))
 }
 
+/// Through the app's bounded picture cache (27.0.1): GPUI's own asset store
+/// (`use_asset`) never lets a picture go, so every frame and effect seen on
+/// the Designs page stayed decoded (all its frames) for the life of the app.
 fn load(url: &str, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
-    window.use_asset::<ImgResourceLoader>(&source_of(url), cx)?.ok()
+    let cache = crate::image_cache::shared(cx);
+    cache.update(cx, |c, cx| gpui::ImageCache::load(c, &source_of(url), window, cx))?.ok()
 }
 
 fn source_of(url: &str) -> Resource {
@@ -116,13 +135,23 @@ fn source_of(url: &str) -> Resource {
     }
 }
 
+/// One play of an effect (web `effectPlayMs`, effectIds.ts): the file's own
+/// length kept within half a second and a minute; 4 s for a still picture or
+/// one whose length is unknown
+pub(crate) fn effect_play_ms(length: Option<u64>) -> u64 {
+    match length {
+        Some(ms) => ms.clamp(500, EFFECT_LONGEST_MS),
+        None => EFFECT_DURATION_MS,
+    }
+}
+
 /// One loop of a moving picture
-fn loop_length(data: &RenderImage) -> Duration {
+pub(crate) fn loop_length(data: &RenderImage) -> Duration {
     (0..data.frame_count()).map(|i| Duration::from(data.delay(i))).sum()
 }
 
 /// The frame shown `elapsed` into the picture's loop
-fn frame_at(data: &RenderImage, elapsed: Duration) -> usize {
+pub(crate) fn frame_at(data: &RenderImage, elapsed: Duration) -> usize {
     let count = data.frame_count();
     let total = loop_length(data);
     if count <= 1 || total.is_zero() {
@@ -168,6 +197,11 @@ pub fn frame_slices(url: String, started: Rc<Cell<Option<Instant>>>) -> gpui::Di
             canvas(
                 |_, _, _| (),
                 move |bounds, _, window, cx| {
+                    let s = f32::from(bounds.size.width) / CARD_WIDTH;
+                    // decoded at the size it is drawn (the whole template at
+                    // `s`): a full-size frame was cut to a few frames by the
+                    // animation memory cap and played choppy
+                    let url = crate::image_cache::fit(&url, T_WIDTH * s, T_HEIGHT * s, window.scale_factor());
                     let Some(data) = load(&url, window, cx) else { return };
                     let start = *started.get().get_or_insert_with(Instant::now);
                     started.set(Some(start));
@@ -175,7 +209,6 @@ pub fn frame_slices(url: String, started: Rc<Cell<Option<Instant>>>) -> gpui::Di
                     if data.frame_count() > 1 {
                         window.request_animation_frame();
                     }
-                    let s = f32::from(bounds.size.width) / CARD_WIDTH;
                     let x0 = f32::from(bounds.origin.x) - CARD_LEFT * s;
                     let y0 = f32::from(bounds.origin.y) - CARD_TOP * s;
                     let x1 = f32::from(bounds.origin.x + bounds.size.width) + CARD_LEFT * s;
@@ -219,18 +252,21 @@ pub fn effect_layer(url: String, radius: f32, started: Rc<Cell<Option<Instant>>>
                     if started.get().is_some_and(|s| s.elapsed() >= Duration::from_millis(EFFECT_LONGEST_MS)) {
                         return;
                     }
+                    // decoded at the card's size (`cover`), not the file's
+                    let url = crate::image_cache::fit(&url, f32::from(bounds.size.width), f32::from(bounds.size.height), window.scale_factor());
                     let Some(data) = load(&url, window, cx) else { return };
                     let start = *started.get().get_or_insert_with(Instant::now);
                     started.set(Some(start));
                     let length = loop_length(&data).as_millis() as u64;
-                    let play = if length == 0 { EFFECT_DURATION_MS } else { length.clamp(500, EFFECT_LONGEST_MS) };
+                    let play = effect_play_ms((data.frame_count() > 1 && length > 0).then_some(length));
                     let elapsed = start.elapsed();
                     if elapsed >= Duration::from_millis(play) {
                         // (perf) one play, then its decoded frames go: an
                         // effect held some 400 MB after it had ended
                         started.set(start.checked_sub(Duration::from_millis(EFFECT_LONGEST_MS)).or(Some(start)));
-                        cx.remove_asset::<ImgResourceLoader>(&source_of(&url));
-                        cx.drop_image(data, Some(window));
+                        drop(data);
+                        let cache = crate::image_cache::shared(cx);
+                        cache.update(cx, |c, cx| c.forget(&source_of(&url), window, cx));
                         return;
                     }
                     window.request_animation_frame();

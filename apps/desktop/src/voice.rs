@@ -247,6 +247,10 @@ impl VoiceState {
             cx.notify();
         }
         // (lane callvideo) each video at the size it is drawn, none hidden
+        if !shown {
+            // your own share's preview slows to a small still (zrzur-voice)
+            call.videos().set_nothing_drawn();
+        }
         if shown {
             let on = crate::ui::voice::views::on_screen(crate::ui::voice::views::scale(cx));
             if let Some(call) = self.session.voice.call() {

@@ -155,7 +155,7 @@ impl Detail {
 /// `Shots`: a report's pictures, 96 × 64, each opens full size in the browser.
 pub fn shots(state: &crate::state::AppState, report: &Value) -> Option<AnyElement> {
     let list = report.get("evidence").and_then(Value::as_array).filter(|l| !l.is_empty())?;
-    let mut row = div().w_full().flex().flex_wrap().gap(px(8.));
+    let mut row = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
     for (i, file) in list.iter().enumerate() {
         let Some(url) = kit::file_url_of(state, file, "attachments") else { continue };
         let open = url.clone();

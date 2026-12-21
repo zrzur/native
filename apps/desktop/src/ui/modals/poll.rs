@@ -468,7 +468,9 @@ impl Render for CreatePoll {
                             .snap_to_window_with_margin(px(8.))
                             .child(div().occlude().child(picker.clone())),
                     )
-                    .with_priority(2)
+                    // over a dialog (its surface is a deferred layer at 100) and under menus (200):
+                    // at 1 the list opened beneath the dialog, unseen (Maher 2026-12-20, invite dialog)
+                    .with_priority(150)
                 });
             let w3 = weak.clone();
             let row_group: SharedString = format!("poll-row-{key}").into();

@@ -105,6 +105,8 @@ pub struct Overlay {
     pub preview: bool,
     /// The chat of a clicked message (else the call's room)
     pub chat_channel: Option<String>,
+    /// the chat shown keeps its history while the overlay is open
+    on_screen: Option<crate::state::OnScreen>,
     window: Option<AnyWindowHandle>,
     view: Option<Entity<view::OverlayView>>,
     hwnd: isize,
@@ -169,6 +171,7 @@ pub fn init(state: Entity<AppState>, cx: &mut App) {
             toasts: Vec::new(),
             preview: false,
             chat_channel: None,
+            on_screen: None,
             window: None,
             view: None,
             hwnd: 0,
@@ -640,13 +643,15 @@ impl Overlay {
             .detach();
             if let Some(ch) = self.chat_target() {
                 // the chat's messages, if not loaded yet
-                let loaded = self.state.read(cx).store.messages.contains_key(&ch);
+                self.on_screen = Some(crate::state::OnScreen::new(&ch));
+                let loaded = self.state.read(cx).store.messages.get(&ch).is_some_and(|l| l.at_end);
                 if !loaded {
                     self.state.update(cx, |s, cx| s.load_messages(ch, cx));
                 }
             }
         } else {
             self.opened_at = None;
+            self.on_screen = None;
             self.chat_channel = None;
             let (h, game) = (self.hwnd, self.game);
             cx.spawn(async move |_: WeakEntity<Self>, _: &mut AsyncApp| {
@@ -692,7 +697,8 @@ impl Overlay {
     pub fn open_toast(&mut self, id: u64, cx: &mut Context<Self>) {
         if let Some(t) = self.toasts.iter().find(|t| t.id == id) {
             let ch = t.channel.clone();
-            if !self.state.read(cx).store.messages.contains_key(&ch) {
+            self.on_screen = Some(crate::state::OnScreen::new(&ch));
+            if !self.state.read(cx).store.messages.get(&ch).is_some_and(|l| l.at_end) {
                 self.state.update(cx, |s, cx| s.load_messages(ch.clone(), cx));
             }
             self.chat_channel = Some(ch);

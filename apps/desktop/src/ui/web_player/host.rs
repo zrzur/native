@@ -40,10 +40,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows_core::Interface as _;
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows, dpi};
 
-/// Players kept alive while hidden (scrolled away): more are closed.
-const KEEP: usize = 3;
+/// Players kept alive while hidden (scrolled away): more are closed. Each
+/// is a WebView2 page of its own (50-150 MB with the site's player), so
+/// one at most waits to come back (27.0.0 kept 3 for a minute)
+const KEEP: usize = 1;
 /// A hidden player is closed after this long.
-const IDLE: Duration = Duration::from_secs(60);
+const IDLE: Duration = Duration::from_secs(15);
 /// Covered for this part or more (a dialog, a big menu): hidden whole.
 const MOSTLY_COVERED: f32 = 0.6;
 
@@ -323,11 +325,18 @@ fn place(window: &mut Window, cx: &mut App) {
         // close the ones hidden for long, then the oldest hidden past KEEP
         h.live.retain(|l| l.shown || now.duration_since(l.last_seen) < IDLE);
         let mut hidden: Vec<(Instant, String)> = h.live.iter().filter(|l| !l.shown).map(|l| (l.last_seen, l.embed.clone())).collect();
-        if h.live.len() > KEEP {
+        if hidden.len() > KEEP {
+            // the oldest hidden first; players on screen stay
             hidden.sort();
-            let extra = h.live.len() - KEEP;
+            let extra = hidden.len() - KEEP;
             let gone: HashSet<String> = hidden.into_iter().take(extra).map(|(_, e)| e).collect();
             h.live.retain(|l| !gone.contains(&l.embed));
+        }
+        // no player left: let WebView2's own processes (browser, GPU,
+        // network, storage; about 90 MB, Maher 2026-12-20) end too; the
+        // next player makes them again
+        if h.live.is_empty() && h.making.is_empty() && targets.iter().all(|(_, _, t)| t.is_none()) {
+            h.environment = None;
         }
         for (embed, address, target) in &targets {
             if target.is_some() && !h.failed.contains(embed) && !h.making.contains(embed) && !h.live.iter().any(|l| l.embed == *embed) {
@@ -634,6 +643,12 @@ fn build(
     let address = if devplay { super::start_on_click(address) } else { address.to_owned() };
     let play = ["autoplay=1", "autoplay=true", "auto_play=true", "autoPlay=true"].iter().any(|k| address.contains(k));
     let page = super::frame_page(&address, play);
+    // (security review 27.0.1) the frame page may hold the player's own
+    // site only, not any https page
+    let csp = format!(
+        "Content-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; frame-src {}; style-src 'unsafe-inline'\r\nCache-Control: no-store",
+        super::player_origin(&address).unwrap_or_else(|| "'none'".into())
+    );
     let start = frame.clone();
     // blank first: the frame page is answered here (below) before it is
     // asked for, so nothing goes to the real host
@@ -698,6 +713,7 @@ fn build(
             let filter = windows_core::HSTRING::from(format!("{}*", frame.trim_end_matches("player")));
             let _ = core.AddWebResourceRequestedFilter(&filter, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
             let frame = frame.clone();
+            let csp = csp.clone();
             let _ = core.add_WebResourceRequested(
                 &WebResourceRequestedEventHandler::create(Box::new(move |_, args: Option<ICoreWebView2WebResourceRequestedEventArgs>| {
                     let Some(args) = args else { return Ok(()) };
@@ -709,7 +725,7 @@ fn build(
                             200,
                             "OK",
                             page.as_bytes(),
-                            "Content-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; frame-src https:; style-src 'unsafe-inline'\r\nCache-Control: no-store",
+                            csp.as_str(),
                         )
                     } else {
                         (404, "Not Found", &b""[..], "Content-Type: text/plain")

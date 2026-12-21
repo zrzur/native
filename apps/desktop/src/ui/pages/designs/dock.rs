@@ -22,6 +22,8 @@ use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::t;
 
+use crate::image_cache::fit_shown;
+
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::super::super::settings::parts::{self, Variant};
 use super::Page;
@@ -99,7 +101,7 @@ impl Page {
             // `AvatarDecoration`: the art 1.5x the avatar, centred on it
             .children(decoration.map(|u| {
                 let room = size * 0.25;
-                img(u).absolute().top(px(-room)).left(px(-room)).size(px(size + room * 2.)).object_fit(ObjectFit::Contain)
+                img(fit_shown(&u, size + room * 2., size + room * 2.)).absolute().top(px(-room)).left(px(-room)).size(px(size + room * 2.)).object_fit(ObjectFit::Contain)
             }))
             .when(online, |d| {
                 d.child(
@@ -253,7 +255,7 @@ impl Page {
                     .pt(px(70. * k))
                     .pb(px(40. * k))
                     .child(card)
-                    .child(img(url).absolute().inset_0().size_full().object_fit(ObjectFit::Fill))
+                    .child(img(fit_shown(&url, 360. + 60. * k, 510. * k)).absolute().inset_0().size_full().object_fit(ObjectFit::Fill))
                     .into_any_element()
             }
             None => card.into_any_element(),
@@ -318,7 +320,7 @@ impl Page {
             .h(px(42.))
             .rounded(px(8.))
             .overflow_hidden()
-            .children(plate.clone().map(|u| img(u).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+            .children(plate.clone().map(|u| img(fit_shown(&u, 448., 42.)).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
             .child(
                 hrow()
                     .absolute()

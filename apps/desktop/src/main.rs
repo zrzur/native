@@ -151,6 +151,10 @@ fn main() {
                     ..options
                 }
             };
+            // every window's pictures go to the one bounded cache, also those
+            // with no image_cache(...) element around them (list rows, menus,
+            // modals, pop-out windows): none go to GPUI's keep-forever store
+            image_cache::shared(cx);
             startup::mark("init done, opening the window");
             let opened = cx.open_window(options, move |window, cx| {
                 redraw::set_main(window.window_handle(), cx);
@@ -165,6 +169,8 @@ fn main() {
                     let _ = cx.update(|cx| {
                         // (lane overlay) the tray icon, close to the tray (desktop/tray.rs)
                         desktop::tray::start(platform_state.clone(), handle.into(), cx);
+                        // (27.0.1 RAM) memory back to Windows while out of sight
+                        platform::trim::start(handle.into(), cx);
                         parity::start(parity_state, handle.into(), cx);
                         // (lane screens) a monitor unplugged: the window comes back
                         ui::screens::monitors::keep_on_screen(handle.into(), cx);

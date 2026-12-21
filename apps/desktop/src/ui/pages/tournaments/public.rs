@@ -41,21 +41,11 @@ pub struct PublicTournament {
     calendar_error: Option<String>,
 }
 
-struct Views(HashMap<String, Entity<PublicTournament>>);
-impl gpui::Global for Views {}
-
-/// The page for one tournament, kept while the app runs.
+/// The page for one tournament; [`super::super::Pages`] keeps the one it
+/// shows (27.0.1: every one ever opened was kept, reloading every 30 s).
 pub fn view(state: &Entity<AppState>, id: &str, cx: &mut App) -> Entity<PublicTournament> {
-    if let Some(v) = cx.try_global::<Views>().and_then(|g| g.0.get(id)).cloned() {
-        return v;
-    }
     let (st, tid) = (state.clone(), id.to_owned());
-    let v = cx.new(|cx| PublicTournament::new(st, tid, cx));
-    if !cx.has_global::<Views>() {
-        cx.set_global(Views(HashMap::new()));
-    }
-    cx.global_mut::<Views>().0.insert(id.to_owned(), v.clone());
-    v
+    cx.new(|cx| PublicTournament::new(st, tid, cx))
 }
 
 impl PublicTournament {

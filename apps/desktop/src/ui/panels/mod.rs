@@ -104,8 +104,9 @@ pub mod icons {
         let (color, alpha) = hex(color);
         let key = format!("{name}|{size}|{color}|{alpha}|{filled}");
         CACHE.with(|c| {
-            c.borrow_mut()
-                .entry(key)
+            let mut c = c.borrow_mut();
+            crate::ui::kit::icon::room(&mut c);
+            c.entry(key)
                 .or_insert_with(|| {
                     let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
                     let mut body = inner(drawing).replace("currentColor", &color);

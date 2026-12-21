@@ -507,12 +507,20 @@ impl Render for HomeView {
                     .items_center()
                     .gap(px(16.))
                     .min_w_0()
-                    .child(avatar_on(
-                        me.as_ref().and_then(|u| user_avatar(s, &u.id, None)),
+                    // (lane worn) `AvatarDecoration size 64`: your decoration
+                    .child(crate::ui::profile::worn::decorated(
+                        s,
+                        me.as_ref().and_then(|u| u.style.as_ref()),
                         64.,
-                        &p,
-                        Some(presence_of(&p, me.as_ref())),
-                        Ring::on(tok::box_bg()),
+                        "home-hero",
+                        avatar_on(
+                            me.as_ref().and_then(|u| user_avatar(s, &u.id, None)),
+                            64.,
+                            &p,
+                            Some(presence_of(&p, me.as_ref())),
+                            Ring::on(tok::box_bg()),
+                        ),
+                        cx,
                     ))
                     .child(
                         v_flex()
@@ -549,7 +557,7 @@ impl Render for HomeView {
         content = content.children(calendar).children(start);
 
         if !waiting.is_empty() {
-            let mut rows = div().flex().flex_wrap().gap_x(px(12.)).gap_y(px(4.));
+            let mut rows = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap_x(px(12.)).gap_y(px(4.));
             for channel in &waiting {
                 let id = channel.id().to_owned();
                 let title = conversation_name(s, channel);
@@ -594,7 +602,7 @@ impl Render for HomeView {
         }
 
         if !first_run {
-            let mut grid = div().flex().flex_wrap().gap(px(8.));
+            let mut grid = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
             for server in &servers {
                 let unread = s.store.server_unread(&server.id).0;
                 let url = server.icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
@@ -640,7 +648,7 @@ impl Render for HomeView {
         }
 
         if !online.is_empty() {
-            let mut row = div().flex().flex_wrap().gap(px(8.));
+            let mut row = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
             for friend in &online {
                 let fname = crate::ui::people::name_in(&s.store, &friend.id, None);
                 let (st, fid) = (self.state.clone(), friend.id.clone());
@@ -665,13 +673,21 @@ impl Render for HomeView {
                             move |window, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
                         })
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_dm(&fid, cx)))
-                        .child(avatar_on(
-                            user_avatar(s, &friend.id, None),
+                        // (lane worn) `AvatarDecoration size 32` round the friend's picture
+                        .child(crate::ui::profile::worn::decorated(
+                            s,
+                            friend.style.as_ref(),
                             32.,
-                            &p,
-                            Some(presence_of(&p, Some(friend))),
-                            // the page under the chip, and its hover fill
-                            Ring::on(tok::bg_page()).hover(SharedString::from(format!("home-friend-{}", friend.id)), tok::bg_raised()),
+                            &format!("home-friend:{}", friend.id),
+                            avatar_on(
+                                user_avatar(s, &friend.id, None),
+                                32.,
+                                &p,
+                                Some(presence_of(&p, Some(friend))),
+                                // the page under the chip, and its hover fill
+                                Ring::on(tok::bg_page()).hover(SharedString::from(format!("home-friend-{}", friend.id)), tok::bg_raised()),
+                            ),
+                            cx,
                         ))
                         .child(
                             kit::auto_dir(&fname)
@@ -786,6 +802,7 @@ impl HomeView {
             .w_full()
             .flex()
             .flex_wrap()
+            .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
             .gap(px(10.))
             .child(
                 way(

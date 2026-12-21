@@ -46,6 +46,14 @@ impl Page {
         }
     }
 
+    /// Off the page: its lists and the tournament shown go, with their
+    /// timers; true when a form is open, which stays as it was filled in.
+    pub fn keep_form_only(&mut self) -> bool {
+        self.list = None;
+        self.detail = None;
+        self.form.is_some()
+    }
+
     /// Development commands: `tournaments <server|.> [a] [b] [c]`,
     /// `tournaments-tab <upcoming|live|finished>`,
     /// `tournament-tab <road|bracket|matches|participants|manage|log|standings>`,

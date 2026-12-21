@@ -191,13 +191,17 @@ pub struct CommentaryStrip {
     refusal: Option<String>,
     /// whether the room was switched off at the last tick (`on(.., { defer })`)
     was_off: Option<bool>,
+    /// last drawn: a strip neither on screen nor in your call lets itself go
+    drawn: std::time::Instant,
 }
 
 struct Strips(HashMap<String, Entity<CommentaryStrip>>);
 impl gpui::Global for Strips {}
 
 /// The strip of a server voice room: nothing unless it is a running
-/// tournament's commentary room. Kept per room while the app runs.
+/// tournament's commentary room. Kept while its room is on screen or you
+/// are in its call (27.0.1: it was kept for every room ever opened, each with
+/// a 1 s clock and a list request a minute).
 pub fn strip(state: &Entity<AppState>, server: &str, channel: &str, cx: &mut App) -> Option<AnyElement> {
     // `tournamentsOn`
     let on = state.read(cx).store.servers.get(server).is_some_and(|s| s.tournaments.as_ref().is_some_and(|t| t.enabled));
@@ -206,7 +210,10 @@ pub fn strip(state: &Entity<AppState>, server: &str, channel: &str, cx: &mut App
     }
     let found = cx.try_global::<Strips>().and_then(|g| g.0.get(channel)).cloned();
     let view = match found {
-        Some(v) => v,
+        Some(v) => {
+            v.update(cx, |v, _| v.drawn = std::time::Instant::now());
+            v
+        }
         None => {
             let (st, sv, ch) = (state.clone(), server.to_owned(), channel.to_owned());
             let v = cx.new(|cx| CommentaryStrip::new(st, sv, ch, cx));
@@ -235,6 +242,7 @@ impl CommentaryStrip {
             error: None,
             refusal: None,
             was_off: None,
+            drawn: std::time::Instant::now(),
         };
         this.find(cx);
         let server = this.server.clone();
@@ -251,6 +259,16 @@ impl CommentaryStrip {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 ticks += 1;
                 let alive = this.update(cx, |v, cx| {
+                    // not drawn for a while and not your call: let go
+                    if v.drawn.elapsed() > Duration::from_secs(10) && crate::voice::current_channel(cx).as_deref() != Some(v.channel.as_str()) {
+                        let channel = v.channel.clone();
+                        if let Some(g) = cx.try_global::<Strips>()
+                            && g.0.contains_key(&channel)
+                        {
+                            cx.global_mut::<Strips>().0.remove(&channel);
+                        }
+                        return false;
+                    }
                     v.now = data::now_ms();
                     v.hear();
                     v.leave_when_off(cx);
@@ -260,8 +278,9 @@ impl CommentaryStrip {
                     if v.tournament.is_some() {
                         cx.notify();
                     }
+                    true
                 });
-                if alive.is_err() {
+                if !matches!(alive, Ok(true)) {
                     break;
                 }
             }

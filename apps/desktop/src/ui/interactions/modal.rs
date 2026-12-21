@@ -10,7 +10,7 @@ use gpui::{
     px,
 };
 use gpui_component::{
-    input::{InputState, TextareaState},
+    input::{InputEvent, InputState, TextareaState},
     v_flex,
 };
 use serde_json::{Value, json};
@@ -78,7 +78,8 @@ pub fn open_pending(state: &Entity<AppState>, cx: &mut App) {
     let st = state.clone();
     let _ = handle.update(cx, move |_, window, cx| {
         let view = cx.new(|cx| ModalForm::new(st, m, window, cx));
-        frame::open(window, cx, frame::Size::Md, true, view.clone());
+        // Escape leaves the form as Cancel does: it is not opened again
+        frame::open_dismissable(window, cx, frame::Size::Md, true, view.clone(), |_, cx| store_mut(cx).modal = None);
         crate::ui::modals::dev_view(cx, &view, ModalForm::dev);
     });
 }
@@ -90,6 +91,8 @@ enum Field {
         label: String,
         required: bool,
         min: Option<u16>,
+        /// `maxlength` (4000 when the bot sets none)
+        max: usize,
         input: Entity<InputState>,
     },
     /// `TextInput` with the `Paragraph` style: a box of several lines
@@ -98,6 +101,7 @@ enum Field {
         label: String,
         required: bool,
         min: Option<u16>,
+        max: usize,
         input: Entity<TextareaState>,
     },
     Choice {
@@ -126,12 +130,33 @@ enum Field {
         max: u8,
         /// (id, name)
         files: Vec<(String, String)>,
+        /// `image`, `video`, `audio` or `.ext`; empty: any file
+        types: Vec<String>,
     },
     /// Anything a form cannot hold (a button): shown, not sent
     Unsupported {
         label: String,
     },
-    Text2(String),
+    /// A paragraph of the form, in Markdown
+    Text2(zrzur_markdown::Document),
+}
+
+/// `acceptOf`: a file may go in a field taking `types`
+pub(super) fn accepts(types: &[String], name: &str) -> bool {
+    if types.is_empty() {
+        return true;
+    }
+    let lower = name.to_lowercase();
+    let mime = zrzur_core::client::content_type_of(name);
+    types.iter().any(|t| {
+        let t = t.trim().to_lowercase();
+        if t.starts_with('.') { lower.ends_with(&t) } else { mime.starts_with(&format!("{t}/")) }
+    })
+}
+
+/// A label with the required mark (` *`), as the web's `Required`
+fn marked(label: String, required: bool) -> String {
+    if required && !label.is_empty() { format!("{label} *") } else { label }
 }
 
 /// A bot's choices with their emoji (`SelectOption`), as the menus draw them.
@@ -151,7 +176,10 @@ pub struct ModalForm {
     state: Entity<AppState>,
     modal: OpenModal,
     fields: Vec<Field>,
-    picked: HashMap<String, HashSet<String>>,
+    /// each field's `description`, under it
+    helps: Vec<Option<String>>,
+    /// in the order picked (sent so, as the web's array)
+    picked: HashMap<String, Vec<String>>,
     checked: HashSet<String>,
     error: Option<String>,
     sent: bool,
@@ -189,7 +217,8 @@ impl ModalForm {
                 max_length,
                 value,
             } => {
-                let label = if label.is_empty() { l.clone() } else { label };
+                let label = marked(if label.is_empty() { l.clone() } else { label }, *required);
+                let max = max_length.map(usize::from).unwrap_or(4000);
                 if matches!(style, v0::TextInputStyle::Paragraph) {
                     let input = cx.new(|cx| {
                         let mut i = TextareaState::new(window, cx)
@@ -206,24 +235,34 @@ impl ModalForm {
                         label,
                         required: *required,
                         min: *min_length,
+                        max,
                         input,
                     });
                     return;
                 }
                 let input = cx.new(|cx| {
                     let mut i = InputState::new(window, cx)
-                        .default_value(value.clone().unwrap_or_default());
+                        .default_value(value.clone().unwrap_or_default())
+                        // `maxlength`: no typing past it
+                        .validate(move |v, _| v.chars().count() <= max);
                     if let Some(p) = placeholder {
                         i = i.placeholder(p.clone());
                     }
-                    let _ = max_length;
                     i
                 });
+                // Enter in a one-line field sends the form, as a web form
+                cx.subscribe_in(&input, window, |this: &mut Self, _, ev: &InputEvent, window, cx| {
+                    if let InputEvent::PressEnter { .. } = ev {
+                        this.submit(window, cx);
+                    }
+                })
+                .detach();
                 fields.push(Field::Text {
                     id: custom_id.clone(),
                     label,
                     required: *required,
                     min: *min_length,
+                    max,
                     input,
                 });
             }
@@ -234,7 +273,7 @@ impl ModalForm {
                 max_values,
                 ..
             } => {
-                let d: HashSet<String> = options
+                let d: Vec<String> = options
                     .iter()
                     .filter(|o| o.default)
                     .map(|o| o.value.clone())
@@ -242,7 +281,7 @@ impl ModalForm {
                 picked.insert(custom_id.clone(), d);
                 fields.push(Field::Choice {
                     id: custom_id.clone(),
-                    label,
+                    label: marked(label, min_values.unwrap_or(1) > 0),
                     options: opts(options),
                     radio: false,
                     dropdown: true,
@@ -257,7 +296,7 @@ impl ModalForm {
                 options,
                 required,
             } => {
-                let d: HashSet<String> = options
+                let d: Vec<String> = options
                     .iter()
                     .filter(|o| o.default)
                     .map(|o| o.value.clone())
@@ -266,7 +305,7 @@ impl ModalForm {
                 picked.insert(custom_id.clone(), d);
                 fields.push(Field::Choice {
                     id: custom_id.clone(),
-                    label,
+                    label: marked(label, *required),
                     options: opts(options),
                     radio: true,
                     dropdown: false,
@@ -283,7 +322,7 @@ impl ModalForm {
                 max_values,
                 required,
             } => {
-                let d: HashSet<String> = options
+                let d: Vec<String> = options
                     .iter()
                     .filter(|o| o.default)
                     .map(|o| o.value.clone())
@@ -291,7 +330,7 @@ impl ModalForm {
                 picked.insert(custom_id.clone(), d);
                 fields.push(Field::Choice {
                     id: custom_id.clone(),
-                    label,
+                    label: marked(label, *required),
                     options: opts(options),
                     radio: false,
                     dropdown: false,
@@ -314,30 +353,36 @@ impl ModalForm {
                 custom_id,
                 min_values,
                 max_values,
+                default_values,
                 ..
             }
             | v0::Component::RoleSelect {
                 custom_id,
                 min_values,
                 max_values,
+                default_values,
                 ..
             }
             | v0::Component::MentionableSelect {
                 custom_id,
                 min_values,
                 max_values,
+                default_values,
                 ..
             }
             | v0::Component::ChannelSelect {
                 custom_id,
                 min_values,
                 max_values,
+                default_values,
                 ..
             } => {
+                // `initialValue`: who or what the bot chose beforehand
+                picked.insert(custom_id.clone(), default_values.clone());
                 let options = super::components::entity_options(state.read(cx), server.as_deref(), c);
                 fields.push(Field::Choice {
                     id: custom_id.clone(),
-                    label,
+                    label: marked(label, min_values.unwrap_or(1) > 0),
                     options,
                     radio: false,
                     dropdown: true,
@@ -352,36 +397,45 @@ impl ModalForm {
                 min_values,
                 max_values,
                 required,
-                ..
+                file_types,
             } => {
+                let min = min_values.unwrap_or(if *required { 1 } else { 0 });
                 fields.push(Field::Files {
                     id: custom_id.clone(),
-                    label,
-                    min: min_values.unwrap_or(if *required { 1 } else { 0 }),
+                    label: marked(label, min > 0),
+                    min,
                     max: max_values.unwrap_or(1),
                     files: vec![],
+                    types: file_types.clone(),
                 });
             }
             _ => fields.push(Field::Unsupported { label }),
         };
+        let mut helps: Vec<Option<String>> = vec![];
         for b in &modal.modal.components {
             match b {
                 v0::ComponentBlock::Field {
-                    label, component, ..
-                } => add(label.clone(), component, &mut fields, cx),
+                    label, description, component,
+                } => {
+                    add(label.clone(), component, &mut fields, cx);
+                    helps.resize(fields.len() - 1, None);
+                    helps.push(description.clone().filter(|d| !d.trim().is_empty()));
+                }
                 v0::ComponentBlock::ActionRow { components } => {
                     for c in components {
                         add(String::new(), c, &mut fields, cx);
                     }
                 }
-                v0::ComponentBlock::Text { content } => fields.push(Field::Text2(content.clone())),
+                v0::ComponentBlock::Text { content } => fields.push(Field::Text2(zrzur_markdown::parse(content))),
                 _ => {}
             }
         }
+        helps.resize(fields.len(), None);
         Self {
             state,
             modal,
             fields,
+            helps,
             picked,
             checked,
             error: None,
@@ -471,9 +525,10 @@ impl ModalForm {
     /// `upload`: picks files and uploads each to `attachments`; their ids
     /// go with the form.
     fn pick_files(&mut self, field: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Field::Files { max, files, .. }) = self.fields.get(field) else {
+        let Some(Field::Files { max, files, types, .. }) = self.fields.get(field) else {
             return;
         };
+        let types = types.clone();
         let room = (*max as usize).saturating_sub(files.len());
         if room == 0 || self.uploading {
             return;
@@ -496,6 +551,14 @@ impl ModalForm {
                     Some((name, std::fs::read(&p).ok()?))
                 })
                 .collect();
+            let all = picked.len();
+            let picked: Vec<(String, Vec<u8>)> = picked.into_iter().filter(|(n, _)| accepts(&types, n)).collect();
+            if picked.len() < all {
+                let _ = this.update(cx, |this, cx| {
+                    this.error = Some(t("This file type is not allowed.").into_owned());
+                    cx.notify();
+                });
+            }
             if picked.is_empty() {
                 return;
             }
@@ -571,17 +634,35 @@ impl ModalForm {
                 _ => None,
             })
             .collect();
+        // (C7) the form stays until the server took it, as the web's
+        // `InteractionModalForm`: a failure keeps what was typed and says why
         self.sent = true;
+        self.error = None;
+        cx.notify();
+        let view = cx.entity().downgrade();
+        let handle = window.window_handle();
+        let sent: super::Sent = Box::new(move |result, cx| match result {
+            Ok(()) => {
+                store_mut(cx).modal = None;
+                let _ = handle.update(cx, |_, window, cx| frame::close(window, cx));
+            }
+            Err(e) => {
+                let _ = view.update(cx, |this, cx| {
+                    this.sent = false;
+                    this.error = Some(super::error_text(e.as_deref()));
+                    cx.notify();
+                });
+            }
+        });
         submit_modal(
             &self.state,
             &self.modal.id,
             &self.modal.channel,
             &self.modal.modal.custom_id,
             fields,
+            Some(sent),
             cx,
         );
-        store_mut(cx).modal = None;
-        frame::close(window, cx);
     }
 
     /// Development commands: `type <n> <text>`, `pick <id> <value>`, `ok`.
@@ -604,7 +685,7 @@ impl ModalForm {
                 self.picked
                     .entry(id.to_owned())
                     .or_default()
-                    .insert(v.to_owned());
+                    .push(v.to_owned());
             }
             "ok" => self.submit(window, cx),
             _ => {}
@@ -617,8 +698,8 @@ impl Field {
     /// The typed text of a text field
     fn value(&self, cx: &App) -> Option<String> {
         match self {
-            Field::Text { input, .. } => Some(input.read(cx).value().to_string()),
-            Field::Area { input, .. } => Some(input.read(cx).value().to_string()),
+            Field::Text { input, max, .. } => Some(input.read(cx).value().chars().take(*max).collect()),
+            Field::Area { input, max, .. } => Some(input.read(cx).value().chars().take(*max).collect()),
             _ => None,
         }
     }
@@ -645,12 +726,16 @@ impl Render for ModalForm {
                     .label(label.clone())
                     .render(window, cx),
                 ),
-                Field::Text2(content) => body.child(
-                    panels::start_text(div())
-                        .text_size(px(14.))
-                        .text_color(z::fg_primary())
-                        .child(content.clone()),
-                ),
+                Field::Text2(doc) => body.child({
+                    let s = self.state.read(cx);
+                    let server = match s.store.channels.get(&self.modal.channel) {
+                        Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
+                        _ => None,
+                    };
+                    let p = crate::ui::colors(cx);
+                    let ctx = crate::ui::markdown::Ctx { store: &s.store, server: server.as_deref(), p: &p, key: &format!("modal-text-{i}") };
+                    panels::start_text(div()).text_size(px(14.)).text_color(z::fg_primary()).child(crate::ui::markdown::render(&ctx, doc))
+                }),
                 Field::Area { label, input, .. } => body.child(
                     crate::ui::modals::manage::textarea_field(window, cx, label.clone(), input),
                 ),
@@ -811,12 +896,14 @@ impl Render for ModalForm {
                                 w.update(cx, |this, cx| {
                                     let set = this.picked.entry(id2).or_default();
                                     if multi {
-                                        if !set.remove(&v) && set.len() < max as usize {
-                                            set.insert(v);
+                                        if let Some(at) = set.iter().position(|x| *x == v) {
+                                            set.remove(at);
+                                        } else if set.len() < max as usize {
+                                            set.push(v);
                                         }
                                     } else {
                                         set.clear();
-                                        set.insert(v);
+                                        set.push(v);
                                         if dropdown {
                                             this.open = None;
                                         }
@@ -911,7 +998,7 @@ impl Render for ModalForm {
                                 .shadow_lg()
                                 .children(options.iter().map(|o| option_row(o, false)))
                                 .when(options.is_empty(), |d| {
-                                    d.child(div().px(px(10.)).py(px(8.)).text_size(px(14.)).text_color(z::fg_muted()).child(t("No results").into_owned()))
+                                    d.child(div().px(px(10.)).py(px(8.)).text_size(px(14.)).text_color(z::fg_muted()).child(t("Nothing found").into_owned()))
                                 })
                         });
                         v_flex().gap(px(4.)).child(trigger).children(list).into_any_element()
@@ -921,6 +1008,16 @@ impl Render for ModalForm {
                     body.child(v_flex().gap(px(8.)).when(!label.is_empty(), |d| d.child(legend(label))).child(field))
                 }
             };
+            // the field's `description`, small under it (`Help`)
+            if let Some(help) = self.helps.get(i).cloned().flatten() {
+                body = body.child(
+                    panels::start_text(div())
+                        .mt(px(-10.))
+                        .text_size(px(12.))
+                        .text_color(z::fg_muted())
+                        .child(crate::ui::dir_text::says(help)),
+                );
+            }
         }
         let w = weak.clone();
         Frame::new("interaction-modal")

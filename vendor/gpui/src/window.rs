@@ -1595,6 +1595,11 @@ pub struct Window {
     last_text_input_configuration: Option<TextInputConfiguration>,
     focused_text_input: Option<FocusId>,
     pub(crate) image_cache_stack: Vec<AnyImageCache>,
+    /// Zrzur: the cache an `img(...)` uses when no `image_cache(...)` element
+    /// is around it (list rows laid out in prepaint, deferred layers such as
+    /// menus and modals, pop-out windows). Without it those pictures went to
+    /// the app's asset store, which never lets anything go.
+    pub(crate) default_image_cache: Option<AnyImageCache>,
     pub(crate) rendered_frame: Frame,
     pub(crate) next_frame: Frame,
     next_hitbox_id: HitboxId,
@@ -2858,6 +2863,7 @@ impl Window {
             prompt: None,
             client_inset: None,
             image_cache_stack: Vec::new(),
+            default_image_cache: cx.default_image_cache.clone(),
             captured_hitbox: None,
             last_pressed_button: None,
             hover_resync_after_draw: false,
@@ -6470,6 +6476,21 @@ impl Window {
         let result = f(self);
         self.rendered_entity_stack.pop();
         result
+    }
+
+    /// Zrzur: sets the cache pictures in this window use when no
+    /// `image_cache(...)` element is around them.
+    pub fn set_default_image_cache(&mut self, image_cache: impl Into<AnyImageCache>) {
+        self.default_image_cache = Some(image_cache.into());
+    }
+
+    /// The image cache in effect: the innermost `image_cache(...)`, else the
+    /// window's default.
+    pub(crate) fn current_image_cache(&self) -> Option<AnyImageCache> {
+        self.image_cache_stack
+            .last()
+            .cloned()
+            .or_else(|| self.default_image_cache.clone())
     }
 
     /// Executes the provided function with the specified image cache.

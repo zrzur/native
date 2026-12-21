@@ -39,11 +39,26 @@ pub fn css_hex(c: Hsla) -> (String, f32) {
     )
 }
 
+/// The most drawings one icon cache keeps.
+pub const DRAWINGS_KEPT: usize = 600;
+
+/// Room for one more drawing: an icon cache is emptied when full. Its keys
+/// hold the colour, so an icon fading from one colour to another adds one
+/// drawing a frame, for ever. Emptying is cheap: a picture's id is the hash
+/// of its bytes, so the same drawing made again is the same picture on the
+/// GPU. Only for `Image` (a `RenderImage` must be dropped by the app).
+pub fn room<K>(cache: &mut HashMap<K, Arc<Image>>) {
+    if cache.len() >= DRAWINGS_KEPT {
+        cache.clear();
+    }
+}
+
 /// A picture from SVG text, cached under `key`.
 pub fn cached(key: String, make: impl FnOnce() -> String) -> Arc<Image> {
     CACHE.with(|c| {
-        c.borrow_mut()
-            .entry(key)
+        let mut c = c.borrow_mut();
+        room(&mut c);
+        c.entry(key)
             .or_insert_with(|| Arc::new(Image::from_bytes(ImageFormat::Svg, make().into_bytes())))
             .clone()
     })

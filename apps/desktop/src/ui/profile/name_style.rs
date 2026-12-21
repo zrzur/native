@@ -149,14 +149,14 @@ fn effect_of(e: Option<&str>) -> Option<Effect> {
     }
 }
 
-static SHOWN: Mutex<bool> = Mutex::new(true);
+static SHOWN: Mutex<bool> = Mutex::new(false);
 
 /// "Show name styles" (Accessibility): off draws every name plain
 pub fn shown() -> bool {
     // (lane toggles) the saved choice (`appearance:name_styles`) at first use
     static LOADED: std::sync::Once = std::sync::Once::new();
     LOADED.call_once(|| set_shown(crate::logic::stores().lock().settings.name_styles));
-    SHOWN.lock().map(|s| *s).unwrap_or(true)
+    SHOWN.lock().map(|s| *s).unwrap_or(false)
 }
 
 pub fn set_shown(on: bool) {
@@ -321,8 +321,8 @@ fn fill_at(look: &NameLook, fallback: Hsla, f: f32, t: Option<f32>) -> Hsla {
                 if k < 0.6 {
                     1.
                 } else if k < 0.9 {
-                    let x = (k - 0.6) / 0.3;
-                    1. - x * x * (3. - 2. * x)
+                    // `ease-in-out` between the two keyframes, as the web
+                    1. - ease_in_out((k - 0.6) / 0.3)
                 } else {
                     0.
                 }
@@ -349,10 +349,25 @@ fn fill_at(look: &NameLook, fallback: Hsla, f: f32, t: Option<f32>) -> Hsla {
             let mut ring = list.clone();
             ring.push(list[0]);
             let p = t.map_or(0.3, |t| (t % 9.) / 9. * 2.);
-            let u = ((f + p) / 2.).rem_euclid(1.);
+            // `background-position` 0 % -> -200 % moves the colours towards
+            // the end of the line (to the right), as on the web
+            let u = ((f - p) / 2.).rem_euclid(1.);
             along(&ring, u)
         }
     }
+}
+
+/// CSS `ease-in-out` (`cubic-bezier(0.42, 0, 0.58, 1)`) at `x` in 0..1
+fn ease_in_out(x: f32) -> f32 {
+    let x = x.clamp(0., 1.);
+    let bez = |t: f32, a: f32, b: f32| 3. * (1. - t) * (1. - t) * t * a + 3. * (1. - t) * t * t * b + t * t * t;
+    // the curve's t for this x (x(t) only grows): halving, 24 steps
+    let (mut lo, mut hi) = (0f32, 1f32);
+    for _ in 0..24 {
+        let mid = (lo + hi) / 2.;
+        if bez(mid, 0.42, 0.58) < x { lo = mid } else { hi = mid }
+    }
+    bez((lo + hi) / 2., 0., 1.)
 }
 
 /// Whether this look moves when motion is asked for
@@ -588,6 +603,16 @@ impl Element for StyledName {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sheen_eases_like_css() {
+        // cubic-bezier(0.42, 0, 0.58, 1): symmetric, 0.5 at the middle;
+        // at x = 0.25 the browser gives about 0.129
+        assert!((ease_in_out(0.5) - 0.5).abs() < 1e-3);
+        assert!((ease_in_out(0.25) - 0.129).abs() < 3e-3);
+        assert!(ease_in_out(0.).abs() < 1e-4);
+        assert!((ease_in_out(1.) - 1.).abs() < 1e-4);
+    }
 
     #[test]
     fn every_font_is_known() {

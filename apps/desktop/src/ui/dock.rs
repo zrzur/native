@@ -35,6 +35,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     let status = me.map(status_line).unwrap_or_default();
     let picture = me.and_then(|u| user_avatar(s, &u.id, None));
     let presence = me.map(|u| presence_of(&p, Some(u)));
+    let my_style = me.and_then(|u| u.style.as_ref());
     // unread mentions in every channel
     let mentions: usize = s.store.channels.keys().map(|c| s.store.mention_count(c)).sum();
 
@@ -149,7 +150,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         // the web's `AccountBar`: 40 px in the card (44 only when compact),
         // so the round picture keeps 8 px of card around it and does not
         // fill the card's rounded corner
-        .child(avatar_in_dock(picture, 40., presence, &p, tok::bg_dock()))
+        // (lane worn) `AvatarDecoration`: your decoration round the picture
+        .child(crate::ui::profile::worn::decorated(s, my_style, 40., "dock", avatar_in_dock(picture, 40., presence, &p, tok::bg_dock()), cx))
         .child(
             v_flex()
                 .min_w_0()
@@ -162,7 +164,15 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                         .line_height(px(20.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(tok::fg_primary())
-                        .child(name),
+                        // (lane worn) `nameStyle(user.style)`: your name in your style
+                        .map(|d| {
+                            let look = crate::ui::profile::name_style::NameLook::of(my_style, true);
+                            if look.font.is_some() || look.has_own_colour() || look.effect.is_some() {
+                                d.overflow_hidden().child(crate::ui::profile::name_style::styled_name(name, look, 15., 20., FontWeight::SEMIBOLD, tok::fg_primary()))
+                            } else {
+                                d.child(name)
+                            }
+                        }),
                 )
                 .child(
                     div()
@@ -246,7 +256,14 @@ pub fn render_compact(state: &Entity<AppState>, cx: &App) -> AnyElement {
                     }
                 })
                 // no card under it: the dot is cut out of the frame colour
-                .child(avatar_in_dock(picture, 44., presence, &p, tok::bg_frame())),
+                .child(crate::ui::profile::worn::decorated(
+                    s,
+                    me.and_then(|u| u.style.as_ref()),
+                    44.,
+                    "dock",
+                    avatar_in_dock(picture, 44., presence, &p, tok::bg_frame()),
+                    cx,
+                )),
         )
         // the card sits over the channel list: a click on it never reaches
         // the row under it (the row's invite and settings buttons)

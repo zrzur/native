@@ -18,12 +18,14 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext as _, Entity, ImageCache, ImageCacheError, ImageCacheItem, RenderImage, Resource, WeakEntity, Window};
 
-/// Decoded bytes kept before old pictures are let go (Discord's client keeps
+/// Decoded bytes kept before old pictures are let go (40 MB since 27.0.1,
+/// when the Designs art started decoding at its shown size too: 64 MB held
+/// 30 full 640 px frames of one decoration; Discord's client keeps
 /// far more; a chat screen's avatars, emoji and a few attachments fit).
 /// A second tier of display-size copies was tried (perf round 3): scrolling
 /// a long picture channel is a sequential scan, which an LRU never serves,
 /// so it only added resize work and memory. Not kept.
-const BUDGET: usize = 128 * 1024 * 1024;
+const BUDGET: usize = 24 * 1024 * 1024;
 /// A picture drawn this recently is on screen: never evicted.
 const IN_USE: Duration = Duration::from_millis(1500);
 
@@ -62,6 +64,21 @@ impl LruImageCache {
                 s.width.0.max(0) as usize * s.height.0.max(0) as usize * 4
             })
             .sum()
+    }
+
+    /// Lets one picture go now (an effect that has played out), from memory
+    /// and from the windows' atlases. It loads again if it is drawn again.
+    pub fn forget(&mut self, resource: &Resource, window: &mut Window, cx: &mut App) {
+        let mut h = DefaultHasher::new();
+        resource.hash(&mut h);
+        if let Some(e) = self.items.remove(&h.finish()) {
+            self.total = self.total.saturating_sub(e.bytes);
+            if let Some(Ok(image)) = e.item.get() {
+                cx.drop_image(image, Some(window));
+            }
+            HELD_BYTES.store(self.total, std::sync::atomic::Ordering::Relaxed);
+            HELD_COUNT.store(self.items.len(), std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// Drops the least recently drawn pictures until the total is under the
@@ -114,6 +131,8 @@ impl ImageCache for LruImageCache {
             entry.bytes = Self::bytes_of(image).max(1);
             self.total += entry.bytes;
         }
+        HELD_BYTES.store(self.total, std::sync::atomic::Ordering::Relaxed);
+        HELD_COUNT.store(self.items.len(), std::sync::atomic::Ordering::Relaxed);
         if self.total > BUDGET && !self.sweep_pending {
             self.sweep_pending = true;
             let me = self.me.clone();
@@ -123,6 +142,19 @@ impl ImageCache for LruImageCache {
         }
         result
     }
+}
+
+static HELD_BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static HELD_COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Decoded bytes the cache holds now (the memory report).
+pub fn held_bytes() -> usize {
+    HELD_BYTES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Pictures the cache holds now.
+pub fn held_count() -> usize {
+    HELD_COUNT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 struct Shared(Entity<LruImageCache>);
@@ -136,6 +168,9 @@ pub fn shared(cx: &mut App) -> Entity<LruImageCache> {
     }
     let cache = LruImageCache::new(cx);
     cx.set_global(Shared(cache.clone()));
+    // windows opened from now on use it for pictures with no
+    // `image_cache(...)` element around them (vendored GPUI default cache)
+    cx.set_default_image_cache(cache.clone());
     cache
 }
 
@@ -161,6 +196,19 @@ pub fn fit(url: &str, w: f32, h: f32, scale: f32) -> String {
     };
     let base = url.split(gpui::IMAGE_FIT_FRAGMENT).next().unwrap_or(url);
     format!("{base}{}{}x{}", gpui::IMAGE_FIT_FRAGMENT, device(w), device(h))
+}
+
+static SCALE_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000); // 1.0
+
+/// The main window's scale factor, kept by its render for [`fit_shown`].
+pub fn set_scale(scale: f32) {
+    SCALE_BITS.store(scale.clamp(1., 4.).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// [`fit`] at the main window's scale factor, for code that has no window at
+/// hand (message rows, markdown, embeds).
+pub fn fit_shown(url: &str, w: f32, h: f32) -> String {
+    fit(url, w, h, f32::from_bits(SCALE_BITS.load(std::sync::atomic::Ordering::Relaxed)))
 }
 
 /// `held` for every row a `uniform_list` asks for.

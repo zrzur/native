@@ -24,6 +24,19 @@ struct Commands {
 
 thread_local! {
     static CACHE: RefCell<HashMap<String, Option<Commands>>> = RefCell::new(HashMap::new());
+    /// lists that did not load, and when: a menu is drawn again on every
+    /// answer, so asking again at once never stopped while it was open
+    static FAILED: RefCell<HashMap<String, std::time::Instant>> = RefCell::new(HashMap::new());
+    /// raised by [`forget`]: a list asked for before it is not kept
+    static ROUND: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The cached lists go: a bot changed its commands, or the account changed
+/// (before 27.0.1 they stayed for the life of the app)
+pub fn forget() {
+    CACHE.with(|c| c.borrow_mut().clear());
+    FAILED.with(|f| f.borrow_mut().clear());
+    ROUND.with(|r| r.set(r.get() + 1));
 }
 
 /// `commandsKey`: a server channel's list (a thread uses its parent's), or a
@@ -50,8 +63,12 @@ fn load(state: &Entity<AppState>, key: String, cx: &mut App) {
     if CACHE.with(|c| c.borrow().contains_key(&key)) {
         return;
     }
-    CACHE.with(|c| c.borrow_mut().insert(key.clone(), None));
+    if FAILED.with(|f| f.borrow().get(&key).is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(15))) {
+        return;
+    }
     let Some(api) = state.read(cx).api.clone() else { return };
+    CACHE.with(|c| c.borrow_mut().insert(key.clone(), None));
+    let round = ROUND.with(|r| r.get());
     // (lane core) a bot's commands in a conversation, else the server's
     let (server, channel) = match key.split_once('#') {
         Some((s, c)) => (s.to_owned(), Some(c.to_owned())),
@@ -82,7 +99,14 @@ fn load(state: &Entity<AppState>, key: String, cx: &mut App) {
             }
             _ => None,
         };
+        if ROUND.with(|r| r.get()) != round {
+            return;
+        }
         let failed = list.is_none();
+        FAILED.with(|f| {
+            let mut f = f.borrow_mut();
+            if failed { f.insert(key.clone(), std::time::Instant::now()) } else { f.remove(&key) }
+        });
         CACHE.with(|c| {
             let mut c = c.borrow_mut();
             if failed {
@@ -188,25 +212,12 @@ pub fn apps_entries(
     Some(Entry::Sub(Item::new("apps", t("Apps").into_owned()).icon("robot"), children))
 }
 
-/// `runCommand`: POST `/interactions/` for the command on its target.
+/// `runCommand`: through the interactions store as the command bar's, so
+/// the "used /command" line, its waiting dots and its error show under the
+/// message as on the web (before 27.0.1 a bare POST with an error toast).
 fn run_command(state: &Entity<AppState>, channel: &str, command: &Value, target: &str, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
-    let body = json!({
-        "type": "Command",
-        "application_id": command.get("application_id"),
-        "channel_id": channel,
-        "command_id": command.get("_id"),
-        "command_version": command.get("version"),
-        "options": [],
-        "target_id": target,
-        "nonce": crate::ui::menus::prefs::ulid(),
-        "locale": zrzur_i18n::locale().code(),
-    });
-    let st = state.downgrade();
-    cx.spawn(async move |cx| {
-        if let Ok(Err(e)) = crate::runtime::run(async move { api.send_interaction(&body).await }).await {
-            let _ = st.update(cx, |s, cx| s.show_error(crate::errors::error_text(&e), cx));
-        }
-    })
-    .detach();
+    match serde_json::from_value::<zrzur_core::models::ApplicationCommand>(command.clone()) {
+        Ok(c) => crate::ui::interactions::run_command(state, channel, &c, vec![], Some(target.to_owned()), cx),
+        Err(e) => log::warn!("[apps] command not read: {e}"),
+    }
 }

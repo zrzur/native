@@ -207,18 +207,6 @@ pub fn prewarm() {
     }
 }
 
-/// (fixW) While you are in a call: the capturers that list the screens and
-/// windows are made ahead (the screen's takes about 300 ms), at most once
-/// every 5 minutes (the sources thread keeps them 10 minutes)
-pub fn keep_warm() {
-    static LAST: parking_lot::Mutex<Option<Instant>> = parking_lot::Mutex::new(None);
-    let mut last = LAST.lock();
-    if last.is_none_or(|at| at.elapsed() > Duration::from_secs(300)) {
-        *last = Some(Instant::now());
-        zrzur_voice::screen::warm();
-    }
-}
-
 fn start_refresh() {
     {
         let mut c = CACHE.lock();
