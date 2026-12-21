@@ -439,6 +439,8 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                         .justify_center()
                         .rounded(px(16.))
                         .bg(tok::bg_input())
+                        // (trial, Maher) the edge of Join beside it, in a neutral tone
+                        .shadow(crate::ui::kit::button::neutral_edge(None, &crate::ui::frame::tok::current()))
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_hover()))
                         .child(icon(if mic_on { "microphone" } else { "microphone-slash" }, 20., if mic_on { tok::fg_primary() } else { tok::danger() }))

@@ -215,6 +215,48 @@ pub fn filled_look(e: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
         .focus_visible(move |s| s.shadow(sh_focus))
 }
 
+/// (trial, Maher) The neutral fills get an edge like the accent button's.
+/// `false` switches the whole trial off: every button is as it was before.
+pub const NEUTRAL_EDGE: bool = true;
+
+/// [`NEUTRAL_EDGE`]; development builds can leave it out for a picture of
+/// the buttons as they were (`ZRZUR_NO_EDGE=1`)
+pub fn neutral_on() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    NEUTRAL_EDGE && !*OFF.get_or_init(|| cfg!(debug_assertions) && std::env::var_os("ZRZUR_NO_EDGE").is_some())
+}
+
+/// (trial, see [`NEUTRAL_EDGE`]) The accent button's edge for a neutral
+/// fill: the same 1 px light from above falling softly into the fill, and in
+/// place of the coloured glow a shade along the bottom and under it. Weaker than the accent's, and static. All
+/// from the theme: on dark the ink is the light and the app's ground the
+/// shade, on light the paper is the light and the ink the shade. `tone` is
+/// the ink of a tinted fill (muted: `danger`); `None` is `fg_primary`.
+pub fn neutral_edge(tone: Option<Hsla>, t: &crate::theme::Tokens) -> Vec<gpui::BoxShadow> {
+    if !neutral_on() {
+        return vec![];
+    }
+    let edge = |color: Hsla, y: f32, blur: f32, inset: bool| gpui::BoxShadow {
+        color,
+        offset: gpui::point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(0.),
+        inset,
+    };
+    let ink = tone.unwrap_or(t.fg_primary);
+    let (light, shade) = if t.dark {
+        // a tint is darker than the white ink: a little more of it
+        (ink.opacity(if tone.is_some() { 0.26 } else { 0.20 }), t.bg_app.opacity(0.45))
+    } else {
+        (t.bg_chat.opacity(0.6), ink.opacity(0.08))
+    };
+    // the light along the top, how it falls into the fill, the shade along
+    // the bottom, and the little depth under it
+    let fall = light.opacity(if t.dark { 0.45 } else { 0.8 });
+    let under = if t.dark { gpui::black().opacity(0.45) } else { t.fg_primary.opacity(0.10) };
+    vec![edge(light, 1., 0., true), edge(fall, 6., 10., true), edge(shade, -1., 0., true), edge(under, 3., 8., false)]
+}
+
 /// (lane buttons) The web's primary-action touch (Flow.tsx `.z-auth-button`:
 /// `inset 0 1px 0 rgb(255 255 255 / .18), 0 8px 24px -12px
 /// color-mix(<fill> 80%, transparent)`), worn by every solid fill (Maher:
@@ -241,6 +283,7 @@ pub fn lift(variant: ButtonVariant, fill: Option<Hsla>, t: &crate::theme::Tokens
         (_, Some(c)) if c.a > 0.5 => vec![light(0.18), glow(c)],
         (ButtonVariant::Filled, _) => vec![light(0.18), glow(t.accent)],
         (ButtonVariant::Error, _) => vec![light(0.18), glow(t.danger_strong)],
+        (ButtonVariant::Tonal | ButtonVariant::Elevated, _) if neutral_on() => neutral_edge(None, t),
         (ButtonVariant::Tonal | ButtonVariant::Elevated, _) => vec![light(0.05)],
         _ => vec![],
     }

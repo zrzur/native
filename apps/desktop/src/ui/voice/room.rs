@@ -364,6 +364,19 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
         Tone::On => (tok::on_accent(), crate::ui::frame::tok::current().accent_fill, tok::accent_hover()),
         Tone::Danger => (tok::on_accent(), tok::danger_strong(), crate::ui::frame::mix(gpui::black(), tok::danger_strong(), 0.12)),
     };
+    // (trial, Maher) the kit's edge on the tile: the neutral one, muted in
+    // its red, and the solid fills (camera on, hang up) as the kit's buttons
+    let edge = {
+        use crate::ui::kit::{ButtonVariant, button};
+        let t = crate::ui::frame::tok::current();
+        match tone {
+            _ if disabled || !button::neutral_on() => vec![],
+            Tone::Neutral => button::neutral_edge(None, &t),
+            Tone::Off => button::neutral_edge(Some(fg), &t),
+            Tone::On => button::lift(ButtonVariant::Filled, None, &t),
+            Tone::Danger => button::lift(ButtonVariant::Error, None, &t),
+        }
+    };
     // (lane fixJ) Discord's call buttons: the tile gives in on a press and
     // springs back, the icon rises a little on hover; hang up wiggles
     let feel = if tone == Tone::Danger { alive::Feel::wiggle() } else { alive::Feel::lift() };
@@ -396,7 +409,8 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
                         .left(px(k))
                         .right(px(k))
                         .rounded(px(14. - k))
-                        .bg(crate::ui::kit::presence::lerp_color(bg, hover, pose.hover)),
+                        .bg(crate::ui::kit::presence::lerp_color(bg, hover, pose.hover))
+                        .shadow(edge),
                 )
                 .child(super::vector_icon(glyph, 22., fg).with_transformation(pose.transformation()))
                 .into_any_element()
