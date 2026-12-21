@@ -460,7 +460,8 @@ impl Picker {
             // the commentary room's cap comes last
             let limit = voice::share_limit(api).await.capped(cap);
             let _ = this.update(cx, |p, cx| {
-                p.qualities = limit.offered();
+                // (0058 B6) every size and frame rate allowed, chosen apart
+                p.qualities = limit.combos();
                 // `offeredQuality`: the saved one when offered, else the
                 // nearest one below it (720p 30 when nothing was saved)
                 let saved = crate::ui::modals::voice_dialogs::screen_share_saved().quality;
@@ -633,6 +634,22 @@ impl Picker {
 
     fn limit(&self) -> Limit {
         self.qualities.get(self.quality).copied().unwrap_or(Limit::BASIC)
+    }
+
+    /// (0058 B6) A size or a frame rate picked: the other one stays when the
+    /// pair is allowed, else the nearest allowed below it (else the lowest)
+    fn pick(&mut self, height: Option<u32>, fps: Option<u32>) {
+        let now = self.limit();
+        let (h, f) = (height.unwrap_or(now.height), fps.unwrap_or(now.fps));
+        let at = self
+            .qualities
+            .iter()
+            .position(|q| q.height == h && q.fps == f)
+            .or_else(|| self.qualities.iter().position(|q| q.height == h && q.fps <= f))
+            .or_else(|| self.qualities.iter().rposition(|q| q.height == h));
+        if let Some(i) = at {
+            self.quality = i;
+        }
     }
 
     fn is_hd(&self) -> bool {
@@ -1037,10 +1054,25 @@ impl Picker {
             .child(self.mode_row("share-mode-gaming", t("Gaming").into_owned(), gaming_sub, !self.custom, false, cx))
             .child(self.mode_row("share-mode-custom", t("Custom").into_owned(), custom_sub, self.custom, true, cx));
         if self.custom {
+            // (0058 B6) the size and the frame rate apart, as Discord's two rows
+            let now = self.limit();
+            let mut heights: Vec<u32> = self.qualities.iter().map(|q| q.height).collect();
+            heights.dedup();
+            heights.sort_unstable();
+            let mut rates: Vec<u32> = self.qualities.iter().filter(|q| q.height == now.height).map(|q| q.fps).collect();
+            rates.sort_unstable();
+            rates.dedup();
+            let mut sizes = crate::ui::kit::hrow().gap(px(6.)).px(px(10.)).pb(px(4.));
+            for h in heights {
+                sizes = sizes.child(Self::chip(SharedString::from(format!("share-res:{h}")), now.height == h, format!("{h}p")).on_click(cx.listener(move |p, _, _, cx| {
+                    p.pick(Some(h), None);
+                    cx.notify();
+                })));
+            }
             let mut quality = crate::ui::kit::hrow().gap(px(6.)).px(px(10.)).pb(px(4.));
-            for (i, q) in self.qualities.iter().enumerate() {
-                quality = quality.child(Self::chip(SharedString::from(format!("share-q:{i}")), self.quality == i, format!("{}p {}", q.height, q.fps)).on_click(cx.listener(move |p, _, _, cx| {
-                    p.quality = i;
+            for f in rates {
+                quality = quality.child(Self::chip(SharedString::from(format!("share-fps:{f}")), now.fps == f, format!("{f} FPS")).on_click(cx.listener(move |p, _, _, cx| {
+                    p.pick(None, Some(f));
                     cx.notify();
                 })));
             }
@@ -1051,7 +1083,13 @@ impl Picker {
                     cx.notify();
                 })));
             }
-            card = card.child(section(t("Quality").into_owned())).child(quality).child(section(t("Optimise for").into_owned())).child(contents);
+            card = card
+                .child(section(t("Resolution").into_owned()))
+                .child(sizes)
+                .child(section(t("Frame rate").into_owned()))
+                .child(quality)
+                .child(section(t("Optimise for").into_owned()))
+                .child(contents);
         }
         // the sound of the computer (Windows only: the system's loopback)
         if zrzur_voice::loopback::supported() {

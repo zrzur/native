@@ -670,9 +670,12 @@ pub fn divider() -> gpui::Div {
     div().h(px(1.)).mx(px(10.)).my(px(5.)).bg(look::float_divider())
 }
 
-/// `.z-voice-menu-heading`
+/// `.z-voice-menu-heading`; (0058) it starts on the language's side, as
+/// the rows do (a Latin name under Arabic rows sat on the left)
 pub fn heading(text: impl Into<SharedString>) -> gpui::Div {
     div()
+        .flex()
+        .when(crate::ui::is_rtl(), |d| d.justify_end())
         .px(px(10.))
         .py(px(7.))
         .text_size(px(11.))

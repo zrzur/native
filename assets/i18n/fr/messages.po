@@ -50832,3 +50832,9 @@ msgstr "Afficher ma caméra"
 
 msgid "Show people without video"
 msgstr "Afficher les personnes sans vidéo"
+
+msgid "Resolution"
+msgstr "Résolution"
+
+msgid "Frame rate"
+msgstr "Fréquence d’images"

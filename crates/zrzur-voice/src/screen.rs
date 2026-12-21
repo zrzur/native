@@ -69,6 +69,27 @@ impl Limit {
         list
     }
 
+    /// (0058 B6) Every size and frame rate the account allows, chosen apart
+    /// (as Discord's Resolution and Frame rate rows): 1080p when allowed and
+    /// 720p, each at 15 / 30 / 60 / 120 FPS up to the allowed rate; best
+    /// first. `offered` stays the short list of the settings page.
+    pub fn combos(self) -> Vec<Limit> {
+        let mut sizes = vec![];
+        if self.width >= 1920 && self.height >= 1080 {
+            sizes.push((1920, 1080));
+        }
+        sizes.push((1280, 720));
+        let mut list = vec![];
+        for (width, height) in sizes {
+            for fps in [120, 60, 30, 15] {
+                if fps <= self.fps {
+                    list.push(Limit { width, height, fps });
+                }
+            }
+        }
+        list
+    }
+
     /// `capShareLimits`: a commentary room's cap (720 = 720p 30, 1080 =
     /// 1080p 60) comes last, never above it: the size stays when it fits
     /// in the cap's, else the cap's; the lower frame rate
@@ -755,5 +776,10 @@ mod tests {
         let unlimited = Limit::from_entitlements(&serde_json::json!({"video_resolution": [0, 0], "video_framerate": 120}));
         assert_eq!(unlimited.offered().first().map(|q| q.label()).unwrap(), "1080p · 120 FPS");
         assert_eq!(Limit::BASIC.offered(), vec![Limit::BASIC]);
+        // chosen apart: 720p 30 and 15 for everyone, 1080p and 60 with the account's limit
+        let names = |l: Limit| l.combos().into_iter().map(Limit::name).collect::<Vec<_>>();
+        assert_eq!(names(Limit::BASIC), ["720p30", "720p15"]);
+        assert_eq!(names(l), ["1080p60", "1080p30", "1080p15", "720p60", "720p30", "720p15"]);
+        assert_eq!(unlimited.combos().first().copied(), Some(Limit { width: 1920, height: 1080, fps: 120 }));
     }
 }

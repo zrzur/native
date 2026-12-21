@@ -52511,3 +52511,9 @@ msgstr "Show my own camera"
 
 msgid "Show people without video"
 msgstr "Show people without video"
+
+msgid "Resolution"
+msgstr "Resolution"
+
+msgid "Frame rate"
+msgstr "Frame rate"

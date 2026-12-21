@@ -52674,3 +52674,9 @@ msgstr "إظهار كاميرتي"
 
 msgid "Show people without video"
 msgstr "إظهار من ليس لديهم فيديو"
+
+msgid "Resolution"
+msgstr "الدقة"
+
+msgid "Frame rate"
+msgstr "معدل الإطارات"

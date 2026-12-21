@@ -50832,3 +50832,9 @@ msgstr "显示我的摄像头"
 
 msgid "Show people without video"
 msgstr "显示没有视频的人"
+
+msgid "Resolution"
+msgstr "分辨率"
+
+msgid "Frame rate"
+msgstr "帧率"

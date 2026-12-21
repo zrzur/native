@@ -50832,3 +50832,9 @@ msgstr "Показывать мою камеру"
 
 msgid "Show people without video"
 msgstr "Показывать участников без видео"
+
+msgid "Resolution"
+msgstr "Разрешение"
+
+msgid "Frame rate"
+msgstr "Частота кадров"
