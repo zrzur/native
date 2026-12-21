@@ -834,7 +834,7 @@ impl Page {
                                 .max_w(px(420.))
                                 .px(px(16.))
                                 .text_center()
-                                .text_size(px(12.5))
+                                .text_size(px(13.))
                                 .line_height(px(18.))
                                 .text_color(tok::fg_muted())
                                 .child(crate::ui::dir_text::says(t("Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings.")))

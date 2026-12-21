@@ -1,7 +1,7 @@
 //! What the person is doing right now (`activity/ProfileActivity.tsx`,
 //! `activityText.ts`, `ActivityArt.tsx`): one panel per source, the main
 //! one first, each with its picture (only from Zrzur's own servers; a
-//! letter tile without one), what it is, since when, and its links through
+//! the kind's icon without one), what it is, since when, and its links through
 //! the link warning; "Ask to join" when the game takes people in.
 
 use std::rc::Rc;
@@ -110,21 +110,27 @@ fn safe_url(url: &str) -> Option<String> {
     (!authority.is_empty() && !authority.contains('@') && !url.chars().any(char::is_whitespace)).then(|| url.to_owned())
 }
 
-/// `tileLetter`
-fn letter(name: &str) -> String {
-    name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into())
+/// The kind's own icon, bare, for an activity without a picture (it was a
+/// letter on a pale pink disc, which no coloured profile could carry)
+fn kind_icon(kind: &v0::ActivityType) -> &'static str {
+    match kind {
+        v0::ActivityType::Listening => "headphones",
+        v0::ActivityType::Watching => "monitor",
+        v0::ActivityType::Streaming => "monitor-arrow-up",
+        v0::ActivityType::Competing => "trophy",
+        v0::ActivityType::Using => "app-window",
+        _ => "game-controller",
+    }
 }
 
-/// `ActivityArt` (card): the picture, or the letter on a soft circle, and
-/// the small picture on the end corner.
-fn art(name: &str, large: Option<String>, badge: Option<String>) -> gpui::Div {
+/// `ActivityArt` (card): the picture, or the kind's icon, and the small
+/// picture on the end corner.
+fn art(kind: &v0::ActivityType, large: Option<String>, badge: Option<String>) -> gpui::Div {
     let rtl = crate::ui::is_rtl();
     let mut tile = div().relative().flex_shrink_0().size(px(56.)).flex().items_center().justify_center();
     tile = match large {
         Some(url) => tile.child(img(SharedString::from(url)).size(px(56.)).rounded(px(12.)).object_fit(ObjectFit::Contain)),
-        None => tile.rounded_full().bg(tok::accent().opacity(0.12)).child(
-            div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::accent()).child(letter(name)),
-        ),
+        None => tile.child(icons::icon(kind_icon(kind), 36., super::tone::fg_primary())),
     };
     tile.when_some(badge, |d, url| {
         d.child(
@@ -214,7 +220,7 @@ pub fn render(
             .items_center()
             .gap(px(12.))
             .min_w(px(0.))
-            .child(art(&a.name, main, badge))
+            .child(art(&a.kind, main, badge))
             .child(
                 v_flex()
                     .flex_1()
@@ -332,7 +338,7 @@ pub fn label(a: &v0::UserActivity) -> String {
 
 /// (lane gaps) `ActivityLine` / `ActivityLineBody`: one line under a name in
 /// the member list and the DM list, the main activity's own small picture
-/// (16, `ActivityArt size="line"`; a letter on a soft circle without one)
+/// (16, `ActivityArt size="line"`; the kind's icon without one)
 /// and "Playing <name>", 12/16 secondary. Nothing without an activity.
 pub fn line(s: &AppState, user: &v0::User) -> Option<gpui::AnyElement> {
     let a = shown(&user.activities).into_iter().next()?;
@@ -341,9 +347,7 @@ pub fn line(s: &AppState, user: &v0::User) -> Option<gpui::AnyElement> {
     let art = match picture {
         // `picture` contain + 22 % corners
         Some(url) => art.child(img(SharedString::from(url)).size(px(16.)).rounded(px(3.5)).object_fit(ObjectFit::Contain)),
-        None => art.rounded_full().bg(tok::accent().opacity(0.12)).child(
-            div().text_size(px(10.)).line_height(px(10.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::accent()).child(letter(&a.name)),
-        ),
+        None => art.child(icons::icon(kind_icon(&a.kind), 14., tok::fg_secondary())),
     };
     let text = label(&a);
     Some(
@@ -359,4 +363,46 @@ pub fn line(s: &AppState, user: &v0::User) -> Option<gpui::AnyElement> {
             .child(div().min_w(px(0.)).truncate().child(crate::ui::dir_text::auto_one(&text)))
             .into_any_element(),
     )
+}
+
+/// Debug builds: `activity me <playing|listening|watching|none>` puts made-up
+/// activities on a user in this window's memory only (nothing is sent), to
+/// look at the panel and the line.
+#[cfg(debug_assertions)]
+pub fn dev(state: &gpui::Entity<AppState>, who: &str, what: &str, cx: &mut App) {
+    let now = chrono::Utc::now();
+    let ago = |minutes: i64| (now - chrono::Duration::minutes(minutes)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let list = match what {
+        "none" => serde_json::json!([]),
+        "listening" => serde_json::json!([{ "source": "Rpc", "type": "Listening", "name": "Test music", "details": "A track with a rather long name to cut off", "state": "An artist", "started_at": ago(2) }]),
+        "watching" => serde_json::json!([{ "source": "Rpc", "type": "Watching", "name": "Test film", "started_at": ago(75) }]),
+        _ => serde_json::json!([
+            { "source": "Rpc", "type": "Playing", "name": "Test game", "details": "Level 4", "state": "In a group (2 of 4)", "started_at": ago(42), "join_requests": "Mutual" },
+            { "source": "Desktop", "type": "Using", "name": "Test editor", "started_at": ago(190), "buttons": [{ "label": "Page", "url": "https://example.test/" }] },
+        ]),
+    };
+    let list: Vec<v0::UserActivity> = match serde_json::from_value(list) {
+        Ok(list) => list,
+        Err(e) => return log::warn!("activity: {e}"),
+    };
+    state.update(cx, |s, cx| {
+        if let Some(mut user) = s.store.user(who).cloned() {
+            user.activities = list;
+            s.store.upsert_user(user);
+            cx.notify();
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_kind_has_its_icon() {
+        use v0::ActivityType::*;
+        for kind in [Playing, Listening, Watching, Streaming, Competing, Using] {
+            assert!(icons::exists(kind_icon(&kind)), "{kind:?}");
+        }
+    }
 }

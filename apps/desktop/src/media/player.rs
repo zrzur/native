@@ -746,7 +746,7 @@ impl Render for Player {
                 .flex()
                 .when(rtl, |d| d.flex_row_reverse())
                 .bg(linear_gradient(180., linear_color_stop(tokens::rgba(8, 10, 18, 0.7), 0.), linear_color_stop(clear, 1.)))
-                .child(div().min_w_0().truncate().text_size(px(17.)).font_weight(gpui::FontWeight::SEMIBOLD).child(name))
+                .child(div().min_w_0().truncate().text_size(px(18.)).font_weight(gpui::FontWeight::SEMIBOLD).child(name))
         });
         // the controls come quickly and leave gently
         let shown = |el: gpui::Div, id: &'static str| {
