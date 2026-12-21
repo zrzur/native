@@ -71,6 +71,7 @@ pub fn forget_account() {
         c.restored = true;
     });
     PLACE_ROUTES.with(|m| m.borrow_mut().clear());
+    glide::forget_except(&[]);
     save(None);
 }
 
@@ -331,18 +332,10 @@ pub fn start(state: &Entity<AppState>, cx: &mut App) {
     with(|c| c.state = Some(state.downgrade()));
     cx.observe(state, |st, cx| sync(&st, cx)).detach();
     sync(state, cx);
-    // a tab behind the others in a call shows the call's time, once a second
-    cx.spawn(async move |cx| {
-        loop {
-            cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
-            let tick = cx.update(|cx| strip::ticks() && crate::voice::current_channel(cx).is_some());
-            if tick {
-                // the strip is in the main window only (redraw.rs)
-                cx.update(|cx| crate::redraw::main(cx));
-            }
-        }
-    })
-    .detach();
+    // (0058 A5) a tab behind the others in a call shows the call's time: the
+    // time itself asks for its next redraw while it is drawn
+    // (`strip::render`); this used to wake every second for the app's life,
+    // tabs on or off, in a call or not
 }
 
 /// The window's width changed: split view needs 1000 px
@@ -365,7 +358,13 @@ fn sync(state: &Entity<AppState>, cx: &mut App) {
     let current = with(|c| c.tabs.clone());
     if !on {
         if current.is_some() {
-            with(|c| c.tabs = None);
+            // (0058) turned off: nothing of the tabs stays (closed tabs, the
+            // strip's motion records, the side view)
+            with(|c| {
+                c.tabs = None;
+                c.closed.clear();
+            });
+            glide::forget_except(&[]);
             save(None);
         }
         with(|c| c.last = here);
@@ -409,6 +408,11 @@ fn sync(state: &Entity<AppState>, cx: &mut App) {
 fn put(state: &Entity<AppState>, wanted: TabsState, follow: bool, cx: &mut App) {
     let before = with(|c| c.tabs.clone());
     let next = logic::one_video_tab(before.as_ref(), &wanted, is_video);
+    // (0058) a closed tab frees what it held: its motion records go with it
+    if before.as_ref().is_some_and(|b| b.tabs.len() > next.tabs.len()) {
+        let open: Vec<&str> = next.tabs.iter().map(|t| t.id.as_str()).collect();
+        glide::forget_except(&open);
+    }
     with(|c| c.tabs = Some(next.clone()));
     save(Some(&next));
     if follow || next != wanted {
@@ -571,6 +575,8 @@ pub fn side_navigated(path: &str, cx: &mut App) {
 fn code_of(key: &str) -> String {
     match key {
         "tab" => "Tab".into(),
+        "pagedown" => "PageDown".into(),
+        "pageup" => "PageUp".into(),
         k if k.len() == 1 && k.as_bytes()[0].is_ascii_alphabetic() => format!("Key{}", k.to_ascii_uppercase()),
         k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() => format!("Digit{k}"),
         k => k.to_owned(),
@@ -580,8 +586,7 @@ fn code_of(key: &str) -> String {
 /// The tab keys (Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+1…9, Ctrl+Shift+T/P), from
 /// the shell's key handler; `true` when the key was a tab command
 pub fn on_key(ev: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
-    let Some(cur) = tabs() else { return false };
-    if ev.is_held {
+    if !bar_visible() || ev.is_held {
         return false;
     }
     let m = &ev.keystroke.modifiers;
@@ -594,6 +599,22 @@ pub fn on_key(ev: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
         is_composing: false,
     };
     let Some(key) = tab_key_for(&like, cfg!(target_os = "macos"), true) else { return false };
+    run(key, window, cx)
+}
+
+/// (0058 tabs) The shortcuts screen's tab shortcuts (`tab_new` … Alt+Shift
+/// on Windows and Linux, changeable): they were listed there but did
+/// nothing. `true` when tabs are on and it was taken.
+pub fn shortcut(id: zrzur_logic::keybinds::keymap::ShortcutId, window: &mut Window, cx: &mut App) -> bool {
+    match zrzur_logic::state::tabs_keys::tab_shortcut(id.as_str()) {
+        Some(key) if bar_visible() => run(key, window, cx),
+        _ => false,
+    }
+}
+
+/// One tab command, from a key or a shortcut
+fn run(key: TabKey, window: &mut Window, cx: &mut App) -> bool {
+    let Some(cur) = tabs() else { return false };
     if window.has_active_dialog(cx) {
         return false;
     }
@@ -626,6 +647,7 @@ pub fn on_key(ev: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
         }),
         TabKey::Cycle(step) => update(cx, |s| logic::cycle_tab(s, step)),
         TabKey::Position(i) => update(cx, |s| logic::activate_tab_at(s, i)),
+        TabKey::Last => update(cx, |s| logic::activate_tab_at(s, s.tabs.len().saturating_sub(1))),
         TabKey::Split if cur.split.is_some() => close_split(cx),
         TabKey::Split => split(None, cx),
         TabKey::SplitFocus if cur.split.is_some() => {
@@ -684,6 +706,18 @@ pub fn dev(arg: &str, cx: &mut App) {
         "back" => go(-1, cx),
         "forward" => go(1, cx),
         "reopen" => reopen(cx),
+        // the tabs as they are, on stdout (picture scripts check them)
+        "dump" => match tabs() {
+            Some(t) => {
+                let row: Vec<String> = t
+                    .tabs
+                    .iter()
+                    .map(|tab| format!("{}{}{}", if tab.id == t.active { "*" } else { "" }, if tab.pinned { "^" } else { "" }, tab_path(tab)))
+                    .collect();
+                println!("tabs: {} split {:?} closed {}", row.join(" | "), t.split, with(|c| c.closed.len()));
+            }
+            None => println!("tabs: off"),
+        },
         _ => {}
     }
 }

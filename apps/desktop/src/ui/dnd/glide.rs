@@ -76,6 +76,12 @@ pub fn pos_of(key: &str) -> Option<(f32, f32)> {
     SEEN.with(|s| s.borrow().get(key).map(|x| (x.pos, f32::from(x.size))))
 }
 
+/// (0058) Forget the elements whose keys match (gone for good: a closed
+/// tab), so the map does not keep every key ever drawn.
+pub fn forget_where(gone: impl Fn(&str) -> bool) {
+    SEEN.with(|s| s.borrow_mut().retain(|k, _| !gone(k)));
+}
+
 /// Ends every running glide whose key starts with `prefix` (a drop lands
 /// where the rows will be, not where they are mid-glide).
 pub fn finish(prefix: &str) {

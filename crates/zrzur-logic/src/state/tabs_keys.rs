@@ -7,7 +7,8 @@
 //! tabs:
 //! - Ctrl+T new tab (opens the quick switcher), Ctrl+W close the tab
 //! - Ctrl+Tab / Ctrl+Shift+Tab next / previous, wrapping around
-//! - Ctrl+1 … Ctrl+9 a tab by its position
+//! - Ctrl+1 … Ctrl+8 a tab by its position, Ctrl+9 the last tab (as browsers)
+//! - Ctrl+PageDown / Ctrl+PageUp next / previous (Windows and Linux)
 //! - Ctrl+Shift+P pin or unpin the tab
 //! - Ctrl+Shift+T the last closed tab back
 //!
@@ -24,6 +25,8 @@ pub enum TabKey {
     Cycle(i8),
     /// 0-based position
     Position(usize),
+    /// the last tab (Ctrl+9, as in browsers)
+    Last,
     Split,
     SplitFocus,
     Swap,
@@ -74,6 +77,15 @@ pub fn tab_key_for(event: &KeyLike, is_mac: bool, native: bool) -> Option<TabKey
         return Some(TabKey::Cycle(if event.shift { -1 } else { 1 }));
     }
 
+    // Ctrl+PageDown / Ctrl+PageUp, as browsers on Windows and Linux
+    if !is_mac && event.ctrl && !event.meta && !event.shift {
+        match event.code.as_str() {
+            "PageDown" => return Some(TabKey::Cycle(1)),
+            "PageUp" => return Some(TabKey::Cycle(-1)),
+            _ => {}
+        }
+    }
+
     let modifier = if is_mac {
         event.meta && !event.ctrl
     } else {
@@ -92,7 +104,10 @@ pub fn tab_key_for(event: &KeyLike, is_mac: bool, native: bool) -> Option<TabKey
         }
         // ^Digit([1-9])$
         if let Some(d) = event.code.strip_prefix("Digit") {
-            if d.len() == 1 && matches!(d.as_bytes()[0], b'1'..=b'9') {
+            if d == "9" {
+                return Some(TabKey::Last);
+            }
+            if d.len() == 1 && matches!(d.as_bytes()[0], b'1'..=b'8') {
                 return Some(TabKey::Position((d.as_bytes()[0] - b'1') as usize));
             }
         }
@@ -213,7 +228,7 @@ mod tests {
         );
         assert_eq!(
             tab_key_for(&meta("Digit9"), true, true),
-            Some(TabKey::Position(8))
+            Some(TabKey::Last)
         );
     }
 
@@ -233,6 +248,18 @@ mod tests {
     }
 
     // ---- extra ----
+
+    #[test]
+    fn ctrl_9_is_the_last_tab_and_page_keys_cycle() {
+        assert_eq!(tab_key_for(&ctrl("Digit9"), false, true), Some(TabKey::Last));
+        assert_eq!(tab_key_for(&ctrl("Digit8"), false, true), Some(TabKey::Position(7)));
+        assert_eq!(tab_key_for(&ctrl("PageDown"), false, true), Some(TabKey::Cycle(1)));
+        assert_eq!(tab_key_for(&ctrl("PageUp"), false, true), Some(TabKey::Cycle(-1)));
+        // Ctrl+Shift+PageDown moves a tab in browsers: not ours
+        assert_eq!(tab_key_for(&ctrl_shift("PageDown"), false, true), None);
+        // a Mac's Control+PageDown is not a tab key
+        assert_eq!(tab_key_for(&ctrl("PageDown"), true, true), None);
+    }
 
     #[test]
     fn ctrl_shift_t_reopens_and_meta_blocks_on_windows() {

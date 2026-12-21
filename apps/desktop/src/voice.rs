@@ -553,6 +553,11 @@ impl VoiceState {
     fn on_event(&mut self, event: CallEvent, app: &Entity<AppState>, cx: &mut Context<Self>) {
         crate::startup::count("voice call events");
         let applied = self.session.apply(&event);
+        // (0058) when this call began for us: the tab bar's call time read it,
+        // but only made-up calls set it, so a real call's tab showed no time
+        if self.joined_at.is_none() && self.session.phase == Phase::Connected {
+            self.joined_at = Some(Instant::now());
+        }
         // `playSound("userJoinVoice")` once you are in or someone joins,
         // `participantDisconnected` (deferred: the sound reads the speakers
         // from this entity)
@@ -664,7 +669,7 @@ pub fn dev_fake_call(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         more.sort();
         ids.extend(more);
         ids.truncate(count);
-        println!("fake call: /server/{server}/channel/{channel} with {}", ids.len());
+        println!("fake call: /server/{server}/channel/{channel} with {} ({})", ids.len(), ids.join(" "));
         (me, ids)
     };
     entity(cx).update(cx, |v, cx| {
@@ -759,6 +764,9 @@ enum How {
 
 fn join_with(state: &Entity<AppState>, channel: &str, how: How, cx: &mut App) {
     let v = entity(cx);
+    // (0058) push to talk and the threshold in place before the microphone
+    // sends; the voice check, asleep at rest, keeps looking during the call
+    crate::ui::settings::voice_live::apply_now(cx);
     {
         let vs = v.read(cx);
         let here = vs.channel.as_deref() == Some(channel);

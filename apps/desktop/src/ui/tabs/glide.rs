@@ -137,6 +137,26 @@ where
     })
 }
 
+/// (0058) Forget the tabs no longer open (closed, or tabs turned off): when
+/// each was first drawn, and the row's slide places (`tab-slide:<id>`).
+pub fn forget_except(open: &[&str]) {
+    SEEN.with(|s| s.borrow_mut().retain(|id, _| open.contains(&id.as_str())));
+    LAST.with(|l| l.borrow_mut().retain(|(id, _)| open.contains(&id.as_str())));
+    GLIDE.with(|g| {
+        let mut g = g.borrow_mut();
+        if g.as_ref().is_some_and(|x| !open.contains(&x.to.as_str())) {
+            *g = None;
+        }
+    });
+    crate::ui::dnd::glide::forget_where(|key| key.strip_prefix("tab-slide:").is_some_and(|id| !open.contains(&id)));
+}
+
+/// How many tabs the strip's motion still remembers (tests)
+#[cfg(test)]
+pub fn remembered() -> usize {
+    SEEN.with(|s| s.borrow().len())
+}
+
 /// Dev command `kit-motion-tab-<n>`: switch to tab n as a pointer press does.
 pub fn dev_switch(n: usize, cx: &mut gpui::App) {
     let Some(all) = super::tabs() else { return };
@@ -184,5 +204,21 @@ impl gpui::RenderOnce for HoverTab {
             .h(px(32.))
             .child(tab_in(item.flex_1(), &self.id))
             .child(sensor)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn closed_tabs_are_forgotten() {
+        let item = || gpui::div();
+        let _ = super::tab_in(item(), "a");
+        let _ = super::tab_in(item(), "b");
+        let _ = super::tab_in(item(), "c");
+        assert_eq!(super::remembered(), 3);
+        super::forget_except(&["b"]);
+        assert_eq!(super::remembered(), 1);
+        super::forget_except(&[]);
+        assert_eq!(super::remembered(), 0);
     }
 }

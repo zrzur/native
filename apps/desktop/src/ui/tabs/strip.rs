@@ -348,7 +348,19 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             None => l.name.clone(),
         };
         let end: Option<AnyElement> = if let Some(ms) = n.since {
-            Some(div().flex_none().pr(px(4.)).text_size(px(12.)).text_color(fg).child(call_time(ms)).into_any_element())
+            Some(
+                crate::ui::kit::tabular(div())
+                    .relative()
+                    .flex_none()
+                    .px(px(4.))
+                    .text_size(px(12.))
+                    .text_color(fg)
+                    // ticks while drawn, sleeps once the tab is in front or gone
+                    .child(crate::ui::voice::preview::tick_each_second().absolute().size_0())
+                    // digits read left to right in Arabic too
+                    .child(format!("\u{2066}{}\u{2069}", call_time(ms)))
+                    .into_any_element(),
+            )
         } else if n.mentions > 0 {
             let text = if n.mentions > 99 { "99+".to_owned() } else { n.mentions.to_string() };
             Some(
@@ -447,6 +459,21 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
                     )
                     .children(end),
             )
+            // (0058) a pinned tab says so where the close button would be (it
+            // looked like any other tab and had no close button)
+            .when(tab.pinned, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .size(px(22.))
+                        .when(!rtl, |d| d.mr(px(3.)))
+                        .when(rtl, |d| d.ml(px(3.)))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon("push-pin", 13., tok::fg_muted())),
+                )
+            })
             .when(closable, |d| {
                 d.child(
                     div()
@@ -685,11 +712,6 @@ pub fn dev_drag(cmd: &str, rest: &str, cx: &mut App) {
         }
         _ => {}
     }
-}
-
-/// The call's time ticks once a second while a tab behind shows it
-pub fn ticks() -> bool {
-    super::tabs().is_some()
 }
 
 #[allow(dead_code)]

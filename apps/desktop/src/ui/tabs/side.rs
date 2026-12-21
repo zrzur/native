@@ -132,6 +132,20 @@ impl PlaceView {
         }
     }
 
+    /// (0058) Let go of what it drew, before it goes
+    pub fn release(&mut self, cx: &mut Context<Self>) {
+        if let Some(p) = self.pages.take() {
+            for id in p.read(cx).place_ids(p.entity_id()) {
+                super::forget_place_route(id);
+            }
+        }
+        self.chat = None;
+        self.friends = None;
+        self.home = None;
+        self.discover = None;
+        self.teams = None;
+    }
+
     /// `room`: the room chat beside a call (drawn bare)
     fn chat(&mut self, channel: &str, room: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let key = if room { format!("room:{channel}") } else { channel.to_owned() };
@@ -258,7 +272,11 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
     let wide = window.viewport_size().width >= px(super::WIDE);
     super::set_wide(wide);
     let Some(path) = super::side_path().filter(|_| wide) else {
-        VIEW.with(|v| v.borrow_mut().take());
+        // (0058) the side closed: its page goes, and the places its pages
+        // showed with it (they stayed in the map for the app's life)
+        if let Some(view) = VIEW.with(|v| v.borrow_mut().take()) {
+            view.update(cx, |p, cx| p.release(cx));
+        }
         return main;
     };
     let view = VIEW.with(|v| {

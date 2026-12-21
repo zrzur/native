@@ -250,9 +250,11 @@ pub fn call_timer(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<A
     Some(timer_text(ms))
 }
 
-/// The timer's look, with its once-a-second redraw
-pub fn timer_text(ms: u64) -> AnyElement {
-    let tick = gpui::canvas(
+/// A redraw in a second, asked for while this is drawn: a running time on
+/// screen ticks, and nothing wakes once it is gone (one redraw for every
+/// timer on screen; the tab bar's call time uses it too)
+pub fn tick_each_second() -> gpui::Canvas<()> {
+    gpui::canvas(
         |_, _, cx: &mut App| {
             if !TICKING.with(|t| t.replace(true)) {
                 cx.spawn(async move |cx| {
@@ -265,8 +267,11 @@ pub fn timer_text(ms: u64) -> AnyElement {
         },
         |_, _, _, _| {},
     )
-    .absolute()
-    .size_0();
+}
+
+/// The timer's look, with its once-a-second redraw
+pub fn timer_text(ms: u64) -> AnyElement {
+    let tick = tick_each_second().absolute().size_0();
     crate::ui::kit::tabular(div())
         .relative()
         .flex_none()

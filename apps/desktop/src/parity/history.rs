@@ -52,6 +52,16 @@ fn still_there(s: &AppState, route: &Route) -> bool {
 }
 
 fn step(state: &Entity<AppState>, back: bool, cx: &mut App) {
+    // (0058 tabs) with tabs on, back and forward are the tab's own history,
+    // as the bar's arrows: the app-wide one crossed from tab to tab (a step
+    // back after a switch went to the other tab's place, in this tab)
+    if crate::ui::tabs::bar_visible() {
+        if state.read(cx).settings.is_some() {
+            state.update(cx, |s, cx| s.close_settings(cx));
+        }
+        crate::ui::tabs::go(if back { -1 } else { 1 }, cx);
+        return;
+    }
     let current = state.read(cx).route.clone();
     let target = {
         let Ok(mut h) = HISTORY.lock() else { return };

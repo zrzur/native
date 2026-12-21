@@ -263,6 +263,21 @@ impl Shell {
                     cx.propagate();
                 }
             }
+            // (0058 tabs) Alt+Shift+T, W, arrows, P, \, O, X, Z, D: the tab shortcuts
+            K::TabNew
+            | K::TabClose
+            | K::TabNext
+            | K::TabPrevious
+            | K::TabPin
+            | K::TabSplit
+            | K::TabSplitFocus
+            | K::TabSwap
+            | K::TabReopen
+            | K::TabDuplicate => {
+                if !super::tabs::shortcut(id, window, cx) {
+                    cx.propagate();
+                }
+            }
             K::ToggleStreamer => crate::parity::shortcuts::toggle_streamer(cx),
             K::SaveClip if in_call => crate::parity::shortcuts::save_clip(window, cx),
             _ => cx.propagate(),

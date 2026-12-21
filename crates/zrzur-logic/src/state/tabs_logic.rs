@@ -537,17 +537,29 @@ pub fn activate_tab_at(state: &TabsState, index: usize) -> TabsState {
     }
 }
 
-/// `cycleTab`: next (+1) or previous (-1) tab, wrapping around.
+/// `cycleTab`: next (+1) or previous (-1) tab, wrapping around, from the
+/// tab the person works in. In split view the other side is stepped over
+/// (it is already on screen), so the side with the focus goes through the
+/// tabs behind; with only the two sides open, the focus moves across.
 pub fn cycle_tab(state: &TabsState, step: i8) -> TabsState {
     let n = state.tabs.len() as i64;
     if n == 0 {
         return state.clone();
     }
-    let at = state
-        .position(&state.active)
-        .map(|i| i as i64)
-        .unwrap_or(-1);
-    activate_tab_at(state, (((at + step as i64) % n + n) % n) as usize)
+    let from = focused_tab(state).map(|t| t.id.clone()).unwrap_or_default();
+    let at = state.position(&from).map(|i| i as i64).unwrap_or(-1);
+    let other = split_tab(state).map(|side| {
+        if side.id == from {
+            state.active.clone()
+        } else {
+            side.id.clone()
+        }
+    });
+    let mut to = ((at + step as i64) % n + n) % n;
+    if n > 2 && other.as_deref() == state.tabs.get(to as usize).map(|t| t.id.as_str()) {
+        to = ((to + step as i64) % n + n) % n;
+    }
+    activate_tab_at(state, to as usize)
 }
 
 /// `moveTab`: a tab to another position (drag), clamped to the ends.
@@ -915,6 +927,26 @@ mod tests {
         assert_eq!(state.active, "a");
         state = cycle_tab(&state, 1);
         assert_eq!(state.active, "b");
+    }
+
+    #[test]
+    fn cycles_from_the_focused_side_over_the_other() {
+        // a | b beside it, the side has the focus: the side goes on to c, d
+        let state = split_pair(&make(4), "a", "b");
+        let next = cycle_tab(&state, 1);
+        assert_eq!((next.active.as_str(), next.split.as_deref()), ("a", Some("c")));
+        let next = cycle_tab(&next, 1);
+        assert_eq!(next.split.as_deref(), Some("d"));
+        // wrapping steps over the main view's tab
+        let next = cycle_tab(&next, 1);
+        assert_eq!(next.split.as_deref(), Some("b"));
+        // the main view has the focus: it steps over the side
+        let main = focus_side(&state, false);
+        let next = cycle_tab(&main, -1);
+        assert_eq!((next.active.as_str(), next.split.as_deref()), ("d", Some("b")));
+        // only the two sides: the focus moves across
+        let two = split_pair(&make(2), "a", "b");
+        assert_eq!(cycle_tab(&two, 1).side_focus, None);
     }
 
     #[test]
