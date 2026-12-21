@@ -9,8 +9,11 @@
 //!   keys) and "Keys work in games" is on: talk, push to mute, mute or
 //!   unmute, deafen or undeafen.
 //!
-//! [`start`] runs once after sign-in; it checks ten times a second whether
-//! anything changed (cheap: a few comparisons) and applies it.
+//! [`start`] runs once after sign-in. While you are in a call (or testing the
+//! keys, or a hook is still to be let go) it checks ten times a second
+//! whether anything changed (cheap: a few comparisons) and applies it; at
+//! rest it sleeps until [`wake`] (a join, the key test, a changed choice).
+//! (0058 A5: it used to wake ten times a second for the app's whole life.)
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -87,9 +90,47 @@ pub fn status() -> Option<Result<(), String>> {
 
 /// "Test your keys": listen even outside a call, and note what is heard.
 pub fn set_testing(on: bool) {
-    let mut live = LIVE.lock();
-    live.testing = on;
-    live.heard.clear();
+    {
+        let mut live = LIVE.lock();
+        live.testing = on;
+        live.heard.clear();
+    }
+    wake();
+}
+
+/// The sleeping check looks again (a call starts, the key test, a choice)
+pub fn wake() {
+    if let Some(tx) = WAKE.lock().as_ref() {
+        let _ = tx.unbounded_send(());
+    }
+}
+
+/// A join is starting: the microphone's choices (push to talk, the manual
+/// threshold) are in place before it sends anything, and the check wakes
+pub fn apply_now(cx: &mut App) {
+    if cx.has_global::<Started>() {
+        TICK.with(|t| {
+            let mut t = t.borrow_mut();
+            if let Some((last, tx)) = t.as_mut() {
+                tick(last, tx, cx);
+            }
+        });
+    }
+    wake();
+}
+
+static WAKE: Mutex<Option<futures::channel::mpsc::UnboundedSender<()>>> = Mutex::new(None);
+
+thread_local! {
+    /// what the check last applied, and where the hook's toggles go
+    static TICK: std::cell::RefCell<Option<(Option<(bool, u32, Option<i32>)>, std::sync::mpsc::Sender<Event>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Whether the check must keep looking ten times a second
+fn busy(cx: &App) -> bool {
+    let live = LIVE.lock();
+    crate::voice::current_channel(cx).is_some() || live.testing || live.hook.is_some()
 }
 
 pub fn testing() -> bool {
@@ -113,19 +154,33 @@ pub fn start(state: &Entity<AppState>, cx: &mut App) {
     cx.set_global(Started);
     let state = state.clone();
     let (tx, rx) = std::sync::mpsc::channel::<Event>();
+    TICK.with(|t| *t.borrow_mut() = Some((None, tx)));
+    let (wake_tx, mut woken) = futures::channel::mpsc::unbounded::<()>();
+    *WAKE.lock() = Some(wake_tx);
     cx.spawn(async move |cx: &mut AsyncApp| {
-        let mut last: Option<(bool, u32, Option<i32>)> = None;
+        use futures::StreamExt as _;
         loop {
-            cx.background_executor().timer(Duration::from_millis(100)).await;
-            cx.update(|cx| {
-                tick(&mut last, &tx, cx);
+            let busy = cx.update(|cx| {
+                TICK.with(|t| {
+                    let mut t = t.borrow_mut();
+                    if let Some((last, tx)) = t.as_mut() {
+                        tick(last, tx, cx);
+                    }
+                });
                 while let Ok(ev) = rx.try_recv() {
                     match ev {
                         Event::ToggleMute => crate::voice::toggle_mute(&state, cx),
                         Event::ToggleDeafen => crate::voice::toggle_deafen(&state, cx),
                     }
                 }
+                busy(cx)
             });
+            if busy {
+                cx.background_executor().timer(Duration::from_millis(100)).await;
+            } else if woken.next().await.is_none() {
+                break;
+            }
+            while let Ok(Some(())) = woken.try_next() {}
         }
     })
     .detach();

@@ -37,6 +37,23 @@ on an upgrade and offered upstream.
   `handle_mouse_leave_msg`, `report_pointer_outside`,
   `leave_if_pointer_outside` in `src/events.rs`.
 
+- Which spawns run (development aid, off unless `ZRZUR_PERF_TASKS` is set):
+  the dispatcher counts each runnable it runs by the place it was spawned
+  and logs the twelve busiest places every 10 s. With the variable unset it is
+  one read of a once-set flag per runnable. Used to find what wakes an idle app
+  (plan 0058, A4). File: `src/dispatcher.rs` (`perf_tasks`).
+
+## gpui_renderer_d3d11 0.3.0 (Apache-2.0, Zed Industries)
+
+- The D3D11 device is created with
+  `D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS`: the driver
+  starts no worker threads of its own for this device. A chat window draws a
+  few small batches a frame and gains nothing from them; each idle thread
+  still costs stack and wakes. Measured (debug build, at rest, 2 runs):
+  52-53 threads -> 33-34 threads, no change in frame time seen.
+  File: `src/directx_devices.rs`. Only this file and `Cargo.toml` (header)
+  differ from the published crate.
+
 ## gpui_platform_apple 0.3.0 and gpui_renderer_wgpu 0.3.0 (Apache-2.0, Zed Industries)
 
 - The macOS text system (Core Text, `gpui_platform_apple`) and the Linux one
@@ -204,7 +221,7 @@ on an upgrade and offered upstream.
 Every file below differs from the published crate and carries a one-line
 notice at its top. Compared with the crates.io sources (`gpui` 0.3.0,
 `gpui_platform_windows` 0.3.0, `gpui_platform_apple` 0.3.0,
-`gpui_renderer_wgpu` 0.3.0, `gpui-base` 1.0.0).
+`gpui_renderer_wgpu` 0.3.0, `gpui_renderer_d3d11` 0.3.0, `gpui-base` 1.0.0).
 
 - `vendor/gpui/src/elements/div.rs`
 - `vendor/gpui/src/elements/img.rs`
@@ -216,8 +233,11 @@ notice at its top. Compared with the crates.io sources (`gpui` 0.3.0,
 - `vendor/gpui/src/text_system/line_layout.rs`
 - `vendor/gpui/src/window.rs`
 - `vendor/gpui_platform_apple/src/text_system.rs`
+- `vendor/gpui_renderer_d3d11/Cargo.toml`
+- `vendor/gpui_renderer_d3d11/src/directx_devices.rs`
 - `vendor/gpui_renderer_wgpu/Cargo.toml`
 - `vendor/gpui_renderer_wgpu/src/cosmic_text_system.rs`
+- `vendor/gpui_platform_windows/src/dispatcher.rs`
 - `vendor/gpui_platform_windows/src/direct_write.rs`
 - `vendor/gpui_platform_windows/src/events.rs`
 - `vendor/gpui_platform_windows/src/platform.rs`

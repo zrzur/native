@@ -53,6 +53,8 @@ use win::Area;
 const POLL: Duration = Duration::from_millis(350);
 /// ... with no call, no message and nothing on screen
 const POLL_IDLE: Duration = Duration::from_millis(1500);
+/// ... and with no window coming to the front meanwhile
+const IDLE_FALLBACK: Duration = Duration::from_secs(10);
 /// How often the pointer is looked at while a message can be clicked
 const POINTER: Duration = Duration::from_millis(30);
 /// A game's window smaller than this has no room for the overlay
@@ -460,10 +462,25 @@ impl Overlay {
         }
         self.quick = quick;
         self.tick(cx);
+        // (0058 A5) at rest it looks when another window comes to the front
+        // (and once more a moment later, the game's window settling), else
+        // every 10 s; it looked every 1.5 s
+        let mut changes = crate::sysevents::foreground_changes();
         self._poll = Some(cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let mut wait = if quick { POLL } else { POLL_IDLE };
+            let mut settle = false;
             loop {
-                cx.background_executor().timer(wait).await;
+                if wait == POLL {
+                    cx.background_executor().timer(wait).await;
+                } else {
+                    let rest = if std::mem::take(&mut settle) { POLL_IDLE } else { IDLE_FALLBACK };
+                    let timer = cx.background_executor().timer(rest);
+                    futures::pin_mut!(timer);
+                    if let futures::future::Either::Right((Some(()), _)) = futures::future::select(timer, changes.next()).await {
+                        while let Ok(Some(())) = changes.try_next() {}
+                        settle = true;
+                    }
+                }
                 let Ok(quick) = this.update(cx, |this, cx| {
                     this.tick(cx);
                     this.quick = this.lively();

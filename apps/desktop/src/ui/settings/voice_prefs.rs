@@ -106,6 +106,8 @@ fn cached() -> VoicePrefs {
 pub fn update(f: impl FnOnce(&mut VoicePrefs)) {
     let mut p = get();
     f(&mut p);
+    // (0058) the sleeping voice check applies a changed choice
+    super::voice_live::wake();
     let mut ss = crate::ui::modals::voice_dialogs::screen_share_saved();
     ss.quality = p.screen_share_quality.clone();
     ss.content = if p.screen_share_content == "detail" {

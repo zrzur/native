@@ -132,3 +132,5 @@ gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
 # patched for the vendored gpui's LineLayout::rtl
 gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
 gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
+# (0058) the D3D11 renderer without the driver's worker threads
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }

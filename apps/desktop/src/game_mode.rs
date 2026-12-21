@@ -2,7 +2,10 @@
 //! full-screen or borderless game) and is in front, Zrzur's process runs at
 //! below-normal priority, and back at normal once the person returns.
 //!
-//! One look every two seconds (a few system calls, no drawing). The gateway
+//! A look when another window comes to the front, again 2 and 6 s later (a
+//! game may fill its screen a moment after it opens), and otherwise once a
+//! half minute (a window going full screen where it is). It looked every two
+//! seconds before (0058 A4). A look is a few system calls, no drawing. The gateway
 //! and the call keep running: only the scheduler's preference changes. Audio
 //! threads that ask Windows for "Pro Audio" scheduling (MMCSS, as the call's
 //! capture and playback do) or for time-critical priority keep their level,
@@ -59,9 +62,25 @@ pub fn set_enabled(on: bool, cx: &mut App) {
     let fake = std::env::var_os("ZRZUR_GAME_MODE_FAKE").map(std::path::PathBuf::from);
     #[cfg(not(debug_assertions))]
     let fake: Option<std::path::PathBuf> = None;
+    let mut changes = crate::sysevents::foreground_changes();
     let task = cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        use futures::StreamExt as _;
+        // after a change in front: looks at 0, 2 and 6 s
+        let mut again: &[u64] = &[];
         loop {
-            cx.background_executor().timer(Duration::from_secs(2)).await;
+            // (a test's made-up game is a file: looked for every 2 s)
+            let rest = if fake.is_some() { 2 } else { 30 };
+            let wait = Duration::from_secs(again.first().copied().unwrap_or(rest));
+            let timer = cx.background_executor().timer(wait);
+            futures::pin_mut!(timer);
+            match futures::future::select(timer, changes.next()).await {
+                futures::future::Either::Left(_) => again = again.get(1..).unwrap_or(&[]),
+                futures::future::Either::Right((Some(()), _)) => {
+                    while let Ok(Some(())) = changes.try_next() {}
+                    again = &[2, 4];
+                }
+                futures::future::Either::Right((None, _)) => break,
+            }
             let now = match &fake {
                 Some(f) => f.exists(),
                 None => sys::other_app_full_screen(),

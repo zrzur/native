@@ -1,3 +1,4 @@
+// Modified by Zrzur (2026): changes are marked "(Zrzur)" and listed in vendor/README.md.
 use std::{
     ffi::c_void,
     ptr::NonNull,
@@ -92,6 +93,9 @@ impl WindowsDispatcher {
     pub(crate) fn execute_runnable(runnable: RunnableVariant) {
         let location = runnable.metadata().location;
         let spawned = runnable.metadata().spawned;
+        // (Zrzur) `ZRZUR_PERF_TASKS`: which spawns run, counted by where they
+        // were spawned, logged every 10 s (finding what wakes at rest)
+        perf_tasks::count(location);
         gpui::profiler::update_running_task(spawned, location);
         runnable.run();
         gpui::profiler::save_task_timing();
@@ -188,4 +192,43 @@ unsafe extern "system" fn run_timer_callback(
     let runnable = unsafe { RunnableVariant::from_raw(NonNull::new_unchecked(context as *mut ())) };
     WindowsDispatcher::execute_runnable(runnable);
     unsafe { CloseThreadpoolTimer(timer) };
+}
+
+/// (Zrzur) Development aid, off unless `ZRZUR_PERF_TASKS` is set: counts the
+/// runs of every task by the place it was spawned and logs the busiest every
+/// 10 s, to find what keeps an app awake at rest (plan 0058 A5).
+mod perf_tasks {
+    use std::collections::HashMap;
+    use std::panic::Location;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Instant;
+
+    struct Counts {
+        since: Instant,
+        runs: HashMap<&'static Location<'static>, u64>,
+    }
+
+    fn on() -> bool {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("ZRZUR_PERF_TASKS").is_some())
+    }
+
+    static COUNTS: Mutex<Option<Counts>> = Mutex::new(None);
+
+    pub(super) fn count(location: &'static Location<'static>) {
+        if !on() {
+            return;
+        }
+        let Ok(mut c) = COUNTS.lock() else { return };
+        let c = c.get_or_insert_with(|| Counts { since: Instant::now(), runs: HashMap::new() });
+        *c.runs.entry(location).or_default() += 1;
+        if c.since.elapsed().as_secs() >= 10 {
+            let mut top: Vec<_> = c.runs.drain().collect();
+            top.sort_by(|a, b| b.1.cmp(&a.1));
+            let total: u64 = top.iter().map(|(_, n)| n).sum();
+            let list: Vec<String> = top.iter().take(12).map(|(l, n)| format!("{n} {}:{}", l.file(), l.line())).collect();
+            log::warn!("[perf tasks] {total} runs in 10 s: {}", list.join(" | "));
+            c.since = Instant::now();
+        }
+    }
 }

@@ -36,6 +36,7 @@ mod subscribers;
 // the design tokens live in crates/zrzur-design (K38 split); `crate::theme::…` paths keep working
 use zrzur_design as theme;
 mod ui;
+mod sysevents;
 mod voice;
 mod wake;
 

@@ -1,8 +1,8 @@
 //! (lane screens) Monitors coming and going.
 //!
 //! - A monitor unplugged (or a dock removed) while Zrzur runs leaves the
-//!   window where no screen is: every two seconds the window's title strip
-//!   is checked against the screens, and a window off all of them comes back
+//!   window where no screen is: when the screens change (and once a minute)
+//!   the window's title strip is checked against the screens, and a window off all of them comes back
 //!   to the middle of the main screen, no larger than 90 % of it.
 //! - Dragging the window to a screen with another scale is GPUI's own
 //!   (`WM_DPICHANGED`): the window takes the new scale and the layout
@@ -230,11 +230,26 @@ pub fn allow_any_size(hwnd: isize) {
     }
 }
 
-/// Looks at the window every two seconds while it is open.
+/// Looks at the window when the screens change (and once a minute, in
+/// case a change came unheard) while it is open. (0058 A5: it looked every
+/// two seconds.)
 pub fn keep_on_screen(window: AnyWindowHandle, cx: &mut App) {
+    let hwnd = window.update(cx, |_, w, _| crate::overlay::win::hwnd_of(w)).unwrap_or(0);
+    let mut changes = crate::sysevents::screen_changes(hwnd);
     cx.spawn(async move |cx: &mut AsyncApp| {
+        use futures::StreamExt as _;
         loop {
-            cx.background_executor().timer(Duration::from_secs(2)).await;
+            let timer = cx.background_executor().timer(Duration::from_secs(60));
+            futures::pin_mut!(timer);
+            match futures::future::select(timer, changes.next()).await {
+                futures::future::Either::Right((Some(()), _)) => {
+                    // the screens settle (a dock's monitors come one by one)
+                    cx.background_executor().timer(Duration::from_millis(800)).await;
+                    while let Ok(Some(())) = changes.try_next() {}
+                }
+                futures::future::Either::Right((None, _)) => break,
+                futures::future::Either::Left(_) => {}
+            }
             let Ok(hwnd) = window.update(cx, |_, w, _| crate::overlay::win::hwnd_of(w)) else { break };
             if !rescue(hwnd) && !super::dev_sized() {
                 fit(hwnd);
