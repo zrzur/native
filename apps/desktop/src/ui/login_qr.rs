@@ -18,7 +18,7 @@ use serde_json::Value;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
-use super::{LoginView, paragraph, row, session_name};
+use super::{LoginView, paragraph, row};
 use crate::runtime::run;
 use crate::theme::Palette;
 
@@ -89,6 +89,17 @@ pub(crate) fn read_claim(value: Value) -> Option<Claimed> {
     }
 }
 
+/// The platform a QR handoff names (the server accepts only these three)
+pub(crate) fn qr_platform() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    }
+}
+
 impl LoginView {
     /// Open the panel and draw a first code
     pub(super) fn qr_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -113,7 +124,9 @@ impl LoginView {
         cx.notify();
         let api = zrzur_core::Api::new(&self.state.read(cx).api_base);
         cx.spawn_in(window, async move |this, cx| {
-            let name: String = session_name().chars().take(64).collect();
+            // a QR handoff names only the platform; the server builds the
+            // session name and the phone writes its own line from it
+            let name = qr_platform().to_string();
             let started = match run({
                 let api = api.clone();
                 async move { api.handoff_start_qr(&name).await }

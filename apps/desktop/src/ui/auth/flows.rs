@@ -177,6 +177,10 @@ impl LoginView {
     /// Opens a page of the flows (the web's `navigate`): a fresh form, and
     /// the request a page makes when it opens.
     pub(in crate::ui) fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        // a QR sign-in panel that was open stops claiming (security review
+        // 2026-12-22): a new generation ends its loop
+        self.qr = None;
+        self.qr_generation += 1;
         self.error = None;
         self.problems.clear();
         self.busy = false;
