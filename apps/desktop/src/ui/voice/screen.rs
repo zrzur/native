@@ -42,8 +42,23 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
     let state = state.clone();
     // (lane setx) "Ask every time" off (Settings › Screen share): no picker,
     // the main screen at the saved quality and content
+    if !crate::ui::modals::voice_dialogs::screen_share_saved().ask {
+        share_now(&state, Kind::Screen, None, cx);
+        return;
+    }
+    // (fixW) the list and the previews start now, before the dialog is built
+    prewarm();
+    cx.defer(move |cx| {
+        let Some(window) = cx.active_window() else { return };
+        let _ = window.update(cx, |_, window, cx| open(&state, window, cx));
+    });
+}
+
+/// Share this screen or window at once, at the saved quality and content
+/// (no picker): "Ask every time" off, and the game under the overlay
+pub fn share_now(state: &Entity<AppState>, kind: Kind, id: Option<u64>, cx: &mut App) {
     let saved = crate::ui::modals::voice_dialogs::screen_share_saved();
-    if !saved.ask {
+    {
         let api = state.read(cx).api.clone();
         let cap = voice::share_cap(cx);
         cx.spawn(async move |cx| {
@@ -59,7 +74,7 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
                 // no picker: the computer's sound as Settings › Voice ›
                 // "Share sound" says (off by default, K35)
                 let audio = saved.audio && zrzur_voice::loopback::supported();
-                voice::start_share_with(Kind::Screen, None, quality, content, audio, cx);
+                voice::start_share_with(kind, id, quality, content, audio, cx);
                 // off: offered here, for this share
                 if !audio && zrzur_voice::loopback::supported() {
                     // (lane motion) the app's one toast; the action closes it
@@ -71,14 +86,7 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
             });
         })
         .detach();
-        return;
     }
-    // (fixW) the list and the previews start now, before the dialog is built
-    prewarm();
-    cx.defer(move |cx| {
-        let Some(window) = cx.active_window() else { return };
-        let _ = window.update(cx, |_, window, cx| open(&state, window, cx));
-    });
 }
 
 /// Open the picker

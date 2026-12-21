@@ -148,6 +148,8 @@ fn user_groups() -> Vec<Group> {
                 entry("data", &[], L::CloudDownload, t("Save data")),
                 // `native` (Native.tsx): the desktop app's own settings
                 entry("native", &[], L::Monitor, t("Desktop")),
+                // the overlay over games (Windows)
+                entry("overlay", &[], L::Gamepad2, t("Game overlay")),
                 // (lane tall) the tall screen, where people look for it
                 entry("screen-layout", &[], L::Smartphone, t("Screen layout")),
                 entry("advanced", &[], L::FlaskConical, t("Advanced")),
@@ -265,6 +267,10 @@ impl SettingsView {
                 "notifications" => cx.new(|cx| event_notices::NotificationsWithEvents::new(state, cx)).into(),
                 "voice" => cx.new(|cx| crate::ui::voice_settings::VoiceSettingsPage::new(state, cx)).into(),
                 "native" => cx.new(|cx| native::NativePage::new(state, cx)).into(),
+                "overlay" if crate::overlay::settings_rows::available() => match crate::overlay::settings_rows::view(cx) {
+                    Some(v) => v.into(),
+                    None => cx.new(|cx| native::NativePage::new(state, cx)).into(),
+                },
                 // lane setx
                 "connected-apps" => cx.new(|cx| connected_apps::ConnectedAppsPage::new(state, cx)).into(),
                 "screen-layout" => cx.new(|cx| screen_layout::ScreenLayoutPage::new(state, window, cx)).into(),

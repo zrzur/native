@@ -52438,3 +52438,67 @@ msgstr "A small helper process watches Zrzur and saves a report on this computer
 #: native/apps/desktop/src/ui
 msgid "Effects, avatar decorations and nameplates people add to their profiles. Effects never play with reduced motion on."
 msgstr "Effects, avatar decorations and nameplates people add to their profiles. Effects never play with reduced motion on."
+
+#: native/apps/desktop/src/overlay
+msgid "Click here or press {0} to reply"
+msgstr "Click here or press {0} to reply"
+
+#: native/apps/desktop/src/overlay
+msgid "Press {0} to reply"
+msgstr "Press {0} to reply"
+
+#: native/apps/desktop/src/overlay
+msgid "Share {0}"
+msgstr "Share {0}"
+
+#: native/apps/desktop/src/overlay
+msgid "Choose what to share"
+msgstr "Choose what to share"
+
+#: native/apps/desktop/src/overlay
+msgid "Stop watching"
+msgstr "Stop watching"
+
+#: native/apps/desktop/src/overlay
+msgid "Currently playing"
+msgstr "Currently playing"
+
+#: native/apps/desktop/src/overlay
+msgid "The overlay shows over this game."
+msgstr "The overlay shows over this game."
+
+#: native/apps/desktop/src/overlay
+msgid "The overlay is off for this game."
+msgstr "The overlay is off for this game."
+
+#: native/apps/desktop/src/overlay
+msgid "Click a message to answer"
+msgstr "Click a message to answer"
+
+#: native/apps/desktop/src/overlay
+msgid "Works without opening the overlay first, while the game shows its mouse pointer."
+msgstr "Works without opening the overlay first, while the game shows its mouse pointer."
+
+#: native/apps/desktop/src/overlay
+msgid "Off for these games"
+msgstr "Off for these games"
+
+#: native/apps/desktop/src/overlay
+msgid "Voice list"
+msgstr "Voice list"
+
+#: native/apps/desktop/src/overlay
+msgid "Places on the screen"
+msgstr "Places on the screen"
+
+#: native/apps/desktop/src/overlay
+msgid "Puts every part of the overlay back where it started."
+msgstr "Puts every part of the overlay back where it started."
+
+#: native/apps/desktop/src/overlay
+msgid "Back to the game"
+msgstr "Back to the game"
+
+#: native/apps/desktop/src/overlay
+msgid "Drag a part to move it. Pinned parts stay over the game."
+msgstr "Drag a part to move it. Pinned parts stay over the game."

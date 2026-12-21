@@ -425,6 +425,18 @@ pub fn dock(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     )
 }
 
+/// The card over a game (the overlay), in the voice card's look; `None`
+/// for a call outside a server
+pub fn over_game(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyElement> {
+    server_of(state.read(cx), channel)?;
+    Some(render_in(state, channel, true, cx))
+}
+
+/// The call's room has a soundboard (a server's room)
+pub fn has(state: &AppState, channel: &str) -> bool {
+    server_of(state, channel).is_some()
+}
+
 /// The card, as wide as 440 px at most
 pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
     render_in(state, channel, false, cx)

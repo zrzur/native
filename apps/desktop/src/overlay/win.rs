@@ -31,6 +31,8 @@ pub struct Front {
     pub hwnd: isize,
     /// Its screen
     pub area: Option<Area>,
+    /// The program it belongs to
+    pub pid: u32,
 }
 
 /// The overlay key: a virtual key and its modifiers
@@ -115,6 +117,7 @@ mod ffi {
         pub fn UnregisterHotKey(hwnd: *mut c_void, id: i32) -> i32;
         pub fn MonitorFromWindow(hwnd: *mut c_void, flags: u32) -> *mut c_void;
         pub fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
+        pub fn ClientToScreen(hwnd: *mut c_void, p: *mut windows_sys::Win32::Foundation::POINT) -> i32;
         pub fn SetWindowRgn(hwnd: *mut c_void, rgn: *mut c_void, redraw: i32) -> i32;
     }
     #[link(name = "gdi32")]
@@ -224,6 +227,12 @@ mod imp {
             for (attr, value) in [(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND), (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE)] {
                 ffi::DwmSetWindowAttribute(hwnd, attr, &value as *const u32 as *const c_void, 4);
             }
+            // no frame at all: GPUI's popup has a caption and a sizing border,
+            // and Windows took 8 px off three sides of the drawing for them
+            // and drew a light line along the top of the screen
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            let frame = (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize;
+            SetWindowLongPtrW(hwnd, GWL_STYLE, style & !frame);
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let mut want = (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as isize;
             want &= !(WS_EX_APPWINDOW as isize);
@@ -237,7 +246,10 @@ mod imp {
             // (secfix) message toasts and the chat over a game never end up
             // in a screen share or a recording of the monitor (Windows 10
             // 2004+; older systems ignore it)
-            SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+            // (development builds: `ZRZUR_OVERLAY_CAPTURE=1` for test pictures)
+            if !(cfg!(debug_assertions) && std::env::var_os("ZRZUR_OVERLAY_CAPTURE").is_some()) {
+                SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+            }
         }
     }
 
@@ -326,6 +338,109 @@ mod imp {
         }
     }
 
+    /// Closed, with the pointer over a message: only the clicks come here
+    /// (never the keyboard). The pointer elsewhere: they go to the game.
+    pub fn clicks(hwnd: isize, on: bool) {
+        let hwnd = h(hwnd);
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let through = WS_EX_TRANSPARENT as isize;
+            let want = if on { ex & !through } else { ex | through };
+            if want != ex {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want);
+            }
+        }
+    }
+
+    /// Where the mouse pointer is; `None` while it is hidden (a game that
+    /// looks around with the mouse hides it)
+    pub fn pointer() -> Option<(i32, i32)> {
+        unsafe {
+            let mut c: CURSORINFO = std::mem::zeroed();
+            c.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
+            (GetCursorInfo(&mut c) != 0 && c.flags & CURSOR_SHOWING != 0).then_some((c.ptScreenPos.x, c.ptScreenPos.y))
+        }
+    }
+
+    /// The inside of a window (a game played in one), without its frame
+    pub fn inside_of(hwnd: isize) -> Option<Area> {
+        unsafe {
+            let mut r: RECT = std::mem::zeroed();
+            if hwnd == 0 || GetClientRect(h(hwnd), &mut r) == 0 {
+                return None;
+            }
+            let mut p = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+            ffi::ClientToScreen(h(hwnd), &mut p);
+            Some(Area { x: p.x, y: p.y, w: r.right, h: r.bottom })
+        }
+    }
+
+    /// The window still exists
+    pub fn alive(hwnd: isize) -> bool {
+        hwnd != 0 && unsafe { IsWindow(h(hwnd)) != 0 }
+    }
+
+    /// The picture of a program file, 64 px, BGRA, not multiplied by its
+    /// alpha. `None`: no picture, or an old one without see-through parts.
+    pub fn program_icon(path: &str) -> Option<(u32, Vec<u8>)> {
+        use windows::Win32::Graphics::Gdi::{
+            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, HGDIOBJ,
+            SelectObject,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::{DI_NORMAL, DestroyIcon, DrawIconEx, HICON, PrivateExtractIconsW};
+        const SIDE: i32 = 64;
+        let mut file = [0u16; 260];
+        let wide: Vec<u16> = path.encode_utf16().collect();
+        if wide.len() >= file.len() {
+            return None;
+        }
+        file[..wide.len()].copy_from_slice(&wide);
+        unsafe {
+            let mut icons = [HICON::default()];
+            let n = PrivateExtractIconsW(&file, 0, SIDE, SIDE, Some(&mut icons), None, 0);
+            if n == 0 || n == u32::MAX || icons[0].is_invalid() {
+                return None;
+            }
+            let dc = CreateCompatibleDC(None);
+            let info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: SIDE,
+                    biHeight: -SIDE,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut bits: *mut c_void = std::ptr::null_mut();
+            let mut out = None;
+            if let Ok(bmp) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+                let old = SelectObject(dc, HGDIOBJ(bmp.0));
+                if DrawIconEx(dc, 0, 0, icons[0], SIDE, SIDE, 0, None, DI_NORMAL).is_ok() && !bits.is_null() {
+                    let mut px = std::slice::from_raw_parts(bits as *const u8, (SIDE * SIDE * 4) as usize).to_vec();
+                    if px.chunks_exact(4).any(|p| p[3] != 0) {
+                        for p in px.chunks_exact_mut(4) {
+                            let a = p[3] as u32;
+                            if a > 0 && a < 255 {
+                                for c in &mut p[..3] {
+                                    *c = (*c as u32 * 255 / a).min(255) as u8;
+                                }
+                            }
+                        }
+                        out = Some((SIDE as u32, px));
+                    }
+                }
+                SelectObject(dc, old);
+                let _ = DeleteObject(HGDIOBJ(bmp.0));
+            }
+            let _ = DeleteDC(dc);
+            let _ = DestroyIcon(icons[0]);
+            out
+        }
+    }
+
     /// Visible and not minimised
     pub fn visible(hwnd: isize) -> bool {
         hwnd != 0 && unsafe { IsWindowVisible(h(hwnd)) != 0 && IsIconic(h(hwnd)) == 0 }
@@ -361,7 +476,7 @@ mod imp {
                 && r.top <= area.y
                 && r.right >= area.x + area.w
                 && r.bottom >= area.y + area.h;
-            Front { full_screen, other: true, ours: false, hwnd: fg as isize, area: Some(area) }
+            Front { full_screen, other: true, ours: false, hwnd: fg as isize, area: Some(area), pid }
         }
     }
 
@@ -433,6 +548,19 @@ mod imp {
     pub fn region(_hwnd: isize, _rects: Option<&[(i32, i32, i32, i32)]>) {}
     pub fn take_focus(_hwnd: isize) {}
     pub fn give_back(_game: isize) {}
+    pub fn clicks(_hwnd: isize, _on: bool) {}
+    pub fn pointer() -> Option<(i32, i32)> {
+        None
+    }
+    pub fn inside_of(_hwnd: isize) -> Option<Area> {
+        None
+    }
+    pub fn alive(_hwnd: isize) -> bool {
+        false
+    }
+    pub fn program_icon(_path: &str) -> Option<(u32, Vec<u8>)> {
+        None
+    }
     pub fn visible(_hwnd: isize) -> bool {
         false
     }

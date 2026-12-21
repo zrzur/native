@@ -412,6 +412,30 @@ impl VoiceState {
         v
     }
 
+    /// (development builds) The media of a made-up call, with still pictures
+    #[cfg(debug_assertions)]
+    fn dev_media(&mut self) {
+        let picture = |w: u32, h: u32, tint: [u8; 3]| {
+            let buf = image::RgbaImage::from_fn(w, h, |x, y| {
+                let k = 0.35 + 0.65 * ((x * 8 / w + y * 5 / h) % 2) as f32;
+                image::Rgba([(tint[0] as f32 * k) as u8, (tint[1] as f32 * k) as u8, (tint[2] as f32 * k) as u8, 255])
+            });
+            Arc::new(RenderImage::new(smallvec_frame(buf)))
+        };
+        let ids: Vec<String> = self.session.people.iter().map(|p| p.id.clone()).collect();
+        if let Some(id) = ids.first() {
+            self.media.insert(id.clone(), Media { camera: true, screen: false, screen_audio: false });
+            self.images.insert((id.clone(), VideoSource::Camera), picture(640, 360, [200, 120, 60]));
+        }
+        if let Some(id) = ids.get(1) {
+            self.media.insert(id.clone(), Media { camera: false, screen: true, screen_audio: true });
+            self.images.insert((id.clone(), VideoSource::Screen), picture(1280, 720, [70, 170, 90]));
+        }
+        if let Some(p) = self.session.people.get_mut(2) {
+            p.muted = true;
+        }
+    }
+
     fn reset(&mut self) {
         self.session.reset_call();
         self._events = None;
@@ -592,6 +616,58 @@ impl VoiceState {
             }
         }));
     }
+}
+
+/// `overlay fake <channel> <people>`: the app is in a made-up call that
+/// nothing joins or sends (`off`: no call). For looking at the overlay.
+#[cfg(debug_assertions)]
+pub fn dev_fake_call(state: &Entity<AppState>, arg: &str, cx: &mut App) {
+    let mut words = arg.split_whitespace();
+    let mut channel = words.next().unwrap_or("off").to_owned();
+    // `auto`: a voice room of the server with the most people
+    if channel == "auto" {
+        let s = state.read(cx);
+        let mut rooms: Vec<(usize, &String)> = s
+            .store
+            .channels
+            .iter()
+            .filter(|(id, _)| crate::ui::voice_channel::is_voice(s, id))
+            .map(|(id, c)| {
+                let server = match c {
+                    zrzur_core::models::Channel::TextChannel { server, .. } => server.as_str(),
+                    _ => "",
+                };
+                (s.store.members.keys().filter(|(sv, _)| sv == server).count(), id)
+            })
+            .collect();
+        rooms.sort();
+        channel = rooms.last().map(|r| r.1.clone()).unwrap_or_default();
+    }
+    let count: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(3);
+    let (me, others) = {
+        let s = state.read(cx);
+        let me = s.store.me.clone().unwrap_or_default();
+        let server = match s.store.channels.get(&channel) {
+            Some(zrzur_core::models::Channel::TextChannel { server, .. }) => server.clone(),
+            _ => String::new(),
+        };
+        let mut ids: Vec<String> = s.store.members.keys().filter(|(sv, u)| *sv == server && *u != me).map(|(_, u)| u.clone()).collect();
+        ids.sort();
+        ids.truncate(count);
+        (me, ids)
+    };
+    entity(cx).update(cx, |v, cx| {
+        let settings = v.session.voice.settings().clone();
+        *v = if channel == "off" {
+            VoiceState::new()
+        } else {
+            let mut v = VoiceState::dev_fake(&channel, &me, &others, others.first().map(String::as_str));
+            v.dev_media();
+            v
+        };
+        v.session.voice.set_settings(settings);
+        cx.notify();
+    });
 }
 
 /// (lane features) a voice channel with `voice.maker` (web `isRoomMaker`:

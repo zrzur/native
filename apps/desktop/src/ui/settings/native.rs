@@ -6,7 +6,7 @@
 //! - Window: "Keep running when the window is closed" (`desktop::tray`
 //!   hides the window on close), "Zrzur title bar" (main.rs picks the
 //!   window's frame at start);
-//! - Game overlay (`overlay::settings_rows`, Windows);
+//! - Game overlay (a page of its own, `overlay::settings_rows`, Windows);
 //! - "More for the desktop app" (links) and About (the version).
 //!
 //! - Typing and performance: "Spell check" (`ui/spellcheck.rs`, the
@@ -235,8 +235,17 @@ impl Render for NativePage {
                 })),
         );
 
-        let more = section(t("More for the desktop app"))
-            .description(t("These live with the settings they belong to."))
+        let mut more = section(t("More for the desktop app")).description(t("These live with the settings they belong to."));
+        if crate::overlay::settings_rows::available() {
+            more = more.row(
+                row("native-overlay", t("Game overlay"))
+                    .icon(L::Gamepad2)
+                    .description(t("Who is in your call and new messages over your game. Press its key in a game for the call's controls and a chat."))
+                    .navigational()
+                    .on_click(self.go("overlay")),
+            );
+        }
+        let more = more
             .row(
                 row("native-game-keys", t("Keys in games"))
                     .icon(L::Keyboard)
@@ -261,8 +270,6 @@ impl Render for NativePage {
         // the version reads left to right in every language (`<bdi dir="ltr">`)
         let version = format!("{} \u{2066}{}\u{2069}", t("Version:"), crate::platform::identity::VERSION);
         let about = section(t("About")).row(row("native-about", t("Zrzur for Desktop")).icon(L::Monitor).description(version));
-        // the game overlay's section (overlay/settings_rows.rs, Windows only)
-        let overlay = crate::overlay::settings_rows::view(cx);
         let mut page = parts::page();
         if needs_restart {
             page = page.child(restart.render(&p));
@@ -270,7 +277,6 @@ impl Render for NativePage {
         page.child(startup.render(&p))
             .child(window.render(&p))
             .children(status.map(|s| s.render(&p)))
-            .children(overlay)
             .child(typing.render(&p))
             .child(more.render(&p))
             .child(about.render(&p))

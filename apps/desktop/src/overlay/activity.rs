@@ -344,6 +344,13 @@ mod procs {
     }
 }
 
+/// One running program (the window in front, for the overlay)
+pub fn process_of(pid: u32) -> Option<Process> {
+    let path = procs::path_of(pid)?;
+    let name = path.rsplit(['\\', '/']).next().filter(|n| !n.is_empty())?.to_owned();
+    Some(Process { pid, name, path: Some(path) })
+}
+
 /// The processes, with paths only for the names an entry needs them for
 fn scan() -> Vec<Process> {
     let needing: HashSet<String> = shipped_list().iter().filter(|e| needs_path(e)).flat_map(names_for).collect();

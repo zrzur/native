@@ -73,6 +73,11 @@ pub fn scale(cx: &mut gpui::App) -> f32 {
     s
 }
 
+/// This video is no longer wanted by the view that drew it
+pub fn forget(key: &VideoKey) {
+    DRAWN.with(|d| d.borrow_mut().remove(key));
+}
+
 /// Forget every video (the call ended)
 pub fn clear() {
     DRAWN.with(|d| d.borrow_mut().clear());
