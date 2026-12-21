@@ -176,6 +176,7 @@ impl NameLook {
             effect: effect_of(style.name_effect.as_deref()),
             linear: false,
         }
+        .readable()
     }
 
     /// From a style being edited (JSON), always drawn (`always: true`)
@@ -213,6 +214,17 @@ impl NameLook {
         self
     }
 
+    /// Colours that would be lost on the page moved until they read there; an
+    /// outlined name (`edge`) reads by its ring and stays as chosen
+    fn readable(mut self) -> Self {
+        if self.effect != Some(Effect::Edge) {
+            for ink in &mut self.inks {
+                *ink = super::tone::on_page(*ink);
+            }
+        }
+        self
+    }
+
     pub fn has_own_colour(&self) -> bool {
         !self.inks.is_empty()
     }
@@ -246,6 +258,7 @@ impl NameLook {
             effect: effect_of(r.effect.as_deref()),
             linear: false,
         }
+        .readable()
         .with_role_inks(&role_inks)
     }
 }

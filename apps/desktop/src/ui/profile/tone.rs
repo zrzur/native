@@ -201,6 +201,17 @@ fn on_surface(colour: [f32; 3], surface: [f32; 3]) -> [f32; 3] {
         .unwrap_or(ink)
 }
 
+/// A name colour in the lists and the chat, on the app's page colour
+pub fn on_page(ink: Hsla) -> Hsla {
+    on(ink, crate::ui::home_kit::tok::bg_page())
+}
+
+fn on(ink: Hsla, surface: Hsla) -> Hsla {
+    let (c, s) = (rgb255(ink), rgb255(surface));
+    // left exactly as it is when it reads already
+    if contrast(c, s) >= LARGE { ink } else { hsla(on_surface(c, s), ink.a) }
+}
+
 fn rgb255(h: Hsla) -> [f32; 3] {
     let c = Rgba::from(h);
     [c.r * 255., c.g * 255., c.b * 255.]
@@ -297,6 +308,18 @@ mod tests {
         let orange = [255., 160., 50.];
         let t = readable([20., 110., 100.], [40., 130., 80.]);
         assert_eq!(rgb255(readable_names(&[orange], Some(&t), gpui::black())[0]).map(f32::round), orange);
+    }
+
+    /// Near-black names were lost in the dark lists
+    #[test]
+    fn a_dark_name_reads_in_a_list() {
+        let page: Hsla = gpui::rgb(0x12131c).into();
+        for c in [0x000000, 0x2a2a2e, 0x3c3c44, 0x00007f] {
+            let ink: Hsla = gpui::rgb(c).into();
+            assert!(contrast(rgb255(on(ink, page)), rgb255(page)) >= LARGE - 0.1, "{c:06x}");
+        }
+        let red: Hsla = gpui::rgb(0xff4d6d).into();
+        assert_eq!(on(red, page), red);
     }
 
     /// The status bubble's white words over any banner, a white one too
