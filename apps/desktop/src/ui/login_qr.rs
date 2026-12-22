@@ -81,6 +81,15 @@ pub(crate) enum Claimed {
     Session(Box<v0::Session>),
 }
 
+/// A claim answered after the panel closed: the token of the session it got,
+/// which no one will use, so it is signed out (security re-check N2)
+pub(crate) fn unused_session_token(value: Value) -> Option<String> {
+    match read_claim(value)? {
+        Claimed::Session(session) => Some(session.token),
+        Claimed::Waiting => None,
+    }
+}
+
 pub(crate) fn read_claim(value: Value) -> Option<Claimed> {
     match value.get("result")?.as_str()? {
         "Waiting" => Some(Claimed::Waiting),
@@ -173,10 +182,12 @@ impl LoginView {
                     async move { api.handoff_claim(&code, &secret).await }
                 })
                 .await;
+                let mut claim = Some(claim);
                 let next = this.update_in(cx, |this, window, cx| {
                     if this.qr_generation != generation {
                         return false;
                     }
+                    let Some(claim) = claim.take() else { return false };
                     match claim {
                         Ok(Ok(value)) => match read_claim(value) {
                             Some(Claimed::Waiting) => true,
@@ -205,6 +216,15 @@ impl LoginView {
                     }
                 });
                 if !matches!(next, Ok(true)) {
+                    // the panel closed (or another sign-in won) while this claim
+                    // was on its way: a session it got is used by no one, so it
+                    // signs itself out instead of staying in the list (re-check N2)
+                    if let Some(Ok(Ok(value))) = claim {
+                        if let Some(token) = unused_session_token(value) {
+                            let api = api.with_token(Some(&token));
+                            let _ = run(async move { api.logout().await }).await;
+                        }
+                    }
                     return;
                 }
             }
@@ -368,5 +388,12 @@ mod tests {
         assert_eq!(read_claim(json!({ "result": "Other" })), None);
         let session = json!({ "result": "Success", "_id": "S", "user_id": "U", "token": "T", "name": "Zrzur", "last_seen": "2026-12-22T00:00:00.000Z" });
         assert!(matches!(read_claim(session), Some(Claimed::Session(_))));
+    }
+
+    #[test]
+    fn a_late_session_is_signed_out_with_its_own_token() {
+        let session = json!({ "result": "Success", "_id": "S", "user_id": "U", "token": "T", "name": "Zrzur", "last_seen": "2026-12-22T00:00:00.000Z" });
+        assert_eq!(unused_session_token(session).as_deref(), Some("T"));
+        assert_eq!(unused_session_token(json!({ "result": "Waiting" })), None);
     }
 }

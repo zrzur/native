@@ -19,12 +19,17 @@ impl LoginView {
         self.passkey_error = None;
         self.passkey_last = true;
         self.error = None;
+        // no QR panel while the system asks for a passkey (re-check N1)
+        self.qr = None;
+        self.qr_generation += 1;
+        self.busy = true;
         cx.notify();
         let hwnd = passkey_flow::hwnd_of(window);
         let api = zrzur_core::Api::new(&self.state.read(cx).api_base);
         cx.spawn_in(window, async move |this, cx| {
             let result = crate::runtime::run(passkey_flow::sign_in_assertion(api, app, hwnd)).await;
             let _ = this.update_in(cx, |this, window, cx| {
+                this.busy = false;
                 match result {
                     Ok(Ok(passkey)) => {
                         let mut body = json!({ "passkey": passkey });

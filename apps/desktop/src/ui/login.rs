@@ -356,6 +356,12 @@ impl LoginView {
         // `sessionName.ts`: "Zrzur for Web (zrzur-desktop on Windows 10)" in
         // the language in use (zrzur_logic::client::session_name)
         body["friendly_name"] = json!(session_name());
+        // a sign-in of another kind ends the QR panel and its claims
+        // (re-check N1: a passkey finished while the panel was open)
+        if self.qr.is_some() {
+            self.qr = None;
+        }
+        self.qr_generation += 1;
         self.busy = true;
         self.error = None;
         cx.notify();
