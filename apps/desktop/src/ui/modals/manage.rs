@@ -800,7 +800,8 @@ impl Render for ChannelInfo {
         Frame::new("channel-info")
             .title(if crate::ui::voice_channel::is_voice(s, &self.channel) { name } else { format!("#{name}") })
             .action(Action::close())
-            .child(div().w_full().child(body))
+            // no description: no empty room under the name
+            .children((!self.doc.blocks.is_empty()).then(|| div().w_full().child(body)))
     }
 }
 
