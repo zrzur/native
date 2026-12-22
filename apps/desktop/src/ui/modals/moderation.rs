@@ -407,13 +407,14 @@ impl Render for TimeoutMember {
         let name = username(&self.state, &self.user, cx);
         // three to a line, all as wide: a long name in another language
         // made the last one a line of its own
-        let mut group = div().grid().grid_cols(3).w_full().gap(px(8.));
+        // (two rows: a grid does not turn round in Arabic)
+        let mut buttons = Vec::new();
         for (i, (secs, count, unit)) in TIMEOUTS.into_iter().enumerate() {
             let active = self.seconds == secs;
             let w = me.downgrade();
             let variant = if active { parts::Variant::Filled } else { parts::Variant::Tonal };
             let mut b = parts::button(&p, ("timeout", i), "", variant)
-                .w_full()
+                .flex_1()
                 .min_w_0()
                 .h(px(36.))
                 .px(px(10.))
@@ -427,7 +428,12 @@ impl Render for TimeoutMember {
             // one shape for all, the chosen one by its colour: the group
             // wraps in long languages, so no joined edges
             b = b.rounded(px(10.));
-            group = group.child(b);
+            buttons.push(b);
+        }
+        let mut group = v_flex().w_full().gap(px(8.));
+        let mut buttons = buttons.into_iter().peekable();
+        while buttons.peek().is_some() {
+            group = group.child(hrow().w_full().gap(px(8.)).children(buttons.by_ref().take(3)));
         }
         Frame::new("timeout-member")
             .title(t("Timeout member").into_owned())

@@ -1346,7 +1346,7 @@ impl Render for EditServerFolder {
             .title(t("Edit folder").into_owned())
             .action(Action::cancel())
             .action(Action::new(t("Save").into_owned()).on_click(save))
-            .child(frame::column().child(name).child(picker))
+            .child(frame::column().gap(px(16.)).child(name).child(picker))
     }
 }
 

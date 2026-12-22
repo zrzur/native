@@ -22,7 +22,7 @@ use gpui_kit_assets::IconName as L;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_args};
 
-use super::events::{DateFieldProps, DatePick, date_time_field};
+use super::events::{DateFieldProps, DatePick};
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use super::schedule::{calendar, dayjs};
 use crate::state::AppState;
@@ -612,7 +612,7 @@ impl Render for RemindMessage {
         );
         fields = fields.child(choices);
         if self.custom {
-            fields = fields.child(date_time_field(
+            fields = fields.child(super::events::date_time_card(
                 &p,
                 DateFieldProps {
                     id: "remind-custom-at",
@@ -625,6 +625,7 @@ impl Render for RemindMessage {
                     error: None,
                     pick: self.pick,
                 },
+                false,
                 weak.clone(),
                 |v: &mut Self| &mut v.pick,
                 Self::set_at,

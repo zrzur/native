@@ -67,22 +67,10 @@ pub(crate) fn textarea_field(
     input: &Entity<TextareaState>,
 ) -> gpui::Div {
     let p = colors(cx);
-    let focused = gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window);
     v_flex()
         .w_full()
         .gap(px(8.))
-        .child(
-            div()
-                .text_size(px(13.))
-                .line_height(px(18.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(if focused {
-                    p.fg_primary
-                } else {
-                    p.fg_secondary
-                })
-                .child(label),
-        )
+        .child(frame::field_label(&p, label))
         .child(
             crate::ui::kit::text_field::textarea_field(("area", input.entity_id()), input, crate::ui::kit::text_field::FieldLook::default(), window, cx),
         )
