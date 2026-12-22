@@ -53018,3 +53018,27 @@ msgstr "محادثة مستقلة بجانب القناة."
 #: apps/desktop/src/ui/modals/schedule.rs
 msgid "Choose when it is sent."
 msgstr "اختر وقت الإرسال."
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Arabian"
+msgstr "عربي"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Calligraphy"
+msgstr "خط عربي"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Warriors"
+msgstr "محاربون"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Legends"
+msgstr "أساطير"
+
+#: apps/desktop/src/ui/modals/mod.rs
+msgid "The server doesn't know this crest yet. Choose another one for now."
+msgstr "السيرفر لا يعرف هذا الشعار بعد. اختر شعارًا آخر الآن."

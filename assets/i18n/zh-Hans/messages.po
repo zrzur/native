@@ -51176,3 +51176,27 @@ msgstr "频道旁边的独立对话。"
 #: apps/desktop/src/ui/modals/schedule.rs
 msgid "Choose when it is sent."
 msgstr "选择发送时间。"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Arabian"
+msgstr "阿拉伯"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Calligraphy"
+msgstr "书法"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Warriors"
+msgstr "战士"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Legends"
+msgstr "传说"
+
+#: apps/desktop/src/ui/modals/mod.rs
+msgid "The server doesn't know this crest yet. Choose another one for now."
+msgstr "服务器还不认识这个队徽，请先选择另一个。"

@@ -51176,3 +51176,27 @@ msgstr "Su propia conversación junto al canal."
 #: apps/desktop/src/ui/modals/schedule.rs
 msgid "Choose when it is sent."
 msgstr "Elige cuándo se envía."
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Arabian"
+msgstr "Árabe"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Calligraphy"
+msgstr "Caligrafía"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Warriors"
+msgstr "Guerreros"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Legends"
+msgstr "Leyendas"
+
+#: apps/desktop/src/ui/modals/mod.rs
+msgid "The server doesn't know this crest yet. Choose another one for now."
+msgstr "El servidor aún no conoce este escudo. Elige otro por ahora."

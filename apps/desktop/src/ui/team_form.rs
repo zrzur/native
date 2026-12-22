@@ -77,19 +77,12 @@ fn file_id(v: Option<&Value>) -> Option<String> {
     }
 }
 
+/// The picker's collections, in its order: Arabian first (Maher 2026-12-22).
+const SETS: &[&str] = &["arabian", "calligraphy", "beasts", "warriors", "legends", "arena", "sky", "classic"];
+
 /// `setOf`: the picker collection a symbol is in.
 fn set_of(symbol: &str) -> &'static str {
-    if data::ARENA.contains(&symbol) {
-        "arena"
-    } else if data::SKY.contains(&symbol) {
-        "sky"
-    } else if data::LEVANT.contains(&symbol) {
-        "levant"
-    } else if data::BEASTS.contains(&symbol) {
-        "beasts"
-    } else {
-        "classic"
-    }
+    SETS.iter().copied().find(|set| symbols_of(set).contains(&symbol)).unwrap_or("classic")
 }
 
 /// Crest symbols with a cross in them ([`crest::CROSS_SYMBOLS`]) are left
@@ -100,18 +93,23 @@ use crest::CROSS_SYMBOLS;
 
 /// `pickableCrestSymbols`: the symbols of a list the picker offers, no
 /// cross shapes except `keep`, the symbol the team has saved
-fn pickable(list: &'static [&'static str], keep: Option<&str>) -> Vec<&'static str> {
+fn pickable(list: &[&'static str], keep: Option<&str>) -> Vec<&'static str> {
     list.iter().copied().filter(|s| Some(*s) == keep || (*s != "shield" && !CROSS_SYMBOLS.contains(s))).collect()
 }
 
-fn symbols_of(set: &str) -> &'static [&'static str] {
-    match set {
-        "arena" => data::ARENA,
-        "sky" => data::SKY,
-        "levant" => data::LEVANT,
-        "beasts" => data::BEASTS,
-        _ => data::TEAM_BADGES,
-    }
+fn symbols_of(set: &str) -> Vec<&'static str> {
+    use crest::marks;
+    let lists: &[&[&'static str]] = match set {
+        "arabian" => &[marks::ARABIAN, data::LEVANT],
+        "calligraphy" => &[marks::CALLIGRAPHY],
+        "beasts" => &[marks::WILD, data::BEASTS],
+        "warriors" => &[marks::WARRIORS],
+        "legends" => &[marks::LEGENDS],
+        "arena" => &[data::ARENA],
+        "sky" => &[data::SKY],
+        _ => &[data::TEAM_BADGES],
+    };
+    lists.concat()
 }
 
 /// The form is three steps (Maher 2026-12-22, as planning an event): the
@@ -295,6 +293,20 @@ impl TeamForm {
         match cmd {
             "step" => self.go_step(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), cx),
             "next" => self.next_step(cx),
+            // `crest <symbol> <frame> <colour>`
+            "crest" => {
+                let mut parts = arg.split_whitespace();
+                if let Some(symbol) = parts.next() {
+                    self.crest.symbol = symbol.to_owned();
+                    self.crest_set = set_of(symbol);
+                }
+                if let Some(shape) = parts.next() {
+                    self.crest.shape = shape.to_owned();
+                }
+                if let Some(colour) = parts.next() {
+                    self.crest.colour = colour.to_owned();
+                }
+            }
             "scroll" => self.scroll.set_offset(gpui::point(px(0.), px(-arg.parse::<f32>().unwrap_or(0.)))),
             _ => {}
         }
@@ -830,7 +842,7 @@ impl TeamForm {
         }
         let muted = css_hex(tok::fg_secondary());
         let mut shapes = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(4.));
-        for shape in data::SHAPES {
+        for (shape, ..) in crest::shapes() {
             let chosen = self.crest.shape == *shape;
             let v = view.clone();
             let colour = if chosen { "#ffffff".to_owned() } else { muted.clone() };
@@ -846,16 +858,19 @@ impl TeamForm {
             );
         }
         let v = view.clone();
-        let collection = parts::segmented(
-            p,
+        // eight collections: on two lines when they do not fit on one
+        let collection = super::panels::segmented(
             "team-crest-set",
             &self.crest_set,
             vec![
-                ("arena", t_ctx("crest collection", "Arena").into_owned().into(), None),
-                ("sky", t_ctx("crest collection", "Sky").into_owned().into(), None),
-                ("levant", t_ctx("crest collection", "Levant").into_owned().into(), None),
-                ("beasts", t_ctx("crest collection", "Beasts").into_owned().into(), None),
-                ("classic", t_ctx("crest collection", "Classic").into_owned().into(), None),
+                ("arabian", t_ctx("crest collection", "Arabian").into_owned()),
+                ("calligraphy", t_ctx("crest collection", "Calligraphy").into_owned()),
+                ("beasts", t_ctx("crest collection", "Beasts").into_owned()),
+                ("warriors", t_ctx("crest collection", "Warriors").into_owned()),
+                ("legends", t_ctx("crest collection", "Legends").into_owned()),
+                ("arena", t_ctx("crest collection", "Arena").into_owned()),
+                ("sky", t_ctx("crest collection", "Sky").into_owned()),
+                ("classic", t_ctx("crest collection", "Classic").into_owned()),
             ],
             move |set, _, cx| {
                 v.update(cx, |this, cx| {
@@ -868,7 +883,7 @@ impl TeamForm {
         let classic = self.crest_set == "classic";
         let glyph = css_hex(tok::fg_primary());
         let keep = self.original.as_ref().and_then(|t| t.get("crest")).and_then(|c| c.get("symbol")).and_then(Value::as_str).map(str::to_owned);
-        for symbol in pickable(symbols_of(self.crest_set), keep.as_deref()) {
+        for symbol in pickable(&symbols_of(self.crest_set), keep.as_deref()) {
             let chosen = self.crest.symbol == symbol;
             let v = view.clone();
             let pic: AnyElement = if classic {

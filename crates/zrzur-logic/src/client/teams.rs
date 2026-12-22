@@ -870,6 +870,8 @@ pub fn team_badge_of(value: Option<&str>) -> &'static str {
 pub const TEAM_CREST_SHAPES: &[&str] = &[
     "shield", "round", "hexagon", "diamond", "badge", "pennant", "blade", "royal", "winged",
     "roundel", "star", "chevron",
+    "arch", "dome", "rosette", "sunburst", "banner", "heater", "fang", "horned", "crystal",
+    "octagon",
 ];
 
 /// Colours of a ready-made crest (`v0::TEAM_CREST_COLOURS`)
@@ -928,6 +930,33 @@ pub const TEAM_CREST_BEASTS: &[&str] = &[
     "bear-head",
 ];
 
+pub const TEAM_CREST_ARABIAN: &[&str] = &[
+    "royal-falcon", "uqab", "moon-falcon", "desert-rider", "asil-horse", "camel", "camel-head",
+    "sultan", "genie", "magic-lamp", "arab-gate", "dallah", "saif", "hilal", "fennec", "ibex",
+    "gazelle", "scorpion", "cobra", "oasis", "citadel", "malwiya", "pyramid", "sphinx",
+    "pharaoh", "anubis", "nile-falcon", "scarab", "girih-eight", "girih-ten", "girih-twelve",
+];
+pub const TEAM_CREST_CALLIGRAPHY: &[&str] = &[
+    "word-saqr", "word-asad", "word-dhib", "word-nimr", "word-faris", "word-malik", "word-nar",
+    "word-batal", "word-nasr", "word-wahsh", "word-izz", "word-hayba", "word-qimma", "word-saif",
+    "word-raad", "word-majd",
+];
+pub const TEAM_CREST_WILD: &[&str] = &[
+    "wolf-snarl", "wolf-howl", "lion-roar", "tiger", "eagle-stare", "gorilla", "bull", "rhino",
+    "shark", "shark-bite", "stag", "boar", "elephant", "lynx", "polar-bear", "fox", "raven",
+    "owl", "serpent", "octopus", "spider", "crocodile", "bison", "wasp", "dolphin",
+];
+pub const TEAM_CREST_WARRIORS: &[&str] = &[
+    "spartan", "centurion", "samurai", "oni", "viking", "viking-helm", "warlord", "jouster",
+    "ninja", "rogue", "shadow", "assassin", "pirate", "wizard", "vampire", "golem", "mech",
+    "robot", "astronaut", "gas-mask", "war-mask",
+];
+pub const TEAM_CREST_LEGENDS: &[&str] = &[
+    "horned-dragon", "twin-dragons", "sea-dragon", "wyvern", "hydra", "griffin", "pegasus",
+    "unicorn", "minotaur", "centaur", "werewolf", "bat-demon", "demon-mask", "demon-skull",
+    "skull-king", "dread-skull", "fire-skull", "meteor",
+];
+
 /// Drawn emblems of a crest, by collection (`v0::TEAM_CREST_FIGURES`)
 pub fn team_crest_figures() -> impl Iterator<Item = &'static str> {
     TEAM_CREST_ARENA
@@ -935,6 +964,11 @@ pub fn team_crest_figures() -> impl Iterator<Item = &'static str> {
         .chain(TEAM_CREST_SKY)
         .chain(TEAM_CREST_LEVANT)
         .chain(TEAM_CREST_BEASTS)
+        .chain(TEAM_CREST_ARABIAN)
+        .chain(TEAM_CREST_CALLIGRAPHY)
+        .chain(TEAM_CREST_WILD)
+        .chain(TEAM_CREST_WARRIORS)
+        .chain(TEAM_CREST_LEGENDS)
         .copied()
 }
 

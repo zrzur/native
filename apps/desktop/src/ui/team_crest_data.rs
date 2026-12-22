@@ -28,9 +28,6 @@ pub const TEAM_BADGES: &[&str] = &[
     "ghost",
     "controller",
 ];
-pub const SHAPES: &[&str] = &[
-    "shield", "round", "hexagon", "diamond", "badge", "pennant", "blade", "royal", "winged", "roundel", "star", "chevron",
-];
 pub const COLOURS: &[&str] = &[
     "raspberry",
     "crimson",

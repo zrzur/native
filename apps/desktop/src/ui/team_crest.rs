@@ -21,6 +21,13 @@ use crate::ui::home_kit::{self as kit, tok};
 
 #[path = "team_crest_data.rs"]
 pub mod data;
+#[path = "team_crest_marks.rs"]
+pub mod marks;
+
+/// The frames, the first twelve and then the large library's.
+pub fn shapes() -> impl Iterator<Item = &'static (&'static str, &'static str, f32, f32)> {
+    data::SHAPE_PATHS.iter().chain(marks::MORE_SHAPES)
+}
 
 /// A crest as the API keeps it (`TeamCrest`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -79,11 +86,6 @@ pub fn drawn_symbol(symbol: &str) -> &str {
     if CROSS_SYMBOLS.contains(&symbol) { "shield" } else { symbol }
 }
 
-/// Whether `symbol` is a drawn emblem (`TEAM_CREST_FIGURES`).
-pub fn is_figure(symbol: &str) -> bool {
-    data::EMBLEMS.iter().any(|e| e.0 == symbol)
-}
-
 /// `teamBadgeOf`: a badge the app can draw, else the shield.
 pub fn badge_of(value: &str) -> &'static str {
     data::TEAM_BADGES.iter().find(|b| **b == value).copied().unwrap_or("shield")
@@ -112,7 +114,7 @@ pub fn hex_colour(value: &str) -> Hsla {
 
 /// The SVG of a crest on the 64 grid (`TeamCrest` with `crestOf`).
 fn crest_svg(c: &Crest, size: f32) -> String {
-    let shape = data::SHAPE_PATHS.iter().find(|s| s.0 == c.shape).unwrap_or(&data::SHAPE_PATHS[0]);
+    let shape = shapes().find(|s| s.0 == c.shape).unwrap_or(&data::SHAPE_PATHS[0]);
     let colour = if data::COLOURS.contains(&c.colour.as_str()) {
         c.colour.as_str()
     } else {
@@ -144,7 +146,15 @@ fn crest_svg(c: &Crest, size: f32) -> String {
     }
     // a cross shape becomes the starling here: the shield would sit in a shield
     let symbol = if CROSS_SYMBOLS.contains(&c.symbol.as_str()) { "starling" } else { c.symbol.as_str() };
-    if let Some(e) = data::EMBLEMS.iter().find(|e| e.0 == symbol) {
+    if let Some((_, d, even_odd, _)) = marks::MARKS.iter().find(|m| m.0 == symbol) {
+        let k = 0.9 * scale;
+        let rule = if *even_odd { "evenodd" } else { "nonzero" };
+        o.push_str(&format!(
+            r#"<path transform="translate({} {}) scale({k})" d="{d}" fill="{glyph}" fill-rule="{rule}"/>"#,
+            32. - 24. * k,
+            y - 24. * k
+        ));
+    } else if let Some(e) = data::EMBLEMS.iter().find(|e| e.0 == symbol) {
         let k = 0.9 * scale;
         o.push_str(&format!(
             r#"<g transform="translate({} {}) scale({k})">"#,
@@ -253,7 +263,7 @@ pub fn badge(name: &str, size: f32, color: &str) -> gpui::Img {
 pub fn shape_outline(shape: &str, size: f32, color: &str) -> gpui::Img {
     let key = format!("shape|{shape}|{size}|{color}");
     img(cached(key, || {
-        let d = data::SHAPE_PATHS.iter().find(|s| s.0 == shape).map(|s| s.1).unwrap_or("");
+        let d = shapes().find(|s| s.0 == shape).map(|s| s.1).unwrap_or("");
         let s = size; // GPUI draws an SVG picture at 2x its own size already
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 64 64"><path d="{d}" fill="{color}"/></svg>"#
@@ -555,6 +565,22 @@ mod tests {
         // other emblems keep their own art
         assert_ne!(crest_svg(&shield("headset"), 32.), plain);
         assert_eq!(drawn_symbol("wolf-head"), "wolf-head");
+    }
+
+    /// The core's lists (what the server takes) and the art go together.
+    #[test]
+    fn every_symbol_and_frame_has_its_art() {
+        use zrzur_logic::client::teams as lists;
+        let drawn = |s: &str| marks::MARKS.iter().any(|m| m.0 == s) || data::EMBLEMS.iter().any(|e| e.0 == s);
+        for symbol in lists::team_crest_figures() {
+            assert!(drawn(symbol), "{symbol} has no art");
+        }
+        for (symbol, ..) in marks::MARKS {
+            assert!(lists::team_crest_figures().any(|f| f == *symbol), "{symbol} is not in the core's list");
+            assert!(!CROSS_SYMBOLS.contains(symbol));
+        }
+        let frames: Vec<_> = shapes().map(|s| s.0).collect();
+        assert_eq!(frames, lists::TEAM_CREST_SHAPES);
     }
 
     #[test]

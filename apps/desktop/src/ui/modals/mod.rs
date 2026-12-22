@@ -176,6 +176,10 @@ pub fn error_message(e: &zrzur_core::ApiError) -> String {
                     &[("max", num("max").into())],
                 );
             }
+            // a crest from a list newer than the server's
+            Some("TeamInvalid") if v.get("field").and_then(|x| x.as_str()).is_some_and(|f| f.starts_with("crest.")) => {
+                return zrzur_i18n::t("The server doesn't know this crest yet. Choose another one for now.").into_owned();
+            }
             // (lane features) web errors.tsx `TeamConflict`, by its reason
             // (a team chat's members follow the team: adding to it is refused)
             Some("TeamConflict") => {
