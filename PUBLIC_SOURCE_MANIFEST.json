@@ -2571,6 +2571,12 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/assets/frame/icons/sign-in.svg",
+      "sha256": "b4bf4ebf2c44165b8e898fb874f51102eb4df840dd64f5af90e1f82178518bc1",
+      "bytes": 794,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/assets/frame/icons/speaker-high.svg",
       "sha256": "ebd633731412e2f497f43c002d681d520c601e4dd1c210a6cf1b4e03fdaa972c",
       "bytes": 966,
@@ -4564,8 +4570,8 @@
     },
     {
       "path": "apps/desktop/src/assets.rs",
-      "sha256": "229a0df4f70802e1517bb3860f9dceea0880a84e5eb424e02006bd4f2e882a08",
-      "bytes": 7788,
+      "sha256": "635cb3b15d09b97ce47b42e92330e19bff012702cbe51c99e14352130759658b",
+      "bytes": 7874,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5188,8 +5194,8 @@
     },
     {
       "path": "apps/desktop/src/ui/frame.rs",
-      "sha256": "27f301e7a6289c58db5d5b75fdb32f556091252346a4ba749568371272ed2d3c",
-      "bytes": 23752,
+      "sha256": "17282c34a46bdfd2ebcb53f6c5fd91ef190b6fcf0bb33c7b6f87ab2d646e7008",
+      "bytes": 23870,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5230,8 +5236,8 @@
     },
     {
       "path": "apps/desktop/src/ui/inbox.rs",
-      "sha256": "e80b5ac9fb9253d51b379e43c69ed6c76badf6758e63a23a296328f2e059d4d9",
-      "bytes": 43657,
+      "sha256": "fd26a3c7c3c530f801e5f5bd619da6dabc65b09931392a733fe20313b9feab31",
+      "bytes": 43827,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5884,8 +5890,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/designs/dock.rs",
-      "sha256": "185889e46929bac33faed87781841d8b09c681b40c2df3132f15c486f14f7fdc",
-      "bytes": 26445,
+      "sha256": "b8962c9b8ad614363243053f28cd4721706cfc58e014add7e13e058de1747982",
+      "bytes": 26254,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6238,8 +6244,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/tournaments/list.rs",
-      "sha256": "12b0ca5cac0f87d7b4ce3cb76c94bac2276a73744b24bca7547d8914b1e23966",
-      "bytes": 21294,
+      "sha256": "b9a9be618f64d1ea2c4841dc28334ff21c5294b1e4d0651dba12cc6bc55a306c",
+      "bytes": 22097,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6292,8 +6298,8 @@
     },
     {
       "path": "apps/desktop/src/ui/panels/search.rs",
-      "sha256": "89f16c2628f97aeed98953943905042bf7952e93463d3201bbd8fb5aae7abbd2",
-      "bytes": 54419,
+      "sha256": "c85c1ac3ef21ec5609ef0cb97acda294042b4074cb123ec9fad97315db436ff7",
+      "bytes": 54451,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7294,32 +7300,32 @@
     },
     {
       "path": "assets/i18n/ar/messages.po",
-      "sha256": "fd4e6497afa526416a5ec8d871fefd9300e9d2cf3c4fc3c7b9043d26991f2765",
-      "bytes": 2169755,
+      "sha256": "b0859f5184fd9db5ec81f88a321a65a566a6ef602d895f695f7e38a4ec75d3c1",
+      "bytes": 2171586,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/de/messages.po",
-      "sha256": "b6dfdbe4b9c48f01bee698a511eb013f4c89e6d9f971c582653a0df5575046c6",
-      "bytes": 1985687,
+      "sha256": "101ff8fcee5362ec8031dbfb51f3ed868fc25b4b1970b2fcc1211ebc4c3eb4bc",
+      "bytes": 1985761,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/en/messages.po",
-      "sha256": "0650c03fd274a03c75a2a70e2f43a12c8b2095e44fc6d35efbc80689c1a1dcc9",
-      "bytes": 1909543,
+      "sha256": "78898008f8395085b5a1ffa896e0e9e80cd7438e55911e50bd60a772a27804f9",
+      "bytes": 1909758,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/es/messages.po",
-      "sha256": "45a485ac040f7d0df22bc04893d7517f318822f45484539d2c82ac6153561548",
-      "bytes": 1877706,
+      "sha256": "368e5eb4ba580c9049269dee5ded0414a0465e535d490883f444b789b8d90114",
+      "bytes": 1877890,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/fr/messages.po",
-      "sha256": "28b07a73a2e454c4c89a5fc74c4576fc962992f1309afc4d1a528cc454a8007c",
-      "bytes": 1908023,
+      "sha256": "b626cd49e5c9d7045863430d67f5f1f9083cfb4694790fa369c72ab76d71a9a6",
+      "bytes": 1908155,
       "category": "reviewed-product-asset"
     },
     {
