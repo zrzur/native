@@ -1110,6 +1110,10 @@ impl AppState {
         if !self.store.is_unread(&channel) && self.store.mention_count(&channel) == 0 {
             return;
         }
+        // (perf, test builds) a test run looks at channels without marking them read
+        if keep_place() {
+            return;
+        }
         self.store.mark_read(&channel, &newest);
         self.core.ack(&channel, &newest);
     }
@@ -1146,6 +1150,10 @@ impl AppState {
     // ------------------------------------------------------------ typing
 
     pub fn typing(&mut self, channel: &str) {
+        // (perf, test builds) nor tells anyone that it types
+        if keep_place() {
+            return;
+        }
         self.core.begin_typing(channel);
     }
 

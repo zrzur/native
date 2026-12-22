@@ -45,6 +45,8 @@ mod interactive;
 mod key_dispatch;
 mod keymap;
 mod path_builder;
+/// (Zrzur) the frame log of development builds
+pub mod perf_log;
 mod path_winding;
 mod platform;
 mod platform_scheduler;
