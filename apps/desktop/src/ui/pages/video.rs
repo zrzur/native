@@ -247,6 +247,16 @@ impl Video {
     pub fn on_site(&self) -> String {
         (self.site().page)(&self.id)
     }
+    /// The video's picture where the site keeps it at a known address, the
+    /// one that is always there first, a sharper one (not every video has
+    /// it) over it.
+    pub fn pictures(&self) -> Vec<String> {
+        match self.site {
+            "youtube" | "youtube-short" => ["hqdefault", "maxresdefault"].iter().map(|n| format!("https://i.ytimg.com/vi/{}/{n}.jpg", q(&self.id))).collect(),
+            "dailymotion" => vec![format!("https://www.dailymotion.com/thumbnail/video/{}", q(&self.id))],
+            _ => vec![],
+        }
+    }
     /// `videoPath` as a route
     pub fn route(&self) -> Route {
         Route::Video { site: Some(self.site.to_owned()), id: Some(self.id.clone()) }
@@ -743,18 +753,30 @@ impl Page {
         true
     }
 
+    /// The video's picture over the whole stage, under a shade that keeps
+    /// the words readable. Through our media proxy, as in chat: the site
+    /// does not see this computer.
+    fn cover(&self, video: &Video, cx: &gpui::App) -> Option<AnyElement> {
+        use gpui::StyledImage as _;
+        let state = self.state.read(cx);
+        let layers: Vec<_> = video
+            .pictures()
+            .iter()
+            .filter_map(|u| super::super::avatar::proxy_file(state, u))
+            .map(|u| gpui::img(gpui::SharedString::from(crate::image_cache::fit_shown(&u, 1280., 720.))).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover))
+            .collect();
+        (!layers.is_empty()).then(|| {
+            div().absolute().inset_0().overflow_hidden().bg(gpui::black()).children(layers).child(div().absolute().inset_0().bg(gpui::black().opacity(0.62))).into_any_element()
+        })
+    }
+
     fn render_video(&self, video: Video, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
         let name = video.name();
         let page = video.on_site();
         let shape = video.shape();
-        let stage_w = match shape {
-            Shape::Tall => 360.,
-            Shape::Audio | Shape::Post => 560.,
-            Shape::Wide => 960.,
-        };
-        // Spotify draws one song or episode as a single row, a list taller
-        let audio_h = if video.site == "spotify" && matches!(two(&video.id).0, "track" | "episode") { 152. } else { 352. };
+        // Spotify draws one song or episode as a single row, never higher
+        let one_song = video.site == "spotify" && matches!(two(&video.id).0, "track" | "episode");
         // music is not a video: its own sign, on the page's surface
         let audio = shape == Shape::Audio;
         let sign = if audio { L::Music } else { L::Play };
@@ -775,34 +797,53 @@ impl Page {
             let origin = crate::ui::modals::app_origin();
             let parent = Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "zrzur.com".into());
             let address = video.player(&parent, crate::ui::web_player::pressed(&key) || video_started(&video.path()));
-            let painted = crate::ui::web_player::painted(&key);
-            {
-                return v_flex()
-                    .size_full()
-                    .child(
-                        header(Icon::new(sign.clone()).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned())
-                            .child(div().flex_1())
-                            .child(open),
-                    )
-                    .child(
-                        div().flex_1().min_h_0().w_full().p(px(16.)).flex().items_center().justify_center().child(
+            // the picture stays until the player has drawn itself
+            let cover = (!crate::ui::web_player::painted(&key)).then(|| self.cover(&video, cx)).flatten();
+            return v_flex()
+                .size_full()
+                .child(
+                    header(Icon::new(sign.clone()).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned())
+                        .child(div().flex_1())
+                        .child(open),
+                )
+                .child(
+                    // the player has the whole page: a wide one letterboxes
+                    // itself, a tall one is as high as the page
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .map(|d| match shape {
+                            Shape::Wide | Shape::Tall => d.bg(gpui::black()),
+                            Shape::Audio => d.p(px(16.)),
+                            // a post is as high as it likes: the page has the
+                            // player's own ground, so no empty box shows
+                            Shape::Post => d.p(px(16.)).bg(gpui::rgb(0x080a10)),
+                        })
+                        .children(cover)
+                        .child(
                             div()
                                 .relative()
-                                .w_full()
-                                // a wide video fills the tab's width at 16:9
-                                .when(shape != Shape::Wide, |d| d.max_w(px(stage_w)))
-                                .max_h_full()
-                                .when(shape == Shape::Wide, |d| d.aspect_ratio(16. / 9.))
-                                .when(shape == Shape::Tall, |d| d.h(px(640.)))
-                                .when(shape == Shape::Audio, |d| d.h(px(audio_h)))
-                                .when(shape == Shape::Post, |d| d.h(px(480.)))
-                                .rounded(px(crate::ui::web_player::RADIUS))
-                                .when(!painted, |d| d.bg(tok::box_bg()))
+                                .h_full()
+                                .map(|d| match shape {
+                                    Shape::Wide => d.w_full(),
+                                    // YouTube centres any shape itself, and
+                                    // some of its shorts are wide
+                                    Shape::Tall if video.site == "youtube-short" => d.w_full(),
+                                    // one song is a row of at most 352
+                                    Shape::Audio if one_song => d.w_full().max_w(px(960.)).max_h(px(352.)),
+                                    Shape::Tall => d.aspect_ratio(9. / 16.).max_w_full(),
+                                    Shape::Audio => d.w_full().max_w(px(960.)),
+                                    Shape::Post => d.w_full().max_w(px(560.)),
+                                })
                                 .child(crate::ui::web_player::surface(key, address, None)),
                         ),
-                    )
-                    .into_any_element();
-            }
+                )
+                .into_any_element();
         }
         // players are off by default (memory): a press here loads this one and
         // no other; away from the page it closes again
@@ -812,46 +853,48 @@ impl Page {
                 cx.notify();
             }))
         });
+        let cover = self.cover(&video, cx);
+        let pictured = cover.is_some();
         v_flex()
             .size_full()
             .child(header(Icon::new(sign.clone()).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned()))
             .child(
-                // `Stage`: the player's place; here the way to the site
-                div().flex_1().min_h_0().w_full().p(px(16.)).flex().items_center().justify_center().child(
-                    v_flex()
-                        .w_full()
-                        .max_w(px(stage_w))
-                        .max_h_full()
-                        .when(shape == Shape::Wide, |d| d.h(px(stage_w * 9. / 16.)))
-                        .when(shape == Shape::Tall, |d| d.h(px(640.)))
-                        .when(shape == Shape::Audio, |d| d.h(px(232.)))
-                        .when(shape == Shape::Post, |d| d.h(px(480.)))
-                        .rounded(px(12.))
-                        .map(|d| if audio { d.bg(tok::box_bg()).border_1().border_color(tok::card_border()) } else { d.bg(gpui::black()) })
-                        .overflow_hidden()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(12.))
-                        .child(Icon::new(sign).size(px(40.)).text_color(tok::fg_muted()))
-                        .child(
-                            div()
-                                .text_size(px(15.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(tok::fg_secondary())
-                                .child(crate::ui::dir_text::says_line(if audio { name.to_owned() } else { crate::ui::tf("{0} video", &[name.into()]) })),
-                        )
-                        .child(hrow().gap(px(8.)).children(here).child(open))
-                        .children(crate::ui::web_player::supported().then(|| {
-                            div()
-                                .max_w(px(420.))
-                                .px(px(16.))
-                                .text_center()
-                                .text_size(px(13.))
-                                .line_height(px(18.))
-                                .text_color(tok::fg_muted())
-                                .child(crate::ui::dir_text::says(t("Playing here loads the site's own player: it uses more memory, and the site sees your visit.")))
-                        })),
-                ),
+                // `Stage`: the whole page, on the video's own picture when
+                // its site has one at a known address
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_hidden()
+                    .children(cover)
+                    .child(
+                        v_flex()
+                            .relative()
+                            .size_full()
+                            .p(px(24.))
+                            .items_center()
+                            .justify_center()
+                            .gap(px(16.))
+                            .child(Icon::new(sign).size(px(56.)).text_color(if pictured { gpui::white().into() } else { tok::fg_muted() }))
+                            .child(
+                                div()
+                                    .text_size(px(22.))
+                                    .font_weight(FontWeight(650.))
+                                    .text_color(if pictured { gpui::white().into() } else { tok::header_primary() })
+                                    .child(crate::ui::dir_text::says_line(if audio { name.to_owned() } else { crate::ui::tf("{0} video", &[name.into()]) })),
+                            )
+                            .child(hrow().flex_wrap().justify_center().gap(px(8.)).children(here).child(open))
+                            .children(supported.then(|| {
+                                div()
+                                    .max_w(px(460.))
+                                    .text_center()
+                                    .text_size(px(13.))
+                                    .line_height(px(18.))
+                                    .text_color(if pictured { gpui::white().opacity(0.8).into() } else { tok::fg_muted() })
+                                    .child(crate::ui::dir_text::says(t("Playing here loads the site's own player: it uses more memory, and the site sees your visit.")))
+                            })),
+                    ),
             )
             .into_any_element()
     }
@@ -880,7 +923,7 @@ impl Page {
         });
         let ask = v_flex()
             .w_full()
-            .max_w(px(560.))
+            .max_w(px(720.))
             .items_center()
             .gap(px(12.))
             .p(px(24.))
@@ -896,15 +939,23 @@ impl Page {
             )
             .child(hrow().w_full().gap(px(8.)).items_center().child(div().flex_1().min_w_0().child(crate::ui::kit::TextField::new("video-link", &self.link))).child(watch))
             .children(verdict.map(|v| super::super::home_kit::start(div()).w_full().text_size(px(13.)).text_color(tok::danger()).child(v)));
-        let sites = v_flex()
+        let column = |d: gpui::Div| d.flex_1().min_w(px(300.)).gap(px(28.));
+        let sites = hrow()
             .w_full()
-            // as wide as the link's row above
-            .max_w(px(512.))
-            .gap(px(20.))
-            .child(site_group(t("Videos").into_owned(), sites_by_group(Group::Video), L::Play))
-            .child(site_group(t("Live and clips").into_owned(), sites_by_group(Group::Live), L::Tv))
-            .child(site_group(t("Short videos").into_owned(), sites_by_group(Group::Short), L::Smartphone))
-            .child(site_group(t("Music and podcasts").into_owned(), sites_by_group(Group::Audio), L::Music));
+            .max_w(px(960.))
+            .flex_wrap()
+            .items_start()
+            .gap(px(32.))
+            .child(
+                column(v_flex())
+                    .child(site_group(t("Videos").into_owned(), sites_by_group(Group::Video), L::Play))
+                    .child(site_group(t("Music and podcasts").into_owned(), sites_by_group(Group::Audio), L::Music)),
+            )
+            .child(
+                column(v_flex())
+                    .child(site_group(t("Live and clips").into_owned(), sites_by_group(Group::Live), L::Tv))
+                    .child(site_group(t("Short videos").into_owned(), sites_by_group(Group::Short), L::Smartphone)),
+            );
         v_flex()
             .size_full()
             .child(header(Icon::new(L::Play).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), t("Video").into_owned()))
@@ -993,5 +1044,10 @@ mod tests {
         assert_eq!(video_from_link("https://open.spotify.com/intl-de/track/4cOdK2wGLETKBW3PvgPWqT").map(|v| v.id), Some("track:4cOdK2wGLETKBW3PvgPWqT".into()));
         assert_eq!(read_video_link("https://www.netflix.com/title/1"), Verdict::NoPlayer("Netflix"));
         assert_eq!(read_video_link("https://vm.tiktok.com/x"), Verdict::Short);
+        // a picture only where its address is known, over https
+        let of = |l: &str| video_from_link(l).unwrap().pictures();
+        assert_eq!(of("https://youtu.be/dQw4w9WgXcQ").len(), 2);
+        assert!(of("https://youtu.be/dQw4w9WgXcQ").iter().all(|u| u.starts_with("https://i.ytimg.com/vi/dQw4w9WgXcQ/")));
+        assert!(of("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT").is_empty());
     }
 }
