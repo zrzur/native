@@ -4888,8 +4888,8 @@
     },
     {
       "path": "apps/desktop/src/platform/sight.rs",
-      "sha256": "0cefa8a4b8c0810ae9b9950c0393db7abbd64d37b5fdcea24099d5342c07fc1e",
-      "bytes": 6735,
+      "sha256": "2bc5bbc2688f0419a5efee03f7ebdd4ce928cc81410fbf55171da795e514858c",
+      "bytes": 8046,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7132,8 +7132,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/preview.rs",
-      "sha256": "5db1ef4f601e316a583679a3812765578ad542c46d251c517df03d76b019d0e9",
-      "bytes": 17963,
+      "sha256": "650b99bb7b618486c1d17ab730caef737170123d1d0126b0281f7d215a2a31d9",
+      "bytes": 18452,
       "category": "product-source-or-build-manifest"
     },
     {
