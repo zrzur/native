@@ -98,6 +98,8 @@ pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Enti
 /// no close button (Escape or a click outside closes it), the tabs across
 /// the top, 960 wide. `preview`: a development look, its Start only closes.
 fn open_with(state: &Entity<AppState>, preview: bool, window: &mut Window, cx: &mut App) -> Entity<Picker> {
+    // a Mac asks the person the first time
+    zrzur_voice::screen::allowed(true);
     let view = cx.new(|cx| Picker::new(state.clone(), preview, cx));
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     let shown = view.clone();
@@ -863,6 +865,13 @@ impl Picker {
             return div().h(px(GRID_H)).into_any_element();
         }
         let shown = self.list(kind);
+        if shown.is_empty() && !zrzur_voice::screen::allowed(false) {
+            return Self::empty(
+                "monitor",
+                t("Zrzur may not see the screen yet").into_owned(),
+                t("Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again.").into_owned(),
+            );
+        }
         if shown.is_empty() {
             return if kind == Kind::Screen {
                 Self::empty("monitor", t("No screen can be shared right now.").into_owned(), String::new())

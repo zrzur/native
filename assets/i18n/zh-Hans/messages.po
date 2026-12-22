@@ -50872,3 +50872,39 @@ msgstr "将对话静音"
 #: apps/desktop/src/ui/menus/shared/mod.rs
 msgid "Unmute conversation"
 msgstr "取消对话静音"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Cut"
+msgstr "剪切"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Paste"
+msgstr "粘贴"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Hide Zrzur"
+msgstr "隐藏 Zrzur"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Quit Zrzur"
+msgstr "退出 Zrzur"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom in"
+msgstr "放大"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom out"
+msgstr "缩小"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Actual size"
+msgstr "实际大小"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Zrzur may not see the screen yet"
+msgstr "Zrzur 尚未获准查看屏幕"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
+msgstr "请在系统设置的“隐私与安全性”>“屏幕录制”中允许 Zrzur，然后重新启动 Zrzur。"

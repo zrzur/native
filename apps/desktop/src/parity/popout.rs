@@ -136,7 +136,7 @@ pub fn open(state: &Entity<AppState>, cx: &mut App) {
             cx.observe(&voice_entity, |_, _, cx| cx.notify()).detach();
             PopOut { state }
         });
-        window.on_window_should_close(cx, |window, cx| {
+        crate::ui::frame::on_close(window, cx, |window, cx| {
             crate::ui::screens::windows::remember("call", window, cx);
             OPEN.store(false, Ordering::Relaxed);
             cx.refresh_windows();

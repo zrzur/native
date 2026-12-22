@@ -5,7 +5,7 @@
 
 use gpui::{
     AnyElement, App, Hsla, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
-    Styled, Svg, Window, WindowControlArea, div, img, prelude::FluentBuilder, px, rgb,
+    StatefulInteractiveElement as _, Styled, Svg, Window, WindowControlArea, div, img, prelude::FluentBuilder, px, rgb,
     svg,
 };
 use zrzur_core::models as v0;
@@ -320,8 +320,122 @@ pub fn place_centre(s: &AppState, path: &str) -> AnyElement {
         .into_any_element()
 }
 
+/// A Mac: the system draws its close, minimise and zoom buttons over our
+/// bar, on the left whatever the language, so the bar draws none and keeps
+/// their place free. (`ZRZUR_FRAME=mac`: a debug build shows it anywhere.)
+pub fn mac_frame() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *ASKED.get_or_init(|| std::env::var("ZRZUR_FRAME").is_ok_and(|v| v == "mac")) {
+            return true;
+        }
+    }
+    cfg!(target_os = "macos")
+}
+
+/// The place of the Mac's own three buttons (9 px in, 14 px each, 6 px
+/// apart) with the same room after them.
+const MAC_BUTTONS: f32 = 72.;
+
+/// The Mac's buttons in the middle of a bar this high.
+fn mac_buttons(height: f32, window: &Window) -> AnyElement {
+    #[cfg(target_os = "macos")]
+    {
+        thread_local! {
+            /// the bar's height each window's buttons were placed for
+            static PLACED: std::cell::RefCell<std::collections::HashMap<gpui::WindowId, f32>> = std::cell::RefCell::new(std::collections::HashMap::new());
+        }
+        let id = window.window_handle().window_id();
+        if PLACED.with(|p| p.borrow_mut().insert(id, height)) != Some(height) {
+            window.set_traffic_light_position(gpui::point(px(12.), px((height - 14.) / 2.)));
+        }
+        return div().flex_none().w(px(MAC_BUTTONS)).h_full().into_any_element();
+    }
+    // a picture of them, for the debug look on another system
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+    #[cfg(not(target_os = "macos"))]
+    div()
+        .flex_none()
+        .w(px(MAC_BUTTONS))
+        .h_full()
+        .pl(px(12.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .children([0xFF5F57, 0xFEBC2E, 0x28C840].map(|dot| div().size(px(14.)).rounded_full().bg(c(dot))))
+        .into_any_element()
+}
+
+thread_local! {
+    /// The bar is pressed: the next move of the pointer moves the window
+    static PRESSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Makes `area` move the window (and a double click do what the system does
+/// with one). Windows does both itself for a `Drag` area; macOS and Linux
+/// leave them to the app.
+pub fn drags_window(area: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+    let area = area.window_control_area(WindowControlArea::Drag);
+    if cfg!(windows) {
+        return area;
+    }
+    area.on_mouse_down(gpui::MouseButton::Left, |e, window, _| {
+        if window.default_prevented() {
+            return;
+        }
+        if e.click_count == 2 {
+            PRESSED.set(false);
+            if cfg!(target_os = "macos") {
+                // zoom, minimise or nothing, as System Settings says
+                window.titlebar_double_click();
+            } else {
+                window.zoom_window();
+            }
+        } else {
+            PRESSED.set(true);
+        }
+    })
+    .on_mouse_up(gpui::MouseButton::Left, |_, _, _| PRESSED.set(false))
+    .on_mouse_move(|e, window, _| {
+        let pressed = PRESSED.take();
+        if pressed && e.pressed_button == Some(gpui::MouseButton::Left) {
+            window.start_window_move();
+        }
+    })
+}
+
+type ShouldClose = std::rc::Rc<dyn Fn(&mut Window, &mut App) -> bool>;
+
+thread_local! {
+    /// What each window asks before it closes ([`on_close`])
+    static CLOSING: std::cell::RefCell<std::collections::HashMap<gpui::WindowId, ShouldClose>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// `on_window_should_close`, also asked when our own Close button is
+/// pressed where the system does not do it for us (Linux).
+pub fn on_close(window: &mut Window, cx: &App, ask: impl Fn(&mut Window, &mut App) -> bool + 'static) {
+    let ask: ShouldClose = std::rc::Rc::new(ask);
+    CLOSING.with(|c| c.borrow_mut().insert(window.window_handle().window_id(), ask.clone()));
+    window.on_window_should_close(cx, move |window, cx| ask(window, cx));
+}
+
+/// Our Close button, pressed (Linux), or Command+W on a Mac.
+pub fn close(window: &mut Window, cx: &mut App) {
+    let id = window.window_handle().window_id();
+    let ask = CLOSING.with(|c| c.borrow().get(&id).cloned());
+    if ask.is_none_or(|ask| ask(window, cx)) {
+        CLOSING.with(|c| c.borrow_mut().remove(&id));
+        window.remove_window();
+    }
+}
+
 fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
     let maximised = window.is_maximized();
+    let mac = mac_frame();
+    // full screen: the Mac hides its buttons
+    let mac_place = |on: bool, height: f32| (mac && on && !window.is_fullscreen()).then(|| mac_buttons(height, window));
     let has_strip = strip.is_some();
     let control = |id: &'static str, area: WindowControlArea, name: &'static str, size: f32, close: bool| {
         div()
@@ -333,6 +447,15 @@ fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, bg: Hsla, wind
             .justify_center()
             .text_color(tok::fg_secondary())
             .window_control_area(area)
+            // Windows presses its control areas itself; Linux leaves it to us
+            .when(cfg!(not(windows)), |d| {
+                d.on_click(move |_, window, cx| match area {
+                    WindowControlArea::Min => window.minimize_window(),
+                    WindowControlArea::Max => window.zoom_window(),
+                    WindowControlArea::Close => self::close(window, cx),
+                    _ => {}
+                })
+            })
             .when(close, |d| d.hover(|d| d.bg(c(0xE81123)).text_color(gpui::white())))
             .when(!close, |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
             .child(icon(name, size))
@@ -340,6 +463,7 @@ fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, bg: Hsla, wind
 
     // the bar is the drag area; the window's buttons sit beside it, never
     // inside it (the first control area hit wins)
+    let height = if has_strip { 42. } else { 32. };
     div()
         .id("title-bar")
         .relative()
@@ -347,22 +471,22 @@ fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, bg: Hsla, wind
         .w_full()
         // Titlebar.tsx `data-tabs`: a taller row (42 px) once tabs are on, so
         // the 32 px tabs keep 5 px above and under (lane detailA)
-        .h(px(if has_strip { 42. } else { 32. }))
+        .h(px(height))
         .flex()
         .items_center()
         .bg(bg)
         .when(super::is_rtl(), |d| d.flex_row_reverse())
+        // the row runs from the page's start; the Mac's buttons are left
+        .children(mac_place(!super::is_rtl(), height))
         .children(strip)
         .child(
-            div()
-                .id("title-drag")
+            drags_window(div().id("title-drag"))
                 .flex_1()
                 .when(has_strip, |d| d.flex_none().w(px(40.)))
                 .h_full()
                 .flex()
                 .items_center()
                 .when(super::is_rtl(), |d| d.flex_row_reverse())
-                .window_control_area(WindowControlArea::Drag)
                 // the mark at the start, 24 px with 12 px on each side
                 .when(!has_strip, |d| d.child(
                     img("frame/titlebar-mark.png")
@@ -378,16 +502,19 @@ fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, bg: Hsla, wind
                 .h_full()
                 .flex_none()
                 .children(main.then(|| crate::platform::update::title_bar_button(cx)).flatten())
-                .child(control("win-min", WindowControlArea::Min, "minus", 16., false))
-                .child(control(
-                    "win-max",
-                    WindowControlArea::Max,
-                    if maximised { "window-restore" } else { "square" },
-                    14.,
-                    false,
-                ))
-                .child(control("win-close", WindowControlArea::Close, "x", 16., true)),
+                .when(!mac, |d| {
+                    d.child(control("win-min", WindowControlArea::Min, "minus", 16., false))
+                        .child(control(
+                            "win-max",
+                            WindowControlArea::Max,
+                            if maximised { "window-restore" } else { "square" },
+                            14.,
+                            false,
+                        ))
+                        .child(control("win-close", WindowControlArea::Close, "x", 16., true))
+                }),
         )
+        .children(mac_place(super::is_rtl(), height))
         // the centre, on the middle of the window whatever the sides hold
         .when(!has_strip, |d| d.child(
             div()

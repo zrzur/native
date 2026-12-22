@@ -87,7 +87,8 @@ fn labels(unread: usize) -> Shown {
 
 /// (lane xplat) Where the tray exists: Windows (`Shell_NotifyIconW`) and
 /// Linux (StatusNotifierItem over D-Bus: KDE, GNOME with the AppIndicator
-/// extension, Xfce, Cinnamon…). macOS (NSStatusItem) is still to come.
+/// extension, Xfce, Cinnamon…). A Mac has the Dock and the menu bar instead
+/// (`desktop/mac.rs`).
 pub const SUPPORTED: bool = cfg!(any(windows, target_os = "linux"));
 
 /// Into the tray: hidden on Windows; minimised elsewhere (GPUI has no
@@ -112,7 +113,7 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     // closing hides the window while "Keep running when the window is
     // closed" is on (read at each close: the page can change it)
     let _ = window.update(cx, |_, w, cx| {
-        w.on_window_should_close(cx, |w, _| {
+        crate::ui::frame::on_close(w, cx, |w, _| {
             if super::load().minimise_to_tray {
                 hide_window(w);
                 false
@@ -161,6 +162,9 @@ pub fn show(window: AnyWindowHandle, cx: &mut App) {
     // shown and brought forward on the Win32 worker (tray.rs imp::show)
     #[cfg(windows)]
     let _ = window.update(cx, |_, w, _| imp::show(crate::overlay::win::hwnd_of(w)));
+    // a Mac app hidden by its Close button comes back first
+    #[cfg(target_os = "macos")]
+    cx.activate(true);
     #[cfg(not(windows))]
     let _ = window.update(cx, |_, w, _| w.activate_window());
 }

@@ -113,8 +113,11 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit"] }
 # the versions already in Cargo.lock
 # (lane xplat) objc2 also draws the Dock badge and bounce (parity/taskbar.rs)
 objc2 = "=0.6.5"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSRange", "NSString", "NSThread"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSRange", "NSSet", "NSString", "NSThread", "NSURL"] }
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSSpellChecker"] }
+# the Notification Centre (parity/toast/mac.rs)
+objc2-user-notifications = "=0.3.2"
+block2 = "=0.6.2"
 
 [features]
 # (lane xplat) check the macOS code without a Mac: gpui compiles its Metal

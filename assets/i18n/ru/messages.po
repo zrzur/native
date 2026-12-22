@@ -50872,3 +50872,39 @@ msgstr "Отключить звук беседы"
 #: apps/desktop/src/ui/menus/shared/mod.rs
 msgid "Unmute conversation"
 msgstr "Включить звук беседы"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Cut"
+msgstr "Вырезать"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Paste"
+msgstr "Вставить"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Hide Zrzur"
+msgstr "Скрыть Zrzur"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Quit Zrzur"
+msgstr "Завершить Zrzur"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom in"
+msgstr "Увеличить"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom out"
+msgstr "Уменьшить"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Actual size"
+msgstr "Исходный размер"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Zrzur may not see the screen yet"
+msgstr "У Zrzur пока нет доступа к экрану"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
+msgstr "Разрешите доступ для Zrzur в Системных настройках: «Конфиденциальность и безопасность», «Запись экрана». Затем запустите Zrzur снова."

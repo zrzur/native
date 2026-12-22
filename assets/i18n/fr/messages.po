@@ -50872,3 +50872,39 @@ msgstr "Mettre la conversation en sourdine"
 #: apps/desktop/src/ui/menus/shared/mod.rs
 msgid "Unmute conversation"
 msgstr "Réactiver le son de la conversation"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Cut"
+msgstr "Couper"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Paste"
+msgstr "Coller"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Hide Zrzur"
+msgstr "Masquer Zrzur"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Quit Zrzur"
+msgstr "Quitter Zrzur"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom in"
+msgstr "Zoom avant"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom out"
+msgstr "Zoom arrière"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Actual size"
+msgstr "Taille réelle"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Zrzur may not see the screen yet"
+msgstr "Zrzur n'a pas encore accès à l'écran"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
+msgstr "Autorisez Zrzur dans Réglages Système, Confidentialité et sécurité, Enregistrement de l'écran. Relancez ensuite Zrzur."

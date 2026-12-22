@@ -54,6 +54,16 @@ pub fn show(title: String, body: String) {
         // shown under "Zrzur" with its icon (platform/identity.rs registers the id)
         #[cfg(windows)]
         n.app_id(crate::platform::identity::APP_ID);
+        // a Mac shows it under the app of this bundle id (else the Finder's)
+        #[cfg(target_os = "macos")]
+        {
+            static NAMED: std::sync::Once = std::sync::Once::new();
+            NAMED.call_once(|| {
+                if let Err(e) = notify_rust::set_application(crate::platform::identity::APP_ID) {
+                    log::debug!("notifications keep the system's name: {e}");
+                }
+            });
+        }
         if let Err(e) = n.show() {
             log::warn!("notification not shown: {e}");
         }

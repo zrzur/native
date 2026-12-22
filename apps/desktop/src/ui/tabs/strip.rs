@@ -548,12 +548,10 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
     // (lane detailA) the empty bar after the tabs moves the window (Windows
     // caption: drag, double-click maximises), as the title bar did before tabs
     strip = strip.child(
-        div()
-            .id("tabs-drag-space")
+        crate::ui::frame::drags_window(div().id("tabs-drag-space"))
             .flex_1()
             .min_w(px(0.))
-            .h_full()
-            .window_control_area(gpui::WindowControlArea::Drag),
+            .h_full(),
     );
 
     // dragging: the whole window follows the pointer

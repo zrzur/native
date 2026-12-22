@@ -52553,3 +52553,39 @@ msgstr "Unterhaltung stummschalten"
 #: apps/desktop/src/ui/menus/shared/mod.rs
 msgid "Unmute conversation"
 msgstr "Stummschaltung der Unterhaltung aufheben"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Cut"
+msgstr "Ausschneiden"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Paste"
+msgstr "Einfügen"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Hide Zrzur"
+msgstr "Zrzur ausblenden"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Quit Zrzur"
+msgstr "Zrzur beenden"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom in"
+msgstr "Vergrößern"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom out"
+msgstr "Verkleinern"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Actual size"
+msgstr "Originalgröße"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Zrzur may not see the screen yet"
+msgstr "Zrzur darf den Bildschirm noch nicht sehen"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
+msgstr "Erlaube Zrzur unter Systemeinstellungen, Datenschutz & Sicherheit, Bildschirmaufnahme. Starte Zrzur danach neu."

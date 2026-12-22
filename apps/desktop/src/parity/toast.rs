@@ -6,6 +6,8 @@
 //! only shows what it decided. The taskbar button flashes while the window
 //! is in the background (taskbar.rs).
 //!
+//! A Mac's are in `toast/mac.rs`.
+//!
 //! Other systems, or when the toast cannot be shown, fall back to the plain
 //! notification of `notify.rs`.
 
@@ -17,6 +19,9 @@ use zrzur_core::models as v0;
 use zrzur_core::permissions::{Permission, can};
 
 use crate::state::{AppState, Route};
+
+#[cfg(target_os = "macos")]
+mod mac;
 
 /// What the person did with a toast (from Windows' thread to the app's)
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +84,8 @@ pub fn parse_arguments(arguments: &str, reply: Option<String>) -> Option<Activat
 
 /// After the window opened: carry out what the person does with a toast.
 pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
+    #[cfg(target_os = "macos")]
+    mac::start();
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<Activation>();
     {
         let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
@@ -147,6 +154,11 @@ pub fn show_call(channel: &str, title: String, body: String, avatar: Option<Stri
                 Err(e) => log::warn!("call toast not shown ({e}); plain notification instead"),
             }
         }
+        #[cfg(target_os = "macos")]
+        match mac::show_call(&toast) {
+            Ok(()) => return,
+            Err(e) => log::warn!("call notification not shown ({e}); the plain one instead"),
+        }
         #[cfg(target_os = "linux")]
         {
             linux::show(&toast);
@@ -162,7 +174,9 @@ pub fn show_call(channel: &str, title: String, body: String, avatar: Option<Stri
 pub fn keep_call_toasts(ringing: &[String]) {
     #[cfg(windows)]
     imp::keep_calls(ringing);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    mac::keep_calls(ringing);
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = ringing;
 }
 
@@ -236,6 +250,11 @@ pub fn show(state: &AppState, title: String, body: String, message: &v0::Message
                 Ok(()) => return,
                 Err(e) => log::warn!("toast not shown ({e}); plain notification instead"),
             }
+        }
+        #[cfg(target_os = "macos")]
+        match mac::show(&toast) {
+            Ok(()) => return,
+            Err(e) => log::warn!("notification not shown ({e}); the plain one instead"),
         }
         // (lane xplat) Linux: picture and click-to-open, no reply box
         #[cfg(target_os = "linux")]

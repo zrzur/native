@@ -115,7 +115,8 @@ case "$os" in
     if [ -z "${MAC_SIGN_IDENTITY:-}" ]; then
       codesign --force --deep --sign - "$app"
     else
-      codesign --force --deep --options runtime --sign "$MAC_SIGN_IDENTITY" "$app"
+      # the hardened runtime gives no microphone or camera without these
+      codesign --force --deep --options runtime --entitlements packaging/macos/zrzur.entitlements --sign "$MAC_SIGN_IDENTITY" "$app"
     fi
     codesign --verify --deep --strict "$app"
     # the disk image shows the app beside a link to Applications (drag to install)

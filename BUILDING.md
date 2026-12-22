@@ -46,12 +46,11 @@ An AppImage is made only when `appimagetool` is on `PATH`.
 Command Line Tools: GPUI compiles its Metal shaders with `xcrun metal`),
 rustup, CMake (`brew install cmake`).
 
-**No Mac at all?** The app crate cannot be checked for macOS from Linux or Windows:
-gpui's Apple build script decides by the *host* system and generates nothing elsewhere,
-and the C parts (aws-lc, ring, SQLite, WebRTC, mac-notification-sys) need the macOS
-SDK. The crates below the app can be checked from Linux with `zig cc` as the C compiler
-(workspace notes: `native-test/lanes/xplat/mac-check2.sh`): zrzur-core, -types, -i18n,
--logic, -cache, -markdown, -bidi and -media (AVFoundation) pass.
+**No Mac at all?** On Windows, `WORK=<folder> scripts/mac-check/check.sh` (Git Bash)
+type-checks the whole app for macOS: stand-ins take the place of Apple's compiler, so it
+finds mistakes in the Rust code only. It builds nothing that runs. For that, start the
+`native-build` workflow: it packages the app on a Mac, opens it and keeps pictures of its
+window (`look-macos-…`).
 
 ## Where the outputs land
 

@@ -52714,3 +52714,39 @@ msgstr "كتم المحادثة"
 #: apps/desktop/src/ui/menus/shared/mod.rs
 msgid "Unmute conversation"
 msgstr "إلغاء كتم المحادثة"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Cut"
+msgstr "قص"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Paste"
+msgstr "لصق"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Hide Zrzur"
+msgstr "إخفاء زرزور"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Quit Zrzur"
+msgstr "إنهاء زرزور"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom in"
+msgstr "تكبير"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom out"
+msgstr "تصغير العرض"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Actual size"
+msgstr "الحجم الأصلي"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Zrzur may not see the screen yet"
+msgstr "لا يُسمح لزرزور برؤية الشاشة بعد"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
+msgstr "اسمح لزرزور من إعدادات النظام، الخصوصية والأمن، تسجيل الشاشة. ثم شغّل زرزور من جديد."

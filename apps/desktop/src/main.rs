@@ -97,6 +97,9 @@ fn main() {
         .with_http_client(runtime::ReqwestHttp::new(handle));
     // (lane xplat) macOS hands `zrzur://` links over as Apple Events
     app.on_open_urls(platform::links::from_system);
+    // the Dock icon, clicked while no window shows
+    #[cfg(target_os = "macos")]
+    app.on_reopen(desktop::mac::reopen);
     app.run(move |cx: &mut App| {
             startup::mark("GPUI platform up");
             gpui_component::init(cx);
@@ -114,6 +117,8 @@ fn main() {
             notify::init();
             logic::init(cx);
             parity::init(cx);
+            #[cfg(target_os = "macos")]
+            desktop::mac::init(cx);
             startup::mark("notify, logic, parity init");
             let locale = ui::system_locale();
             zrzur_i18n::set_locale(locale);
@@ -171,6 +176,8 @@ fn main() {
                     let _ = cx.update(|cx| {
                         // (lane overlay) the tray icon, close to the tray (desktop/tray.rs)
                         desktop::tray::start(platform_state.clone(), handle.into(), cx);
+                        #[cfg(target_os = "macos")]
+                        desktop::mac::start(platform_state.clone(), handle.into(), cx);
                         // (27.0.1 RAM) memory back to Windows while out of sight
                         platform::trim::start(handle.into(), platform_state.clone(), cx);
                         parity::start(parity_state, handle.into(), cx);

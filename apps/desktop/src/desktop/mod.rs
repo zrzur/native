@@ -7,6 +7,8 @@
 //! - "Hardware acceleration": GPUI always draws with the graphics card
 //!   (Direct3D 11) and has no software renderer to switch to.
 
+#[cfg(target_os = "macos")]
+pub mod mac;
 pub mod tray;
 
 use std::sync::OnceLock;

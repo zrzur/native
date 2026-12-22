@@ -224,6 +224,36 @@ pub fn bgra_to_i420(data: &[u8], stride: u32, width: u32, height: u32, matrix: M
     Some(full)
 }
 
+/// The capturer for screens or windows. On a Mac without the system's own
+/// picker: ours chose already, and with it the choice was asked twice.
+fn options(kind: Kind) -> DesktopCapturerOptions {
+    #[allow(unused_mut)]
+    let mut options = DesktopCapturerOptions::new(kind.capture());
+    #[cfg(target_os = "macos")]
+    options.set_sck_system_picker(false);
+    options
+}
+
+/// May Zrzur see the screen? A Mac asks the person once (`ask`), and gives
+/// it to the app after its next start; everywhere else yes.
+pub fn allowed(ask: bool) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGPreflightScreenCaptureAccess() -> bool;
+            fn CGRequestScreenCaptureAccess() -> bool;
+        }
+        // SAFETY: both take nothing and only answer
+        unsafe { CGPreflightScreenCaptureAccess() || (ask && CGRequestScreenCaptureAccess()) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = ask;
+        true
+    }
+}
+
 /// Screens and windows that can be shared now, each with a preview. Blocks
 /// for as long as the slowest preview: the picker uses [`list`] and
 /// [`thumbnails`] instead, to show the list at once.
@@ -254,6 +284,10 @@ pub fn sources() -> Vec<Source> {
 /// window is left out (it gives no picture). Blocks briefly: call it off the
 /// UI thread.
 pub fn list() -> Vec<Source> {
+    // without the Mac's permission its windows have no names and no picture
+    if !allowed(false) {
+        return Vec::new();
+    }
     let (tx, rx) = std::sync::mpsc::channel();
     if worker().send(Ask::List(tx)).is_err() {
         return Vec::new();
@@ -318,8 +352,8 @@ fn serve(rx: std::sync::mpsc::Receiver<Ask>) {
         let (screen_lister, window_lister) = listers.get_or_insert_with(|| {
             let began = Instant::now();
             let made = (
-                DesktopCapturer::new(DesktopCapturerOptions::new(Kind::Screen.capture())),
-                DesktopCapturer::new(DesktopCapturerOptions::new(Kind::Window.capture())),
+                DesktopCapturer::new(options(Kind::Screen)),
+                DesktopCapturer::new(options(Kind::Window)),
             );
             log::info!("share sources: listers made in {} ms", began.elapsed().as_millis());
             made
@@ -346,7 +380,7 @@ fn serve(rx: std::sync::mpsc::Receiver<Ask>) {
                         let _ = reply.send(None);
                         continue;
                     };
-                    let Some(mut capturer) = DesktopCapturer::new(DesktopCapturerOptions::new(Kind::Screen.capture())) else {
+                    let Some(mut capturer) = DesktopCapturer::new(options(Kind::Screen)) else {
                         let _ = reply.send(None);
                         continue;
                     };
@@ -444,7 +478,7 @@ pub fn thumbnails(items: &[(Kind, u64)], each: impl Fn(Kind, u64, Option<(u32, u
 
 /// One picture of a screen or window, made small
 pub fn thumbnail(kind: Kind, id: u64) -> Option<(u32, u32, Vec<u8>)> {
-    let Some(mut capturer) = DesktopCapturer::new(DesktopCapturerOptions::new(kind.capture())) else { return None };
+    let Some(mut capturer) = DesktopCapturer::new(options(kind)) else { return None };
     let source = capturer.get_source_list().into_iter().find(|s| s.id() == id)?;
     let slot: Slot = Arc::new(Mutex::new(None));
     capturer.start_capture(Some(source), picture_into(slot.clone()));
@@ -591,22 +625,20 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
     {
         let (source, stop, sent, done) = (source.clone(), stop.clone(), sent.clone(), done.clone());
         std::thread::Builder::new().name("screen-share".into()).spawn(move || {
-            let mut options = DesktopCapturerOptions::new(kind.capture());
+            let mut options = options(kind);
             options.set_include_cursor(true);
             let Some(mut capturer) = DesktopCapturer::new(options) else {
                 let _ = ready_tx.send(Err("This computer doesn't let Zrzur see the screen.".into()));
                 return;
             };
-            // on a Mac the system's own picker asks which screen (and the
-            // permission to record it): no source is chosen here
-            let list = if cfg!(target_os = "macos") { Vec::new() } else { capturer.get_source_list() };
+            let list = capturer.get_source_list();
             // the one picked, or (nothing picked) the first; a picked window
             // that is gone never falls back to something else
             let chosen = match id {
                 Some(id) => list.iter().find(|s| s.id() == id).cloned(),
                 None => list.first().cloned(),
             };
-            if chosen.is_none() && !cfg!(target_os = "macos") {
+            if chosen.is_none() {
                 let _ = ready_tx.send(Err("No screen found to share.".into()));
                 return;
             }

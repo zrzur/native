@@ -4,7 +4,9 @@
 //! the camera's own format into NV12; each frame goes to I420 and into the
 //! call, 720p at most, and a small copy to your own tile.
 //!
-//! Other systems: [`devices`] is empty and [`start`] says the camera is not
+//! On a Mac through AVFoundation (`camera/avf.rs`), the same way.
+//!
+//! Linux: [`devices`] is empty and [`start`] says the camera is not
 //! available.
 
 use std::sync::Arc;
@@ -18,6 +20,26 @@ use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_source::{RtcVideoSource, VideoResolution};
 
 use crate::video::{VideoSource, Videos, to_bgra};
+
+#[cfg(target_os = "macos")]
+mod avf;
+
+/// What [`start`] and [`test`] say when the person did not let Zrzur use
+/// the camera (macOS asks them itself)
+pub const NOT_ALLOWED: &str = "Zrzur may not use the camera.";
+
+/// Ask for the camera where the system wants the person's word first.
+/// Blocks until they answer.
+fn allowed() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        avf::allowed()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        true
+    }
+}
 
 /// The size a camera is sent at, at most (the web's 720p default)
 pub const CAMERA_WIDTH: u32 = 1280;
@@ -72,7 +94,11 @@ pub fn devices() -> Vec<String> {
     {
         mf::devices().unwrap_or_default()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        avf::devices()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         Vec::new()
     }
@@ -109,6 +135,9 @@ fn nv12_to_i420(data: &[u8], width: u32, height: u32, stride: u32) -> Option<I42
 /// Put the camera (`device`: its name; empty: the first) in the call.
 /// `preview`: where your own tile's picture goes.
 pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, String)>) -> anyhow::Result<Camera> {
+    if !tokio::task::spawn_blocking(allowed).await? {
+        anyhow::bail!(NOT_ALLOWED);
+    }
     let source = NativeVideoSource::new(VideoResolution { width: CAMERA_WIDTH, height: CAMERA_HEIGHT }, false);
     let stop = Arc::new(AtomicBool::new(false));
     let done = Arc::new(AtomicBool::new(false));
@@ -125,7 +154,9 @@ pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, Stri
             } else {
                 #[cfg(windows)]
                 mf::run(&device, &source, &stop, preview, ready_tx);
-                #[cfg(not(windows))]
+                #[cfg(target_os = "macos")]
+                avf::run(&device, &source, &stop, preview, ready_tx);
+                #[cfg(not(any(windows, target_os = "macos")))]
                 {
                     let _ = (&device, &source, &stop, preview);
                     let _ = ready_tx.send(Err("Camera unavailable".into()));
@@ -200,6 +231,9 @@ impl Drop for CameraTest {
 /// Blocks until it gives a first answer (at most 10 s): call it off the UI
 /// thread.
 pub fn test(device: &str, videos: Arc<Videos>, key: String) -> anyhow::Result<CameraTest> {
+    if !allowed() {
+        anyhow::bail!(NOT_ALLOWED);
+    }
     let source = NativeVideoSource::new(VideoResolution { width: CAMERA_WIDTH, height: CAMERA_HEIGHT }, false);
     let stop = Arc::new(AtomicBool::new(false));
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
@@ -209,7 +243,9 @@ pub fn test(device: &str, videos: Arc<Videos>, key: String) -> anyhow::Result<Ca
         std::thread::Builder::new().name("camera-test".into()).spawn(move || {
             #[cfg(windows)]
             mf::run(&device, &source, &stop, Some((videos.clone(), key.clone())), ready_tx);
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
+            avf::run(&device, &source, &stop, Some((videos.clone(), key.clone())), ready_tx);
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 let _ = (&device, &source, &stop);
                 let _ = ready_tx.send(Err("Camera unavailable".into()));

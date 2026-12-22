@@ -52551,3 +52551,39 @@ msgstr "Mute conversation"
 #: apps/desktop/src/ui/menus/shared/mod.rs
 msgid "Unmute conversation"
 msgstr "Unmute conversation"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Cut"
+msgstr "Cut"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Paste"
+msgstr "Paste"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Hide Zrzur"
+msgstr "Hide Zrzur"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Quit Zrzur"
+msgstr "Quit Zrzur"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom in"
+msgstr "Zoom in"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Zoom out"
+msgstr "Zoom out"
+
+#: apps/desktop/src/desktop/mac.rs
+msgid "Actual size"
+msgstr "Actual size"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Zrzur may not see the screen yet"
+msgstr "Zrzur may not see the screen yet"
+
+#: apps/desktop/src/ui/voice/screen.rs
+msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
+msgstr "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."

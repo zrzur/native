@@ -218,7 +218,7 @@ pub fn open_place(state: &Entity<AppState>, path: String, cx: &mut App) {
         let view = cx.new(|cx| PlaceView::new(state, p.clone(), cx));
         let keep = view.clone();
         let slot2 = slot.clone();
-        window.on_window_should_close(cx, move |window, cx| {
+        crate::ui::frame::on_close(window, cx, move |window, cx| {
             remember(&slot2, window, cx);
             let handle = window.window_handle();
             SIDE.with(|s| s.borrow_mut().retain(|(h, _, _)| *h != handle));
