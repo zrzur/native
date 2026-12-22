@@ -20,6 +20,22 @@ pub const SECTIONS: &[&str] = &[
 /// The badge symbols that stay.
 const CLASSIC: &[&str] = &["starling", "royal-crown", "cup", "lightning", "fire", "wings"];
 
+/// How a name can be written on a crest: Arabic, the other languages, and
+/// the country's own.
+pub fn writings() -> Vec<(&'static str, String)> {
+    [("ar", "العربية"), ("en", "English"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"), ("ru", "Русский")]
+        .into_iter()
+        .map(|(id, name)| (id, name.to_owned()))
+        .chain([("own", t_ctx("crest writing", "Country's own language").into_owned())])
+        .collect()
+}
+
+/// The writing a new crest starts with: the app's language, or English.
+pub fn own_writing() -> &'static str {
+    let code = zrzur_i18n::locale().code();
+    writings().into_iter().map(|w| w.0).find(|w| *w == code).unwrap_or("en")
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
     Heading(&'static str),
@@ -78,6 +94,7 @@ pub fn symbols_of(section: &str) -> Vec<&'static str> {
 
 /// `setOf`: the section a symbol is in.
 pub fn section_of(symbol: &str) -> &'static str {
+    let symbol = super::crest::base_of(symbol);
     SECTIONS.iter().copied().find(|s| symbols_of(s).contains(&symbol)).unwrap_or("classic")
 }
 
@@ -226,5 +243,6 @@ mod tests {
         assert!(matches!(last.last(), Some(Row::Symbols(s)) if s.contains(&"palm")));
         assert_eq!(section_of("word-douma"), "ghouta");
         assert_eq!(section_of("name-fr"), "world-names");
+        assert_eq!(section_of("name-fr.de"), "world-names");
     }
 }

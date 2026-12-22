@@ -115,6 +115,51 @@ pub fn hex_colour(value: &str) -> Hsla {
         .unwrap_or_else(|_| tok::accent())
 }
 
+/// A name without its writing: `name-de.fr` is `name-de`.
+pub fn base_of(symbol: &str) -> &str {
+    zrzur_logic::client::teams::team_crest_base(symbol)
+}
+
+/// The writing of a name on a crest: `ar`, or one of [`places::WRITINGS`];
+/// none for a drawing or a flag.
+pub fn writing_of(symbol: &str) -> Option<&'static str> {
+    let (base, spelled) = places::SPELLED.iter().find(|s| s.0 == base_of(symbol))?;
+    if symbol == *base {
+        return Some("ar");
+    }
+    spelled.iter().position(|s| *s == symbol).map(|at| places::WRITINGS[at])
+}
+
+/// The symbol that draws a name in a writing. A drawing or a flag stays as it
+/// is; a name not written in it comes in English.
+pub fn spelled(symbol: &str, writing: &str) -> String {
+    let base = base_of(symbol);
+    let Some((_, all)) = places::SPELLED.iter().find(|s| s.0 == base) else { return symbol.to_owned() };
+    match places::WRITINGS.iter().position(|w| *w == writing) {
+        Some(at) => [all[at], all[0], base].into_iter().find(|s| !s.is_empty()).unwrap_or(base).to_owned(),
+        None => base.to_owned(),
+    }
+}
+
+/// A name in another writing, letter by letter.
+fn lettered(symbol: &str, ink: &str) -> Option<String> {
+    let at = marks::LETTERED.binary_search_by(|l| l.0.cmp(symbol)).ok()?;
+    let mut o = String::new();
+    for (font, text, sx, sy, x, y) in marks::LETTERED[at].1 {
+        let mut pen = 0;
+        for c in text.chars() {
+            let Ok(at) = marks::LETTERS.binary_search_by(|l| (l.0, l.1).cmp(&(*font, c))) else { continue };
+            let (_, _, advance, outline) = marks::LETTERS[at];
+            if !outline.is_empty() {
+                let left = x + pen as f32 * sx;
+                o.push_str(&format!(r#"<path transform="translate({left} {y}) scale({sx} {sy})" d="{outline}" fill="{ink}"/>"#));
+            }
+            pen += advance;
+        }
+    }
+    Some(o)
+}
+
 /// Where a symbol sits on a frame (scale, x, y), so that it never leaves it.
 fn place_of(symbol: &str, shape: &str) -> Option<(f32, f32, f32)> {
     let at = marks::FRAMES.iter().position(|f| *f == shape)?;
@@ -230,6 +275,8 @@ fn crest_svg(c: &Crest, size: f32) -> String {
         o.push_str(&format!(
             r#"<path transform="translate({x} {y}) scale({k})" d="{d}" fill="{glyph}"/>"#
         ));
+    } else if let (Some(letters), Some((k, x, y))) = (lettered(symbol, glyph), placed) {
+        o.push_str(&format!(r#"<g transform="translate({x} {y}) scale({k})">{letters}</g>"#));
     } else if let (Some((_, pieces)), Some((k, x, y))) = (marks::SYMBOLS.iter().find(|m| m.0 == symbol), placed) {
         o.push_str(&format!(r#"<g transform="translate({x} {y}) scale({k})">"#));
         for (cut, d) in *pieces {
@@ -679,6 +726,36 @@ mod tests {
             assert!(small.iter().all(|f| frames.contains(f)) && small.len() * 2 < frames.len(), "{symbol}");
             assert!(suits(symbol, "heater") && !suits(symbol, small[0]));
         }
+    }
+
+    #[test]
+    fn a_name_has_its_writings() {
+        assert_eq!(places::WRITINGS, zrzur_logic::client::teams::TEAM_CREST_WRITINGS);
+        assert!(marks::LETTERED.windows(2).all(|w| w[0].0 < w[1].0));
+        assert!(marks::LETTERS.windows(2).all(|w| (w[0].0, w[0].1) < (w[1].0, w[1].1)));
+        for (base, all) in places::SPELLED {
+            assert!(marks::WORDS.iter().any(|w| w.0 == *base) && !all[0].is_empty(), "{base}");
+            for symbol in all.iter().filter(|s| !s.is_empty()) {
+                assert_eq!(base_of(symbol), *base);
+                assert!(marks::FRAMES.iter().all(|f| place_of(symbol, f).is_some()), "{symbol} has no place");
+                assert!(symbol == base || lettered(symbol, "#fff").is_some_and(|s| s.contains("<path")), "{symbol} is not drawn");
+            }
+        }
+        for (_, lines) in marks::LETTERED {
+            for (font, text, ..) in *lines {
+                assert!(text.chars().all(|c| marks::LETTERS.iter().any(|l| (l.0, l.1) == (*font, c))), "{text}");
+            }
+        }
+        assert_eq!(spelled("name-de", "de"), "name-de.de");
+        assert_eq!(spelled("name-de.ru", "own"), "name-de.de");
+        assert_eq!(spelled("name-de.ru", "ar"), "name-de");
+        // written the same in both: one drawing
+        assert_eq!(spelled("name-ao", "de"), "name-ao.en");
+        // the own language of Syria is Arabic; Japan's is not drawn
+        assert_eq!(spelled("name-sy", "own"), "name-sy");
+        assert_eq!(spelled("name-jp", "own"), "name-jp.en");
+        assert_eq!(spelled("starling", "de"), "starling");
+        assert_eq!((writing_of("name-de"), writing_of("name-de.fr"), writing_of("flag-de")), (Some("ar"), Some("fr"), None));
     }
 
     #[test]

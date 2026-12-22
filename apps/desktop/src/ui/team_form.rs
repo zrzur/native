@@ -166,6 +166,8 @@ pub struct TeamForm {
     crest: Crest,
     /// The section of the symbol list last gone to
     crest_set: &'static str,
+    /// How the names of the list are written
+    crest_writing: &'static str,
     crest_search: Entity<InputState>,
     crest_rows: std::rc::Rc<Vec<picker::Row>>,
     crest_scroll: gpui::UniformListScrollHandle,
@@ -253,6 +255,7 @@ impl TeamForm {
             questions: vec![],
             crest: Crest::default_new(),
             crest_set: picker::SECTIONS[0],
+            crest_writing: picker::own_writing(),
             crest_search,
             crest_rows: Default::default(),
             crest_scroll: gpui::UniformListScrollHandle::new(),
@@ -285,10 +288,23 @@ impl TeamForm {
     /// Brings the chosen symbol's row into view.
     fn show_crest(&mut self) {
         self.crest_set = picker::section_of(&self.crest.symbol);
-        let row = self.crest_rows.iter().position(|r| matches!(r, picker::Row::Symbols(s) if s.contains(&self.crest.symbol.as_str())));
+        if let Some(writing) = crest::writing_of(&self.crest.symbol) {
+            self.crest_writing = writing;
+        }
+        let symbol = crest::base_of(&self.crest.symbol);
+        let row = self.crest_rows.iter().position(|r| matches!(r, picker::Row::Symbols(s) if s.contains(&symbol)));
         if let Some(row) = row {
             // with its heading, when that is right above
             self.crest_scroll.scroll_to_item(row.saturating_sub(1), gpui::ScrollStrategy::Top);
+        }
+    }
+
+    /// Names in another writing; a chosen name changes with them.
+    fn write_crest(&mut self, writing: &'static str) {
+        self.crest_writing = writing;
+        self.crest.symbol = crest::spelled(&self.crest.symbol, writing);
+        if !crest::suits(&self.crest.symbol, &self.crest.shape) {
+            self.crest.shape = "badge".to_owned();
         }
     }
 
@@ -316,18 +332,19 @@ impl TeamForm {
                 .when(rtl, |d| d.flex_row_reverse())
                 .gap(px(2.))
                 .children(symbols.iter().enumerate().map(|(at, symbol)| {
-                    let symbol = *symbol;
-                    let chosen = self.crest.symbol == symbol;
+                    let base = *symbol;
+                    let chosen = crest::base_of(&self.crest.symbol) == base;
+                    let symbol = crest::spelled(base, self.crest_writing);
                     // on a frame it does not suit, a symbol comes with one it does
-                    let frame = if chosen || crest::suits(symbol, &self.crest.shape) { self.crest.shape.clone() } else { "badge".to_owned() };
-                    let pic = crest::crest(&Crest { symbol: symbol.to_owned(), shape: frame.clone(), ..self.crest.clone() }, 48.);
+                    let frame = if chosen || crest::suits(&symbol, &self.crest.shape) { self.crest.shape.clone() } else { "badge".to_owned() };
+                    let pic = crest::crest(&Crest { symbol: symbol.clone(), shape: frame.clone(), ..self.crest.clone() }, 48.);
                     choice(SharedString::from(format!("team-crest-symbol-{}", ix * picker::COLUMNS + at)), chosen, 56.)
                         .child(pic)
-                        .when_some(picker::label(symbol), |d, name| {
+                        .when_some(picker::label(base), |d, name| {
                             d.tooltip(move |window, cx| crate::ui::kit::tooltip::tooltip(name.clone())(window, cx))
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.crest.symbol = symbol.to_owned();
+                            this.crest.symbol = symbol.clone();
                             this.crest.shape = frame.clone();
                             cx.notify();
                         }))
@@ -353,6 +370,11 @@ impl TeamForm {
                 }
                 if let Some(colour) = parts.next() {
                     self.crest.colour = colour.to_owned();
+                }
+            }
+            "write" => {
+                if let Some((writing, _)) = picker::writings().into_iter().find(|w| w.0 == arg) {
+                    self.write_crest(writing);
                 }
             }
             // `find <words>`: the search of the symbol list
@@ -917,6 +939,21 @@ impl TeamForm {
             );
         }
         let v = view.clone();
+        // how the names are written: the words on the crest, not the app
+        let written = picker::writings().into_iter().find(|w| w.0 == self.crest_writing).map(|w| w.1).unwrap_or_default();
+        let w = view.clone();
+        let writing = parts::select(p, "team-crest-writing", written, event_parts::HALF, move |mut menu, _, _| {
+            for (id, name) in picker::writings() {
+                let w = w.clone();
+                menu = menu.item(SelectItem::new(name).on_click(move |_, _, cx| {
+                    w.update(cx, |this, cx| {
+                        this.write_crest(id);
+                        cx.notify();
+                    })
+                }));
+            }
+            menu
+        });
         // the sections wrap; one brings the list to its place
         let collection = super::panels::segmented(
             "team-crest-set",
@@ -1040,7 +1077,26 @@ impl TeamForm {
                             .child(event_parts::label(p, t("Symbol").into_owned(), false))
                             .child(collection),
                     )
-                    .child(fields::field("team-crest-search", &self.crest_search).card().render(window, cx))
+                    .child(
+                        hrow()
+                            .w_full()
+                            .items_end()
+                            .gap(px(16.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(fields::field("team-crest-search", &self.crest_search).card().render(window, cx)),
+                            )
+                            .child(
+                                v_flex()
+                                    .flex_none()
+                                    .w(px(event_parts::HALF))
+                                    .gap(px(8.))
+                                    .child(event_parts::label(p, t_ctx("crest writing", "Names written in").into_owned(), false))
+                                    .child(writing),
+                            ),
+                    )
                     .child(symbols),
             )
             .child(

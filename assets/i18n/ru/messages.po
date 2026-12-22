@@ -51187,6 +51187,16 @@ msgctxt "crest collection"
 msgid "Syria"
 msgstr "Сирия"
 
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest writing"
+msgid "Names written in"
+msgstr "Язык названий"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest writing"
+msgid "Country's own language"
+msgstr "Язык страны"
+
 #: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Damascus"

@@ -1037,6 +1037,23 @@ pub const TEAM_CREST_FLAGS: &[&str] = &[
     "flag-zm", "flag-zw",
 ];
 
+/// The writings a name on a crest (`name-de`, `word-douma`) can have besides
+/// Arabic, as `name-de.fr`; `own` is the country's own language
+/// (`v0::TEAM_CREST_WRITINGS`)
+pub const TEAM_CREST_WRITINGS: &[&str] = &["en", "de", "fr", "es", "ru", "own"];
+
+/// The symbol without its writing: `name-de.fr` is `name-de`. Only names have one.
+pub fn team_crest_base(symbol: &str) -> &str {
+    match symbol.split_once('.') {
+        Some((base, writing))
+            if (base.starts_with("name-") || base.starts_with("word-")) && TEAM_CREST_WRITINGS.contains(&writing) =>
+        {
+            base
+        }
+        _ => symbol,
+    }
+}
+
 /// Drawn emblems of a crest, by collection (`v0::TEAM_CREST_FIGURES`)
 pub fn team_crest_figures() -> impl Iterator<Item = &'static str> {
     TEAM_CREST_ARENA
@@ -1077,7 +1094,8 @@ pub fn crest_of(crest: Option<&Value>) -> Option<CrestLook> {
             .unwrap_or(list[0])
     };
     let symbol = str_of(crest.get("symbol"));
-    let figure = symbol.and_then(|s| team_crest_figures().find(|f| *f == s));
+    // a name keeps its writing in the saved symbol; the figure is the name
+    let figure = symbol.and_then(|s| team_crest_figures().find(|f| *f == team_crest_base(s)));
     let accent = str_of(crest.get("accent"))
         .filter(|a| !a.is_empty())
         .and_then(|a| TEAM_CREST_COLOURS.iter().find(|x| **x == a).copied());

@@ -52866,6 +52866,16 @@ msgctxt "crest collection"
 msgid "Syria"
 msgstr "Syria"
 
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest writing"
+msgid "Names written in"
+msgstr "Names written in"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest writing"
+msgid "Country's own language"
+msgstr "Country's own language"
+
 #: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Damascus"
