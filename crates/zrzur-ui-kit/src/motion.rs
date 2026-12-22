@@ -458,7 +458,25 @@ pub fn slow(ms: u64) -> u64 {
 
 /// Whether the system asks for less motion (Windows: "Animation effects"
 /// off; `ZRZUR_REDUCE_MOTION=1` anywhere).
+///
+/// (perf) Asked of the system at most every two seconds: every animated
+/// element of every frame comes through here, and the call goes to the kernel.
 pub fn system_reduced() -> bool {
+    thread_local! {
+        static LAST: std::cell::Cell<Option<(std::time::Instant, bool)>> = const { std::cell::Cell::new(None) };
+    }
+    let now = std::time::Instant::now();
+    if let Some((at, v)) = LAST.with(std::cell::Cell::get)
+        && now.duration_since(at) < Duration::from_secs(2)
+    {
+        return v;
+    }
+    let v = ask_reduced();
+    LAST.with(|c| c.set(Some((now, v))));
+    v
+}
+
+fn ask_reduced() -> bool {
     if std::env::var("ZRZUR_REDUCE_MOTION").is_ok_and(|v| v == "1") {
         return true;
     }
