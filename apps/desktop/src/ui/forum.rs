@@ -790,8 +790,12 @@ impl Render for CreateThread {
                     .child(
                         crate::ui::modals::event_parts::label(&colors(cx), legend.into_owned(), false),
                     )
-                    .child(
+                    // a forum may have many tags: they scroll by themselves
+                    .child(crate::ui::modals::event_parts::own_list(
+                        "thread-tags",
+                        crate::ui::modals::manage::TAGS_ROOM,
                         row()
+                            .w_full()
                             .flex_wrap()
                             .gap(px(8.))
                             .children(f.tags.iter().map(|tag| {
@@ -819,7 +823,7 @@ impl Render for CreateThread {
                                     },
                                 )
                             })),
-                    ),
+                    )),
             );
         }
         let w = weak.clone();

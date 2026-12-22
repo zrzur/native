@@ -16,10 +16,14 @@ use crate::ui::settings::parts::{self, hrow};
 /// Inside a step: 440 px, two fields side by side 212 each, 16 px apart
 pub const WIDE: f32 = 440.;
 pub const HALF: f32 = 212.;
-/// The cover, 16:9 of the width
-pub const COVER: f32 = 247.;
+/// The cover in the review: a band, so the words under it stay in sight
+pub const COVER: f32 = 132.;
 /// The dialog: the content, 16 px a side and its border
 pub const DIALOG: u32 = 474;
+
+/// More steps than this have no room for a word over each: only the current
+/// one is named, with its number at the end of the line.
+const NAMED_STEPS: usize = 4;
 
 /// The steps along the top: a bar and a word each, the current one in the
 /// accent. A step already passed can be pressed to go back to it.
@@ -31,6 +35,54 @@ pub fn steps_line(
     on_step: impl Fn(usize, &mut Window, &mut App) + Clone + 'static,
 ) -> AnyElement {
     let (accent, accent_text, muted, primary) = (p.accent, p.accent_text, p.fg_muted, p.fg_primary);
+    if words.len() > NAMED_STEPS {
+        let count = words.len();
+        let name = words.get(now).cloned().unwrap_or_default();
+        let bars = words.into_iter().enumerate().map(|(i, word)| {
+            let here = i == now;
+            let open = !here && i <= reached;
+            let f = on_step.clone();
+            let group = SharedString::from(format!("event-step-bar-{i}"));
+            // as tall as with words, so a bar is easy to press
+            div()
+                .id(("event-step", i))
+                .group(group.clone())
+                .role(gpui::Role::Button)
+                .aria_label(word.clone())
+                .flex_1()
+                .min_w_0()
+                .pb(px(8.))
+                .when(open, |d| {
+                    d.cursor_pointer()
+                        .tooltip(crate::ui::kit::tooltip::tooltip(word))
+                        .on_click(move |_, window, cx| f(i, window, cx))
+                })
+                .child(
+                    div()
+                        .w_full()
+                        .h(px(4.))
+                        .rounded_full()
+                        .bg(if here { accent } else { muted.opacity(if i <= reached { 0.7 } else { 0.35 }) })
+                        .when(open, |d| d.group_hover(group, move |d| d.bg(primary))),
+                )
+        });
+        return v_flex()
+            .flex_none()
+            .w_full()
+            .mb(px(20.))
+            .child(hrow().w_full().gap(px(8.)).children(bars))
+            .child(
+                hrow()
+                    .w_full()
+                    .gap(px(8.))
+                    .text_size(px(12.))
+                    .line_height(px(18.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(div().flex_1().min_w_0().truncate().text_color(accent_text).child(says_line(name)))
+                    .child(div().flex_none().text_color(muted).child(format!("{}/{count}", now + 1))),
+            )
+            .into_any_element();
+    }
     hrow()
         .flex_none()
         .w_full()
@@ -152,6 +204,126 @@ pub fn choice_of(
         .into_any_element()
 }
 
+/// One of a few things to choose, two in a row: its sign and name in the look
+/// of a field, the accent border when it is the one. What it means is said
+/// once under them all ([`hint`]).
+#[allow(clippy::too_many_arguments)]
+pub fn tile(
+    p: &Palette,
+    id: impl Into<gpui::ElementId>,
+    sign: Option<AnyElement>,
+    label: String,
+    on: bool,
+    off: bool,
+    after: Option<AnyElement>,
+    on_pick: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let hover = parts::field_border_hover();
+    hrow()
+        .id(id)
+        .role(gpui::Role::RadioButton)
+        .aria_label(label.clone())
+        .w(px(HALF))
+        .min_h(px(44.))
+        .px(px(12.))
+        .py(px(4.))
+        .gap(px(8.))
+        .items_center()
+        .rounded(px(crate::ui::kit::shape::field()))
+        .bg(p.field)
+        .border_1()
+        .border_color(if on { p.accent } else { parts::field_border() })
+        .text_size(px(14.))
+        .line_height(px(18.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(if on { p.fg_primary } else { p.fg_secondary })
+        .when(off && !on, |d| d.opacity(0.6))
+        .when(!off, |d| {
+            d.cursor_pointer()
+                .when(!on, |d| d.hover(move |d| d.border_color(hover)))
+                .on_click(move |_, window, cx| on_pick(window, cx))
+        })
+        .children(sign.map(|s| div().flex_none().child(s)))
+        .child(div().flex_1().min_w_0().child(says(label)))
+        .children(after.map(|a| div().flex_none().child(a)))
+        .into_any_element()
+}
+
+/// [`tile`]s, two in a row.
+pub fn tiles(all: Vec<AnyElement>) -> gpui::Div {
+    hrow().w_full().flex_wrap().gap_x(px(WIDE - 2. * HALF)).gap_y(px(8.)).children(all)
+}
+
+/// The parts of one step, one on screen at a time, as the crest of a team has
+/// its symbol, shape and colour.
+pub fn part_tabs<T: Copy + PartialEq + 'static>(
+    p: &Palette,
+    id: &'static str,
+    now: T,
+    options: Vec<(T, String)>,
+    on_pick: impl Fn(T, &mut Window, &mut App) + Clone + 'static,
+) -> AnyElement {
+    let hover = p.hover;
+    hrow()
+        .flex_none()
+        .w_full()
+        .gap(px(4.))
+        .children(options.into_iter().enumerate().map(|(i, (part, word))| {
+            let on = part == now;
+            let f = on_pick.clone();
+            div()
+                .id((id, i))
+                .flex_1()
+                .min_w_0()
+                .h(px(36.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(8.))
+                .border_2()
+                .border_color(if on { p.accent } else { gpui::transparent_black() })
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if on { p.fg_primary } else { p.fg_secondary })
+                .cursor_pointer()
+                .when(!on, |d| d.hover(move |d| d.bg(hover)))
+                .on_click(move |_, window, cx| f(part, window, cx))
+                .child(div().min_w_0().truncate().child(says_line(word)))
+        }))
+        .into_any_element()
+}
+
+/// A list that may grow without end, inside a card: it scrolls by itself, so
+/// the card's own body stays still.
+pub fn own_list(id: &'static str, tallest: f32, rows: impl IntoElement) -> gpui::Stateful<gpui::Div> {
+    div().id(id).w_full().min_w_0().max_h(px(tallest)).overflow_y_scroll().child(rows)
+}
+
+/// `part` hanging under its field (`down` px from the top of it), over the
+/// rest of the card: what opens for a moment never makes a card taller. Its
+/// parent is `relative`.
+pub fn hanging(down: f32, part: impl IntoElement) -> gpui::Deferred {
+    gpui::deferred(
+        gpui::anchored()
+            .anchor(gpui::Anchor::TopLeft)
+            .position_mode(gpui::AnchoredPositionMode::Local)
+            .position(gpui::point(px(0.), px(down)))
+            .snap_to_window_with_margin(px(8.))
+            .child(
+                div()
+                    .occlude()
+                    .w(px(WIDE))
+                    .rounded(px(14.))
+                    .bg(super::frame::surface())
+                    .shadow(super::frame::lift())
+                    .child(part),
+            ),
+    )
+    // over the dialog (100), under menus (200)
+    .with_priority(150)
+}
+
 /// A field's name (16 px); a red star when it must be filled.
 pub fn label(p: &Palette, text: String, required: bool) -> gpui::Div {
     hrow()
@@ -223,18 +395,6 @@ pub fn fact(p: &Palette, icon: L, text: impl Into<SharedString>) -> AnyElement {
         .child(div().flex_none().h(px(20.)).flex().items_center().child(Icon::new(icon).size(px(16.)).text_color(p.fg_muted)))
         .child(div().flex_1().min_w_0().child(crate::ui::dir_text::auto_at(text.into(), crate::ui::is_rtl())))
         .into_any_element()
-}
-
-/// The quiet button that opens the rest of the options.
-pub fn more_button(p: &Palette, open: bool, on_click: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
-    parts::button(
-        p,
-        "event-more",
-        if open { zrzur_i18n::t("Fewer options") } else { zrzur_i18n::t("More options") }.into_owned(),
-        parts::Variant::Tonal,
-    )
-    .on_click(move |_, window, cx| on_click(window, cx))
-    .into_any_element()
 }
 
 /// "I agree to <0>…</0>": the words with the link to the rules, the switch

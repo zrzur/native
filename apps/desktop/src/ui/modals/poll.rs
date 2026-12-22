@@ -107,6 +107,20 @@ pub fn open_create_poll(
     view
 }
 
+/// A row of the answers and the gap after it.
+const ANSWER_ROW: f32 = 52.;
+
+/// How tall the answers get in a step with this much room: under the question,
+/// over the button that adds one. At least four rows show.
+fn answers_room(room: f32) -> f32 {
+    (room - 72. - 16. - 28. - 44.).max(ANSWER_ROW * 4.)
+}
+
+/// How tall the answers of the preview get, under the two settings.
+fn preview_room(room: f32) -> f32 {
+    (room - 72. - 16. - 78. - 16. - 144.).max(88.)
+}
+
 struct AnswerRow {
     input: Entity<InputState>,
     emoji: Option<String>,
@@ -132,6 +146,8 @@ pub struct CreatePoll {
     /// one key for this window: a double press or a retry sends once
     nonce: String,
     picker: Option<(usize, Entity<EmojiPicker>, Subscription)>,
+    /// the scroll of the answers
+    list: gpui::ScrollHandle,
     _subs: Vec<Subscription>,
 }
 
@@ -157,6 +173,7 @@ impl CreatePoll {
             tried: false,
             nonce: zrzur_core::outbox::new_nonce(),
             picker: None,
+            list: gpui::ScrollHandle::new(),
             _subs: subs,
         };
         this.push_answer(window, cx);
@@ -269,6 +286,7 @@ impl CreatePoll {
             return;
         }
         self.push_answer(window, cx);
+        self.list.scroll_to_bottom();
         if let Some(row) = self.answers.last() {
             row.input.clone().update(cx, |s, cx| s.focus(window, cx));
         }
@@ -442,7 +460,7 @@ impl Render for CreatePoll {
         let count = self.answers.len();
 
         // the answer rows
-        let mut group = v_flex().w_full().min_w_0().gap(px(8.)).child(event_parts::label(&p, t("Answers").into_owned(), false));
+        let mut rows = v_flex().w_full().min_w_0().gap(px(8.));
         // (lane dnd) answers move by dragging their handle (dnd/sortable.rs),
         // as channels move in the channel list (Maher, 2026-12-15: no up/down/x)
         let keys: Vec<String> = self.answers.iter().map(|r| r.input.entity_id().to_string()).collect();
@@ -537,8 +555,16 @@ impl Render for CreatePoll {
                             .child(frame::text_field(window, cx, None, &row.input, None)),
                     )
                     .child(tools);
-            group = group.child(crate::ui::dnd::sortable::item(ANSWERS_LIST, &key, row_el.into_any_element()));
+            rows = rows.child(crate::ui::dnd::sortable::item(ANSWERS_LIST, &key, row_el.into_any_element()));
         }
+        // up to ten answers: past what the card holds they scroll by themselves
+        let room = frame::creation_room(f32::from(window.viewport_size().height));
+        let mut group = v_flex()
+            .w_full()
+            .min_w_0()
+            .gap(px(8.))
+            .child(event_parts::label(&p, t("Answers").into_owned(), false))
+            .child(event_parts::own_list("poll-answers", answers_room(room), rows).track_scroll(&self.list));
         // the lifted copy shows the answer's words
         let texts: std::collections::HashMap<String, String> =
             keys.iter().cloned().zip(answers.iter().map(|(text, _)| text.clone())).collect();
@@ -649,13 +675,15 @@ impl Render for CreatePoll {
                 crate::ui::kit::hrow()
                     .items_center()
                     .gap(px(8.))
-                    .min_h(px(44.))
-                    .p(px(12.))
+                    .min_h(px(40.))
+                    .px(px(12.))
+                    .py(px(8.))
                     .rounded(px(8.))
                     .border_1()
                     .border_color(border_subtle())
                     .bg(p.bg_input)
                     .text_size(px(14.))
+                    .line_height(px(20.))
                     .text_color(p.fg_primary)
                     .child(
                         div()
@@ -702,7 +730,7 @@ impl Render for CreatePoll {
             } else {
                 t("Choose one answer").into_owned()
             }))
-            .children(preview_rows)
+            .child(event_parts::own_list("poll-preview", preview_room(room), v_flex().w_full().gap(px(8.)).children(preview_rows)))
             .child(
                 div()
                     .text_size(px(12.))

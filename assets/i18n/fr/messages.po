@@ -51042,32 +51042,16 @@ msgid "What are you playing?"
 msgstr "À quoi jouez-vous ?"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The game, the format and how many can join."
-msgstr "Le jeu, le format et le nombre de places."
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "When is it?"
 msgstr "C'est quand ?"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Registration, the start, and who can take part."
-msgstr "Les inscriptions, le début et qui peut participer."
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What are the rules?"
 msgstr "Quelles sont les règles ?"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The prize, registration and the maps."
-msgstr "Le prix, l'inscription et les cartes."
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What happens in the server?"
 msgstr "Que se passe-t-il dans le serveur ?"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Announcements, roles and live commentary."
-msgstr "Annonces, rôles et commentaires en direct."
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "What is your team called?"
@@ -51248,3 +51232,67 @@ msgstr "Légendes"
 #: apps/desktop/src/ui/modals/mod.rs
 msgid "The server doesn't know this crest yet. Choose another one for now."
 msgstr "Le serveur ne connaît pas encore ce blason. Choisis-en un autre pour l’instant."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats and reminders"
+msgstr "Places et rappels"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "The start, the end and how often it comes again."
+msgstr "Le début, la fin et la fréquence."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Who sees your event?"
+msgstr "Qui voit ton événement ?"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Everyone, some roles, or only the people you invite."
+msgstr "Tout le monde, certains rôles ou seulement tes invités."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "How many can come?"
+msgstr "Combien de personnes peuvent venir ?"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats, names and reminders. It can stay as it is."
+msgstr "Places, noms et rappels. Tu peux laisser tel quel."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Its name, its game and a picture."
+msgstr "Son nom, son jeu et une image."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How is it played?"
+msgstr "Comment se joue-t-il ?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The format and how long each match is."
+msgstr "Le format et la longueur des matchs."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Who can take part?"
+msgstr "Qui peut participer ?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How many can join, and who."
+msgstr "Combien de participants, et lesquels."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Registration, the start and the check-in."
+msgstr "Les inscriptions, le début et le check-in."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The rules and the prize."
+msgstr "Les règles et le prix."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Anything else?"
+msgstr "Autre chose ?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "All of this is optional."
+msgstr "Tout ceci est facultatif."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Announcements, roles and Discover."
+msgstr "Annonces, rôles et Découvrir."

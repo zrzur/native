@@ -273,6 +273,14 @@ pub enum Stage {
     Done,
 }
 
+/// The parts of the look at what will be built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Look {
+    Channels,
+    Roles,
+    Left,
+}
+
 #[derive(Clone)]
 struct Built {
     server: String,
@@ -299,6 +307,11 @@ pub enum ImportEvent {
 pub struct ServerImport {
     state: Entity<AppState>,
     pub stage: Stage,
+    /// the second half of a stage: after the look at what comes over, the new
+    /// server's name; after its invite, the emoji
+    second: bool,
+    /// the part of the look on screen
+    look: Look,
     link: Entity<InputState>,
     text: Entity<TextareaState>,
     pasting: bool,
@@ -349,6 +362,8 @@ impl ServerImport {
         Self {
             state,
             stage: Stage::Link,
+            second: false,
+            look: Look::Channels,
             link,
             text,
             // with link reading off, the text is the only way in
@@ -383,6 +398,44 @@ impl ServerImport {
             "import-text" => self.text.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "import-read" => self.read(window, cx),
             "import-back" => self.back(cx),
+            // `import-look channels|roles|left`, `import-second`
+            "import-look" => {
+                self.look = match arg {
+                    "roles" => Look::Roles,
+                    "left" => Look::Left,
+                    _ => Look::Channels,
+                }
+            }
+            "import-second" => self.second = self.stage != Stage::Link,
+            // a made-up answer, to look at the steps without asking the server
+            #[cfg(debug_assertions)]
+            "import-sample" => {
+                let channel = |i: usize| json!({ "key": format!("c{i}"), "name": format!("channel-{i}"), "type": "Text", "nsfw": i % 5 == 0 });
+                let role = |i: usize| json!({ "name": format!("Role {i}"), "colour": "#5fa8ff" });
+                self.preview = Some(json!({
+                    "name": "Sample",
+                    "structure": {
+                        "channels": (0..2).map(channel).collect::<Vec<_>>(),
+                        "categories": [
+                            { "title": "First", "channels": (2..9).map(channel).collect::<Vec<_>>() },
+                            { "title": "Second", "channels": (9..14).map(channel).collect::<Vec<_>>() },
+                        ],
+                        "roles": (0..12).map(role).collect::<Vec<_>>(),
+                    },
+                    "report": {
+                        "categories": 2, "channels": 14, "roles": 12, "held_back": ["Role 0", "Role 1"],
+                        "skipped_channels": ["media-1"], "over_limit_channels": 3, "over_limit_roles": 1,
+                        "shortened": ["a"], "unmatched_permissions": ["a", "b"], "member_overrides": 2, "mature_channels": 3,
+                    },
+                }));
+                self.second = false;
+                self.look = Look::Channels;
+                self.stage = if arg == "done" { Stage::Done } else { Stage::Preview };
+                if arg == "done" {
+                    let invite = "https://example.invalid/sample".to_owned();
+                    self.built = Some(Built { server: String::new(), channel: None, invite });
+                }
+            }
             "import-check" => self.agreed = !self.agreed,
             "import-name" => self.name.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "import-build" => self.build(window, cx),
@@ -443,6 +496,8 @@ impl ServerImport {
                         }
                         this.preview = Some(preview);
                         this.stage = Stage::Preview;
+                        this.second = false;
+                        this.look = Look::Channels;
                     }
                     Ok(Err((kind, cause))) => this.fail(kind, cause),
                     Err(e) => this.fail(Failure::Other, e),
@@ -521,6 +576,7 @@ impl ServerImport {
                         }
                         this.built = Some(Built { server, channel, invite });
                         this.stage = Stage::Done;
+                        this.second = false;
                     }
                     Ok(Err((kind, cause))) => this.fail(kind, cause),
                     Err(e) => this.fail(Failure::Other, e),
@@ -532,6 +588,10 @@ impl ServerImport {
 
     fn back(&mut self, cx: &mut Context<Self>) {
         match self.stage {
+            _ if self.second => {
+                self.failure = None;
+                self.second = false;
+            }
             Stage::Preview => {
                 self.failure = None;
                 self.stage = Stage::Link;
@@ -713,6 +773,7 @@ impl ServerImport {
     pub fn title(&self) -> String {
         match self.stage {
             Stage::Link => t("Copy your server's channels and roles from Discord"),
+            Stage::Preview if self.second => t("Make it yours"),
             Stage::Preview => t("This is what will be built"),
             Stage::Done => t("Your server is ready"),
         }
@@ -721,6 +782,9 @@ impl ServerImport {
 
     /// `description()`: only the preview has a line under the title
     pub fn description(&self) -> Option<String> {
+        if self.stage == Stage::Preview && self.second {
+            return Some(t("Give it a name and a picture. Both can change later.").into_owned());
+        }
         (self.stage == Stage::Preview).then(|| t("Nothing exists yet. Check it, then build.").into_owned())
     }
 
@@ -734,7 +798,18 @@ impl ServerImport {
                 let _ = weak.update(cx, |v, cx| v.back(cx));
             })
         };
+        let next = || {
+            let w = weak.clone();
+            Action::new(t("Next").into_owned()).disabled(busy).on_click(move |_, cx| {
+                let _ = w.update(cx, |v, cx| {
+                    v.second = true;
+                    cx.notify();
+                });
+            })
+        };
         match self.stage {
+            Stage::Preview if !self.second => vec![back, next()],
+            Stage::Done if !self.second => vec![next()],
             Stage::Link => {
                 let w = weak.clone();
                 vec![
@@ -761,7 +836,7 @@ impl ServerImport {
             }
             Stage::Done => {
                 let w = weak.clone();
-                vec![Action::new(t("Open the server").into_owned()).on_click(move |_, cx| {
+                vec![back, Action::new(t("Open the server").into_owned()).on_click(move |_, cx| {
                     let _ = w.update(cx, |v, cx| {
                         if let Some(b) = v.built.clone() {
                             cx.emit(ImportEvent::Open { server: b.server, channel: b.channel });
@@ -860,6 +935,10 @@ impl ServerImport {
             col = col.child(paste);
         }
         col = col.children(self.failure_box(cx));
+        if self.pasting {
+            // the text to paste takes the place of what comes over
+            return col.child(fine(t("Zrzur never asks for your Discord password and is not affiliated with Discord.").into_owned()));
+        }
         col.child(
             parts::untitled()
                 .row(
@@ -886,14 +965,55 @@ impl ServerImport {
         let report = preview.get("report").cloned().unwrap_or(Value::Null);
         let layout = preview.get("structure").cloned().unwrap_or(Value::Null);
         let held: HashSet<String> = strs(&report, "held_back").into_iter().collect();
-        let count = |v: u64| div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(v.to_string());
-        let mut col = stack().child(
-            parts::untitled()
-                .row(parts::row("import-categories", t("Categories").into_owned()).icon_el(icon("folder", 20., tok::icon_muted())).control(count(n(&report, "categories"))))
-                .row(parts::row("import-channels", t("Channels").into_owned()).icon_el(icon("hash", 20., tok::icon_muted())).control(count(n(&report, "channels"))))
-                .row(parts::row("import-roles", t("Roles").into_owned()).icon_el(icon("users", 20., tok::icon_muted())).control(count(n(&report, "roles"))))
-                .render(&p),
+        if self.second {
+            return self.preview_name(window, cx);
+        }
+        // how many of each, in one line
+        let count = |icon_name: &'static str, word: String, v: u64| {
+            hrow()
+                .flex_1()
+                .min_w_0()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(p.fg_secondary)
+                .child(icon(icon_name, 16., tok::icon_muted()))
+                .child(div().min_w_0().truncate().child(crate::ui::dir_text::says_line(word)))
+                .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(v.to_string()))
+        };
+        let weak = cx.entity().downgrade();
+        let tabs = super::event_parts::part_tabs(
+            &p,
+            "import-look",
+            self.look,
+            vec![
+                (Look::Channels, t("Channels").into_owned()),
+                (Look::Roles, t("Roles").into_owned()),
+                (Look::Left, t("Will not come over").into_owned()),
+            ],
+            move |look, _, cx| {
+                let _ = weak.update(cx, |v, cx| {
+                    v.look = look;
+                    cx.notify();
+                });
+            },
         );
+        let head = v_flex()
+            .w_full()
+            .gap(px(12.))
+            .child(
+                hrow()
+                    .w_full()
+                    .gap(px(8.))
+                    .child(count("folder", t("Categories").into_owned(), n(&report, "categories")))
+                    .child(count("hash", t("Channels").into_owned(), n(&report, "channels")))
+                    .child(count("users", t("Roles").into_owned(), n(&report, "roles"))),
+            )
+            .child(tabs);
+        // one part at a time, each a list that scrolls by itself
+        let tallest = frame::creation_room(f32::from(window.viewport_size().height)) - 18. - 12. - 36. - 12.;
+        let mut col = stack();
         // the channels under their categories
         let mut groups_col = v_flex().gap(px(16.)).min_w_0();
         for (gi, (title, rows)) in groups(&layout).into_iter().enumerate() {
@@ -930,10 +1050,12 @@ impl ServerImport {
             }
             groups_col = groups_col.child(sec.render(&p));
         }
-        col = col.child(groups_col);
+        if self.look == Look::Channels {
+            col = col.child(groups_col);
+        }
         // the roles, highest first
         let roles = list(&layout, "roles");
-        if !roles.is_empty() {
+        if !roles.is_empty() && self.look == Look::Roles {
             let mut sec = parts::section(t("Roles, highest first").into_owned());
             for (i, role) in roles.iter().enumerate() {
                 let colour = role
@@ -958,7 +1080,7 @@ impl ServerImport {
                 icon("minus-circle", 20., tok::icon_muted())
             })
         };
-        let mut sec = parts::section(t("Will not come over").into_owned());
+        let mut sec = parts::untitled();
         let held_back = strs(&report, "held_back");
         if !held_back.is_empty() {
             sec = sec.row(wont(
@@ -1021,18 +1143,28 @@ impl ServerImport {
                 t("Messages, members, bots, emoji, files and pins. Members join only through your invite link.").into_owned(),
                 false,
             ));
-        col = col
-            .child(sec.render(&p))
-            .child(fine(t("Permissions are matched as closely as Zrzur can. Check them before you invite people.").into_owned()));
+        if self.look == Look::Left {
+            col = col
+                .child(sec.render(&p))
+                .child(fine(t("Permissions are matched as closely as Zrzur can. Check them before you invite people.").into_owned()));
+        }
+        let id = match self.look {
+            Look::Channels => "import-look-channels",
+            Look::Roles => "import-look-roles",
+            Look::Left => "import-look-left",
+        };
+        v_flex().w_full().gap(px(12.)).child(head).child(super::event_parts::own_list(id, tallest, col))
+    }
 
-        // the new server's picture, name and the owner rules
-        col = col.child(self.yours(window, cx));
-        col = col.child(fine(t("Only copy a server you run or have permission to copy.").into_owned()));
+    /// After the look: the new server's picture, name and the owner rules.
+    fn preview_name(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+        let mut col = stack()
+            .child(self.yours(window, cx))
+            .child(fine(t("Only copy a server you run or have permission to copy.").into_owned()));
         if self.busy {
             col = col.child(div().text_size(px(13.)).text_color(tok::fg_secondary()).child(t("Building your server…").into_owned()));
         }
         // the failure shows in the dialog's error line, which stays in view
-        // (the web scrolls the failure into view at the end of a long step)
         col
     }
 
@@ -1088,23 +1220,7 @@ impl ServerImport {
             .relative()
             .self_center()
             .min_h(px(80.))
-            .child(hrow().items_center().gap(px(8.)).child(picture).children(remove))
-            .when(empty, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .when(is_rtl(), |d| d.right(px(56.)))
-                        .when(!is_rtl(), |d| d.left(px(56.)))
-                        .size(px(24.))
-                        .rounded(px(6.)) // (lane buttons) no icon in a circle
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(tok::accent())
-                        .child(icon("plus", 14., gpui::white())),
-                )
-            });
+            .child(hrow().items_center().gap(px(8.)).child(picture).children(remove));
 
         let mut label = hrow().flex_wrap().flex_1().min_w_0();
         for node in zrzur_i18n::parse_rich(&t("I agree to <0>Zrzur's rules for server owners</0>")) {
@@ -1165,6 +1281,12 @@ impl ServerImport {
         let p = colors(cx);
         let weak = cx.entity().downgrade();
         let report = self.preview.as_ref().and_then(|v| v.get("report")).cloned().unwrap_or(Value::Null);
+        if self.second {
+            return stack().child(self.emoji_step(cx)).child(fine(
+                t("Roles are empty until people join: give them out in Server settings. A role that belonged to a bot can be removed there.")
+                    .into_owned(),
+            ));
+        }
         let mut col = stack().child(
             parts::untitled()
                 .row(
@@ -1213,11 +1335,7 @@ impl ServerImport {
                         ),
                 );
         }
-        col.child(self.emoji_step(cx))
-            .child(fine(
-                t("Roles are empty until people join: give them out in Server settings. A role that belonged to a bot can be removed there.")
-                    .into_owned(),
-            ))
+        col
     }
 
     /// `EmojiStep`: bring your emoji, image files from your own computer
@@ -1264,7 +1382,7 @@ impl ServerImport {
                 };
                 left = left.child(div().child(line));
             }
-            r = r.description_el(left);
+            r = r.description_el(super::event_parts::own_list("import-emoji-left", 120., left));
         }
         parts::section(t("Bring your emoji").into_owned())
             .description(
