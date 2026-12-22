@@ -6262,8 +6262,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/video.rs",
-      "sha256": "86de1ca84bd887e9f54df6a84a5cf5c630c7d864d62957400676a0486926afcb",
-      "bytes": 45425,
+      "sha256": "eec74b0f011c09961136a7b27bdbb107dc4e619bfb1e0e72b2d4fc4784d95c46",
+      "bytes": 48381,
       "category": "product-source-or-build-manifest"
     },
     {
