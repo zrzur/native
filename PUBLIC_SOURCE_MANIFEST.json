@@ -4582,8 +4582,8 @@
     },
     {
       "path": "apps/desktop/src/devtools.rs",
-      "sha256": "4348273755980f19adbceaa951aa0f5bba3260f0c85324a0dabb5e417cefc7d4",
-      "bytes": 39773,
+      "sha256": "a15bff7a054167125eb24ceeacd386a6d3381ac90392bd2fd1ec7dad22fe2e4c",
+      "bytes": 41465,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5194,8 +5194,8 @@
     },
     {
       "path": "apps/desktop/src/ui/image_viewer.rs",
-      "sha256": "a83ea7478ebf7760a4eb81eea9161a7fb6b4fdeadae4482790da426445d306b2",
-      "bytes": 22438,
+      "sha256": "13a4b33ed3f5c65fa2bd6af48172d7ff613a78d0b14014b846a0b4ab496da0e2",
+      "bytes": 22654,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5500,8 +5500,8 @@
     },
     {
       "path": "apps/desktop/src/ui/messages/media.rs",
-      "sha256": "592ce4b6543e9994db6b2778a056438e5958d18b29bc2188b03e34882f196ad2",
-      "bytes": 38691,
+      "sha256": "2a71a4c454bab07a7ee2a23d2b218a4c58bd99c614cc0ecf3ef6730c62b30040",
+      "bytes": 39192,
       "category": "product-source-or-build-manifest"
     },
     {
