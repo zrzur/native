@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use gpui::{
     Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, StyledImage, Window, div, img, prelude::FluentBuilder as _, px,
+    Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -18,6 +18,7 @@ use zrzur_i18n::t;
 
 use super::sections::{row, section};
 use super::tone;
+use super::worn::art;
 use crate::state::{AppState, Route};
 
 /// Tiles in a row (`tilesShown`)
@@ -175,6 +176,7 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
             line = line.child(
                 v_flex()
                     .id(SharedString::from(format!("design-tile-{}", tile.key)))
+                    .on_hover(super::worn::track_hover(hover_key(&tile.key)))
                     .flex_1()
                     .min_w(px(0.))
                     .items_center()
@@ -215,14 +217,17 @@ fn tiles(state: &Entity<AppState>, list: Vec<Tile>, all: bool) -> gpui::Div {
     grid
 }
 
-fn picture(url: Option<String>) -> Option<gpui::AnyElement> {
-    url.map(|u| img(fitted(&u, STAGE, STAGE)).size_full().object_fit(ObjectFit::Contain).into_any_element())
+fn picture(url: Option<String>, moving: bool) -> Option<gpui::AnyElement> {
+    url.map(|u| art(&u, STAGE, STAGE, ObjectFit::Contain, moving).size_full().into_any_element())
 }
 
-/// `url` decoded at `w` x `h`, the size it is shown: a 640 px animated
-/// design kept whole is 1.6 MB a frame.
-fn fitted(url: &str, w: f32, h: f32) -> SharedString {
-    SharedString::from(crate::image_cache::fit_shown(url, w, h))
+/// The pointer rests on the tile `key`: its design plays
+fn plays(key: &str, cx: &gpui::App) -> bool {
+    super::looks::motion(cx) && super::worn::hovered(&hover_key(key))
+}
+
+fn hover_key(key: &str) -> SharedString {
+    SharedString::from(format!("design-tile:{key}"))
 }
 
 /// The section's title with its "Show more" at the end.
@@ -237,7 +242,7 @@ fn titled(title: String, action: Option<gpui::Stateful<gpui::Div>>) -> gpui::Div
 }
 
 /// "Their creations", "Your creations" on your own
-pub fn creations(state: &Entity<AppState>, s: &AppState, d: &Designs, mine: bool, toggle: impl Fn(&mut gpui::App) + 'static) -> Option<gpui::Div> {
+pub fn creations(state: &Entity<AppState>, s: &AppState, d: &Designs, mine: bool, cx: &gpui::App, toggle: impl Fn(&mut gpui::App) + 'static) -> Option<gpui::Div> {
     if d.creations.is_empty() {
         return None;
     }
@@ -251,7 +256,7 @@ pub fn creations(state: &Entity<AppState>, s: &AppState, d: &Designs, mine: bool
                 key: id.clone(),
                 name: item.get("name").and_then(|n| n.as_str()).unwrap_or("").to_owned(),
                 note: t("Free").into_owned(),
-                picture: picture(still(s, file)),
+                picture: picture(still(s, file), plays(&id, cx)),
                 path: vec![id],
                 wide: None,
             })
@@ -268,6 +273,7 @@ pub fn wearing(
     user: &v0::User,
     d: &Designs,
     p: &crate::theme::Palette,
+    cx: &gpui::App,
     toggle: impl Fn(&mut gpui::App) + 'static,
 ) -> Option<gpui::Div> {
     let style = user.style.as_ref()?;
@@ -302,7 +308,7 @@ pub fn wearing(
             .h(px(64.))
             .rounded(px(10.))
             .overflow_hidden()
-            .when_some(plate.clone(), |d, u| d.child(img(fitted(&u, 448., 64.)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Cover)))
+            .when_some(plate.clone(), |d, u| d.child(art(&u, 448., 64., ObjectFit::Cover, plays("nameplate", cx)).absolute().top_0().left_0().size_full()))
             .child(
                 row()
                     .size_full()
@@ -317,7 +323,7 @@ pub fn wearing(
             key: "nameplate".into(),
             name: named(r, "Community nameplate"),
             note: t("Nameplate").into_owned(),
-            picture: picture(plate),
+            picture: picture(plate, plays("nameplate", cx)),
             path: path_of(r, "nameplates"),
             wide: Some(wide),
         });
@@ -338,7 +344,7 @@ pub fn wearing(
                     .items_center()
                     .justify_center()
                     .child(crate::ui::avatar::avatar(face.clone(), size, &p, None))
-                    .when_some(deco, |d, u| d.child(img(fitted(&u, size * 1.5, size * 1.5)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain)))
+                    .when_some(deco, |d, u| d.child(art(&u, size * 1.5, size * 1.5, ObjectFit::Contain, plays("decoration", cx)).absolute().top_0().left_0().size_full()))
                     .into_any_element(),
             ),
             path: path_of(r, "decorations"),
@@ -377,7 +383,7 @@ pub fn wearing(
                     .relative()
                     .size(px(STAGE))
                     .child(mini)
-                    .when_some(frame, |d, u| d.child(img(fitted(&u, STAGE, STAGE)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain)))
+                    .when_some(frame, |d, u| d.child(art(&u, STAGE, STAGE, ObjectFit::Contain, plays("frame", cx)).absolute().top_0().left_0().size_full()))
                     .into_any_element(),
             ),
             path: path_of(r, "frames"),
@@ -392,7 +398,7 @@ pub fn wearing(
                 .rounded(px(6.))
                 .overflow_hidden()
                 .bg(tone::bg_raised())
-                .child(img(fitted(&u, STAGE, STAGE)).size_full().object_fit(ObjectFit::Cover))
+                .child(art(&u, STAGE, STAGE, ObjectFit::Cover, plays("effect", cx)).size_full())
                 .into_any_element()
         });
         list.push(Tile {

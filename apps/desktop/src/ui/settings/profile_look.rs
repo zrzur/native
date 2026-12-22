@@ -29,7 +29,7 @@ use super::parts::{self, Variant, hrow, section, text};
 use crate::state::{AppState, Route};
 use crate::ui::menus::icons::icon;
 use crate::ui::pages::designs::data;
-use crate::ui::profile::name_style;
+use crate::ui::profile::{name_style, worn};
 use crate::ui::{api_call, colors, is_rtl, tf};
 
 /// `SHOWN`: designs a shelf shows; the Designs page has the rest
@@ -477,7 +477,9 @@ impl ProfileLook {
             _ => 76.,
         };
         // the picture of a design on this person
+        let motion = crate::ui::profile::looks::motion(cx);
         let art = |file: Option<&str>| -> AnyElement {
+            let moving = motion && file.is_some_and(|f| crate::ui::profile::worn::hovered(&format!("shelf:{f}")));
             let file = file.filter(|f| safe_id(f));
             let url = match (media.as_deref(), file) {
                 (Some(m), Some(f)) => Some(if kind == "effects" { format!("{m}/effects/{f}") } else { format!("{m}/decorations/{f}") }),
@@ -491,7 +493,7 @@ impl ProfileLook {
                     .items_center()
                     .justify_center()
                     .child(crate::ui::avatar::avatar(avatar.clone(), 52., &p, None))
-                    .when_some(url, |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain)))
+                    .when_some(url, |d, u| d.child(worn::art(&u, 78., 78., ObjectFit::Contain, moving).absolute().top_0().left_0().size_full()))
                     .into_any_element(),
                 "nameplates" => hrow()
                     .relative()
@@ -502,34 +504,21 @@ impl ProfileLook {
                     .items_center()
                     .rounded(px(8.))
                     .overflow_hidden()
-                    .when_some(url, |d, u| d.child(img(SharedString::from(u)).absolute().top_0().left_0().size_full().rounded(px(8.)).object_fit(ObjectFit::Cover)))
+                    .when_some(url, |d, u| d.child(worn::art(&u, 256., 44., ObjectFit::Cover, moving).absolute().top_0().left_0().size_full().rounded(px(8.))))
                     .child(crate::ui::avatar::avatar(avatar.clone(), 28., &p, None))
                     .child(div().truncate().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(name.clone()))
                     .into_any_element(),
                 "effects" => match url {
-                    Some(u) => img(SharedString::from(u)).h_full().w(px(pic_h * 9. / 16.)).rounded(px(8.)).object_fit(ObjectFit::Cover).into_any_element(),
+                    Some(u) => worn::art(&u, pic_h * 9. / 16., pic_h, ObjectFit::Cover, moving).h_full().w(px(pic_h * 9. / 16.)).rounded(px(8.)).into_any_element(),
                     None => div().into_any_element(),
                 },
                 _ => match url {
-                    Some(u) => img(SharedString::from(u)).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain).into_any_element(),
+                    Some(u) => worn::art(&u, tile_w, pic_h, ObjectFit::Contain, moving).size_full().rounded(px(8.)).into_any_element(),
                     None => div().into_any_element(),
                 },
             }
         };
-        let tick = || {
-            div()
-                .absolute()
-                .top(px(6.))
-                .when(!rtl, |d| d.right(px(6.)))
-                .when(rtl, |d| d.left(px(6.)))
-                .size(px(20.))
-                .rounded_full()
-                .bg(p.accent)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(icon("check", 12., gpui::white()))
-        };
+        // the accent border marks the chosen one (Maher: no circled checks)
         let tile = |id: SharedString, picked: bool, dashed: bool| {
             v_flex()
                 .id(id)
@@ -574,10 +563,10 @@ impl ProfileLook {
                 let shown = self.names.get(&r[2..]).cloned().unwrap_or_else(|| t("Wearing now").into_owned());
                 grid = grid.child(
                     tile("shelf-worn".into(), true, false)
+                        .on_hover(worn::track_hover(format!("shelf:{}", worn_file.as_deref().unwrap_or("")).into()))
                         .child(picture(art(worn_file.as_deref())))
                         .child(label(shown))
-                        .child(maker(t("Wearing now").into_owned()))
-                        .child(tick()),
+                        .child(maker(t("Wearing now").into_owned())),
                 );
             }
         }
@@ -590,13 +579,13 @@ impl ProfileLook {
             let (r2, f2) = (r.clone(), file.clone());
             grid = grid.child(
                 tile(SharedString::from(format!("shelf-{id}")), picked, false)
+                    .on_hover(worn::track_hover(format!("shelf:{}", file.as_deref().unwrap_or("")).into()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set(json!({ field: r2.clone(), format!("{field}_file"): f2.clone() }), cx)
                     }))
                     .child(picture(art(file.as_deref())))
                     .child(label(data::s(item, "name").to_owned()))
-                    .child(maker(who))
-                    .when(picked, |d| d.child(tick())),
+                    .child(maker(who)),
             );
         }
         if loading {

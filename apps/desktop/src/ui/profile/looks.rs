@@ -202,10 +202,23 @@ pub fn frame_slices(url: String, started: Rc<Cell<Option<Instant>>>) -> gpui::Di
                     // `s`): a full-size frame was cut to a few frames by the
                     // animation memory cap and played choppy
                     let url = crate::image_cache::fit(&url, T_WIDTH * s, T_HEIGHT * s, window.scale_factor());
-                    let Some(data) = load(&url, window, cx) else { return };
-                    let start = *started.get().get_or_insert_with(Instant::now);
-                    started.set(Some(start));
-                    let frame = frame_at(&data, start.elapsed());
+                    // the still stands until the moving copy is in (the frame
+                    // was missing for a second or two when a card opened)
+                    let (data, frame) = match load(&url, window, cx) {
+                        Some(data) => {
+                            let start = *started.get().get_or_insert_with(Instant::now);
+                            started.set(Some(start));
+                            let frame = frame_at(&data, start.elapsed());
+                            (data, frame)
+                        }
+                        None => match url.replacen("/original#", "#", 1) {
+                            still if still != url => match load(&still, window, cx) {
+                                Some(data) => (data, 0),
+                                None => return,
+                            },
+                            _ => return,
+                        },
+                    };
                     if data.frame_count() > 1 {
                         window.request_animation_frame();
                     }

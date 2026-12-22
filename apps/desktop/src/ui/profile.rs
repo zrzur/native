@@ -1101,7 +1101,7 @@ impl Render for ProfileView {
                                 cx.notify();
                             });
                         };
-                        if let Some(part) = designs::creations(&state, s, &self.designs, is_self, toggle) {
+                        if let Some(part) = designs::creations(&state, s, &self.designs, is_self, cx, toggle) {
                             parts.push(part.into_any_element());
                         }
                     }
@@ -1114,7 +1114,7 @@ impl Render for ProfileView {
                             });
                         };
                         if let Some(u) = &user
-                            && let Some(part) = designs::wearing(&state, s, u, &self.designs, &p, toggle)
+                            && let Some(part) = designs::wearing(&state, s, u, &self.designs, &p, cx, toggle)
                         {
                             parts.push(part.into_any_element());
                         }

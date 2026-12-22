@@ -90,6 +90,11 @@ impl Page {
 
     /// `WornAvatar`: you in the style's decoration.
     pub(super) fn worn_avatar(&self, style: &Value, size: f32, online: bool, cx: &App) -> AnyElement {
+        self.worn_avatar_in(style, size, online, false, cx)
+    }
+
+    /// [`Self::worn_avatar`]; `moving`: the decoration plays.
+    pub(super) fn worn_avatar_in(&self, style: &Value, size: f32, online: bool, moving: bool, cx: &App) -> AnyElement {
         let p = crate::ui::colors(cx);
         let (url, _) = self.wearer(cx);
         let decoration = self.style_file(style, "decoration", cx);
@@ -101,7 +106,7 @@ impl Page {
             // `AvatarDecoration`: the art 1.5x the avatar, centred on it
             .children(decoration.map(|u| {
                 let room = size * 0.25;
-                img(fit_shown(&u, size + room * 2., size + room * 2.)).absolute().top(px(-room)).left(px(-room)).size(px(size + room * 2.)).object_fit(ObjectFit::Contain)
+                crate::ui::profile::worn::art(&u, size + room * 2., size + room * 2., ObjectFit::Contain, moving).absolute().top(px(-room)).left(px(-room)).size(px(size + room * 2.))
             }))
             .when(online, |d| {
                 d.child(
@@ -298,13 +303,15 @@ impl Page {
     /// `Mirror`: the profile, in a chat, in the member list.
     pub(super) fn mirror(&self, style: &Value, cx: &App) -> AnyElement {
         let caption = |text: String| kit::start(div()).mt(px(8.)).px(px(2.)).text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(text);
+        // the two small scenes play as your card above them does
+        let moving = crate::ui::profile::looks::motion(cx);
         // `ChatScene`: your own message
         let chat = hrow()
             .px(px(16.))
             .py(px(12.))
             .gap(px(14.))
             .items_start()
-            .child(self.worn_avatar(style, 36., false, cx))
+            .child(self.worn_avatar_in(style, 36., false, moving, cx))
             .child(
                 v_flex()
                     .min_w_0()
@@ -326,7 +333,7 @@ impl Page {
             .h(px(42.))
             .rounded(px(8.))
             .overflow_hidden()
-            .children(plate.clone().map(|u| img(fit_shown(&u, 448., 42.)).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+            .children(plate.clone().map(|u| crate::ui::profile::worn::art(&u, 448., 42., ObjectFit::Cover, moving).absolute().inset_0().size_full()))
             .child(
                 hrow()
                     .absolute()
@@ -334,7 +341,7 @@ impl Page {
                     .px(px(8.))
                     .gap(px(12.))
                     .items_center()
-                    .child(self.worn_avatar(style, 32., true, cx))
+                    .child(self.worn_avatar_in(style, 32., true, moving, cx))
                     .child(self.styled_name(style, 15., cx).when(plate.is_some(), |d| d.text_color(gpui::white()))),
             );
         v_flex()

@@ -72,6 +72,19 @@ pub fn track_hover(key: SharedString) -> impl Fn(&bool, &mut Window, &mut App) +
 
 // ------------------------------------------------------------- decoration
 
+/// A design's picture at `w` x `h`: `still` is the media server's still
+/// (`.../decorations/<file>`), the moving file is its `/original`. Moving, the
+/// still stands until the moving copy is in, so a design never blinks away.
+pub fn art(still: &str, w: f32, h: f32, fit: ObjectFit, moving: bool) -> gpui::Img {
+    let shown = SharedString::from(crate::image_cache::fit_shown(still, w, h));
+    if !moving {
+        return img(shown).object_fit(fit);
+    }
+    let still_fit = fit.clone();
+    let original = SharedString::from(crate::image_cache::fit_shown(&format!("{still}/original"), w, h));
+    img(original).with_loading(move || img(shown.clone()).size_full().object_fit(still_fit.clone()).into_any_element()).object_fit(fit)
+}
+
 /// `AvatarDecoration`: `avatar` (`size` px square) with the person's
 /// decoration round it, the art 1.5x the avatar and centred on it, drawn
 /// over the picture and its status dot. Still until the pointer rests on
@@ -89,14 +102,8 @@ pub fn decorated(s: &AppState, style: Option<&v0::UserStyle>, size: f32, key: &s
     let key = SharedString::from(format!("deco:{key}"));
     let art = (size * 1.5).round();
     let room = (art - size) / 2.;
-    let still = SharedString::from(crate::image_cache::fit_shown(&format!("{base}/decorations/{file}"), art, art));
     let playing = looks::motion(cx) && hovered(&key);
-    let picture = if playing {
-        let moving = SharedString::from(crate::image_cache::fit_shown(&format!("{base}/decorations/{file}/original"), art, art));
-        img(moving).with_loading(move || img(still.clone()).size(px(art)).object_fit(ObjectFit::Contain).into_any_element())
-    } else {
-        img(still)
-    };
+    let picture = self::art(&format!("{base}/decorations/{file}"), art, art, ObjectFit::Contain, playing);
     div()
         .id(gpui::ElementId::Name(key.clone()))
         .relative()
@@ -104,7 +111,7 @@ pub fn decorated(s: &AppState, style: Option<&v0::UserStyle>, size: f32, key: &s
         .size(px(size))
         .on_hover(track_hover(key))
         .child(avatar)
-        .child(picture.absolute().top(px(-room)).left(px(-room)).size(px(art)).object_fit(ObjectFit::Contain))
+        .child(picture.absolute().top(px(-room)).left(px(-room)).size(px(art)))
         .into_any_element()
 }
 
@@ -118,14 +125,7 @@ pub fn live_decoration(s: &AppState, style: Option<&v0::UserStyle>, size: f32, m
     let file = style.and_then(|st| looks::community(st.decoration.as_deref(), st.decoration_file.as_deref()))?;
     let base = format!("{}/decorations/{file}", looks::media_base(s)?);
     let art = size * 1.5;
-    let still = SharedString::from(crate::image_cache::fit_shown(&base, art, art));
-    let picture = if moving {
-        let original = SharedString::from(crate::image_cache::fit_shown(&format!("{base}/original"), art, art));
-        img(original).with_loading(move || img(still.clone()).size(px(art)).object_fit(ObjectFit::Contain).into_any_element())
-    } else {
-        img(still)
-    };
-    Some(picture.size(px(art)).object_fit(ObjectFit::Contain))
+    Some(self::art(&base, art, art, ObjectFit::Contain, moving).size(px(art)))
 }
 
 // -------------------------------------------------------------- nameplate

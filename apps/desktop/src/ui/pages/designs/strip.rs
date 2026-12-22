@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, div, img, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -64,7 +64,7 @@ pub fn strip(state: &Entity<AppState>, page: &Value, playing: Option<&str>, set_
         let maker = data::creator_name(creators.and_then(|c| c.iter().find(|c| s(c, "_id") == s(item, "creator_id"))));
         let file = item.get("file").and_then(|f| f.get("_id").and_then(Value::as_str).or_else(|| f.as_str())).unwrap_or("").to_owned();
         let moving = motion && playing == Some(id.as_str());
-        let art = files.as_ref().filter(|_| !file.is_empty()).map(|b| if moving { format!("{b}/decorations/{file}/original") } else { format!("{b}/decorations/{file}") });
+        let art = files.as_ref().filter(|_| !file.is_empty()).map(|b| format!("{b}/decorations/{file}"));
         let go = state.clone();
         let (enter, leave) = (set_playing.clone(), id.clone());
         grid = grid.child(
@@ -95,7 +95,7 @@ pub fn strip(state: &Entity<AppState>, page: &Value, playing: Option<&str>, set_
                         .relative()
                         .size(px(48.))
                         .child(crate::ui::avatar::avatar(avatar_url.clone(), 48., &p, None))
-                        .children(art.map(|u| img(crate::image_cache::fit_shown(&u, 72., 72.)).absolute().top(px(-12.)).left(px(-12.)).size(px(72.)).object_fit(ObjectFit::Contain))),
+                        .children(art.map(|u| crate::ui::profile::worn::art(&u, 72., 72., ObjectFit::Contain, moving).absolute().top(px(-12.)).left(px(-12.)).size(px(72.)))),
                 )
                 .child(kit::auto_dir(&name).max_w_full().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD))
                 .child(kit::auto_dir(&maker).max_w_full().truncate().text_size(px(12.)).text_color(tok::fg_muted())),

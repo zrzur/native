@@ -241,14 +241,17 @@ impl Page {
             }
             v
         };
+        // a design plays while the pointer rests on its tile, whatever it is
+        // (only effects did)
+        let moving = self.playing == Some(index) && crate::ui::profile::looks::motion(cx);
         let picture: AnyElement = match &tile {
             Tile::Community { item, big, .. } => match s(item, "kind") {
-                "Nameplate" => self.plate_row(&wear, inner_w, cx),
+                "Nameplate" => self.plate_row(&wear, inner_w, moving, cx),
                 "Effect" => {
                     // `EffectStage`: the card's shape, the still until it plays
                     // it plays while the pointer rests on the tile (`playing`)
                     let still = self.file_url(item, cx);
-                    let play = (self.playing == Some(index) && crate::ui::profile::looks::motion(cx))
+                    let play = moving
                         .then(|| still.clone())
                         .flatten()
                         .map(|u| crate::ui::profile::looks::effect_layer(format!("{u}/original"), 0., self.play_clock.clone()));
@@ -276,9 +279,9 @@ impl Page {
                                 .right(px(inner_w * 30. / 400.))
                                 .rounded(px(14.))
                                 .bg(tok::box_bg())
-                                .child(v_flex().items_center().pt(px(24.)).gap(px(8.)).child(self.worn_avatar(&worn, 64., true, cx)).child(self.styled_name(&worn, 16., cx))),
+                                .child(v_flex().items_center().pt(px(24.)).gap(px(8.)).child(self.worn_avatar_in(&worn, 64., true, moving, cx)).child(self.styled_name(&worn, 16., cx))),
                         )
-                        .children(url.map(|u| img(fit_shown(&u, inner_w, fh)).absolute().inset_0().size_full().object_fit(ObjectFit::Fill)))
+                        .children(url.map(|u| crate::ui::profile::worn::art(&u, inner_w, fh, ObjectFit::Fill, moving).absolute().inset_0().size_full()))
                         .into_any_element()
                 }
                 _ => {
@@ -289,7 +292,7 @@ impl Page {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(self.worn_avatar(&wear, size, false, cx))
+                        .child(self.worn_avatar_in(&wear, size, false, moving, cx))
                         .into_any_element()
                 }
             },
@@ -440,7 +443,7 @@ impl Page {
     }
 
     /// `MemberRow`: your row on the style's nameplate (448 x 84), or plain.
-    fn plate_row(&self, style: &Value, width: f32, cx: &App) -> AnyElement {
+    fn plate_row(&self, style: &Value, width: f32, moving: bool, cx: &App) -> AnyElement {
         let plate = self.style_file(style, "nameplate", cx);
         let (_, name) = self.wearer(cx);
         let rtl = crate::ui::is_rtl();
@@ -461,7 +464,7 @@ impl Page {
             .h(px(h))
             .rounded(px(10.))
             .overflow_hidden()
-            .children(plate.clone().map(|u| img(fit_shown(&u, width, h)).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)))
+            .children(plate.clone().map(|u| crate::ui::profile::worn::art(&u, width, h, ObjectFit::Cover, moving).absolute().inset_0().size_full()))
             .when(plate.is_some(), |d| d.child(div().absolute().inset_0().rounded(px(10.)).border_1().border_color(gpui::white().opacity(0.14))))
             .child(
                 hrow()
@@ -470,7 +473,7 @@ impl Page {
                     .px(px(8.))
                     .gap(px(12.))
                     .items_center()
-                    .child(div().relative().flex_none().size(px(36.)).flex().items_center().justify_center().child(self.worn_avatar(style, 32., false, cx)).child(dot))
+                    .child(div().relative().flex_none().size(px(36.)).flex().items_center().justify_center().child(self.worn_avatar_in(style, 32., false, moving, cx)).child(dot))
                     .child(
                         kit::auto_dir(&name)
                             .min_w_0()

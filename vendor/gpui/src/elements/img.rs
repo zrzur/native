@@ -441,6 +441,14 @@ impl Element for Img {
                                     });
                                     state.started_loading = Some((Instant::now(), task));
                                 }
+                            } else if let Some(loading) = self.style.loading.as_ref() {
+                                // (Zrzur) an `img` with no id keeps no clock for the
+                                // delay above: its loading view never showed, so a still
+                                // that starts to move was gone until its file came in.
+                                // It is shown at once.
+                                let mut element = loading();
+                                replacement_id = Some(element.request_layout(window, cx));
+                                layout_state.replacement = Some(element);
                             }
                         }
                     }

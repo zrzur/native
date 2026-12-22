@@ -6,7 +6,6 @@
 //! `billingCheckout.ts`, `billingErrors.ts` and `billing.ts` (`purchase`,
 //! `formatPrice`, `newOrderKey`, `isProviderUrl`).
 
-use std::hash::{BuildHasher, Hasher};
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
@@ -20,6 +19,7 @@ use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
 
 use super::frame::{self, Size};
+use super::plus::new_order_key;
 use crate::state::{AppState, SettingsTarget};
 use crate::ui::settings::parts::{self, hrow};
 use crate::ui::kit::icon::{DrawnTone, FeatherTone, drawn_feather_turned, feather_field, feather_icon};
@@ -135,22 +135,6 @@ fn feathers(kind: &str) -> usize {
         "MegaBoost" => 3,
         _ => 1,
     }
-}
-
-/// `newOrderKey`: a fresh idempotency key, one per purchase attempt.
-fn new_order_key() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let mut out = String::new();
-    for salt in 0..2u8 {
-        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u128(nanos);
-        h.write_u8(salt);
-        out.push_str(&format!("{:016x}", h.finish()));
-    }
-    out
 }
 
 /// `isProviderUrl`: only the provider's own pages may open.
@@ -734,7 +718,7 @@ impl PromoteServer {
         cx.spawn_in(window, async move |this, cx| {
             enum Outcome {
                 Done(Option<Status>),
-                Checkout(String),
+                Checkout(super::plus::Checkout),
             }
             let work = async move {
                 // EU law: the service starts at once only on the buyer's
@@ -770,7 +754,8 @@ impl PromoteServer {
                         if !open || !is_provider_url(&url) {
                             return Err(Failure::of("OrderCancelled"));
                         }
-                        return Ok(Outcome::Checkout(url));
+                        let checkout = serde_json::from_value(created).map_err(|_| Failure::of(""))?;
+                        return Ok(Outcome::Checkout(checkout));
                     }
                 } else {
                     let paid = if status == "Pending" {
@@ -796,10 +781,13 @@ impl PromoteServer {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy = false;
                 match r {
-                    Ok(Ok(Outcome::Checkout(url))) => {
-                        // the payment page opens outside the app
-                        cx.open_url(&url);
+                    Ok(Ok(Outcome::Checkout(checkout))) => {
+                        // the payment page opens outside the app; the status
+                        // window follows the order (this one closes first)
+                        cx.open_url(checkout.checkout_url.as_deref().unwrap_or_default());
                         window.close_dialog(cx);
+                        let (state, id) = (this.state.clone(), checkout.order.id.clone());
+                        super::plus::open_checkout_status(window, cx, &state, &id, Some(checkout));
                         return;
                     }
                     Ok(Ok(Outcome::Done(fresh))) => {
@@ -810,7 +798,15 @@ impl PromoteServer {
                         this.done = kind;
                         this.pending = None;
                     }
-                    Ok(Err(f)) => this.error = Some(describe(&f, this.target.bot)),
+                    Ok(Err(f)) => {
+                        // cancelled or refunded: the next try is a new order
+                        if matches!(f.kind.as_deref(), Some("OrderCancelled" | "Refunded"))
+                            && let Some(next) = this.pending.as_mut()
+                        {
+                            next.key = new_order_key();
+                        }
+                        this.error = Some(describe(&f, this.target.bot));
+                    }
                     Err(_) => this.error = Some(describe(&Failure::of(""), this.target.bot)),
                 }
                 cx.notify();

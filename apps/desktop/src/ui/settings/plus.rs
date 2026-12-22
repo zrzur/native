@@ -504,7 +504,10 @@ impl Render for SubscriptionsPage {
                 let title = server
                     .as_ref()
                     .map(|(n, _)| n.clone())
-                    .unwrap_or_else(|| t("Not on a server yet").into_owned());
+                    .unwrap_or_else(|| {
+                        // a Wing on a team is given too: it said "Not on a server yet"
+                        if item.team_id.is_some() { t("A team") } else { t("Not on a server yet") }.into_owned()
+                    });
                 let id = item.id.clone();
                 let placed = item.server_id.clone();
                 let st = self.state.clone();
@@ -518,7 +521,7 @@ impl Render for SubscriptionsPage {
                         dim(parts::button(
                             &p,
                             SharedString::from(format!("wing-move-{id}")),
-                            if placed.is_some() { t("Move") } else { t("Place") }.into_owned(),
+                            if placed.is_some() || item.team_id.is_some() { t("Move") } else { t("Place") }.into_owned(),
                             Variant::Tonal,
                         ))
                         .when(!pending, |d| {
@@ -527,7 +530,7 @@ impl Render for SubscriptionsPage {
                             })
                         }),
                     )
-                    .when(item.server_id.is_some(), |d| {
+                    .when(item.server_id.is_some() || item.team_id.is_some(), |d| {
                         d.child(
                             dim(parts::button(
                                 &p,

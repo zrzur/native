@@ -22,7 +22,7 @@ use zrzur_logic::client::teams;
 
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use super::plus::{
-    self as billing, BillErr, PayChoice, api_err, bill_call, describe, icon, new_order_key, pay_picker,
+    self as billing, BillErr, PayChoice, api_err, bill_call, describe, icon, new_order_key, pay_picker, settle_key,
     start_purchase, store_overview, wings,
 };
 use crate::state::{AppState, SettingsTarget};
@@ -208,6 +208,36 @@ fn shine() -> AnyElement {
     looping(band, "wings-shine", 4200, Curve::Linear, 0., |d, t| d.left(relative(keyframes_eased(&STOPS, t, Curve::EaseInOut))))
 }
 
+/// `FeatherFlight`: a few gold feathers rise from the button once a Feather
+/// was given; `round` starts them again. Nothing for less motion.
+fn feather_flight(round: usize) -> AnyElement {
+    use crate::ui::kit::presence::{Curve, css_once};
+    // where it ends (x, y), its turn, its delay (ms) and its size
+    const FLIGHTS: [(f32, f32, f32, f32, f32); 7] = [
+        (-120., -150., -40., 0., 26.),
+        (-60., -190., -15., 60., 22.),
+        (0., -210., 8., 30., 30.),
+        (55., -180., 25., 90., 22.),
+        (115., -145., 45., 20., 26.),
+        (-25., -130., -60., 140., 18.),
+        (35., -125., 70., 120., 18.),
+    ];
+    const MS: f32 = 1500.;
+    const ALL: f32 = MS + 140.;
+    let mut sky = div().absolute().top(px(10.)).left_0().right_0().h(px(0.));
+    for (i, (x, y, turn, delay, size)) in FLIGHTS.into_iter().enumerate() {
+        let feather = div().absolute().left(relative(0.5)).size(px(size)).child(drawn_feather_turned(DrawnTone::Gold, size, turn, None));
+        sky = sky.child(css_once(feather, ("wing-flight", round * FLIGHTS.len() + i), ALL as u64, Curve::Linear, move |d, t| {
+            let at = ((t * ALL - delay) / MS).clamp(0., 1.);
+            // the rise slows down at the top; it is there from 12 % to 60 %
+            let rise = 1. - (1. - at).powi(3);
+            let shown = if at < 0.12 { at / 0.12 } else if at < 0.6 { 1. } else { (1. - at) / 0.4 };
+            d.opacity(shown).ml(px(x * rise - size / 2.)).top(px(y * rise))
+        }));
+    }
+    sky.into_any_element()
+}
+
 /// `SectionHead`: centred, h2 30/800 and a line 15/22 in the secondary text.
 fn section_head(p: &crate::theme::Palette, title: String, text: Option<String>) -> gpui::Div {
     v_flex()
@@ -295,6 +325,10 @@ pub struct SuperchargeServer {
     pending: bool,
     error: Option<String>,
     pay: PayChoice,
+    /// one order key per Wing bought (`plus::settle_key`)
+    key: String,
+    /// how many were given here: each sends feathers up (`celebrate`)
+    flight: usize,
     /// the give box (`sheetOpen`)
     sheet: bool,
     /// the open FAQ answers
@@ -341,6 +375,9 @@ impl SuperchargeServer {
 
     /// `give`: a free one (from Plus) is placed; otherwise one is bought.
     fn give(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pending {
+            return;
+        }
         self.pending = true;
         self.error = None;
         cx.notify();
@@ -356,6 +393,7 @@ impl SuperchargeServer {
                     match r {
                         Ok(o) => {
                             store_overview(cx, o);
+                            this.given();
                             this.load(cx);
                         }
                         Err(e) => this.error = Some(describe(&e)),
@@ -373,15 +411,60 @@ impl SuperchargeServer {
         }
         let product = v0::OrderProduct::Supercharge { server: self.server.clone(), team: None, quantity: None };
         let provider = self.pay.method(cx);
-        start_purchase(&self.state.clone(), window, cx, product, new_order_key(), provider, self.pay.consent, |this: &mut Self, r, window, cx| {
+        start_purchase(&self.state.clone(), window, cx, product, self.key.clone(), provider, self.pay.consent, |this: &mut Self, r, window, cx| {
             this.pending = false;
+            settle_key(&mut this.key, &r);
             match r {
                 Ok(true) => window.close_dialog(cx),
-                Ok(false) => this.load(cx),
+                Ok(false) => {
+                    this.given();
+                    this.load(cx);
+                }
                 Err(e) => this.error = Some(describe(&e)),
             }
             cx.notify();
         });
+    }
+
+    /// Given: the box goes (one more needs a new yes), feathers fly up.
+    fn given(&mut self) {
+        self.sheet = false;
+        self.pay.consent = false;
+        self.flight += 1;
+    }
+
+    /// Yours on this server
+    fn mine_here(&self, cx: &App) -> Vec<v0::Supercharge> {
+        billing::overview(cx)
+            .map(|o| o.supercharges.into_iter().filter(|s| s.server_id.as_deref() == Some(&self.server)).collect())
+            .unwrap_or_default()
+    }
+
+    /// `takeBack`: one of yours comes off this server, free to give again.
+    fn take_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.mine_here(cx).into_iter().next().map(|s| s.id).filter(|_| !self.pending) else { return };
+        self.pending = true;
+        self.error = None;
+        cx.notify();
+        bill_call(
+            &self.state.clone(),
+            window,
+            cx,
+            move |api| async move {
+                api.billing_edit_supercharge::<v0::BillingOverview>(&id, &serde_json::json!({ "unplace": true })).await.map_err(api_err)
+            },
+            |this: &mut Self, r, _, cx| {
+                this.pending = false;
+                match r {
+                    Ok(o) => {
+                        store_overview(cx, o);
+                        this.load(cx);
+                    }
+                    Err(e) => this.error = Some(describe(&e)),
+                }
+                cx.notify();
+            },
+        );
     }
 
     /// `turnOnTag`: `PUT /servers/:id/perks/server_tag`.
@@ -452,6 +535,8 @@ pub fn open_supercharge_server(
             pending: false,
             error: None,
             pay: PayChoice::default(),
+            key: new_order_key(),
+            flight: 0,
             sheet: false,
             faq: [false; 6],
         };
@@ -533,6 +618,29 @@ impl Render for SuperchargeServer {
                     window.close_dialog(cx);
                     st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("plus".into()), cx));
                 })
+        });
+
+        // `Mine`: what you gave here, and taking one back
+        let mine_here = self.mine_here(cx).len();
+        let take_back = (mine_here > 0).then(|| {
+            let me = me.clone();
+            hrow()
+                .items_center()
+                .gap(px(8.))
+                .mb(px(20.))
+                .text_size(px(14.))
+                .text_color(p.fg_primary)
+                .child(drawn_feather_turned(DrawnTone::Gold, 20., 0., None))
+                .child(crate::ui::dir_text::says_line(tf("You gave this server \u{d7}{0}", &[n(mine_here as i64)])))
+                .child(
+                    crate::ui::settings::parts::button(&p, "server-take-wing", t("Take one back").into_owned(), crate::ui::settings::parts::Variant::Text)
+                        .when(pending, |d| d.opacity(0.5).cursor_default())
+                        .when(!pending, |d| {
+                            d.on_click(move |_, window, cx| {
+                                let _ = me.update(cx, |v, cx| v.take_back(window, cx));
+                            })
+                        }),
+                )
         });
 
         // `Track`: the road to the top level, a groove with the gold in it
@@ -728,7 +836,8 @@ impl Render for SuperchargeServer {
                         .child(crate::ui::dir_text::says_line(tf("Level {0} unlocked for everyone here", &[n(level as i64)]))),
                 )
             })
-            .child(hrow().flex_wrap().justify_center().gap(px(10.)).mt(px(14.)).mb(px(26.)).child(give_cta).children(plus_cta))
+            .child(hrow().flex_wrap().justify_center().gap(px(10.)).relative().mt(px(14.)).mb(px(if mine_here > 0 { 6. } else { 26. })).child(give_cta).children(plus_cta).children((self.flight > 0).then(|| feather_flight(self.flight))))
+            .children(take_back)
             .child(track)
             .child(tally);
 
@@ -1523,6 +1632,8 @@ pub struct SuperchargeTeam {
     pending: bool,
     error: Option<String>,
     pay: PayChoice,
+    /// one order key per Wing bought (`plus::settle_key`)
+    key: String,
 }
 
 impl SuperchargeTeam {
@@ -1568,13 +1679,13 @@ impl SuperchargeTeam {
             .iter()
             .find(|s| s.server_id.is_none() && s.team_id.is_none())
             .or_else(|| mine.iter().find(|s| (s.server_id.is_some() || s.team_id.is_some()) && s.team_id.as_deref() != Some(&self.team_id)));
-        let Some(wing) = wing else { return };
+        let Some(wing) = wing.filter(|_| !self.pending) else { return };
         let body = serde_json::json!({ "team": self.team_id, "supercharge": wing.id });
         self.call(window, cx, move |api| async move { api.billing_supercharge::<v0::BillingOverview>(&body).await.map_err(api_err) });
     }
 
     fn take_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(wing) = Self::mine(cx).into_iter().find(|s| s.team_id.as_deref() == Some(&self.team_id)) else { return };
+        let Some(wing) = Self::mine(cx).into_iter().find(|s| s.team_id.as_deref() == Some(&self.team_id)).filter(|_| !self.pending) else { return };
         let id = wing.id.clone();
         self.call(window, cx, move |api| async move {
             api.billing_edit_supercharge::<v0::BillingOverview>(&id, &serde_json::json!({ "unplace": true })).await.map_err(api_err)
@@ -1603,6 +1714,9 @@ impl SuperchargeTeam {
 
     /// `buy`: none of yours to give; one is bought for this team.
     fn buy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pending {
+            return;
+        }
         if !self.pay.consent && billing::checkout_available(cx) {
             self.error = Some(describe(&BillErr::kind("ConsentNeeded")));
             cx.notify();
@@ -1613,11 +1727,15 @@ impl SuperchargeTeam {
         cx.notify();
         let product = v0::OrderProduct::Supercharge { server: String::new(), team: Some(self.team_id.clone()), quantity: None };
         let provider = self.pay.method(cx);
-        start_purchase(&self.state.clone(), window, cx, product, new_order_key(), provider, self.pay.consent, |this: &mut Self, r, window, cx| {
+        start_purchase(&self.state.clone(), window, cx, product, self.key.clone(), provider, self.pay.consent, |this: &mut Self, r, window, cx| {
             this.pending = false;
+            settle_key(&mut this.key, &r);
             match r {
                 Ok(true) => window.close_dialog(cx),
-                Ok(false) => this.load(cx),
+                Ok(false) => {
+                    this.pay.consent = false;
+                    this.load(cx);
+                }
                 Err(e) => this.error = Some(describe(&e)),
             }
             cx.notify();
@@ -1655,6 +1773,7 @@ pub fn open_supercharge_team(
             pending: false,
             error: None,
             pay: PayChoice::default(),
+            key: new_order_key(),
         };
         v.load(cx);
         v

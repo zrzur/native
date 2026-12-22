@@ -26,6 +26,8 @@ use crate::ui::colors;
 enum Card {
     Loading,
     Missing,
+    /// it could not be asked (no network, the server busy): ask again
+    Failed,
     Gift(v0::GiftCode),
 }
 
@@ -127,7 +129,9 @@ fn fetch(state: &Entity<AppState>, code: &str, cx: &mut App) {
         let _ = cx.update(|cx| {
             let card = match r {
                 Ok(Ok(g)) => Card::Gift(g),
-                _ => Card::Missing,
+                Ok(Err(e)) if e.status() == Some(404) => Card::Missing,
+                // a lost connection must not say the gift doesn't exist
+                _ => Card::Failed,
             };
             cx.default_global::<Cards>().by_code.insert(code, card);
             cx.refresh_windows();
@@ -229,8 +233,13 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                     .child(line(t("This gift link doesn't exist.").into_owned())),
             )
             .into_any_element(),
+        Card::Failed => base
+            .child(info().child(name(t("Gift link").into_owned())).child(line(t("Something went wrong. Try again.").into_owned())))
+            .child(again(state, code, cx))
+            .into_any_element(),
         Card::Gift(gift) => {
             let me = state.read(cx).store.me.clone();
+            let mine = Some(&gift.from) == me.as_ref();
             let from_line = matches!(gift.state, v0::GiftCodeState::Open) && Some(&gift.from) != me.as_ref();
             let words = match gift.state {
                 v0::GiftCodeState::Revoked => t("This gift was refunded.").into_owned(),
@@ -272,7 +281,8 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                         )
                     }),
             )
-            .when(open, |d| {
+            // your own gift waits for someone else: no Redeem, as in its window
+            .when(open && !mine, |d| {
                 d.child(
                     div().flex_none().ml_auto().child(
                         parts::button(
@@ -331,6 +341,15 @@ pub fn redeem_frame(state: &Entity<AppState>, code: &str, cx: &mut App) -> frame
                 .min_h(px(48.))
                 .child(mark())
                 .child(sentence(t("This gift link doesn't exist.").into_owned(), p.fg_secondary)),
+        ),
+        Card::Failed => f.child(
+            hrow()
+                .items_center()
+                .gap(px(12.))
+                .min_h(px(48.))
+                .child(mark())
+                .child(div().flex_1().min_w_0().child(sentence(t("Something went wrong. Try again.").into_owned(), p.fg_secondary)))
+                .child(again(state, code, cx)),
         ),
         Card::Gift(gift) => {
             let me = state.read(cx).store.me.clone();
@@ -391,6 +410,19 @@ pub fn redeem_frame(state: &Entity<AppState>, code: &str, cx: &mut App) -> frame
             }
         }
     }
+}
+
+/// "Try again" of a gift that could not be asked for.
+fn again(state: &Entity<AppState>, code: &str, cx: &App) -> AnyElement {
+    let (st, c) = (state.clone(), code.to_owned());
+    parts::button(&colors(cx), SharedString::from(format!("gift-again-{code}")), t("Try again").into_owned(), Variant::Tonal)
+        .flex_none()
+        .on_click(move |_, _, cx| {
+            cx.default_global::<Cards>().by_code.insert(c.clone(), Card::Loading);
+            fetch(&st, &c, cx);
+            cx.refresh_windows();
+        })
+        .into_any_element()
 }
 
 /// (lane giftupd) "A gift from <giver>": the words around `{0}`, the giver

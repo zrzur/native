@@ -443,10 +443,13 @@ pub(crate) fn bill_call<V, T, Fut>(
     T: Send + 'static,
     Fut: std::future::Future<Output = Result<T, BillErr>> + Send + 'static,
 {
-    let Some(api) = state.read(cx).api.clone() else { return };
-    let fut = call(api);
+    // signed out meanwhile: an error, never a button that loads for ever
+    let fut = state.read(cx).api.clone().map(call);
     cx.spawn_in(window, async move |this, cx| {
-        let result = crate::runtime::run(fut).await.unwrap_or_else(|_| Err(BillErr::default()));
+        let result = match fut {
+            Some(fut) => crate::runtime::run(fut).await.unwrap_or_else(|_| Err(BillErr::default())),
+            None => Err(BillErr::default()),
+        };
         let _ = this.update_in(cx, |view, window, cx| done(view, result, window, cx));
     })
     .detach();
@@ -539,6 +542,21 @@ async fn purchase(
     }
 }
 
+/// What a finished attempt leaves of its order key. The key lives as long as
+/// the attempt: after an answer that never came, the same key finds the same
+/// order, so nothing is bought twice. Once it settled (paid, handed to the
+/// provider's page, cancelled or refunded) the next attempt is a new order;
+/// with the old key a cancelled purchase could never be started again.
+pub(crate) fn settle_key(key: &mut String, result: &Result<bool, BillErr>) {
+    let settled = match result {
+        Ok(_) => true,
+        Err(e) => matches!(e.0.get("type").and_then(|v| v.as_str()), Some("OrderCancelled" | "Refunded")),
+    };
+    if settled {
+        *key = new_order_key();
+    }
+}
+
 /// `useStartPurchase`: the consent first (EU withdrawal right), then the
 /// purchase; a checkout opens the provider's page and the status window.
 /// `done` gets `Ok(true)` for a checkout (the calling window closes),
@@ -562,9 +580,11 @@ pub(crate) fn start_purchase<V: 'static>(
                 let url = c.checkout_url.clone().unwrap_or_default();
                 match open_provider_page(cx, &url) {
                     Ok(()) => {
+                        // the buying window closes itself first: `close_dialog`
+                        // closes the one on top, which must not be the status
+                        done(v, Ok(true), window, cx);
                         let id = c.order.id.clone();
                         open_checkout_status(window, cx, &st, &id, Some(c));
-                        done(v, Ok(true), window, cx)
                     }
                     Err(e) => done(v, Err(e), window, cx),
                 }
@@ -949,6 +969,7 @@ impl PlusCheckout {
         let state = self.state.clone();
         start_purchase(&state, window, cx, product, key, method, true, |this: &mut Self, r, window, cx| {
             this.pending = false;
+            settle_key(&mut this.key, &r);
             match r {
                 Ok(_) => window.close_dialog(cx),
                 Err(e) => this.error = Some(describe(&e)),
@@ -1430,6 +1451,7 @@ impl GiftPlus {
         let (key, method, state) = (self.key.clone(), self.pay.method(cx), self.state.clone());
         start_purchase(&state, window, cx, product, key, method, true, |this: &mut Self, r, window, cx| {
             this.pending = false;
+            settle_key(&mut this.key, &r);
             match r {
                 Ok(true) => window.close_dialog(cx),
                 Ok(false) => this.sent = true,
@@ -1599,6 +1621,13 @@ pub fn open_gift_link(window: &mut Window, cx: &mut App, state: &Entity<AppState
     view
 }
 
+/// The gift just bought: the newest link still open. By the server's own
+/// times, so a computer whose clock is off finds it too, and an older gift
+/// bought a moment before is never shown in its place.
+fn newest_open(codes: Vec<v0::GiftCode>) -> Option<v0::GiftCode> {
+    codes.into_iter().filter(|c| matches!(c.state, v0::GiftCodeState::Open)).max_by_key(|c| ts_unix(&c.created_at))
+}
+
 pub struct GiftLinkBuy {
     state: Entity<AppState>,
     wings: bool,
@@ -1680,8 +1709,8 @@ impl GiftLinkBuy {
         let note: String = self.note_text.chars().take(200).collect();
         let product = v0::OrderProduct::GiftCode { item: self.item(), note: (!note.is_empty()).then_some(note) };
         let (key, method, state) = (self.key.clone(), self.pay.method(cx), self.state.clone());
-        let started = chrono::Utc::now().timestamp();
         start_purchase(&state, window, cx, product, key, method, true, move |this: &mut Self, r, window, cx| {
+            settle_key(&mut this.key, &r);
             match r {
                 // paid at the provider: the link waits under Subscriptions
                 Ok(true) => {
@@ -1697,11 +1726,7 @@ impl GiftLinkBuy {
                         |api| async move { api.billing_gifts::<Vec<v0::GiftCode>>().await.map_err(api_err) },
                         move |this: &mut Self, r, _, cx| {
                             this.pending = false;
-                            let made = r.ok().and_then(|codes| {
-                                codes.into_iter().find(|c| {
-                                    matches!(c.state, v0::GiftCodeState::Open) && ts_unix(&c.created_at).is_some_and(|at| at >= started - 60)
-                                })
-                            });
+                            let made = r.ok().and_then(newest_open);
                             match made {
                                 Some(g) => this.gift = Some(g),
                                 None => this.error = Some(t("The gift was paid. Its link is under Subscriptions.").into_owned()),
@@ -1721,6 +1746,11 @@ impl GiftLinkBuy {
 
     fn send_to(&mut self, user: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(url) = self.gift.as_ref().map(|g| g.url.clone()) else { return };
+        // two quick clicks sent the same link twice
+        if self.pending || self.sent_to.is_some() {
+            return;
+        }
+        self.pending = true;
         let name = crate::ui::people::name_in(&self.state.read(cx).store, &user, None);
         self.error = None;
         bill_call(
@@ -1729,6 +1759,7 @@ impl GiftLinkBuy {
             cx,
             move |api| async move { api.open_dm(&user).await.map_err(api_err) },
             move |this: &mut Self, r, _, cx| {
+                this.pending = false;
                 match r {
                     Ok(channel) => {
                         let id = channel.id().to_owned();
@@ -1761,7 +1792,7 @@ impl Render for GiftLinkBuy {
             if list.is_empty() {
                 rows = rows.child(empty(&p, t("No friends to show. Copy the link and share it yourself.").into_owned()));
             }
-            let sent = self.sent_to.is_some();
+            let sent = self.sent_to.is_some() || self.pending;
             for (id, name, user) in list {
                 let url = crate::ui::avatar::user_avatar(self.state.read(cx), &id, None);
                 rows = rows.child(
@@ -2039,7 +2070,7 @@ impl MoveSupercharge {
     }
 
     fn give(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(server) = self.target.clone() else { return };
+        let Some(server) = self.target.clone().filter(|_| !self.pending) else { return };
         self.pending = true;
         self.error = None;
         cx.notify();
@@ -2225,6 +2256,42 @@ mod tests {
         assert!(!is_provider_url("https://user@checkout.stripe.com/x"));
         assert!(!is_provider_url("https://checkout.stripe.com:444/x"));
         assert!(!is_provider_url("https://evil.example/https://checkout.stripe.com"));
+    }
+
+    #[test]
+    fn a_key_lasts_until_its_order_settled() {
+        let first = new_order_key();
+        let after = |r: Result<bool, BillErr>| {
+            let mut key = first.clone();
+            settle_key(&mut key, &r);
+            key == first
+        };
+        // no answer, or refused before an order was made: the same purchase
+        assert!(after(Err(BillErr::default())));
+        assert!(after(Err(BillErr::kind("ProxyError"))));
+        // done with: the next one is a new order
+        assert!(!after(Ok(true)));
+        assert!(!after(Ok(false)));
+        assert!(!after(Err(BillErr::kind("OrderCancelled"))));
+        assert!(!after(Err(BillErr::kind("Refunded"))));
+    }
+
+    #[test]
+    fn the_newest_open_gift_is_the_one_bought() {
+        let gift = |code: &str, at: &str, state: &str| {
+            serde_json::from_value::<v0::GiftCode>(serde_json::json!({
+                "code": code, "item": { "type": "Plus", "months": 1 }, "from": "u", "created_at": at,
+                "state": state, "test": true, "url": "https://zrzur.com/gift/x",
+            }))
+            .expect("a gift")
+        };
+        let codes = vec![
+            gift("old", "2026-12-23T00:00:00Z", "Open"),
+            gift("used", "2026-12-23T00:00:09Z", "Redeemed"),
+            gift("new", "2026-12-23T00:00:05Z", "Open"),
+        ];
+        assert_eq!(newest_open(codes).map(|g| g.code), Some("new".to_owned()));
+        assert!(newest_open(vec![]).is_none());
     }
 
     #[test]
