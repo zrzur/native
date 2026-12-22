@@ -692,6 +692,9 @@ fn build(
             NewWindowResponse::Deny
         })
         .with_download_started_handler(|_, _| false);
+    if let Some(script) = super::start_script(&address) {
+        builder = builder.with_initialization_script_for_main_only(script, true);
+    }
     if let Some(env) = environment {
         builder = builder.with_environment(env);
     }

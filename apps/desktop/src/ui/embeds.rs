@@ -465,6 +465,11 @@ pub(crate) fn player_alone(special: &v0::Special) -> bool {
     }
 }
 
+/// A music card before it plays: cover, site, title and words in one row,
+/// whatever the height of the player it stands for (a player's list drawn
+/// as a tall card was mostly empty).
+const MUSIC_CARD: f32 = 152.;
+
 /// `SpecialEmbed.getSize` (the player's own size, before
 /// `fitMessageMedia`) and how it is drawn.
 pub(crate) fn player_layout(special: &v0::Special, video: Option<&v0::Video>) -> Option<(PlayerLook, f32, f32)> {
@@ -473,7 +478,9 @@ pub(crate) fn player_layout(special: &v0::Special, video: Option<&v0::Video>) ->
     let (look, (w, h)) = match special {
         v0::Special::YouTube { .. } | v0::Special::Streamable { .. } => (PlayerLook::Video, own),
         v0::Special::Twitch { .. } => (PlayerLook::Video, wide),
-        v0::Special::Spotify { .. } => (PlayerLook::Music, (420., 355.)),
+        // Spotify's own sizes: one song or episode is a single row, the
+        // others hold a list
+        v0::Special::Spotify { content_type, .. } => (PlayerLook::Music, (420., if matches!(content_type.as_str(), "track" | "episode") { MUSIC_CARD } else { 352. })),
         v0::Special::Soundcloud => (PlayerLook::Music, (480., 460.)),
         v0::Special::Bandcamp { .. } => (PlayerLook::Music, own),
         v0::Special::AppleMusic { track_id, .. } => (PlayerLook::Music, (450., if track_id.is_some() { 175. } else { 450. })),
@@ -569,6 +576,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
             .into_any_element();
         return Some((el, cx.rtl));
     }
+    let fh = if look == PlayerLook::Music { fh.min(MUSIC_CARD) } else { fh };
     let p = cx.p;
     let name = player_name(special).or_else(|| w.site_name.clone()).unwrap_or_default();
     let picture = player_picture(w);
@@ -607,12 +615,23 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
             .flex()
             .items_center()
             .rounded(px(8.))
-            .bg(gpui::black().opacity(0.62))
             .text_size(px(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(gpui::white())
             .cursor_pointer()
-            .hover(|d| d.bg(gpui::black().opacity(0.82)))
+            .map(|d| match look {
+                // over a picture
+                PlayerLook::Video => d.bg(gpui::black().opacity(0.62)).hover(|d| d.bg(gpui::black().opacity(0.82))),
+                // on the card: its one button, with the play sign
+                PlayerLook::Music => {
+                    let (accent, over) = (cx.p.accent, cx.p.accent_hover);
+                    d.gap(px(6.))
+                        .when(rtl, |d| d.flex_row_reverse()) // ltr-ok: mirrored by the message (card_dir)
+                        .bg(accent)
+                        .hover(move |d| d.bg(over))
+                        .child(super::menus::icons::filled("play", 14., gpui::white()))
+                }
+            })
             .tooltip(crate::ui::kit::tooltip::tooltip(connects(k)))
             .child(zrzur_i18n::t("Play here").into_owned())
             .on_click(move |_, window, cx| {
@@ -702,79 +721,54 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
             .into_any_element(),
         // the music player: cover, site, title and words, play
         PlayerLook::Music => {
-            let short = fh < 260.;
-            let cover_size = if short { fh - 32. } else { (fw * 0.42).min(fh - 32. - 64.).max(96.) };
+            // inside the border and the padding
+            let cover_size = fh - 34.;
             let cover = div()
                 .flex_none()
                 .size(px(cover_size))
                 .rounded(px(8.))
                 .overflow_hidden()
                 .bg(tokens::bg_raised())
-                .when_some(shown, |d, src| d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, cover_size, cover_size))).size_full().object_fit(ObjectFit::Cover)));
-            let heading = align(div().flex().flex_col().min_w_0().gap(px(4.)))
-                .when(!name.is_empty(), |d| {
-                    d.child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(name.clone()))
-                })
-                .when_some(title.clone(), |d, t| {
-                    d.child(
-                        div()
-                            .w_full()
-                            .text_size(px(16.))
-                            .line_height(px(22.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(p.fg_primary)
-                            .text_ellipsis()
-                            .line_clamp(2)
-                            .child(t),
-                    )
+                .flex()
+                .items_center()
+                .justify_center()
+                .map(|d| match shown {
+                    Some(src) => d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, cover_size, cover_size))).size_full().object_fit(ObjectFit::Cover)),
+                    // no cover came with the link
+                    None => d.child(super::menus::icons::icon("music-note", 36., p.fg_muted)),
                 });
-            let words_el = move |lines: usize| {
-                words.clone().map(|w| {
-                    div()
-                        .w_full()
-                        .text_size(px(13.))
-                        .line_height(px(18.))
-                        .text_color(p.fg_secondary)
-                        .text_ellipsis()
-                        .line_clamp(lines)
-                        .map(|d| if rtl { d.text_right() } else { d.text_left() })
-                        .child(w)
-                })
+            let line = |size: f32, height: f32, t: String| {
+                div().w_full().text_size(px(size)).line_height(px(height)).text_ellipsis().line_clamp(1).map(|d| if rtl { d.text_right() } else { d.text_left() }).child(t)
             };
-            // the play button at the end of the line (the left in Arabic)
+            // "Play here" is the card's button; without it the play sign
+            // stands at the end of the line (the left in Arabic)
+            let has_here = here.is_some();
             let play_row = div()
                 .w_full()
                 .flex()
                 .items_center()
-                .gap(px(12.))
                 .when(rtl, |d| d.flex_row_reverse()) // ltr-ok: mirrored by the message (card_dir)
                 .children(here.take())
                 .child(div().flex_1())
-                .child(play_button(p, 44., group));
-            let row = move || h_flex().w_full().gap(px(16.)).items_start().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the message (card_dir)
-            let body = if short {
-                row().h_full().child(cover).child(
+                .when(!has_here, |d| d.child(play_button(p, 40., group)));
+            let body = h_flex() // ltr-ok: mirrored by the message (card_dir)
+                .size_full()
+                .gap(px(16.))
+                .items_start()
+                .when(rtl, |d| d.flex_row_reverse())
+                .child(cover)
+                .child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
                         .h_full()
-                        .gap(px(4.))
-                        .child(heading.w_full())
-                        .children(words_el(2))
+                        .gap(px(2.))
+                        .when(!name.is_empty(), |d| d.child(line(12., 16., name.clone()).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary)))
+                        .when_some(title.clone(), |d, t| d.child(line(16., 22., t).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary)))
+                        .when_some(words.clone(), |d, w| d.child(line(13., 18., w).text_color(p.fg_secondary)))
                         .child(div().flex_1())
                         .child(play_row),
-                )
-            } else {
-                div().size_full().child(
-                    v_flex()
-                        .size_full()
-                        .gap(px(12.))
-                        .child(row().child(cover).child(v_flex().flex_1().min_w_0().child(heading.w_full())))
-                        .children(words_el(3))
-                        .child(div().flex_1())
-                        .child(play_row),
-                )
-            };
+                );
             frame
                 .p(px(16.))
                 .bg(tokens::box_bg())
@@ -1561,7 +1555,8 @@ mod tests {
         let twitch = v0::Special::Twitch { content_type: v0::TwitchType::Channel, id: "x".into() };
         assert_eq!(player_layout(&twitch, Some(&tall)), Some((Video, 1280., 720.)));
         assert_eq!(player_layout(&v0::Special::Streamable { id: "x".into() }, None), Some((Video, 1280., 720.)));
-        assert_eq!(player_layout(&v0::Special::Spotify { content_type: "track".into(), id: "x".into() }, None), Some((Music, 420., 355.)));
+        assert_eq!(player_layout(&v0::Special::Spotify { content_type: "track".into(), id: "x".into() }, None), Some((Music, 420., 152.)));
+        assert_eq!(player_layout(&v0::Special::Spotify { content_type: "album".into(), id: "x".into() }, None), Some((Music, 420., 352.)));
         assert_eq!(player_layout(&v0::Special::Soundcloud, None), Some((Music, 480., 460.)));
         let bandcamp = v0::Special::Bandcamp { content_type: v0::BandcampType::Album, id: "x".into() };
         assert_eq!(player_layout(&bandcamp, None), Some((Music, 1280., 720.)));

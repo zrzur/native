@@ -1566,7 +1566,11 @@ impl ChatView {
                       "video": { "url": "https://www.youtube.com/embed/aqz-KE-bpKQ", "width": 1280, "height": 720 } },
                     { "type": "Website", "url": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT", "site_name": "Spotify",
                       "title": "Never Gonna Give You Up", "description": "Rick Astley",
-                      "special": { "type": "Spotify", "content_type": "track", "id": "4cOdK2wGLETKBW3PvgPWqT" } }
+                      "image": { "url": "https://i.scdn.co/image/ab67616d00001e02baf89eb11ec7c657805d2da0", "width": 300, "height": 300, "size": "Preview" },
+                      "special": { "type": "Spotify", "content_type": "track", "id": "4cOdK2wGLETKBW3PvgPWqT" } },
+                    { "type": "Website", "url": "https://open.spotify.com/album/4LH4d3cOWNNsVw41Gqt2kv", "site_name": "Spotify",
+                      "title": "The Dark Side of the Moon", "description": "Pink Floyd",
+                      "special": { "type": "Spotify", "content_type": "album", "id": "4LH4d3cOWNNsVw41Gqt2kv" } }
                 ]);
                 let embeds = serde_json::json!([
                     { "type": "Website", "url": "https://example.com/article", "site_name": "Example", "title": "A website card",

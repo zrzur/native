@@ -307,9 +307,9 @@ pub fn player_address(address: &str) -> Option<String> {
     Some(url.to_string())
 }
 
-/// YouTube's name for the app's language: its player speaks it too (it took
-/// the system's, German buttons in an Arabic app)
-pub fn youtube_language() -> &'static str {
+/// The app's language as YouTube and Spotify name it: their players speak it
+/// too (they took the system's, German buttons in an Arabic app)
+pub fn player_language() -> &'static str {
     match zrzur_i18n::locale().code() {
         "ar" => "ar",
         "de" => "de",
@@ -321,6 +321,24 @@ pub fn youtube_language() -> &'static str {
     }
 }
 
+/// Spotify's player in the app's language. It knows no address that starts
+/// it: `autoplay` is our own mark, read by [`start_script`].
+pub fn spotify_address(kind: &str, id: &str, play: bool) -> String {
+    format!("https://open.spotify.com/embed/{kind}/{id}?locale={}&autoplay={}", player_language(), u8::from(play))
+}
+
+/// What the frame page says to a pressed player that cannot be started by
+/// its address: Spotify's own message (its iframe API), once, when the
+/// player says it is ready. One fixed text, it runs in our page only (WebView2
+/// adds it to every frame) and answers that player only.
+pub fn start_script(address: &str) -> Option<&'static str> {
+    (address.starts_with("https://open.spotify.com/embed/") && address.contains("autoplay=1")).then_some(
+        "(()=>{if(top!==self)return;const at='https://open.spotify.com';const on=e=>{if(e.origin!==at||!e.data||e.data.type!=='ready')return;\
+         const f=document.querySelector('iframe');if(!f||e.source!==f.contentWindow)return;\
+         removeEventListener('message',on);e.source.postMessage({command:'play'},at)};addEventListener('message',on)})()",
+    )
+}
+
 /// The SDK's `embedURL` (and `SpecialEmbed.playerUrl` for Apple Music):
 /// the player's own address, from the embed's special content. `page` is
 /// the embed's `url` (SoundCloud), `parent` our host name (Twitch).
@@ -328,7 +346,7 @@ pub fn address(special: &v0::Special, page: Option<&str>, parent: &str) -> Optio
     Some(match special {
         v0::Special::YouTube { id, timestamp, .. } if plain(id) => {
             let start = timestamp.as_deref().filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit())).map(|t| format!("&start={t}")).unwrap_or_default();
-            format!("https://www.youtube-nocookie.com/embed/{id}?modestbranding=1&autoplay=0{start}&hl={}", youtube_language())
+            format!("https://www.youtube-nocookie.com/embed/{id}?modestbranding=1&autoplay=0{start}&hl={}", player_language())
         }
         v0::Special::Twitch { content_type, id } if plain(id) => {
             let kind = match content_type {
@@ -338,8 +356,9 @@ pub fn address(special: &v0::Special, page: Option<&str>, parent: &str) -> Optio
             };
             format!("https://player.twitch.tv/?{kind}={id}&parent={}&autoplay=false", encode_component(parent))
         }
-        v0::Special::Spotify { content_type, id } if plain(content_type) && plain(id) => {
-            format!("https://open.spotify.com/embed/{content_type}/{id}")
+        // a person's page has no player at Spotify
+        v0::Special::Spotify { content_type, id } if plain(content_type) && content_type != "user" && plain(id) => {
+            spotify_address(content_type, id, false)
         }
         v0::Special::Soundcloud => {
             let page = page.filter(|p| url::Url::parse(p).is_ok_and(|u| u.scheme() == "https"))?;
@@ -404,7 +423,8 @@ pub fn frame_host(origin: &str) -> Option<String> {
 /// The frame page: the web's `<iframe>` of the player, alone. The same
 /// fence as the web: scripts and popups only (no forms, no moving the page
 /// elsewhere, no downloads), autoplay only for a player just pressed, and
-/// the app's origin as the referrer. It holds no script of its own.
+/// the app's origin as the referrer. The page itself holds no script
+/// (Spotify's start message is added by the host, [`start_script`]).
 /// `https://host[:port]` of a player's address, for the frame page's
 /// `frame-src` (none for anything not https)
 pub fn player_origin(address: &str) -> Option<String> {
@@ -559,7 +579,9 @@ mod tests {
         let tw = v0::Special::Twitch { content_type: v0::TwitchType::Channel, id: "xqc".into() };
         assert_eq!(address(&tw, None, "zrzur.com").as_deref(), Some("https://player.twitch.tv/?channel=xqc&parent=zrzur.com&autoplay=false"));
         let sp = v0::Special::Spotify { content_type: "playlist".into(), id: "37i9dQZF1DXcBWIGoYBM5M".into() };
-        assert_eq!(address(&sp, None, "zrzur.com").as_deref(), Some("https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M"));
+        assert_eq!(address(&sp, None, "zrzur.com").as_deref(), Some("https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M?locale=en&autoplay=0"));
+        let person = v0::Special::Spotify { content_type: "user".into(), id: "spotify".into() };
+        assert_eq!(address(&person, None, "zrzur.com"), None);
         let sc = address(&v0::Special::Soundcloud, Some("https://soundcloud.com/a/b c"), "zrzur.com").unwrap();
         assert!(sc.starts_with("https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fa%2Fb%20c&color=%23FF7F50&auto_play=false"));
         assert_eq!(address(&v0::Special::Soundcloud, Some("javascript:alert(1)"), "zrzur.com"), None);
@@ -602,7 +624,11 @@ mod tests {
             start_on_click("https://www.youtube-nocookie.com/embed/a?modestbranding=1&autoplay=0&start=5"),
             "https://www.youtube-nocookie.com/embed/a?modestbranding=1&autoplay=1&start=5"
         );
-        assert_eq!(start_on_click("https://open.spotify.com/embed/track/a"), "https://open.spotify.com/embed/track/a");
+        // Spotify is started by a message, and only when it was pressed
+        let song = "https://open.spotify.com/embed/track/a?locale=en&autoplay=0";
+        assert_eq!(start_script(song), None);
+        assert!(start_script(&start_on_click(song)).is_some());
+        assert_eq!(start_script("https://player.kick.com/x?autoplay=1"), None);
     }
 
 

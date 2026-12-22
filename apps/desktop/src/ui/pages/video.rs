@@ -264,8 +264,8 @@ impl Video {
         let one = if play { "1" } else { "0" };
         let parent = if parent.is_empty() { "localhost" } else { parent };
         match self.site {
-            "youtube" => format!("https://www.youtube-nocookie.com/embed/{}?modestbranding=1&autoplay={one}&rel=0&hl={}", q(id), crate::ui::web_player::youtube_language()),
-            "youtube-short" => format!("https://www.youtube-nocookie.com/embed/{0}?modestbranding=1&autoplay={one}&rel=0&loop=1&playlist={0}&hl={1}", q(id), crate::ui::web_player::youtube_language()),
+            "youtube" => format!("https://www.youtube-nocookie.com/embed/{}?modestbranding=1&autoplay={one}&rel=0&hl={}", q(id), crate::ui::web_player::player_language()),
+            "youtube-short" => format!("https://www.youtube-nocookie.com/embed/{0}?modestbranding=1&autoplay={one}&rel=0&loop=1&playlist={0}&hl={1}", q(id), crate::ui::web_player::player_language()),
             "twitch" => format!("https://player.twitch.tv/?channel={}&parent={}&autoplay={yes}", q(id), q(parent)),
             "twitch-video" => format!("https://player.twitch.tv/?video={}&parent={}&autoplay={yes}", q(id), q(parent)),
             "twitch-clip" => format!("https://clips.twitch.tv/embed?clip={}&parent={}&autoplay={yes}", q(id), q(parent)),
@@ -307,7 +307,7 @@ impl Video {
             "loom" => format!("https://www.loom.com/embed/{}?autoplay={one}", q(id)),
             "spotify" => {
                 let (kind, item) = two(id);
-                format!("https://open.spotify.com/embed/{kind}/{}", q(item))
+                crate::ui::web_player::spotify_address(kind, &q(item), play)
             }
             "soundcloud" => format!(
                 "https://w.soundcloud.com/player/?url={}&visual=true&auto_play={yes}",
@@ -753,6 +753,11 @@ impl Page {
             Shape::Audio | Shape::Post => 560.,
             Shape::Wide => 960.,
         };
+        // Spotify draws one song or episode as a single row, a list taller
+        let audio_h = if video.site == "spotify" && matches!(two(&video.id).0, "track" | "episode") { 152. } else { 352. };
+        // music is not a video: its own sign, on the page's surface
+        let audio = shape == Shape::Audio;
+        let sign = if audio { L::Music } else { L::Play };
         // (0058) this video was asked for here ("Play here"), or players are on
         let key = format!("video:{}:{}", video.site, video.id);
         let supported = crate::ui::web_player::supported();
@@ -775,7 +780,7 @@ impl Page {
                 return v_flex()
                     .size_full()
                     .child(
-                        header(Icon::new(L::Play).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned())
+                        header(Icon::new(sign.clone()).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned())
                             .child(div().flex_1())
                             .child(open),
                     )
@@ -789,7 +794,7 @@ impl Page {
                                 .max_h_full()
                                 .when(shape == Shape::Wide, |d| d.aspect_ratio(16. / 9.))
                                 .when(shape == Shape::Tall, |d| d.h(px(640.)))
-                                .when(shape == Shape::Audio, |d| d.h(px(352.)))
+                                .when(shape == Shape::Audio, |d| d.h(px(audio_h)))
                                 .when(shape == Shape::Post, |d| d.h(px(480.)))
                                 .rounded(px(crate::ui::web_player::RADIUS))
                                 .when(!painted, |d| d.bg(tok::box_bg()))
@@ -809,7 +814,7 @@ impl Page {
         });
         v_flex()
             .size_full()
-            .child(header(Icon::new(L::Play).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned()))
+            .child(header(Icon::new(sign.clone()).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned()))
             .child(
                 // `Stage`: the player's place; here the way to the site
                 div().flex_1().min_h_0().w_full().p(px(16.)).flex().items_center().justify_center().child(
@@ -819,21 +824,21 @@ impl Page {
                         .max_h_full()
                         .when(shape == Shape::Wide, |d| d.h(px(stage_w * 9. / 16.)))
                         .when(shape == Shape::Tall, |d| d.h(px(640.)))
-                        .when(shape == Shape::Audio, |d| d.h(px(352.)))
+                        .when(shape == Shape::Audio, |d| d.h(px(232.)))
                         .when(shape == Shape::Post, |d| d.h(px(480.)))
                         .rounded(px(12.))
-                        .bg(gpui::black())
+                        .map(|d| if audio { d.bg(tok::box_bg()).border_1().border_color(tok::card_border()) } else { d.bg(gpui::black()) })
                         .overflow_hidden()
                         .items_center()
                         .justify_center()
                         .gap(px(12.))
-                        .child(Icon::new(L::Play).size(px(40.)).text_color(tok::fg_muted()))
+                        .child(Icon::new(sign).size(px(40.)).text_color(tok::fg_muted()))
                         .child(
                             div()
                                 .text_size(px(15.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(tok::fg_secondary())
-                                .child(crate::ui::dir_text::says_line(crate::ui::tf("{0} video", &[name.into()]))),
+                                .child(crate::ui::dir_text::says_line(if audio { name.to_owned() } else { crate::ui::tf("{0} video", &[name.into()]) })),
                         )
                         .child(hrow().gap(px(8.)).children(here).child(open))
                         .children(crate::ui::web_player::supported().then(|| {
