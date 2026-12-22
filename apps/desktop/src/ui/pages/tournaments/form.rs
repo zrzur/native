@@ -26,7 +26,7 @@ use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_component::v_flex;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
-use zrzur_i18n::{Arg, t, t_args};
+use zrzur_i18n::{Arg, t, t_args, t_ctx};
 
 use super::super::super::home_kit::{self as kit, hrow, tok};
 use super::super::super::settings::parts::{self as sp, Variant};
@@ -1563,6 +1563,8 @@ impl Form {
                         }),
                 );
             }
+            // five of them in sight, the rest by the wheel
+            let list = div().id("game-results").w_full().max_h(px(5. * 46. + 8.)).overflow_y_scroll().child(list);
             game_field = game_field.child(event_parts::hanging(28. + 48., list));
         }
         let mut game_col = v_flex().w_full().gap(px(8.)).child(game_field);
@@ -2084,7 +2086,7 @@ impl Form {
                 "tournament-extra",
                 self.extra,
                 vec![
-                    (Extra::Questions, t("Questions").into_owned()),
+                    (Extra::Questions, t_ctx("server applications", "Questions").into_owned()),
                     (Extra::Veto, t("Map veto").into_owned()),
                     (Extra::Commentary, t("Live commentary").into_owned()),
                 ],

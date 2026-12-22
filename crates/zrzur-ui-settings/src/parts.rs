@@ -451,9 +451,12 @@ impl gpui::RenderOnce for RowEl {
                     .gap(px(2.))
                     .child(
                         hrow()
+                            .w_full()
+                            .min_w_0()
                             .gap(px(8.))
+                            // a long title goes on to a second line, it was cut
                             // no title (an invite's row): no gap before what stands for it
-                            .when(!r.title.is_empty(), |d| d.child(start(text(r.title, 14., 20., FontWeight::MEDIUM, title_color))))
+                            .when(!r.title.is_empty(), |d| d.child(start(text(r.title, 14., 20., FontWeight::MEDIUM, title_color)).min_w_0()))
                             .children(r.title_extra),
                     )
                     .when_some(r.description, |d, desc| {
