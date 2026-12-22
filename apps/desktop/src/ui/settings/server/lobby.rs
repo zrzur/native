@@ -960,7 +960,7 @@ impl LobbyPage {
         let app_theme = accent.is_empty()
             && (0..COLOUR_KEYS.len()).all(|i| self.colour_value(i, cx).is_empty())
             && self.appearance == v0::LobbyAppearance::default();
-        let mut grid = div().w_full().grid().grid_cols(4).gap(px(12.)).p(px(16.));
+        let mut grid = crate::ui::home_kit::cells(4, 12., 12.);
         let theme = |id: SharedString, swatch: gpui::Background, label: String, pressed: bool, f: Box<dyn Fn(&mut Window, &mut App)>| {
             let hover_bg = p.fg_primary.opacity(0.06);
             let hover_border = p.fg_primary.opacity(0.18);
@@ -1031,7 +1031,7 @@ impl LobbyPage {
         ));
         parts::section(t("Design").into_owned())
             .description(t("Make the lobby yours. Everything here shows in the lobby after saving.").into_owned())
-            .child(grid)
+            .child(grid.done().p(px(16.)))
             .render(p)
     }
 

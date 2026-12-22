@@ -1832,20 +1832,20 @@ impl Render for EventsPage {
                 .child(kit::page_header("calendar").child(super::title("calendar", events_word)))
                 .child(super::body(
                     "events-off",
-                    super::problem_box()
-                        .gap(px(12.))
-                        .p(px(16.))
-                        .text_size(px(15.))
-                        .line_height(px(24.))
-                        .child(div().child(t("Events are off in this server.").into_owned()))
-                        .when(manage, |d| {
-                            d.child(parts::button(&p, "events-off-settings", t("Open server settings").into_owned(), Variant::Filled).on_click(
-                                move |_, _, cx| {
+                    // the same quiet page as a server's Tournaments when they are off
+                    kit::empty_state(
+                        Art::Communities,
+                        t("Events are off in this server.").into_owned(),
+                        None,
+                        manage.then(|| {
+                            parts::button(&p, "events-off-settings", t("Server settings").into_owned(), Variant::Tonal)
+                                .on_click(move |_, _, cx| {
                                     let target = crate::state::SettingsTarget::Server { server: sv.clone(), page: "events".into() };
                                     st.update(cx, |s, cx| s.open_settings(target, cx));
-                                },
-                            ))
+                                })
+                                .into_any_element()
                         }),
+                    ),
                 ))
                 .into_any_element();
         }

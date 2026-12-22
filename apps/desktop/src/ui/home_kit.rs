@@ -368,6 +368,41 @@ pub fn empty_state(art: Art, title: impl Into<SharedString>, description: Option
         .when_some(action, |d, a| d.child(div().mt(px(12.)).child(a)))
 }
 
+/// Equal columns that start on the reading side: in Arabic the first item
+/// stands on the right (the engine's own grid always fills from the left).
+pub struct Cells {
+    columns: usize,
+    gap_x: f32,
+    gap_y: f32,
+    items: Vec<AnyElement>,
+}
+
+pub fn cells(columns: usize, gap_x: f32, gap_y: f32) -> Cells {
+    Cells { columns: columns.max(1), gap_x, gap_y, items: Vec::new() }
+}
+
+impl Cells {
+    pub fn child(mut self, item: impl IntoElement) -> Self {
+        self.items.push(item.into_any_element());
+        self
+    }
+
+    pub fn done(self) -> gpui::Div {
+        let Self { columns, gap_x, gap_y, items } = self;
+        let mut out = v_flex().w_full().gap(px(gap_y));
+        let mut items = items.into_iter().peekable();
+        while items.peek().is_some() {
+            let mut row = hrow().w_full().items_stretch().gap(px(gap_x));
+            for _ in 0..columns {
+                // one stretched cell; an empty one keeps the last row's widths
+                row = row.child(div().flex_1().min_w_0().grid().grid_cols(1).children(items.next()));
+            }
+            out = out.child(row);
+        }
+        out
+    }
+}
+
 /// `CircularProgress`: the app's spinner.
 pub fn progress() -> impl IntoElement {
     Spinner::new().color(tok::accent()).large()

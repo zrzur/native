@@ -303,17 +303,21 @@ impl Render for TournamentList {
         }
         if let Some(e) = &self.error {
             let this = this.clone();
-            let line = parts::problem().child(parts::error_line(&self.state, e, Some(server.clone())));
             body = body.child(if off {
-                let (st, server) = (self.state.clone(), server.clone());
-                line.when(organiser, |d| {
-                    d.child(
+                // switched off is not an error: the page's quiet empty state
+                let (st, sv) = (self.state.clone(), server.clone());
+                kit::empty_state(
+                    kit::Art::Communities,
+                    t("Tournaments are turned off in this server.").into_owned(),
+                    None,
+                    organiser.then(|| {
                         sp::button(&p, "tournaments-turn-on", t("Server settings").into_owned(), Variant::Tonal)
-                            .on_click(move |_, window, cx| parts::open_server_settings(&st, &server, "tournaments", window, cx)),
-                    )
-                })
+                            .on_click(move |_, window, cx| parts::open_server_settings(&st, &sv, "tournaments", window, cx))
+                            .into_any_element()
+                    }),
+                )
             } else {
-                line.child(
+                parts::problem().child(parts::error_line(&self.state, e, Some(server.clone()))).child(
                     sp::button(&p, "tournaments-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
                         let _ = this.update(cx, |v, cx| v.reload(cx));
                     }),

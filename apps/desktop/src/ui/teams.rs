@@ -619,11 +619,11 @@ impl Render for TeamsView {
             }
             Some(list) => {
                 // large cards, two to a row at most (one on a narrow window)
-                let mut grid = div().grid().grid_cols(cols).gap(px(12.));
+                let mut grid = kit::cells(cols as usize, 12., 12.);
                 for (team, role) in list {
                     grid = grid.child(self.team_card(team, role, cx));
                 }
-                mine.child(grid)
+                mine.child(grid.done())
             }
         };
         if at_limit {

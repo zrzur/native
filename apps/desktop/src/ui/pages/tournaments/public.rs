@@ -172,7 +172,7 @@ impl PublicTournament {
         let small = |text: String| div().text_size(px(12.)).text_color(tok::fg_muted()).child(text);
         // `repeat(4, minmax(0, 1fr))`: a fact may shrink and wrap, never spill
         // into the next column
-        let mut grid = div().grid().grid_cols(4).gap_x(px(16.)).gap_y(px(12.)).w_full();
+        let mut grid = crate::ui::home_kit::cells(4, 16., 12.);
         fn fact_el(label: String, value: impl IntoElement) -> gpui::Div {
             // `Facts` sets min-width 160 for the wrapped lists; here a column may be narrower
             parts::fact(label, value).min_w_0()
@@ -227,7 +227,7 @@ impl PublicTournament {
         if let Some(prize) = s(tv, "prize").filter(|p| !p.is_empty()) {
             grid = grid.child(fact(t("Prize").into_owned(), format!("\u{2068}{prize}\u{2069}")));
         }
-        grid.into_any_element()
+        grid.done().into_any_element()
     }
 }
 

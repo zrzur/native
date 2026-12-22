@@ -264,7 +264,7 @@ impl Render for ChannelsPage {
                 let (st, sv) = (state.clone(), self.server.clone());
                 actions = actions.child(
                     // icon first, as the web's buttons and Create role
-                    parts::icon_button(&p, "channels-new-category", L::FolderPlus, t("New category").into_owned(), Variant::Filled)
+                    parts::icon_button(&p, "channels-new-category", L::FolderPlus, t("New category").into_owned(), Variant::Tonal)
                     .on_click(move |_, window, cx| {
                         crate::ui::modals::manage::open_create_category(window, cx, &st, &sv);
                     }),

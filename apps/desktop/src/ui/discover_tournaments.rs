@@ -315,11 +315,11 @@ impl Render for DiscoverTournaments {
             let featured: Vec<&Value> = items.iter().filter(|i| data::b(i, "featured")).collect();
             let rest: Vec<&Value> = items.iter().filter(|i| !data::b(i, "featured")).collect();
             let wall = |this: &Self, list: &[&Value], cx: &mut Context<Self>| {
-                let mut grid = div().grid().grid_cols(columns).gap(px(8.)).w_full();
+                let mut grid = crate::ui::home_kit::cells(columns as usize, 8., 8.);
                 for item in list {
                     grid = grid.child(this.card(item, cx));
                 }
-                grid
+                grid.done()
             };
             if !featured.is_empty() {
                 out = out.child(heading(Some("star"), t_ctx("discover: featured row", "Featured").into_owned()));
