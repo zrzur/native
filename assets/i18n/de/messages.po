@@ -52589,3 +52589,11 @@ msgstr "Zrzur darf den Bildschirm noch nicht sehen"
 #: apps/desktop/src/ui/voice/screen.rs
 msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
 msgstr "Erlaube Zrzur unter Systemeinstellungen, Datenschutz & Sicherheit, Bildschirmaufnahme. Starte Zrzur danach neu."
+
+#: apps/desktop/src/ui/settings/server/invites.rs
+msgid "{0, plural, one {# day left} other {# days left}}"
+msgstr "{0, plural, one {noch # Tag} other {noch # Tage}}"
+
+#: apps/desktop/src/ui/settings/server/invites.rs
+msgid "{0, plural, =0 {Not used yet} one {# use} other {# uses}}"
+msgstr "{0, plural, =0 {Noch nicht benutzt} one {# Nutzung} other {# Nutzungen}}"

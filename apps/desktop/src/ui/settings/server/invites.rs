@@ -22,7 +22,7 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use zrzur_core::models as v0;
-use zrzur_i18n::t;
+use zrzur_i18n::{t, t_args};
 
 use super::layout::{self, Need, anchor, bits, have, missing, page_stack};
 use super::members::{date, unix};
@@ -982,7 +982,7 @@ impl InvitesPage {
                             "{0} of {1} uses",
                             &[arg(inv.uses.to_string()), arg(max.to_string())],
                         ),
-                        _ => tf("{0} uses", &[arg(inv.uses.to_string())]),
+                        _ => t_args("{0, plural, =0 {Not used yet} one {# use} other {# uses}}", &[("0", (inv.uses as i64).into())]),
                     };
                     let left = time_left(inv.expires, now);
                     let copy_code = inv.code.clone();
@@ -1057,10 +1057,7 @@ fn time_left(expires: Option<i64>, now: i64) -> String {
     if hours < 24 {
         return tf("{0} h left", &[arg(hours.to_string())]);
     }
-    tf(
-        "{0} days left",
-        &[arg(((secs + DAY - 1) / DAY).to_string())],
-    )
+    t_args("{0, plural, one {# day left} other {# days left}}", &[("0", ((secs + DAY - 1) / DAY).into())])
 }
 
 fn start(d: gpui::Div) -> gpui::Div {

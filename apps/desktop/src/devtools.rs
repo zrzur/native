@@ -600,6 +600,9 @@ fn voice_preview(state: Entity<AppState>, channel: String, cx: &mut App) {
 /// (fixK) A made-up call in `channel` (you and the server's first members),
 /// drawn as the voice channel page with the room's chat beside it, and the
 /// channel's row with its call timer: nothing is joined or sent
+/// The channel of the last pretend call (`voice-fake`), for its menus.
+pub static FAKE_CALL: parking_lot::Mutex<String> = parking_lot::Mutex::new(String::new());
+
 struct VoiceFake {
     state: Entity<AppState>,
     channel: String,
@@ -652,7 +655,8 @@ impl gpui::Render for VoiceFake {
                 .child(crate::ui::menus::overlay(cx))
                 .into_any_element()
         } else {
-            crate::ui::voice_channel::render_with(&self.state, &self.channel, chat, Some(&self.call), window, cx)
+            let call = crate::ui::voice_channel::render_with(&self.state, &self.channel, chat, Some(&self.call), window, cx);
+            gpui::div().relative().size_full().child(call).child(crate::ui::menus::overlay(cx)).into_any_element()
         };
         let page = gpui::div().flex_1().min_w_0().h_full().child(page);
         let row = gpui_component::h_flex() // ltr-ok: dev preview window, mirrored by hand
@@ -682,6 +686,7 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
         channel = ids.first().map(|c| c.to_string()).unwrap_or_default();
         log::info!("voice-fake: channel {channel}");
     }
+    *FAKE_CALL.lock() = channel.clone();
     let count: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1).clamp(1, 12);
     let third = words.next();
     let chat = third != Some("nochat");

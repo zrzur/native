@@ -71,7 +71,7 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
 
     let mut entries: Vec<Entry> = vec![Entry::Custom(Rc::new(move |_, _| {
         // `Title`: 12/600 muted, upper case, 0.04em
-        div()
+        zrzur_ui_kit::start(div())
             .pt(px(6.))
             .px(px(10.))
             .pb(px(4.))
@@ -148,7 +148,7 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
     // `SliderRow`: the label, then the slider (0..200 %, the desktop's range)
     entries.push(Entry::Custom(Rc::new(move |_, cx| {
         let p = crate::ui::colors(cx);
-        v_flex()
+        zrzur_ui_kit::start(v_flex())
             .gap(px(6.))
             .pt(px(6.))
             .px(px(10.))

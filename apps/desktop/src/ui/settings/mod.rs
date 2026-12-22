@@ -442,7 +442,8 @@ impl SettingsView {
             let mut rows = v_flex().gap(px(6.));
             for e in &g.entries {
                 let selected = e.id == cur || e.pages.contains(&cur.as_str());
-                rows = rows.child(sidebar_button(p, e, selected, self.state.clone(), &self.target));
+                let button = sidebar_button(p, e, selected, self.state.clone(), &self.target);
+                rows = if selected { rows.child(div().relative().child(button).child(show_in_list(format!("{:?} {}", self.target, e.id)))) } else { rows.child(button) };
             }
             list = list.child(col.child(rows));
         }
@@ -463,6 +464,7 @@ impl SettingsView {
             .when(!rtl, |d| d.pl(px(8.)))
             .map(crate::ui::kit::justify_row_end)
             .overflow_y_scroll()
+            .track_scroll(&side_scroll())
             // (lane screens) phones: the list is the screen (`width: 100%`, 12 px in)
             .map(|d| {
                 if crate::ui::screens::phone() {
@@ -595,6 +597,43 @@ impl SettingsView {
                     ),
             )
     }
+}
+
+thread_local! {
+    /// The side list's scroll, and the page it was last brought to.
+    static SIDE: (gpui::ScrollHandle, std::cell::RefCell<String>) = Default::default();
+}
+
+fn side_scroll() -> gpui::ScrollHandle {
+    SIDE.with(|s| s.0.clone())
+}
+
+/// Over the open page's row: brings it into the list's view once when a page
+/// opens from elsewhere (a link, a menu) and its row is out of sight.
+fn show_in_list(page: String) -> impl IntoElement {
+    gpui::canvas(
+        move |row, window, _| {
+            if SIDE.with(|s| s.1.replace(page.clone()) == page) {
+                return;
+            }
+            let list = side_scroll();
+            let view = list.bounds();
+            let off = if row.bottom() > view.bottom() - px(24.) {
+                view.bottom() - px(24.) - row.bottom()
+            } else if row.top() < view.top() + px(24.) {
+                view.top() + px(24.) - row.top()
+            } else {
+                return;
+            };
+            let mut at = list.offset();
+            at.y = (at.y + off).clamp(-list.max_offset().y, px(0.));
+            list.set_offset(at);
+            window.on_next_frame(|window, _| window.refresh());
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// `SidebarButton`: 34 high, 10px padding, radius 6, 15/500 secondary text

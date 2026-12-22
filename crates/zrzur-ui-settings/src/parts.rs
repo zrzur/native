@@ -452,7 +452,8 @@ impl gpui::RenderOnce for RowEl {
                     .child(
                         hrow()
                             .gap(px(8.))
-                            .child(start(text(r.title, 14., 20., FontWeight::MEDIUM, title_color)))
+                            // no title (an invite's row): no gap before what stands for it
+                            .when(!r.title.is_empty(), |d| d.child(start(text(r.title, 14., 20., FontWeight::MEDIUM, title_color))))
                             .children(r.title_extra),
                     )
                     .when_some(r.description, |d, desc| {

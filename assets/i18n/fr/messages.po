@@ -50908,3 +50908,11 @@ msgstr "Zrzur n'a pas encore accès à l'écran"
 #: apps/desktop/src/ui/voice/screen.rs
 msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
 msgstr "Autorisez Zrzur dans Réglages Système, Confidentialité et sécurité, Enregistrement de l'écran. Relancez ensuite Zrzur."
+
+#: apps/desktop/src/ui/settings/server/invites.rs
+msgid "{0, plural, one {# day left} other {# days left}}"
+msgstr "{0, plural, one {# jour restant} other {# jours restants}}"
+
+#: apps/desktop/src/ui/settings/server/invites.rs
+msgid "{0, plural, =0 {Not used yet} one {# use} other {# uses}}"
+msgstr "{0, plural, =0 {Pas encore utilisée} one {# utilisation} other {# utilisations}}"

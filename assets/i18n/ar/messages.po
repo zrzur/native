@@ -24009,7 +24009,7 @@ msgstr "لا يوجد ويب هوك يطابق هذه التصفية."
 
 #: components/app/interface/settings/server/webhooks/ServerWebhooks.tsx
 msgid "No webhooks yet."
-msgstr "لا توجد خطافات بعد."
+msgstr "لا يوجد ويب هوك بعد."
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "No Wings yet"
@@ -52750,3 +52750,11 @@ msgstr "لا يُسمح لزرزور برؤية الشاشة بعد"
 #: apps/desktop/src/ui/voice/screen.rs
 msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
 msgstr "اسمح لزرزور من إعدادات النظام، الخصوصية والأمن، تسجيل الشاشة. ثم شغّل زرزور من جديد."
+
+#: apps/desktop/src/ui/settings/server/invites.rs
+msgid "{0, plural, one {# day left} other {# days left}}"
+msgstr "{0, plural, zero {ينتهي اليوم} one {بقي يوم واحد} two {بقي يومان} few {بقي # أيام} many {بقي # يومًا} other {بقي # يوم}}"
+
+#: apps/desktop/src/ui/settings/server/invites.rs
+msgid "{0, plural, =0 {Not used yet} one {# use} other {# uses}}"
+msgstr "{0, plural, =0 {لم يُستخدم بعد} one {استُخدم مرة واحدة} two {استُخدم مرتين} few {استُخدم # مرات} many {استُخدم # مرة} other {استُخدم # مرة}}"

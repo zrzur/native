@@ -1166,7 +1166,7 @@ impl RuleDialog {
                     .justify_center()
                     .when(on, |d| d.child(Icon::new(L::Check).size(px(10.)).text_color(gpui::white()))),
             )
-            .child(label)
+            .child(crate::ui::dir_text::auto_line(label))
     }
 }
 

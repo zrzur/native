@@ -356,10 +356,23 @@ fn join_runs(rtl: bool, runs: &[(String, bool)], ellipsis: Option<bool>) -> Shar
     if ellipsis == Some(true) {
         out.extend([LRM, ELLIPSIS, LRM]);
     }
+    let mut before = None;
     for (text, run_rtl) in runs {
+        // the runs are in order already: isolate marks cut off from their
+        // partner would only confuse the shaper
+        let text: String = text.chars().filter(|c| !('\u{2066}'..='\u{2069}').contains(c)).collect();
+        if text.is_empty() {
+            continue;
+        }
+        // two runs of one direction side by side (an isolated "#name" next to
+        // Arabic words) stay two: shaped as one they changed places
+        if before == Some(*run_rtl) {
+            out.push(if *run_rtl { LRM } else { RLM });
+        }
+        before = Some(*run_rtl);
         let mark = if *run_rtl { RLM } else { LRM };
         out.push(mark);
-        out.push_str(text);
+        out.push_str(&text);
         out.push(mark);
     }
     if ellipsis == Some(false) {
@@ -504,5 +517,15 @@ mod tests {
         let v = visual("زرزور Native", BaseDirection::Auto { fallback: Direction::Ltr });
         let plain: String = v.chars().filter(|c| *c != RLM && *c != LRM).collect();
         assert!(plain.starts_with("Native"), "{plain:?}");
+    }
+
+    #[test]
+    fn an_isolated_name_stays_behind_its_word() {
+        let v = visual("العضو Quran 3 في \u{2068}#غرفة الاستماع\u{2069}", BaseDirection::Fixed(Direction::Rtl));
+        let at = |w: &str| v.find(w).unwrap_or_else(|| panic!("{w} in {v:?}"));
+        // left to right: the room, "in", the name, "the member"
+        assert!(at("غرفة") < at("في") && at("في") < at("Quran") && at("Quran") < at("العضو"), "{v:?}");
+        assert!(v[at("الاستماع")..at("في")].contains(LRM), "the room and \"in\" are two runs: {v:?}");
+        assert!(!v.contains('\u{2068}') && !v.contains('\u{2069}'), "{v:?}");
     }
 }

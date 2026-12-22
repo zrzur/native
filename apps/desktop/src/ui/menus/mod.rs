@@ -654,13 +654,13 @@ fn static_entry(entry: Entry, window: &mut Window, cx: &mut App) -> AnyElement {
     match entry {
         Entry::Divider => divider().into_any_element(),
         Entry::Heading(text) => heading(text).into_any_element(),
-        Entry::Note(text, alert) => div()
+        Entry::Note(text, alert) => zrzur_ui_kit::start(div())
             .px(px(10.))
             .py(px(8.))
             .text_size(px(12.))
             .line_height(px(18.))
             .text_color(if alert { look::danger() } else { look::fg_secondary() })
-            .child(text)
+            .child(crate::ui::dir_text::says(text))
             .into_any_element(),
         Entry::Custom(f) => f(window, cx),
         Entry::Item(_) | Entry::Sub(..) => div().into_any_element(),

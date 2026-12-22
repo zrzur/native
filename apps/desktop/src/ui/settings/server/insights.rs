@@ -620,10 +620,12 @@ impl Render for InsightsPage {
                                 .justify_between()
                                 .gap(px(12.))
                                 .child(
-                                    div()
+                                    // the place and the name apart: the place leads in both directions
+                                    hrow()
                                         .min_w_0()
-                                        .truncate()
-                                        .child(format!("{}. {name}", number(i as i64 + 1))),
+                                        .gap(px(6.))
+                                        .child(div().flex_none().child(number(i as i64 + 1)))
+                                        .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_line(name))),
                                 )
                                 .child(
                                     div()

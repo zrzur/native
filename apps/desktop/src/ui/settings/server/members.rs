@@ -224,7 +224,9 @@ impl MembersPage {
             }
             "members-more" => self.show_more(cx),
             "members-menu" => {
-                if let Some(m) = self.loaded.iter().find(|m| m.id.user == arg).cloned() {
+                // `someone`: any other member
+                let me = self.state.read(cx).store.me().map(|u| u.id.clone()).unwrap_or_default();
+                if let Some(m) = self.loaded.iter().find(|m| m.id.user == arg || (arg == "someone" && m.id.user != me)).cloned() {
                     let at = gpui::point(px(600.), px(300.));
                     Self::open_menu(&self.state, &self.server, m, at, window, cx);
                 }

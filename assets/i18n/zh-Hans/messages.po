@@ -50908,3 +50908,11 @@ msgstr "Zrzur 尚未获准查看屏幕"
 #: apps/desktop/src/ui/voice/screen.rs
 msgid "Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again."
 msgstr "请在系统设置的“隐私与安全性”>“屏幕录制”中允许 Zrzur，然后重新启动 Zrzur。"
+
+#: apps/desktop/src/ui/settings/server/invites.rs
+msgid "{0, plural, one {# day left} other {# days left}}"
+msgstr "{0, plural, other {还剩 # 天}}"
+
+#: apps/desktop/src/ui/settings/server/invites.rs
+msgid "{0, plural, =0 {Not used yet} one {# use} other {# uses}}"
+msgstr "{0, plural, =0 {尚未使用} other {已使用 # 次}}"

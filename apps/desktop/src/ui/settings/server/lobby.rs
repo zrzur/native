@@ -1502,7 +1502,7 @@ impl LobbyPage {
                             .child((pos + 1).to_string()),
                     )
                 })
-                .child(channel_label(&name, false))
+                .child(crate::ui::dir_text::auto_line(channel_label(&name, false)))
                 .into_any_element();
             let id2 = cid.clone();
             chips = chips.child(chip(
