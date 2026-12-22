@@ -129,17 +129,29 @@ pub fn press(consent_key: &str, embed: &str) {
     c.pressed.insert(embed.to_owned());
 }
 
-/// Whether this player loads now: only with "Always load" on (and not
-/// while saving data), or pressed in this run with it on. (27.0.1) A site
-/// allowed before no longer starts a web view by itself in the chat.
-pub fn loads(_consent_key: &str, embed: &str, save_data: bool) -> bool {
-    let c = consent().lock();
-    c.always && (c.pressed.contains(embed) || !save_data)
+/// (0058) "Play here": this one player loads and starts, nothing is saved
+/// and no other player does; once it closes (`closed`) its picture is back.
+pub fn press_here(embed: &str) {
+    consent().lock().pressed.insert(embed.to_owned());
 }
 
-/// (27.0.1) Whether players play inside the app at all ("Always load
-/// media players", off by default): else a card opens the site in the
-/// browser and no web view is made
+/// The host closed this player (away for long): its press is over, so coming
+/// back to it shows the picture instead of starting it again.
+pub fn closed(embed: &str) {
+    consent().lock().pressed.remove(embed);
+}
+
+/// Whether this player loads now: pressed in this run, or "Always load" is on
+/// (and not while saving data). (27.0.1) A site allowed before no longer
+/// starts a web view by itself in the chat.
+pub fn loads(embed: &str, save_data: bool) -> bool {
+    let c = consent().lock();
+    c.pressed.contains(embed) || (c.always && !save_data)
+}
+
+/// (27.0.1) Whether a press on a player's card plays it inside the app
+/// ("Always load media players", off by default): else the card opens the
+/// site in the browser, and only its "Play here" makes a web view
 pub fn inline_enabled() -> bool {
     supported() && consent().lock().always
 }
@@ -295,6 +307,20 @@ pub fn player_address(address: &str) -> Option<String> {
     Some(url.to_string())
 }
 
+/// YouTube's name for the app's language: its player speaks it too (it took
+/// the system's, German buttons in an Arabic app)
+pub fn youtube_language() -> &'static str {
+    match zrzur_i18n::locale().code() {
+        "ar" => "ar",
+        "de" => "de",
+        "fr" => "fr",
+        "es" => "es",
+        "ru" => "ru",
+        "zh-Hans" => "zh-CN",
+        _ => "en",
+    }
+}
+
 /// The SDK's `embedURL` (and `SpecialEmbed.playerUrl` for Apple Music):
 /// the player's own address, from the embed's special content. `page` is
 /// the embed's `url` (SoundCloud), `parent` our host name (Twitch).
@@ -302,7 +328,7 @@ pub fn address(special: &v0::Special, page: Option<&str>, parent: &str) -> Optio
     Some(match special {
         v0::Special::YouTube { id, timestamp, .. } if plain(id) => {
             let start = timestamp.as_deref().filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit())).map(|t| format!("&start={t}")).unwrap_or_default();
-            format!("https://www.youtube-nocookie.com/embed/{id}?modestbranding=1&autoplay=0{start}")
+            format!("https://www.youtube-nocookie.com/embed/{id}?modestbranding=1&autoplay=0{start}&hl={}", youtube_language())
         }
         v0::Special::Twitch { content_type, id } if plain(id) => {
             let kind = match content_type {
@@ -515,7 +541,7 @@ mod tests {
     #[test]
     fn addresses_as_the_sdk() {
         let yt = v0::Special::YouTube { id: "dQw4w9WgXcQ".into(), creator_name: None, creator_url: None, timestamp: Some("42".into()) };
-        assert_eq!(address(&yt, None, "zrzur.com").as_deref(), Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?modestbranding=1&autoplay=0&start=42"));
+        assert_eq!(address(&yt, None, "zrzur.com").as_deref(), Some("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?modestbranding=1&autoplay=0&start=42&hl=en"));
         let bad = v0::Special::YouTube { id: "x/../../evil".into(), creator_name: None, creator_url: None, timestamp: None };
         assert_eq!(address(&bad, None, "zrzur.com"), None);
         let tw = v0::Special::Twitch { content_type: v0::TwitchType::Channel, id: "xqc".into() };

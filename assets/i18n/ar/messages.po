@@ -52684,8 +52684,8 @@ msgstr "معدل الإطارات"
 msgid "Play here"
 msgstr "التشغيل هنا"
 
-msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
-msgstr "التشغيل هنا يحمّل مشغّل الموقع نفسه: يستهلك ذاكرة أكثر، ويعرف الموقع بزيارتك. يمكنك إيقافه من إعدادات الخصوصية."
+msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit."
+msgstr "التشغيل هنا يحمّل مشغّل الموقع نفسه: يستهلك ذاكرة أكثر، ويعرف الموقع بزيارتك."
 
 #: apps/desktop/src/ui/login_qr.rs
 msgid "Sign in with your phone"

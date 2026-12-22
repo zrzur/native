@@ -50842,8 +50842,8 @@ msgstr "Fotogramas por segundo"
 msgid "Play here"
 msgstr "Reproducir aquí"
 
-msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
-msgstr "Al reproducir aquí se carga el reproductor del propio sitio: usa más memoria y el sitio ve tu visita. Puedes desactivarlo en los ajustes de privacidad."
+msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit."
+msgstr "Al reproducir aquí se carga el reproductor del propio sitio: usa más memoria y el sitio ve tu visita."
 
 #: apps/desktop/src/ui/login_qr.rs
 msgid "Sign in with your phone"

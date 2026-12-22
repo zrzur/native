@@ -536,7 +536,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
     let page = w.original_url.clone().filter(|u| !u.is_empty()).or_else(|| w.url.clone())?;
     // the site's own player (the SDK's `embedURL`), when it can play here
     let consent_key = super::web_player::player_key(special);
-    let address = consent_key.as_ref().filter(|_| super::web_player::inline_enabled()).and_then(|_| {
+    let address = consent_key.as_ref().filter(|_| super::web_player::supported()).and_then(|_| {
         let origin = super::modals::app_origin();
         let parent = url::Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "zrzur.com".into());
         super::web_player::address(special, w.url.as_deref(), &parent)
@@ -546,7 +546,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
     // the player plays here now: its page over its picture (the picture
     // shows until the page has painted)
     let live = match (consent_key.as_deref(), address.as_deref()) {
-        (Some(k), Some(a)) if super::web_player::loads(k, &id, cx.held.is_some()) => {
+        (Some(_), Some(a)) if super::web_player::loads(&id, cx.held.is_some()) => {
             Some(if super::web_player::pressed(&id) { super::web_player::start_on_click(a) } else { a.to_owned() })
         }
         _ => None,
@@ -586,15 +586,45 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
     let open = page.clone();
     // a press loads the player (the web's "Load": the site is allowed from
     // then on); the tooltip says who it connects to, as the web's note
-    let load = consent_key.filter(|_| address.is_some()).map(|k| (k, id.clone()));
+    let ready = consent_key.filter(|_| address.is_some());
+    let connects = |k: &str| {
+        let (_, company) = super::web_player::provider(k);
+        zrzur_i18n::t_args(
+            "Loading this connects to {0}. They get your IP address and may store cookies.",
+            &[("0", zrzur_i18n::Arg::Str(company.into()))],
+        )
+    };
+    let inline = super::web_player::inline_enabled();
+    // (0058) players off: the card still opens the site, and "Play here"
+    // loads this one player in its place
+    let mut here = ready.as_deref().filter(|_| !inline).map(|k| {
+        let embed = id.clone();
+        div()
+            .id(SharedString::from(format!("{id}:here")))
+            .flex_none()
+            .h(px(32.))
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .rounded(px(8.))
+            .bg(gpui::black().opacity(0.62))
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(gpui::white())
+            .cursor_pointer()
+            .hover(|d| d.bg(gpui::black().opacity(0.82)))
+            .tooltip(crate::ui::kit::tooltip::tooltip(connects(k)))
+            .child(zrzur_i18n::t("Play here").into_owned())
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                super::web_player::press_here(&embed);
+                window.refresh();
+            })
+            .into_any_element()
+    });
+    let load = ready.filter(|_| inline).map(|k| (k, id.clone()));
     let tip = match &load {
-        Some((k, _)) => {
-            let (_, company) = super::web_player::provider(k);
-            zrzur_i18n::t_args(
-                "Loading this connects to {0}. They get your IP address and may store cookies.",
-                &[("0", zrzur_i18n::Arg::Str(company.into()))],
-            )
-        }
+        Some((k, _)) => connects(k),
         None => zrzur_i18n::t("Open in your browser").into_owned(),
     };
 
@@ -668,6 +698,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
                 }),
             )
             .child(div().absolute().inset_0().flex().items_center().justify_center().child(play_button(p, 60., group)))
+            .children(here.take().map(|b| div().absolute().bottom(px(12.)).map(|d| if rtl { d.right(px(12.)) } else { d.left(px(12.)) }).child(b)))
             .into_any_element(),
         // the music player: cover, site, title and words, play
         PlayerLook::Music => {
@@ -711,7 +742,15 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
                 })
             };
             // the play button at the end of the line (the left in Arabic)
-            let play_row = div().w_full().flex().when(rtl, |d| d.justify_start()).when(!rtl, |d| d.justify_end()).child(play_button(p, 44., group));
+            let play_row = div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .when(rtl, |d| d.flex_row_reverse()) // ltr-ok: mirrored by the message (card_dir)
+                .children(here.take())
+                .child(div().flex_1())
+                .child(play_button(p, 44., group));
             let row = move || h_flex().w_full().gap(px(16.)).items_start().when(rtl, |d| d.flex_row_reverse()); // ltr-ok: mirrored by the message (card_dir)
             let body = if short {
                 row().h_full().child(cover).child(

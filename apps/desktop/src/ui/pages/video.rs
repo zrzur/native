@@ -264,8 +264,8 @@ impl Video {
         let one = if play { "1" } else { "0" };
         let parent = if parent.is_empty() { "localhost" } else { parent };
         match self.site {
-            "youtube" => format!("https://www.youtube-nocookie.com/embed/{}?modestbranding=1&autoplay={one}&rel=0", q(id)),
-            "youtube-short" => format!("https://www.youtube-nocookie.com/embed/{0}?modestbranding=1&autoplay={one}&rel=0&loop=1&playlist={0}", q(id)),
+            "youtube" => format!("https://www.youtube-nocookie.com/embed/{}?modestbranding=1&autoplay={one}&rel=0&hl={}", q(id), crate::ui::web_player::youtube_language()),
+            "youtube-short" => format!("https://www.youtube-nocookie.com/embed/{0}?modestbranding=1&autoplay={one}&rel=0&loop=1&playlist={0}&hl={1}", q(id), crate::ui::web_player::youtube_language()),
             "twitch" => format!("https://player.twitch.tv/?channel={}&parent={}&autoplay={yes}", q(id), q(parent)),
             "twitch-video" => format!("https://player.twitch.tv/?video={}&parent={}&autoplay={yes}", q(id), q(parent)),
             "twitch-clip" => format!("https://clips.twitch.tv/embed?clip={}&parent={}&autoplay={yes}", q(id), q(parent)),
@@ -753,23 +753,32 @@ impl Page {
             Shape::Audio | Shape::Post => 560.,
             Shape::Wide => 960.,
         };
-        // the browser button only shows when the player cannot play here
-        let plays = crate::ui::web_player::inline_enabled() && !crate::ui::web_player::failed(&format!("video:{}:{}", video.site, video.id));
-        let open = parts::icon_button(&p, "video-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), if plays || crate::ui::web_player::supported() { Variant::Outlined } else { Variant::Filled })
-            .on_click(move |_, window, cx| crate::ui::interactions::open_link(&page, window, cx));
+        // (0058) this video was asked for here ("Play here"), or players are on
+        let key = format!("video:{}:{}", video.site, video.id);
+        let supported = crate::ui::web_player::supported();
+        let plays = supported && crate::ui::web_player::loads(&key, false) && !crate::ui::web_player::failed(&key);
+        // while it plays the way to the site stays at hand, in the header
+        let open = if plays {
+            parts::button(&p, "video-open", t("Open in your browser").into_owned(), Variant::Text)
+        } else {
+            parts::icon_button(&p, "video-open", L::SquareArrowOutUpRight, t("Open in your browser").into_owned(), if supported { Variant::Outlined } else { Variant::Filled })
+        }
+        .on_click(move |_, window, cx| crate::ui::interactions::open_link(&page, window, cx));
         // the site's own player plays here (Windows: a web view, as the
         // web's frame); elsewhere the stage opens the site in the browser
-        if crate::ui::web_player::inline_enabled() {
+        if plays {
             let origin = crate::ui::modals::app_origin();
             let parent = Url::parse(&origin).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_else(|| "zrzur.com".into());
-            let address = video.player(&parent, video_started(&video.path()));
-            let key = format!("video:{}:{}", video.site, video.id);
+            let address = video.player(&parent, crate::ui::web_player::pressed(&key) || video_started(&video.path()));
             let painted = crate::ui::web_player::painted(&key);
-            let failed = crate::ui::web_player::failed(&key);
-            if !failed {
+            {
                 return v_flex()
                     .size_full()
-                    .child(header(Icon::new(L::Play).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned()))
+                    .child(
+                        header(Icon::new(L::Play).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned())
+                            .child(div().flex_1())
+                            .child(open),
+                    )
                     .child(
                         div().flex_1().min_h_0().w_full().p(px(16.)).flex().items_center().justify_center().child(
                             div()
@@ -790,13 +799,11 @@ impl Page {
                     .into_any_element();
             }
         }
-        // players are off by default (memory): a press here turns them on, as
-        // the switch on the privacy page does, and starts this video
-        let path = video.path();
-        let here = (crate::ui::web_player::supported() && !crate::ui::web_player::inline_enabled()).then(|| {
+        // players are off by default (memory): a press here loads this one and
+        // no other; away from the page it closes again
+        let here = (supported && !crate::ui::web_player::failed(&key)).then(|| {
             parts::button(&p, "video-here", t("Play here").into_owned(), Variant::Filled).on_click(cx.listener(move |_, _, _, cx| {
-                crate::ui::web_player::set_always_load(true);
-                start_video(&path);
+                crate::ui::web_player::press_here(&key);
                 cx.notify();
             }))
         });
@@ -837,7 +844,7 @@ impl Page {
                                 .text_size(px(13.))
                                 .line_height(px(18.))
                                 .text_color(tok::fg_muted())
-                                .child(crate::ui::dir_text::says(t("Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings.")))
+                                .child(crate::ui::dir_text::says(t("Playing here loads the site's own player: it uses more memory, and the site sees your visit.")))
                         })),
                 ),
             )
@@ -930,7 +937,7 @@ fn site_group(title: String, names: Vec<&'static str>, icon: L) -> impl IntoElem
 }
 
 /// `Header` of the page: the icon and a title.
-pub fn header(icon: AnyElement, title: String) -> impl IntoElement {
+pub fn header(icon: AnyElement, title: String) -> gpui::Div {
     hrow()
         .flex_none()
         .h(px(56.))

@@ -1554,9 +1554,20 @@ impl ChatView {
             // (lane chatfx) a local copy of the last message with sample
             // embeds and a masked link, to look at the embed cards; nothing
             // is sent
+            // `fake-embeds players`: a video and a song of other sites instead
             "fake-embeds" => {
                 let Some(channel) = self.channel.clone() else { return };
                 let files = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).map(|u| u.to_string()).unwrap_or_default();
+                let players = serde_json::json!([
+                    { "type": "Website", "url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "site_name": "YouTube",
+                      "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+                      "special": { "type": "YouTube", "id": "aqz-KE-bpKQ", "creator_name": "Blender" },
+                      "image": { "url": "https://i.ytimg.com/vi/aqz-KE-bpKQ/maxresdefault.jpg", "width": 1280, "height": 720, "size": "Large" },
+                      "video": { "url": "https://www.youtube.com/embed/aqz-KE-bpKQ", "width": 1280, "height": 720 } },
+                    { "type": "Website", "url": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT", "site_name": "Spotify",
+                      "title": "Never Gonna Give You Up", "description": "Rick Astley",
+                      "special": { "type": "Spotify", "content_type": "track", "id": "4cOdK2wGLETKBW3PvgPWqT" } }
+                ]);
                 let embeds = serde_json::json!([
                     { "type": "Website", "url": "https://example.com/article", "site_name": "Example", "title": "A website card",
                       "description": "The words of a link preview, as the site wrote them.", "colour": "#5865F2",
@@ -1570,7 +1581,7 @@ impl ChatView {
                     { "type": "Text", "title": "بطاقة بالعربية", "description": "وصف قصير للبطاقة." },
                     { "type": "Image", "url": "https://media.tenor.com/abc/x.gif", "width": 300, "height": 200, "size": "Large" }
                 ]);
-                let embeds: Option<Vec<v0::Embed>> = serde_json::from_value(embeds).ok();
+                let embeds: Option<Vec<v0::Embed>> = serde_json::from_value(if arg.trim() == "players" { players } else { embeds }).ok();
                 self.state.update(cx, |s, cx| {
                     let Some(list) = s.store.messages.get_mut(&channel) else { return };
                     let Some(mut m) = list.by_id.values().next_back().cloned() else { return };

@@ -269,7 +269,10 @@ pub fn label(s: &AppState, path: &str, tab: bool) -> Label {
     }
     match route {
         Route::Friends => icon("users", t("Friends").into_owned()),
-        Route::Video { site: Some(site), .. } => icon("play", site),
+        // the site as it writes itself ("YouTube", not "youtube")
+        Route::Video { site: Some(site), .. } => {
+            icon("play", super::pages::video::SITES.iter().find(|s| s.key == site).map_or(site, |s| s.name.to_owned()))
+        }
         Route::Video { .. } => icon("play", t("Video").into_owned()),
         Route::Browse { page: Some(p) } => {
             let host = p.split("://").nth(1).unwrap_or(&p).split('/').next().unwrap_or_default().to_owned();

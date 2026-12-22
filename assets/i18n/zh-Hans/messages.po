@@ -50842,8 +50842,8 @@ msgstr "帧率"
 msgid "Play here"
 msgstr "在此播放"
 
-msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
-msgstr "在此播放会加载该网站自己的播放器：占用更多内存，网站也会看到你的访问。你可以在隐私设置中关闭。"
+msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit."
+msgstr "在此播放会加载该网站自己的播放器：占用更多内存，网站也会看到你的访问。"
 
 #: apps/desktop/src/ui/login_qr.rs
 msgid "Sign in with your phone"

@@ -323,13 +323,20 @@ fn place(window: &mut Window, cx: &mut App) {
             h.live.retain(|l| l.embed != e);
         }
         // close the ones hidden for long, then the oldest hidden past KEEP
-        h.live.retain(|l| l.shown || now.duration_since(l.last_seen) < IDLE);
+        h.live.retain(|l| {
+            let stays = l.shown || now.duration_since(l.last_seen) < IDLE;
+            if !stays {
+                super::closed(&l.embed);
+            }
+            stays
+        });
         let mut hidden: Vec<(Instant, String)> = h.live.iter().filter(|l| !l.shown).map(|l| (l.last_seen, l.embed.clone())).collect();
         if hidden.len() > KEEP {
             // the oldest hidden first; players on screen stay
             hidden.sort();
             let extra = hidden.len() - KEEP;
             let gone: HashSet<String> = hidden.into_iter().take(extra).map(|(_, e)| e).collect();
+            gone.iter().for_each(|e| super::closed(e));
             h.live.retain(|l| !gone.contains(&l.embed));
         }
         // no player left: let WebView2's own processes (browser, GPU,
