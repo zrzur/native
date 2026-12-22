@@ -6,7 +6,9 @@
 //! an unread dot, or the running time of the call it is in. Right click:
 //! the tab's menu; on the bar: the bar's menu. Middle click closes. A tab
 //! dragged moves along the row; pulled down into the page it opens there in
-//! split view. In Arabic the bar mirrors and starts at the right.
+//! split view. In Arabic the bar mirrors and starts at the right. On a Mac
+//! there are no arrows (Maher, 2026-12-22): the tabs follow the system's
+//! buttons; Command+[ and ] and the View menu go back and forward.
 
 use std::cell::{Cell, RefCell};
 
@@ -279,7 +281,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
     let sliding = dragging.is_some() || SLIDE_UNTIL.with(Cell::get).is_some_and(|t| std::time::Instant::now() < t);
 
     // back and forward, as wide as the rail
-    let nav = crate::ui::kit::hrow()
+    let nav = (!crate::ui::frame::mac_frame()).then(|| crate::ui::kit::hrow()
         .flex_none()
         .w(px(crate::theme::sizes::RAIL - 10.))
         .justify_center()
@@ -293,7 +295,7 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             icon_button("tabs-forward", if rtl { "arrow-left" } else { "arrow-right" }, 16., 28., super::can_go(1))
                 .tooltip(crate::ui::kit::tooltip::tooltip(t("Go forward").into_owned()))
                 .on_click(|_, _, cx| super::go(1, cx)),
-        );
+        ));
 
     let mut strip = crate::ui::kit::hrow().id("tabs-strip").relative().flex_1().min_w_0().h_full().gap(px(6.)).overflow_hidden();
     // (lane motion) the front tile gliding to a tab picked with the pointer, under the tabs
@@ -615,9 +617,15 @@ pub fn render(window: &Window, cx: &App) -> Option<AnyElement> {
             .min_w_0()
             .h_full()
             .gap(px(6.))
-            .px(px(4.))
+            // a Mac: in line with the page under it (its buttons before it, or
+            // in Arabic the window's edge)
+            .px(px(match (crate::ui::frame::mac_frame(), rtl) {
+                (true, false) => 0.,
+                (true, true) => 8.,
+                _ => 4.,
+            }))
             .child(canvas(|b, _, _| BAR.with(|c| c.set(Some(b))), |_, _, _, _| {}).absolute().size_full())
-            .child(nav)
+            .children(nav)
             .child(strip)
             .on_mouse_down(MouseButton::Right, move |ev, window, cx| open_at(ev.position, Some(&st_bar), bar_menu(), window, cx))
             .children(drag)
