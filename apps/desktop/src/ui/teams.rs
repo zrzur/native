@@ -1270,7 +1270,7 @@ impl TeamsDiscover {
 
 /// Development commands: `teams` opens Your teams; `team <id>`,
 /// `team-wings <id>`, `team-manage <id>`, `team-edit <id>` a team's page;
-/// `team-new` the form; `teams-language <code>` filters Discover's Teams tab
+/// `team-new [1-3]` the form (at a step); `teams-language <code>` filters Discover's Teams tab
 /// (through the state's dev event, see [`TeamsDiscover`]).
 pub fn dev(cmd: &str, arg: &str, state: &Entity<AppState>, cx: &mut App) -> bool {
     let page = match cmd {
@@ -1279,7 +1279,11 @@ pub fn dev(cmd: &str, arg: &str, state: &Entity<AppState>, cx: &mut App) -> bool
         "team-wings" => TeamsPage::Wings(arg.trim().to_owned()),
         "team-manage" => TeamsPage::Manage(arg.trim().to_owned()),
         "team-edit" => TeamsPage::Edit(arg.trim().to_owned()),
-        "team-new" => TeamsPage::New,
+        "team-new" => {
+            let step = arg.trim().parse::<usize>().unwrap_or(1).saturating_sub(1);
+            super::team_form::OPEN_AT.store(step, std::sync::atomic::Ordering::Relaxed);
+            TeamsPage::New
+        }
         _ => return false,
     };
     open_team(state, cx, page);

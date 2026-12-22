@@ -34,6 +34,7 @@ use super::data::{self, Fail, TournamentCall as Tc};
 use super::{labels, parts};
 use crate::state::{AppState, Route};
 use crate::ui::kit::select::{Select, SelectOption};
+use crate::ui::modals::event_parts;
 use crate::ui::modals::events::{DateFieldProps, DatePick, MemberPicker, date_time_field};
 use crate::ui::pages::perks;
 
@@ -199,6 +200,26 @@ struct Inputs {
     age: Entity<InputState>,
 }
 
+/// The form is four steps (Maher 2026-12-22, as planning an event): the
+/// tournament and its format, the dates and who takes part, the rules and
+/// registration, and what happens in the server.
+const LAST_STEP: usize = 3;
+
+/// The step a field stands in, by the name of its problem.
+fn step_of(problem: &str) -> usize {
+    match problem {
+        "closesAt" | "startsAt" | "checkinMinutes" | "noShowMinutes" | "roundDays" | "minAccountAgeDays" => 1,
+        "rules" | "prize" | "rulesAcceptance" | "questions" | "vetoMaps" | "vetoBans" => 2,
+        "commentators" => 3,
+        _ => 0,
+    }
+}
+
+/// `part`, only while its step is on screen.
+fn on_step(stack: gpui::Div, here: bool, part: impl IntoElement) -> gpui::Div {
+    stack.when(here, |d| d.child(part))
+}
+
 pub struct Form {
     state: Entity<AppState>,
     server: String,
@@ -251,6 +272,9 @@ pub struct Form {
     starts_pick: DatePick,
 
     tried: bool,
+    /// the step on screen, and the furthest one reached
+    step: usize,
+    reached: usize,
     left: HashSet<&'static str>,
     pending: bool,
     uploading: bool,
@@ -324,6 +348,9 @@ impl Form {
             closes_pick: DatePick::new(Some(closes)),
             starts_pick: DatePick::new(Some(starts)),
             tried: false,
+            step: 0,
+            // a tournament that exists opens at any of its steps
+            reached: if editing.is_some() { LAST_STEP } else { 0 },
             left: HashSet::new(),
             pending: false,
             uploading: false,
@@ -891,9 +918,34 @@ impl Form {
         b
     }
 
+    fn go_step(&mut self, step: usize, cx: &mut Context<Self>) {
+        self.step = step.min(LAST_STEP);
+        self.reached = self.reached.max(self.step);
+        self.tried = false;
+        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        cx.notify();
+    }
+
+    /// On to the next step, when nothing in this one needs a look.
+    fn next_step(&mut self, cx: &mut Context<Self>) {
+        let step = self.step;
+        if self.problems(cx).keys().any(|k| step_of(k) == step) {
+            self.tried = true;
+            cx.notify();
+        } else {
+            self.go_step(step + 1, cx);
+        }
+    }
+
     fn submit(&mut self, cx: &mut Context<Self>) {
         self.tried = true;
-        if !self.problems(cx).is_empty() || self.pending {
+        let problems = self.problems(cx);
+        if !problems.is_empty() || self.pending {
+            // the first step with something to fix opens
+            if let Some(step) = problems.keys().map(|k| step_of(k)).min() {
+                self.go_step(step, cx);
+                self.tried = true;
+            }
             cx.notify();
             return;
         }
@@ -1013,6 +1065,9 @@ impl Form {
     pub fn dev(&mut self, what: &str, value: &str, window: &mut Window, cx: &mut Context<Self>) {
         match what {
             "submit" => self.submit(cx),
+            // `step <1-4>`, `next`
+            "step" => self.go_step(value.parse::<usize>().unwrap_or(1).saturating_sub(1), cx),
+            "next" => self.next_step(cx),
             // `scroll <px>`: look further down the form
             "scroll" => self.scroll.set_offset(gpui::point(px(0.), px(-value.parse::<f32>().unwrap_or(0.)))),
             "format" => self.format = value.to_owned(),
@@ -1145,12 +1200,12 @@ fn field(label: String, control: impl IntoElement, hint: Option<String>, problem
         .gap(px(6.))
         .child(kit::start(div()).text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_secondary()).child(label))
         .child(control)
-        .when_some(hint, |d, h| d.child(kit::start(div()).text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted()).child(h)))
+        .when_some(hint, |d, h| d.child(kit::start(div()).text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(h))))
         .when_some(problem, |d, p| d.child(problem_line(p)))
 }
 
 fn problem_line(text: String) -> gpui::Div {
-    kit::start(div()).text_size(px(12.)).line_height(px(16.)).text_color(tok::danger()).child(text)
+    kit::start(div()).text_size(px(12.)).line_height(px(16.)).text_color(tok::danger()).child(crate::ui::dir_text::says(text))
 }
 
 /// `FormGrid`: two columns that wrap.
@@ -1512,7 +1567,23 @@ impl Form {
                 .into_any_element()
         };
         let name_shown = shown("name");
-        let mut stack = v_flex().w_full().gap(px(16.)).child(
+        let step = self.step;
+        let w = this.clone();
+        let stack = v_flex().w_full().gap(px(16.)).child(event_parts::steps_line(
+            p,
+            vec![
+                t("The tournament").into_owned(),
+                t("Dates").into_owned(),
+                t("Rules and prize").into_owned(),
+                t("In this server").into_owned(),
+            ],
+            step,
+            self.reached,
+            move |to, _, cx| {
+                let _ = w.update(cx, |f, cx| f.go_step(to, cx));
+            },
+        ));
+        let mut stack = on_step(stack, step == 0,
             section("trophy", t("The tournament").into_owned())
                 .child(
                     v_flex()
@@ -1591,7 +1662,7 @@ impl Form {
                                     .child(div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight(650.)).child(labels::format(format)))
                                     .when(!allowed, |d| d.child(lock(&self.state))),
                             )
-                            .child(kit::start(div()).text_size(px(13.)).line_height(px(17.)).text_color(tok::fg_secondary()).child(describe.into_owned())),
+                            .child(kit::start(div()).text_size(px(13.)).line_height(px(17.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(describe))),
                     )
                     // (lane events) the web's round check mark left out: selection is
                     // the accent border alone (Maher's rule, no check marks)
@@ -1668,7 +1739,7 @@ impl Form {
                 None,
             ));
         }
-        stack = stack.child(
+        stack = on_step(stack, step == 0,
             section("trophy", t("Format").into_owned())
                 .child(formats)
                 .when_some(shown("format"), |d, pr| d.child(problem_line(pr)))
@@ -1770,7 +1841,7 @@ impl Form {
         }
         let repeat_locked = pk.locked("tournament_repeat") && !self.original.as_ref().is_some_and(|o| data::b(o, "repeat_weekly"));
         let w = this.clone();
-        stack = stack.child(
+        stack = on_step(stack, step == 1,
             section("calendar", t("Dates").into_owned())
                 .when(locked, |d| d.child(parts::note(t("The tournament is under way: its dates, size and format stay as they are.").into_owned())))
                 .child(dates)
@@ -1809,7 +1880,7 @@ impl Form {
             list.into_iter().map(|r| (r.clone(), labels::region(&r))).collect()
         };
         let (w1, w2) = (this.clone(), this.clone());
-        stack = stack.child(
+        stack = on_step(stack, step == 1,
             section("users-three", t("Who can take part").into_owned())
                 .child(switch_row(p, "field-members-only", t("Members only").into_owned(), t("Only members of this server can register.").into_owned(), self.members_only, move |on, _, cx| {
                     let _ = w1.update(cx, |f, cx| {
@@ -1842,7 +1913,7 @@ impl Form {
 
         // ---- rules and prize
         let rules_shown = shown("rules");
-        stack = stack.child(
+        stack = on_step(stack, step == 2,
             section("medal", t("Rules and prize").into_owned())
                 .child(
                     v_flex()
@@ -1873,7 +1944,7 @@ impl Form {
                     hrow()
                         .items_start()
                         .gap(px(6.))
-                        .child(div().pt(px(3.)).child(kit::icon("info", 14., tok::fg_secondary())))
+                        .child(div().pt(px(3.)).child(kit::icon("info", 16., tok::fg_secondary())))
                         .child(parts::note(t("The prize is your server's own: players see what you write here. Zrzur takes no part in it and handles no entry fees, bets or payments.").into_owned()).flex_1().min_w_0()),
                 ),
         );
@@ -1965,7 +2036,7 @@ impl Form {
                 ),
             );
         }
-        stack = stack.child(reg);
+        stack = on_step(stack, step == 2, reg);
 
         // ---- map veto
         let w = this.clone();
@@ -2023,7 +2094,7 @@ impl Form {
                     )),
             );
         }
-        stack = stack.child(veto);
+        stack = on_step(stack, step == 2, veto);
 
         // ---- in this server
         let (channels, roles) = {
@@ -2054,7 +2125,7 @@ impl Form {
         role_list.extend(roles);
         let w = this.clone();
         let public_note = pk.below_top() && pk.locked("tournament_featured") && self.public;
-        stack = stack.child(
+        stack = on_step(stack, step == LAST_STEP,
             section("megaphone", t("In this server").into_owned())
                 .child(
                     grid()
@@ -2143,10 +2214,10 @@ impl Form {
                 })
                 .child(parts::note(t("Commentators can share their screen to show the game.").into_owned()));
         }
-        stack = stack.child(room);
+        stack = on_step(stack, step == LAST_STEP, room);
 
         // ---- (lane events) the art it needs, like a Discover listing
-        stack = stack.child(super::super::art_rule::checklist(&[
+        stack = on_step(stack, step == 0, super::super::art_rule::checklist(&[
             (t("Picture").into_owned(), self.has_picture()),
             (zrzur_i18n::t_ctx(crate::ui::discover_listing::LISTING_CTX, "Banner").into_owned(), self.has_banner() || self.has_picture()),
         ]));
@@ -2155,7 +2226,7 @@ impl Form {
         if let Some(e) = &self.error {
             stack = stack.child(parts::problem().child(parts::error_line(&self.state, e, server.clone())));
         }
-        if self.tried && !problems.is_empty() {
+        if self.tried && problems.keys().any(|k| step_of(k) == step) {
             stack = stack.child(parts::problem().child(crate::ui::dir_text::says(t("Some fields need a look before it can be saved."))));
         }
         let st = self.state.clone();
@@ -2169,13 +2240,19 @@ impl Form {
                 .items_center()
                 .gap(px(8.))
                 .py(px(8.))
-                .when(self.editing.is_none(), |d| {
+                .when(step > 0, |d| {
+                    let w = this.clone();
+                    d.child(sp::button(p, "form-back", t("Back").into_owned(), Variant::Text).on_click(move |_, _, cx| {
+                        let _ = w.update(cx, |f, cx| f.go_step(f.step.saturating_sub(1), cx));
+                    }))
+                })
+                .when(self.editing.is_none() && step == LAST_STEP, |d| {
                     d.child(parts::note(t("It stays a draft, seen by organisers only, until you open registration or its opening time comes.").into_owned()).flex_1().min_w_0())
                 })
-                .when(self.editing.is_some(), |d| d.child(div().flex_1()))
+                .when(self.editing.is_some() || step < LAST_STEP, |d| d.child(div().flex_1()))
                 .child(sp::button(p, "form-cancel", t("Cancel").into_owned(), Variant::Text).on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(back.clone(), cx))))
-                .child(
-                    sp::button(p, "form-save", if self.editing.is_some() { t("Save changes") } else { t("Create as draft") }.into_owned(), Variant::Filled)
+                .when(self.editing.is_some() || step == LAST_STEP, |d| d.child(
+                    sp::button(p, "form-save", if self.editing.is_some() { t("Save changes") } else { t("Create as draft") }.into_owned(), if step == LAST_STEP { Variant::Filled } else { Variant::Tonal })
                         .when(busy, |d| d.opacity(0.5))
                         .on_click(move |_, _, cx| {
                             let _ = w.update(cx, |f, cx| {
@@ -2184,7 +2261,13 @@ impl Form {
                                 }
                             });
                         }),
-                ),
+                ))
+                .when(step < LAST_STEP, |d| {
+                    let w = this.clone();
+                    d.child(sp::button(p, "form-next", t("Next").into_owned(), Variant::Filled).min_w(px(100.)).on_click(move |_, _, cx| {
+                        let _ = w.update(cx, |f, cx| f.next_step(cx));
+                    }))
+                }),
         );
         let _ = name_len;
         stack.into_any_element()

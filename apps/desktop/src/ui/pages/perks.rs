@@ -139,10 +139,11 @@ pub fn load_perks(state: &Entity<AppState>, server: &str, force: bool, cx: &mut 
     if cache.read(cx).asked.contains(server) && !force {
         return;
     }
+    // before the sign-in nothing is asked, so the next draw asks again
+    let Some(api) = state.read(cx).api.clone() else { return };
     cache.update(cx, |c, _| {
         c.asked.insert(server.to_owned());
     });
-    let Some(api) = state.read(cx).api.clone() else { return };
     let sv = server.to_owned();
     let id = server.to_owned();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {

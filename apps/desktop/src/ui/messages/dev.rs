@@ -193,7 +193,9 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                         // the caret at the end, as after typing
                         let end = text.len();
                         c.set_selected_range(end..end, cx);
-                    })
+                    });
+                    let channel = state.read(cx).current_channel();
+                    super::composer_emoji::sync(&composer, state, channel.as_deref(), cx);
                 });
                 log::warn!("msgx-type: {}", if r.is_ok() { "set" } else { "window gone" });
             }

@@ -156,7 +156,7 @@ fn room_role(store: &Store, channel: &str, me: Option<&str>) -> Option<RoomRole>
 }
 
 /// `canJoinVoice`
-fn can_join(store: &Store, channel: &str, me: Option<&str>) -> bool {
+pub(crate) fn can_join(store: &Store, channel: &str, me: Option<&str>) -> bool {
     if !can(store, channel, Permission::Connect) {
         return false;
     }

@@ -651,7 +651,7 @@ impl ChatView {
                 }
                 InputEvent::Change => {
                     // (lane media) `:ID:` custom emoji shown as their pictures
-                    crate::ui::messages::composer_emoji::sync(input, cx);
+                    crate::ui::messages::composer_emoji::sync(input, &this.state, this.channel.as_deref(), cx);
                     if let Some(c) = this.channel.clone() {
                         let value = input.read(cx).value().to_string();
                         // the channel's draft (state/draft.ts): one per channel
@@ -720,6 +720,12 @@ impl ChatView {
                     // to write changed (unblocked, role edits): the
                     // placeholder follows (was: kept until the channel changed)
                     this.update_placeholder(window, cx);
+                    // a mentioned person's name that has only now arrived
+                    let ch = this.channel.as_deref();
+                    crate::ui::messages::composer_emoji::sync(&this.composer, &this.state, ch, cx);
+                    if let Some((ed, _)) = &this.edit_box {
+                        crate::ui::messages::composer_emoji::sync(ed, &this.state, ch, cx);
+                    }
                 }
                 cx.notify();
             }),
@@ -818,7 +824,7 @@ impl ChatView {
             .and_then(|c| crate::logic::stores().lock().draft.get_draft(c).content)
             .unwrap_or_default();
         self.composer.update(cx, |s, cx| set_text_at_end(s, text, window, cx));
-        crate::ui::messages::composer_emoji::sync(&self.composer, cx);
+        crate::ui::messages::composer_emoji::sync(&self.composer, &self.state, self.channel.as_deref(), cx);
     }
 
     /// Adds text at the end of the box and focuses it (the user menu's
@@ -830,6 +836,7 @@ impl ChatView {
             set_text_at_end(s, joined, window, cx);
             s.focus(window, cx);
         });
+        crate::ui::messages::composer_emoji::sync(&self.composer, &self.state, self.channel.as_deref(), cx);
     }
 
     fn update_placeholder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1028,7 +1035,7 @@ impl ChatView {
             PickerTarget::Composer => {
                 // (lane media) a custom emoji goes in as one token drawn as its picture
                 if let Pick::Custom { id, .. } = &pick {
-                    crate::ui::messages::composer_emoji::insert(&self.composer, id, window, cx);
+                    crate::ui::messages::composer_emoji::insert(&self.composer, &self.state, self.channel.as_deref(), id, window, cx);
                     self.composer.update(cx, |s, cx| s.focus(window, cx));
                 } else {
                     let text = pick.composer_text();
@@ -1614,9 +1621,13 @@ impl ChatView {
             set_text_at_end(s, text, window, cx);
             s.focus(window, cx);
         });
-        let sub = cx.subscribe_in(&ed, window, |this, _, ev: &InputEvent, window, cx| {
+        crate::ui::messages::composer_emoji::sync(&ed, &self.state, self.channel.as_deref(), cx);
+        let sub = cx.subscribe_in(&ed, window, |this, ed, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { shift: false, .. } = ev {
                 this.save_edit(window, cx);
+            }
+            if let InputEvent::Change = ev {
+                crate::ui::messages::composer_emoji::sync(ed, &this.state, this.channel.as_deref(), cx);
             }
         });
         self.editing = Some(id);
@@ -1700,7 +1711,7 @@ impl ChatView {
                         cx.stop_propagation();
                         this.cancel_edit(window, cx);
                     }))
-                    .child(Textarea::new(ed).appearance(false).text_size(px(16.)).line_height(px(22.4))),
+                    .child(Textarea::new(ed).token(crate::ui::messages::composer_emoji::render).appearance(false).text_size(px(16.)).line_height(px(22.4))),
             )
             .child(
                 crate::ui::kit::hrow()
@@ -3502,6 +3513,12 @@ impl ChatView {
                             s.set_value(rest, window, cx);
                         }
                         cx.notify();
+                    })
+                    .ok();
+                // the emoji and names after it keep their look
+                silent_view
+                    .update(cx, |this, cx| {
+                        crate::ui::messages::composer_emoji::sync(&this.composer, &this.state, this.channel.as_deref(), cx)
                     })
                     .ok();
             });

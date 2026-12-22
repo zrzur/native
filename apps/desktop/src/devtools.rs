@@ -447,6 +447,15 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         }
                     }
                     "server" => s.open_server(&rest, cx),
+                    // `first-channel <server name>`: that server's first text channel
+                    "first-channel" => {
+                        let found = s.store.servers.values().find(|v| v.name == rest.trim()).map(|v| v.id.clone());
+                        if let Some(server) = found
+                            && let Some(channel) = crate::ui::sidebar::visible_channels(s, &server).into_iter().next()
+                        {
+                            s.navigate(Route::Channel { server, channel }, cx);
+                        }
+                    }
                     "channel" => {
                         let mut it = rest.split_whitespace();
                         if let (Some(server), Some(channel)) = (it.next(), it.next()) {

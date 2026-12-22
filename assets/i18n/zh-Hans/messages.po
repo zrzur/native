@@ -50920,3 +50920,115 @@ msgstr "{0, plural, =0 {尚未使用} other {已使用 # 次}}"
 #: apps/desktop/src/ui/profile/designs.rs
 msgid "Your creations"
 msgstr "你的作品"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Location"
+msgstr "地点"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Event info"
+msgstr "活动信息"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Create event"
+msgstr "创建活动"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Where is your event?"
+msgstr "你的活动在哪里举行？"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "So no one gets lost on where to go."
+msgstr "让大家都知道该去哪里。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Talk together with voice, video and screen sharing."
+msgstr "通过语音、视频和屏幕共享一起交流。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Meet in the chat, for questions and announcements."
+msgstr "在聊天中相聚，适合提问和公告。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "A link, another app or a place in person."
+msgstr "链接、其他应用或线下地点。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "What's your event about?"
+msgstr "你的活动是关于什么的？"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Fill out the details of your event."
+msgstr "填写活动的详细信息。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Event topic"
+msgstr "活动主题"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Start date"
+msgstr "开始日期"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Start time"
+msgstr "开始时间"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "End date"
+msgstr "结束日期"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "End time"
+msgstr "结束时间"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Event frequency"
+msgstr "活动频率"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Cover image"
+msgstr "封面图片"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "We recommend an image at least 1280 px wide and 720 px tall."
+msgstr "建议图片宽度至少 1280 像素、高度至少 720 像素。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Upload cover image"
+msgstr "上传封面图片"
+
+#: apps/desktop/src/ui/modals/event_parts.rs
+msgid "More options"
+msgstr "更多选项"
+
+#: apps/desktop/src/ui/modals/event_parts.rs
+msgid "Fewer options"
+msgstr "收起选项"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Here's a preview of your event."
+msgstr "这是你的活动预览。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "This is how members will see it."
+msgstr "成员将看到这样的内容。"
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "There are no upcoming events."
+msgstr "暂无即将举行的活动。"
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "Schedule an event for any planned activity in your server."
+msgstr "为服务器中的任何计划安排一场活动。"
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "You can let other people create events."
+msgstr "你可以允许其他人创建活动。"
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "Server settings > Roles"
+msgstr "服务器设置 > 角色"
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "All events"
+msgstr "全部活动"

@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use zrzur_i18n::{t, t_ctx};
 
 use super::home_kit::{self as kit, hrow, icon, tok};
+use super::modals::event_parts;
 use super::modals::kit as fields;
 use super::settings::parts::{self, Variant};
 use super::team_page::{
@@ -112,6 +113,16 @@ fn symbols_of(set: &str) -> &'static [&'static str] {
     }
 }
 
+/// The form is three steps (Maher 2026-12-22, as planning an event): the
+/// crest and name with its server, about the team, and recruiting.
+const LAST_STEP: usize = 2;
+
+/// The step the next form opens at (`team-new <1-3>`, development only).
+pub static OPEN_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The step of each of [`TeamForm::problems`], in their order.
+const PROBLEM_STEPS: [usize; 5] = [0, 0, 1, 1, 2];
+
 pub struct TeamForm {
     state: Entity<AppState>,
     /// The team being changed; `None` makes a new one
@@ -124,6 +135,10 @@ pub struct TeamForm {
     uploading: bool,
     /// Submit was pressed once: the name's problem shows from then on
     tried: bool,
+    /// The step on screen, and the furthest one reached
+    step: usize,
+    reached: usize,
+    scroll: gpui::ScrollHandle,
     name: Entity<InputState>,
     tag: Entity<InputState>,
     description: Entity<TextareaState>,
@@ -150,6 +165,9 @@ pub struct TeamForm {
 
 impl TeamForm {
     pub fn new(state: Entity<AppState>, team_id: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let first = OPEN_AT.swap(0, std::sync::atomic::Ordering::Relaxed).min(LAST_STEP);
+        // a team that exists opens at any of its steps
+        let reached = if team_id.is_some() { LAST_STEP } else { first };
         let name = cx.new(|cx| InputState::new(window, cx));
         let tag = cx.new(|cx| InputState::new(window, cx).placeholder("ZRZ"));
         let description = cx.new(|cx| {
@@ -194,6 +212,9 @@ impl TeamForm {
             pending: false,
             uploading: false,
             tried: false,
+            step: first,
+            reached,
+            scroll: gpui::ScrollHandle::new(),
             name,
             tag,
             description,
@@ -423,10 +444,38 @@ impl TeamForm {
         body
     }
 
+    /// Whether something in `step` needs a look before the team can be saved.
+    fn step_wrong(&self, step: usize, cx: &gpui::App) -> bool {
+        (step == 0 && self.server.is_empty())
+            || self.problems(cx).iter().zip(PROBLEM_STEPS).any(|(problem, at)| at == step && problem.is_some())
+    }
+
+    fn go_step(&mut self, step: usize, cx: &mut Context<Self>) {
+        self.step = step.min(LAST_STEP);
+        self.reached = self.reached.max(self.step);
+        self.tried = false;
+        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        cx.notify();
+    }
+
+    fn next_step(&mut self, cx: &mut Context<Self>) {
+        if self.step_wrong(self.step, cx) {
+            self.tried = true;
+            cx.notify();
+        } else {
+            self.go_step(self.step + 1, cx);
+        }
+    }
+
     fn submit(&mut self, cx: &mut Context<Self>) {
         self.tried = true;
-        let valid = self.problems(cx).iter().all(|p| p.is_none()) && !self.server.is_empty();
-        if !valid || self.pending || self.uploading {
+        let wrong = (0..=LAST_STEP).find(|s| self.step_wrong(*s, cx));
+        if wrong.is_some() || self.pending || self.uploading {
+            // the first step with something to fix opens
+            if let Some(step) = wrong {
+                self.go_step(step, cx);
+                self.tried = true;
+            }
             cx.notify();
             return;
         }
@@ -638,7 +687,7 @@ impl Render for TeamForm {
             .bg(tok::bg_page())
             .text_color(tok::fg_primary())
             .child(head)
-            .child(div().id("team-form-scroll").flex_1().min_h_0().overflow_y_scroll().child(body))
+            .child(div().id("team-form-scroll").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.scroll).child(body))
     }
 }
 
@@ -891,7 +940,7 @@ impl TeamForm {
                 div()
                     .text_size(px(12.))
                     .text_color(tok::danger())
-                    .child(t("Choose the server your team belongs to.").into_owned()),
+                    .child(crate::ui::dir_text::says(t("Choose the server your team belongs to."))),
             )
         } else if locked {
             kit::start(
@@ -911,7 +960,7 @@ impl TeamForm {
 
         let tag_text = self.tag.read(cx).value().to_string();
         let name_problem = if self.tried { problems[0] } else { None };
-        let tag_problem = if !tag_text.is_empty() { problems[1] } else { None };
+        let tag_problem = if self.tried || !tag_text.is_empty() { problems[1] } else { None };
         let identity = boxed()
             .child(box_title(t("Crest and name").into_owned()))
             .child(div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(24.)).child(stage).child(pickers))
@@ -1238,18 +1287,30 @@ impl TeamForm {
             recruiting = recruiting.child(actions);
         }
 
+        let step = self.step;
+        let v = view.clone();
         let mut out = v_flex()
             .gap(px(20.))
-            .child(identity)
-            .child(banner_box)
-            .child(about)
-            .child(recruiting);
-        if original.is_none() {
+            .child(event_parts::steps_line(
+                p,
+                vec![
+                    t("Crest and name").into_owned(),
+                    t("About the team").into_owned(),
+                    t("Recruiting").into_owned(),
+                ],
+                step,
+                self.reached,
+                move |to, _, cx| v.update(cx, |f, cx| f.go_step(to, cx)),
+            ))
+            .when(step == 0, |d| d.child(identity))
+            .when(step == 1, |d| d.child(about).child(banner_box))
+            .when(step == LAST_STEP, |d| d.child(recruiting));
+        if original.is_none() && step == LAST_STEP {
             out = out.child(
                 hrow()
                     .gap(px(6.))
                     .items_center()
-                    .child(icon("info", 14., tok::fg_secondary()))
+                    .child(icon("info", 16., tok::fg_secondary()))
                     .child(note(super::tf(
                         "{0, plural, one {You become the captain. A person can be in up to # team.} other {You become the captain. A person can be in up to # teams.}}",
                         &[kit::n(limits::TEAMS_PER_USER)],
@@ -1259,24 +1320,42 @@ impl TeamForm {
         if let Some(e) = &self.error {
             out = out.child(problem(e));
         }
-        let (v1, st) = (view.clone(), self.state.clone());
+        let (v1, v2, v3, st) = (view.clone(), view.clone(), view.clone(), self.state.clone());
         out.child(
             hrow()
+                .w_full()
+                .items_center()
                 .gap(px(8.))
-                .child(
-                    parts::button(
-                        p,
-                        "team-form-submit",
-                        if original.is_some() { t("Save") } else { t("Create team") }.into_owned(),
-                        Variant::Filled,
+                .when(step > 0, |d| {
+                    d.child(
+                        parts::button(p, "team-form-back", t("Back").into_owned(), Variant::Text)
+                            .on_click(move |_, _, cx| v2.update(cx, |f, cx| f.go_step(f.step.saturating_sub(1), cx))),
                     )
-                    .when(self.pending || self.uploading, |d| d.opacity(0.5))
-                    .on_click(move |_, _, cx| v1.update(cx, |this, cx| this.submit(cx))),
-                )
+                })
+                .child(div().flex_1())
                 .child(
                     parts::button(p, "team-form-cancel", t("Cancel").into_owned(), Variant::Text)
                         .on_click(move |_, _, cx| open_team(&st, cx, back.clone())),
-                ),
+                )
+                .when(original.is_some() || step == LAST_STEP, |d| {
+                    d.child(
+                        parts::button(
+                            p,
+                            "team-form-submit",
+                            if original.is_some() { t("Save") } else { t("Create team") }.into_owned(),
+                            if step == LAST_STEP { Variant::Filled } else { Variant::Tonal },
+                        )
+                        .when(self.pending || self.uploading, |d| d.opacity(0.5))
+                        .on_click(move |_, _, cx| v1.update(cx, |this, cx| this.submit(cx))),
+                    )
+                })
+                .when(step < LAST_STEP, |d| {
+                    d.child(
+                        parts::button(p, "team-form-next", t("Next").into_owned(), Variant::Filled)
+                            .min_w(px(100.))
+                            .on_click(move |_, _, cx| v3.update(cx, |f, cx| f.next_step(cx))),
+                    )
+                }),
         )
         .into_any_element()
     }

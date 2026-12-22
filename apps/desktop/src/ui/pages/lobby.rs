@@ -168,26 +168,7 @@ fn pinned_row(
     label: String,
     current: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    hrow()
-        .id(id)
-        .items_center()
-        .gap(px(12.))
-        .min_h(px(34.))
-        .mx(px(8.))
-        .px(px(8.))
-        .rounded(px(8.))
-        .text_size(px(15.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .cursor_pointer()
-        .text_color(if current {
-            tok::fg_primary()
-        } else {
-            tok::fg_secondary()
-        })
-        .when(current, |d| d.bg(tok::nav_selected()))
-        .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
-        .child(glyph)
-        .child(label)
+    crate::ui::sidebar::top_row(id, glyph, label, current)
 }
 
 /// `LobbyLink`: the "Lobby" row at the top of the channel list, for

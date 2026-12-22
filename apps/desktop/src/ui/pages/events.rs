@@ -2214,31 +2214,15 @@ pub fn events_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<A
     let live = events.iter().find(|e| status(e) == "Active").cloned();
     let current = matches!(&crate::ui::sidebar::list_route(s), Route::ServerEvents { server: sv, .. } if sv == server);
     let (st, sv) = (state.clone(), server.to_owned());
-    let row = hrow()
-        .id(SharedString::from(format!("events-link-{server}")))
-        .items_center()
-        .gap(px(12.))
-        .min_h(px(34.))
-        .mx(px(8.))
-        .mt(px(8.))
-        .px(px(8.))
-        .rounded(px(8.))
-        .cursor_pointer()
-        .text_size(px(15.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .when(current, |d| d.bg(tok::nav_selected()).text_color(tok::fg_primary()))
-        .when(!current, |d| d.text_color(tok::fg_secondary()).hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
-        .on_click(move |_, _, cx| open_event(&st, &sv, None, cx))
-        .child(kit::icon("calendar", 20., if current { tok::fg_primary() } else { tok::fg_secondary() }))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .text_ellipsis()
-                .whitespace_nowrap()
-                .child(t_ctx("scheduled events", "Events").into_owned()),
-        )
+    // a press opens the events window (events_window.rs); the page with its
+    // tabs and calendar is one press further
+    let row = crate::ui::sidebar::top_row(
+        SharedString::from(format!("events-link-{server}")),
+        kit::icon("calendar", 20., if current { tok::fg_primary() } else { tok::fg_secondary() }),
+        t_ctx("scheduled events", "Events").into_owned(),
+        current,
+    )
+    .on_click(move |_, window, cx| crate::ui::modals::events_window::open(window, cx, &st, &sv))
         .when(count > 0, |d| {
             d.child(
                 div()

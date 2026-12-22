@@ -66,14 +66,15 @@ pub fn server_stats(state: &Entity<AppState>, server: &str, cx: &App) -> Option<
     let s = state.read(cx);
     let srv = s.store.servers.get(server)?;
     let stats = srv.stats.as_ref().filter(|v| !v.is_empty())?;
-    let mut section = v_flex().flex_none().gap(px(1.)).pb(px(6.)).child(
+    let mut section = v_flex().flex_none().gap(px(2.)).child(
         // same look as a category title
         div()
             .pt(px(14.))
-            .px(px(16.))
+            .px(px(18.))
             .pb(px(4.))
-            .text_size(px(11.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(px(14.))
+            .line_height(px(18.))
+            .font_weight(FontWeight::MEDIUM)
             .text_color(tok::fg_muted())
             .child(t("Server stats").into_owned()),
     );
@@ -90,13 +91,13 @@ pub fn server_stats(state: &Entity<AppState>, server: &str, cx: &App) -> Option<
             hrow()
                 .id(SharedString::from(format!("server-stat-{i}")))
                 .items_center()
-                .gap(px(8.))
-                .min_h(px(34.))
-                .mx(px(6.))
-                .px(px(8.))
-                .rounded(px(6.))
+                .gap(px(10.))
+                .min_h(px(crate::ui::sidebar::ROW))
+                .mx(px(8.))
+                .px(px(10.))
+                .rounded(px(8.))
                 .text_color(tok::fg_secondary())
-                .text_size(px(15.))
+                .text_size(px(16.))
                 .font_weight(FontWeight::MEDIUM)
                 .tooltip(|window, cx| {
                     crate::ui::kit::tooltip::tooltip(t("Updates by itself. Nobody can open it.").into_owned())(window, cx)
@@ -208,32 +209,15 @@ pub fn tournaments_link(state: &Entity<AppState>, server: &str, cx: &App) -> Opt
     let (st, sv) = (state.clone(), server.to_owned());
     let fg = if current { tok::fg_primary() } else { tok::fg_secondary() };
     Some(
-        hrow()
-            .id(SharedString::from(format!("tournaments-link-{server}")))
-            .items_center()
-            .gap(px(12.))
-            .min_h(px(34.))
-            .mx(px(8.))
-            .px(px(8.))
-            .rounded(px(8.))
-            .cursor_pointer()
-            .text_size(px(15.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .when(current, |d| d.bg(tok::nav_selected()).text_color(tok::fg_primary()))
-            .when(!current, |d| d.text_color(tok::fg_secondary()).hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+        crate::ui::sidebar::top_row(
+            SharedString::from(format!("tournaments-link-{server}")),
+            icon("trophy", 20., fg),
+            t("Tournaments").into_owned(),
+            current,
+        )
             .on_click(move |_, _, cx| {
                 st.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server: sv.clone(), path: vec![] }, cx))
             })
-            .child(icon("trophy", 20., fg))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .whitespace_nowrap()
-                    .child(t("Tournaments").into_owned()),
-            )
             .when(live, |d| d.child(super::tournaments::parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true)))
             .into_any_element(),
     )

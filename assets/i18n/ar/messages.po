@@ -52762,3 +52762,115 @@ msgstr "{0, plural, =0 {لم يُستخدم بعد} one {استُخدم مرة �
 #: apps/desktop/src/ui/profile/designs.rs
 msgid "Your creations"
 msgstr "إبداعاتك"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Location"
+msgstr "المكان"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Event info"
+msgstr "معلومات الفعالية"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Create event"
+msgstr "إنشاء فعالية"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Where is your event?"
+msgstr "أين تقام فعاليتك؟"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "So no one gets lost on where to go."
+msgstr "حتى يعرف الجميع إلى أين يذهبون."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Talk together with voice, video and screen sharing."
+msgstr "تحدّثوا معًا بالصوت والفيديو ومشاركة الشاشة."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Meet in the chat, for questions and announcements."
+msgstr "التقوا في الدردشة، للأسئلة والإعلانات."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "A link, another app or a place in person."
+msgstr "رابط أو تطبيق آخر أو مكان على أرض الواقع."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "What's your event about?"
+msgstr "ما موضوع فعاليتك؟"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Fill out the details of your event."
+msgstr "أدخل تفاصيل فعاليتك."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Event topic"
+msgstr "موضوع الفعالية"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Start date"
+msgstr "تاريخ البدء"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Start time"
+msgstr "وقت البدء"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "End date"
+msgstr "تاريخ الانتهاء"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "End time"
+msgstr "وقت الانتهاء"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Event frequency"
+msgstr "تكرار الفعالية"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Cover image"
+msgstr "صورة الغلاف"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "We recommend an image at least 1280 px wide and 720 px tall."
+msgstr "ننصح بصورة عرضها 1280 بكسل على الأقل وارتفاعها 720 بكسل."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Upload cover image"
+msgstr "رفع صورة غلاف"
+
+#: apps/desktop/src/ui/modals/event_parts.rs
+msgid "More options"
+msgstr "خيارات أخرى"
+
+#: apps/desktop/src/ui/modals/event_parts.rs
+msgid "Fewer options"
+msgstr "خيارات أقل"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Here's a preview of your event."
+msgstr "هذه معاينة لفعاليتك."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "This is how members will see it."
+msgstr "هكذا سيراها الأعضاء."
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "There are no upcoming events."
+msgstr "لا توجد فعاليات قادمة."
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "Schedule an event for any planned activity in your server."
+msgstr "جدوِل فعالية لأي نشاط تخطط له في سيرفرك."
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "You can let other people create events."
+msgstr "يمكنك السماح لآخرين بإنشاء الفعاليات."
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "Server settings > Roles"
+msgstr "إعدادات السيرفر > الأدوار"
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "All events"
+msgstr "كل الفعاليات"

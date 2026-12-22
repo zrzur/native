@@ -1871,7 +1871,7 @@ fn muted(text: String) -> gpui::Div {
         .text_size(px(13.))
         .line_height(px(20.))
         .text_color(tok::fg_muted())
-        .child(kit::says(text))
+        .child(crate::ui::dir_text::says(text))
 }
 
 fn legend(text: String) -> gpui::Div {
@@ -1896,12 +1896,12 @@ fn field_error(text: String) -> AnyElement {
     kit::start(div())
         .text_size(px(13.))
         .text_color(tok::danger())
-        .child(kit::says(text))
+        .child(crate::ui::dir_text::says(text))
         .into_any_element()
 }
 
 fn text_el(text: String) -> gpui::Div {
-    kit::start(div()).child(kit::says(text))
+    kit::start(div()).child(crate::ui::dir_text::says(text))
 }
 
 fn bullet(text: String) -> gpui::Div {
@@ -1909,7 +1909,7 @@ fn bullet(text: String) -> gpui::Div {
         .gap(px(8.))
         .items_start()
         .child(div().child("•"))
-        .child(kit::start(div()).flex_1().min_w_0().child(kit::says(text)))
+        .child(kit::start(div()).flex_1().min_w_0().child(crate::ui::dir_text::says(text)))
 }
 
 /// `Notice` / `ErrorBox`: the box (`--z-box-*`) with a 4px line in `tone`

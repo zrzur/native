@@ -307,12 +307,22 @@ pub struct Frame {
     a11y_title: Option<SharedString>,
     /// (lane events) the body's scroll, when the dialog wants to move it
     scroll: Option<gpui::ScrollHandle>,
+    /// a dialog of steps: their line stays over the scrolling body
+    steps: Option<AnyElement>,
 }
 
 impl Frame {
     /// (lane events) let the dialog's own code scroll its body
     pub fn track_scroll(mut self, handle: &gpui::ScrollHandle) -> Self {
         self.scroll = Some(handle.clone());
+        self
+    }
+
+    /// A dialog of steps (`event_parts::steps_line`): 16 px in, the steps
+    /// over the body, the buttons under it 40 high and at least 100 wide
+    pub fn steps(mut self, line: impl IntoElement) -> Self {
+        self.steps = Some(line.into_any_element());
+        self.actions_at_end = true;
         self
     }
 
@@ -333,6 +343,7 @@ impl Frame {
             max_height: 640.,
             a11y_title: None,
             scroll: None,
+            steps: None,
         }
     }
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
@@ -441,7 +452,7 @@ pub fn spinner(color: Hsla, id: impl Into<ElementId>) -> impl IntoElement {
     .into_any_element()
 }
 
-fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: bool, pair: bool) -> Vec<AnyElement> {
+fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: bool, pair: bool, stepped: bool) -> Vec<AnyElement> {
     let n = actions.len();
     actions
         .into_iter()
@@ -463,6 +474,9 @@ fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: b
             if v == ActionVariant::Success {
                 b = b.bg(p.success).text_color(tk().on_success);
             }
+            if stepped {
+                b = b.h(px(40.)).text_size(px(16.)).when(!a.start, |b| b.min_w(px(100.)));
+            }
             if pair {
                 b = b.flex_1().min_w_0().h(px(40.));
             }
@@ -473,8 +487,8 @@ fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: b
             }
             b = b.child(div().text_color(fg).child(a.text.clone()));
             if a.start {
-                // the row is reversed in RTL, so the margin is on the same side
-                b = b.mr_auto();
+                // to the start of the row: the left, the right in Arabic
+                b = if crate::ui::is_rtl() { b.ml_auto() } else { b.mr_auto() };
             }
             if disabled {
                 b.opacity(0.5).cursor_default().into_any_element()
@@ -498,8 +512,9 @@ impl RenderOnce for Frame {
         let has_header = self.title.is_some() || self.description.is_some();
         let has_title = self.title.is_some();
         let n = self.actions.len();
+        let stepped = self.steps.is_some();
         let pair = n == 2 && !self.actions.iter().any(|a| a.start) && !self.actions_at_end;
-        let buttons = if n > 0 { action_buttons(&p, self.actions, self.tone, self.disabled, pair) } else { vec![] };
+        let buttons = if n > 0 { action_buttons(&p, self.actions, self.tone, self.disabled, pair, stepped) } else { vec![] };
         let (end_buttons, bottom_buttons) =
             if n == 0 { (None, None) } else if self.actions_at_end { (Some(buttons), None) } else { (None, Some(buttons)) };
         let creation = self.creation;
@@ -523,7 +538,7 @@ impl RenderOnce for Frame {
             .relative()
             .w_full()
             .max_h(px(max_h))
-            .when(!self.bare, |d| d.p(px(20.)))
+            .when(!self.bare, |d| d.p(px(if stepped { 16. } else { 20. })))
             .text_color(p.fg_primary)
             // Arabic: title, description and body text start on the right
             // (inherited by every text inside; inputs keep their own)
@@ -585,6 +600,7 @@ impl RenderOnce for Frame {
                         .child(crate::ui::kit::alive::sensor("dialog-close")),
                 )
             })
+            .children(self.steps)
             .child(
                 div()
                     .id("dialog-body")

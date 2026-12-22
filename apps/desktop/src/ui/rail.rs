@@ -24,6 +24,55 @@ use crate::theme::sizes;
 /// (`--z-account-panel-space` 64 + `--z-dock-gap` 8).
 pub const DOCK_SPACE: f32 = 72.;
 
+thread_local! {
+    /// The account card's height as last drawn: the voice section makes it
+    /// taller, and the lists' last rows were under it, out of reach.
+    static DOCK_H: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
+}
+
+/// The room the lists keep for the card over them, as it is now
+pub fn dock_space() -> f32 {
+    dock_space_for(DOCK_H.with(std::cell::Cell::get))
+}
+
+fn dock_space_for(card: f32) -> f32 {
+    (card + 2. * super::dock::GAP).max(DOCK_SPACE)
+}
+
+/// Laid over the card: tells the lists its height, and draws again when it
+/// changed (a call began or ended, its section grew)
+pub fn dock_probe() -> impl IntoElement {
+    gpui::canvas(
+        |b, window, cx| {
+            let h = f32::from(b.size.height);
+            if (DOCK_H.with(|c| c.replace(h)) - h).abs() > 0.5 {
+                super::kit::remeasure::redraw(window, cx);
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// The small card (no lists beside the rail)
+pub fn dock_small() {
+    DOCK_H.with(|c| c.set(0.));
+}
+
+#[cfg(test)]
+mod dock_tests {
+    #[test]
+    fn the_lists_end_above_the_card() {
+        // the account row alone, then with a call's section over it
+        assert_eq!(super::dock_space_for(0.), super::DOCK_SPACE);
+        assert_eq!(super::dock_space_for(super::super::dock::BAR_H), super::DOCK_SPACE);
+        assert_eq!(super::dock_space_for(150.), 166.);
+    }
+}
+
 pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
     let s = state.read(cx);
     let rtl = super::is_rtl();
@@ -39,8 +88,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         .items_center()
         .gap(px(8.))
         .pt(px(12.))
-        .pb(px(12. + DOCK_SPACE))
-        .overflow_y_scroll();
+        .pb(px(12. + dock_space()))
+        .overflow_y_scroll()
+        .track_scroll(&super::scrolling::handle("rail"));
 
     // Home: the bare mark on a tile, its pending friend requests, Beta under it
     let requests = s.store.incoming_requests().len();

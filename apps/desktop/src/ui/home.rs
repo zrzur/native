@@ -987,7 +987,7 @@ impl HomeView {
                                 kit::says(t("Nothing planned this month.").into_owned())
                             }),
                     )
-                    .child(div().text_center().text_color(tok::fg_muted()).child(kit::says(
+                    .child(div().text_center().text_color(tok::fg_muted()).child(crate::ui::dir_text::says(
                         t("Events you answer, tournaments you join and anything you add yourself show up here.").into_owned(),
                     )));
             }

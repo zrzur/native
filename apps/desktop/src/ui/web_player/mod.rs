@@ -118,18 +118,7 @@ pub fn forget_players() {
     save(&c);
 }
 
-/// A press on a player's picture: the site is allowed from now on
-/// (`allowMediaPlayer`) and this player loads and starts.
-pub fn press(consent_key: &str, embed: &str) {
-    let mut c = consent().lock();
-    if !c.allowed.iter().any(|a| a == consent_key) {
-        c.allowed.push(consent_key.to_owned());
-        save(&c);
-    }
-    c.pressed.insert(embed.to_owned());
-}
-
-/// (0058) "Play here": this one player loads and starts, nothing is saved
+/// A press on a player: this one loads and starts, nothing is saved
 /// and no other player does; once it closes (`closed`) its picture is back.
 pub fn press_here(embed: &str) {
     consent().lock().pressed.insert(embed.to_owned());
@@ -147,13 +136,6 @@ pub fn closed(embed: &str) {
 pub fn loads(embed: &str, save_data: bool) -> bool {
     let c = consent().lock();
     c.pressed.contains(embed) || (c.always && !save_data)
-}
-
-/// (27.0.1) Whether a press on a player's card plays it inside the app
-/// ("Always load media players", off by default): else the card opens the
-/// site in the browser, and only its "Play here" makes a web view
-pub fn inline_enabled() -> bool {
-    supported() && consent().lock().always
 }
 
 /// Whether a press loaded this player (its address then asks to start).

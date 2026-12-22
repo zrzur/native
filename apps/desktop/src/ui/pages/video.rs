@@ -257,6 +257,10 @@ impl Video {
             _ => vec![],
         }
     }
+    /// Its player's name on the video page (ui/web_player)
+    pub fn player_key(&self) -> String {
+        format!("video:{}:{}", self.site, self.id)
+    }
     /// `videoPath` as a route
     pub fn route(&self) -> Route {
         Route::Video { site: Some(self.site.to_owned()), id: Some(self.id.clone()) }
@@ -781,7 +785,7 @@ impl Page {
         let audio = shape == Shape::Audio;
         let sign = if audio { L::Music } else { L::Play };
         // (0058) this video was asked for here ("Play here"), or players are on
-        let key = format!("video:{}:{}", video.site, video.id);
+        let key = video.player_key();
         let supported = crate::ui::web_player::supported();
         let plays = supported && crate::ui::web_player::loads(&key, false) && !crate::ui::web_player::failed(&key);
         // while it plays the way to the site stays at hand, in the header
@@ -855,6 +859,8 @@ impl Page {
         });
         let cover = self.cover(&video, cx);
         let pictured = cover.is_some();
+        // the big sign plays too, as anyone expects of it
+        let sign_key = here.is_some().then(|| video.player_key());
         v_flex()
             .size_full()
             .child(header(Icon::new(sign.clone()).size(px(22.)).text_color(tok::icon_muted()).into_any_element(), name.to_owned()))
@@ -876,7 +882,17 @@ impl Page {
                             .items_center()
                             .justify_center()
                             .gap(px(16.))
-                            .child(Icon::new(sign).size(px(56.)).text_color(if pictured { gpui::white().into() } else { tok::fg_muted() }))
+                            .child(
+                                div()
+                                    .id("video-sign")
+                                    .when_some(sign_key, |d, key| {
+                                        d.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| {
+                                            crate::ui::web_player::press_here(&key);
+                                            cx.notify();
+                                        }))
+                                    })
+                                    .child(Icon::new(sign).size(px(56.)).text_color(if pictured { gpui::white().into() } else { tok::fg_muted() })),
+                            )
                             .child(
                                 div()
                                     .text_size(px(22.))

@@ -35,6 +35,7 @@ use zrzur_core::permissions::{Permission, can, has, server_permissions};
 use zrzur_i18n::{t, t_ctx};
 
 use super::community::act;
+use super::event_parts;
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use super::kit;
 use crate::state::{AppState, Route};
@@ -236,6 +237,20 @@ pub fn date_time_field<V: 'static>(
     pick: fn(&mut V) -> &mut DatePick,
     on_change: fn(&mut V, DateTime<Local>, &mut Window, &mut Context<V>),
 ) -> AnyElement {
+    date_time_look(p, props, None, me, pick, on_change)
+}
+
+/// [`date_time_field`] as the steps of an event show it: the day and the
+/// time are two fields with their own names (`halves`), 40 high.
+fn date_time_look<V: 'static>(
+    p: &Palette,
+    props: DateFieldProps,
+    halves: Option<(String, String)>,
+    me: WeakEntity<V>,
+    pick: fn(&mut V) -> &mut DatePick,
+    on_change: fn(&mut V, DateTime<Local>, &mut Window, &mut Context<V>),
+) -> AnyElement {
+    let split = halves.is_some();
     let id = props.id;
     let value = props.value;
     let min = props.min;
@@ -267,8 +282,8 @@ pub fn date_time_field<V: 'static>(
         .id(SharedString::from(format!("{id}-day")))
         .flex_1()
         .min_w_0()
-        .h(px(44.))
-        .px(px(14.))
+        .h(px(if split { 40. } else { 44. }))
+        .px(px(if split { 12. } else { 14. }))
         .gap(px(10.))
         .items_center()
         .rounded(px(crate::ui::kit::shape::field()))
@@ -279,8 +294,9 @@ pub fn date_time_field<V: 'static>(
         .text_color(if value.is_some() { p.fg_primary } else { p.fg_muted })
         .when(disabled, |d| d.opacity(0.5))
         .when(!disabled, |d| d.cursor_pointer().hover(move |d| d.border_color(field_hover)).on_click(toggle))
-        .child(Icon::new(L::Calendar).size(px(18.)).text_color(p.fg_secondary))
-        .child(div().flex_1().min_w_0().truncate().child(day_label));
+        .when(!split, |d| d.child(Icon::new(L::Calendar).size(px(18.)).text_color(p.fg_secondary)))
+        .child(div().flex_1().min_w_0().truncate().child(crate::ui::dir_text::name_one(day_label)))
+        .when(split, |d| d.child(Icon::new(L::Calendar).size(px(18.)).text_color(p.fg_secondary)));
 
     // the time list: every quarter hour, and the value's own time if it is
     // off them (an older event), so it is shown and kept
@@ -317,7 +333,7 @@ pub fn date_time_field<V: 'static>(
             p,
             SharedString::from(format!("{id}-time")),
             current,
-            150.,
+            if split { event_parts::HALF } else { 104. },
             menu,
         ))
     };
@@ -326,25 +342,39 @@ pub fn date_time_field<V: 'static>(
         .w_full()
         .min_w_0()
         .gap(px(8.))
-        .child(
-            start(div())
-                .text_size(px(12.))
-                .line_height(px(16.))
-                .font_weight(FontWeight(650.))
-                .text_color(p.fg_muted)
-                .child(props.label),
-        )
-        .child(hrow().w_full().gap(px(8.)).items_center().child(day_button).child(time))
-        .child(
-            hrow()
-                .gap(px(6.))
-                .items_center()
-                .text_size(px(12.))
-                .line_height(px(16.))
-                .text_color(p.fg_muted)
-                .child(Icon::new(L::Globe).size(px(14.)))
-                .child(zone_label(value.unwrap_or_else(Local::now))),
-        );
+        .map(|d| match halves {
+            Some((day, at)) => d.child(
+                hrow()
+                    .w_full()
+                    .gap(px(16.))
+                    .items_start()
+                    .child(event_parts::labelled(p, day, true, hrow().w_full().child(day_button)).flex_1())
+                    .child(event_parts::labelled(p, at, true, time).w(px(event_parts::HALF)).flex_none()),
+            ),
+            None => d
+                .child(
+                    start(div())
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .font_weight(FontWeight(650.))
+                        .text_color(p.fg_muted)
+                        .child(props.label),
+                )
+                .child(hrow().w_full().gap(px(8.)).items_center().child(day_button).child(time)),
+        })
+        // side by side the zone is said once, under the start
+        .when(!split || id != "server-event-end", |d| {
+            d.child(
+                hrow()
+                    .gap(px(6.))
+                    .items_center()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(p.fg_muted)
+                    .child(Icon::new(L::Globe).size(px(14.)))
+                    .child(zone_label(value.unwrap_or_else(Local::now))),
+            )
+        });
 
     if state.open && !disabled {
         col = col.child(calendar(p, id, state.cursor, value, min, me, pick, on_change));
@@ -1465,10 +1495,13 @@ pub fn open_server_event_editor(
     event: Option<Value>,
 ) -> Entity<ServerEventEditor> {
     let view = cx.new(|cx| ServerEventEditor::new(window, cx, state, server, event));
-    frame::open(window, cx, Size::Lg, true, view.clone());
+    frame::open(window, cx, Size::Px(event_parts::DIALOG), true, view.clone());
     super::dev_view(cx, &view, ServerEventEditor::dev);
     view
 }
+
+/// The review is the last of the three steps
+const LAST_STEP: usize = 2;
 
 pub struct ServerEventEditor {
     state: Entity<AppState>,
@@ -1509,6 +1542,14 @@ pub struct ServerEventEditor {
     clash_key: String,
     clashes: Vec<String>,
     clash_asked: u64,
+    /// where the person is: the place, the event, the review
+    step: usize,
+    /// the furthest step they have been to
+    reached: usize,
+    /// a kind of place was chosen (nothing is chosen for a new event)
+    placed: bool,
+    /// the rest of the options are open
+    more: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -1570,7 +1611,9 @@ impl ServerEventEditor {
                 .and_then(|c| serde_json::from_value::<v0::File>(c.clone()).ok())
                 .and_then(|f| crate::ui::avatar::file_url(s, &f))
                 .map(Cover::Stored)
-                .unwrap_or(Cover::None)
+                // every event has its cover: a new one starts with a ready
+                // one, so the steps go on without choosing a picture
+                .unwrap_or(if ex.is_some() { Cover::None } else { Cover::Ready(1) })
         };
         let me_id = state.read(cx).store.me.clone().unwrap_or_default();
         let creator = ex.map(|e| js(e, "creator").to_owned()).filter(|c| !c.is_empty()).unwrap_or(me_id);
@@ -1650,6 +1693,10 @@ impl ServerEventEditor {
             clash_key: String::new(),
             clashes: vec![],
             clash_asked: 0,
+            step: 0,
+            reached: if event.is_some() { LAST_STEP } else { 0 },
+            placed: event.is_some(),
+            more: false,
             _subs: subs,
             existing: event,
         }
@@ -1671,6 +1718,10 @@ impl ServerEventEditor {
                 _ => Place::Voice,
             }),
             "end" => self.has_end = arg != "off",
+            // `step <1-3>`, `next`, `more`
+            "step" => self.go(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), cx),
+            "next" => self.next(window, cx),
+            "more" => self.more = !self.more,
             "cover" => {
                 self.cover = arg.parse::<usize>().ok().filter(|i| *i < 5).map(Cover::Ready).unwrap_or(Cover::None)
             }
@@ -1724,6 +1775,7 @@ impl ServerEventEditor {
             self.channel.clear();
         }
         self.kind = next;
+        self.placed = true;
     }
 
     /// The first channel of the kind, until one is picked; an event's own
@@ -1802,32 +1854,37 @@ impl ServerEventEditor {
         self.submit(true, window, cx);
     }
 
-    /// `save`: the checks in plain words first, then the cover upload and
-    /// the create or edit call. One press, one event.
-    fn submit(&mut self, draft: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.saving {
-            return;
-        }
-        self.error = None;
-        let starts = self.start;
-        let ends = if self.has_end { self.end } else { None };
-        let start_changed = match &self.existing {
+    fn start_changed(&self) -> bool {
+        match &self.existing {
             None => true,
             Some(e) => {
-                starts.map(|s| s.timestamp_millis()) != parse_time(js(e, "starts_at")).map(|s| s.timestamp_millis())
+                self.start.map(|s| s.timestamp_millis())
+                    != parse_time(js(e, "starts_at")).map(|s| s.timestamp_millis())
             }
-        };
-        let problem = if self.title.read(cx).value().trim().is_empty() {
+        }
+    }
+
+    /// What is missing in a step, before anything is sent.
+    fn problem_at(&self, step: usize, cx: &App) -> Option<&'static str> {
+        if step == 0 {
+            return if self.kind == Place::External && !location_is_safe(&self.location.read(cx).value()) {
+                Some("location")
+            } else if !self.placed || self.place(cx).is_none() {
+                Some("place")
+            } else {
+                None
+            };
+        }
+        let ends = if self.has_end { self.end } else { None };
+        if self.title.read(cx).value().trim().is_empty() {
             Some("title")
-        } else if let Some(p) = event_time_problem(starts, ends, Local::now(), start_changed) {
+        } else if let Some(p) = event_time_problem(self.start, ends, Local::now(), self.start_changed()) {
             Some(p)
-        } else if self.kind == Place::External && !location_is_safe(&self.location.read(cx).value()) {
-            Some("location")
-        } else if self.place(cx).is_none() {
-            Some("place")
         } else if !self.invited_only && self.visibility == Visibility::Roles && self.roles.is_empty() {
             Some("roles")
-        } else if !self.invited_only && self.visibility == Visibility::Invited && self.invited.read(cx).value.is_empty()
+        } else if !self.invited_only
+            && self.visibility == Visibility::Invited
+            && self.invited.read(cx).value.is_empty()
         {
             Some("invited")
         } else if self.limited && self.seat_count(cx).is_none() {
@@ -1838,12 +1895,57 @@ impl ServerEventEditor {
             Some("cover")
         } else {
             None
-        };
-        self.problem = problem;
-        if problem.is_some() {
-            cx.notify();
+        }
+    }
+
+    fn go(&mut self, step: usize, cx: &mut Context<Self>) {
+        self.step = step.min(LAST_STEP);
+        self.reached = self.reached.max(self.step);
+        self.problem = None;
+        self.start_pick.open = false;
+        self.end_pick.open = false;
+        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        cx.notify();
+    }
+
+    fn next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.problem = self.problem_at(self.step, cx);
+        match self.problem {
+            // these are among the rest of the options: show them
+            Some("roles" | "invited" | "seats") => self.more = true,
+            Some(_) => {}
+            None if self.step == LAST_STEP => return self.publish(window, cx),
+            None => {
+                self.go(self.step + 1, cx);
+                if self.step == 1 && self.title.read(cx).value().is_empty() {
+                    self.title.update(cx, |s, cx| s.focus(window, cx));
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn back(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.go(self.step.saturating_sub(1), cx);
+    }
+
+    /// `save`: the checks in plain words first, then the cover upload and
+    /// the create or edit call. One press, one event.
+    fn submit(&mut self, draft: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.saving {
             return;
         }
+        self.error = None;
+        // the first step with something missing opens, and says it
+        if let Some((step, code)) = (0..LAST_STEP).find_map(|n| self.problem_at(n, cx).map(|c| (n, c))) {
+            self.go(step, cx);
+            self.problem = Some(code);
+            return;
+        }
+        self.problem = None;
+        let starts = self.start;
+        let ends = if self.has_end { self.end } else { None };
+        let start_changed = self.start_changed();
         let Some(starts) = starts else { return };
         let where_ = self.place(cx).unwrap_or(Value::Null);
         let title = self.title.read(cx).value().trim().to_owned();
@@ -2095,67 +2197,6 @@ impl ServerEventEditor {
     }
 }
 
-/// `ChoiceCards`: equal cards in a row, the chosen one with the accent
-/// border on a 7% accent wash and a filled ring.
-fn choice_cards<V: 'static>(
-    p: &Palette,
-    value: Place,
-    options: Vec<(Place, String, L)>,
-    me: WeakEntity<V>,
-    on_change: fn(&mut V, Place),
-) -> impl IntoElement {
-    let hover = parts::field_border_hover();
-    hrow().w_full().gap(px(8.)).children(options.into_iter().map(|(v, label, icon)| {
-        let checked = v == value;
-        let me = me.clone();
-        v_flex()
-            .id(SharedString::from(format!("place-{}", v.key())))
-            .flex_1()
-            .min_w_0()
-            .min_h(px(64.))
-            .p(px(12.))
-            .gap(px(8.))
-            .rounded(px(frame::BOX_RADIUS))
-            .border_1()
-            .border_color(if checked { p.accent } else { frame::box_border() })
-            .bg(if checked { p.accent.opacity(0.07) } else { frame::box_bg() })
-            .cursor_pointer()
-            .when(!checked, |d| d.hover(move |d| d.border_color(hover)))
-            .on_click(move |_, _, cx| {
-                let _ = me.update(cx, |this, cx| {
-                    on_change(this, v);
-                    cx.notify();
-                });
-            })
-            .child(
-                hrow()
-                    .w_full()
-                    .justify_between()
-                    .items_center()
-                    .child(Icon::new(icon).size(px(20.)).text_color(if checked {
-                        p.accent_text
-                    } else {
-                        p.fg_secondary
-                    }))
-                    .child(
-                        div()
-                            .size(px(16.))
-                            .rounded_full()
-                            .border(px(if checked { 5. } else { 2. }))
-                            .border_color(if checked { p.accent } else { p.fg_muted }),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(px(14.))
-                    .line_height(px(18.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(p.fg_primary)
-                    .child(label),
-            )
-    }))
-}
-
 fn select_menu<V: 'static>(
     me: WeakEntity<V>,
     options: Vec<(String, String)>,
@@ -2206,98 +2247,251 @@ impl Render for ServerEventEditor {
         let me = cx.entity();
         let weak = me.downgrade();
         let existing = self.existing.is_some();
-        let active = self.active();
-        let can_manage = self.can_manage(cx);
-        let start = self.start.unwrap_or(self.initial_start);
-        let wide = 440.;
-        let hint = |s: String| div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(s);
-
-        // how it shows in the list, as it is typed
-        let title_now = self.title.read(cx).value().trim().to_owned();
-        let place_name = if self.kind == Place::External {
-            Some(self.location.read(cx).value().trim().to_owned())
-                .filter(|l| !l.is_empty())
-                .unwrap_or_else(|| t("Somewhere else").into_owned())
-        } else {
-            let id = self.chosen_channel(cx);
-            self.channels(cx).into_iter().find(|(c, _)| *c == id).map(|(_, n)| n).unwrap_or_else(|| {
-                if self.kind == Place::Voice { t("Voice channel") } else { t("Text channel") }.into_owned()
-            })
+        let body = match self.step {
+            0 => self.place_step(&p, &weak, window, cx),
+            1 => self.info_step(&p, &weak, window, cx),
+            _ => self.review_step(&p, cx),
         };
-        let (day, month) = crate::ui::pages::events::event_day(&json!({ "starts_at": iso(start) }));
-        let preview = parts::untitled().row(
-            parts::row(
-                "server-event-preview",
-                if title_now.is_empty() { t_ctx("scheduled events", "Title").into_owned() } else { title_now },
-            )
-            .icon_el(crate::ui::pages::events::date_mark(day, month, false))
-            .description_el(
-                hrow()
-                    .flex_wrap()
-                    .gap(px(8.))
-                    .child(fmt(start, "%a, %-d %b, %H:%M"))
-                    .child(div().text_color(p.fg_muted).child("·"))
-                    .child(place_name),
-            ),
-        );
+        let failure = |text: String| {
+            hrow()
+                .w_full()
+                .items_start()
+                .gap(px(8.))
+                .p(px(12.))
+                .rounded(px(frame::BOX_RADIUS))
+                .bg(frame::box_bg())
+                .border_1()
+                .border_color(frame::box_border())
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(p.fg_primary)
+                .child(Icon::new(L::CircleAlert).size(px(18.)).text_color(p.danger))
+                .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(text)))
+        };
+        let body = body
+            .when_some(self.problem, |d, code| d.child(failure(problem_text(code))))
+            .when_some(self.error.clone(), |d, e| d.child(failure(e)));
 
-        // Details
-        let mut details = crate::ui::settings::server::layout::form_panel();
-        if !existing {
+        let ready = match self.step {
+            0 => self.placed && self.place(cx).is_some(),
+            _ => !self.title.read(cx).value().trim().is_empty(),
+        };
+        let w = weak.clone();
+        let line = event_parts::steps_line(
+            &p,
+            vec![t("Location").into_owned(), t("Event info").into_owned(), t("Review").into_owned()],
+            self.step,
+            self.reached,
+            move |step, _, cx| {
+                let _ = w.update(cx, |this, cx| this.go(step, cx));
+            },
+        );
+        let last = self.step == LAST_STEP;
+        let mut f = Frame::new("server-event-editor")
+            .steps(line)
+            .track_scroll(&self.scroll)
+            .max_height(708.)
+            .disabled(self.saving)
+            .child(body);
+        if self.step > 0 {
+            f = f.action(
+                Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().on_click(act(&me, Self::back)),
+            );
+        }
+        f = if last && !existing {
+            f.action(
+                Action::new(t_ctx("event editor", "Save draft").into_owned())
+                    .variant(ActionVariant::Secondary)
+                    .on_click(act(&me, Self::save_draft)),
+            )
+        } else {
+            f.action(Action::cancel().variant(ActionVariant::Secondary))
+        };
+        f.action(
+            Action::new(
+                if !last {
+                    t("Next")
+                } else if existing {
+                    t("Save")
+                } else {
+                    t("Create event")
+                }
+                .into_owned(),
+            )
+            .disabled(!ready)
+            .loading(self.saving)
+            .on_click(act(&me, Self::next)),
+        )
+    }
+}
+
+impl ServerEventEditor {
+    /// Another event at this time and place: a warning, never a block.
+    fn clash_line(&self, p: &Palette) -> Option<gpui::Div> {
+        if self.clashes.is_empty() {
+            return None;
+        }
+        let names = self.clashes.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+        Some(
+            hrow()
+                .w_full()
+                .items_start()
+                .gap(px(8.))
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(p.fg_secondary)
+                .child(Icon::new(L::TriangleAlert).size(px(16.)).text_color(p.warning))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(crate::ui::dir_text::says(tf("At this time there is another event: {0}.", &[arg(names)]))),
+                ),
+        )
+    }
+
+    /// Step 1: where it is.
+    fn place_step(&mut self, p: &Palette, weak: &WeakEntity<Self>, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+        let wide = event_parts::WIDE;
+        let hint = |s: String| div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(s));
+        let mut col = v_flex().w_full().gap(px(16.)).child(
+            div().w_full().mb(px(8.)).child(event_parts::heading(
+                p,
+                t("Where is your event?").into_owned(),
+                t("So no one gets lost on where to go.").into_owned(),
+            )),
+        );
+        for (kind, id, icon, name, line) in [
+            (Place::Voice, "place-voice", L::Volume2, t("Voice channel"), t("Talk together with voice, video and screen sharing.")),
+            (Place::Text, "place-text", L::Hash, t("Text channel"), t("Meet in the chat, for questions and announcements.")),
+            (Place::External, "place-else", L::Globe, t("Somewhere else"), t("A link, another app or a place in person.")),
+        ] {
+            let on = self.placed && self.kind == kind;
+            let w = weak.clone();
+            col = col.child(event_parts::choice(p, id, icon, name.into_owned(), line.into_owned(), on, move |_, cx| {
+                let _ = w.update(cx, |this, cx| {
+                    this.change_kind(kind);
+                    this.problem = None;
+                    cx.notify();
+                });
+            }));
+            if !on {
+                continue;
+            }
+            // what this place needs, right under it
+            let channels = self.channels(cx);
+            col = col.child(if kind == Place::External {
+                event_parts::labelled(
+                    p,
+                    t("Address or link").into_owned(),
+                    true,
+                    kit::field("server-event-location", &self.location).render(window, cx),
+                )
+            } else if channels.is_empty() {
+                v_flex().w_full().child(hint(
+                    if kind == Place::Voice {
+                        t("This server has no voice channel you can see.")
+                    } else {
+                        t("This server has no text channel you can see.")
+                    }
+                    .into_owned(),
+                ))
+            } else {
+                let chosen = self.chosen_channel(cx);
+                let current = channels.iter().find(|(id, _)| *id == chosen).map(|(_, n)| n.clone()).unwrap_or_default();
+                frame::select_field(
+                    p,
+                    "server-event-channel",
+                    None,
+                    current,
+                    wide,
+                    select_menu(weak.clone(), channels, chosen, |v: &mut Self, id, _, _| v.channel = id),
+                )
+            });
+        }
+        if self.existing.is_none() {
             let mut options = vec![("blank".to_owned(), t("An empty event").into_owned())];
             options.extend(TEMPLATES.iter().map(|t| (t.0.to_owned(), template_text(t.0).0)));
             let current = options.iter().find(|(v, _)| *v == self.template).map(|(_, l)| l.clone()).unwrap_or_default();
-            details = details.child(frame::select_field(
-                &p,
-                "server-event-template",
-                Some(t("Start from").into_owned().into()),
-                current,
-                wide,
-                select_menu(weak.clone(), options, self.template.clone(), |v: &mut Self, id, window, cx| {
-                    v.use_template(&id, window, cx)
-                }),
+            col = col.child(event_parts::labelled(
+                p,
+                t("Start from").into_owned(),
+                false,
+                frame::select_field(
+                    p,
+                    "server-event-template",
+                    None,
+                    current,
+                    wide,
+                    select_menu(weak.clone(), options, self.template.clone(), |v: &mut Self, id, window, cx| {
+                        v.use_template(&id, window, cx)
+                    }),
+                ),
             ));
         }
-        details = details
-            .child(
-                kit::field("server-event-title", &self.title)
-                    .label(t_ctx("scheduled events", "Title").into_owned())
-                    .counter(100)
-                    .render(window, cx),
-            )
-            .child(textarea_field(
-                "server-event-description",
-                &self.description,
-                t("Description (optional)").into_owned(),
-                1000,
-                Some(t("Markdown works here.").into_owned()),
-                window,
-                cx,
-            ));
+        col
+    }
 
-        // Time
-        let mut time = crate::ui::settings::server::layout::form_panel().child(date_time_field(
-            &p,
-            DateFieldProps {
-                id: "server-event-start",
-                label: t("Starts").into_owned(),
-                value: self.start,
-                min: (!active).then(Local::now),
-                disabled: active,
-                helper: active.then(|| t("It has started, so the start stays as it is.").into_owned()),
-                error: None,
-                pick: self.start_pick,
-            },
-            weak.clone(),
-            |v: &mut Self| &mut v.start_pick,
-            Self::set_start,
-        ));
+    /// Step 2: what it is about, when, its picture; the rest of the options
+    /// behind one button.
+    fn info_step(&mut self, p: &Palette, weak: &WeakEntity<Self>, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+        let p = p.clone();
+        let weak = weak.clone();
+        let wide = event_parts::WIDE;
+        let active = self.active();
+        let can_manage = self.can_manage(cx);
+        let hint = |s: String| div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(s));
+        let length = self.title.read(cx).value().chars().count();
+
+        let mut col = v_flex()
+            .w_full()
+            .gap(px(16.))
+            .child(event_parts::heading(
+                &p,
+                t("What's your event about?").into_owned(),
+                t("Fill out the details of your event.").into_owned(),
+            ))
+            .child(
+                event_parts::labelled(
+                    &p,
+                    t("Event topic").into_owned(),
+                    true,
+                    kit::field("server-event-title", &self.title).render(window, cx),
+                )
+                // the count shows when the end is near
+                .when(length > 80, |d| {
+                    d.child(
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(if length >= 90 { p.warning } else { p.fg_muted })
+                            .child(format!("{length}/100")),
+                    )
+                }),
+            )
+            .child(date_time_look(
+                &p,
+                DateFieldProps {
+                    id: "server-event-start",
+                    label: String::new(),
+                    value: self.start,
+                    min: (!active).then(Local::now),
+                    disabled: active,
+                    helper: active.then(|| t("It has started, so the start stays as it is.").into_owned()),
+                    error: None,
+                    pick: self.start_pick,
+                },
+                Some((t("Start date").into_owned(), t("Start time").into_owned())),
+                weak.clone(),
+                |v: &mut Self| &mut v.start_pick,
+                Self::set_start,
+            ));
         if self.has_end {
-            time = time.child(date_time_field(
+            col = col.child(date_time_look(
                 &p,
                 DateFieldProps {
                     id: "server-event-end",
-                    label: t_ctx("scheduled events", "Ends").into_owned(),
+                    label: String::new(),
                     value: self.end,
                     min: self.start,
                     disabled: false,
@@ -2305,21 +2499,12 @@ impl Render for ServerEventEditor {
                     error: None,
                     pick: self.end_pick,
                 },
+                Some((t("End date").into_owned(), t("End time").into_owned())),
                 weak.clone(),
                 |v: &mut Self| &mut v.end_pick,
                 Self::set_end,
             ));
         }
-        let repeats: Vec<(String, String)> = REPEATS.iter().map(|(v, l)| (v.to_string(), t(l).into_owned())).collect();
-        let repeat_label = repeats.iter().find(|(v, _)| *v == self.repeat).map(|(_, l)| l.clone()).unwrap_or_default();
-        time = time.child(frame::select_field(
-            &p,
-            "server-event-repeat",
-            Some(t_ctx("scheduled events", "Repeat").into_owned().into()),
-            repeat_label,
-            wide,
-            select_menu(weak.clone(), repeats, self.repeat.clone(), |v: &mut Self, r, _, _| v.repeat = r),
-        ));
         let mut end_row = parts::row("server-event-has-end", t("Set an end time").into_owned())
             .on_click(flip(&weak, |v: &mut Self| v.has_end = !v.has_end))
             .control(parts::toggle(
@@ -2333,73 +2518,42 @@ impl Render for ServerEventEditor {
                 t("Without an end time it ends 12 hours after it starts, or when a manager ends it.").into_owned(),
             );
         }
-        let time_section = parts::section(t_ctx("event editor", "Time").into_owned()).child(time).row(end_row);
-
-        // Where
-        let mut place = crate::ui::settings::server::layout::form_panel().child(choice_cards(
-            &p,
-            self.kind,
-            vec![
-                (Place::Voice, t("Voice channel").into_owned(), L::Volume2),
-                (Place::Text, t("Text channel").into_owned(), L::Hash),
-                (Place::External, t("Somewhere else").into_owned(), L::Globe),
-            ],
-            weak.clone(),
-            |v: &mut Self, k| v.change_kind(k),
-        ));
-        let channels = self.channels(cx);
-        if self.kind == Place::External {
-            place = place.child(
-                kit::field("server-event-location", &self.location)
-                    .label(t("Address or link").into_owned())
-                    .counter(100)
-                    .render(window, cx),
-            );
-        } else if !channels.is_empty() {
-            let chosen = self.chosen_channel(cx);
-            let current = channels.iter().find(|(id, _)| *id == chosen).map(|(_, n)| n.clone()).unwrap_or_default();
-            place = place.child(frame::select_field(
+        let repeats: Vec<(String, String)> = REPEATS.iter().map(|(v, l)| (v.to_string(), t(l).into_owned())).collect();
+        let repeat_label = repeats.iter().find(|(v, _)| *v == self.repeat).map(|(_, l)| l.clone()).unwrap_or_default();
+        col = col
+            .child(parts::untitled().row(end_row).render(&p))
+            .child(event_parts::labelled(
                 &p,
-                "server-event-channel",
-                Some(
-                    if self.kind == Place::Voice { t("Voice channel") } else { t("Text channel") }.into_owned().into(),
+                t("Event frequency").into_owned(),
+                true,
+                frame::select_field(
+                    &p,
+                    "server-event-repeat",
+                    None,
+                    repeat_label,
+                    wide,
+                    select_menu(weak.clone(), repeats, self.repeat.clone(), |v: &mut Self, r, _, _| v.repeat = r),
                 ),
-                current,
-                wide,
-                select_menu(weak.clone(), channels, chosen, |v: &mut Self, id, _, _| v.channel = id),
+            ))
+            .child(event_parts::labelled(
+                &p,
+                t("Description").into_owned(),
+                false,
+                crate::ui::kit::text_field::textarea_field(
+                    "server-event-description",
+                    &self.description,
+                    crate::ui::kit::text_field::FieldLook::default(),
+                    window,
+                    cx,
+                ),
             ));
-        } else {
-            place = place.child(hint(
-                if self.kind == Place::Voice {
-                    t("This server has no voice channel you can see.")
-                } else {
-                    t("This server has no text channel you can see.")
-                }
-                .into_owned(),
-            ));
-        }
-        if !self.clashes.is_empty() {
-            let names = self.clashes.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
-            place = place.child(
-                hrow()
-                    .w_full()
-                    .items_start()
-                    .gap(px(8.))
-                    .text_size(px(13.))
-                    .line_height(px(18.))
-                    .text_color(p.fg_secondary)
-                    .child(Icon::new(L::TriangleAlert).size(px(16.)).text_color(p.warning))
-                    .child(
-                        div().flex_1().min_w_0().child(crate::ui::dir_text::says(tf("At this time there is another event: {0}.", &[arg(names)]))),
-                    ),
-            );
-        }
 
         // Cover: an own picture or a ready one, never both
         let has_cover = self.cover != Cover::None;
         let dashed = p.fg_primary.opacity(0.22);
         let dashed_hover = p.fg_primary.opacity(0.4);
-        let preview_inner: AnyElement = match &self.cover {
+        // the picture, in the field and again in the review
+        let cover_el = |cover: &Cover| -> AnyElement { match cover {
             // (lane detailA) the field's corners: GPUI clips children square
             Cover::Ready(k) => drawn_cover(*k, false).rounded(px(crate::ui::kit::shape::field())).into_any_element(),
             Cover::Stored(url) => img(SharedString::from(url.clone()))
@@ -2418,7 +2572,7 @@ impl Render for ServerEventEditor {
                 .child(Icon::new(L::Image).size(px(28.)))
                 .child(t("No cover yet").into_owned())
                 .into_any_element(),
-        };
+        } };
         let own = matches!(self.cover, Cover::Picked(_) | Cover::Stored(_));
         let mut covers = hrow().w_full().gap(px(8.));
         for (i, kind) in COVER_KINDS.iter().enumerate() {
@@ -2448,12 +2602,15 @@ impl Render for ServerEventEditor {
                     ),
             );
         }
-        let mut cover_panel = crate::ui::settings::server::layout::form_panel()
+        let mut cover_panel = v_flex()
+            .w_full()
+            .gap(px(8.))
             .child(
                 div()
                     .id("server-event-cover-preview")
                     .w_full()
-                    .h(px(220.))
+                    .h(px(event_parts::COVER))
+                    .flex_none()
                     .rounded(px(crate::ui::kit::shape::field()))
                     .overflow_hidden()
                     .flex()
@@ -2465,7 +2622,7 @@ impl Render for ServerEventEditor {
                         d.border_1().border_dashed().border_color(dashed).hover(move |d| d.border_color(dashed_hover))
                     })
                     .on_click(cx.listener(|this, _, window, cx| this.pick_cover(window, cx)))
-                    .child(preview_inner),
+                    .child(cover_el(&self.cover)),
             )
             .child(
                 hrow()
@@ -2475,8 +2632,8 @@ impl Render for ServerEventEditor {
                         parts::button(
                             &p,
                             "server-event-cover-upload",
-                            if own { t("Change picture") } else { t("Upload a picture") }.into_owned(),
-                            parts::Variant::Tonal,
+                            if own { t("Change picture") } else { t("Upload cover image") }.into_owned(),
+                            parts::Variant::Filled,
                         )
                         .on_click(cx.listener(|this, _, window, cx| this.pick_cover(window, cx))),
                     )
@@ -2514,6 +2671,25 @@ impl Render for ServerEventEditor {
             )
             .child(covers);
 
+        let mut cover_field = event_parts::labelled(
+            &p,
+            t("Cover image").into_owned(),
+            true,
+            hint(t("We recommend an image at least 1280 px wide and 720 px tall.").into_owned()),
+        );
+        cover_field = cover_field.child(cover_panel);
+        col = col.child(cover_field).child(hrow().w_full().child(event_parts::more_button(&p, self.more, {
+            let weak = weak.clone();
+            move |_, cx| {
+                let _ = weak.update(cx, |this, cx| {
+                    this.more = !this.more;
+                    cx.notify();
+                });
+            }
+        })));
+        if !self.more {
+            return col;
+        }
         // Who sees it
         let mut who = crate::ui::settings::server::layout::form_panel();
         if self.invited_only {
@@ -2672,84 +2848,127 @@ impl Render for ServerEventEditor {
             reminders = reminders.row(r);
         }
 
-        let failure = |text: String| {
-            hrow()
+        col.child(
+            v_flex()
                 .w_full()
-                .items_start()
-                .gap(px(8.))
-                .p(px(12.))
-                .rounded(px(frame::BOX_RADIUS))
-                .bg(frame::box_bg())
-                .border_1()
-                .border_color(frame::box_border())
-                .text_size(px(13.))
-                .line_height(px(18.))
-                .text_color(p.fg_primary)
-                .child(Icon::new(L::CircleAlert).size(px(18.)).text_color(p.danger))
-                .child(div().flex_1().min_w_0().child(text))
-        };
-
-        let body = v_flex()
-            .w_full()
-            .gap(px(24.))
-            .child(preview.render(&p))
-            .child(parts::section(t("Details").into_owned()).child(details).render(&p))
-            .child(time_section.render(&p))
-            .child(parts::section(t_ctx("scheduled events", "Where").into_owned()).child(place).render(&p))
-            .child(
-                parts::section(t("Cover").into_owned())
-                    .description(
-                        t("Upload a picture of your own; it is cropped to 16:9. The ready covers are there if you have none.").into_owned(),
+                .gap(px(24.))
+                .child(parts::untitled().child(who).render(&p))
+                .when(can_manage, |d| {
+                    d.child(
+                        parts::section(t("Helpers").into_owned())
+                            .description(
+                                t("Helpers can change this event and manage who comes, without managing the server's other events.")
+                                    .into_owned(),
+                            )
+                            .child(crate::ui::settings::server::layout::form_panel().child(self.helpers.clone()))
+                            .render(&p),
                     )
-                    .child(cover_panel)
-                    // (lane events) the art it needs, like a Discover listing
-                    .child(gpui::div().px(gpui::px(16.)).py(gpui::px(12.)).child(crate::ui::pages::art_rule::checklist(&[(
-                        zrzur_i18n::t_ctx(crate::ui::discover_listing::LISTING_CTX, "Banner").into_owned(),
-                        self.cover != Cover::None,
-                    )])))
-                    .render(&p),
-            )
-            .child(parts::untitled().child(who).render(&p))
-            .when(can_manage, |d| {
-                d.child(
-                    parts::section(t("Helpers").into_owned())
-                        .description(
-                            t("Helpers can change this event and manage who comes, without managing the server's other events.")
-                                .into_owned(),
-                        )
-                        .child(crate::ui::settings::server::layout::form_panel().child(self.helpers.clone()))
-                        .render(&p),
-                )
-            })
-            .child(seats.render(&p))
-            .child(reminders.render(&p))
-            .when_some(self.problem, |d, code| d.child(failure(problem_text(code))))
-            .when_some(self.error.clone(), |d, e| d.child(failure(e)));
-
-        let can_submit = !self.title.read(cx).value().trim().is_empty() && !self.saving;
-        let mut f = Frame::new("server-event-editor")
-            .track_scroll(&self.scroll)
-            .title(if existing { t("Edit event") } else { t("New event") }.into_owned())
-            .creation()
-            .show_close(false)
-            .actions_at_end()
-            .disabled(self.saving)
-            .child(body)
-            .action(Action::cancel().variant(ActionVariant::Text));
-        if !existing {
-            f = f.action(
-                Action::new(t_ctx("event editor", "Save draft").into_owned())
-                    .variant(ActionVariant::Secondary)
-                    .disabled(!can_submit)
-                    .on_click(act(&me, Self::save_draft)),
-            );
-        }
-        f.action(
-            Action::new(if existing { t("Save") } else { t_ctx("scheduled events", "Publish") }.into_owned())
-                .disabled(!can_submit)
-                .loading(self.saving)
-                .on_click(act(&me, Self::publish)),
+                })
+                .child(seats.render(&p))
+                .child(reminders.render(&p)),
         )
+    }
+
+    /// Step 3: the event as its members will see it.
+    fn review_step(&mut self, p: &Palette, cx: &mut Context<Self>) -> gpui::Div {
+        let start = self.start.unwrap_or(self.initial_start);
+        let ends = if self.has_end { self.end } else { None };
+        let when = crate::ui::pages::events::event_when(&json!({
+            "starts_at": iso(start),
+            "ends_at": ends.map(iso),
+        }));
+        let (place_icon, place) = if self.kind == Place::External {
+            (L::Globe, self.location.read(cx).value().trim().to_owned())
+        } else {
+            let id = self.chosen_channel(cx);
+            let name = self.channels(cx).into_iter().find(|(c, _)| *c == id).map(|(_, n)| n).unwrap_or_default();
+            (if self.kind == Place::Voice { L::Volume2 } else { L::Hash }, name)
+        };
+        let title = self.title.read(cx).value().trim().to_owned();
+        let description = self.description.read(cx).value().trim().to_owned();
+        let sees = match self.visibility {
+            Visibility::Place => t("Everyone who sees its place"),
+            Visibility::Roles => t("Some roles"),
+            Visibility::Invited => t("Invited only"),
+        };
+        let mut facts = v_flex().w_full().gap(px(6.)).child(event_parts::fact(p, place_icon, place));
+        if self.repeat != "None" {
+            let word = REPEATS.iter().find(|(v, _)| *v == self.repeat).map(|(_, l)| t(l).into_owned()).unwrap_or_default();
+            facts = facts.child(event_parts::fact(p, L::RefreshCw, word));
+        }
+        facts = facts.child(event_parts::fact(p, L::Eye, sees.into_owned()));
+        if let Some(n) = self.seat_count(cx).filter(|_| self.limited) {
+            facts = facts.child(event_parts::fact(
+                p,
+                L::Users,
+                format!("{}: {}", t("Seats"), zrzur_i18n::current().format_number(zrzur_i18n::Arg::Int(n))),
+            ));
+        }
+        let radius = px(frame::BOX_RADIUS);
+        let picture: AnyElement = match &self.cover {
+            Cover::Ready(k) => drawn_cover(*k, false).rounded_t(radius).into_any_element(),
+            Cover::Stored(url) => {
+                img(SharedString::from(url.clone())).size_full().rounded_t(radius).object_fit(ObjectFit::Cover).into_any_element()
+            }
+            Cover::Picked(path) => {
+                img(path.clone()).size_full().rounded_t(radius).object_fit(ObjectFit::Cover).into_any_element()
+            }
+            Cover::None => div().into_any_element(),
+        };
+        v_flex()
+            .w_full()
+            .gap(px(16.))
+            .child(event_parts::heading(
+                p,
+                t("Here's a preview of your event.").into_owned(),
+                t("This is how members will see it.").into_owned(),
+            ))
+            .child(
+                v_flex()
+                    .w_full()
+                    .rounded(radius)
+                    .bg(frame::box_bg())
+                    .border_1()
+                    .border_color(frame::box_border())
+                    .child(div().w_full().flex_none().h(px(event_parts::COVER)).overflow_hidden().child(picture))
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .p(px(16.))
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_size(px(14.))
+                                    .line_height(px(18.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(p.accent_text)
+                                    .child(crate::ui::dir_text::says_line(when)),
+                            )
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_size(px(20.))
+                                    .line_height(px(26.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(p.header_primary)
+                                    .child(crate::ui::dir_text::auto_at(title, is_rtl())),
+                            )
+                            .when(!description.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .w_full()
+                                        .text_size(px(14.))
+                                        .line_height(px(20.))
+                                        .text_color(p.fg_secondary)
+                                        .line_clamp(6)
+                                        .child(crate::ui::dir_text::auto_at(description, is_rtl())),
+                                )
+                            })
+                            .child(facts),
+                    ),
+            )
+            .children(self.clash_line(p))
     }
 }
 
@@ -2761,6 +2980,7 @@ pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App,
         "calendar-entry" => {
             open_calendar_entry(window, cx, state, args.first().cloned(), None);
         }
+        "events-window" => super::events_window::open(window, cx, state, &args.first().cloned().unwrap_or_default()),
         "event-editor" => {
             let server = args.first().cloned().unwrap_or_default();
             match args.get(1).cloned() {

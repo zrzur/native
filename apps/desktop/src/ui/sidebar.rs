@@ -14,9 +14,10 @@ use zrzur_i18n::t;
 
 use super::avatar::{presence_of, user_avatar};
 use super::frame::{icon, tok};
-use super::rail::DOCK_SPACE;
+use super::rail::dock_space;
 use crate::state::{AppState, Route};
 use crate::theme::sizes;
+use crate::ui::settings::server::channel::visibility;
 
 /// `sidebarBase`: 260 wide, rounded where it meets the frame (top start,
 /// 10 px), a hairline on its top and both sides, on `--z-bg-nav`; the lists
@@ -44,7 +45,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
         .border_color(tok::border_subtle())
         .when(!rtl, |d| d.rounded_tl(px(10.)))
         .when(rtl, |d| d.rounded_tr(px(10.)))
-        .pb(px(DOCK_SPACE))
+        .pb(px(dock_space()))
         .child(body)
         // (lane detailA) the rounded top-start corner stays round over the
         // header (GPUI clips children square)
@@ -73,6 +74,18 @@ pub fn menu_button_group(id: &gpui::ElementId) -> SharedString {
     format!("mb:{id:?}").into()
 }
 
+/// A row of the side lists: 36 px with 2 px between rows, the icon 20 px and
+/// 10 px in, the name 16 px (Maher 2026-12-22: Discord's spacing)
+pub const ROW: f32 = 36.;
+
+/// The rows above the channels (events, tournaments, lobby, rules, stats):
+/// the same row as a channel's
+pub fn top_row(id: impl Into<gpui::ElementId>, glyph: impl IntoElement, label: String, current: bool) -> gpui::Stateful<gpui::Div> {
+    menu_button(id, if current { Attention::Selected } else { Attention::Normal }, glyph, true).child(
+        div().flex_1().min_w_0().truncate().when(super::is_rtl(), |d| d.text_right()).child(super::dir_text::says_line(label)),
+    )
+}
+
 pub fn menu_button(
     id: impl Into<gpui::ElementId>,
     attention: Attention,
@@ -97,21 +110,21 @@ pub fn menu_button(
         .group(group)
         .relative()
         .flex_none()
-        .h(px(sizes::ROW))
+        .h(px(ROW))
         .mx(px(8.))
-        .px(px(8.))
-        .gap(px(8.))
+        .px(px(10.))
+        .gap(px(10.))
         .rounded(px(8.))
         .cursor_pointer()
-        .text_size(px(15.))
-        .line_height(px(22.5))
-        .font_weight(if attention == Attention::Selected { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+        .text_size(px(16.))
+        .line_height(px(20.))
+        .font_weight(FontWeight::MEDIUM)
         .text_color(color)
         .when(attention == Attention::Selected, |d| {
             d.bg(tok::nav_selected()).child(
                 div()
                     .absolute()
-                    .top(px((sizes::ROW - 16.) / 2.))
+                    .top(px((ROW - 16.) / 2.))
                     .when(rtl, |d| d.right_0())
                     .when(!rtl, |d| d.left_0())
                     .w(px(3.))
@@ -577,13 +590,26 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     let dnd_handle = super::messages::unread_callout::handle(server_id);
     let dnd = super::dnd::channels::begin_list(server_id, columns == 1 && super::dnd::channels::can_reorder(s, server_id), &dnd_handle);
     let mut sections: Vec<(usize, AnyElement)> = Vec::new();
-    // the server's events, first row
-    list = list.children(super::pages::events::events_link(state, server_id, cx));
+    // the server's events, first row; the rows above the channels stand
+    // together, a line under them
+    let mut top: Vec<AnyElement> = Vec::new();
+    top.extend(super::pages::events::events_link(state, server_id, cx));
     // (lane pagesx) `TournamentsLink`, then the Lobby, then `ServerStats`
-    list = list.children(super::pages::server_rows::tournaments_link(state, server_id, cx));
-    list = list.children(super::pages::lobby::lobby_link(state, server_id, cx));
-    list = list.children(super::pages::lobby::rules_link(state, server_id, cx));
-    list = list.children(super::pages::server_rows::server_stats(state, server_id, cx));
+    top.extend(super::pages::server_rows::tournaments_link(state, server_id, cx));
+    top.extend(super::pages::lobby::lobby_link(state, server_id, cx));
+    top.extend(super::pages::lobby::rules_link(state, server_id, cx));
+    top.extend(super::pages::server_rows::server_stats(state, server_id, cx));
+    let has_top = !top.is_empty();
+    if has_top {
+        list = list.child(
+            v_flex()
+                .flex_none()
+                .pt(px(12.))
+                .gap(px(2.))
+                .children(top)
+                .child(div().mt(px(14.)).mx(px(18.)).h(px(1.)).bg(tok::border_subtle())),
+        );
+    }
 
     for (category, channels) in super::dnd::channels::order(server_id, s.store.server_layout(server)) {
         let channels: Vec<String> = channels
@@ -595,8 +621,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         if viewing && category.is_some() && channels.is_empty() {
             continue;
         }
-        // CategorySection: 16 px above a titled one, 2 px above the server's own
-        let mut section = v_flex().flex_none().gap(px(2.)).pt(px(if category.is_some() { 16. } else { 2. }));
+        // CategorySection: 16 px above a titled one, 12 px above the server's own
+        let mut section = v_flex().flex_none().gap(px(2.)).pt(px(if category.is_some() { 16. } else { 12. }));
         if category.is_none() && channels.is_empty() && !dnd.show_empty_default {
             continue;
         }
@@ -607,7 +633,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         // (lane voicex) its share of the columns' height
         let weight = channels.len() + 1;
         let mut pieces: Vec<AnyElement> = Vec::new();
-        let top = if category.is_some() { 16. } else { 2. };
+        let top = if category.is_some() { 16. } else { 12. };
         // a titled category opens and closes (`layout` section state, open by
         // default); closed, it keeps the channels with news and the open one
         let open = match &category {
@@ -621,8 +647,9 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                 crate::ui::kit::hrow()
                     .group(group.clone())
                     .gap(px(4.))
-                    .when(!rtl, |d| d.pr(px(8.)))
-                    .when(rtl, |d| d.pl(px(8.)))
+                    // the plus stands over the channels' gears
+                    .when(!rtl, |d| d.pr(px(12.)))
+                    .when(rtl, |d| d.pl(px(12.)))
                     .child(
                         crate::ui::kit::hrow()
                             .id(SharedString::from(format!("cat-title:{cat_id}")))
@@ -636,10 +663,9 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .flex_1()
                             .min_w_0()
                             .h(px(24.))
-                            .pb(px(4.))
-                            .when(!rtl, |d| d.pl(px(16.)).pr(px(8.)))
-                            .when(rtl, |d| d.pr(px(16.)).pl(px(8.)))
-                            .gap(px(2.))
+                            .when(!rtl, |d| d.pl(px(18.)).pr(px(8.)))
+                            .when(rtl, |d| d.pr(px(18.)).pl(px(8.)))
+                            .gap(px(4.))
                             .cursor_pointer()
                             .on_click({
                                 let cid = cat_id.clone();
@@ -658,10 +684,13 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                                     );
                                 }
                             })
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(14.))
+                            .line_height(px(18.))
+                            .font_weight(FontWeight::MEDIUM)
                             .text_color(tok::fg_muted())
                             .hover(|d| d.text_color(tok::fg_primary()))
+                            .when(private_category(s, server, cat_id), |d| d.child(icon("lock-simple", 13.)))
+                            .child(div().min_w_0().truncate().child(title.clone()))
                             // the chevron points down while open, along the line when closed
                             // (lane motion: turns 90 degrees, --transitions-fast)
                             .child(crate::ui::kit::presence::tweened(
@@ -676,7 +705,6 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                                         .into_any_element()
                                 },
                             ))
-                            .child(div().min_w_0().truncate().child(title.clone())),
                     )
                     .when(manage, |d| {
                         // (lane motion) `opacity 120ms ease` while the pointer is on the row
@@ -1040,6 +1068,35 @@ fn occupancy(count: usize, maximum: Option<usize>, rtl: bool) -> Option<AnyEleme
     )
 }
 
+/// A category kept from people with no role (`isPrivateCategory`)
+fn private_category(s: &AppState, server: &v0::Server, id: &str) -> bool {
+    server
+        .categories
+        .iter()
+        .flatten()
+        .find(|c| c.id == id)
+        .is_some_and(|c| visibility::is_private(s, &server.id, &visibility::category_overrides(c)))
+}
+
+/// `lockBadge`: a small lock on the bottom corner of a channel's icon, cut
+/// out of the row behind it so it reads as part of the icon
+fn lock_badge(active: bool, rtl: bool) -> gpui::Div {
+    div()
+        .absolute()
+        .bottom(px(-3.))
+        .when(!rtl, |d| d.right(px(-4.)))
+        .when(rtl, |d| d.left(px(-4.)))
+        .size(px(13.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(tok::bg_sidebar())
+        .when(active, |d| d.bg(tok::nav_selected()))
+        .text_color(tok::fg_muted())
+        .child(icon("lock-simple", 10.))
+}
+
 /// One channel (`ServerSidebar` `Entry` in a `ChannelRow`): the row, its
 /// tools on hover and on the open channel, the people in a voice channel.
 fn channel_entry(
@@ -1064,10 +1121,24 @@ fn channel_entry(
     let unread = s.store.is_unread(id);
     let mentions = s.store.mention_count(id);
     let in_call = crate::voice::current_channel(cx).as_deref() == Some(id);
+    // ServerSidebar.tsx `locked`: read-only for you, or a room you can't join;
+    // `hidden`: kept from people with no role, so private rooms read as
+    // private everywhere. Both wear a small lock on the icon's corner
+    let locked = if is_voice && perms_view(server_id).is_some() {
+        !perms.can(id, Permission::Connect)
+    } else if is_voice {
+        !super::modals::voice_dialogs::can_join(&s.store, id, s.store.me.as_deref())
+    } else {
+        !perms.can(id, Permission::SendMessage)
+    };
+    let private = visibility::is_private(s, server_id, &visibility::channel_overrides(s, id));
+    let closed_voice = is_voice && locked;
     let attention = if active {
         Attention::Selected
     } else if in_call || unread {
         Attention::Active
+    } else if locked {
+        Attention::Muted
     } else {
         Attention::Normal
     };
@@ -1085,11 +1156,20 @@ fn channel_entry(
     let row = menu_button(
         SharedString::from(format!("ch-row:{id}")),
         attention,
-        div().when(in_call, |d| d.text_color(tok::presence_online())).child(icon(glyph, 20.)),
+        div()
+            .relative()
+            .flex_none()
+            .when(in_call, |d| d.text_color(tok::presence_online()))
+            .child(icon(glyph, 20.))
+            .when(locked || private, |d| d.child(lock_badge(active, rtl))),
         true,
     )
     .mx_0()
+    .when(closed_voice, |d| d.tooltip(crate::ui::kit::tooltip::tooltip(t("You can't join this voice channel").into_owned())))
     .on_click(move |_, _, cx| {
+        if closed_voice {
+            return;
+        }
         // (lane features) ServerSidebar.tsx: a room maker's own page is not
         // opened; joining makes the room, opens and joins it
         if !maker {

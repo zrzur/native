@@ -52599,3 +52599,115 @@ msgstr "{0, plural, =0 {Not used yet} one {# use} other {# uses}}"
 #: apps/desktop/src/ui/profile/designs.rs
 msgid "Your creations"
 msgstr "Your creations"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Location"
+msgstr "Location"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Event info"
+msgstr "Event info"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Create event"
+msgstr "Create event"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Where is your event?"
+msgstr "Where is your event?"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "So no one gets lost on where to go."
+msgstr "So no one gets lost on where to go."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Talk together with voice, video and screen sharing."
+msgstr "Talk together with voice, video and screen sharing."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Meet in the chat, for questions and announcements."
+msgstr "Meet in the chat, for questions and announcements."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "A link, another app or a place in person."
+msgstr "A link, another app or a place in person."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "What's your event about?"
+msgstr "What's your event about?"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Fill out the details of your event."
+msgstr "Fill out the details of your event."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Event topic"
+msgstr "Event topic"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Start date"
+msgstr "Start date"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Start time"
+msgstr "Start time"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "End date"
+msgstr "End date"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "End time"
+msgstr "End time"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Event frequency"
+msgstr "Event frequency"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Cover image"
+msgstr "Cover image"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "We recommend an image at least 1280 px wide and 720 px tall."
+msgstr "We recommend an image at least 1280 px wide and 720 px tall."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Upload cover image"
+msgstr "Upload cover image"
+
+#: apps/desktop/src/ui/modals/event_parts.rs
+msgid "More options"
+msgstr "More options"
+
+#: apps/desktop/src/ui/modals/event_parts.rs
+msgid "Fewer options"
+msgstr "Fewer options"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Here's a preview of your event."
+msgstr "Here's a preview of your event."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "This is how members will see it."
+msgstr "This is how members will see it."
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "There are no upcoming events."
+msgstr "There are no upcoming events."
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "Schedule an event for any planned activity in your server."
+msgstr "Schedule an event for any planned activity in your server."
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "You can let other people create events."
+msgstr "You can let other people create events."
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "Server settings > Roles"
+msgstr "Server settings > Roles"
+
+#: apps/desktop/src/ui/modals/events_window.rs
+msgid "All events"
+msgstr "All events"

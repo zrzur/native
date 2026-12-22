@@ -592,8 +592,10 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
     let on_menu = cx.on_menu.clone();
     let menu_file = w.image.as_ref().map(|i| i.url.clone());
     let open = page.clone();
-    // a press loads the player (the web's "Load": the site is allowed from
-    // then on); the tooltip says who it connects to, as the web's note
+    // a press anywhere on the card plays this one player in its place
+    // (Maher 2026-12-22: "it has to play here, inside our app"); the web
+    // view is made by that press and goes with the player, so nothing waits
+    // in memory. The tooltip says who it connects to, as the web's note
     let ready = consent_key.filter(|_| address.is_some());
     let connects = |k: &str| {
         let (_, company) = super::web_player::provider(k);
@@ -602,10 +604,8 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
             &[("0", zrzur_i18n::Arg::Str(company.into()))],
         )
     };
-    let inline = super::web_player::inline_enabled();
-    // (0058) players off: the card still opens the site, and "Play here"
-    // loads this one player in its place
-    let mut here = ready.as_deref().filter(|_| !inline).map(|k| {
+    // the music card's button; a video has the play sign in its middle
+    let mut here = ready.as_deref().filter(|_| look == PlayerLook::Music).map(|k| {
         let embed = id.clone();
         div()
             .id(SharedString::from(format!("{id}:here")))
@@ -619,18 +619,14 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(gpui::white())
             .cursor_pointer()
-            .map(|d| match look {
-                // over a picture
-                PlayerLook::Video => d.bg(gpui::black().opacity(0.62)).hover(|d| d.bg(gpui::black().opacity(0.82))),
-                // on the card: its one button, with the play sign
-                PlayerLook::Music => {
-                    let (accent, over) = (cx.p.accent, cx.p.accent_hover);
-                    d.gap(px(6.))
-                        .when(rtl, |d| d.flex_row_reverse()) // ltr-ok: mirrored by the message (card_dir)
-                        .bg(accent)
-                        .hover(move |d| d.bg(over))
-                        .child(super::menus::icons::filled("play", 14., gpui::white()))
-                }
+            // on the card: its one button, with the play sign
+            .map(|d| {
+                let (accent, over) = (cx.p.accent, cx.p.accent_hover);
+                d.gap(px(6.))
+                    .when(rtl, |d| d.flex_row_reverse()) // ltr-ok: mirrored by the message (card_dir)
+                    .bg(accent)
+                    .hover(move |d| d.bg(over))
+                    .child(super::menus::icons::filled("play", 14., gpui::white()))
             })
             .tooltip(crate::ui::kit::tooltip::tooltip(connects(k)))
             .child(zrzur_i18n::t("Play here").into_owned())
@@ -641,7 +637,7 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
             })
             .into_any_element()
     });
-    let load = ready.filter(|_| inline).map(|k| (k, id.clone()));
+    let load = ready.map(|k| (k, id.clone()));
     let tip = match &load {
         Some((k, _)) => connects(k),
         None => zrzur_i18n::t("Open in your browser").into_owned(),
@@ -660,8 +656,8 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
         .cursor_pointer()
         .tooltip(crate::ui::kit::tooltip::tooltip(tip))
         .on_click(move |_, window, cx| match &load {
-            Some((k, embed)) => {
-                super::web_player::press(k, embed);
+            Some((_, embed)) => {
+                super::web_player::press_here(embed);
                 window.refresh();
             }
             None => super::link_open::open_user_link(&open, &open, window, cx),
@@ -717,7 +713,6 @@ fn special_box(cx: &EmbedCtx, id: String, w: &v0::WebsiteMetadata, corner: Optio
                 }),
             )
             .child(div().absolute().inset_0().flex().items_center().justify_center().child(play_button(p, 60., group)))
-            .children(here.take().map(|b| div().absolute().bottom(px(12.)).map(|d| if rtl { d.right(px(12.)) } else { d.left(px(12.)) }).child(b)))
             .into_any_element(),
         // the music player: cover, site, title and words, play
         PlayerLook::Music => {
@@ -814,6 +809,8 @@ fn watch_large(cx: &EmbedCtx, ix: usize, special: &v0::Special, page: &str) -> O
                 cx.stop_propagation();
                 let path = video.path();
                 super::pages::video::start_video(&path);
+                // asked for: it plays as the page opens
+                super::web_player::press_here(&video.player_key());
                 if !(tabs && super::tabs::open_path(&path, cx)) {
                     let route = video.route();
                     state.update(cx, |s, cx| s.navigate(route, cx));

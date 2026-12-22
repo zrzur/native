@@ -66,7 +66,7 @@ impl Shell {
                 if a == "." {
                     let s = state.read(cx);
                     a = match first.as_str() {
-                        "leave" | "create-channel" => s.current_server().map(str::to_owned),
+                        "leave" | "create-channel" | "event-editor" | "events-window" => s.current_server().map(str::to_owned),
                         _ => s.current_channel(),
                     }
                     .unwrap_or_default();
@@ -155,6 +155,18 @@ impl Shell {
             "dev-avatar" => super::profile::dev_avatar::set(&state, &first, cx),
             // (lane sweep) the profile and server cards too, so a sweep of
             // dialogs starts clean
+            // `list-scroll top|bottom`: the rail and the list beside it
+            "list-scroll" => {
+                let to = if first == "top" { gpui::px(0.) } else { gpui::px(-100_000.) };
+                let list = match state.read(cx).current_server() {
+                    Some(sv) => super::messages::unread_callout::handle(sv),
+                    None => super::scrolling::handle("home-list"),
+                };
+                for h in [list, super::scrolling::handle("rail")] {
+                    h.set_offset(gpui::point(gpui::px(0.), to));
+                }
+                window.refresh();
+            }
             "close-dialog" => {
                 window.close_all_dialogs(cx);
                 super::profile::close_card(cx);
@@ -411,6 +423,7 @@ impl Render for Shell {
             // (lane voicex) Screen layout's channel-list part: no list beside
             // the rail for the card to sit over (Sidebar.tsx `compact`)
             .child(if full_page || !list_shown || crate::ui::screen_parts::list_in_parts() {
+                rail::dock_small();
                 div().absolute().left_0().right_0().bottom(px(dock::GAP)).child(dock::render_compact(&self.state, cx))
             } else {
                 div()
@@ -419,6 +432,8 @@ impl Render for Shell {
                     .right(px(dock::GAP))
                     .bottom(px(dock::GAP))
                     .child(dock::render(&self.state, cx))
+                    // the lists under it end above it, as tall as it is now
+                    .child(rail::dock_probe())
             });
         // the quieter notice (web snackbar) over the bottom centre of the main area
         // the call's card, unless its own page is on screen
