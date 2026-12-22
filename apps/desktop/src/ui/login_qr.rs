@@ -292,8 +292,8 @@ impl LoginView {
                 )
                 .size(px(QR_SIDE));
                 let number = div()
-                    .text_size(px(40.))
-                    .line_height(px(48.))
+                    .text_size(px(28.))
+                    .line_height(px(36.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.header_primary)
                     .child(format!("{:02}", qr.number));
