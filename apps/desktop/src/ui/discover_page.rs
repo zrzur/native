@@ -438,8 +438,8 @@ fn thumb_button(button: gpui::Stateful<gpui::Div>, window: &Window) -> AnyElemen
 }
 
 /// `Columns`: the page's main column and the side frame (one column when narrow).
-fn columns(window: &Window, main: gpui::Div, aside: gpui::Div) -> AnyElement {
-    let wide = f32::from(window.viewport_size().width) > 900.;
+fn columns(vw: f32, main: gpui::Div, aside: gpui::Div) -> AnyElement {
+    let wide = vw > 900.;
     let aside = aside.rounded(px(14.)).border_1().border_color(tok::card_border()).bg(tok::box_bg());
     if wide {
         // `Columns`: at most 1200 wide, centred
@@ -501,10 +501,12 @@ pub struct ServerPage {
     similar: Vec<Listing>,
     join: Join,
     on_go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>,
+    /// (0058) Discover's own width
+    pane: super::discover::PaneWidth,
 }
 
 impl ServerPage {
-    pub fn new(state: Entity<AppState>, slug: String, on_go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, slug: String, on_go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>, pane: super::discover::PaneWidth, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             state,
             slug,
@@ -512,6 +514,7 @@ impl ServerPage {
             similar: vec![],
             join: Join::Idle,
             on_go,
+            pane,
         };
         this.load(cx);
         this
@@ -629,8 +632,8 @@ impl ServerPage {
 
 impl Render for ServerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let compact = f32::from(window.viewport_size().width) <= 760.;
-        PHONE.with(|p| p.set(f32::from(window.viewport_size().width) <= 600.));
+        let compact = self.pane.vw(window) <= 760.;
+        PHONE.with(|p| p.set(self.pane.vw(window) <= 600.));
         let go = self.on_go.clone();
         let back = back_link(move |cx| go(Go::Back, cx));
         let s = self.state.read(cx);
@@ -735,7 +738,7 @@ impl Render for ServerPage {
         let join = self.join;
         // `data-bare`: on a phone a member's part holds only the floating
         // button, so it takes no room
-        let narrow = f32::from(window.viewport_size().width) <= 900.;
+        let narrow = self.pane.vw(window) <= 900.;
         let bare = narrow && member;
         let mut action = side_part().when(bare, |d| d.p_0());
         if join == Join::Requested || join == Join::Closed {
@@ -841,7 +844,7 @@ impl Render for ServerPage {
             .border_color(tok::card_border())
             .child(side_title(t("Server details").into_owned()))
             .child(facts_list(facts));
-        if let Some(tags) = tags(&item, f32::from(window.viewport_size().width) <= 900., self.on_go.clone()) {
+        if let Some(tags) = tags(&item, self.pane.vw(window) <= 900., self.on_go.clone()) {
             details = details.child(tags);
         }
 
@@ -869,7 +872,7 @@ impl Render for ServerPage {
         let body = v_flex()
             .gap(px(0.))
             .child(banner_area(s, Some(&item), compact))
-            .child(columns(window, main, aside))
+            .child(columns(self.pane.vw(window), main, aside))
             .into_any_element();
         page_frame(back, body)
     }
@@ -885,6 +888,8 @@ pub struct BotPage {
     /// `None` until read, or when this server cannot list them
     registered: Option<Vec<Value>>,
     on_go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>,
+    /// (0058) Discover's own width
+    pane: super::discover::PaneWidth,
 }
 
 impl BotPage {
@@ -893,6 +898,7 @@ impl BotPage {
         id: String,
         known: Option<Listing>,
         on_go: std::rc::Rc<dyn Fn(Go, &mut gpui::App)>,
+        pane: super::discover::PaneWidth,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut this = Self {
@@ -902,6 +908,7 @@ impl BotPage {
             invite: None,
             registered: None,
             on_go,
+            pane,
         };
         this.load(cx);
         this
@@ -1043,8 +1050,8 @@ fn commands_in(description: &str, limit: usize) -> Vec<String> {
 
 impl Render for BotPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let compact = f32::from(window.viewport_size().width) <= 760.;
-        PHONE.with(|p| p.set(f32::from(window.viewport_size().width) <= 600.));
+        let compact = self.pane.vw(window) <= 760.;
+        PHONE.with(|p| p.set(self.pane.vw(window) <= 600.));
         let go = self.on_go.clone();
         let back = back_link(move |cx| go(Go::Back, cx));
         let s = self.state.read(cx);
@@ -1158,7 +1165,7 @@ impl Render for BotPage {
             .border_color(tok::card_border())
             .child(side_title(t("Bot details").into_owned()))
             .child(facts_list(facts));
-        if let Some(tags) = tags(&item, f32::from(window.viewport_size().width) <= 900., self.on_go.clone()) {
+        if let Some(tags) = tags(&item, self.pane.vw(window) <= 900., self.on_go.clone()) {
             details = details.child(tags);
         }
         let mut aside = v_flex().child(action).child(details);
@@ -1266,7 +1273,7 @@ impl Render for BotPage {
 
         let body = v_flex()
             .child(banner_area(s, Some(&item), compact))
-            .child(columns(window, main, aside))
+            .child(columns(self.pane.vw(window), main, aside))
             .into_any_element();
         page_frame(back, body)
     }

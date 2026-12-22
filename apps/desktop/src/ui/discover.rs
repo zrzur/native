@@ -260,17 +260,29 @@ pub struct PaneWidth(std::rc::Rc<std::cell::Cell<f32>>);
 
 /// The rail beside the page: a full-width page plus it is the window.
 const RAIL_W: f32 = 72.;
+/// `@media (max-width: 899px)`: the narrow layout
+const NARROW_W: f32 = 899.;
 
 impl PaneWidth {
     /// An empty layer over the page that measures it; a new column count
     /// draws the window again.
     pub fn probe(&self) -> impl IntoElement {
+        self.probe_for(|w| {
+            let w = w + RAIL_W;
+            (columns_at(w), w <= NARROW_W, w <= 760., w <= 699.)
+        })
+    }
+
+    /// The same for a page with its own steps: `look` tells them apart, and
+    /// a width with another look draws the window again (the first one too:
+    /// that drawing was made before anything was measured).
+    pub fn probe_for<L: PartialEq + 'static>(&self, look: impl Fn(f32) -> L + 'static) -> impl IntoElement {
         let cell = self.0.clone();
         gpui::canvas(
             move |b, window, _| {
                 let w = f32::from(b.size.width);
                 let old = cell.replace(w);
-                if old > 0. && columns_at(old + RAIL_W) != columns_at(w + RAIL_W) {
+                if (old - w).abs() > 0.5 && (old <= 0. || look(old) != look(w)) {
                     window.refresh();
                 }
             },
@@ -278,6 +290,18 @@ impl PaneWidth {
         )
         .absolute()
         .size_full()
+    }
+
+    /// The page's width once it was drawn.
+    pub fn get(&self) -> Option<f32> {
+        Some(self.0.get()).filter(|w| *w > 0.)
+    }
+
+    /// What the web's media queries read (`100vw`) for this page: the window,
+    /// or less in a split screen's half (0058).
+    pub fn vw(&self, window: &Window) -> f32 {
+        let win = f32::from(window.viewport_size().width);
+        self.get().map_or(win, |w| (w + RAIL_W).min(win))
     }
 
     /// Cards per row for this page's width (the window's until measured).
@@ -495,7 +519,7 @@ impl DiscoverView {
         });
         if tab == Tab::Teams && self.teams.is_none() {
             let st = self.state.clone();
-            self.teams = Some(cx.new(|cx| super::teams::TeamsDiscover::new(st, cx)));
+            self.teams = Some(cx.new(|cx| super::teams::TeamsDiscover::new(st, self.pane.clone(), cx)));
         }
         if tab == Tab::Tournaments && self.tournaments.is_none() {
             let st = self.state.clone();
@@ -910,7 +934,7 @@ impl DiscoverView {
     fn owners_card(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let bot = self.tab == Tab::Bots;
         let tk = crate::ui::frame::tok::current();
-        let column = f32::from(window.viewport_size().width) <= 699.;
+        let column = self.pane.vw(window) <= 699.;
         let on_art = dz::on_art();
         // `unlisted`: a server you own that is not on Discover yet
         let unlisted = if bot {
@@ -1078,7 +1102,8 @@ impl DiscoverView {
         self.remember_offset();
         let st = self.state.clone();
         let go = self.go_handler(cx);
-        self.page = Some(Page::Server(cx.new(|cx| super::discover_page::ServerPage::new(st, slug, go, cx))));
+        let pane = self.pane.clone();
+        self.page = Some(Page::Server(cx.new(|cx| super::discover_page::ServerPage::new(st, slug, go, pane, cx))));
         self.scroll.set_offset(gpui::Point::default());
         cx.notify();
     }
@@ -1101,7 +1126,8 @@ impl DiscoverView {
         self.remember_offset();
         let st = self.state.clone();
         let go = self.go_handler(cx);
-        self.page = Some(Page::Bot(cx.new(|cx| super::discover_page::BotPage::new(st, id, known, go, cx))));
+        let pane = self.pane.clone();
+        self.page = Some(Page::Bot(cx.new(|cx| super::discover_page::BotPage::new(st, id, known, go, pane, cx))));
         self.scroll.set_offset(gpui::Point::default());
         cx.notify();
     }
@@ -1239,7 +1265,7 @@ impl Render for DiscoverView {
         };
         // (lane screens) `@media (max-width: 899px)`: the tabs scroll on one
         // line, the search is an icon that opens its own row below
-        let narrow = crate::ui::screens::width() <= 899.;
+        let narrow = self.pane.vw(window) <= NARROW_W;
         let phone = dparts::phone(window);
         // `Content`: padding 16 clamp(16px, 3vw, 40px) 24, gap 24; phones 8 16 24, gap 16
         let pad_x = if phone { 16. } else { (win_w * 0.03).clamp(16., 40.) };
