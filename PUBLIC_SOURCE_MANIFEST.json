@@ -5068,8 +5068,8 @@
     },
     {
       "path": "apps/desktop/src/ui/discover.rs",
-      "sha256": "d37adec2e907e8c5311bda2d4c06c743f398fdf7af0d9343cfcf0deb4244cda5",
-      "bytes": 82374,
+      "sha256": "1989dee84de40be5a68409ea6c8db9315b5ce813063b7ef8735e1b0726245f1e",
+      "bytes": 83466,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5086,8 +5086,8 @@
     },
     {
       "path": "apps/desktop/src/ui/discover_page.rs",
-      "sha256": "36043f76cbcc1026751e3822a8606eddd9487b8027e9f3296053a063cbebc43e",
-      "bytes": 50044,
+      "sha256": "7a2d4076b0f4914cbfd4f721e9eaadc954b5b4c0e0d23ca006a38dff28572b85",
+      "bytes": 50154,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5188,8 +5188,8 @@
     },
     {
       "path": "apps/desktop/src/ui/home.rs",
-      "sha256": "0a3bc01d29d33834953df7750db66019b865d25e9eb611405873ff3717729918",
-      "bytes": 55309,
+      "sha256": "b17879ee21c405abafe0cdcec95e39ed778d3d3c08ad1a8f5e2b3e86987f58de",
+      "bytes": 55448,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7096,8 +7096,8 @@
     },
     {
       "path": "apps/desktop/src/ui/teams.rs",
-      "sha256": "0b04887aa971b0f0e81cae673ee0de03da924dd27affa6cffa076351647d98ea",
-      "bytes": 58873,
+      "sha256": "baccb65fa39ea0ad32820bc8e865eb5a386a5fda07f15be97bdd370d3fe3d2f3",
+      "bytes": 59592,
       "category": "product-source-or-build-manifest"
     },
     {
