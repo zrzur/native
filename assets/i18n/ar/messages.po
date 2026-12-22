@@ -748,7 +748,7 @@ msgstr "المتابعون: {0}"
 #. placeholder {2}: price(pending()!.price)
 #: components/modal/modals/PromoteServer.tsx
 msgid "{0} for {1} days: {2}, paid once."
-msgstr "{0} لمدة {1} أيام: {2}، دفعة واحدة."
+msgstr "{0} لمدة {1, plural, one {يوم واحد} two {يومين} few {{1} أيام} many {{1} يومًا} other {{1} يوم}}: {2}، دفعة واحدة."
 
 #. placeholder {0}: plans().plus_free_supercharges
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
@@ -766,7 +766,7 @@ msgstr "{0} لمدة {1} أيام: {2}، دفعة واحدة."
 #: components/modal/modals/SteamGames.tsx
 #: components/ui/components/features/profiles/ProfileGames.tsx
 msgid "{0} games"
-msgstr "{0} لعبة"
+msgstr "{0, plural, =0 {لا ألعاب} one {لعبة واحدة} two {لعبتان} few {{0} ألعاب} many {{0} لعبة} other {{0} لعبة}}"
 
 #. placeholder {0}: going()
 #. placeholder {1}: maybe()
@@ -786,7 +786,7 @@ msgstr "{0} س"
 #. placeholder {0}: left.value
 #: components/app/interface/settings/server/invites/ListServerInvites.tsx
 msgid "{0} h left"
-msgstr "بقيت {0} ساعة"
+msgstr "{0, plural, one {بقيت ساعة واحدة} two {بقيت ساعتان} few {بقيت {0} ساعات} many {بقيت {0} ساعة} other {بقيت {0} ساعة}}"
 
 #. placeholder {0}: link()
 #: src/interface/tournaments/TournamentSystemMessage.tsx
@@ -803,7 +803,7 @@ msgstr "{0} بنظام hex"
 #: components/app/interface/settings/user/connections/Connections.tsx
 #: components/modal/modals/SteamGames.tsx
 msgid "{0} hours played"
-msgstr "{0} ساعة لعب"
+msgstr "{0, plural, one {ساعة لعب واحدة} two {ساعتا لعب} few {{0} ساعات لعب} many {{0} ساعة لعب} other {{0} ساعة لعب}}"
 
 #. placeholder {0}: num(s().messages_last_hour)
 #: src/interface/admin/overviewView.tsx
@@ -955,7 +955,7 @@ msgstr "{0} عضو، احتُسب منهم {1}، وانضم {2} دفعة واح�
 #. placeholder {0}: left.value
 #: components/app/interface/settings/server/invites/ListServerInvites.tsx
 msgid "{0} min left"
-msgstr "بقيت {0} دقيقة"
+msgstr "{0, plural, one {بقيت دقيقة واحدة} two {بقيت دقيقتان} few {بقيت {0} دقائق} many {بقيت {0} دقيقة} other {بقيت {0} دقيقة}}"
 
 #. placeholder {0}: value().checkin_minutes
 #: src/interface/tournaments/TournamentDetail.tsx
@@ -1267,7 +1267,7 @@ msgstr "عدد الموجودين: {0}"
 #. placeholder {1}: props.message.minutes
 #: components/ui/components/features/messaging/elements/RaidAlert.tsx
 msgid "{0} people joined within {1} min. This can be a raid."
-msgstr "انضم {0} أشخاص خلال {1} دقيقة. قد يكون هذا هجومًا منسَّقًا."
+msgstr "انضم {0, plural, one {شخص واحد} two {شخصان} few {{0} أشخاص} many {{0} شخصًا} other {{0} شخص}} خلال {1, plural, one {دقيقة واحدة} two {دقيقتين} few {{1} دقائق} many {{1} دقيقة} other {{1} دقيقة}}. قد يكون هذا هجومًا منسَّقًا."
 
 #. placeholder {0}: name(id)
 #: src/interface/navigation/servers/railDrag.ts
@@ -2098,7 +2098,7 @@ msgstr "<0>انتبه!</0><1/>هذا ليس الرابط نفسه الذي كا�
 #. placeholder {0}: number(s().weekly_browsers)
 #: components/modal/modals/PromoteServer.tsx
 msgid "~{0} people browsed Discover this week"
-msgstr "تصفّح الاستكشاف هذا الأسبوع قرابة {0} شخص"
+msgstr "تصفّح الاستكشاف هذا الأسبوع قرابة {0, plural, one {شخص واحد} two {شخصين} few {{0} أشخاص} many {{0} شخصًا} other {{0} شخص}}"
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "0 lets every account in. Keeps out new throwaway accounts."
@@ -3671,7 +3671,7 @@ msgstr "إضافة"
 #. placeholder {0}: topRow().days
 #: components/modal/modals/PromoteServer.tsx
 msgid "Add {0} days"
-msgstr "أضف {0} أيام"
+msgstr "أضف {0, plural, one {يومًا واحدًا} two {يومين} few {{0} أيام} many {{0} يومًا} other {{0} يوم}}"
 
 #. placeholder {0}: server().name
 #: src/interface/Discover.tsx
@@ -11923,7 +11923,7 @@ msgstr "حذف {0}"
 #. placeholder {1}: channelName(a.channel)
 #: components/app/interface/settings/server/audit/AuditLog.tsx
 msgid "deleted {0} messages in {1}"
-msgstr "حذف {0} رسالة في {1}"
+msgstr "حذف {0, plural, one {رسالة واحدة} two {رسالتين} few {{0} رسائل} many {{0} رسالة} other {{0} رسالة}} في {1}"
 
 #. placeholder {0}: userName(a.author)
 #. placeholder {1}: channelName(a.channel)
@@ -14373,7 +14373,7 @@ msgstr "بلس يأتي مع ريشة مجانية"
 #. placeholder {0}: product.months
 #: components/app/interface/settings/user/subscriptions/BillingHistory.tsx
 msgid "Feather gift for {name}, {0} months"
-msgstr "هدية بلس لـ {name}، {0} أشهر"
+msgstr "هدية بلس لـ {name}، {0, plural, one {شهر واحد} two {شهران} few {{0} أشهر} many {{0} شهرًا} other {{0} شهر}}"
 
 #: components/app/interface/settings/user/profile/styleLabels.tsx
 #: components/ui/components/features/profiles/labels.ts
@@ -44707,7 +44707,7 @@ msgstr "يمكنك التقديم بهذا النموذج مجددًا في {dat
 #. placeholder {1}: wait().minutes
 #: components/app/interface/settings/user/myData/MyData.tsx
 msgid "You can ask again in {0} h {1} min."
-msgstr "يمكنك الطلب مجدداً بعد {0} ساعة و{1} دقيقة."
+msgstr "يمكنك الطلب مجدداً بعد {0, plural, one {ساعة واحدة} two {ساعتين} few {{0} ساعات} many {{0} ساعة} other {{0} ساعة}} و{1, plural, one {دقيقة واحدة} two {دقيقتين} few {{1} دقائق} many {{1} دقيقة} other {{1} دقيقة}}."
 
 #. placeholder {0}: team.max
 #: components/i18n/errors.tsx
@@ -48550,7 +48550,7 @@ msgstr "لـ{0} موعد بدء جديد: <0>{1}</0>."
 
 #: src/interface/tournaments/TournamentSystemMessage.tsx
 msgid "{0} has a new start: <0>{1}</0>. Check-in opens {2} minutes before."
-msgstr "لـ{0} موعد بدء جديد: <0>{1}</0>. يفتح تسجيل الحضور قبله بـ{2} دقيقة."
+msgstr "لـ{0} موعد بدء جديد: <0>{1}</0>. يفتح تسجيل الحضور قبله بـ{2, plural, one {دقيقة واحدة} two {دقيقتين} few {{2} دقائق} many {{2} دقيقة} other {{2} دقيقة}}."
 
 #: src/interface/tournaments/TournamentSystemMessage.tsx
 msgid "{0} has started. Entries that did not check in lost their place."
@@ -48962,7 +48962,7 @@ msgstr "عندما يفعّل سيرفر أنت فيه وسمه، يمكنك و�
 #. placeholder {0}: cooldownMinutes(wait)
 #: components/app/interface/settings/server/ServerTagSettings.tsx
 msgid "You changed the tag recently. You can change it again in {0} min."
-msgstr "غيّرت الوسم مؤخراً. يمكنك تغييره مجدداً بعد {0} دقيقة."
+msgstr "غيّرت الوسم مؤخراً. يمكنك تغييره مجدداً بعد {0, plural, one {دقيقة واحدة} two {دقيقتين} few {{0} دقائق} many {{0} دقيقة} other {{0} دقيقة}}."
 
 #: components/ui/components/features/profiles/ServerTagCard.tsx
 msgctxt "server-card-action"
@@ -50759,7 +50759,7 @@ msgstr "هديتك، بانتظار الاستلام"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} months"
-msgstr "{0} أشهر"
+msgstr "{0, plural, one {شهر واحد} two {شهران} few {{0} أشهر} many {{0} شهرًا} other {{0} شهر}}"
 
 #: components/modal/modals/GiftLink.tsx
 msgid "{length} months"

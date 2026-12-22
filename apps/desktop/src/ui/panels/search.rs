@@ -1437,7 +1437,7 @@ impl Render for SearchBox {
                                     div()
                                         .flex_none()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .child(s.label),
+                                        .child(crate::ui::dir_text::auto_line(s.label)),
                                 )
                                 .when_some(s.detail, |d, detail| {
                                     d.child(

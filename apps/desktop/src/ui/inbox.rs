@@ -710,7 +710,9 @@ impl Inbox {
                                 .truncate()
                                 .text_size(px(12.))
                                 .text_color(tok::fg_muted())
-                                .child(place.join(" · ")),
+                                .child(crate::ui::dir_text::says_line(
+                                    place.iter().map(|n| format!("\u{2068}{n}\u{2069}")).collect::<Vec<_>>().join(" · "),
+                                )),
                         ))
                         .when_some(how.clone(), |d, k| d.child(kind_pill(k))),
                 );

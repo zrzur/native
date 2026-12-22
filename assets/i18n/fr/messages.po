@@ -755,7 +755,7 @@ msgstr "{0} pendant {1} jours : {2}, payé en une fois."
 #: components/modal/modals/SteamGames.tsx
 #: components/ui/components/features/profiles/ProfileGames.tsx
 msgid "{0} games"
-msgstr "{0} jeux"
+msgstr "{0, plural, one {{0} jeu} other {{0} jeux}}"
 
 #. placeholder {0}: going()
 #. placeholder {1}: maybe()
@@ -1287,7 +1287,7 @@ msgstr "{0} a proposé {1}."
 #. placeholder {0}: number(props.account.repos?.length ?? 0)
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "{0} public repositories"
-msgstr "{0} dépôts publics"
+msgstr "{0, plural, one {{0} dépôt public} other {{0} dépôts publics}}"
 
 #. placeholder {0}: number(props.games.achievements.length)
 #: components/modal/modals/SteamGames.tsx
@@ -9747,7 +9747,7 @@ msgstr "Confirmer avec un nouveau code"
 #. placeholder {0}: number(days())
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "Confirm within {0} days"
-msgstr "Confirmez dans les {0} jours"
+msgstr "{0, plural, one {Confirmez dans {0} jour} other {Confirmez dans les {0} jours}}"
 
 #. placeholder {0}: left().count
 #: components/auth/src/invite/ConfirmEmailStrip.tsx

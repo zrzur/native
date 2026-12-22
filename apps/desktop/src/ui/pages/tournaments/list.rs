@@ -225,6 +225,9 @@ impl Render for TournamentList {
         let level = self.perks.get("level").and_then(Value::as_i64).unwrap_or(data::TOP_LEVEL);
         let active = self.items().iter().filter(|x| data::list_kind(data::status(x)) != ListKind::Finished).count() as i64;
         let at_limit = max_active.is_some_and(|m| active >= m);
+        // turned off in this server: nothing to make or to try again here,
+        // only the switch in the server's settings
+        let off = self.error.as_ref().is_some_and(Fail::disabled);
 
         let mut shown: Vec<Value> = self
             .items()
@@ -283,7 +286,7 @@ impl Render for TournamentList {
             .child(super::super::title("trophy", t("Tournaments").into_owned()))
             .child(super::super::list_divider())
             .child(tabs)
-            .when(organiser, |d| {
+            .when(organiser && !off, |d| {
                 d.child(
                     sp::icon_button(
                         &p,
@@ -312,13 +315,26 @@ impl Render for TournamentList {
         }
         if let Some(e) = &self.error {
             let this = this.clone();
-            body = body.child(parts::problem().child(parts::error_line(&self.state, e, Some(server.clone()))).child(
-                sp::button(&p, "tournaments-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                    let _ = this.update(cx, |v, cx| v.reload(cx));
-                }),
-            ));
+            let line = parts::problem().child(parts::error_line(&self.state, e, Some(server.clone())));
+            body = body.child(if off {
+                let (st, server) = (self.state.clone(), server.clone());
+                line.when(organiser, |d| {
+                    d.child(
+                        sp::button(&p, "tournaments-turn-on", t("Server settings").into_owned(), Variant::Tonal)
+                            .on_click(move |_, window, cx| parts::open_server_settings(&st, &server, "tournaments", window, cx)),
+                    )
+                })
+            } else {
+                line.child(
+                    sp::button(&p, "tournaments-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |v, cx| v.reload(cx));
+                    }),
+                )
+            });
         }
-        if !self.loaded {
+        if off {
+            // the line above says it all
+        } else if !self.loaded {
             body = body.child(super::super::skeletons());
         } else if shown.is_empty() {
             let title = match self.tab {

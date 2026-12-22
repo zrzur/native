@@ -134,6 +134,8 @@ impl Page {
     /// `ProfilePreview`: your own card as people see it, wearing `style`;
     /// it takes no clicks (`inert`). Before you are known: the old drawing.
     fn mirror_profile(&self, style: &Value, cx: &App) -> AnyElement {
+        let worn: Option<zrzur_core::models::UserStyle> = serde_json::from_value(style.clone()).ok();
+        let (_, room_top, room_bottom) = crate::ui::profile::looks::frame_room(worn.as_ref(), 360.);
         match &self.card {
             Some(card) => div()
                 .id("designs-card")
@@ -141,6 +143,10 @@ impl Page {
                 .w_full()
                 .flex()
                 .justify_center()
+                // the frame stands past the card: its room above (over the
+                // heading) and below (over the chat scene)
+                .pt(px(room_top))
+                .pb(px(room_bottom))
                 .child(card.clone())
                 .child(div().id("designs-card-inert").absolute().inset_0().occlude())
                 .into_any_element(),

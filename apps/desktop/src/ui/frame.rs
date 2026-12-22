@@ -205,6 +205,7 @@ fn place(s: &AppState) -> Place {
         Route::Leagues { .. } => Place::Icon { icon: "trophy", name: t("Leagues").into_owned() },
         Route::Browse { .. } => Place::Icon { icon: "globe", name: t("Browse").into_owned() },
         Route::Video { .. } => Place::Icon { icon: "play", name: t("Video").into_owned() },
+        Route::DiscordMove => Place::Icon { icon: "sign-in", name: t("Move your server from Discord").into_owned() },
         Route::EventLink { .. } | Route::EventInvitation { .. } => Place::Icon { icon: "calendar", name: t("Events").into_owned() },
         _ => Place::Icon { icon: "house", name: t("Home").into_owned() },
     }

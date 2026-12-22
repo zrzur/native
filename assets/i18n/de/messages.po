@@ -766,7 +766,7 @@ msgstr "{0} für {1} Tage: {2}, einmalig."
 #: components/modal/modals/SteamGames.tsx
 #: components/ui/components/features/profiles/ProfileGames.tsx
 msgid "{0} games"
-msgstr "{0} Spiele"
+msgstr "{0, plural, one {{0} Spiel} other {{0} Spiele}}"
 
 #. placeholder {0}: going()
 #. placeholder {1}: maybe()
@@ -50598,7 +50598,7 @@ msgstr "Dein Geschenk, wartet auf Einlösung"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} months"
-msgstr "{0} Monate"
+msgstr "{0, plural, one {{0} Monat} other {{0} Monate}}"
 
 #: components/modal/modals/GiftLink.tsx
 msgid "{length} months"

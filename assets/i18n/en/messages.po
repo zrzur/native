@@ -766,7 +766,7 @@ msgstr "{0} for {1} days: {2}, paid once."
 #: components/modal/modals/SteamGames.tsx
 #: components/ui/components/features/profiles/ProfileGames.tsx
 msgid "{0} games"
-msgstr "{0} games"
+msgstr "{0, plural, one {{0} game} other {{0} games}}"
 
 #. placeholder {0}: going()
 #. placeholder {1}: maybe()
@@ -803,7 +803,7 @@ msgstr "{0} hex"
 #: components/app/interface/settings/user/connections/Connections.tsx
 #: components/modal/modals/SteamGames.tsx
 msgid "{0} hours played"
-msgstr "{0} hours played"
+msgstr "{0, plural, one {{0} hour played} other {{0} hours played}}"
 
 #. placeholder {0}: num(s().messages_last_hour)
 #: src/interface/admin/overviewView.tsx
@@ -1298,7 +1298,7 @@ msgstr "{0} proposed {1}."
 #. placeholder {0}: number(props.account.repos?.length ?? 0)
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "{0} public repositories"
-msgstr "{0} public repositories"
+msgstr "{0, plural, one {{0} public repository} other {{0} public repositories}}"
 
 #. placeholder {0}: number(props.games.achievements.length)
 #: components/modal/modals/SteamGames.tsx
@@ -9978,7 +9978,7 @@ msgstr "Confirm with a fresh code"
 #. placeholder {0}: number(days())
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "Confirm within {0} days"
-msgstr "Confirm within {0} days"
+msgstr "{0, plural, one {Confirm within {0} day} other {Confirm within {0} days}}"
 
 #. placeholder {0}: left().count
 #: components/auth/src/invite/ConfirmEmailStrip.tsx
@@ -50596,7 +50596,7 @@ msgstr "Your gift, waiting to be redeemed"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} months"
-msgstr "{0} months"
+msgstr "{0, plural, one {{0} month} other {{0} months}}"
 
 #: components/modal/modals/GiftLink.tsx
 msgid "{length} months"
