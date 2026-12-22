@@ -236,3 +236,54 @@ pub fn more_button(p: &Palette, open: bool, on_click: impl Fn(&mut Window, &mut 
     .on_click(move |_, window, cx| on_click(window, cx))
     .into_any_element()
 }
+
+/// "I agree to <0>…</0>": the words with the link to the rules, the switch
+/// at the end. A press on the row turns it; the link opens the page.
+pub fn agree_row(
+    p: &Palette,
+    id: &'static str,
+    words: &str,
+    url: &'static str,
+    on: bool,
+    change: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    let change = std::rc::Rc::new(change);
+    let mut label = hrow().flex_wrap().flex_1().min_w_0();
+    for node in zrzur_i18n::parse_rich(words) {
+        match node {
+            zrzur_i18n::RichNode::Text(s) => label = label.child(div().child(s)),
+            zrzur_i18n::RichNode::Element { children, .. } => {
+                let text: String = children
+                    .into_iter()
+                    .filter_map(|c| if let zrzur_i18n::RichNode::Text(s) = c { Some(s.to_string()) } else { None })
+                    .collect();
+                label = label.child(
+                    div()
+                        .id(SharedString::from(format!("{id}-link")))
+                        .text_color(p.link)
+                        .underline()
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            cx.open_url(url);
+                        })
+                        .child(text),
+                );
+            }
+        }
+    }
+    let row = change.clone();
+    hrow()
+        .id(id)
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(px(12.))
+        .text_size(px(13.))
+        .line_height(px(20.))
+        .text_color(p.fg_secondary)
+        .cursor_pointer()
+        .on_click(move |_, window, cx| row(!on, window, cx))
+        .child(label)
+        .child(parts::toggle(p, SharedString::from(format!("{id}-toggle")), on, move |v, window, cx| change(v, window, cx)))
+}

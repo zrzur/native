@@ -17144,6 +17144,10 @@ msgstr "أوافق على أن ينسخ زرزور هذه البيانات وي�
 msgid "I agree to <0>Zrzur's rules for server owners</0>"
 msgstr "أوافق على <0>قواعد زرزور لمالكي السيرفرات</0>"
 
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "I agree to <0>Zrzur's rules for bots</0>"
+msgstr "أوافق على <0>قواعد زرزور للبوتات</0>"
+
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
 #~ msgid "I build Zrzur on my own, as a volunteer, and so far I have paid for it myself. More people join every day, and the servers have to grow with them. Plus keeps Zrzur running."
 #~ msgstr "أبني زرزور وحدي بشكل تطوعي، ودفعتُ تكاليفه من مالي الخاص حتى الآن. كل يوم ينضم المزيد من الناس، والسيرفرات يجب أن تكبر معهم. Plus هو ما يُبقي زرزور يعمل."
@@ -52962,10 +52966,6 @@ msgstr "ما اسم البوت؟"
 #: apps/desktop/src/ui/modals/bots.rs
 msgid "People see this name in the servers it joins."
 msgstr "يرى الناس هذا الاسم في السيرفرات التي ينضم إليها."
-
-#: apps/desktop/src/ui/modals/bots.rs
-msgid "Read them before you create it."
-msgstr "اقرأها قبل أن تنشئه."
 
 #: apps/desktop/src/ui/modals/poll.rs
 msgid "Write the question and at least two answers."

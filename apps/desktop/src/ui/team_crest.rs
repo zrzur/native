@@ -37,8 +37,9 @@ impl Crest {
         Crest {
             shape: "blade".into(),
             // (lane features) Maher's no-cross rule: the web's default
-            // "crossed-swords" is a cross; a new team starts with the shield
-            symbol: "shield".into(),
+            // "crossed-swords" is a cross; a new team starts with the
+            // starling (a shield in a shield says nothing, Maher 2026-12-22)
+            symbol: "starling".into(),
             colour: "raspberry".into(),
             accent: None,
         }
@@ -72,7 +73,8 @@ impl Crest {
 /// picker leaves them out. Server data is not changed.
 pub const CROSS_SYMBOLS: &[&str] = &["gamepad", "crossed-swords", "bow", "sword-shield", "north-star", "khanjar", "sword", "controller"];
 
-/// The symbol a crest or badge is drawn with: the shield for a cross shape.
+/// The symbol a badge is drawn with: the shield for a cross shape. A crest
+/// takes the starling instead ([`crest_svg`]).
 pub fn drawn_symbol(symbol: &str) -> &str {
     if CROSS_SYMBOLS.contains(&symbol) { "shield" } else { symbol }
 }
@@ -140,7 +142,8 @@ fn crest_svg(c: &Crest, size: f32) -> String {
         "chevron" => o.push_str(&format!(r#"<path d="M7 44.6 32 61.5 57 44.6v-3.6L32 57.9 7 41z" fill="{glyph}"/>"#)),
         _ => {}
     }
-    let symbol = drawn_symbol(&c.symbol);
+    // a cross shape becomes the starling here: the shield would sit in a shield
+    let symbol = if CROSS_SYMBOLS.contains(&c.symbol.as_str()) { "starling" } else { c.symbol.as_str() };
     if let Some(e) = data::EMBLEMS.iter().find(|e| e.0 == symbol) {
         let k = 0.9 * scale;
         o.push_str(&format!(
@@ -535,14 +538,14 @@ mod tests {
     }
 
     #[test]
-    fn cross_symbols_are_drawn_as_the_shield() {
+    fn cross_symbols_are_never_drawn() {
         let shield = |symbol: &str| Crest {
             shape: "blade".into(),
             symbol: symbol.into(),
             colour: "raspberry".into(),
             accent: None,
         };
-        let plain = crest_svg(&shield("shield"), 32.);
+        let plain = crest_svg(&shield("starling"), 32.);
         for symbol in CROSS_SYMBOLS {
             assert_eq!(crest_svg(&shield(symbol), 32.), plain, "{symbol} is drawn");
             assert_eq!(badge_svg(symbol, 20., "#ffffff"), badge_svg("shield", 20., "#ffffff"), "{symbol} badge");

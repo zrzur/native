@@ -420,14 +420,14 @@ pub fn open_create_bot(window: &mut Window, cx: &mut App, state: &Entity<AppStat
     view
 }
 
+/// The page with the rules for bots.
+const BOT_RULES: &str = "https://zrzur.com/legal/developer-terms";
+
 pub struct CreateBot {
     state: Entity<AppState>,
     on_create: Option<OnCreate>,
     name: Entity<InputState>,
     accepted: bool,
-    /// the name first, then the rules
-    step: usize,
-    reached: usize,
     busy: bool,
     error: Option<ApiError>,
     _subs: Vec<Subscription>,
@@ -436,12 +436,12 @@ pub struct CreateBot {
 impl CreateBot {
     fn new(state: Entity<AppState>, on_create: Option<OnCreate>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx));
-        let subs = vec![cx.subscribe_in(&name, window, |this: &mut Self, _, ev: &InputEvent, _, cx| match ev {
-            InputEvent::PressEnter { .. } if this.named(cx) => this.go(1, cx),
+        let subs = vec![cx.subscribe_in(&name, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
+            InputEvent::PressEnter { .. } => this.submit(window, cx),
             InputEvent::Change => cx.notify(),
             _ => {}
         })];
-        Self { state, on_create, name, accepted: false, step: 0, reached: 0, busy: false, error: None, _subs: subs }
+        Self { state, on_create, name, accepted: false, busy: false, error: None, _subs: subs }
     }
 
     /// `type <name>`, `accept`, `ok`
@@ -449,22 +449,10 @@ impl CreateBot {
         match cmd {
             "type" => self.name.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "accept" => self.accepted = !self.accepted,
-            "step" => self.go(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), cx),
             "ok" => self.submit(window, cx),
             _ => {}
         }
         cx.notify();
-    }
-
-    fn go(&mut self, step: usize, cx: &mut Context<Self>) {
-        self.step = step.min(1);
-        self.reached = self.reached.max(self.step);
-        cx.notify();
-    }
-
-    fn named(&self, cx: &App) -> bool {
-        let name = self.name.read(cx).value();
-        !name.is_empty() && !bot_name_blocks(&name)
     }
 
     fn can_submit(&self, cx: &App) -> bool {
@@ -489,11 +477,7 @@ impl CreateBot {
                         f(bot, window, cx);
                     }
                 }
-                Err(e) => {
-                    // it is about the name: back to it
-                    this.error = Some(e);
-                    this.step = 0;
-                }
+                Err(e) => this.error = Some(e),
             }
             cx.notify();
         });
@@ -503,82 +487,33 @@ impl CreateBot {
 impl Render for CreateBot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
-        let rules = [
-            "No spam: send messages only when people ask for them or expect them.",
-            "Collect only the data your bot needs, say what it keeps, and delete it when asked.",
-            "Never pretend to be a person, the Zrzur team, or another app.",
-            "Follow each server's own rules and never get around permissions.",
-            "Keep the token secret. You are responsible for everything your bot does.",
-        ];
-        let list = v_flex().w_full().gap(px(6.)).text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary).children(
-            rules.iter().enumerate().map(|(i, rule)| {
-                hrow()
-                    .w_full()
-                    .items_start()
-                    .gap(px(6.))
-                    .child(div().flex_none().w(px(14.)).text_color(p.fg_muted).child({
-                        // the mark keeps the dot after the number in Arabic
-                        let mark = if crate::ui::is_rtl() { "\u{200f}" } else { "" };
-                        format!("{mark}{}.{mark}", i + 1)
-                    }))
-                    .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(t(rule))))
-            }),
-        );
         let me = cx.entity();
-        let toggle = {
-            let me = me.downgrade();
-            move |v: bool, _: &mut Window, cx: &mut App| {
-                let _ = me.update(cx, |this, cx| {
-                    this.accepted = v;
-                    cx.notify();
-                });
-            }
-        };
-        let can = self.can_submit(cx);
-        let step = self.step;
-        let go = |to: usize| {
-            let w = me.downgrade();
-            move |_: &mut Window, cx: &mut App| {
-                let _ = w.update(cx, |this, cx| this.go(to, cx));
-            }
-        };
         let w = me.downgrade();
-        let (title, line) = if step == 0 {
-            (t("What is your bot called?"), t("People see this name in the servers it joins."))
-        } else {
-            (t("Bot rules"), t("Read them before you create it."))
-        };
-        let card = Frame::new("create-bot")
+        let can = self.can_submit(cx);
+        Frame::new("create-bot")
             .creation()
-            .title(title.into_owned())
-            .description(line.into_owned())
-            .steps(event_parts::steps_line(
+            .title(t("What is your bot called?").into_owned())
+            .description(t("People see this name in the servers it joins.").into_owned())
+            .disabled(self.busy)
+            .child(bot_name_field(window, cx, &self.name, self.error.as_ref()))
+            // the rules are on their page, as a server's (Maher 2026-12-22)
+            .child(div().w_full().pt(px(8.)).child(event_parts::agree_row(
                 &p,
-                vec![t("Name").into_owned(), t("Rules").into_owned()],
-                step,
-                self.reached,
-                move |to, _, cx| {
-                    let _ = w.update(cx, |this, cx| this.go(to, cx));
+                "bot-rules",
+                &t("I agree to <0>Zrzur's rules for bots</0>"),
+                BOT_RULES,
+                self.accepted,
+                move |on, _, cx| {
+                    let _ = w.update(cx, |this, cx| {
+                        if !this.busy {
+                            this.accepted = on;
+                            cx.notify();
+                        }
+                    });
                 },
-            ))
-            .disabled(self.busy);
-        if step == 0 {
-            return card
-                .child(bot_name_field(window, cx, &self.name, self.error.as_ref()))
-                .action(Action::cancel())
-                .action(Action::new(t("Next").into_owned()).disabled(!self.named(cx)).on_click(go(1)));
-        }
-        card.child(v_flex().w_full().gap(px(16.)).child(list).child(kit::checkbox(
-            "accept-rules",
-            self.accepted,
-            false,
-            plain(&t("I have read the bot rules and the <0>Developer Terms</0> and I accept them.")),
-            cx,
-            toggle,
-        )))
-        .action(Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().on_click(go(0)))
-        .action(Action::cancel())
-        .action(Action::new(t("Create").into_owned()).disabled(!can).loading(self.busy).on_click(act(&me, Self::submit)))
+            )))
+            .action(Action::cancel())
+            .action(Action::new(t("Create").into_owned()).disabled(!can).loading(self.busy).on_click(act(&me, Self::submit)))
     }
 }
 

@@ -16606,6 +16606,10 @@ msgstr "我同意 Zrzur 复制这些内容并显示在我的个人资料上（�
 msgid "I agree to <0>Zrzur's rules for server owners</0>"
 msgstr "我同意 <0>Zrzur 的服务器所有者规则</0>"
 
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "I agree to <0>Zrzur's rules for bots</0>"
+msgstr "我同意 <0>Zrzur 的机器人规则</0>"
+
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
 #~ msgid "I built Zrzur and I pay for every part of it myself: the servers, the storage, the voice. No investors, no ads based on your data or messages, and your data isn't for sale."
 #~ msgstr "Zrzur 是我一手打造的，从服务器、存储到语音，每一部分的费用都由我自己承担。没有投资人，没有基于你的数据或消息的广告，你的数据也不会被出售。"
@@ -51120,10 +51124,6 @@ msgstr "你的机器人叫什么？"
 #: apps/desktop/src/ui/modals/bots.rs
 msgid "People see this name in the servers it joins."
 msgstr "它加入的服务器里，大家都会看到这个名称。"
-
-#: apps/desktop/src/ui/modals/bots.rs
-msgid "Read them before you create it."
-msgstr "创建之前请先阅读。"
 
 #: apps/desktop/src/ui/modals/poll.rs
 msgid "Write the question and at least two answers."

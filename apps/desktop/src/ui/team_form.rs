@@ -94,13 +94,14 @@ fn set_of(symbol: &str) -> &'static str {
 
 /// Crest symbols with a cross in them ([`crest::CROSS_SYMBOLS`]) are left
 /// out of the picker for new choices (no cross shapes, design rules). A team
-/// that already has one keeps it (and it is drawn as the shield).
+/// that already has one keeps it (and it is drawn as the starling). The
+/// shield is left out too: a shield in a shield (Maher 2026-12-22).
 use crest::CROSS_SYMBOLS;
 
 /// `pickableCrestSymbols`: the symbols of a list the picker offers, no
 /// cross shapes except `keep`, the symbol the team has saved
 fn pickable(list: &'static [&'static str], keep: Option<&str>) -> Vec<&'static str> {
-    list.iter().copied().filter(|s| Some(*s) == keep || !CROSS_SYMBOLS.contains(s)).collect()
+    list.iter().copied().filter(|s| Some(*s) == keep || (*s != "shield" && !CROSS_SYMBOLS.contains(s))).collect()
 }
 
 fn symbols_of(set: &str) -> &'static [&'static str] {
@@ -1445,6 +1446,9 @@ mod crest_symbol_tests {
         }
         assert!(arena.contains(&"headset"));
         assert!(!pickable(data::TEAM_BADGES, None).contains(&"sword"));
+        // no shield in a shield, unless the team has it
+        assert!(!pickable(data::TEAM_BADGES, None).contains(&"shield"));
+        assert!(pickable(data::TEAM_BADGES, Some("shield")).contains(&"shield"));
         assert!(!pickable(data::SKY, None).contains(&"north-star"));
         assert!(!pickable(data::LEVANT, None).contains(&"khanjar"));
         let kept = pickable(data::ARENA, Some("crossed-swords"));

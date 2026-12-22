@@ -740,59 +740,21 @@ impl CreateServerFlow {
         // `Rules`: the whole row is the target; the link stays its own
         let w = weak.clone();
         let agreed = self.agreed;
-        let mut label = hrow().flex_wrap().flex_1().min_w_0();
-        for node in zrzur_i18n::parse_rich(&t("I agree to <0>Zrzur's rules for server owners</0>")) {
-            match node {
-                RichNode::Text(s) => label = label.child(div().child(s)),
-                RichNode::Element { children, .. } => {
-                    let mut text = String::new();
-                    for c in children {
-                        if let RichNode::Text(s) = c {
-                            text.push_str(&s);
-                        }
-                    }
-                    label = label.child(
-                        div()
-                            .id("flow-rules-link")
-                            .text_color(p.link)
-                            .underline()
-                            .cursor_pointer()
-                            .on_click(|_, _, cx| {
-                                cx.stop_propagation();
-                                cx.open_url(SERVER_RULES);
-                            })
-                            .child(text),
-                    );
-                }
-            }
-        }
-        let w2 = w.clone();
-        let rules = hrow()
-            .id("flow-rules")
-            .items_center()
-            .justify_between()
-            .gap(px(12.))
-            .text_size(px(13.))
-            .line_height(px(20.))
-            .text_color(tok::fg_secondary())
-            .cursor_pointer()
-            .on_click(move |_, _, cx| {
+        let rules = super::event_parts::agree_row(
+            &p,
+            "flow-rules",
+            &t("I agree to <0>Zrzur's rules for server owners</0>"),
+            SERVER_RULES,
+            agreed,
+            move |on, _, cx| {
                 let _ = w.update(cx, |v, cx| {
-                    if !v.busy {
-                        v.agreed = !v.agreed;
-                        cx.notify();
-                    }
-                });
-            })
-            .child(label)
-            .child(parts::toggle(&p, "flow-rules-toggle", agreed, move |on, _, cx| {
-                let _ = w2.update(cx, |v, cx| {
                     if !v.busy {
                         v.agreed = on;
                         cx.notify();
                     }
                 });
-            }));
+            },
+        );
 
         frame::column()
             .gap(px(12.))

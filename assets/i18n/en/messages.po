@@ -17100,6 +17100,10 @@ msgstr "I agree that Zrzur copies this and shows it on my profile, including any
 msgid "I agree to <0>Zrzur's rules for server owners</0>"
 msgstr "I agree to <0>Zrzur's rules for server owners</0>"
 
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "I agree to <0>Zrzur's rules for bots</0>"
+msgstr "I agree to <0>Zrzur's rules for bots</0>"
+
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
 #~ msgid "I build Zrzur on my own, as a volunteer, and so far I have paid for it myself. More people join every day, and the servers have to grow with them. Plus keeps Zrzur running."
 #~ msgstr "I build Zrzur on my own, as a volunteer, and so far I have paid for it myself. More people join every day, and the servers have to grow with them. Plus keeps Zrzur running."
@@ -52799,10 +52803,6 @@ msgstr "What is your bot called?"
 #: apps/desktop/src/ui/modals/bots.rs
 msgid "People see this name in the servers it joins."
 msgstr "People see this name in the servers it joins."
-
-#: apps/desktop/src/ui/modals/bots.rs
-msgid "Read them before you create it."
-msgstr "Read them before you create it."
 
 #: apps/desktop/src/ui/modals/poll.rs
 msgid "Write the question and at least two answers."

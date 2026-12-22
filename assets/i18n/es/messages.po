@@ -16606,6 +16606,10 @@ msgstr "Acepto que Zrzur copie esto y lo muestre en mi perfil, incluido todo lo 
 msgid "I agree to <0>Zrzur's rules for server owners</0>"
 msgstr "Acepto las <0>reglas de Zrzur para propietarios de servidores</0>"
 
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "I agree to <0>Zrzur's rules for bots</0>"
+msgstr "Acepto las <0>reglas de Zrzur para bots</0>"
+
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
 #~ msgid "I built Zrzur and I pay for every part of it myself: the servers, the storage, the voice. No investors, no ads based on your data or messages, and your data isn't for sale."
 #~ msgstr "Creé Zrzur y pago yo mismo cada parte: los servidores, el almacenamiento, la voz. Sin inversores, sin anuncios basados en tus datos o mensajes, y tus datos no están a la venta."
@@ -51120,10 +51124,6 @@ msgstr "¿Cómo se llama tu bot?"
 #: apps/desktop/src/ui/modals/bots.rs
 msgid "People see this name in the servers it joins."
 msgstr "La gente ve este nombre en los servidores a los que se une."
-
-#: apps/desktop/src/ui/modals/bots.rs
-msgid "Read them before you create it."
-msgstr "Léelas antes de crearlo."
 
 #: apps/desktop/src/ui/modals/poll.rs
 msgid "Write the question and at least two answers."
