@@ -70,8 +70,8 @@
     },
     {
       "path": "NOTICE",
-      "sha256": "59ef4f8b2ddd513c2b8ebf08e4054ff144441d45d73fe96a1f51b4704a7ec153",
-      "bytes": 3897,
+      "sha256": "c88aa443eda76e974042c15b925725873a60a38a27f7da0802136d53963b5831",
+      "bytes": 3842,
       "category": "license-and-attribution"
     },
     {
@@ -7120,8 +7120,8 @@
     },
     {
       "path": "apps/desktop/src/ui/team_crest.rs",
-      "sha256": "058a75d2c22783505779c5a1d4afac39cd181153bc1de552e768a90cbc12a4bb",
-      "bytes": 32119,
+      "sha256": "ec242e6d367c35f12101b2290a611713cb616c56bf628c20ac88f31e07ba3cfc",
+      "bytes": 32449,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7132,8 +7132,8 @@
     },
     {
       "path": "apps/desktop/src/ui/team_crest_marks.rs",
-      "sha256": "4395245e1d28349dae63b6e1e3900c8e39b7262b036843ccb64b09943a5dd0e9",
-      "bytes": 1257174,
+      "sha256": "fbe878894f35c6a27064bb7941ad47e08e486b6137fe42683dd08153ecb0f515",
+      "bytes": 1232490,
       "category": "product-source-or-build-manifest"
     },
     {
