@@ -295,6 +295,18 @@ pub fn dev_play(kind: &str, cx: &mut App) {
     }
 }
 
+/// Dev (`clip-test-state`): what the newest video is doing, in the log.
+#[cfg(debug_assertions)]
+pub fn dev_state(cx: &App) {
+    let Some((src, _)) = last_seen("video") else {
+        return log::warn!("clip-test-state: no video on screen");
+    };
+    match peek(&src, cx) {
+        Some(c) => log::info!("clip-test-state {:?} at={:.1} of={:.1} muted={} volume={:.2}", c.state(), c.position(), c.duration(), c.muted(), c.volume()),
+        None => log::info!("clip-test-state no engine"),
+    }
+}
+
 /// Dev (`msgx-volume [0..1]`): show the newest video's volume slider, and
 /// set the volume when given.
 pub fn dev_volume(value: Option<f32>, cx: &mut App) {

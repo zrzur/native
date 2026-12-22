@@ -225,9 +225,12 @@ fn nudge(dx: f32, dy: f32, window: &mut Window) {
     window.refresh();
 }
 
-/// Debug builds: `viewer-test-cmd zoom <factor> [x y]|fit`, for pictures
+/// Debug builds: `viewer-test-cmd <factor> [x y]|fit|state`, for pictures and checks
 #[cfg(debug_assertions)]
 pub fn dev(what: &str, window: &mut Window) {
+    if what == "state" {
+        return with_pz(|p| log::info!("viewer-test-state scale={:.3} x={:.1} y={:.1}", p.scale, p.x, p.y));
+    }
     let v: Vec<f32> = what.split_whitespace().filter_map(|x| x.parse().ok()).collect();
     match v[..] {
         [factor] => zoom_by(factor, window),
@@ -505,8 +508,9 @@ fn render_at(
                 .on_mouse_up(MouseButton::Left, |_: &MouseUpEvent, _, _| with_pz(|p| p.drag = None))
                 .on_mouse_up_out(MouseButton::Left, |_: &MouseUpEvent, _, _| with_pz(|p| p.drag = None))
                 .on_scroll_wheel(|ev: &ScrollWheelEvent, window, _| {
-                    // the same step at every scale (a wheel notch is about 100)
-                    let dy = f32::from(ev.delta.pixel_delta(px(100.)).y);
+                    // the same step at every scale (a wheel notch is three lines, so about
+                    // 100 here: 1.18 times)
+                    let dy = f32::from(ev.delta.pixel_delta(px(100. / 3.)).y);
                     zoom_at((dy / 600.).exp(), from_middle(ev.position, window), window);
                 })
                 .child(picture)
