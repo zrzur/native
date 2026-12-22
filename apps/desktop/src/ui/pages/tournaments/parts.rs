@@ -145,7 +145,7 @@ pub fn empty_state(icon: &str, title: impl Into<SharedString>, hint: Option<Stri
         .text_size(px(13.))
         .line_height(px(20.))
         .text_color(tok::fg_secondary())
-        .child(kit::icon(icon, 24., tok::fg_muted()))
+        .child(kit::icon(icon, 40., tok::fg_muted()))
         .child(
             div()
                 .text_center()

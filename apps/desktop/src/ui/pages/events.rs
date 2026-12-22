@@ -2214,15 +2214,14 @@ pub fn events_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<A
     let live = events.iter().find(|e| status(e) == "Active").cloned();
     let current = matches!(&crate::ui::sidebar::list_route(s), Route::ServerEvents { server: sv, .. } if sv == server);
     let (st, sv) = (state.clone(), server.to_owned());
-    // a press opens the events window (events_window.rs); the page with its
-    // tabs and calendar is one press further
+    // a press opens the events page, as Tournaments does (Maher 2026-12-22)
     let row = crate::ui::sidebar::top_row(
         SharedString::from(format!("events-link-{server}")),
         kit::icon("calendar", 20., if current { tok::fg_primary() } else { tok::fg_secondary() }),
         t_ctx("scheduled events", "Events").into_owned(),
         current,
     )
-    .on_click(move |_, window, cx| crate::ui::modals::events_window::open(window, cx, &st, &sv))
+    .on_click(move |_, _, cx| open_event(&st, &sv, None, cx))
         .when(count > 0, |d| {
             d.child(
                 div()

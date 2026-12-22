@@ -269,14 +269,8 @@ impl Render for TournamentList {
             let server = server.clone();
             move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| super::form::open(window, cx, &st, &server, None)
         };
-        let header = hrow()
-            .h(px(48.))
-            .flex_none()
-            .px(px(16.))
-            .gap(px(8.))
-            .items_center()
-            .border_b_1()
-            .border_color(tok::border_subtle())
+        // the head of the events page
+        let header = kit::page_header("trophy")
             .child(super::super::title("trophy", t("Tournaments").into_owned()))
             .child(super::super::list_divider())
             .child(tabs)
@@ -342,7 +336,7 @@ impl Render for TournamentList {
                 title.into_owned(),
                 invite.then(|| t("Set one up: registration, check-in, the bracket and the match rooms all run here.").into_owned()),
                 invite.then(|| {
-                    sp::button(&p, "tournaments-empty-new", t("New tournament").into_owned(), Variant::Tonal)
+                    sp::button(&p, "tournaments-empty-new", t("New tournament").into_owned(), Variant::Filled)
                         .on_click(create.clone())
                         .into_any_element()
                 }),

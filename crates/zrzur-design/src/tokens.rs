@@ -988,17 +988,17 @@ impl Tokens {
             Paint::vertical(over(card_bg.top), over(card_bg.bottom))
         };
         let btn_surface_bg = if brand {
-            Paint::vertical(hex(d::BUTTON.0), hex(d::BUTTON.1))
+            Paint::solid(hex(d::FLOAT_BUTTON))
         } else {
             Paint::solid(slate1)
         };
         let btn_surface_hover = if brand {
-            Paint::vertical(hex(d::BUTTON_HOVER.0), hex(d::BUTTON_HOVER.1))
+            Paint::solid(hex(d::FLOAT_BUTTON_HOVER))
         } else {
             Paint::solid(slate2)
         };
         let btn_surface_border = if brand {
-            hexa(d::BUTTON_LINE.0, d::BUTTON_LINE.1)
+            hex(d::FLOAT_BUTTON_BORDER)
         } else {
             fg_primary.opacity(0.10)
         };

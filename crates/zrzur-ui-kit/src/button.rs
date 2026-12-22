@@ -216,8 +216,10 @@ pub fn filled_look(e: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
 }
 
 /// (trial, Maher) The neutral fills get an edge like the accent button's.
-/// `false` switches the whole trial off: every button is as it was before.
-pub const NEUTRAL_EDGE: bool = true;
+/// `false` switches the whole trial off.
+/// Off since 2026-12-22: beside the flat fields and boxes the raised edge
+/// looked foreign (Maher).
+pub const NEUTRAL_EDGE: bool = false;
 
 /// [`NEUTRAL_EDGE`]; development builds can leave it out for a picture of
 /// the buttons as they were (`ZRZUR_NO_EDGE=1`)
@@ -284,7 +286,9 @@ pub fn lift(variant: ButtonVariant, fill: Option<Hsla>, t: &crate::theme::Tokens
         (ButtonVariant::Filled, _) => vec![light(0.18), glow(t.accent)],
         (ButtonVariant::Error, _) => vec![light(0.18), glow(t.danger_strong)],
         (ButtonVariant::Tonal | ButtonVariant::Elevated, _) if neutral_on() => neutral_edge(None, t),
-        (ButtonVariant::Tonal | ButtonVariant::Elevated, _) => vec![light(0.05)],
+        // flat: a plain surface and its line, as the fields beside it
+        (ButtonVariant::Tonal, _) => vec![],
+        (ButtonVariant::Elevated, _) => vec![light(0.05)],
         _ => vec![],
     }
 }

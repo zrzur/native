@@ -200,36 +200,6 @@ pub fn lobby_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<An
     )
 }
 
-/// `RulesLink`: the "Rules" row under the Lobby, when the server has a
-/// rules channel you can read.
-pub fn rules_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<AnyElement> {
-    let s = state.read(cx);
-    let rules = s
-        .store
-        .servers
-        .get(server)?
-        .rules_channel
-        .clone()
-        .filter(|c| readable(s, c))?;
-    let current = matches!(&crate::ui::sidebar::list_route(s), Route::Channel { channel, .. } if *channel == rules);
-    let colour = if current {
-        tok::fg_primary()
-    } else {
-        tok::fg_secondary()
-    };
-    let (st, sv) = (state.clone(), server.to_owned());
-    Some(
-        pinned_row(
-            SharedString::from(format!("rules-link-{server}")),
-            crate::ui::kit::icon::rules_icon(20., colour).into_any_element(),
-            t("Rules").into_owned(),
-            current,
-        )
-        .on_click(move |_, _, cx| open_channel(&st, &sv, &rules, cx))
-        .into_any_element(),
-    )
-}
-
 // ------------------------------------------------------------- parts
 
 /// `Card`

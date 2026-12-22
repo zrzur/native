@@ -52755,6 +52755,10 @@ msgid "What is your team called?"
 msgstr "Wie heißt dein Team?"
 
 #: apps/desktop/src/ui/team_form.rs
+msgid "Move to category"
+msgstr "In Kategorie verschieben"
+
+#: apps/desktop/src/ui/team_form.rs
 msgid "Its name and its home server."
 msgstr "Name und Heimatserver."
 

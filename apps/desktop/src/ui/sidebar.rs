@@ -591,13 +591,13 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     let dnd = super::dnd::channels::begin_list(server_id, columns == 1 && super::dnd::channels::can_reorder(s, server_id), &dnd_handle);
     let mut sections: Vec<(usize, AnyElement)> = Vec::new();
     // the server's events, first row; the rows above the channels stand
-    // together, a line under them
+    // together, over them without a line (Maher 2026-12-22). The rules are
+    // the rules channel itself, with their own sign, not a second row here
     let mut top: Vec<AnyElement> = Vec::new();
     top.extend(super::pages::events::events_link(state, server_id, cx));
     // (lane pagesx) `TournamentsLink`, then the Lobby, then `ServerStats`
     top.extend(super::pages::server_rows::tournaments_link(state, server_id, cx));
     top.extend(super::pages::lobby::lobby_link(state, server_id, cx));
-    top.extend(super::pages::lobby::rules_link(state, server_id, cx));
     top.extend(super::pages::server_rows::server_stats(state, server_id, cx));
     let has_top = !top.is_empty();
     if has_top {
@@ -606,8 +606,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                 .flex_none()
                 .pt(px(12.))
                 .gap(px(2.))
-                .children(top)
-                .child(div().mt(px(14.)).mx(px(18.)).h(px(1.)).bg(tok::border_subtle())),
+                .children(top),
         );
     }
 
@@ -1147,6 +1146,7 @@ fn channel_entry(
     // (fixV) ServerSidebar.tsx: a locked room shows a lock instead of the speaker
     let locked_room = voice.as_ref().is_some_and(|v| v.locked);
     let glyph = if maker { "speaker-plus" } else if locked_room { "lock-simple" } else if is_voice { "speaker-high" } else { "hash" };
+    let rules = s.store.servers.get(server_id).is_some_and(|sv| sv.rules_channel.as_deref() == Some(id));
     let group: SharedString = format!("ch:{id}").into();
     let st = state.clone();
     let route = Route::Channel { server: server_id.to_owned(), channel: id.to_owned() };
@@ -1160,7 +1160,12 @@ fn channel_entry(
             .relative()
             .flex_none()
             .when(in_call, |d| d.text_color(tok::presence_online()))
-            .child(icon(glyph, 20.))
+            .child(if rules {
+                let colour = if attention == Attention::Selected { tok::fg_primary() } else { tok::fg_secondary() };
+                crate::ui::kit::icon::rules_icon(20., colour).into_any_element()
+            } else {
+                icon(glyph, 20.).into_any_element()
+            })
             .when(locked || private, |d| d.child(lock_badge(active, rtl))),
         true,
     )

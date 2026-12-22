@@ -51074,6 +51074,10 @@ msgid "What is your team called?"
 msgstr "你的战队叫什么？"
 
 #: apps/desktop/src/ui/team_form.rs
+msgid "Move to category"
+msgstr "移动到分类"
+
+#: apps/desktop/src/ui/team_form.rs
 msgid "Its name and its home server."
 msgstr "名称和所属服务器。"
 

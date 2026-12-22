@@ -27,6 +27,35 @@ fn category_of(s: &AppState, server: &str, channel: &str) -> Option<String> {
     sv.categories.as_ref()?.iter().find(|c| c.channels.iter().any(|x| x == channel)).map(|c| c.id.clone())
 }
 
+/// "Move to category": the server's categories, and none (dragging does the
+/// same). Nothing while the server has no category.
+fn move_entry(state: &Entity<AppState>, s: &AppState, server: &str, channel: &str) -> Option<Entry> {
+    use zrzur_logic::nav::{ordering::DEFAULT_ID, sidebar_drag::SidebarDrop};
+    let categories = s.store.servers.get(server)?.categories.as_ref()?;
+    let named: Vec<(String, String)> =
+        categories.iter().filter(|c| c.id != DEFAULT_ID).map(|c| (c.id.clone(), c.title.clone())).collect();
+    if named.is_empty() {
+        return None;
+    }
+    let now = category_of(s, server, channel).unwrap_or_else(|| DEFAULT_ID.to_owned());
+    let places = std::iter::once((DEFAULT_ID.to_owned(), t("No category").into_owned())).chain(named);
+    let rows = places
+        .map(|(to, title)| {
+            let (st, sv, id, here) = (state.clone(), server.to_owned(), channel.to_owned(), to == now);
+            Item::new(format!("move-{to}"), title)
+                .selected(here)
+                .on(move |_, cx| {
+                    if !here {
+                        let drop = SidebarDrop::Channel { id: id.clone(), to: to.clone(), before: None, after: None };
+                        crate::ui::dnd::channels::apply_drop(&st, &sv, drop, cx);
+                    }
+                })
+                .into()
+        })
+        .collect();
+    Some(Entry::Sub(Item::new("move-channel", t("Move to category").into_owned()).icon("folder"), rows))
+}
+
 fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
     let s = state.read(cx);
     let Some(channel) = s.store.channels.get(channel_id).cloned() else { return vec![] };
@@ -100,6 +129,7 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
                 .on(move |w, cx| hooks::open(Dialog::CreateCategory { server: sid.clone() }, w, cx, &st))
                 .into(),
         );
+        out.extend(move_entry(state, s, sv, &id));
     }
     if manage_channel {
         let (st, c) = (state.clone(), id.clone());

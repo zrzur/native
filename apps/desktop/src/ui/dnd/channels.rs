@@ -521,7 +521,7 @@ pub fn controller(state: &Entity<AppState>, s: &AppState, server: &str) -> Optio
                 cx.defer(move |cx| finish(&st, cx));
             }
             window.request_animation_frame();
-            if !window.is_window_active() && with(|st| st.drag.as_ref().is_some_and(|d| d.released.is_none())) {
+            if !window.is_window_active() && !DEV.with(std::cell::Cell::get) && with(|st| st.drag.as_ref().is_some_and(|d| d.released.is_none())) {
                 release(false);
             }
             window.on_mouse_event(|ev: &MouseMoveEvent, phase, _, cx| {

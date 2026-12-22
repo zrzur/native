@@ -52916,6 +52916,10 @@ msgid "What is your team called?"
 msgstr "ما اسم فريقك؟"
 
 #: apps/desktop/src/ui/team_form.rs
+msgid "Move to category"
+msgstr "نقل إلى فئة"
+
+#: apps/desktop/src/ui/team_form.rs
 msgid "Its name and its home server."
 msgstr "اسمه وسيرفره."
 
