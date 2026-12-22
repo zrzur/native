@@ -39,7 +39,7 @@ pub(crate) mod glass;
 pub mod name_style;
 pub mod server_card;
 pub(crate) mod sections;
-mod tone;
+pub mod tone;
 
 pub use card::{close as close_card, is_open as card_is_open, overlay as card_overlay};
 #[allow(unused_imports)]
@@ -83,6 +83,7 @@ pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &
     crate::ui::menus::close(cx);
     card::close(cx);
     let view = cx.new(|cx| ProfileView::new(state.clone(), user.to_owned(), server, false, window, cx));
+    let focus = view.read(cx).focus.clone();
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, window, cx| {
@@ -92,6 +93,10 @@ pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &
         let width = px(460.).min(window.viewport_size().width - px(room)).max(px(280.));
         dialog.entrance(motion_entrance).w(width).centered().p_0().close_button(false).child(view.clone())
     });
+    // a dialog whose own handle has the focus moves it to its first field:
+    // right for a form, but a profile opened with its note or message box
+    // ready to type in. The profile holds the focus itself
+    window.focus(&focus, cx);
 }
 
 /// Opens the profile card (`UserCard`) of `user` at `at` (window
@@ -165,6 +170,8 @@ pub struct ProfileView {
     /// The banner or the avatar in the image viewer
     viewer: Option<super::image_viewer::Viewer>,
     viewer_focus: gpui::FocusHandle,
+    /// The full profile's own focus, see [`open`]
+    focus: gpui::FocusHandle,
     /// The placeholders shown (message box, note), redone on a language change
     hints: (SharedString, SharedString),
     /// "Ask to join" on their game
@@ -241,6 +248,7 @@ impl ProfileView {
             copied: None,
             viewer: None,
             viewer_focus: cx.focus_handle(),
+            focus: cx.focus_handle(),
             hints: Default::default(),
             asked: None,
             interests: Default::default(),
@@ -627,7 +635,12 @@ impl Render for ProfileView {
         let theme = if locked { None } else { user.as_ref().and_then(tone::of).or(from_picture) };
         tone::set(theme);
         let member = server.as_ref().and_then(|sv| s.store.member(sv, &uid)).cloned();
-        let name = crate::ui::people::name_in(&s.store, &uid, server.as_deref());
+        let name = if user.is_none() && matches!(self.profile, Load::Failed) {
+            // the name's own wait is over too
+            t("Unknown user").into_owned()
+        } else {
+            crate::ui::people::name_in(&s.store, &uid, server.as_deref())
+        };
         let surface = p.boxed;
         // the card's own surface (`--z-bg-popover`), the picture's colour in it
         let base_bg = if self.card { super::menus::look::popover_bg() } else { surface };
@@ -689,17 +702,7 @@ impl Render for ProfileView {
         let no_dot = official || locked;
         let avatar_url = user_avatar(s, &uid, server.as_deref());
         let avatar_file = user.as_ref().and_then(|u| u.avatar.clone());
-        // `communityFileUrl`: the moving original of a `c:<id>` decoration
-        let decoration = if locked {
-            None
-        } else {
-            user.as_ref()
-                .and_then(|u| u.style.as_ref())
-                .filter(|st| st.decoration.as_deref().is_some_and(|d| d.starts_with("c:")))
-                .and_then(|st| st.decoration_file.clone())
-                .filter(|f| !f.is_empty() && f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-                .and_then(|f| s.config.as_ref()?.files_url().map(|base| format!("{}/decorations/{f}", base.trim_end_matches('/'))))
-        };
+        let decoration = if locked { None } else { worn::live_decoration(s, user.as_ref().and_then(|u| u.style.as_ref()), pic_size, moving) };
         let entity = cx.entity().downgrade();
         let pic = div()
             .id("profile-avatar")
@@ -731,29 +734,9 @@ impl Render for ProfileView {
             // the dot's hole in the card's own colour behind the picture
             .child(avatar_on(avatar_url, pic_size, &p, (!no_dot).then(|| presence_of(&p, user.as_ref())), Ring::on(theme.map_or(card_bg, |t| t.top))))
             // AvatarDecoration: a creator's picture, 1.5x the avatar, centred on it
-            .when_some(decoration, |d, base| {
-                let size = pic_size * 1.5;
-                // `live` (ProfileBanner): it moves without a hover. Both copies
-                // decoded at the size drawn: the original at its file's size
-                // was thinned to a few frames by the animation memory cap and
-                // played choppy; the still shows until the moving copy is in
-                // (no blink), and is all that is asked for without motion.
-                let still = SharedString::from(crate::image_cache::fit_shown(&base, size, size));
-                let picture = if moving {
-                    let original = SharedString::from(crate::image_cache::fit_shown(&format!("{base}/original"), size, size));
-                    let held = still.clone();
-                    img(original).with_loading(move || img(held.clone()).size(px(size)).object_fit(ObjectFit::Contain).into_any_element())
-                } else {
-                    img(still)
-                };
-                d.child(
-                    picture
-                        .absolute()
-                        .top(px((ring - size) / 2.))
-                        .left(px((ring - size) / 2.))
-                        .size(px(size))
-                        .object_fit(ObjectFit::Contain),
-                )
+            .when_some(decoration, |d, picture| {
+                let at = px((ring - pic_size * 1.5) / 2.);
+                d.child(picture.absolute().top(at).left(at))
             });
 
         // ---- edge: status bubble and actions
@@ -768,8 +751,12 @@ impl Render for ProfileView {
             })
         }
         .filter(|t| !t.trim().is_empty());
+        // someone who could not be found (yet): nothing to do with them
+        let unknown = user.is_none();
         let mut actions = crate::ui::kit::hrow().gap(px(8.)).flex_wrap();
-        if is_self {
+        if unknown {
+            // no Message or Add friend to nobody
+        } else if is_self {
             let (st, sv) = (state.clone(), server.clone());
             actions = actions.child(text_button("edit-profile", Some("pencil-simple"), t("Edit profile").into_owned(), true, move |_, window, cx| {
                 close_profile(card, window, cx);
@@ -833,7 +820,7 @@ impl Render for ProfileView {
         // is in its corner and its foot
         if card {
             actions = crate::ui::kit::hrow().gap(px(8.));
-            if relation == R::None && !bot && !is_self {
+            if relation == R::None && !bot && !is_self && !unknown {
                 let (st, tag) = (state.clone(), user.as_ref().map(|u| format!("{}#{}", u.username, u.discriminator)).unwrap_or_default());
                 actions = actions.child(edge_button("add-friend", "user-plus", t("Add friend").into_owned(), move |_, _, cx| {
                     st.update(cx, |s, cx| s.relation(Relation::Request, &tag, cx))
@@ -854,9 +841,18 @@ impl Render for ProfileView {
             .when(rtl, |d| d.pr(px(inset + ring + 8.)).pl(px(inset)))
             // (lane profile) a speech bubble, as wide as its words, its tail
             // toward the picture
-            .child(crate::ui::kit::hrow().flex_1().min_w(px(0.)).when_some(status, |d, text| {
+            // over the whole row, the full profile's up on the banner: the
+            // buttons beside it left a bot's status one "…" wide
+            .relative()
+            .child(crate::ui::kit::hrow().flex_1().min_w(px(0.)))
+            .when_some(status, |d, text| {
+                let place = if card {
+                    div().absolute().top(px(8.))
+                } else {
+                    div().absolute().top(px(2.))
+                };
                 // the whole status in a tooltip (`title`), as the web
-                d.child(
+                d.child(place.left(px(if rtl { inset } else { inset + ring + 8. })).right(px(if rtl { inset + ring + 8. } else { inset })).child(crate::ui::kit::hrow().w_full().child(
                     div()
                         .id("profile-status-bubble")
                         .flex()
@@ -864,8 +860,8 @@ impl Render for ProfileView {
                         .max_w_full()
                         .tooltip(glass::tooltip(text.clone()))
                         .child(glass::status_bubble(text, theme.map(|t| t.top), rtl)),
-                )
-            }))
+                )))
+            })
             .child(actions);
 
         // ---- identity (ProfileIdentity, size full)
@@ -977,7 +973,22 @@ impl Render for ProfileView {
         let mut parts: Vec<gpui::AnyElement> = Vec::new();
         match &self.profile {
             Load::Loading => parts.push(sections::skeleton().into_any_element()),
-            Load::Failed => parts.push(sections::plain(t("Couldn't load this profile.").into_owned()).into_any_element()),
+            Load::Failed => {
+                let weak = cx.entity().downgrade();
+                parts.push(
+                    v_flex()
+                        .gap(px(8.))
+                        .child(sections::plain(t("Couldn't load this profile.").into_owned()))
+                        .child(crate::ui::kit::hrow().child(text_button("profile-retry", Some("arrow-clockwise"), t("Try again").into_owned(), false, move |_, window, cx| {
+                            let _ = weak.update(cx, |this, cx| {
+                                this.profile = Load::Loading;
+                                this.load(window, cx);
+                                cx.notify();
+                            });
+                        })))
+                        .into_any_element(),
+                )
+            }
             Load::Ready(_) => {}
         }
         if locked {
@@ -1090,7 +1101,7 @@ impl Render for ProfileView {
                                 cx.notify();
                             });
                         };
-                        if let Some(part) = designs::creations(&state, s, &self.designs, toggle) {
+                        if let Some(part) = designs::creations(&state, s, &self.designs, is_self, toggle) {
                             parts.push(part.into_any_element());
                         }
                     }
@@ -1169,7 +1180,7 @@ impl Render for ProfileView {
         // the full profile adds the note after the sections; the card has
         // none, and none shows while the profile loads (the web's note is
         // part of the loaded card)
-        if !is_self && !card && !matches!(self.profile, Load::Loading) {
+        if !is_self && !card && !unknown && !matches!(self.profile, Load::Loading) {
             parts.push(self.note.render().into_any_element());
         }
         // a line between sections, never before the first (`ProfileSection`:
@@ -1222,7 +1233,7 @@ impl Render for ProfileView {
                     .justify_center(),
                 )
             })
-            .when(!is_self && relation != R::Blocked && !bot_dm, |d| {
+            .when(!is_self && !unknown && relation != R::Blocked && !bot_dm, |d| {
                 // `MessageBox`: the input and its send button in one 40 px box
                 let empty = self.message.read(cx).value().trim().is_empty() || self.sending;
                 let focused = gpui::Focusable::focus_handle(self.message.read(cx), cx).is_focused(window);
@@ -1295,7 +1306,7 @@ impl Render for ProfileView {
                     .when(copied_id, |d| d.child(t("Copied!").into_owned())),
             ));
         // your own card has no foot (Edit profile is in its "..." menu)
-        let show_foot = !card || add_bot || (!is_self && relation != R::Blocked);
+        let show_foot = !card || add_bot || (!is_self && !unknown && relation != R::Blocked);
 
         // `cornerButton`: white on dark glass, readable on any banner
         // (lane profile) round smoked glass, never a square
@@ -1400,7 +1411,7 @@ impl Render for ProfileView {
         let out = div()
             .relative()
             .when(card, |d| d.w(px(360.)).rounded(px(14.)).border_1().border_color(super::menus::look::popover_border()).shadow(super::menus::look::shadow()))
-            .when(!card, |d| d.w_full())
+            .when(!card, |d| d.w_full().track_focus(&self.focus))
             .child(inner)
             .when_some(frame, |d, f| d.child(f));
         tone::set(None);
@@ -1426,11 +1437,11 @@ fn keep<T: Clone>(list: &std::cell::RefCell<Vec<(String, T)>>, key: String, valu
     }
 }
 
-fn cached_profile(user: &str) -> Option<v0::UserProfile> {
+pub(crate) fn cached_profile(user: &str) -> Option<v0::UserProfile> {
     PROFILES.with(|l| l.borrow().iter().find(|(k, _)| k == user).map(|(_, v)| v.clone()))
 }
 
-fn keep_profile(user: &str, profile: &v0::UserProfile) {
+pub(crate) fn keep_profile(user: &str, profile: &v0::UserProfile) {
     PROFILES.with(|l| keep(l, user.to_owned(), profile));
 }
 

@@ -42937,7 +42937,7 @@ msgstr "ارتدِ هذه الإطلالة"
 #: components/app/interface/settings/user/profile/ProfileWearing.tsx
 #: components/ui/components/features/profiles/labels.ts
 msgid "Wearing"
-msgstr "تستخدمه"
+msgstr "التصاميم المستخدمة"
 
 #: components/app/interface/settings/user/profile/LookShelf.tsx
 msgid "Wearing now"
@@ -52758,3 +52758,7 @@ msgstr "{0, plural, zero {ينتهي اليوم} one {بقي يوم واحد} tw
 #: apps/desktop/src/ui/settings/server/invites.rs
 msgid "{0, plural, =0 {Not used yet} one {# use} other {# uses}}"
 msgstr "{0, plural, =0 {لم يُستخدم بعد} one {استُخدم مرة واحدة} two {استُخدم مرتين} few {استُخدم # مرات} many {استُخدم # مرة} other {استُخدم # مرة}}"
+
+#: apps/desktop/src/ui/profile/designs.rs
+msgid "Your creations"
+msgstr "إبداعاتك"

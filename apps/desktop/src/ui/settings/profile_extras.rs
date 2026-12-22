@@ -34,7 +34,7 @@ pub fn section_label(id: &str) -> String {
         "member_since" => t("Member since"),
         "about" => t("About me"),
         "links" => t("Links"),
-        "creations" => t("Their creations"),
+        "creations" => t("Your creations"),
         "wearing" => t("Wearing"),
         "connections" => t("Connections"),
         "games" => t("Games"),

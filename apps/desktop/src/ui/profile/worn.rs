@@ -108,6 +108,26 @@ pub fn decorated(s: &AppState, style: Option<&v0::UserStyle>, size: f32, key: &s
         .into_any_element()
 }
 
+/// `AvatarDecoration` `live`: the worn decoration's picture, 1.5x a picture
+/// of `size`; the caller lays it over the picture. It moves without a hover.
+/// Both copies are decoded at the size drawn: the original at its file's
+/// size was thinned to a few frames by the animation memory cap and played
+/// choppy; the still shows until the moving copy is in (no blink), and is
+/// all that is asked for without motion.
+pub fn live_decoration(s: &AppState, style: Option<&v0::UserStyle>, size: f32, moving: bool) -> Option<gpui::Img> {
+    let file = style.and_then(|st| looks::community(st.decoration.as_deref(), st.decoration_file.as_deref()))?;
+    let base = format!("{}/decorations/{file}", looks::media_base(s)?);
+    let art = size * 1.5;
+    let still = SharedString::from(crate::image_cache::fit_shown(&base, art, art));
+    let picture = if moving {
+        let original = SharedString::from(crate::image_cache::fit_shown(&format!("{base}/original"), art, art));
+        img(original).with_loading(move || img(still.clone()).size(px(art)).object_fit(ObjectFit::Contain).into_any_element())
+    } else {
+        img(still)
+    };
+    Some(picture.size(px(art)).object_fit(ObjectFit::Contain))
+}
+
 // -------------------------------------------------------------- nameplate
 
 fn plate_file(style: Option<&v0::UserStyle>) -> Option<String> {

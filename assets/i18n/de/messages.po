@@ -52597,3 +52597,7 @@ msgstr "{0, plural, one {noch # Tag} other {noch # Tage}}"
 #: apps/desktop/src/ui/settings/server/invites.rs
 msgid "{0, plural, =0 {Not used yet} one {# use} other {# uses}}"
 msgstr "{0, plural, =0 {Noch nicht benutzt} one {# Nutzung} other {# Nutzungen}}"
+
+#: apps/desktop/src/ui/profile/designs.rs
+msgid "Your creations"
+msgstr "Deine Kreationen"

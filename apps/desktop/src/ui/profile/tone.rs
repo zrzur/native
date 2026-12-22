@@ -73,7 +73,12 @@ fn hsla(c: [f32; 3], alpha: f32) -> Hsla {
 /// `themeColours(userStyleOf(user))` then `readableTheme`: the chosen
 /// colours deepened until muted light text reads along the whole gradient.
 pub fn of(user: &zrzur_core::models::User) -> Option<Theme> {
-    let list: Vec<[f32; 3]> = user.style.as_ref()?.theme.iter().filter_map(|c| parse(c)).collect();
+    of_style(user.style.as_ref()?)
+}
+
+/// [`of`] a look that is still being edited (the profile settings' preview)
+pub fn of_style(style: &zrzur_core::models::UserStyle) -> Option<Theme> {
+    let list: Vec<[f32; 3]> = style.theme.iter().filter_map(|c| parse(c)).collect();
     let chosen_top = *list.first()?;
     let chosen_bottom = *list.get(1).unwrap_or(&chosen_top);
     Some(readable(chosen_top, chosen_bottom))
@@ -221,7 +226,11 @@ fn rgb255(h: Hsla) -> [f32; 3] {
 /// made to read where it is drawn: along their theme's gradient, else the
 /// theme's ink; with no theme, on `surface` (the card's own colour).
 pub fn name_colours(user: &zrzur_core::models::User, theme: Option<&Theme>, surface: Hsla) -> Vec<Hsla> {
-    let Some(style) = user.style.as_ref() else { return vec![] };
+    user.style.as_ref().map(|style| style_name_colours(style, theme, surface)).unwrap_or_default()
+}
+
+/// [`name_colours`] of a look that is still being edited
+pub fn style_name_colours(style: &zrzur_core::models::UserStyle, theme: Option<&Theme>, surface: Hsla) -> Vec<Hsla> {
     let picked: Vec<[f32; 3]> = style.name_colour.iter().filter_map(|c| parse(c)).collect();
     readable_names(&picked, theme, surface)
 }

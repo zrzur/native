@@ -236,8 +236,8 @@ fn titled(title: String, action: Option<gpui::Stateful<gpui::Div>>) -> gpui::Div
     )
 }
 
-/// "Their creations"
-pub fn creations(state: &Entity<AppState>, s: &AppState, d: &Designs, toggle: impl Fn(&mut gpui::App) + 'static) -> Option<gpui::Div> {
+/// "Their creations", "Your creations" on your own
+pub fn creations(state: &Entity<AppState>, s: &AppState, d: &Designs, mine: bool, toggle: impl Fn(&mut gpui::App) + 'static) -> Option<gpui::Div> {
     if d.creations.is_empty() {
         return None;
     }
@@ -258,7 +258,7 @@ pub fn creations(state: &Entity<AppState>, s: &AppState, d: &Designs, toggle: im
         })
         .collect();
     let action = (list.len() > ROW).then(|| more("creations-more", d.all_creations, toggle));
-    Some(titled(t("Their creations").into_owned(), action).child(tiles(state, list, d.all_creations)))
+    Some(titled(if mine { t("Your creations") } else { t("Their creations") }.into_owned(), action).child(tiles(state, list, d.all_creations)))
 }
 
 /// "Wearing"

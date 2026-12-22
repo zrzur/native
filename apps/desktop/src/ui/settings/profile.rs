@@ -22,6 +22,7 @@ use zrzur_i18n::t;
 use super::parts::{self, Variant, hrow, row, section, text};
 use crate::state::AppState;
 use crate::ui::avatar::{avatar, avatar_on, presence_of, user_avatar};
+use crate::ui::profile::{looks, tone};
 use crate::ui::{api_call, colors, is_rtl};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -29,6 +30,24 @@ enum Editing {
     Name,
     Pronouns,
     Bio,
+}
+
+/// What saving does to the bio
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Bio {
+    Keep,
+    Write,
+    Remove,
+}
+
+/// `known`: the saved bio was loaded into the field. Before that an empty
+/// field means nothing: saving the name then took the bio off the profile.
+fn bio_change(known: bool, written: &str, saved: &str) -> Bio {
+    match written.trim() {
+        w if !known || w == saved.trim() => Bio::Keep,
+        "" => Bio::Remove,
+        _ => Bio::Write,
+    }
 }
 
 pub struct ProfilePage {
@@ -41,6 +60,13 @@ pub struct ProfilePage {
     editing: Option<Editing>,
     /// the bio from the server, put into the field at the next frame
     pending_bio: Option<String>,
+    /// the saved bio and banner are here: before that an empty bio means
+    /// nothing, and Save must not send it (it took the saved bio off)
+    ready: bool,
+    /// they could not be loaded
+    failed: bool,
+    /// When the worn frame's file arrived (its clock)
+    frame_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
     busy: bool,
     error: Option<String>,
     /// A new avatar and banner, cropped, uploaded on Save (`cropProcess`)
@@ -121,6 +147,9 @@ impl ProfilePage {
             saved: (name, said_pronouns, String::new()),
             editing: None,
             pending_bio: None,
+            ready: false,
+            failed: false,
+            frame_clock: Default::default(),
             busy: false,
             error: None,
             _subs: subs,
@@ -148,20 +177,41 @@ impl ProfilePage {
         let Some(me) = self.state.read(cx).store.me().map(|u| u.id.clone()) else {
             return;
         };
+        // a profile seen before shows at once, as the profile card does
+        if !self.ready
+            && let Some(profile) = crate::ui::profile::cached_profile(&me)
+        {
+            self.take_profile(&profile, cx);
+        }
+        self.failed = false;
+        let who = me.clone();
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.profile(&me).await },
-            |this: &mut Self, r, cx| {
-                if let Ok(profile) = r {
-                    this.banner_url = profile.background.as_ref().and_then(|f| crate::ui::avatar::file_url(this.state.read(cx), f));
-                    let content = profile.content.unwrap_or_default();
-                    this.saved.2 = content.clone();
-                    this.pending_bio = Some(content);
-                    cx.notify();
+            move |api| async move { api.profile(&who).await },
+            move |this: &mut Self, r, cx| {
+                match r {
+                    Ok(profile) => {
+                        crate::ui::profile::keep_profile(&me, &profile);
+                        this.take_profile(&profile, cx);
+                    }
+                    Err(_) => this.failed = !this.ready,
                 }
+                cx.notify();
             },
         );
+    }
+
+    /// The saved banner and bio; a bio being written now stays.
+    fn take_profile(&mut self, profile: &v0::UserProfile, cx: &mut Context<Self>) {
+        self.banner_url = profile.background.as_ref().and_then(|f| crate::ui::avatar::file_url(self.state.read(cx), f));
+        let content = profile.content.clone().unwrap_or_default();
+        let written = self.pending_bio.is_none() && self.bio.read(cx).value().trim() != self.saved.2.trim();
+        if !self.ready || !written {
+            self.pending_bio = Some(content.clone());
+        }
+        self.saved.2 = content;
+        self.ready = true;
     }
 
     fn values(&self, cx: &Context<Self>) -> (String, String, String) {
@@ -174,7 +224,8 @@ impl ProfilePage {
 
     fn dirty(&self, cx: &Context<Self>) -> bool {
         let (n, p, b) = self.values(cx);
-        (n.as_str(), p.as_str(), b.as_str()) != (self.saved.0.trim(), self.saved.1.trim(), self.saved.2.trim())
+        (n.as_str(), p.as_str()) != (self.saved.0.trim(), self.saved.1.trim())
+            || bio_change(self.ready && self.pending_bio.is_none(), &b, &self.saved.2) != Bio::Keep
             || self.avatar_pick.is_some()
             || self.banner_pick.is_some()
             || self.look.read(cx).dirty()
@@ -249,7 +300,9 @@ impl ProfilePage {
         if pronouns.is_empty() {
             remove.push("Pronouns");
         }
-        if bio.is_empty() {
+        let known = self.ready && self.pending_bio.is_none();
+        let bio_change = bio_change(known, &bio, &self.saved.2);
+        if bio_change == Bio::Remove {
             remove.push("ProfileContent");
         }
         let mut body = serde_json::json!({ "remove": remove });
@@ -259,7 +312,7 @@ impl ProfilePage {
         if !pronouns.is_empty() {
             body["pronouns"] = pronouns.clone().into();
         }
-        if !bio.is_empty() {
+        if bio_change == Bio::Write {
             body["profile"] = serde_json::json!({ "content": bio });
         }
         // `sendableStyle`: the whole look; an empty one takes it off
@@ -300,7 +353,11 @@ impl ProfilePage {
                 match r {
                     Ok(user) => {
                         log::info!("profile saved; style now {:?}", user.style.as_ref().map(|s| (&s.name_font, &s.name_colour, &s.name_effect, &s.decoration)));
-                        this.saved = (name, pronouns, bio);
+                        this.saved.0 = name;
+                        this.saved.1 = pronouns;
+                        if known {
+                            this.saved.2 = bio;
+                        }
                         this.banner_pick = None;
                         this.avatar_pick = None;
                         this.load_bio(cx);
@@ -414,7 +471,8 @@ impl Render for ProfilePage {
                 .children(filled)
                 .when(!filled_now, |d| d.child(Icon::new(L::Upload).size(px(20.)).text_color(p.fg_muted)))
         };
-        let size_line = |key: &str, size: &str| zrzur_i18n::t_args(key, &[("0", zrzur_i18n::Arg::Str(size.to_owned().into()))]);
+        // the number and its unit stay together in Arabic ("4 MB", not "MB 4")
+        let size_line = |key: &str, size: &str| zrzur_i18n::t_args(key, &[("0", zrzur_i18n::Arg::Str(format!("\u{2068}{size}\u{2069}").into()))]);
         let images = section(t("Images")).child(
             v_flex()
                 .child(
@@ -458,7 +516,13 @@ impl Render for ProfilePage {
                                 .flex_none()
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, window, cx| this.pick(true, window, cx)))
-                                .child(slot(56. * 680. / 240., 56., false, banner_img(56. * 680. / 240., 56.))),
+                                .child(slot(
+                                    56. * 680. / 240.,
+                                    56.,
+                                    false,
+                                    // still loading: no upload arrow over a banner that is there
+                                    banner_img(56. * 680. / 240., 56.).or_else(|| (!self.ready && !self.failed).then(|| div().size_full().into_any_element())),
+                                )),
                         )
                         .child(media_text(
                             t("Banner").into_owned(),
@@ -519,8 +583,27 @@ impl Render for ProfilePage {
             .child(look)
             .children(save_bar);
 
-        // ---- the profile card, edited in place
+        // ---- the profile card, edited in place, in the look as it is edited
+        // now: its theme, name colours, decoration and frame (web `PreviewCard`)
         let editing = self.editing;
+        let style: Option<v0::UserStyle> = serde_json::from_value(self.look.read(cx).style().clone()).ok();
+        let theme = style.as_ref().and_then(tone::of_style);
+        tone::set(theme);
+        let (ink, ink2, muted, line) = if theme.is_some() {
+            (tone::fg_primary(), tone::ink2(), tone::fg_muted(), tone::border_subtle())
+        } else {
+            (p.fg_primary, p.fg_secondary, p.fg_muted, parts::border_subtle())
+        };
+        tone::set(None);
+        let ground = theme.map_or(popover_bg(), |t| t.top);
+        let name_look = {
+            let mut look = crate::ui::profile::name_style::NameLook::of_value(self.look.read(cx).style());
+            let inks = style.as_ref().map(|st| tone::style_name_colours(st, theme.as_ref(), popover_bg())).unwrap_or_default();
+            if !look.inks.is_empty() && !inks.is_empty() {
+                look.inks = inks.into_iter().take(look.inks.len()).collect();
+            }
+            look
+        };
         let name_el = if editing == Some(Editing::Name) {
             // (lane inputs) the app's one field look, text where the card shows it
             div().mx(px(-10.)).font_weight(FontWeight(650.)).child(crate::ui::kit::text_field::input_field("pf-edit-name", &self.display_name, crate::ui::kit::text_field::FieldLook::default().height(34.).text_size(18.), false, window, cx))
@@ -530,11 +613,11 @@ impl Render for ProfilePage {
                 .on_click(cx.listener(|this, _, window, cx| this.edit(Editing::Name, window, cx)))
                 .child(crate::ui::profile::name_style::styled_name(
                     shown,
-                    crate::ui::profile::name_style::NameLook::of_value(self.look.read(cx).style()),
+                    name_look,
                     18.,
                     24.,
                     FontWeight(650.),
-                    p.fg_primary,
+                    ink,
                 ))
                 .into_any_element()
         };
@@ -555,7 +638,7 @@ impl Render for ProfilePage {
                         13.,
                         18.,
                         FontWeight::NORMAL,
-                        if empty { p.fg_muted } else { p.fg_secondary },
+                        if empty { muted } else { ink2 },
                     )
                     .when(empty, |d| d.italic()),
                 )
@@ -564,17 +647,28 @@ impl Render for ProfilePage {
         let bio_el = if editing == Some(Editing::Bio) {
             div().mx(px(-14.)).child(crate::ui::kit::text_field::textarea_field("pf-edit-bio", &self.bio, crate::ui::kit::text_field::FieldLook::default().height(60.).text_size(13.), window, cx))
                 .into_any_element()
+        } else if self.failed {
+            v_flex()
+                .gap(px(8.))
+                .child(text(t("Couldn't load this profile."), 13., 19., FontWeight::NORMAL, muted))
+                .child(hrow().child(parts::button(&p, "pf-bio-retry", t("Try again"), Variant::Tonal).on_click(cx.listener(|this, _, _, cx| {
+                    this.load_bio(cx);
+                    cx.notify();
+                }))))
+                .into_any_element()
+        } else if !self.ready {
+            div().h(px(12.)).my(px(4.)).w(gpui::relative(0.6)).rounded(px(6.)).bg(line).into_any_element()
         } else {
             let empty = bio.is_empty();
             inline("pf-card-bio", false)
                 .on_click(cx.listener(|this, _, window, cx| this.edit(Editing::Bio, window, cx)))
                 .child(if empty {
-                    text(t("Something cool about me...").into_owned(), 13., 19., FontWeight::NORMAL, p.fg_muted).into_any_element()
+                    text(t("Something cool about me...").into_owned(), 13., 19., FontWeight::NORMAL, muted).into_any_element()
                 } else {
                     // the bio as everyone sees it: Markdown (ui/markdown.rs)
                     let doc = zrzur_markdown::parse(&bio);
                     let ctx = crate::ui::markdown::Ctx { store: &self.state.read(cx).store, server: None, p: &p, key: "settings-bio" };
-                    div().text_size(px(13.)).line_height(px(19.)).text_color(p.fg_primary).child(crate::ui::markdown::render(&ctx, &doc)).into_any_element()
+                    div().text_size(px(13.)).line_height(px(19.)).text_color(ink2).child(crate::ui::markdown::render(&ctx, &doc)).into_any_element()
                 })
                 .into_any_element()
         };
@@ -584,6 +678,15 @@ impl Render for ProfilePage {
             linear_color_stop(gpui::rgb(0x591A3B), 0.),
             linear_color_stop(gpui::rgb(0x261323), 1.),
         );
+        // the frame stands past the card, so a framed card is narrower: both
+        // fit the column (the template is 400 wide, its card 340)
+        let moving = looks::motion(cx);
+        let s = self.state.read(cx);
+        let frame = looks::frame_url(s, style.as_ref(), moving);
+        let card_w = if frame.is_some() { 340. * 340. / 400. } else { 340. };
+        let (room_x, room_top, room_bottom) = if frame.is_some() { looks::frame_room(style.as_ref(), card_w) } else { (0., 0., 0.) };
+        let decoration = crate::ui::profile::worn::live_decoration(s, style.as_ref(), 80., moving);
+        let banner_h = (card_w - 2.) * 240. / 680.;
         let card = v_flex()
             .w_full()
             .rounded(px(crate::ui::kit::shape::menu()))
@@ -591,8 +694,18 @@ impl Render for ProfilePage {
             .border_1()
             .border_color(parts::border_subtle())
             .bg(popover_bg())
-            // `PreviewBanner`: 680:240 of the card's width
-            .child(div().w_full().h(px(338. * 240. / 680.)).overflow_hidden().bg(banner).children(banner_img(338., 338. * 240. / 680.)))
+            .when_some(theme, |d, t| d.bg(linear_gradient(180., linear_color_stop(t.top, 0.), linear_color_stop(t.bottom, 1.))))
+            // `PreviewBanner`: 680:240 of the card's width; without a picture
+            // the theme shows through, as on the profile itself
+            .child(
+                div()
+                    .w_full()
+                    .h(px(banner_h))
+                    .overflow_hidden()
+                    .rounded_t(px((crate::ui::kit::shape::menu() - 1.).max(0.)))
+                    .when(theme.is_none(), |d| d.bg(banner))
+                    .children(banner_img(card_w - 2., banner_h)),
+            )
             .child(
                 v_flex()
                     .px(px(16.))
@@ -607,30 +720,39 @@ impl Render for ProfilePage {
                             .mb(px(8.))
                             .p(px(4.))
                             .rounded_full()
-                            .bg(popover_bg())
+                            .relative()
+                            .bg(ground)
                             .child(match &self.avatar_pick {
                                 Some(path) => img(path.clone()).size(px(80.)).rounded_full().object_fit(ObjectFit::Cover).into_any_element(),
-                                None => avatar_on(my_avatar, 80., &p, Some(presence), crate::ui::avatar::Ring::on(popover_bg())).into_any_element(),
-                            }),
+                                None => avatar_on(my_avatar, 80., &p, Some(presence), crate::ui::avatar::Ring::on(ground)).into_any_element(),
+                            })
+                            // 1.5x the picture (80), centred on it inside the 4 px ring
+                            .when_some(decoration, |d, art| d.child(art.absolute().top(px(-16.)).left(px(-16.)))),
                     )
                     .child(name_el)
                     .child(
                         hrow()
                             .items_center()
-                            .child(text(username, 13., 18., FontWeight::NORMAL, p.fg_secondary))
+                            .child(text(username, 13., 18., FontWeight::NORMAL, ink2))
                             .when(!tag.is_empty(), |d| {
-                                d.child(text(tag.clone(), 13., 18., FontWeight::NORMAL, p.fg_muted))
+                                d.child(text(tag.clone(), 13., 18., FontWeight::NORMAL, muted))
                             })
-                            .child(text("·", 13., 18., FontWeight::NORMAL, p.fg_muted).mx(px(6.)))
+                            .child(text("·", 13., 18., FontWeight::NORMAL, muted).mx(px(6.)))
                             .child(pronoun_el),
                     )
                     // `PreviewDivider`: 14 above, 12 below
-                    .child(div().w_full().h(px(1.)).mt(px(14.)).mb(px(12.)).bg(parts::border_subtle()))
-                    .child(text(t("About me"), 12., 18., FontWeight::SEMIBOLD, p.fg_secondary).mb(px(4.)))
+                    .child(div().w_full().h(px(1.)).mt(px(14.)).mb(px(12.)).bg(line))
+                    .child(text(t("About me"), 12., 18., FontWeight::SEMIBOLD, ink2).mb(px(4.)))
                     .child(div().w_full().child(bio_el)),
             );
         // `PreviewColumn`: 340 at the far side, no title of its own
-        let aside = v_flex().w(px(340.)).flex_none().gap(px(8.)).child(card);
+        let aside = v_flex()
+            .w(px(340.))
+            .flex_none()
+            .px(px(room_x))
+            .pt(px(room_top))
+            .pb(px(room_bottom))
+            .child(div().relative().w_full().child(card).when_some(frame, |d, url| d.child(looks::frame_slices(url, self.frame_clock.clone()))));
 
         // `EditProfile`: the editor, then the sections, the links and the
         // server tag you wear (gap xl)
@@ -639,5 +761,20 @@ impl Render for ProfilePage {
             .child(hrow().items_start().gap(px(24.)).child(column).child(aside))
             .child(self.extras.clone())
             .child(self.server_tag.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bio_that_was_not_loaded_is_never_touched() {
+        assert_eq!(bio_change(false, "", ""), Bio::Keep);
+        assert_eq!(bio_change(false, "new", ""), Bio::Keep);
+        assert_eq!(bio_change(true, "same ", "same"), Bio::Keep);
+        assert_eq!(bio_change(true, "new", "old"), Bio::Write);
+        assert_eq!(bio_change(true, " ", "old"), Bio::Remove);
+        assert_eq!(bio_change(true, "", ""), Bio::Keep);
     }
 }
