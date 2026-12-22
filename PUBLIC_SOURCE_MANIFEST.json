@@ -5302,7 +5302,7 @@
     },
     {
       "path": "apps/desktop/src/ui/login_qr.rs",
-      "sha256": "b8868bc3dc284ffc8597afac838d3c4d101007ba1e851435b708fdc13c89072e",
+      "sha256": "98ec626d08f8c1cdfb9a5ed1435a60da158ea61ab76c86a8b6e3a0491827d908",
       "bytes": 17075,
       "category": "product-source-or-build-manifest"
     },
