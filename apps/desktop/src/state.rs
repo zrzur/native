@@ -1007,6 +1007,20 @@ impl AppState {
 
     // ----------------------------------------------------------- messages
 
+    /// (0058 A6) The window out of sight (minimised, in the tray): channels
+    /// not on screen let their messages go (they load again when opened, as
+    /// those past the last `KEEP_CHANNELS` already do); the one on screen
+    /// keeps its newest, back to the one being read.
+    pub fn release_hidden(&mut self) {
+        let main = self.current_channel();
+        let shown = |id: &str| main.as_deref() == Some(id) || on_screen(id);
+        self.store.messages.retain(|id, _| shown(id));
+        for (id, list) in self.store.messages.iter_mut() {
+            prune_hidden(id, list);
+        }
+        self.store.messages.shrink_to_fit();
+    }
+
     /// Every channel keeps only its newest `KEEP_HIDDEN` messages: none is on
     /// screen (a page such as Home or Designs is).
     fn trim_hidden_channels(&mut self) {

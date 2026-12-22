@@ -81,6 +81,23 @@ impl LruImageCache {
         }
     }
 
+    /// (0058 A6) The window is out of sight (minimised, in the tray): every
+    /// picture goes, from memory and from the window's atlas. Those on screen
+    /// load again from the disk cache when the window comes back.
+    pub fn release_all(&mut self, window: &mut Window, cx: &mut App) {
+        let freed = self.total;
+        for (_, e) in std::mem::take(&mut self.items) {
+            if let Some(Ok(image)) = e.item.get() {
+                cx.drop_image(image, Some(&mut *window));
+            }
+        }
+        self.items.shrink_to_fit();
+        self.total = 0;
+        HELD_BYTES.store(0, std::sync::atomic::Ordering::Relaxed);
+        HELD_COUNT.store(0, std::sync::atomic::Ordering::Relaxed);
+        log::debug!("[images] out of sight: {} MB of pictures let go", freed / (1024 * 1024));
+    }
+
     /// Drops the least recently drawn pictures until the total is under the
     /// budget, never one drawn in the last `IN_USE`.
     fn sweep(&mut self, window: &mut Window, cx: &mut App) {

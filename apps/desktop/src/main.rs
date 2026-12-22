@@ -172,7 +172,7 @@ fn main() {
                         // (lane overlay) the tray icon, close to the tray (desktop/tray.rs)
                         desktop::tray::start(platform_state.clone(), handle.into(), cx);
                         // (27.0.1 RAM) memory back to Windows while out of sight
-                        platform::trim::start(handle.into(), cx);
+                        platform::trim::start(handle.into(), platform_state.clone(), cx);
                         parity::start(parity_state, handle.into(), cx);
                         // (lane screens) a monitor unplugged: the window comes back
                         ui::screens::monitors::keep_on_screen(handle.into(), cx);

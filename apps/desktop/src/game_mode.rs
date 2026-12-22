@@ -22,8 +22,8 @@ use gpui::App;
 static GAMING: AtomicBool = AtomicBool::new(false);
 
 /// Whether a full-screen app of someone else is in front right now (as of
-/// the last look). Views may use it to skip work that is only for show.
-#[allow(dead_code)]
+/// the last look). Views may use it to skip work that is only for show; the
+/// memory trim treats it as the window hidden (platform/trim.rs).
 pub fn gaming() -> bool {
     GAMING.load(Ordering::Relaxed)
 }
@@ -36,7 +36,9 @@ pub fn start(cx: &mut App) {
         return;
     }
     // (lane toggles) Settings › Desktop can turn it off
-    set_enabled(crate::desktop::current().game_mode, cx);
+    // (test builds) a made-up game (`ZRZUR_GAME_MODE_FAKE`) turns it on
+    let fake = cfg!(debug_assertions) && std::env::var_os("ZRZUR_GAME_MODE_FAKE").is_some();
+    set_enabled(fake || crate::desktop::current().game_mode, cx);
 }
 
 /// The look while it runs; dropping it stops the loop (lane toggles)
