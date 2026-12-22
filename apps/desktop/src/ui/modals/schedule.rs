@@ -712,7 +712,9 @@ impl Render for ScheduleMessage {
                     .child(text),
             );
         }
-        let mut choices = v_flex().w_full().gap(px(8.));
+        // two in a row: the times, the words and the day fit the card together
+        let mut choices: Vec<gpui::AnyElement> = vec![];
+        let half = |el: gpui::AnyElement| div().w(px(super::event_parts::HALF)).flex_none().child(el).into_any_element();
         let today = self.now.date_naive();
         for (i, (preset, at)) in self.presets().into_iter().enumerate() {
             let name = match preset {
@@ -725,18 +727,19 @@ impl Render for ScheduleMessage {
             let shown = if at.date_naive() == today { dayjs(at, "LT") } else { dayjs(at, "ddd LT") };
             let w = weak.clone();
             let busy = self.busy;
-            choices = choices.child(
+            choices.push(half(
                 choice(&p, ("schedule-preset", i), name.into_owned(), div().flex_none().text_size(px(13.)).text_color(p.fg_muted).child(shown).into_any_element(), busy)
                     .when(!busy, |d| {
                         d.on_click(move |_, window, cx| {
                             let _ = w.update(cx, |v, cx| v.choose(at, window, cx));
                         })
-                    }),
-            );
+                    })
+                    .into_any_element(),
+            ));
         }
         let w = weak.clone();
         let icon_neutral = parts::icon_neutral(&p);
-        choices = choices.child(
+        choices.push(half(
             choice(
                 &p,
                 "schedule-custom",
@@ -751,11 +754,11 @@ impl Render for ScheduleMessage {
                         cx.notify();
                     });
                 })
-            }),
-        );
-        fields = fields.child(choices);
+            })
+            .into_any_element(),
+        ));
+        fields = fields.child(super::event_parts::tiles(choices));
         if self.custom {
-            let zone = iana_time_zone::get_timezone().unwrap_or_default();
             fields = fields.child(date_time_card(
                 &p,
                 DateFieldProps {
@@ -764,7 +767,8 @@ impl Render for ScheduleMessage {
                     value: Some(self.at),
                     min: Some(Local::now()),
                     disabled: self.busy,
-                    helper: Some(t_args("Your time zone: {zone}", &[("zone", arg(zone))])),
+                    // the field says the zone itself
+                    helper: None,
                     error: None,
                     pick: self.pick,
                 },

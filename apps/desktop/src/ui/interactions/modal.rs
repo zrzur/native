@@ -712,9 +712,10 @@ impl Render for ModalForm {
         for (i, f) in self.fields.iter().enumerate() {
             let legend = |l: &str| {
                 panels::start_text(div())
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(z::fg_secondary())
+                    .text_size(px(16.))
+                    .line_height(px(20.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(z::fg_primary())
                     .child(l.to_owned())
             };
             body = match f {

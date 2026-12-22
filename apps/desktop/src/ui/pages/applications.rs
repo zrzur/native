@@ -1515,9 +1515,7 @@ impl Render for Page {
                 super::problem_box()
                     .text_size(px(15.))
                     .line_height(px(24.))
-                    .child(div().child(
-                        t("Only this server's reviewers see its applications.").into_owned(),
-                    ))
+                    .child(div().child(crate::ui::dir_text::says(t("Only this server's reviewers see its applications."))))
                     .into_any_element()
             }
             FormsState::Ready if forms.forms.is_empty() => {
@@ -1529,10 +1527,7 @@ impl Render for Page {
                     .text_size(px(15.))
                     .line_height(px(24.))
                     .child(
-                        div().child(
-                            t("There is no application form yet. Make one, and members can apply.")
-                                .into_owned(),
-                        ),
+                        div().child(crate::ui::dir_text::says(t("There is no application form yet. Make one, and members can apply."))),
                     )
                     .when(manage, |d| {
                         d.child(

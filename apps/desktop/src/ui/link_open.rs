@@ -8,7 +8,7 @@ use gpui::{
     App, AppContext as _, Context, Entity, FontWeight, Global, IntoElement, ParentElement, Render, Styled, WeakEntity,
     Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{checkbox::Checkbox, v_flex};
+use gpui_component::v_flex;
 use url::Url;
 use zrzur_i18n::t;
 use zrzur_logic::common::link_safety::{self as safety, LinkClick, Scrutiny, msg};
@@ -137,8 +137,7 @@ impl Render for LinkWarningView {
         let me = cx.weak_entity();
         let checkbox = |id: &'static str, label: String, checked: bool| {
             let me = me.clone();
-            Checkbox::new(id).checked(checked).label(label).on_click(move |v: &bool, _, cx| {
-                let v = *v;
+            crate::ui::modals::kit::checkbox(id, checked, false, label, cx, move |v: bool, _: &mut Window, cx: &mut App| {
                 me.update(cx, |this, cx| {
                     this.checked = v;
                     cx.notify();

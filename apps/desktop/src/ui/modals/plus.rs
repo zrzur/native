@@ -821,7 +821,7 @@ pub(crate) fn pay_picker<V: 'static>(
 
 /// `Label` of the gift windows (12/600 muted, 6 above).
 pub(crate) fn small_label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    frame::field_label(p, s).mt(px(6.))
+    frame::field_label(p, s).mt(px(8.))
 }
 
 /// The gift note field (`Note` textarea: 8 10 padding, radius 8, field
@@ -851,7 +851,7 @@ fn friends(state: &AppState, query: &str, keep: Option<&str>) -> Vec<(String, St
 /// `Picker` + `SearchRow`: one box, the search on top.
 fn search_box(_p: &Palette, input: &Entity<InputState>, list: impl IntoElement, window: &Window, cx: &App) -> gpui::Div {
     // (lane inputs) the search is the app's one field, over the list's box
-    let search = crate::ui::kit::text_field::input_field(("picker-search", input.entity_id()), input, crate::ui::kit::text_field::FieldLook::default().height(40.).text_size(14.).icon("magnifying-glass"), false, window, cx);
+    let search = crate::ui::kit::text_field::input_field(("picker-search", input.entity_id()), input, crate::ui::kit::text_field::FieldLook::default().icon("magnifying-glass"), false, window, cx);
     v_flex().w_full().gap(px(8.)).child(search).child(v_flex()
         .w_full()
         .overflow_hidden()
@@ -2086,7 +2086,7 @@ impl Render for MoveSupercharge {
         let search = div().w_full().mb(px(8.)).child(crate::ui::kit::text_field::input_field(
             "move-servers-search",
             &self.filter,
-            crate::ui::kit::text_field::FieldLook::default().height(34.).text_size(14.),
+            crate::ui::kit::text_field::FieldLook::default().icon("magnifying-glass"),
             false,
             window,
             cx,

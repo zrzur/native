@@ -417,10 +417,7 @@ impl Render for PlusPage {
                             .text_size(px(13.))
                             .text_color(p.fg_secondary)
                             .child(div().flex_none().mt(px(2.)).child(billing::icon("gift", 16., premium_text)))
-                            .child(div().flex_1().min_w_0().child(
-                                t("Gift Feather to a friend: one payment, straight onto their account, with a note from you. 1 month, 3 months or a year.")
-                                    .into_owned(),
-                            )),
+                            .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(t("Gift Feather to a friend: one payment, straight onto their account, with a note from you. 1 month, 3 months or a year.")))),
                     ),
             );
         }

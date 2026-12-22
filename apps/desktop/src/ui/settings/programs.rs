@@ -442,7 +442,7 @@ fn labelled(p: &Palette, label: String, input: AnyElement, _tall: bool, _disable
     v_flex()
         .w_full()
         .gap(px(6.))
-        .child(start(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary)).child(label))
+        .child(crate::ui::modals::frame::field_label(&p, label))
         // (lane inputs) `input` is the whole field, in the app's one look
         .child(input)
         .into_any_element()
@@ -862,7 +862,7 @@ impl Render for ProgramDialog {
                     })
                 }
             };
-            body = body.child(v_flex().w_full().gap(px(6.)).child(start(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary)).child(label)).child(el));
+            body = body.child(v_flex().w_full().gap(px(6.)).child(crate::ui::modals::frame::field_label(&p, label)).child(el));
         }
         // Verified Server's members and age are information since K36: the
         // official-entity exception is no longer asked for

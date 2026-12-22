@@ -1321,15 +1321,10 @@ impl EditServerFolder {
             .w_full()
             .gap(px(8.))
             .child(
-                div()
-                    .text_size(px(12.))
-                    .line_height(px(16.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(p.fg_secondary)
-                    .child(t("Folder colour").into_owned()),
+                frame::field_label(&p, t("Folder colour").into_owned()),
             )
             .child(grid)
-            .child(hrow().w_full().gap(px(4.)).child(custom_btn).child(none))
+            .child(hrow().w_full().gap(px(8.)).child(custom_btn).child(none))
     }
 }
 
@@ -1465,8 +1460,6 @@ impl Render for DeleteServer {
                     .loading(self.busy)
                     .on_click(run),
             )
-            .child(frame::text(
-                t("Once it's deleted, there's no going back.").into_owned(),
-            ))
+            .description(t("Once it's deleted, there's no going back.").into_owned())
     }
 }

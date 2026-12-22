@@ -351,10 +351,7 @@ impl Render for BillingHistory {
                 main = main.child(actions);
                 if confirming {
                     main = main.child(
-                        div().text_size(px(12.)).text_color(p.fg_secondary).child(
-                            t("Withdraw now? What it bought ends today, and you get back the part you haven't used.")
-                                .into_owned(),
-                        ),
+                        div().text_size(px(12.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(t("Withdraw now? What it bought ends today, and you get back the part you haven't used."))),
                     );
                 }
             }

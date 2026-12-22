@@ -405,16 +405,16 @@ impl Render for TimeoutMember {
         let me = cx.entity();
         let p = colors(cx);
         let name = username(&self.state, &self.user, cx);
-        let mut group = hrow().w_full().flex_wrap().gap(px(8.));
+        // three to a line, all as wide: a long name in another language
+        // made the last one a line of its own
+        let mut group = div().grid().grid_cols(3).w_full().gap(px(8.));
         for (i, (secs, count, unit)) in TIMEOUTS.into_iter().enumerate() {
             let active = self.seconds == secs;
             let w = me.downgrade();
             let variant = if active { parts::Variant::Filled } else { parts::Variant::Tonal };
             let mut b = parts::button(&p, ("timeout", i), "", variant)
-                // its own width (a long Arabic name wraps the row, never clips)
-                .flex_auto()
-                .flex_shrink_0()
-                .min_w(px(44.))
+                .w_full()
+                .min_w_0()
                 .h(px(36.))
                 .px(px(10.))
                 .child(div().text_size(px(13.5)).whitespace_nowrap().child(duration(count, unit, true)))
@@ -1177,8 +1177,8 @@ impl Render for ReportContent {
                     .child(
                         v_flex()
                             .w_full()
-                            .gap(px(5.))
-                            .child(div().text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(p.fg_secondary).child(label.into_owned()))
+                            .gap(px(8.))
+                            .child(frame::field_label(&p, label.into_owned()))
                             .child(
                                 crate::ui::kit::text_field::textarea_field(("ta", (&self.description).entity_id()), &self.description, crate::ui::kit::text_field::FieldLook::default().invalid(len > DESCRIPTION_MAX).height(84.).text_size(14.), window, cx),
                             )

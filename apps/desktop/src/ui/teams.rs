@@ -615,9 +615,7 @@ impl Render for TeamsView {
         mine = match &self.teams {
             None => mine.child(v_flex().items_center().py(px(24.)).child(kit::progress())),
             Some(list) if list.is_empty() => {
-                mine.child(kit::start(div().py(px(16.)).text_size(px(14.)).text_color(tok::fg_muted()).child(
-                    t("You're not in a team yet. Create one, or find one that is recruiting.").into_owned(),
-                )))
+                mine.child(kit::start(div().py(px(16.)).text_size(px(14.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(t("You're not in a team yet. Create one, or find one that is recruiting.")))))
             }
             Some(list) => {
                 // large cards, two to a row at most (one on a narrow window)

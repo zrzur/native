@@ -31,21 +31,27 @@ pub fn checkbox(
     let p = colors(cx);
     let on_change = Rc::new(on_change);
     let f = on_change.clone();
+    // the words first, the switch at the end: one place for the switches of
+    // every box (Maher 2026-12-23)
     hrow()
         .id(id)
-        .gap(px(10.))
+        .w_full()
+        .min_w_0()
+        .min_h(px(28.))
+        .gap(px(12.))
         .items_center()
         .text_color(p.fg_primary)
         .when(disabled, |d| d.opacity(0.5))
         .when(!disabled, |d| d.cursor_pointer().on_click(move |_, window, cx| f(!checked, window, cx)))
-        .child(parts::toggle(&p, "switch", checked, move |v, window, cx| {
+        // (lane setx) the label takes the rest of the line and wraps (a long
+        // one, like the create-bot terms, was cut off at the dialog's edge)
+        .child(crate::ui::settings::setx_kit::start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.))).child(parts::rtl_sentence(label.into())))
+        // 2 px in: the keyboard's ring is not cut by the scrolling body
+        .child(div().flex_none().p(px(2.)).child(parts::toggle(&p, "switch", checked, move |v, window, cx| {
             if !disabled {
                 on_change(v, window, cx)
             }
-        }))
-        // (lane setx) the label takes the rest of the line and wraps (a long
-        // one, like the create-bot terms, was cut off at the dialog's edge)
-        .child(crate::ui::settings::setx_kit::start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(18.))).child(parts::rtl_sentence(label.into())))
+        })))
 }
 
 /// The web's `TextField` with every option: label row (13 medium, counter

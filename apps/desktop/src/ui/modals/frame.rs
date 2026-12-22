@@ -143,6 +143,19 @@ impl Size {
 /// The tallest a card of [`Frame::creation`] gets.
 pub const CREATION_HEIGHT: f32 = 708.;
 
+/// What a creation card needs around the content of a step: its margins, the
+/// line of steps, the heading (either line on two rows in some languages) and
+/// the buttons.
+const CREATION_AROUND: f32 = 240.;
+
+/// The height the content of a step has in a window this tall. A step is made
+/// to fit it, so nobody scrolls a card to see the rest of it (Maher
+/// 2026-12-22); only a list without end scrolls, inside its own box
+/// (`event_parts::own_list`).
+pub fn creation_room(viewport: f32) -> f32 {
+    ((viewport - 96.).min(CREATION_HEIGHT) - CREATION_AROUND).max(200.)
+}
+
 /// The width of every dialog that makes something ([`Frame::creation`]).
 pub const CARD: Size = Size::Px(super::event_parts::DIALOG);
 
@@ -560,8 +573,17 @@ impl RenderOnce for Frame {
                 .gap(px(8.))
                 .children(buttons)
         };
+        let filled = !self.children.is_empty();
         let close_hover = p.fg_primary;
         let rtl = crate::ui::is_rtl();
+        #[cfg(debug_assertions)]
+        let (body_scroll, fits) = {
+            let own = window.use_keyed_state("dialog-body-scroll", cx, |_, _| gpui::ScrollHandle::new()).read(cx).clone();
+            let handle = self.scroll.clone().unwrap_or(own);
+            (Some(handle.clone()), self.steps.is_some().then(|| fit_check(format!("{:?}", self.id), self.a11y_title.clone().unwrap_or_default(), handle)))
+        };
+        #[cfg(not(debug_assertions))]
+        let (body_scroll, fits) = (self.scroll.clone(), None::<AnyElement>);
         v_flex()
             .id(self.id)
             // (lane infra) a dialog to screen readers, named by its title
@@ -609,7 +631,7 @@ impl RenderOnce for Frame {
                     div()
                         .flex_none()
                         .w_full()
-                        .mb(px(20.))
+                        .when(filled, |d| d.mb(px(20.)))
                         .when(cross && rtl, |d| d.pl(px(36.)))
                         .when(cross && !rtl, |d| d.pr(px(36.)))
                         .child(h),
@@ -621,18 +643,48 @@ impl RenderOnce for Frame {
                     .flex_shrink(1.)
                     .min_h_0()
                     .overflow_y_scroll()
-                    .when_some(self.scroll, |d, h| d.track_scroll(&h))
+                    .when_some(body_scroll, |d, h| d.track_scroll(&h))
                     .text_size(px(15.))
                     .line_height(px(24.))
                     .text_color(p.fg_secondary)
                     .children(self.children),
             )
+            .children(fits)
             .when_some(card_error, |d, e| d.child(error_line(e)))
             // (lane detailA) the footer stays pinned under the scrolling body
             // (it scrolled away with it in a short window: event editor)
             .when_some(end_buttons, |d, b| d.child(actions_row(b).flex_none()))
             .when_some(bottom_buttons, |d, b| d.child(actions_row(b).flex_none()))
     }
+}
+
+/// Development builds say in the log how tall the body of each step came out,
+/// and warn when it does not fit its card ([`creation_room`]).
+#[cfg(debug_assertions)]
+fn fit_check(id: String, title: SharedString, scroll: gpui::ScrollHandle) -> AnyElement {
+    thread_local! {
+        static LAST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+    gpui::canvas(
+        move |_, window, _| {
+            let (tall, over) = (f32::from(scroll.bounds().size.height), f32::from(scroll.max_offset().y));
+            let said = format!("card {id} \"{title}\": body {tall:.0}, too tall by {over:.0}, window {:.0}", f32::from(window.viewport_size().height));
+            LAST.with_borrow_mut(|last| {
+                if *last != said {
+                    if over > 0.5 {
+                        log::warn!("{said}");
+                    } else {
+                        log::info!("{said}");
+                    }
+                    *last = said;
+                }
+            });
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_0()
+    .into_any_element()
 }
 
 // ------------------------------------------------------- body parts
@@ -785,4 +837,21 @@ pub fn select_field(
         .when(crate::ui::is_rtl(), |d| d.items_end())
         .when_some(label, |d, l| d.child(field_label(p, l)))
         .child(parts::select(p, id, value, width, menu))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A step's content and what is around it are never taller than the card.
+    #[test]
+    fn a_step_fits_its_card() {
+        for viewport in [600., 700., 768., 808., 860., 1080., 1440.] {
+            let card = f32::min(viewport - 96., CREATION_HEIGHT);
+            let room = creation_room(viewport);
+            assert!(room + CREATION_AROUND <= card + 0.1, "{viewport}");
+        }
+        // Maher's window
+        assert!(creation_room(800.) >= 460.);
+    }
 }

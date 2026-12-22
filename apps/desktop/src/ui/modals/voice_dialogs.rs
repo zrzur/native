@@ -1207,11 +1207,7 @@ fn person(fg: Hsla, name: impl IntoElement) -> gpui::Div {
 }
 
 fn group_title(p: &crate::theme::Palette, s: impl Into<SharedString>) -> impl IntoElement {
-    div()
-        .text_size(px(12.))
-        .font_weight(FontWeight::BOLD)
-        .text_color(p.fg_secondary)
-        .child(s.into())
+    frame::field_label(p, s)
 }
 
 fn empty_line(p: &crate::theme::Palette, s: impl Into<SharedString>) -> gpui::Div {
@@ -1507,7 +1503,7 @@ impl RoomControls {
             .child(div().flex_1().min_w_0().child(crate::ui::kit::text_field::input_field(
                 "room-name",
                 &self.name,
-                crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.),
+                crate::ui::kit::text_field::FieldLook::default(),
                 false,
                 window,
                 cx,
@@ -1700,7 +1696,7 @@ impl RoomControls {
                 .child(crate::ui::kit::text_field::input_field(
                     "room-let-in",
                     &self.query,
-                    crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.).icon("magnifying-glass"),
+                    crate::ui::kit::text_field::FieldLook::default().icon("magnifying-glass"),
                     false,
                     window,
                     cx,
@@ -2000,7 +1996,7 @@ fn button_group<T: Clone + PartialEq + 'static>(
 impl Render for ScreenShareSettings {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
-        let mut column = v_flex().gap(px(8.)).text_color(p.fg_primary);
+        let mut column = v_flex().gap(px(16.)).text_color(p.fg_primary);
         if self.qualities.len() > 1 {
             let options = self
                 .qualities
@@ -2008,14 +2004,16 @@ impl Render for ScreenShareSettings {
                 .map(|q| (q.0.clone(), q.1.clone()))
                 .collect();
             let value = self.quality.clone();
-            column = column.child(button_group(
-                &p,
-                "share-quality",
-                &value,
-                options,
-                cx,
-                |this, v| this.quality = v,
-            ));
+            column = column.child(
+                v_flex().gap(px(8.)).child(frame::field_label(&p, t("Quality").into_owned())).child(button_group(
+                    &p,
+                    "share-quality",
+                    &value,
+                    options,
+                    cx,
+                    |this, v| this.quality = v,
+                )),
+            );
         } else {
             // one quality on offer: say it, instead of a bar with one button
             let full = self
@@ -2028,7 +2026,8 @@ impl Render for ScreenShareSettings {
         let content = self.content;
         column = column.child(
             v_flex()
-                .gap(px(4.))
+                .gap(px(8.))
+                .child(frame::field_label(&p, t("What you usually share").into_owned()))
                 .child(button_group(
                     &p,
                     "share-content",
@@ -2047,9 +2046,7 @@ impl Render for ScreenShareSettings {
                     |this, v| this.content = v,
                 ))
                 .child(
-                    div()
-                        .text_size(px(13.))
-                        .child(t("Sharper text, or smoother movement.").into_owned()),
+                    frame::helper(&p, t("Sharper text, or smoother movement.").into_owned()),
                 ),
         );
         if self.has_audio {

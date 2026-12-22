@@ -188,7 +188,7 @@ impl Render for DeleteMessage {
             .danger()
             .title(t("Delete message").into_owned())
             .disabled(self.busy)
-            .child(div().child(t("Are you sure you want to delete this?").into_owned()))
+            .description(t("Are you sure you want to delete this?").into_owned())
             .children(self.preview(cx))
             .action(Action::cancel())
             .action(
@@ -262,7 +262,7 @@ impl Render for PinMessage {
         Frame::new("pin-message")
             .title(title.into_owned())
             .disabled(self.busy)
-            .child(div().child(body.into_owned()))
+            .description(body.into_owned())
             .action(Action::cancel())
             .action(Action::new(ok.into_owned()).on_click(act(&me, Self::toggle)))
     }
@@ -331,11 +331,11 @@ impl Render for RemoveLinkPreviews {
             .danger()
             .title(t("Remove link previews?").into_owned())
             .disabled(self.busy)
-            .child(div().child(crate::ui::dir_text::says(t("The previews under this message will be removed for everyone. The link stays in the message."))))
+            .description(t("The previews under this message will be removed for everyone. The link stays in the message.").into_owned())
             .child(
                 div()
-                    .mt(px(8.))
                     .text_size(px(13.))
+                    .line_height(px(18.))
                     .text_color(p.fg_muted)
                     .child(crate::ui::dir_text::says(t("Hold Shift while you remove them to skip this question."))),
             )
@@ -612,7 +612,6 @@ impl Render for RemindMessage {
         );
         fields = fields.child(choices);
         if self.custom {
-            let zone = iana_time_zone::get_timezone().unwrap_or_default();
             fields = fields.child(date_time_field(
                 &p,
                 DateFieldProps {
@@ -621,7 +620,8 @@ impl Render for RemindMessage {
                     value: Some(self.at),
                     min: Some(Local::now()),
                     disabled: self.busy,
-                    helper: Some(t_args("Your time zone: {zone}", &[("zone", arg(zone))])),
+                    // the field says the zone itself
+                    helper: None,
                     error: None,
                     pick: self.pick,
                 },

@@ -374,7 +374,7 @@ impl Render for Error2 {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         Frame::new("error2")
             .title(self.title.clone().unwrap_or_else(|| t("An error occurred.").into_owned()))
-            .child(div().child(self.text.clone()))
+            .description(self.text.clone())
             .action(Action::new(t("OK").into_owned()).on_click(|window, cx| window.close_dialog(cx)))
     }
 }
@@ -539,7 +539,7 @@ impl Render for PolicyChange {
         Frame::new("policy-change")
             .title(t("Review policy changes").into_owned())
             .disabled(self.busy)
-            .child(body_text(t("Click on the items below to learn more about different changes!").into_owned()))
+            .description(t("Click on the items below to learn more about different changes!").into_owned())
             .child(list)
             .child(check)
             .action(Action::cancel())
@@ -599,7 +599,7 @@ impl Render for StartCall {
         let label = if self.video { t("Start a video call") } else { t("Start a call") };
         Frame::new("start-call")
             .title(self.name.clone())
-            .child(body_text(t("No one is here yet. Start the call and others can join.").into_owned()))
+            .description(t("No one is here yet. Start the call and others can join.").into_owned())
             .action(Action::cancel())
             .action(Action::new(label.into_owned()).variant(frame::ActionVariant::Primary).on_click(move |window, cx| {
                 start(window, cx);

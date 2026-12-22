@@ -52721,32 +52721,16 @@ msgid "What are you playing?"
 msgstr "What are you playing?"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The game, the format and how many can join."
-msgstr "The game, the format and how many can join."
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "When is it?"
 msgstr "When is it?"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Registration, the start, and who can take part."
-msgstr "Registration, the start, and who can take part."
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What are the rules?"
 msgstr "What are the rules?"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The prize, registration and the maps."
-msgstr "The prize, registration and the maps."
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What happens in the server?"
 msgstr "What happens in the server?"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Announcements, roles and live commentary."
-msgstr "Announcements, roles and live commentary."
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "What is your team called?"
@@ -52939,3 +52923,67 @@ msgstr "Paste the link of your server's template."
 #: components/modal/lib/ServerImportFlow.tsx
 msgid "Channels, roles and permissions come over. Messages, members and files stay in Discord."
 msgstr "Channels, roles and permissions come over. Messages, members and files stay in Discord."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats and reminders"
+msgstr "Seats and reminders"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "The start, the end and how often it comes again."
+msgstr "The start, the end and how often it comes again."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Who sees your event?"
+msgstr "Who sees your event?"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Everyone, some roles, or only the people you invite."
+msgstr "Everyone, some roles, or only the people you invite."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "How many can come?"
+msgstr "How many can come?"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats, names and reminders. It can stay as it is."
+msgstr "Seats, names and reminders. It can stay as it is."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Its name, its game and a picture."
+msgstr "Its name, its game and a picture."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How is it played?"
+msgstr "How is it played?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The format and how long each match is."
+msgstr "The format and how long each match is."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Who can take part?"
+msgstr "Who can take part?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How many can join, and who."
+msgstr "How many can join, and who."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Registration, the start and the check-in."
+msgstr "Registration, the start and the check-in."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The rules and the prize."
+msgstr "The rules and the prize."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Anything else?"
+msgstr "Anything else?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "All of this is optional."
+msgstr "All of this is optional."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Announcements, roles and Discover."
+msgstr "Announcements, roles and Discover."

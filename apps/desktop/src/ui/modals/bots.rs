@@ -586,8 +586,8 @@ impl Render for DeleteBot {
         Frame::new("delete-bot")
             .danger()
             .title(tf("Delete {0}?", &[arg(self.name.clone())]))
+            .description(t("Once it's deleted, there's no going back.").into_owned())
             .disabled(self.busy)
-            .child(crate::ui::dir_text::says(t("Once it's deleted, there's no going back.")))
             .action(Action::cancel())
             .action(
                 Action::new(t("Delete").into_owned())
@@ -824,7 +824,7 @@ impl Render for ResetBotToken {
             None => Frame::new("reset-bot-token")
                 .danger()
                 .title(tf("Reset {0}'s token?", &[arg(self.username.clone())]))
-                .child(
+                .description(
                     t("This will invalidate the current token and stop any existing instances of the bot from running.")
                         .into_owned(),
                 )
@@ -1163,19 +1163,17 @@ impl Render for InteractionsEndpoint {
         };
         let mut f = Frame::new("interactions-endpoint")
             .title(t("HTTP interactions").into_owned())
+            .description(
+                t("Commands, buttons and forms go to your server instead of the gateway. It must check our signature.")
+                    .into_owned(),
+            )
             .child(
                 v_flex()
                     .w_full()
                     .gap(px(12.))
-                    .child(div().child(crate::ui::dir_text::says(t(
-                        "Commands, buttons and forms go to your server instead of the gateway. It must check our signature.",
-                    ))))
                     .child(kit::field("interactions-url", &self.url).label(t("Address").into_owned()).ltr().render(window, cx))
                     .when(self.replacing, |d| {
-                        d.child(div().text_color(p.danger).child(
-                            t("The current secret stops working at once. Your server fails every check until it has the new one.")
-                                .into_owned(),
-                        ))
+                        d.child(div().text_color(p.danger).child(crate::ui::dir_text::says(t("The current secret stops working at once. Your server fails every check until it has the new one."))))
                     })
                     .when_some(self.secret.clone(), |d, secret| {
                         d.child(div().child(crate::ui::dir_text::says(t("Copy it now and keep it secret. Zrzur can't show it again."))))

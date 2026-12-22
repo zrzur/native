@@ -635,7 +635,7 @@ impl Render for CustomStatus {
         let has_emoji = self.emoji.is_some();
         // the box's inside, less the 40px emoji button (and the 32px
         // remove button) with their 8px gaps
-        let select_w = super::event_parts::INNER - 48. - if has_emoji { 40. } else { 0. };
+        let select_w = super::event_parts::INNER;
 
         // IconButton variant="outlined" size="sm": 40 round, 1px outline
         let w1 = weak.clone();
@@ -647,8 +647,8 @@ impl Render for CustomStatus {
             .child(
                 div()
                     .id("status-emoji")
-                    .size(px(40.))
-                    .rounded_full()
+                    .size(px(44.))
+                    .rounded(px(crate::ui::kit::shape::button()))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -736,13 +736,9 @@ impl Render for CustomStatus {
             )
             .child(
                 frame::column()
-                    .child(
-                        kit::field("status-text", &self.text)
-                            .label(t("Custom status").into_owned())
-                            .counter(128)
-                            .disabled(saving)
-                            .render(window, cx),
-                    )
+                    .gap(px(16.))
+                    // the emoji beside the words it stands before, then how
+                    // long it stays on a line of its own
                     .child(
                         parts::hrow()
                             .w_full()
@@ -751,9 +747,18 @@ impl Render for CustomStatus {
                             .gap(px(8.))
                             .when(saving, |d| d.opacity(0.5))
                             .child(emoji_button)
-                            .children(remove)
-                            .child(div().flex_1().min_w_0().child(select)),
-                    ),
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    kit::field("status-text", &self.text)
+                                        .label(t("Custom status").into_owned())
+                                        .counter(128)
+                                        .disabled(saving)
+                                        .render(window, cx),
+                                ),
+                            )
+                            .children(remove),
+                    )
+                    .child(select),
             )
             .when_some(self.error.clone(), |f, e| {
                 f.child(
@@ -1833,6 +1838,7 @@ impl Render for MfaEnableTotp {
         let can = !value(&self.code, cx).trim().is_empty();
         Frame::new("mfa-enable-totp")
             .title(t("Enable authenticator app").into_owned())
+            .description(t("Please scan or use the token below in your authenticator app.").into_owned())
             .error(self.error.clone())
             .action(Action::cancel())
             .action(
@@ -1845,10 +1851,6 @@ impl Render for MfaEnableTotp {
             .disabled(self.pending)
             .child(
                 frame::column()
-                    .child(frame::text(
-                        t("Please scan or use the token below in your authenticator app.")
-                            .into_owned(),
-                    ))
                     .child(
                         frame::column_align().child(qr_box(self.qr.clone())).child(
                             div()
@@ -1947,6 +1949,7 @@ impl Render for MfaRecovery {
             .collect();
         Frame::new("mfa-recovery")
             .title(t("Your recovery codes").into_owned())
+            .description(t("Please save these to a safe location.").into_owned())
             .error(self.error.clone())
             .action(
                 Action::new(t("Reset").into_owned())
@@ -1956,9 +1959,6 @@ impl Render for MfaRecovery {
                     }),
             )
             .action(Action::new(t("Done").into_owned()))
-            .child(frame::text(
-                t("Please save these to a safe location.").into_owned(),
-            ))
             .child(
                 v_flex()
                     .w_full()
@@ -2084,11 +2084,7 @@ impl Render for E2eeUnlock {
                             .w_full()
                             // Text label medium: 12 / 16, 500
                             .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .line_height(px(16.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(t("Or type your 12 recovery words").into_owned()),
+                                frame::field_label(&p, t("Or type your 12 recovery words").into_owned()),
                             )
                             // `Words`: 6 above, 10/12 padding, monospace 14,
                             // radius 10, 1px outline, the low surface, 3 rows
@@ -2393,6 +2389,7 @@ impl Render for SignOutSessions {
         Frame::new("sign-out-sessions")
             .danger()
             .title(title)
+            .description(body.into_owned())
             .action(Action::cancel())
             .action(
                 Action::new(t("Log out").into_owned())
@@ -2406,7 +2403,6 @@ impl Render for SignOutSessions {
             .disabled(self.pending)
             .child(
                 frame::column()
-                    .child(div().child(body.into_owned()))
                     .when_some(self.error.clone(), |d, e| {
                         // `Failure`: 12/16 padding, the box colours, 13px
                         d.child(

@@ -142,10 +142,7 @@ pub fn message_requests_group(state: &Entity<AppState>, cx: &App, row: impl Fn(&
                         .text_size(px(12.))
                         .line_height(px(16.))
                         .text_color(tok::fg_secondary())
-                        .child(
-                            t("Zrzur Shield keeps first messages from people who aren't your friends here until you accept them.")
-                                .into_owned(),
-                        ),
+                        .child(crate::ui::dir_text::says(t("Zrzur Shield keeps first messages from people who aren't your friends here until you accept them."))),
                 ))
                 .children(list.iter().map(|id| row(id)))
             })
@@ -197,10 +194,7 @@ pub fn spam_folder(state: &Entity<AppState>, cx: &App, row: impl Fn(&str) -> Any
             .child(toggle_el)
             .when(open, |d| {
                 d.child(kit::start(
-                    div().mx(px(8.)).px(px(8.)).pb(px(4.)).text_size(px(12.)).line_height(px(17.)).text_color(tok::fg_secondary()).child(
-                        t("Requests from accounts that look like mass senders. They don't notify you. Accept one to move it to your conversations.")
-                            .into_owned(),
-                    ),
+                    div().mx(px(8.)).px(px(8.)).pb(px(4.)).text_size(px(12.)).line_height(px(17.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(t("Requests from accounts that look like mass senders. They don't notify you. Accept one to move it to your conversations."))),
                 ))
                 .children(list.iter().map(|id| row(id)))
             })

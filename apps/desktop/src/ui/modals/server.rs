@@ -623,7 +623,7 @@ impl Render for InvitePreview {
                         }),
                 )
         };
-        frame.child(frame::text(text)).into_any_element()
+        frame.description(text).into_any_element()
     }
 }
 
@@ -1260,6 +1260,7 @@ impl Render for LeaveServer {
         let weak = cx.entity().downgrade();
         let w2 = weak.clone();
         Frame::new("leave-server")
+            .description(t("You won't be able to rejoin unless you are re-invited.").into_owned())
             .title(tf("Leave {0}?", &[arg(crate::ui::pages::applications::isolate(&self.name))]) /* (lane sweep) */)
             .danger()
             .disabled(self.busy)
@@ -1276,9 +1277,6 @@ impl Render for LeaveServer {
             )
             .child(
                 frame::column()
-                    .child(frame::text(
-                        t("You won't be able to rejoin unless you are re-invited.").into_owned(),
-                    ))
                     .child(kit::checkbox(
                         "leave-silent",
                         self.silent,

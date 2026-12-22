@@ -756,7 +756,7 @@ impl Render for Confirm {
         frame
             .disabled(busy)
             .error(self.error.clone())
-            .child(frame::text(body))
+            .description(body)
     }
 }
 
@@ -833,6 +833,8 @@ pub struct CreateThread {
 }
 
 const THREAD_NAME_MAX: usize = 100;
+/// How tall the tags of a forum post get: three rows.
+pub const TAGS_ROOM: f32 = 112.;
 const THREAD_TEXT_MAX: usize = 2000;
 
 /// "Start a thread" (a text channel) or "New post" (a forum) in `channel`;
@@ -1113,7 +1115,8 @@ impl Render for CreateThread {
                     .child(
                         super::event_parts::label(&p, legend.into_owned(), false).mb(px(8.)),
                     )
-                    .child(hrow().flex_wrap().gap(px(8.)).children(pills)),
+                    // a forum may have many tags: they scroll by themselves
+                    .child(super::event_parts::own_list("thread-tags", TAGS_ROOM, hrow().w_full().flex_wrap().gap(px(8.)).children(pills))),
             );
         }
         let weak = cx.weak_entity();

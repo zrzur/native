@@ -352,7 +352,7 @@ impl Render for AgeDialog {
                 v_flex()
                     .w_full()
                     .gap(px(8.))
-                    .child(start(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary)).child(t("Month and year of birth").into_owned()))
+                    
                     .child(self.field.clone())
                     .child(
                         start(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted))

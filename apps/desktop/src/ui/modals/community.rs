@@ -358,6 +358,8 @@ impl Render for OpenTicket {
             );
         }
         let can_open = self.kind.is_some() || self.kinds.is_empty();
+        // over the few words, under their own name
+        let kinds = frame::creation_room(f32::from(window.viewport_size().height)) - 28. - 16. - 72.;
         Frame::new("open-ticket")
             .title(t("Open a ticket").into_owned())
             .description(t("A private channel between you and the staff of this server.").into_owned())
@@ -376,7 +378,8 @@ impl Render for OpenTicket {
                                 .child(
                                     super::event_parts::label(&p, t("What is it about?").into_owned(), true),
                                 )
-                                .child(list),
+                                // as many kinds as the server has: they scroll by themselves
+                                .child(super::event_parts::own_list("ticket-kinds", kinds, list)),
                         )
                     })
                     .child(

@@ -594,9 +594,7 @@ impl Render for ReportsPage {
         let mut reports_sec = v_flex()
             .gap(px(10.))
             .child(h2(t("Your reports")))
-            .child(start(div().mx(px(2.)).text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted)).child(
-                t("Reports you sent to Zrzur Trust & Safety. The people you report never see your name.").into_owned(),
-            ));
+            .child(start(div().mx(px(2.)).text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted)).child(crate::ui::dir_text::says(t("Reports you sent to Zrzur Trust & Safety. The people you report never see your name."))));
         match self.reports.clone() {
             Load::Loading => reports_sec = reports_sec.child(empty(&p, None, t("Loading…").into_owned(), None)),
             Load::Failed(_) => {

@@ -454,9 +454,7 @@ impl Render for InsightsPage {
                     .any(|k| some(count(r, k)))
                 });
                 if !active {
-                    body = body.child(card(&p).child(start(div().child(
-                        t("Nothing counted yet. Joins show at once, messages within an hour.").into_owned(),
-                    ))));
+                    body = body.child(card(&p).child(start(div().child(crate::ui::dir_text::says(t("Nothing counted yet. Joins show at once, messages within an hour."))))));
                 }
                 let total = |k: &str| count(&totals, k);
                 let messages = total("messages");

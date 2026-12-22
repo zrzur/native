@@ -51042,32 +51042,16 @@ msgid "What are you playing?"
 msgstr "Во что играете?"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The game, the format and how many can join."
-msgstr "Игра, формат и число мест."
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "When is it?"
 msgstr "Когда это будет?"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Registration, the start, and who can take part."
-msgstr "Регистрация, начало и кто может участвовать."
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What are the rules?"
 msgstr "Какие правила?"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The prize, registration and the maps."
-msgstr "Приз, регистрация и карты."
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What happens in the server?"
 msgstr "Что происходит на сервере?"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Announcements, roles and live commentary."
-msgstr "Объявления, роли и прямой комментарий."
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "What is your team called?"
@@ -51260,3 +51244,67 @@ msgstr "Вставьте ссылку на шаблон вашего серве�
 #: components/modal/lib/ServerImportFlow.tsx
 msgid "Channels, roles and permissions come over. Messages, members and files stay in Discord."
 msgstr "Каналы, роли и права переносятся. Сообщения, участники и файлы остаются в Discord."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats and reminders"
+msgstr "Места и напоминания"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "The start, the end and how often it comes again."
+msgstr "Начало, конец и как часто повторяется."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Who sees your event?"
+msgstr "Кто видит твоё событие?"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Everyone, some roles, or only the people you invite."
+msgstr "Все, некоторые роли или только приглашённые."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "How many can come?"
+msgstr "Сколько человек может прийти?"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats, names and reminders. It can stay as it is."
+msgstr "Места, имена и напоминания. Можно не менять."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Its name, its game and a picture."
+msgstr "Название, игра и картинка."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How is it played?"
+msgstr "Как проходит игра?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The format and how long each match is."
+msgstr "Формат и длина каждого матча."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Who can take part?"
+msgstr "Кто может участвовать?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How many can join, and who."
+msgstr "Сколько участников и кто именно."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Registration, the start and the check-in."
+msgstr "Регистрация, начало и отметка о готовности."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The rules and the prize."
+msgstr "Правила и приз."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Anything else?"
+msgstr "Что-нибудь ещё?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "All of this is optional."
+msgstr "Всё это необязательно."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Announcements, roles and Discover."
+msgstr "Объявления, роли и обзор."

@@ -51042,32 +51042,16 @@ msgid "What are you playing?"
 msgstr "你们玩什么？"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The game, the format and how many can join."
-msgstr "游戏、赛制和可参加的人数。"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "When is it?"
 msgstr "什么时候举行？"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Registration, the start, and who can take part."
-msgstr "报名、开始时间以及谁可以参加。"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What are the rules?"
 msgstr "规则是什么？"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The prize, registration and the maps."
-msgstr "奖品、报名和地图。"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What happens in the server?"
 msgstr "服务器里会发生什么？"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Announcements, roles and live commentary."
-msgstr "公告、身份组和现场解说。"
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "What is your team called?"
@@ -51260,3 +51244,67 @@ msgstr "粘贴你的服务器模板链接。"
 #: components/modal/lib/ServerImportFlow.tsx
 msgid "Channels, roles and permissions come over. Messages, members and files stay in Discord."
 msgstr "频道、身份组和权限会迁移过来。消息、成员和文件留在 Discord。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats and reminders"
+msgstr "名额和提醒"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "The start, the end and how often it comes again."
+msgstr "开始、结束以及多久重复一次。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Who sees your event?"
+msgstr "谁能看到你的活动？"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Everyone, some roles, or only the people you invite."
+msgstr "所有人、部分身份组，或仅你邀请的人。"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "How many can come?"
+msgstr "可以来多少人？"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats, names and reminders. It can stay as it is."
+msgstr "名额、姓名和提醒，可以保持不变。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Its name, its game and a picture."
+msgstr "名称、游戏和图片。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How is it played?"
+msgstr "怎么比赛？"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The format and how long each match is."
+msgstr "赛制和每场比赛的长度。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Who can take part?"
+msgstr "谁可以参加？"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How many can join, and who."
+msgstr "可以有多少人参加，以及哪些人。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Registration, the start and the check-in."
+msgstr "报名、开始和签到。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The rules and the prize."
+msgstr "规则和奖品。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Anything else?"
+msgstr "还有别的吗？"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "All of this is optional."
+msgstr "这些都是可选的。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Announcements, roles and Discover."
+msgstr "公告、身份组和发现。"

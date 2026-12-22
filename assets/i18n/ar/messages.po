@@ -52884,32 +52884,16 @@ msgid "What are you playing?"
 msgstr "ماذا ستلعبون؟"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The game, the format and how many can join."
-msgstr "اللعبة ونظام البطولة وعدد المشاركين."
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "When is it?"
 msgstr "متى ستقام؟"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Registration, the start, and who can take part."
-msgstr "التسجيل وموعد البداية ومن يمكنه المشاركة."
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What are the rules?"
 msgstr "ما هي القواعد؟"
 
 #: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "The prize, registration and the maps."
-msgstr "الجائزة والتسجيل والخرائط."
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "What happens in the server?"
 msgstr "ماذا يحدث في السيرفر؟"
-
-#: apps/desktop/src/ui/pages/tournaments/form.rs
-msgid "Announcements, roles and live commentary."
-msgstr "الإعلانات والأدوار والتعليق المباشر."
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "What is your team called?"
@@ -53102,3 +53086,67 @@ msgstr "الصق رابط قالب سيرفرك."
 #: components/modal/lib/ServerImportFlow.tsx
 msgid "Channels, roles and permissions come over. Messages, members and files stay in Discord."
 msgstr "تنتقل القنوات والأدوار والصلاحيات. وتبقى الرسائل والأعضاء والملفات في ديسكورد."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats and reminders"
+msgstr "المقاعد والتذكيرات"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "The start, the end and how often it comes again."
+msgstr "البداية والنهاية وكم مرة يتكرر."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Who sees your event?"
+msgstr "من يرى فعاليتك؟"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Everyone, some roles, or only the people you invite."
+msgstr "الجميع، أو بعض الأدوار، أو من تدعوهم فقط."
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "How many can come?"
+msgstr "كم شخصًا يمكنه الحضور؟"
+
+#: apps/desktop/src/ui/modals/events.rs
+msgid "Seats, names and reminders. It can stay as it is."
+msgstr "المقاعد والأسماء والتذكيرات. يمكن تركها كما هي."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Its name, its game and a picture."
+msgstr "اسمها ولعبتها وصورة."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How is it played?"
+msgstr "كيف تُلعب؟"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The format and how long each match is."
+msgstr "النظام وطول كل مباراة."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Who can take part?"
+msgstr "من يمكنه المشاركة؟"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "How many can join, and who."
+msgstr "كم عدد المشاركين، ومن هم."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Registration, the start and the check-in."
+msgstr "التسجيل والبداية وتأكيد الحضور."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The rules and the prize."
+msgstr "القواعد والجائزة."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Anything else?"
+msgstr "هل من شيء آخر؟"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "All of this is optional."
+msgstr "كل هذا اختياري."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Announcements, roles and Discover."
+msgstr "الإعلانات والأدوار والاستكشاف."

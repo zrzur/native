@@ -1254,10 +1254,7 @@ impl Render for Interests {
         let pick = tok::accent();
         let start_text = move |d: gpui::Div| if rtl { d.text_right() } else { d };
 
-        let mut body = v_flex().w_full().gap(px(15.)).child(start_text(frame::text(
-            t("Pick what interests you. You get each role right away and can change it any time from the server menu.")
-                .into_owned(),
-        )));
+        let mut body = v_flex().w_full().gap(px(16.));
         for (qi, question) in questions.iter().enumerate() {
             let mut choices: Vec<AnyElement> = Vec::new();
             for (oi, option) in question.options.iter().enumerate() {
@@ -1406,6 +1403,10 @@ impl Render for Interests {
         }
 
         Frame::new("interests")
+            .description(
+                t("Pick what interests you. You get each role right away and can change it any time from the server menu.")
+                    .into_owned(),
+            )
             .title(tf(
                 "Welcome to {0}",
                 &[arg(format!("\u{2068}{name}\u{2069}"))],

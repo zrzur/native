@@ -263,10 +263,7 @@ pub fn error_line(state: &gpui::Entity<crate::state::AppState>, fail: &Fail, ser
         return div()
             .flex_1()
             .min_w_0()
-            .child(
-                t("Tournaments are turned off in this server. Someone who can manage the server can turn them on in Server settings → Tournaments.")
-                    .into_owned(),
-            )
+            .child(crate::ui::dir_text::says(t("Tournaments are turned off in this server. Someone who can manage the server can turn them on in Server settings → Tournaments.")))
             .into_any_element();
     }
     hrow()
