@@ -944,6 +944,8 @@ impl HomeView {
                             .text_size(px(11.))
                             .line_height(px(14.))
                             .text_color(fg_small)
+                            // a narrow page (split screen) broke "الخميس" in two
+                            .whitespace_nowrap()
                             .child(fmt_date(date, if zrzur_i18n::locale().code() == "ar" { "%A" } else { "%a" })),
                     )
                     .child(

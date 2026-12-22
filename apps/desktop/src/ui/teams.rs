@@ -218,6 +218,14 @@ pub struct TeamsView {
     error: Option<String>,
     busy: Option<String>,
     loaded: bool,
+    /// (0058) the page's own width: a split screen's half is narrower than the window
+    pane: super::discover::PaneWidth,
+}
+
+/// Cards to a row in a page this wide, and whether its header has no room for
+/// the two buttons (they get a row of their own)
+fn teams_look(page: f32) -> (u16, bool) {
+    (((page - 48.) / 432.).floor().clamp(1., 2.) as u16, page < 520.)
 }
 
 impl TeamsView {
@@ -264,6 +272,7 @@ impl TeamsView {
             error: None,
             busy: None,
             loaded: false,
+            pane: Default::default(),
         };
         this.ensure_loaded(cx);
         this
@@ -488,11 +497,16 @@ impl Render for TeamsView {
             });
         let header = kit::page_header("users-three")
             .child(kit::header_title(t("Teams").into_owned(), 16.))
-            .child(div().flex_1())
-            .child(find)
-            .child(create);
+            .child(div().flex_1());
+        let (cols, narrow) = teams_look(self.pane.get().unwrap_or(f32::from(window.viewport_size().width) - 332.));
 
         let mut body = v_flex().w_full().max_w(px(960.)).mx_auto().p(px(24.)).gap(px(24.));
+        let header = if narrow {
+            body = body.child(hrow().w_full().flex_wrap().gap(px(8.)).child(create).child(find));
+            header
+        } else {
+            header.child(find).child(create)
+        };
         if let Some(e) = &self.error {
             body = body.child(kit::start(div().text_size(px(14.)).text_color(tok::danger()).child(e.clone())));
         }
@@ -585,9 +599,6 @@ impl Render for TeamsView {
             }
             Some(list) => {
                 // large cards, two to a row at most (one on a narrow window)
-                let cols = ((f32::from(window.viewport_size().width) - 332. - 48.) / 432.)
-                    .floor()
-                    .clamp(1., 2.) as u16;
                 let mut grid = div().grid().grid_cols(cols).gap(px(12.));
                 for (team, role) in list {
                     grid = grid.child(self.team_card(team, role, cx));
@@ -634,6 +645,8 @@ impl Render for TeamsView {
             .size_full()
             .bg(tok::bg_page())
             .text_color(tok::fg_primary())
+            .relative()
+            .child(self.pane.probe_for(teams_look))
             .child(header)
             .child(div().id("teams-scroll").flex_1().min_h_0().overflow_y_scroll().child(body))
             .into_any_element()
@@ -768,10 +781,12 @@ pub struct TeamsDiscover {
     mine: Vec<Value>,
     latest: u64,
     timer: Option<Task<()>>,
+    /// (0058) Discover's own width
+    pane: super::discover::PaneWidth,
 }
 
 impl TeamsDiscover {
-    pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, pane: super::discover::PaneWidth, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             state,
             game: String::new(),
@@ -784,6 +799,7 @@ impl TeamsDiscover {
             mine: vec![],
             latest: 0,
             timer: None,
+            pane,
         };
         cx.subscribe(&this.state, |this: &mut Self, _, ev: &StateEvent, cx| {
             if let StateEvent::Dev(d) = ev
@@ -1077,7 +1093,7 @@ impl Render for TeamsDiscover {
         out = out.child(words);
 
         // `Rows`: 4 from 1100, 3 from 900, 2 from 601, else 1
-        let cols = super::discover::columns_for(window);
+        let cols = self.pane.columns(window);
         match &self.teams {
             // `Skeletons` (8) in the wall, as tall as cards
             None => {
@@ -1144,7 +1160,7 @@ impl Render for TeamsDiscover {
                 if strip {
                     // `Strip`: one row that scrolls sideways, cells
                     // minmax(260px, (100% - 24px) / 4), 85% on phones
-                    let vw = f32::from(window.viewport_size().width);
+                    let vw = self.pane.vw(window);
                     let pad = (vw * 0.03).clamp(16., 40.);
                     let width = (vw - if phone { 0. } else { 72. } - 2. * pad).max(0.);
                     let cell = if phone { width * 0.85 } else { ((width - 24.) / 4.).max(260.) };
