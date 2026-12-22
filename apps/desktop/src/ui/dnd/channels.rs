@@ -333,7 +333,7 @@ fn place(d: &mut Drag, sections: &HashMap<String, (f32, f32)>, reference: f32) {
     let pos = |key: String| glide_pos(&key);
     match d.kind {
         DragKind::Channel => {
-            let boxes: Vec<SectionBox> = d
+            let mut boxes: Vec<SectionBox> = d
                 .lists
                 .iter()
                 .filter_map(|(list, ids)| {
@@ -351,6 +351,7 @@ fn place(d: &mut Drag, sections: &HashMap<String, (f32, f32)>, reference: f32) {
                     })
                 })
                 .collect();
+            logic::widen_own_group(&mut boxes);
             let (slot_list, slot_next) = d
                 .lists
                 .iter()

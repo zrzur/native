@@ -620,7 +620,14 @@ impl CreateServerFlow {
                             }))
                         })
                         .when(importing, |d| {
-                            d.child(row("flow-copy", Art::Copy, t("Copy a server setup").into_owned(), move |window, cx| {
+                            // the only way from Discord until the full move
+                            // is open: it says so (Maher 2026-12-22)
+                            let (art, name) = if moving {
+                                (Art::Copy, t("Copy a server setup"))
+                            } else {
+                                (Art::Move, t("Move from Discord"))
+                            };
+                            d.child(row("flow-copy", art, name.into_owned(), move |window, cx| {
                                 let _ = w.update(cx, |v, cx| v.copy(window, cx));
                             }))
                         }),

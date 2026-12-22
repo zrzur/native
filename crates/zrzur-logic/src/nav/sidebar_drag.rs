@@ -146,6 +146,20 @@ pub struct Placement {
     pub before: Option<String>,
 }
 
+/// The space over a category's name and the name itself, px.
+pub const CATEGORY_NAME_PX: f32 = 40.0;
+
+/// Room to take a channel out of every category: the name of the first
+/// category belongs to the server's own group above it. That group is 12 px
+/// high while it is empty, too little to hit by hand (Maher 2026-12-22).
+pub fn widen_own_group(sections: &mut [SectionBox]) {
+    if let [own, first, ..] = sections
+        && own.list == DEFAULT_ID
+    {
+        first.top += CATEGORY_NAME_PX;
+    }
+}
+
 /// `placeChannel`: where the dragged channel would land with the copy's
 /// middle at `at`, or `None` when its slot is already there.
 /// `slot_list`/`slot_next`: the list the slot is in now and the next channel
@@ -429,6 +443,32 @@ mod tests {
                 before: Some("c1".into())
             })
         );
+    }
+
+    #[test]
+    fn a_channel_leaves_its_category_at_the_first_name() {
+        let section = |list: &str, top: f32, height: f32, rows: Vec<RowBox>| SectionBox {
+            list: list.into(),
+            top,
+            height,
+            visible: true,
+            accepts: Accepts::Any,
+            rows,
+        };
+        let row = |id: &str, top: f32| RowBox { id: id.into(), top, height: 36.0, visible: true };
+        let mut boxes = vec![
+            section(DEFAULT_ID, 100.0, 12.0, vec![]),
+            section("first", 112.0, 116.0, vec![row("a", 152.0), row("b", 190.0)]),
+            section("second", 228.0, 78.0, vec![row("c", 268.0)]),
+        ];
+        let to = |boxes: &[SectionBox], at| place_channel(boxes, "b", None, "first", None, at).map(|p| p.list);
+        // on the first name: it stayed in the category
+        assert_eq!(to(&boxes, 130.0).as_deref(), Some("first"));
+        widen_own_group(&mut boxes);
+        assert_eq!(to(&boxes, 130.0).as_deref(), Some(DEFAULT_ID));
+        // under the name it is the category again, and the others stay as they were
+        assert_eq!(to(&boxes, 156.0).as_deref(), Some("first"));
+        assert_eq!(to(&boxes, 230.0).as_deref(), Some("second"));
     }
 
     #[test]

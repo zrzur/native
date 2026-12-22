@@ -13,8 +13,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{
-    App, AppContext, ClipboardItem, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, PathPromptOptions, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
+    App, AppContext, ClipboardItem, Context, Entity, EventEmitter, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
+    ParentElement, PathPromptOptions, SharedString, StatefulInteractiveElement, Styled, StyledImage, StyledText, Subscription,
     Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{
@@ -831,7 +831,13 @@ impl ServerImport {
         let p = colors(cx);
         let weak = cx.entity().downgrade();
         let address = code_in(self.link.read(cx).value().as_ref()).map(|c| format!("{TEMPLATE_ADDRESS}{c}"));
-        let mut col = stack().child(frame::text_field_ltr(window, cx, Some(t("Template link").into_owned().into()), &self.link, None));
+        let steps = v_flex()
+            .gap(px(6.))
+            .min_w_0()
+            .child(how_step(1, &t("In Discord, open <0>Server Settings</0>, then <1>Server Templates</1>.")))
+            .child(how_step(2, &t("Give the template a name and press <0>Generate Template</0>.")))
+            .child(how_step(3, &t("Copy the link and paste it here.")));
+        let mut col = stack().child(steps).child(frame::text_field_ltr(window, cx, Some(t("Template link").into_owned().into()), &self.link, None));
         if !self.pasting {
             let w = weak.clone();
             col = col.child(text_link("import-paste", t("No link? Paste the template text instead").into_owned(), p.link).on_click(
@@ -1291,6 +1297,36 @@ fn bidi(s: &str) -> String {
 /// `Lead`: 15/22 secondary
 fn lead_text(s: String) -> gpui::Div {
     div().text_size(px(15.)).line_height(px(22.)).text_color(tok::fg_secondary()).child(s)
+}
+
+/// One of the three steps to a template link: its number, then the words,
+/// what to press in Discord in bold.
+fn how_step(n: usize, words: &str) -> gpui::Div {
+    let mut text = String::new();
+    let mut bold = Vec::new();
+    for node in zrzur_i18n::parse_rich(words) {
+        match node {
+            RichNode::Text(s) => text.push_str(&s),
+            RichNode::Element { children, .. } => {
+                let from = text.len();
+                for child in &children {
+                    if let RichNode::Text(s) = child {
+                        text.push_str(s);
+                    }
+                }
+                let style = HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(tok::fg_primary()), ..Default::default() };
+                bold.push((from..text.len(), style));
+            }
+        }
+    }
+    hrow()
+        .items_start()
+        .gap(px(10.))
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .text_color(tok::fg_secondary())
+        .child(div().flex_none().w(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::accent()).child(n.to_string()))
+        .child(div().flex_1().min_w_0().child(StyledText::new(text).with_highlights(bold)))
 }
 
 /// `Fine`: 13/20 muted
