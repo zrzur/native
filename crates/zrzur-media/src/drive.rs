@@ -21,8 +21,9 @@ pub(crate) enum Exit {
     Suspend(f64),
 }
 
-/// Paused this long, a player lets go of what it holds
-pub(crate) const SUSPEND_AFTER: Duration = Duration::from_secs(30);
+/// Paused this long, a player lets go of what it holds (a video full screen:
+/// some 200 MB of decoder and pictures; it was 30 s). Play opens it again
+pub(crate) const SUSPEND_AFTER: Duration = Duration::from_secs(8);
 
 /// The player thread: wait for a load, run a session, again until quit
 pub(crate) fn drive(

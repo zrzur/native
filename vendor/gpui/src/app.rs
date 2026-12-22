@@ -1,3 +1,4 @@
+// Modified by Zrzur (2026): changes are marked "(Zrzur)" and listed in vendor/README.md.
 use gpui_scheduler::Instant;
 use std::{
     any::{TypeId, type_name},
@@ -1506,6 +1507,12 @@ impl App {
     /// to keyboard input.
     pub fn set_cursor_hide_mode(&mut self, mode: CursorHideMode) {
         self.cursor_hide_mode = mode;
+    }
+
+    /// (Zrzur) Hides the pointer until it moves again (a video playing full
+    /// screen with its controls faded out).
+    pub fn hide_cursor_until_mouse_moves(&self) {
+        self.platform.hide_cursor_until_mouse_moves();
     }
 
     /// Returns whether the cursor is currently visible according to the

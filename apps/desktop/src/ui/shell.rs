@@ -128,6 +128,11 @@ impl Shell {
                 super::profile::open_card(window, cx, &state, &who, second, gpui::point(gpui::px(320.), gpui::px(90.)))
             }
             "server-card" => super::profile::server_card::open(&state, &first, gpui::point(gpui::px(420.), gpui::px(120.)), window, cx),
+            #[cfg(debug_assertions)]
+            "activity" => {
+                let who = super::people::dev_user(&state, &first, cx);
+                super::profile::activity::dev(&state, &who, second.as_deref().unwrap_or_default(), cx);
+            }
             // lane profilex: one community design on the local stack, and away again
             #[cfg(debug_assertions)]
             "seed-design" => super::profile::dev_seed::seed(&state, &first, second.as_deref().unwrap_or_default(), it.next().unwrap_or("Test design"), cx),

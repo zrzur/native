@@ -875,19 +875,21 @@ impl Render for ProfileView {
             member.as_ref().and_then(|m| m.pronouns.clone()).or_else(|| user.as_ref().and_then(|u| u.pronouns.clone())).filter(|x| !x.is_empty())
         };
         let badge_list: Vec<String> = if locked { vec![] } else { user.as_ref().map(badges::badge_ids).unwrap_or_default() };
-        let name_colour = if locked {
-            None
+        let name_colours = if locked {
+            vec![]
         } else {
-            user.as_ref().and_then(|u| tone::name_colour(u, theme.as_ref()))
-        }
-        .unwrap_or(if theme.is_some() { tone::fg_primary() } else { p.header_primary });
+            user.as_ref().map(|u| tone::name_colours(u, theme.as_ref(), card_bg)).unwrap_or_default()
+        };
+        let name_colour = name_colours.first().copied().unwrap_or(if theme.is_some() { tone::fg_primary() } else { p.header_primary });
         let mut name_group = crate::ui::kit::hrow().gap(px(6.)).min_w(px(0.)).child(
             // their font, colours and effect (`profileNameStyle`); the colour
             // that reads on their theme stays the fill when they chose one
             {
                 let mut look = if locked { name_style::NameLook::default() } else { name_style::NameLook::of(user.as_ref().and_then(|u| u.style.as_ref()), true) };
-                if theme.is_some() && look.inks.len() == 1 {
-                    look.inks = vec![name_colour];
+                // each ink in its shade that reads here (a gradient's kept
+                // its raw colours, and some were lost in the theme)
+                if !look.inks.is_empty() && !name_colours.is_empty() {
+                    look.inks = name_colours.iter().copied().take(look.inks.len()).collect();
                 }
                 let (size, lh) = if card { (18., 24.) } else { (22., 28.) };
                 div().min_w(px(0.)).flex().child(name_style::styled_name(name.clone(), look, size, lh, FontWeight::BOLD, name_colour).moving(true))

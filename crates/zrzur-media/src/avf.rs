@@ -1,6 +1,6 @@
 //! macOS: the player session on AVFoundation, the same contract as Media
 //! Foundation's (`player.rs`) seen from the [`crate::Engine`]: frames BGRA
-//! at the display size, one held at a time; paused, the thread sleeps; 30 s
+//! at the display size, one held at a time; paused, the thread sleeps; 8 s
 //! paused (or a poster done) everything goes and is opened again at the
 //! same place.
 //!

@@ -52519,3 +52519,9 @@ msgstr "Auflösung"
 
 msgid "Frame rate"
 msgstr "Bildrate"
+
+msgid "Play here"
+msgstr "Hier abspielen"
+
+msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
+msgstr "Beim Abspielen hier wird der Player der Website geladen: Er braucht mehr Arbeitsspeicher, und die Website sieht deinen Besuch. Du kannst das in den Datenschutzeinstellungen ausschalten."

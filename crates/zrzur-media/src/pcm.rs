@@ -3,7 +3,7 @@
 //! decoded once (a 5-minute voice note is ~55 MB of f32 mono at most; the
 //! usual 10 s, 2 MB) and fed to the speakers through the same queue,
 //! resampler and clock as `player.rs`, so play, pause, seek, volume, the
-//! one-at-a-time turn, speaker changes and the 30 s suspend all behave the
+//! one-at-a-time turn, speaker changes and the 8 s suspend all behave the
 //! same.
 
 use std::sync::Arc;

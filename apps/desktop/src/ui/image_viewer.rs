@@ -4,8 +4,10 @@
 //! - the picture (an uploaded file, an image embed or a GIF) centred, at its
 //!   own size up to the window less 40 across and 144 down, on black 0.6
 //!   with radius 10 and a `0 24px 64px` black 0.5 shadow;
-//! - pan by dragging and zoom by the wheel (Panzoom: scale 0.1 to 5, the
-//!   wheel moves it by `deltaY / 1000`), zoom out / in buttons (step e^0.3);
+//! - pan by dragging (a part of the picture always stays in the middle) and
+//!   zoom by the wheel towards the pointer, 0.1 to 5; a double click goes
+//!   close at the pointer and back; zoom out / in buttons (step e^0.3), the
+//!   keys + and -, 0 for the fitted size, arrows to move;
 //! - a bar floating over the top (120 high): the file's name and size at
 //!   the start, the tools at the end (zoom out, zoom in, download for a
 //!   file, "open in new" through the link warning for an embed or GIF, close);
@@ -140,6 +142,10 @@ const MIN_SCALE: f32 = 0.1;
 const MAX_SCALE: f32 = 5.;
 /// Panzoom's `step`: a button press zooms by e^0.3
 const STEP: f32 = 0.3;
+/// How close a double click goes
+const CLOSE_UP: f32 = 2.5;
+/// An arrow key moves the picture this far
+const NUDGE: f32 = 60.;
 const FADE: Duration = Duration::from_millis(300);
 
 struct Pz {
@@ -148,6 +154,8 @@ struct Pz {
     /// pan, in window pixels
     x: f32,
     y: f32,
+    /// the picture's size at scale 1, as last drawn
+    base: (f32, f32),
     /// where a drag started: the pointer and the pan then
     drag: Option<(Point<Pixels>, f32, f32)>,
     /// the pointer moved during the last drag (its click does not close)
@@ -158,7 +166,7 @@ struct Pz {
 
 impl Pz {
     fn new(key: &str) -> Self {
-        Self { key: key.to_owned(), scale: 1., x: 0., y: 0., drag: None, moved: false, opened: Instant::now(), closing: None }
+        Self { key: key.to_owned(), scale: 1., x: 0., y: 0., base: (0., 0.), drag: None, moved: false, opened: Instant::now(), closing: None }
     }
 }
 
@@ -170,9 +178,65 @@ fn with_pz<R>(f: impl FnOnce(&mut Pz) -> R) -> R {
     PZ.with(|p| f(&mut p.borrow_mut()))
 }
 
-fn zoom_by(factor: f32, window: &mut Window) {
-    with_pz(|p| p.scale = (p.scale * factor).clamp(MIN_SCALE, MAX_SCALE));
+/// The pan along one axis that keeps the window's middle on the picture
+fn held(pan: f32, drawn: f32) -> f32 {
+    let far = (drawn / 2.).max(0.);
+    pan.clamp(-far, far)
+}
+
+/// Zoom by `factor` with the point `at` (from the window's middle) staying
+/// where it is: the new scale and pan
+fn zoomed(scale: f32, pan: (f32, f32), base: (f32, f32), factor: f32, at: (f32, f32)) -> (f32, (f32, f32)) {
+    let new = (scale * factor).clamp(MIN_SCALE, MAX_SCALE);
+    let k = new / scale;
+    let along = |pan: f32, at: f32, base: f32| held(at - (at - pan) * k, base * new);
+    (new, (along(pan.0, at.0, base.0), along(pan.1, at.1, base.1)))
+}
+
+/// `at` from the window's middle; the middle itself for buttons and keys
+fn from_middle(at: Point<Pixels>, window: &Window) -> (f32, f32) {
+    let size = window.viewport_size();
+    (f32::from(at.x) - f32::from(size.width) / 2., f32::from(at.y) - f32::from(size.height) / 2.)
+}
+
+fn zoom_at(factor: f32, at: (f32, f32), window: &mut Window) {
+    with_pz(|p| {
+        let (scale, (x, y)) = zoomed(p.scale, (p.x, p.y), p.base, factor, at);
+        (p.scale, p.x, p.y) = (scale, x, y);
+    });
     window.refresh();
+}
+
+fn zoom_by(factor: f32, window: &mut Window) {
+    zoom_at(factor, (0., 0.), window);
+}
+
+/// Back to the fitted size, in the middle
+fn fit_again(window: &mut Window) {
+    with_pz(|p| (p.scale, p.x, p.y) = (1., 0., 0.));
+    window.refresh();
+}
+
+fn nudge(dx: f32, dy: f32, window: &mut Window) {
+    with_pz(|p| {
+        p.x = held(p.x + dx, p.base.0 * p.scale);
+        p.y = held(p.y + dy, p.base.1 * p.scale);
+    });
+    window.refresh();
+}
+
+/// Debug builds: `viewer-test-cmd <factor> [x y]|fit|state`, for pictures and checks
+#[cfg(debug_assertions)]
+pub fn dev(what: &str, window: &mut Window) {
+    if what == "state" {
+        return with_pz(|p| log::info!("viewer-test-state scale={:.3} x={:.1} y={:.1}", p.scale, p.x, p.y));
+    }
+    let v: Vec<f32> = what.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+    match v[..] {
+        [factor] => zoom_by(factor, window),
+        [factor, x, y] => zoom_at(factor, (x, y), window),
+        _ => fit_again(window),
+    }
 }
 
 /// The web's motion curve.
@@ -266,7 +330,9 @@ fn render_at(
     let room_w = (vw - 40.).max(40.);
     let room_h = (vh - 144.).max(40.);
     let fit = (room_w / viewer.width.max(1.)).min(room_h / viewer.height.max(1.)).min(1.);
-    let (w, h) = ((viewer.width * fit).max(40.) * scale * grow, (viewer.height * fit).max(40.) * scale * grow);
+    let base = ((viewer.width * fit).max(40.), (viewer.height * fit).max(40.));
+    with_pz(|pz| pz.base = base);
+    let (w, h) = (base.0 * scale * grow, base.1 * scale * grow);
     let (left, top) = ((vw - w) / 2. + pan_x, (vh - h) / 2. + pan_y);
 
     let (c_key, c_cancel, c_click, c_button) = (close.clone(), close.clone(), close.clone(), close);
@@ -343,7 +409,21 @@ fn render_at(
             spread_radius: px(0.),
             inset: false,
         }])
-        .on_click(|_, _, cx| cx.stop_propagation())
+        .cursor(if with_pz(|p| p.drag.is_some()) { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::OpenHand })
+        .on_click(|ev, window, cx| {
+            cx.stop_propagation();
+            // the end of a drag; taken here, or the next click beside the
+            // picture would be thought one and not close
+            let dragged = with_pz(|p| std::mem::take(&mut p.moved));
+            if dragged || ev.click_count() != 2 {
+                return;
+            }
+            if with_pz(|p| (p.scale - 1.).abs() > 0.01) {
+                fit_again(window);
+            } else {
+                zoom_at(CLOSE_UP, from_middle(ev.position(), window), window);
+            }
+        })
         .on_mouse_down(MouseButton::Left, |ev: &MouseDownEvent, _, cx| {
             cx.stop_propagation();
             with_pz(|p| {
@@ -381,7 +461,23 @@ fn render_at(
                     if ev.keystroke.key == "escape" {
                         cx.stop_propagation();
                         close_animated(&c_key, window, cx);
+                        return;
                     }
+                    let m = &ev.keystroke.modifiers;
+                    if m.control || m.alt || m.platform {
+                        return;
+                    }
+                    match ev.keystroke.key.as_str() {
+                        "+" | "=" => zoom_by(STEP.exp(), window),
+                        "-" | "_" => zoom_by((-STEP).exp(), window),
+                        "0" => fit_again(window),
+                        "left" => nudge(NUDGE, 0., window),
+                        "right" => nudge(-NUDGE, 0., window),
+                        "up" => nudge(0., NUDGE, window),
+                        "down" => nudge(0., -NUDGE, window),
+                        _ => return,
+                    }
+                    cx.stop_propagation();
                 })
                 .on_click(move |_, window, cx| {
                     // the end of a drag that left the picture is not a click
@@ -401,8 +497,8 @@ fn render_at(
                         if dx.abs() + dy.abs() > 3. {
                             p.moved = true;
                         }
-                        p.x = x + dx;
-                        p.y = y + dy;
+                        p.x = held(x + dx, p.base.0 * p.scale);
+                        p.y = held(y + dy, p.base.1 * p.scale);
                         true
                     });
                     if changed {
@@ -412,10 +508,10 @@ fn render_at(
                 .on_mouse_up(MouseButton::Left, |_: &MouseUpEvent, _, _| with_pz(|p| p.drag = None))
                 .on_mouse_up_out(MouseButton::Left, |_: &MouseUpEvent, _, _| with_pz(|p| p.drag = None))
                 .on_scroll_wheel(|ev: &ScrollWheelEvent, window, _| {
-                    // the web: scale - deltaY / 1000 (a wheel notch is about 100)
-                    let dy = f32::from(ev.delta.pixel_delta(px(100.)).y);
-                    with_pz(|p| p.scale = (p.scale + dy / 1000.).clamp(MIN_SCALE, MAX_SCALE));
-                    window.refresh();
+                    // the same step at every scale (a wheel notch is three lines, so about
+                    // 100 here: 1.18 times)
+                    let dy = f32::from(ev.delta.pixel_delta(px(100. / 3.)).y);
+                    zoom_at((dy / 600.).exp(), from_middle(ev.position, window), window);
                 })
                 .child(picture)
                 .child(
@@ -436,4 +532,38 @@ fn render_at(
     )
     .with_priority(priority)
     .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BASE: (f32, f32) = (800., 600.);
+
+    #[test]
+    fn the_point_under_the_pointer_stays() {
+        let (at, pan) = ((200., -120.), (30., 10.));
+        let (scale, new) = zoomed(1., pan, BASE, 2., at);
+        assert_eq!(scale, 2.);
+        // the picture's own point under the pointer, before and after
+        for (at, pan, new) in [(at.0, pan.0, new.0), (at.1, pan.1, new.1)] {
+            assert!(((at - pan) - (at - new) / 2.).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn zoom_stops_at_its_limits() {
+        assert_eq!(zoomed(4., (0., 0.), BASE, 9., (50., 50.)).0, MAX_SCALE);
+        assert_eq!(zoomed(0.2, (0., 0.), BASE, 0.01, (50., 50.)).0, MIN_SCALE);
+    }
+
+    #[test]
+    fn the_picture_cannot_be_lost() {
+        assert_eq!(held(9000., 800.), 400.);
+        assert_eq!(held(-9000., 800.), -400.);
+        assert_eq!(held(20., 800.), 20.);
+        // far out again after a close-up at an edge
+        let (_, pan) = zoomed(5., (-2000., 1500.), BASE, 0.02, (0., 0.));
+        assert!(pan.0.abs() <= 40. && pan.1.abs() <= 30.);
+    }
 }

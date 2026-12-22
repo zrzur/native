@@ -168,7 +168,7 @@ impl RenderOnce for VideoSurface {
 
 /// The full-screen button: the same engine in a borderless window over the
 /// whole display (`media::player::Player`, which leaves it again).
-fn open_fullscreen(src: String, window: &mut Window, cx: &mut App) {
+fn open_fullscreen(src: String, title: Option<String>, window: &mut Window, cx: &mut App) {
     let bounds = window.display(cx).map(|d| d.bounds()).unwrap_or_else(|| window.bounds());
     let options = gpui::WindowOptions {
         window_bounds: Some(gpui::WindowBounds::Fullscreen(bounds)),
@@ -177,7 +177,7 @@ fn open_fullscreen(src: String, window: &mut Window, cx: &mut App) {
     };
     // the task must live on: dropping it cancels the window
     cx.open_window(options, move |window, cx| {
-        let view = cx.new(|cx| crate::media::player::Player::new(src, crate::media::Kind::Video, true, cx));
+        let view = cx.new(|cx| crate::media::player::Player::new(src, title, crate::media::Kind::Video, true, cx));
         cx.new(|cx| gpui_component::Root::new(view, window, cx))
     })
     .detach_and_log_err(cx);
@@ -292,6 +292,18 @@ pub fn dev_play(kind: &str, cx: &mut App) {
     match last_seen(kind) {
         Some((src, k)) => press_play(&src, k, cx),
         None => log::warn!("msgx-play: no player on screen"),
+    }
+}
+
+/// Dev (`clip-test-state`): what the newest video is doing, in the log.
+#[cfg(debug_assertions)]
+pub fn dev_state(cx: &App) {
+    let Some((src, _)) = last_seen("video") else {
+        return log::warn!("clip-test-state: no video on screen");
+    };
+    match peek(&src, cx) {
+        Some(c) => log::info!("clip-test-state {:?} at={:.1} of={:.1} muted={} volume={:.2}", c.state(), c.position(), c.duration(), c.muted(), c.volume()),
+        None => log::info!("clip-test-state no engine"),
     }
 }
 
@@ -619,6 +631,9 @@ pub fn video_player_with(
     cx: &App,
 ) -> AnyElement {
     let rtl = is_rtl();
+    let name = download.as_ref().map(|(_, name)| name.clone());
+    let (n1, n2, n3) = (name.clone(), name.clone(), name);
+    let group = SharedString::from(format!("video-group:{src}"));
     seen(src, Kind::Video);
     let c = peek(src, cx);
     let state = c.as_ref().map(|c| c.state()).unwrap_or(State::Idle);
@@ -799,7 +814,7 @@ pub fn video_player_with(
         }))
         .child(
             button(format!("video-full:{src}"), "arrows-out", false, t("Fullscreen").into_owned())
-                .on_click(move |_, window, cx| open_fullscreen(s4.clone(), window, cx)),
+                .on_click(move |_, window, cx| open_fullscreen(s4.clone(), n1.clone(), window, cx)),
         );
     // (lane media) the web's keys on the focused player: Space/K, arrows
     // (5 s), M, F; a click on the picture plays or pauses and focuses it
@@ -808,6 +823,7 @@ pub fn video_player_with(
     let (f3, f4) = (focus.clone(), focus.clone());
     div()
         .id(SharedString::from(format!("video:{src}")))
+        .group(group.clone())
         .track_focus(&focus)
         // (lane media) the keys work without a click first: the pointer on
         // the player gives it the keys unless a text field holds them (the
@@ -821,7 +837,8 @@ pub fn video_player_with(
         })
         .capture_any_mouse_down(move |_, window, cx| f4.focus(window, cx))
         .on_key_down(move |ev: &gpui::KeyDownEvent, window, cx| {
-            if video_key(&s5, ev.keystroke.key.as_str(), window, cx) {
+            let m = &ev.keystroke.modifiers;
+            if !(m.control || m.alt || m.platform) && video_key(&s5, n2.as_deref(), ev.keystroke.key.as_str(), window, cx) {
                 cx.stop_propagation();
             }
         })
@@ -838,9 +855,14 @@ pub fn video_player_with(
                 .absolute()
                 .inset_0()
                 .child(VideoSurface { src: src.to_owned() })
-                .on_click(move |_, window, cx| {
+                // twice: full screen (the second press undoes the first
+                // one's play or pause)
+                .on_click(move |ev: &gpui::ClickEvent, window, cx| {
                     f2.focus(window, cx);
                     press_play(&s6, Kind::Video, cx);
+                    if ev.click_count() == 2 {
+                        open_fullscreen(s6.clone(), n3.clone(), window, cx);
+                    }
                 }),
         )
         .children(big_play)
@@ -855,6 +877,9 @@ pub fn video_player_with(
                 .pb(px(6.))
                 // (lane detailA) the player's bottom corners
                 .rounded_b(px(8.))
+                // while it plays the picture is free: the bar comes with the
+                // pointer (as the web's), and stays while paused
+                .when(playing, |d| d.opacity(0.).group_hover(group, |s| s.opacity(1.)))
                 // (lane media) a press on the bar is the bar's, not also the
                 // picture's play/pause under it
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -902,28 +927,28 @@ fn seek_video(src: &str, b: Bounds<Pixels>, at: gpui::Point<Pixels>, rtl: bool, 
     cx.refresh_windows();
 }
 
-/// `MediaPlayer`'s keys: Space/K play or pause, ←/→ 5 s, M mute, F full
-/// screen. True when the key was one of them.
-fn video_key(src: &str, key: &str, window: &mut Window, cx: &mut App) -> bool {
-    match key {
-        "space" | "k" => press_play(src, Kind::Video, cx),
-        "left" | "right" => {
+/// `MediaPlayer`'s keys ([`crate::media::keys`]); up and down stay the
+/// chat's. True when the key was one of the player's.
+fn video_key(src: &str, name: Option<&str>, key: &str, window: &mut Window, cx: &mut App) -> bool {
+    use crate::media::keys::{Act, act, target};
+    let Some(a) = act(key) else { return false };
+    match a {
+        Act::Toggle => press_play(src, Kind::Video, cx),
+        Act::By(_) | Act::To(_) => {
             let c = clip(src, Kind::Video, cx);
-            let step = if key == "left" { -5. } else { 5. };
-            let d = c.duration();
-            if d > 0. {
-                c.seek((c.position() + step).clamp(0., d));
+            if let Some(to) = target(a, c.position(), c.duration()) {
+                c.seek(to);
                 crate::media::wake(cx);
                 cx.refresh_windows();
             }
         }
-        "m" => {
+        Act::Mute => {
             let c = clip(src, Kind::Video, cx);
             c.set_muted(!c.muted());
             cx.refresh_windows();
         }
-        "f" => open_fullscreen(src.to_owned(), window, cx),
-        _ => return false,
+        Act::Full => open_fullscreen(src.to_owned(), name.map(str::to_owned), window, cx),
+        Act::Volume(_) => return false,
     }
     true
 }

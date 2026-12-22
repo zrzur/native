@@ -149,6 +149,31 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                 // (lane fixJ) button motion: `alive-preview` (the call buttons
                 // of a made-up call, nothing joined), `alive-hover <id part>`,
                 // `alive-press <id part>`, `alive-off`
+                // the picture viewer in a window of its own, on the own avatar:
+                // `viewer-test`, `viewer-test-cmd <factor> [x y]|fit`
+                #[cfg(debug_assertions)]
+                if cmd == "clip-test" || cmd == "clip-test-state" {
+                    let _ = cx.update(|cx| {
+                        if cmd == "clip-test" {
+                            let src = rest.clone();
+                            open_preview(move |_: &mut gpui::Context<ClipPreview>| ClipPreview { src }, cx)
+                        } else {
+                            crate::ui::messages::media::dev_state(cx)
+                        }
+                    });
+                    continue;
+                }
+                #[cfg(debug_assertions)]
+                if cmd == "viewer-test" || cmd == "viewer-test-cmd" {
+                    let _ = cx.update(|cx| {
+                        if cmd == "viewer-test" {
+                            viewer_preview(&state, cx)
+                        } else if let Some(w) = cx.windows().last().copied() {
+                            let _ = w.update(cx, |_, window, _| crate::ui::image_viewer::dev(&rest, window));
+                        }
+                    });
+                    continue;
+                }
                 if cmd.starts_with("alive-") {
                     let _ = cx.update(|cx| match cmd {
                         "alive-preview" => alive_preview(state.clone(), cx),
@@ -492,6 +517,60 @@ impl gpui::Render for VoicePreview {
             .child(side)
             .child(gpui::div().flex_1().h_full().child(crate::ui::voice_channel::render(&self.state, &self.channel, None, _window, cx)))
     }
+}
+
+/// A video as a chat message shows it, over the chat's own surface:
+/// `clip-test <path>` (what it does: `clip-test-state`, in the log)
+#[cfg(debug_assertions)]
+struct ClipPreview {
+    src: String,
+}
+
+#[cfg(debug_assertions)]
+impl gpui::Render for ClipPreview {
+    fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement as _, Styled as _};
+        let p = crate::ui::colors(cx);
+        let original = Some((self.src.clone(), "holiday.mp4".to_owned()));
+        gpui::div().size_full().bg(p.bg_chat).p(gpui::px(40.)).child(crate::ui::messages::media::video_player_with(&self.src, 520., 292., original, &p, cx))
+    }
+}
+
+/// The picture viewer over an empty page
+#[cfg(debug_assertions)]
+struct ViewerPreview {
+    viewer: crate::ui::image_viewer::Viewer,
+    focus: gpui::FocusHandle,
+}
+
+#[cfg(debug_assertions)]
+impl gpui::Render for ViewerPreview {
+    fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement as _, Styled as _};
+        let p = crate::ui::colors(cx);
+        gpui::div().size_full().bg(p.bg_chat).child(crate::ui::image_viewer::render(&self.viewer, &self.focus, &p, window, |window, _| window.remove_window()))
+    }
+}
+
+#[cfg(debug_assertions)]
+fn viewer_preview(state: &Entity<AppState>, cx: &mut App) {
+    let s = state.read(cx);
+    let Some(viewer) = s.store.me().and_then(|u| u.avatar.as_ref()).and_then(|f| crate::ui::image_viewer::Viewer::file(s, f, None)) else {
+        return log::warn!("viewer-test: no avatar");
+    };
+    // the viewer holds the keys, as in the app
+    let focus = cx.focus_handle();
+    let held = focus.clone();
+    open_preview(move |_: &mut gpui::Context<ViewerPreview>| ViewerPreview { viewer, focus }, cx);
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(std::time::Duration::from_millis(600)).await;
+        cx.update(|cx| {
+            if let Some(w) = cx.windows().last().copied() {
+                let _ = w.update(cx, |_, window, cx| held.focus(window, cx));
+            }
+        });
+    })
+    .detach();
 }
 
 fn open_preview<V: 'static + gpui::Render>(build: impl FnOnce(&mut gpui::Context<V>) -> V + 'static, cx: &mut App) {

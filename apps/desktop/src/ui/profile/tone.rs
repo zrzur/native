@@ -28,6 +28,8 @@ thread_local! {
 }
 
 const AA: f32 = 4.5;
+/// WCAG AA for large bold text
+const LARGE: f32 = 3.;
 const SECONDARY: f32 = 0.92;
 const MUTED: f32 = 0.84;
 const CHIP: f32 = 0.24;
@@ -174,12 +176,13 @@ pub fn accent_text() -> Hsla {
 }
 
 /// `readableNameColour`: the colour lifted toward white until it reads on
-/// every surface of the gradient.
+/// every surface of the gradient. A name is bold and 18 to 22 px: 3:1, so a
+/// colour that reads is left as chosen (4.5:1 washed an orange name out).
 fn readable_name(colour: [f32; 3], surfaces: &[[f32; 3]]) -> Option<[f32; 3]> {
     let mut lift = 0f32;
     while lift <= 1.0001 {
         let shade = mix(colour, INK, lift.min(1.));
-        if surfaces.iter().all(|s| contrast(shade, *s) >= AA) {
+        if surfaces.iter().all(|s| contrast(shade, *s) >= LARGE) {
             return Some(shade);
         }
         lift += 0.02;
@@ -187,24 +190,144 @@ fn readable_name(colour: [f32; 3], surfaces: &[[f32; 3]]) -> Option<[f32; 3]> {
     None
 }
 
-/// `profileNameStyle`: the name in the person's colour (the first one: a
-/// gradient or a spectrum cannot fill letters here). On their theme, only a
-/// colour that reads there, else the theme's ink.
-pub fn name_colour(user: &zrzur_core::models::User, theme: Option<&Theme>) -> Option<Hsla> {
-    let style = user.style.as_ref()?;
+/// A chosen name colour on the app's own surface: bold and 18 px or more, so
+/// 3:1 is enough (WCAG large text); moved toward the ink that reads there
+/// (white on dark, black on light) only as far as that takes.
+fn on_surface(colour: [f32; 3], surface: [f32; 3]) -> [f32; 3] {
+    let ink = if contrast(INK, surface) >= contrast([0.; 3], surface) { INK } else { [0.; 3] };
+    (0..=50)
+        .map(|i| mix(colour, ink, i as f32 / 50.))
+        .find(|shade| contrast(*shade, surface) >= LARGE)
+        .unwrap_or(ink)
+}
+
+/// A name colour in the lists and the chat, on the app's page colour
+pub fn on_page(ink: Hsla) -> Hsla {
+    on(ink, crate::ui::home_kit::tok::bg_page())
+}
+
+fn on(ink: Hsla, surface: Hsla) -> Hsla {
+    let (c, s) = (rgb255(ink), rgb255(surface));
+    // left exactly as it is when it reads already
+    if contrast(c, s) >= LARGE { ink } else { hsla(on_surface(c, s), ink.a) }
+}
+
+fn rgb255(h: Hsla) -> [f32; 3] {
+    let c = Rgba::from(h);
+    [c.r * 255., c.g * 255., c.b * 255.]
+}
+
+/// `profileNameStyle`: the name's colours, every one of a gradient too, each
+/// made to read where it is drawn: along their theme's gradient, else the
+/// theme's ink; with no theme, on `surface` (the card's own colour).
+pub fn name_colours(user: &zrzur_core::models::User, theme: Option<&Theme>, surface: Hsla) -> Vec<Hsla> {
+    let Some(style) = user.style.as_ref() else { return vec![] };
     let picked: Vec<[f32; 3]> = style.name_colour.iter().filter_map(|c| parse(c)).collect();
-    let first = *picked.first()?;
-    match theme {
-        None => Some(hsla(first, 1.)),
-        Some(t) => {
-            let rgb = |h: Hsla| {
-                let c = Rgba::from(h);
-                [c.r * 255., c.g * 255., c.b * 255.]
-            };
-            let (top, bottom) = (rgb(t.top), rgb(t.bottom));
-            let surfaces: Vec<[f32; 3]> = (0..=8).map(|i| mix(top, bottom, i as f32 / 8.)).collect();
-            let shades: Option<Vec<[f32; 3]>> = picked.iter().map(|c| readable_name(*c, &surfaces)).collect();
-            Some(shades.map_or(t.ink, |list| hsla(list[0], 1.)))
+    readable_names(&picked, theme, surface)
+}
+
+fn readable_names(picked: &[[f32; 3]], theme: Option<&Theme>, surface: Hsla) -> Vec<Hsla> {
+    let Some(t) = theme else {
+        let surface = rgb255(surface);
+        return picked.iter().map(|c| hsla(on_surface(*c, surface), 1.)).collect();
+    };
+    let (top, bottom) = (rgb255(t.top), rgb255(t.bottom));
+    let surfaces: Vec<[f32; 3]> = (0..=8).map(|i| mix(top, bottom, i as f32 / 8.)).collect();
+    picked.iter().map(|c| readable_name(*c, &surfaces).map_or(t.ink, |c| hsla(c, 1.))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 125 colours over the whole cube, with its corners (black, white, the
+    /// pure colours)
+    fn cube() -> Vec<[f32; 3]> {
+        let steps = [0., 64., 128., 192., 255.];
+        let mut out = vec![];
+        for r in steps {
+            for g in steps {
+                for b in steps {
+                    out.push([r, g, b]);
+                }
+            }
+        }
+        out
+    }
+
+    /// Every pair of theme colours: the quietest text reads on the gradient
+    /// and on the glass over it, plain and hovered
+    #[test]
+    fn text_reads_on_every_theme() {
+        for top in cube() {
+            for bottom in [top, [0.; 3], [255.; 3], [255. - top[0], 255. - top[1], 255. - top[2]]] {
+                let t = readable(top, bottom);
+                let (a, b) = (rgb255(t.top), rgb255(t.bottom));
+                for i in 0..=8 {
+                    let ground = mix(a, b, i as f32 / 8.);
+                    for glass in [0., CHIP, CHIP * 1.5] {
+                        let under = mix(ground, [0.; 3], glass);
+                        let c = contrast(mix(under, INK, MUTED), under);
+                        assert!(c >= AA - 0.1, "{top:?} {bottom:?} at {i}, glass {glass}: {c}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every colour of a gradient name, not only the first
+    #[test]
+    fn a_name_reads_in_every_colour() {
+        let picked = cube();
+        for theme in [[224., 25., 95.], [250., 240., 90.], [8., 8., 12.], [40., 200., 220.]] {
+            let t = readable(theme, mix(theme, DEEPEN_TO, 0.45));
+            let shades = readable_names(&picked, Some(&t), gpui::black());
+            assert_eq!(shades.len(), picked.len());
+            for (c, shade) in picked.iter().zip(&shades) {
+                for end in [t.top, t.bottom] {
+                    let k = contrast(rgb255(*shade), rgb255(end));
+                    assert!(k >= LARGE - 0.1, "{c:?} on {theme:?}: {k}");
+                }
+            }
+        }
+        for surface in [gpui::black(), gpui::white(), gpui::rgb(0x12131c).into(), gpui::rgb(0x8a8fa0).into()] {
+            for (c, shade) in picked.iter().zip(readable_names(&picked, None, surface)) {
+                let k = contrast(rgb255(shade), rgb255(surface));
+                assert!(k >= LARGE - 0.1, "{c:?} on the app's own surface: {k}");
+            }
+        }
+    }
+
+    /// A colour that reads already is left as it was chosen
+    #[test]
+    fn a_readable_name_keeps_its_colour() {
+        let pink = [255., 120., 180.];
+        let out = readable_names(&[pink], None, gpui::rgb(0x12131c).into());
+        assert_eq!(rgb255(out[0]).map(f32::round), pink);
+        // orange on a teal profile
+        let orange = [255., 160., 50.];
+        let t = readable([20., 110., 100.], [40., 130., 80.]);
+        assert_eq!(rgb255(readable_names(&[orange], Some(&t), gpui::black())[0]).map(f32::round), orange);
+    }
+
+    /// Near-black names were lost in the dark lists
+    #[test]
+    fn a_dark_name_reads_in_a_list() {
+        let page: Hsla = gpui::rgb(0x12131c).into();
+        for c in [0x000000, 0x2a2a2e, 0x3c3c44, 0x00007f] {
+            let ink: Hsla = gpui::rgb(c).into();
+            assert!(contrast(rgb255(on(ink, page)), rgb255(page)) >= LARGE - 0.1, "{c:06x}");
+        }
+        let red: Hsla = gpui::rgb(0xff4d6d).into();
+        assert_eq!(on(red, page), red);
+    }
+
+    /// The status bubble's white words over any banner, a white one too
+    #[test]
+    fn the_status_reads_over_any_banner() {
+        for banner in cube() {
+            let under = mix(banner, [0.; 3], super::super::glass::BUBBLE);
+            assert!(contrast(INK, under) >= AA, "{banner:?}");
         }
     }
 }

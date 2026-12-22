@@ -1,6 +1,6 @@
 //! Linux: the player session on GStreamer (`playbin`), the same contract as
 //! Media Foundation's (`player.rs`): frames BGRA at the display size, one
-//! held at a time; paused, the thread sleeps; 30 s paused (or a poster
+//! held at a time; paused, the thread sleeps; 8 s paused (or a poster
 //! done) the pipeline goes and is opened again at the same place.
 //!
 //! - The picture: `videoconvert ! videoscale ! capsfilter(BGRA, W x H) !

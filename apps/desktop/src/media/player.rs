@@ -12,14 +12,15 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, BoxShadow, Context, Entity, FocusHandle,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, BoxShadow, ClickEvent, Context, Entity, FocusHandle,
     InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    MouseMoveEvent, ParentElement as _, Render, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _,
     Styled as _, Task, Window, WindowBounds, WindowOptions, canvas, div, linear_color_stop,
     linear_gradient, point, px,
 };
 use zrzur_i18n::t;
 
+use super::keys::{self, Act};
 use super::{Engine, Kind, State, media_time};
 use crate::ui::chat::tokens;
 use crate::ui::menus::icons;
@@ -27,6 +28,8 @@ use crate::ui::menus::icons;
 pub struct Player {
     src: String,
     engine: Engine,
+    /// the file's name, along the top full screen
+    title: Option<String>,
     fullscreen: bool,
     idle: bool,
     _idle_timer: Option<Task<()>>,
@@ -36,6 +39,13 @@ pub struct Player {
     volume_box: Rc<Cell<gpui::Bounds<gpui::Pixels>>>,
     focus: FocusHandle,
     focused_once: bool,
+    /// where the pointer is on the seek bar (0..1 from the left)
+    seek_hover: Option<f32>,
+    /// "80%", "+10 s": what a key or the wheel just did, shown for a moment
+    said: Option<String>,
+    _said_timer: Option<Task<()>>,
+    /// wheel travel not yet a volume step
+    wheel: f32,
     _release: Option<gpui::Subscription>,
 }
 
@@ -55,7 +65,7 @@ fn kind_of(src: &str) -> Kind {
 }
 
 impl Player {
-    pub fn new(src: String, kind: Kind, fullscreen: bool, cx: &mut Context<Self>) -> Self {
+    pub fn new(src: String, title: Option<String>, kind: Kind, fullscreen: bool, cx: &mut Context<Self>) -> Self {
         super::sync_output(cx);
         let engine = super::engine(&src, kind);
         // duration and the first picture, as `preload="metadata"`
@@ -70,6 +80,7 @@ impl Player {
         Player {
             src,
             engine,
+            title,
             fullscreen,
             idle: false,
             _idle_timer: None,
@@ -79,6 +90,10 @@ impl Player {
             volume_box: Rc::new(Cell::new(Default::default())),
             focus: cx.focus_handle(),
             focused_once: false,
+            seek_hover: None,
+            said: None,
+            _said_timer: None,
+            wheel: 0.,
             _release: release,
         }
     }
@@ -129,9 +144,34 @@ impl Player {
                 .await;
             let _ = this.update(cx, |p, cx| {
                 p.idle = true;
+                // a film full screen: the pointer goes with the controls
+                if p.fullscreen && p.engine.state() == State::Playing && p.dragging.is_none() {
+                    cx.hide_cursor_until_mouse_moves();
+                }
                 cx.notify();
             });
         }));
+    }
+
+    /// Say what a key or the wheel did, for a moment
+    fn say(&mut self, what: String, cx: &mut Context<Self>) {
+        self.said = Some(what);
+        self._said_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(900)).await;
+            let _ = this.update(cx, |p, cx| {
+                p.said = None;
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn step_volume(&mut self, step: f32, cx: &mut Context<Self>) {
+        let from = if self.engine.muted() { 0. } else { self.engine.volume() };
+        let v = keys::volume_after(from, step);
+        self.engine.set_volume(v);
+        self.engine.set_muted(false);
+        self.say(format!("{}%", (v * 100.).round()), cx);
     }
 
     /// Full screen: the same engine in a borderless window over the whole
@@ -151,6 +191,7 @@ impl Player {
             ..Default::default()
         };
         let src = self.src.clone();
+        let title = self.title.clone();
         let kind = if self.video() {
             Kind::Video
         } else {
@@ -158,7 +199,7 @@ impl Player {
         };
         // the task must live on: dropping it cancels the window
         let opening = cx.open_window(options, move |window, cx| {
-            let view = cx.new(|cx| Player::new(src, kind, true, cx));
+            let view = cx.new(|cx| Player::new(src, title, kind, true, cx));
             view.read(cx).focus.clone().focus(window, cx);
             cx.new(|cx| gpui_component::Root::new(view, window, cx))
         });
@@ -192,20 +233,40 @@ impl Player {
     }
 
     fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let pos = self.engine.position();
-        match ev.keystroke.key.as_str() {
-            "space" | "k" => self.toggle_play(cx),
-            "left" => self.seek_to(pos - 5.0, cx),
-            "right" => self.seek_to(pos + 5.0, cx),
-            "m" => {
-                self.engine.set_muted(!self.engine.muted());
-                cx.notify();
+        let m = &ev.keystroke.modifiers;
+        if m.control || m.alt || m.platform {
+            return;
+        }
+        let key = ev.keystroke.key.as_str();
+        if key == "escape" && self.fullscreen {
+            window.remove_window();
+            cx.stop_propagation();
+            return;
+        }
+        let Some(act) = keys::act(key) else { return };
+        match act {
+            Act::Toggle => self.toggle_play(cx),
+            Act::By(_) | Act::To(_) => {
+                if let Some(to) = keys::target(act, self.engine.position(), self.engine.duration()) {
+                    self.seek_to(to, cx);
+                    self.say(media_time(to), cx);
+                }
             }
-            "f" if self.video() => self.toggle_fullscreen(window, cx),
-            "escape" if self.fullscreen => window.remove_window(),
+            Act::Mute => {
+                self.engine.set_muted(!self.engine.muted());
+                let v = if self.engine.muted() { 0. } else { self.engine.volume() };
+                self.say(format!("{}%", (v * 100.).round()), cx);
+            }
+            Act::Volume(step) if self.fullscreen => self.step_volume(step, cx),
+            Act::Full if self.video() => self.toggle_fullscreen(window, cx),
             _ => return,
         }
         cx.stop_propagation();
+    }
+
+    /// A measure in a window, and full screen (seen from further away)
+    fn scaled(&self, inline: f32, full: f32) -> f32 {
+        if self.fullscreen { full } else { inline }
     }
 
     /// `.z-media-player button` (the web's aria-label is not drawn)
@@ -220,17 +281,17 @@ impl Player {
         div()
             .id(SharedString::from(format!("{id}:{}", self.src)))
             .flex_none()
-            .size(px(30.))
-            .rounded(px(6.))
+            .size(px(self.scaled(30., 42.)))
+            .rounded(px(self.scaled(6., 10.)))
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
             .hover(move |d| d.bg(hover))
             .child(if filled {
-                icons::filled(icon, 18., fg)
+                icons::filled(icon, self.scaled(18., 24.), fg)
             } else {
-                icons::icon(icon, 18., fg)
+                icons::icon(icon, self.scaled(18., 24.), fg)
             })
     }
 
@@ -245,11 +306,36 @@ impl Player {
         let rtl = crate::ui::is_rtl();
         let track = tokens::rgba(169, 177, 200, 0.25);
         let bx = self.seek_box.clone();
+        let (bar, thumb, tall) = (self.scaled(3., 5.), self.scaled(9., 14.), self.scaled(18., 26.));
+        let bar = if self.fullscreen && self.seek_hover.is_some() { bar + 2. } else { bar };
+        let loaded = self.engine.buffered().clamp(0., 1.) as f32;
+        let end = move |d: gpui::Div, at: f32| if rtl { d.right(gpui::relative(at)) } else { d.left(gpui::relative(at)) };
+        // the time under the pointer, over the bar
+        let bubble = self.seek_hover.filter(|_| known).map(|x| {
+            let share = if rtl { 1. - x } else { x } as f64;
+            div()
+                .absolute()
+                .bottom(px(tall + 2.))
+                .left(gpui::relative(x))
+                .ml(px(-36.))
+                .w(px(72.))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .px(px(8.))
+                        .py(px(3.))
+                        .rounded(px(7.))
+                        .bg(tokens::hex(0x161922))
+                        .text_size(px(self.scaled(11., 13.)))
+                        .child(media_time(share * d)),
+                )
+        });
         div()
             .id(SharedString::from(format!("media-seek:{}", self.src)))
             .relative()
             .w_full()
-            .h(px(18.))
+            .h(px(tall))
             .flex()
             .items_center()
             .when(known, |d| d.cursor_pointer())
@@ -263,9 +349,16 @@ impl Player {
                 div()
                     .relative()
                     .w_full()
-                    .h(px(3.))
+                    .h(px(bar))
                     .rounded(px(10.))
                     .bg(track)
+                    // the part already fetched
+                    .child(
+                        end(div().absolute().top_0().bottom_0(), 0.)
+                            .w(gpui::relative(loaded))
+                            .rounded(px(10.))
+                            .bg(track),
+                    )
                     .child(
                         div()
                             .absolute()
@@ -279,16 +372,28 @@ impl Player {
                     ),
             )
             .child(
-                // the thumb: 9 px, #c8cede
+                // the thumb: 9 px (14 full screen), #c8cede
                 div()
                     .absolute()
-                    .top(px(4.5))
-                    .size(px(9.))
+                    .top(px((tall - thumb) / 2.))
+                    .size(px(thumb))
                     .rounded_full()
                     .bg(tokens::hex(0xC8CEDE))
-                    .when(!rtl, |d| d.left(gpui::relative(progress)).ml(px(-4.5)))
-                    .when(rtl, |d| d.right(gpui::relative(progress)).mr(px(-4.5))),
+                    .when(!rtl, |d| d.left(gpui::relative(progress)).ml(px(-thumb / 2.)))
+                    .when(rtl, |d| d.right(gpui::relative(progress)).mr(px(-thumb / 2.))),
             )
+            .children(bubble)
+            .on_hover(cx.listener(|p, on: &bool, _, cx| {
+                if !*on && p.seek_hover.take().is_some() {
+                    cx.notify();
+                }
+            }))
+            .on_mouse_move(cx.listener(|p, ev: &MouseMoveEvent, _, cx| {
+                let b = p.seek_box.get();
+                let x = (f32::from(ev.position.x) - f32::from(b.origin.x)) / f32::from(b.size.width).max(1.);
+                p.seek_hover = Some(x.clamp(0., 1.));
+                cx.notify();
+            }))
             .when(known, |d| {
                 d.on_mouse_down(
                     MouseButton::Left,
@@ -314,8 +419,8 @@ impl Player {
             .absolute()
             .bottom_full()
             .right_0()
-            .w(px(28.))
-            .h(px(86.))
+            .w(px(self.scaled(28., 42.)))
+            .h(px(self.scaled(86., 130.)))
             .py(px(10.))
             .rounded(px(6.))
             .bg(tokens::hex(0x161922))
@@ -403,16 +508,19 @@ impl Render for Player {
             // the keys (Escape, Space, F) work at once in the fullscreen window
             self.focused_once = true;
             self.focus.clone().focus(window, cx);
+            // opened with the pointer still: the controls fade by themselves
+            self.wake_controls(cx);
         }
         if self.fullscreen {
             super::set_fullscreen_window(window, cx);
         }
         let p = crate::ui::colors(cx);
         let state = self.engine.state();
+        let ended = state == State::Ended;
         let playing = self.engine.wants_play() && matches!(state, State::Playing | State::Loading);
         let failed = state == State::Failed;
         let video = self.video();
-        let idle = playing && self.idle && video;
+        let idle = playing && self.idle && video && self.dragging.is_none();
         let current = self.engine.position();
         let duration = self.engine.duration();
         let fg = if video {
@@ -428,10 +536,12 @@ impl Render for Player {
                     "arrow-clockwise"
                 } else if playing {
                     "pause"
+                } else if ended {
+                    "arrow-counter-clockwise"
                 } else {
                     "play"
                 },
-                !failed,
+                !failed && !ended,
                 fg,
             )
             .when(!video, |d| {
@@ -451,7 +561,7 @@ impl Render for Player {
             .when(video && rtl, |d| d.justify_end())
             .min_w_0()
             .whitespace_nowrap()
-            .text_size(px(11.))
+            .text_size(px(self.scaled(11., 14.)))
             .flex()
             .when(failed, |d| {
                 d.child(
@@ -494,6 +604,9 @@ impl Render for Player {
                 false,
                 fg,
             )
+            .tooltip(crate::ui::kit::tooltip::tooltip(
+                if self.fullscreen { t("Exit fullscreen") } else { t("Fullscreen") }.into_owned(),
+            ))
             .on_click(cx.listener(|p, _, window, cx| p.toggle_fullscreen(window, cx)))
         });
 
@@ -569,58 +682,126 @@ impl Render for Player {
                         // too: both together played and paused at once, so
                         // the button seemed to do nothing
                         .occlude()
-                        .child(icons::filled("play", 26., gpui::white()))
+                        .child(if ended {
+                            icons::icon("arrow-counter-clockwise", 26., gpui::white())
+                        } else {
+                            icons::filled("play", 26., gpui::white())
+                        })
                         .on_click(cx.listener(|p, _, _, cx| p.toggle_play(cx))),
                 )
         });
+        let fade = tokens::rgba(8, 10, 18, 0.92);
+        let clear = gpui::transparent_black();
+        // over controls faded out: a press there only brings them back (the
+        // bar kept its presses while unseen, so it jumped or muted blindly)
+        let shield = || {
+            idle.then(|| {
+                div()
+                    .absolute()
+                    .inset_0()
+                    .occlude()
+                    .on_mouse_move(cx.listener(|p, _: &MouseMoveEvent, _, cx| p.wake_controls(cx)))
+                    .on_mouse_down(MouseButton::Left, cx.listener(|p, _, _, cx| p.wake_controls(cx)))
+            })
+        };
+        let bar = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom_0()
+            .pt(px(self.scaled(24., 72.)))
+            .px(px(self.scaled(10., 28.)))
+            .pb(px(self.scaled(6., 18.)))
+            // (lane media) a press on the bar is the bar's: it does
+            // not also reach the picture's play/pause under it (the
+            // two toggles cancelled out). Not `occlude`: the root's
+            // mouse moves (seek drag, waking the controls) go on.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .bg(linear_gradient(180., linear_color_stop(clear, 0.), linear_color_stop(fade, 1.)))
+            .flex()
+            .flex_col()
+            .child(seek)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(self.scaled(6., 10.)))
+                    .min_h(px(self.scaled(32., 48.)))
+                    .when(rtl, |d| d.flex_row_reverse())
+                    .child(play_btn)
+                    .child(time)
+                    .child(volume)
+                    .children(full),
+            )
+            .children(shield());
+        let top = self.title.clone().filter(|_| self.fullscreen).map(|name| {
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top_0()
+                .pt(px(22.))
+                .pb(px(64.))
+                .px(px(32.))
+                .flex()
+                .when(rtl, |d| d.flex_row_reverse())
+                .bg(linear_gradient(180., linear_color_stop(tokens::rgba(8, 10, 18, 0.7), 0.), linear_color_stop(clear, 1.)))
+                .child(div().min_w_0().truncate().text_size(px(18.)).font_weight(gpui::FontWeight::SEMIBOLD).child(name))
+        });
+        // the controls come quickly and leave gently
+        let shown = |el: gpui::Div, id: &'static str| {
+            let ms = crate::ui::kit::motion::slow(if idle { 260 } else { 120 });
+            el.with_animation(
+                SharedString::from(format!("{id}:{idle}")),
+                Animation::new(Duration::from_millis(ms.max(1))),
+                move |d, k| d.opacity(if idle { 1. - k } else { k }),
+            )
+        };
+        let said = self.said.clone().map(|what| {
+            div().absolute().top(px(self.scaled(16., 72.))).left_0().right_0().flex().justify_center().child(
+                div()
+                    .px(px(16.))
+                    .py(px(8.))
+                    .rounded(px(12.))
+                    .bg(gpui::black().opacity(0.62))
+                    .text_size(px(self.scaled(13., 18.)))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(what),
+            )
+        });
         root.size_full()
-            .bg(tokens::hex(0x080A10))
+            .bg(if self.fullscreen { gpui::black() } else { tokens::hex(0x080A10) })
             .when(!self.fullscreen, |d| d.rounded(px(12.)))
+            .when(self.fullscreen, |d| {
+                // the wheel is the volume: 5 % for each 40 px of travel
+                d.on_scroll(cx.listener(|p, ev: &ScrollWheelEvent, _, cx| {
+                    p.wheel += f32::from(ev.delta.pixel_delta(px(20.)).y);
+                    let steps = (p.wheel / 40.).trunc();
+                    if steps != 0. {
+                        p.wheel -= steps * 40.;
+                        p.step_volume(0.05 * steps.clamp(-4., 4.), cx);
+                    }
+                }))
+            })
             .child(
                 div()
                     .id(SharedString::from(format!("media-surface:{}", self.src)))
                     .absolute()
                     .inset_0()
                     .child(picture)
-                    .on_click(cx.listener(|p, _, _, cx| p.toggle_play(cx))),
+                    // twice: full screen or back (the second press undoes the
+                    // first one's play or pause)
+                    .on_click(cx.listener(|p, ev: &ClickEvent, window, cx| {
+                        p.toggle_play(cx);
+                        if ev.click_count() == 2 {
+                            p.toggle_fullscreen(window, cx);
+                        }
+                    })),
             )
             .children(big_play)
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .pt(px(24.))
-                    .px(px(10.))
-                    .pb(px(6.))
-                    .when(idle, |d| d.opacity(0.))
-                    // (lane media) a press on the bar is the bar's: it does
-                    // not also reach the picture's play/pause under it (the
-                    // two toggles cancelled out). Not `occlude`: the root's
-                    // mouse moves (seek drag, waking the controls) go on.
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(gpui::transparent_black(), 0.),
-                        linear_color_stop(tokens::rgba(8, 10, 18, 0.92), 1.),
-                    ))
-                    .flex()
-                    .flex_col()
-                    .child(seek)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .min_h(px(32.))
-                            .when(rtl, |d| d.flex_row_reverse())
-                            .child(play_btn)
-                            .child(time)
-                            .child(volume)
-                            .children(full),
-                    ),
-            )
+            .children(top.map(|d| shown(d, "media-top")))
+            .child(shown(bar, "media-bar"))
+            .children(said)
             .into_any_element()
     }
 }
@@ -647,7 +828,7 @@ pub fn open_test(src: String, cx: &mut App) {
     *LAST_TEST.lock() = src.clone();
     // the task must live on: dropping it cancels the window
     let opening = cx.open_window(options, move |window, cx| {
-        let view: Entity<Player> = cx.new(|cx| Player::new(src, kind, false, cx));
+        let view: Entity<Player> = cx.new(|cx| Player::new(src, None, kind, false, cx));
         view.read(cx).focus.clone().focus(window, cx);
         TEST_PLAYER.with(|t| *t.borrow_mut() = Some(view.downgrade()));
         let shell = cx.new(|_| TestShell {
