@@ -24,6 +24,7 @@ use gpui_kit_assets::IconName as L;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_args};
 
+use super::event_parts;
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use super::{call, copy, invite_link, kit, parse_invite_code, plain};
 use crate::state::AppState;
@@ -279,32 +280,67 @@ pub fn open_create_group_or_server(
     cx: &mut App,
     state: &Entity<AppState>,
 ) -> Entity<CreateGroupOrServer> {
-    let view = cx.new(|_| CreateGroupOrServer { state: state.clone() });
-    frame::open(window, cx, Size::Px(440), false, view.clone());
+    let view = cx.new(|_| CreateGroupOrServer { state: state.clone(), server: true });
+    frame::open(window, cx, frame::CARD, false, view.clone());
     view
 }
 
 pub struct CreateGroupOrServer {
     state: Entity<AppState>,
+    /// a server is chosen, else a group
+    server: bool,
 }
 
 impl Render for CreateGroupOrServer {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let (s1, s2) = (self.state.clone(), self.state.clone());
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = colors(cx);
+        let weak = cx.entity().downgrade();
+        let pick = |server: bool| {
+            let w = weak.clone();
+            move |_: &mut Window, cx: &mut App| {
+                let _ = w.update(cx, |v, cx| {
+                    v.server = server;
+                    cx.notify();
+                });
+            }
+        };
+        let (state, server) = (self.state.clone(), self.server);
         Frame::new("create-group-or-server")
             .title(t("Create a group or server").into_owned())
+            .description(t("Would you like to create a new group or server?").into_owned())
             .creation()
-            .action(Action::new(t("Group").into_owned()).on_click(move |window, cx| {
+            .action(Action::cancel())
+            .action(Action::new(t("Next").into_owned()).on_click(move |window, cx| {
                 frame::close(window, cx);
-                super::create_group(window, cx, &s1);
+                if server {
+                    add_server(window, cx, &state);
+                } else {
+                    super::create_group(window, cx, &state);
+                }
             }))
-            .action(Action::new(t("Server").into_owned()).on_click(move |window, cx| {
-                frame::close(window, cx);
-                add_server(window, cx, &s2);
-            }))
-            .child(frame::text(
-                t("Would you like to create a new group or server?").into_owned(),
-            ))
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(px(16.))
+                    .child(event_parts::choice(
+                        &p,
+                        "create-server",
+                        L::House,
+                        t("Server").into_owned(),
+                        t("A home for your community, with channels and roles.").into_owned(),
+                        server,
+                        pick(true),
+                    ))
+                    .child(event_parts::choice(
+                        &p,
+                        "create-group",
+                        L::Users,
+                        t("Group").into_owned(),
+                        t("One private chat for a few friends.").into_owned(),
+                        !server,
+                        pick(false),
+                    )),
+            )
     }
 }
 
@@ -313,7 +349,7 @@ impl Render for CreateGroupOrServer {
 /// "Join a server": a code or invite link, then the invite preview.
 pub fn join_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<JoinServer> {
     let view = cx.new(|cx| JoinServer::new(state.clone(), window, cx));
-    frame::open(window, cx, Size::Sm, false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     view.read(cx).link.clone().update(cx, |s, cx| s.focus(window, cx));
     super::dev_view(cx, &view, JoinServer::dev);
     view
@@ -398,9 +434,11 @@ impl Render for JoinServer {
         let weak = cx.entity().downgrade();
         Frame::new("join-server")
             .title(t("Join a server").into_owned())
+            .description(t("Use a code or invite link").into_owned())
+            .creation()
             .disabled(self.pending)
             .error(self.error.clone())
-            .action(Action::close())
+            .action(Action::cancel())
             .action(
                 Action::new(t("Continue").into_owned())
                     .disabled(empty || self.pending)
@@ -409,16 +447,8 @@ impl Render for JoinServer {
                     }),
             )
             .child(
-                frame::column()
-                    .child(frame::text(t("Use a code or invite link").into_owned()))
-                    // (lane inputs) a code or link reads left to right in Arabic too
-                    .child(frame::text_field_ltr(
-                        window,
-                        cx,
-                        Some(t("Invite code").into_owned().into()),
-                        &self.link,
-                        None,
-                    )),
+                // (lane inputs) a code or link reads left to right in Arabic too
+                kit::field("join-link", &self.link).label(t("Invite code").into_owned()).card().ltr().render(window, cx),
             )
     }
 }

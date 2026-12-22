@@ -333,7 +333,7 @@ enum Step {
 /// Opens the flow (the web's `create_server` and `create_or_join_server`).
 pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<CreateServerFlow> {
     let view = cx.new(|cx| CreateServerFlow::new(state.clone(), window, cx));
-    frame::open(window, cx, Size::Sm, false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     super::dev_view(cx, &view, CreateServerFlow::dev);
     view
 }
@@ -429,7 +429,7 @@ impl CreateServerFlow {
                     match ev {
                         ImportEvent::Leave => {
                             this.step = Step::Start;
-                            this.resize(Size::Sm, false, window, cx);
+                            this.resize(false, window, cx);
                             cx.notify();
                         }
                         ImportEvent::Open { server, channel } => {
@@ -447,18 +447,18 @@ impl CreateServerFlow {
             }
         };
         self.step = Step::Copy;
-        self.resize(Size::Md, true, window, cx);
+        self.resize(true, window, cx);
         import.update(cx, |v, cx| v.focus(window, cx));
         cx.notify();
     }
 
-    /// The dialog's width follows the step (`size={step === "copy" ? "md" : "sm"}`):
-    /// the same view opens again at the new width.
-    fn resize(&self, size: Size, persistent: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Copying a setup must not close by a click beside it: the same view
+    /// opens again.
+    fn resize(&self, persistent: bool, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.entity();
         window.defer(cx, move |window, cx| {
             frame::close(window, cx);
-            frame::open(window, cx, size, persistent, view.clone());
+            frame::open(window, cx, frame::CARD, persistent, view.clone());
             super::dev_view(cx, &view, CreateServerFlow::dev);
         });
     }
@@ -797,7 +797,7 @@ impl CreateServerFlow {
         frame::column()
             .gap(px(12.))
             .child(picker)
-            .child(frame::text_field(window, cx, Some(t("Server name").into_owned().into()), &self.name, Some(NAME_LIMIT)))
+            .child(frame::card_field(window, cx, t("Server name").into_owned(), &self.name, NAME_LIMIT))
             .child(rules)
             .when(busy, |d| {
                 d.child(div().text_size(px(13.)).text_color(tok::fg_secondary()).child(t("Setting up your server…").into_owned()))
@@ -840,7 +840,7 @@ impl Render for CreateServerFlow {
         let busy = self.busy || self.import.as_ref().is_some_and(|i| i.read(cx).busy);
         let back = |to: Step| {
             let weak = weak.clone();
-            Action::new(t("Back").into_owned()).variant(ActionVariant::Text).disabled(busy).on_click(move |_, cx| {
+            Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().disabled(busy).on_click(move |_, cx| {
                 let _ = weak.update(cx, |v, cx| {
                     v.step = to;
                     cx.notify();
@@ -853,9 +853,38 @@ impl Render for CreateServerFlow {
             Step::Yours => t("Make it yours"),
             Step::Copy => self.import.as_ref().map(|i| i.read(cx).title()).unwrap_or_default().into(),
         };
-        let mut f = Frame::new("create-server-flow").title(title.into_owned()).creation().disabled(busy).show_close(!busy);
+        let line = match self.step {
+            Step::Start => t("Start with a template, or with an empty server."),
+            Step::Audience => t("So the channels and roles fit the people."),
+            Step::Yours => t("Give it a name and a picture. Both can change later."),
+            Step::Copy => "".into(),
+        };
+        let mut f = Frame::new("create-server-flow").title(title.into_owned()).description(line.into_owned()).creation().disabled(busy);
+        let now = match self.step {
+            Step::Start => Some(0),
+            Step::Audience => Some(1),
+            Step::Yours => Some(2),
+            Step::Copy => None,
+        };
+        if let Some(now) = now {
+            let w = weak.clone();
+            f = f.steps(super::event_parts::steps_line(
+                &colors(cx),
+                vec![t("Template").into_owned(), t("Members").into_owned(), t("Details").into_owned()],
+                now,
+                now,
+                move |to, _, cx| {
+                    let _ = w.update(cx, |v, cx| {
+                        if !v.busy {
+                            v.step = if to == 0 { Step::Start } else { Step::Audience };
+                            cx.notify();
+                        }
+                    });
+                },
+            ));
+        }
         match self.step {
-            Step::Start => f = f.child(self.start(cx)),
+            Step::Start => f = f.action(Action::cancel().disabled(busy).variant(ActionVariant::Secondary)).child(self.start(cx)),
             Step::Copy => {
                 if let Some(import) = self.import.clone() {
                     let (description, actions, body, error) =
@@ -866,12 +895,13 @@ impl Render for CreateServerFlow {
                     f = f.actions(actions).error(error).child(body);
                 }
             }
-            Step::Audience => f = f.action(back(Step::Start)).child(self.audience(cx)),
+            Step::Audience => f = f.action(back(Step::Start)).action(Action::cancel().variant(ActionVariant::Secondary)).child(self.audience(cx)),
             Step::Yours => {
                 let can = self.can_create(cx);
                 let w = weak.clone();
                 f = f
                     .action(back(Step::Audience))
+                    .action(Action::cancel().variant(ActionVariant::Secondary))
                     .action(
                         Action::new(if busy { t("Setting up…") } else { t("Create") }.into_owned())
                             .loading(busy)

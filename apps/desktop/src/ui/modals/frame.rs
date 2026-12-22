@@ -140,6 +140,9 @@ impl Size {
     }
 }
 
+/// The width of every dialog that makes something ([`Frame::creation`]).
+pub const CARD: Size = Size::Px(super::event_parts::DIALOG);
+
 /// Opens `view` (which renders a [`Frame`]) as a dialog. `persistent`: a
 /// click on the backdrop does not close it (Escape and the X still do).
 pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent: bool, view: Entity<V>) {
@@ -293,6 +296,8 @@ pub struct Frame {
     id: ElementId,
     title: Option<AnyElement>,
     description: Option<AnyElement>,
+    /// the words of both, for the large heading of a creation card
+    heading: (SharedString, SharedString),
     tone: Tone,
     show_close: bool,
     creation: bool,
@@ -331,6 +336,7 @@ impl Frame {
             id: id.into(),
             title: None,
             description: None,
+            heading: Default::default(),
             tone: Tone::Neutral,
             show_close: true,
             creation: false,
@@ -349,6 +355,7 @@ impl Frame {
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         let s: SharedString = title.into();
         self.a11y_title = Some(s.clone());
+        self.heading.0 = s.clone();
         // (lane sweep) "حذف General؟", "Leave Native زرزور?": a name in the
         // title and the question mark at the sentence's end
         self.title = Some(crate::ui::dir_text::says_wrap(s));
@@ -360,6 +367,7 @@ impl Frame {
     }
     pub fn description(mut self, d: impl Into<SharedString>) -> Self {
         let s: SharedString = d.into();
+        self.heading.1 = s.clone();
         // (lane rtlfix) an Arabic sentence keeps its full stop at its end
         self.description = Some(crate::ui::dir_text::says(s));
         self
@@ -379,10 +387,16 @@ impl Frame {
         self.show_close = on;
         self
     }
-    /// `appearance="creation"`: a line above the actions, 20 above and 12
-    /// between the buttons.
+    /// The one card of everything people make (Maher 2026-12-22): the look of
+    /// the event steps, floating over the app. The title is a large question
+    /// with one line under it, 16 px in, no X, and the buttons sit together at
+    /// the end, 40 high and at least 100 wide. Open it [`CARD`] wide; with
+    /// several parts give it [`Frame::steps`] too.
     pub fn creation(mut self) -> Self {
         self.creation = true;
+        self.show_close = false;
+        self.actions_at_end = true;
+        self.max_height = 708.;
         self
     }
     pub fn action(mut self, a: Action) -> Self {
@@ -458,7 +472,9 @@ fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: b
         .into_iter()
         .enumerate()
         .map(|(i, a)| {
-            let v = a.variant.unwrap_or(if i + 1 == n {
+            // a card's Cancel is a filled button beside the main one
+            let given = a.variant.filter(|v| !(stepped && *v == ActionVariant::Text && !a.start));
+            let v = given.unwrap_or(if i + 1 == n {
                 if tone == Tone::Danger { ActionVariant::Destructive } else { ActionVariant::Primary }
             } else {
                 ActionVariant::Secondary
@@ -509,23 +525,44 @@ impl RenderOnce for Frame {
         let p = colors(cx);
         let viewport = f32::from(window.viewport_size().height);
         let max_h = (viewport - 96.).min(self.max_height).max(160.);
-        let has_header = self.title.is_some() || self.description.is_some();
+        let creation = self.creation;
+        let has_header = !creation && (self.title.is_some() || self.description.is_some());
         let has_title = self.title.is_some();
         let n = self.actions.len();
-        let stepped = self.steps.is_some();
+        let stepped = creation || self.steps.is_some();
         let pair = n == 2 && !self.actions.iter().any(|a| a.start) && !self.actions_at_end;
         let buttons = if n > 0 { action_buttons(&p, self.actions, self.tone, self.disabled, pair, stepped) } else { vec![] };
         let (end_buttons, bottom_buttons) =
             if n == 0 { (None, None) } else if self.actions_at_end { (Some(buttons), None) } else { (None, Some(buttons)) };
-        let creation = self.creation;
+        let heading = (creation && !self.heading.0.is_empty())
+            .then(|| div().w_full().mb(px(24.)).child(super::event_parts::heading(&p, self.heading.0.to_string(), self.heading.1.to_string())));
+        // a card says what went wrong over its buttons, not under them
+        let (card_error, error) = if creation { (self.error, None) } else { (None, self.error) };
+        let error_line = |e: SharedString| {
+            parts::hrow()
+                .flex_none()
+                .items_start()
+                .gap(px(8.))
+                .mt(px(16.))
+                .px(px(12.))
+                .py(px(8.))
+                .rounded(px(box_radius()))
+                .bg(box_bg())
+                .border_1()
+                .border_color(box_border())
+                .text_size(px(13.))
+                .line_height(px(20.))
+                .text_color(p.fg_primary)
+                .child(Icon::new(L::CircleAlert).size(px(18.)).text_color(p.error))
+                .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(e)))
+        };
         let actions_row = move |buttons: Vec<AnyElement>| {
             parts::hrow()
                 .w_full()
                 .mt(px(20.))
                 .map(crate::ui::kit::justify_row_end)
                 .items_center()
-                .gap(px(if pair || creation { 12. } else { 8. }))
-                .when(creation, |d| d.pt(px(20.)).border_t_1().border_color(parts::border_subtle()))
+                .gap(px(if pair { 12. } else { 8. }))
                 .children(buttons)
         };
         let close_hover = p.fg_primary;
@@ -611,31 +648,14 @@ impl RenderOnce for Frame {
                     .text_size(px(15.))
                     .line_height(px(24.))
                     .text_color(p.fg_secondary)
+                    .children(heading)
                     .children(self.children),
             )
+            .when_some(card_error, |d, e| d.child(error_line(e)))
             // (lane detailA) the footer stays pinned under the scrolling body
             // (it scrolled away with it in a short window: event editor)
             .when_some(end_buttons, |d, b| d.child(actions_row(b).flex_none()))
-            .when_some(self.error, |d, e| {
-                d.child(
-                    parts::hrow()
-                        .flex_none()
-                        .items_start()
-                        .gap(px(8.))
-                        .mt(px(16.))
-                        .px(px(12.))
-                        .py(px(8.))
-                        .rounded(px(box_radius()))
-                        .bg(box_bg())
-                        .border_1()
-                        .border_color(box_border())
-                        .text_size(px(13.))
-                        .line_height(px(20.))
-                        .text_color(p.fg_primary)
-                        .child(Icon::new(L::CircleAlert).size(px(18.)).text_color(p.error))
-                        .child(div().flex_1().min_w_0().child(e)),
-                )
-            })
+            .when_some(error, |d, e| d.child(error_line(e)))
             .when_some(bottom_buttons, |d, b| d.child(actions_row(b).flex_none()))
     }
 }
@@ -692,6 +712,12 @@ pub fn text_field(
     counter: Option<usize>,
 ) -> gpui::Div {
     text_field_dir(window, cx, label, input, counter, false)
+}
+
+/// A text of a creation card: the large name, the field, the count only when
+/// the end is near.
+pub fn card_field(window: &Window, cx: &App, label: impl Into<SharedString>, input: &Entity<InputState>, max: usize) -> AnyElement {
+    super::kit::field(("card-field", input.entity_id()), input).label(label).card().counter(max).render(window, cx)
 }
 
 /// [`text_field`] for links and codes: left to right in Arabic too.

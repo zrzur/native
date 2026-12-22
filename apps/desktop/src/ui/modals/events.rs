@@ -97,33 +97,8 @@ fn textarea_field(
     let p = colors(cx);
     let st = state.read(cx);
     let len = st.value().chars().count();
-    let focused = st.focus_handle(cx).is_focused(window);
-    v_flex()
-        .w_full()
-        .gap(px(8.))
-        .child(
-            hrow()
-                .w_full()
-                .justify_between()
-                .gap(px(12.))
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .line_height(px(18.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(if focused { p.fg_primary } else { p.fg_secondary })
-                        .child(label),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(if len * 10 >= max * 9 { p.warning } else { p.fg_muted })
-                        .child(format!("{len}/{max}")),
-                ),
-        )
-        .child(
-            crate::ui::kit::text_field::textarea_field(id, state, crate::ui::kit::text_field::FieldLook::default(), window, cx),
-        )
+    let field = crate::ui::kit::text_field::textarea_field(id, state, crate::ui::kit::text_field::FieldLook::default(), window, cx);
+    event_parts::text_part(&p, label, false, (len, max), field, None)
         .when_some(helper, |d, h| d.child(frame::helper(&p, h)))
         .into_any_element()
 }
@@ -237,7 +212,29 @@ pub fn date_time_field<V: 'static>(
     pick: fn(&mut V) -> &mut DatePick,
     on_change: fn(&mut V, DateTime<Local>, &mut Window, &mut Context<V>),
 ) -> AnyElement {
-    date_time_look(p, props, None, me, pick, on_change)
+    date_time_look(p, props, When::Plain, me, pick, on_change)
+}
+
+/// [`date_time_field`] in a creation card: the large name over the day and
+/// the time, two fields of the same width. The time zone is said once, under
+/// the field that asks for it (`zone`).
+pub fn date_time_card<V: 'static>(
+    p: &Palette,
+    props: DateFieldProps,
+    zone: bool,
+    me: WeakEntity<V>,
+    pick: fn(&mut V) -> &mut DatePick,
+    on_change: fn(&mut V, DateTime<Local>, &mut Window, &mut Context<V>),
+) -> AnyElement {
+    date_time_look(p, props, When::Card { zone }, me, pick, on_change)
+}
+
+/// How a day and its time stand together.
+enum When {
+    Plain,
+    Card { zone: bool },
+    /// Two fields with their own names
+    Halves(String, String),
 }
 
 /// [`date_time_field`] as the steps of an event show it: the day and the
@@ -245,12 +242,18 @@ pub fn date_time_field<V: 'static>(
 fn date_time_look<V: 'static>(
     p: &Palette,
     props: DateFieldProps,
-    halves: Option<(String, String)>,
+    look: When,
     me: WeakEntity<V>,
     pick: fn(&mut V) -> &mut DatePick,
     on_change: fn(&mut V, DateTime<Local>, &mut Window, &mut Context<V>),
 ) -> AnyElement {
-    let split = halves.is_some();
+    let split = !matches!(look, When::Plain);
+    let zone = match &look {
+        When::Plain => true,
+        When::Card { zone } => *zone,
+        // side by side the zone is said once, under the start
+        When::Halves(..) => props.id != "server-event-end",
+    };
     let id = props.id;
     let value = props.value;
     let min = props.min;
@@ -342,8 +345,8 @@ fn date_time_look<V: 'static>(
         .w_full()
         .min_w_0()
         .gap(px(8.))
-        .map(|d| match halves {
-            Some((day, at)) => d.child(
+        .map(|d| match look {
+            When::Halves(day, at) => d.child(
                 hrow()
                     .w_full()
                     .gap(px(16.))
@@ -351,7 +354,15 @@ fn date_time_look<V: 'static>(
                     .child(event_parts::labelled(p, day, true, hrow().w_full().child(day_button)).flex_1())
                     .child(event_parts::labelled(p, at, true, time).w(px(event_parts::HALF)).flex_none()),
             ),
-            None => d
+            When::Card { .. } => d.child(event_parts::label(p, props.label, false)).child(
+                hrow()
+                    .w_full()
+                    .gap(px(16.))
+                    .items_center()
+                    .child(day_button)
+                    .child(div().w(px(event_parts::HALF)).flex_none().child(time)),
+            ),
+            When::Plain => d
                 .child(
                     start(div())
                         .text_size(px(12.))
@@ -362,8 +373,7 @@ fn date_time_look<V: 'static>(
                 )
                 .child(hrow().w_full().gap(px(8.)).items_center().child(day_button).child(time)),
         })
-        // side by side the zone is said once, under the start
-        .when(!split || id != "server-event-end", |d| {
+        .when(zone, |d| {
             d.child(
                 hrow()
                     .gap(px(6.))
@@ -687,10 +697,18 @@ pub struct MemberPicker {
     searching: bool,
     failed: bool,
     asked: u64,
+    /// in a creation card: the large name
+    card: bool,
     _sub: Subscription,
 }
 
 impl MemberPicker {
+    /// As a field of a creation card.
+    pub fn card(mut self) -> Self {
+        self.card = true;
+        self
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         window: &mut Window,
@@ -722,6 +740,7 @@ impl MemberPicker {
             searching: false,
             failed: false,
             asked: 0,
+            card: false,
             _sub: sub,
         }
     }
@@ -888,9 +907,10 @@ impl Render for MemberPicker {
             ));
         } else {
             col = col.child(
-                kit::field(SharedString::from(format!("picker-{}", self.label)), &self.input)
-                    .label(self.label.clone())
-                    .render(window, cx),
+                {
+                    let field = kit::field(SharedString::from(format!("picker-{}", self.label)), &self.input).label(self.label.clone());
+                    if self.card { field.card() } else { field }.render(window, cx)
+                },
             );
         }
         if !full && !query.is_empty() {
@@ -1023,7 +1043,7 @@ pub fn open_calendar_entry(
             _subs: subs,
         }
     });
-    frame::open(window, cx, Size::Md, false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     let st = state.clone();
     view.update(cx, |_, cx| {
         super::call(
@@ -1197,6 +1217,7 @@ impl Render for CalendarEntry {
                     .child(
                         kit::field("calendar-entry-title", &self.title)
                             .label(t("What").into_owned())
+                            .card()
                             .counter(ENTRY_TITLE_MAX)
                             .invalid(missing)
                             .render(window, cx),
@@ -1211,7 +1232,7 @@ impl Render for CalendarEntry {
                         )
                     }),
             )
-            .child(date_time_field(
+            .child(date_time_card(
                 &p,
                 DateFieldProps {
                     id: "calendar-entry-starts",
@@ -1223,6 +1244,7 @@ impl Render for CalendarEntry {
                     error: None,
                     pick: self.start_pick,
                 },
+                true,
                 weak.clone(),
                 |v: &mut Self| &mut v.start_pick,
                 Self::set_starts,
@@ -1251,7 +1273,7 @@ impl Render for CalendarEntry {
             Some(ends) => {
                 let error =
                     (self.tried && self.end_too_early()).then(|| t("It has to end after it starts.").into_owned());
-                body = body.child(date_time_field(
+                body = body.child(date_time_card(
                     &p,
                     DateFieldProps {
                         id: "calendar-entry-ends",
@@ -1263,6 +1285,7 @@ impl Render for CalendarEntry {
                         error,
                         pick: self.end_pick,
                     },
+                    false,
                     weak,
                     |v: &mut Self| &mut v.end_pick,
                     Self::set_ends,
@@ -1279,16 +1302,12 @@ impl Render for CalendarEntry {
                 window,
                 cx,
             ))
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(p.fg_secondary)
-                    .child(t("Only you see what you add here.").into_owned()),
-            );
-
+;
         let editing = self.id.is_some() && self.existing;
         let mut f = Frame::new("calendar-entry")
             .title(if editing { t("Your calendar entry") } else { t("Add to your calendar") }.into_owned())
+            .description(t("Only you see what you add here.").into_owned())
+            .creation()
             .error(self.error.clone())
             .disabled(self.busy)
             .child(body)
@@ -1622,7 +1641,7 @@ impl ServerEventEditor {
         let st = state.clone();
         let sv = server.to_owned();
         let invited = cx.new(|cx| {
-            MemberPicker::new(window, cx, &st, &sv, t("Invite people").into_owned(), invited_ids, MAX_INVITED, vec![])
+            MemberPicker::new(window, cx, &st, &sv, t("Invite people").into_owned(), invited_ids, MAX_INVITED, vec![]).card()
         });
         let helpers = cx.new(|cx| {
             MemberPicker::new(
@@ -1635,6 +1654,7 @@ impl ServerEventEditor {
                 MAX_HELPERS,
                 vec![creator],
             )
+            .card()
         });
 
         let title_text = ex.map(|e| js(e, "title").to_owned()).unwrap_or_default();
@@ -2481,7 +2501,7 @@ impl ServerEventEditor {
                     error: None,
                     pick: self.start_pick,
                 },
-                Some((t("Start date").into_owned(), t("Start time").into_owned())),
+                When::Halves(t("Start date").into_owned(), t("Start time").into_owned()),
                 weak.clone(),
                 |v: &mut Self| &mut v.start_pick,
                 Self::set_start,
@@ -2499,7 +2519,7 @@ impl ServerEventEditor {
                     error: None,
                     pick: self.end_pick,
                 },
-                Some((t("End date").into_owned(), t("End time").into_owned())),
+                When::Halves(t("End date").into_owned(), t("End time").into_owned()),
                 weak.clone(),
                 |v: &mut Self| &mut v.end_pick,
                 Self::set_end,
@@ -2794,7 +2814,7 @@ impl ServerEventEditor {
         if self.limited {
             seats = seats
                 .child(crate::ui::settings::server::layout::form_panel().child(
-                    kit::field("server-event-seats", &self.seats).label(t("Seats").into_owned()).render(window, cx),
+                    kit::field("server-event-seats", &self.seats).label(t("Seats").into_owned()).card().render(window, cx),
                 ))
                 .row(
                     parts::row("server-event-waitlist", t("Waiting list").into_owned())

@@ -63,6 +63,8 @@ pub struct Field {
     suffix: Option<AnyElement>,
     invalid: bool,
     helper: Option<SharedString>,
+    /// the look of a creation card
+    card: bool,
     multiline: bool,
     ltr: bool,
 }
@@ -80,6 +82,7 @@ pub fn field(id: impl Into<ElementId>, state: &Entity<InputState>) -> Field {
         invalid: false,
         helper: None,
         multiline: false,
+        card: false,
         ltr: false,
     }
 }
@@ -90,6 +93,12 @@ impl Field {
         self
     }
     /// `maxlength` + `counter`
+    /// In a creation card (`Frame::creation`): the name is large, as every
+    /// field of the card, and the count shows only when the end is near.
+    pub fn card(mut self) -> Self {
+        self.card = true;
+        self
+    }
     pub fn counter(mut self, max: usize) -> Self {
         self.max = Some(max);
         self
@@ -131,11 +140,15 @@ impl Field {
         self
     }
 
-    pub fn render(self, window: &Window, cx: &App) -> AnyElement {
+    pub fn render(mut self, window: &Window, cx: &App) -> AnyElement {
         let p = colors(cx);
         let st = self.state.read(cx);
         let len = st.value().chars().count();
         let focused = st.focus_handle(cx).is_focused(window);
+        if self.card && self.max.is_some_and(|max| len * 10 < max * 8) {
+            self.max = None;
+        }
+        let card = self.card;
         let head = (self.label.is_some() || self.max.is_some()).then(|| {
             hrow()
                 .w_full()
@@ -147,7 +160,8 @@ impl Field {
                         .line_height(px(18.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(if focused { p.fg_primary } else { p.fg_secondary })
-                        .child(self.label.clone().unwrap_or_default()),
+                        .when(card, |d| d.text_size(px(16.)).line_height(px(20.)).text_color(p.fg_primary))
+                        .child(crate::ui::dir_text::says_line(self.label.clone().unwrap_or_default())),
                 )
                 .when_some(self.max, |d, max| {
                     d.child(
@@ -179,7 +193,7 @@ impl Field {
                     look,
                 ),
             )
-            .when_some(self.helper, |d, h| d.child(div().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(h))))
+            .when_some(self.helper, |d, h| d.child(div().text_size(px(12.)).line_height(px(16.)).text_color(if card && self.invalid { p.error } else { p.fg_muted }).child(crate::ui::dir_text::says(h))))
             .into_any_element()
     }
 }

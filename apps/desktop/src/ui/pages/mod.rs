@@ -154,9 +154,6 @@ impl Pages {
     /// must not lose it.
     fn let_go_except(&mut self, keep: Option<&str>, cx: &mut Context<Self>) {
         let mut typed: Vec<&str> = vec![];
-        if keep != Some("tournaments") && self.tournaments.as_ref().is_some_and(|p| p.update(cx, |p, _| p.keep_form_only())) {
-            typed.push("tournaments");
-        }
         if self.applications.as_ref().is_some_and(|p| p.read(cx).has_unsaved(cx)) {
             typed.push("applications");
         }

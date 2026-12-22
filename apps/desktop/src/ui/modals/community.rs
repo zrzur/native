@@ -186,7 +186,7 @@ pub fn open_open_ticket(
         busy: false,
         error: None,
     });
-    frame::open(window, cx, Size::Sm, false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     super::dev_view(cx, &view, OpenTicket::dev);
     view
 }
@@ -361,25 +361,20 @@ impl Render for OpenTicket {
         Frame::new("open-ticket")
             .title(t("Open a ticket").into_owned())
             .description(t("A private channel between you and the staff of this server.").into_owned())
+            .creation()
             .error(self.error.clone())
             .disabled(self.busy)
             .child(
                 v_flex()
                     .w_full()
-                    .gap(px(20.))
+                    .gap(px(16.))
                     .when(!self.fixed && !self.kinds.is_empty(), |d| {
                         d.child(
                             v_flex()
                                 .w_full()
                                 .gap(px(8.))
                                 .child(
-                                    div()
-                                        .px(px(2.))
-                                        .text_size(px(13.))
-                                        .line_height(px(20.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(p.fg_secondary)
-                                        .child(t("What is it about?").into_owned()),
+                                    super::event_parts::label(&p, t("What is it about?").into_owned(), true),
                                 )
                                 .child(list),
                         )
@@ -387,6 +382,7 @@ impl Render for OpenTicket {
                     .child(
                         kit::field("ticket-subject", &self.subject)
                             .label(t("In a few words (optional)").into_owned())
+                            .card()
                             .counter(100)
                             .render(window, cx),
                     ),

@@ -1,7 +1,7 @@
 //! (lane pages) `tournaments/TournamentsPage.tsx`: the tournaments of a
 //! server, `/server/:server/tournaments/:a?/:b?/:c?`. No `a`: the list;
 //! `a` a tournament (`b` a tab, or `matches` and `c` a match); `new` and
-//! `<t>/edit` the form (`tournaments/form.rs`). The parts live in
+//! `<t>/edit` open the form's card (`tournaments/form.rs`) over it. The parts live in
 //! `tournaments/`.
 
 mod bracket;
@@ -32,8 +32,6 @@ pub struct Page {
     list: Option<(String, Entity<list::TournamentList>)>,
     /// the tournament shown last
     detail: Option<((String, String), Entity<detail::Detail>)>,
-    /// the form open last: (server, the tournament edited)
-    form: Option<((String, Option<String>), Entity<form::Form>)>,
 }
 
 impl Page {
@@ -42,16 +40,7 @@ impl Page {
             state,
             list: None,
             detail: None,
-            form: None,
         }
-    }
-
-    /// Off the page: its lists and the tournament shown go, with their
-    /// timers; true when a form is open, which stays as it was filled in.
-    pub fn keep_form_only(&mut self) -> bool {
-        self.list = None;
-        self.detail = None;
-        self.form.is_some()
     }
 
     /// Development commands: `tournaments <server|.> [a] [b] [c]`,
@@ -91,10 +80,9 @@ impl Page {
             }
             // `tournament-form <submit|name|game|format|veto|commentary|question> [value]`
             "tournament-form" => {
-                if let Some((_, f)) = &self.form {
+                if let Some(f) = form::current(cx) {
                     let what = words.first().cloned().unwrap_or_default();
                     let value = words.iter().skip(1).cloned().collect::<Vec<_>>().join(" ");
-                    let f = f.clone();
                     // (lane pagesx) a lane app is seldom the active window: fall back to the first one
                     if let Some(handle) = cx.active_window().or_else(|| cx.windows().first().copied()) {
                         let _ = handle.update(cx, move |_, window, cx| f.update(cx, |f, cx| f.dev(&what, &value, window, cx)));
@@ -203,7 +191,7 @@ impl Page {
 }
 
 impl Render for Page {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (route, on) = {
             let s = self.state.read(cx);
             (crate::ui::tabs::route_for(cx.entity_id(), s), s.config.as_ref().is_none_or(|c| c.feature("tournaments")))
@@ -228,20 +216,15 @@ impl Render for Page {
             _ => None,
         };
         if let Some(editing) = editing {
-            let key = (server.clone(), editing.clone());
-            let f = match &self.form {
-                Some((k, f)) if *k == key => f.clone(),
-                _ => {
-                    let state = self.state.clone();
-                    let (sv, ed) = key.clone();
-                    let f = cx.new(|cx| form::Form::new(state, sv, ed, cx));
-                    self.form = Some((key, f.clone()));
-                    f
-                }
-            };
-            return f.into_any_element();
+            // a link to the form: the list or the tournament opens, with the
+            // card over it
+            let (st, server) = (self.state.clone(), server.clone());
+            window.defer(cx, move |window, cx| {
+                let path = editing.clone().into_iter().collect();
+                st.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server: server.clone(), path }, cx));
+                form::open(window, cx, &st, &server, editing);
+            });
         }
-        self.form = None;
         let a = path.first().map(String::as_str).filter(|a| !a.is_empty() && *a != "new");
         let content: AnyElement = match a {
             None => {

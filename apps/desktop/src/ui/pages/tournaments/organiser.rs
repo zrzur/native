@@ -17,7 +17,6 @@ use super::super::super::settings::parts::{self as sp, Variant};
 use super::data::{self, Fail, TournamentCall as Tc, at, n, s};
 use super::detail::Detail;
 use super::{labels, parts};
-use crate::state::Route;
 
 const STATUSES: [&str; 7] = ["Registered", "CheckedIn", "Pending", "Waitlisted", "Eliminated", "Disqualified", "Withdrawn"];
 
@@ -435,14 +434,9 @@ impl Detail {
         }
         let edit = (!matches!(status.as_str(), "Finished" | "Cancelled")).then(|| {
             let st = self.state.clone();
-            let route = Route::ServerTournaments {
-                server: self.server.clone(),
-                path: vec![self.tid.clone(), "edit".into()],
-            };
-            sp::button(&p, "tournament-edit", t("Edit").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                let route = route.clone();
-                st.update(cx, |s, cx| s.navigate(route, cx));
-            })
+            let (server, id) = (self.server.clone(), self.tid.clone());
+            sp::button(&p, "tournament-edit", t("Edit").into_owned(), Variant::Tonal)
+                .on_click(move |_, window, cx| super::form::open(window, cx, &st, &server, Some(id.clone())))
         });
         let mut tools = parts::boxed()
             .child(

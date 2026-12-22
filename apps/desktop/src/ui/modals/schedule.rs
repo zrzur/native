@@ -27,7 +27,7 @@ use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_i18n::{t, t_args};
 
-use super::events::{DateFieldProps, DatePick, date_time_field};
+use super::events::{DateFieldProps, DatePick, date_time_card};
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use super::kit;
 use crate::state::AppState;
@@ -529,7 +529,7 @@ pub fn open_schedule_message(
             _subs: subs,
         }
     });
-    frame::open(window, cx, Size::Md, false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     super::dev_view(cx, &view, ScheduleMessage::dev);
     view
 }
@@ -695,8 +695,9 @@ impl Render for ScheduleMessage {
             fields = fields.child(
                 crate::ui::kit::text_field::textarea_field(("ta", (&self.text).entity_id()), &self.text, crate::ui::kit::text_field::FieldLook::default(), window, cx),
             );
-        } else {
-            let text: String = self.text(cx).chars().take(280).collect();
+        } else if let text = self.text(cx).chars().take(280).collect::<String>()
+            && !text.trim().is_empty()
+        {
             let border = parts::rgba(255, 255, 255, 0.12);
             fields = fields.child(
                 div()
@@ -755,7 +756,7 @@ impl Render for ScheduleMessage {
         fields = fields.child(choices);
         if self.custom {
             let zone = iana_time_zone::get_timezone().unwrap_or_default();
-            fields = fields.child(date_time_field(
+            fields = fields.child(date_time_card(
                 &p,
                 DateFieldProps {
                     id: "schedule-custom-at",
@@ -767,6 +768,7 @@ impl Render for ScheduleMessage {
                     error: None,
                     pick: self.pick,
                 },
+                false,
                 weak.clone(),
                 |v: &mut Self| &mut v.pick,
                 Self::set_at,
@@ -783,6 +785,8 @@ impl Render for ScheduleMessage {
         let error = self.error.clone().or_else(|| self.problem.clone());
         let mut frame = Frame::new("schedule-message")
             .title(title.into_owned())
+            .description(t("Choose when it is sent.").into_owned())
+            .creation()
             .error(error)
             .disabled(self.busy)
             .child(fields)

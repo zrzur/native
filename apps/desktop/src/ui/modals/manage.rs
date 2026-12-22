@@ -177,8 +177,8 @@ fn open_name_form(
             _subs: subs,
         }
     });
-    // `appearance="creation"` without a size, and `EditEmoji`'s default: md
-    frame::open(window, cx, Size::Md, false, view.clone());
+    let creation = !matches!(view.read(cx).kind, NameKind::Emoji { .. });
+    frame::open(window, cx, if creation { frame::CARD } else { Size::Md }, false, view.clone());
     view.read(cx)
         .name
         .clone()
@@ -383,15 +383,19 @@ impl Render for NameForm {
             ),
         };
         let weak = cx.weak_entity();
-        let field = frame::text_field(
-            window,
-            cx,
-            Some(label.into_owned().into()),
-            &self.name,
-            Some(NAME_MAX),
-        );
+        let line = match &self.kind {
+            NameKind::Category { .. } => t("A place for channels that belong together."),
+            NameKind::Role { .. } => t("Its colour and permissions come next, in the settings."),
+            NameKind::Emoji { .. } => "".into(),
+        };
+        let field = if creation {
+            frame::card_field(window, cx, label.into_owned(), &self.name, NAME_MAX)
+        } else {
+            frame::text_field(window, cx, Some(label.into_owned().into()), &self.name, Some(NAME_MAX)).into_any_element()
+        };
         let frame = Frame::new(id)
             .title(title.into_owned())
+            .when(creation, |f| f.description(line.into_owned()))
             .disabled(self.busy)
             .error(self.error.clone())
             .action(if creation {
@@ -408,7 +412,7 @@ impl Render for NameForm {
                     }),
             );
         let frame = if creation {
-            frame.creation().show_close(false)
+            frame.creation()
         } else {
             frame
         };
@@ -880,7 +884,7 @@ pub fn open_create_thread(
             _subs: subs,
         }
     });
-    frame::open(window, cx, Size::Md, false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     view.read(cx)
         .name
         .clone()
@@ -1053,32 +1057,26 @@ impl Render for CreateThread {
         let p = colors(cx);
         let forum = self.forum(cx);
         let is_forum = forum.is_some();
-        let mut fields = v_flex().w_full().gap(px(16.)).child(frame::text_field(
+        let mut fields = v_flex().w_full().gap(px(16.)).child(frame::card_field(
             window,
             cx,
-            Some(
-                if is_forum {
-                    t("Title")
-                } else {
-                    t("Thread name")
-                }
-                .into_owned()
-                .into(),
-            ),
+            if is_forum { t("Title") } else { t("Thread name") }.into_owned(),
             &self.name,
-            Some(THREAD_NAME_MAX),
+            THREAD_NAME_MAX,
         ));
         if self.message.is_none() {
-            fields = fields.child(textarea_field(
-                window,
-                cx,
-                if is_forum {
-                    t("Post text")
-                } else {
-                    t("First message (optional)")
-                }
-                .into_owned(),
-                &self.content,
+            let words = if is_forum { t("Post text") } else { t("First message (optional)") };
+            fields = fields.child(super::event_parts::labelled(
+                &p,
+                words.into_owned(),
+                false,
+                crate::ui::kit::text_field::textarea_field(
+                    "thread-content",
+                    &self.content,
+                    crate::ui::kit::text_field::FieldLook::default(),
+                    window,
+                    cx,
+                ),
             ));
         }
         if let Some(f) = forum.as_ref().filter(|f| !f.tags.is_empty()) {
@@ -1113,12 +1111,7 @@ impl Render for CreateThread {
                 v_flex()
                     .w_full()
                     .child(
-                        div()
-                            .mb(px(8.))
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(p.fg_secondary)
-                            .child(legend.into_owned()),
+                        super::event_parts::label(&p, legend.into_owned(), false).mb(px(8.)),
                     )
                     .child(hrow().flex_wrap().gap(px(8.)).children(pills)),
             );
@@ -1133,7 +1126,14 @@ impl Render for CreateThread {
                 }
                 .into_owned(),
             )
-            .show_close(false)
+            .description(
+                if is_forum {
+                    t("Everyone in the forum can read it and answer.")
+                } else {
+                    t("Its own conversation beside the channel.")
+                }
+                .into_owned(),
+            )
             .creation()
             .disabled(self.busy)
             .error(self.error.clone())

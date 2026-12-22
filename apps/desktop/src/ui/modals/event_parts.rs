@@ -1,6 +1,6 @@
-//! What the steps of planning an event are made of (Maher 2026-12-22: the
-//! same steps and measures as Discord's): the line of steps, the heading,
-//! the choices of a place and the field labels.
+//! What every creation card is made of (Maher 2026-12-22: the same steps and
+//! measures as Discord's event editor, one design for everything people
+//! make): the line of steps, the heading, the choices and the field labels.
 
 use gpui::{
     AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
@@ -75,11 +75,13 @@ pub fn heading(p: &Palette, title: String, line: String) -> AnyElement {
                 .text_color(p.header_primary)
                 .child(says(title)),
         )
-        .child(div().w_full().text_size(px(14.)).line_height(px(18.)).text_color(p.fg_secondary).child(says(line)))
+        .when(!line.is_empty(), |d| {
+            d.child(div().w_full().text_size(px(14.)).line_height(px(18.)).text_color(p.fg_secondary).child(says(line)))
+        })
         .into_any_element()
 }
 
-/// One place to choose: the ring, its sign and name, a line about it.
+/// One thing to choose: the ring, its sign and name, a line about it.
 pub fn choice(
     p: &Palette,
     id: &'static str,
@@ -87,6 +89,24 @@ pub fn choice(
     label: String,
     line: String,
     on: bool,
+    on_pick: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let sign = Icon::new(icon).size(px(20.)).text_color(p.fg_primary).into_any_element();
+    choice_of(p, id, sign, label, line, on, false, None, on_pick)
+}
+
+/// [`choice`] with a drawn sign (20 px), one that cannot be picked (`off`)
+/// and something after its name (a lock).
+#[allow(clippy::too_many_arguments)]
+pub fn choice_of(
+    p: &Palette,
+    id: &'static str,
+    sign: AnyElement,
+    label: String,
+    line: String,
+    on: bool,
+    off: bool,
+    after: Option<AnyElement>,
     on_pick: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let (accent, muted, primary) = (p.accent, p.fg_muted, p.fg_primary);
@@ -98,8 +118,8 @@ pub fn choice(
         .w_full()
         .items_start()
         .gap(px(12.))
-        .cursor_pointer()
-        .on_click(move |_, window, cx| on_pick(window, cx))
+        .when(off, |d| d.opacity(0.6))
+        .when(!off, |d| d.cursor_pointer().on_click(move |_, window, cx| on_pick(window, cx)))
         .child(
             div()
                 .flex_none()
@@ -107,7 +127,7 @@ pub fn choice(
                 .rounded_full()
                 .border(px(if on { 6. } else { 1. }))
                 .border_color(if on { accent } else { muted })
-                .when(!on, |d| d.group_hover(id, move |d| d.border_color(primary))),
+                .when(!on && !off, |d| d.group_hover(id, move |d| d.border_color(primary))),
         )
         .child(
             v_flex()
@@ -123,8 +143,9 @@ pub fn choice(
                         .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.fg_primary)
-                        .child(Icon::new(icon).size(px(20.)).text_color(p.fg_primary))
-                        .child(div().flex_1().min_w_0().child(says_line(label))),
+                        .child(sign)
+                        .child(div().flex_1().min_w_0().child(says_line(label)))
+                        .children(after),
                 )
                 .child(div().w_full().text_size(px(14.)).line_height(px(18.)).text_color(p.fg_secondary).child(says(line))),
         )
@@ -147,6 +168,47 @@ pub fn label(p: &Palette, text: String, required: bool) -> gpui::Div {
 /// A name over its field, 8 px apart.
 pub fn labelled(p: &Palette, text: String, required: bool, field: impl IntoElement) -> gpui::Div {
     v_flex().w_full().min_w_0().gap(px(8.)).child(label(p, text, required)).child(field)
+}
+
+/// [`labelled`] for a text: its count shows when the end is near, and what is
+/// wrong with it (or a hint) stands under it.
+pub fn text_part(p: &Palette, text: String, required: bool, (len, max): (usize, usize), field: impl IntoElement, wrong: Option<String>) -> gpui::Div {
+    labelled(p, text, required, field)
+        .when(len * 10 >= max * 8, |d| {
+            d.child(
+                div()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(if len * 10 >= max * 9 { p.warning } else { p.fg_muted })
+                    .child(format!("{len}/{max}")),
+            )
+        })
+        .when_some(wrong, |d, w| d.child(div().w_full().text_size(px(12.)).line_height(px(16.)).text_color(p.error).child(says(w))))
+}
+
+/// A quiet line under a field or a group.
+pub fn hint(p: &Palette, text: String) -> gpui::Div {
+    div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(says(text))
+}
+
+/// A setting that is on or off, in its own box: the name, a line, the switch.
+pub fn switch_box(
+    p: &Palette,
+    id: &'static str,
+    icon: Option<L>,
+    title: String,
+    line: String,
+    on: bool,
+    change: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let mut row = parts::row(id, title).control(parts::toggle(p, SharedString::from(format!("{id}-toggle")), on, change));
+    if let Some(icon) = icon {
+        row = row.icon(icon);
+    }
+    if !line.is_empty() {
+        row = row.description(line);
+    }
+    parts::untitled().row(row).render(p).into_any_element()
 }
 
 /// A small line of the review: its sign, then the words.

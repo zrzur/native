@@ -31,6 +31,13 @@ pub fn record(from: &Route, to: &Route) {
     if matches!((from, to), (Route::Server(a), Route::Channel { server: b, .. }) if a == b) {
         return;
     }
+    // a tournament's form is a card over the page now: a link to it only
+    // opens the card, so going back must not land on that link again
+    if matches!(from, Route::ServerTournaments { path, .. }
+        if path.first().is_some_and(|a| a == "new") || path.get(1).is_some_and(|b| b == "edit"))
+    {
+        return;
+    }
     h.back.push(from.clone());
     if h.back.len() > LIMIT {
         h.back.remove(0);

@@ -148,7 +148,8 @@ pub(crate) fn team_event(e: &zrzur_core::types::EventV1) -> Option<TeamEvent> {
     }
 }
 
-/// Which page of Teams to show: the list, a team (on a tab), or the form.
+/// Which page of Teams to show: the list or a team (on a tab); the form is a
+/// card over either.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TeamsPage {
     /// `/teams`
@@ -166,12 +167,21 @@ pub enum TeamsPage {
 }
 
 /// The page Teams shows when it is drawn next.
-struct OpenTeam(Option<TeamsPage>);
+struct OpenTeam(Option<TeamsPage>, bool);
 impl gpui::Global for OpenTeam {}
 
 /// Opens Teams on `page` (a team's page, its tabs, the form, or the list).
 pub fn open_team(state: &Entity<AppState>, cx: &mut App, page: TeamsPage) {
-    cx.set_global(OpenTeam(Some(page)));
+    show_next(state, cx, page, false);
+}
+
+/// Opens a team that was just saved: its page reads it again.
+pub fn open_saved(state: &Entity<AppState>, cx: &mut App, id: String) {
+    show_next(state, cx, TeamsPage::Team(id), true);
+}
+
+fn show_next(state: &Entity<AppState>, cx: &mut App, page: TeamsPage, fresh: bool) {
+    cx.set_global(OpenTeam(Some(page), fresh));
     state.update(cx, |s, cx| s.navigate(Route::Teams, cx));
     cx.refresh_windows();
 }
@@ -207,7 +217,6 @@ pub(crate) fn short_tag(team: Option<&Value>) -> Option<AnyElement> {
 /// A page shown in place of the list.
 enum Sub {
     Team(Entity<super::team_page::TeamPageView>),
-    Form(Entity<super::team_form::TeamForm>),
 }
 
 pub struct TeamsView {
@@ -433,16 +442,25 @@ fn boxed(title: String, body: AnyElement) -> AnyElement {
 
 impl TeamsView {
     /// Shows `page` in place of the list (or the list again).
-    fn show(&mut self, page: TeamsPage, window: &mut Window, cx: &mut Context<Self>) {
+    fn show(&mut self, page: TeamsPage, fresh: bool, window: &mut Window, cx: &mut Context<Self>) {
         let st = self.state.clone();
+        // the form opens over the list, or over its team
+        let form = match &page {
+            TeamsPage::New => Some(None),
+            TeamsPage::Edit(id) => Some(Some(id.clone())),
+            _ => None,
+        };
+        if let Some(team) = form {
+            let st = st.clone();
+            window.defer(cx, move |window, cx| super::team_form::open(window, cx, &st, team));
+        }
         self.sub = match page.clone() {
+            TeamsPage::New => return,
             TeamsPage::List => {
                 self.load(cx);
                 None
             }
-            TeamsPage::New => Some(Sub::Form(cx.new(|cx| super::team_form::TeamForm::new(st, None, window, cx)))),
-            TeamsPage::Edit(id) => Some(Sub::Form(cx.new(|cx| super::team_form::TeamForm::new(st, Some(id), window, cx)))),
-            TeamsPage::Team(id) | TeamsPage::Wings(id) | TeamsPage::Manage(id) => {
+            TeamsPage::Team(id) | TeamsPage::Wings(id) | TeamsPage::Manage(id) | TeamsPage::Edit(id) => {
                 let tab = match &page {
                     TeamsPage::Wings(_) => super::team_page::Tab::Wings,
                     TeamsPage::Manage(_) => super::team_page::Tab::Manage,
@@ -450,7 +468,12 @@ impl TeamsView {
                 };
                 match &self.sub {
                     Some(Sub::Team(v)) if v.read(cx).team_id() == id => {
-                        v.update(cx, |v, cx| v.set_tab(tab, cx));
+                        v.update(cx, |v, cx| {
+                            v.set_tab(tab, cx);
+                            if fresh {
+                                v.load(cx);
+                            }
+                        });
                         return;
                     }
                     _ => Some(Sub::Team(cx.new(|cx| super::team_page::TeamPageView::new(st, id, tab, window, cx)))),
@@ -463,9 +486,9 @@ impl TeamsView {
 
 impl Render for TeamsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(page) = cx.try_global::<OpenTeam>().and_then(|o| o.0.clone()) {
-            cx.set_global(OpenTeam(None));
-            self.show(page, window, cx);
+        if let Some((page, fresh)) = cx.try_global::<OpenTeam>().and_then(|o| Some((o.0.clone()?, o.1))) {
+            cx.set_global(OpenTeam(None, false));
+            self.show(page, fresh, window, cx);
         }
         // (lane pagesx) `TeamsOff`
         if !super::pages::teams_off::teams_available(&self.state, cx) {
@@ -473,7 +496,6 @@ impl Render for TeamsView {
         }
         match &self.sub {
             Some(Sub::Team(v)) => return div().size_full().child(v.clone()).into_any_element(),
-            Some(Sub::Form(v)) => return div().size_full().child(v.clone()).into_any_element(),
             None => {}
         }
         let p = super::colors(cx);
@@ -490,9 +512,9 @@ impl Render for TeamsView {
         let st = self.state.clone();
         let create = parts::button(&p, "teams-create", t("Create a team").into_owned(), Variant::Filled)
             .when(at_limit, |d| d.opacity(0.5))
-            .on_click(move |_, _, cx| {
+            .on_click(move |_, window, cx| {
                 if !at_limit {
-                    open_team(&st, cx, TeamsPage::New);
+                    super::team_form::open(window, cx, &st, None);
                 }
             });
         let header = kit::page_header("users-three")
@@ -1112,7 +1134,7 @@ impl Render for TeamsDiscover {
                 let filtered = !self.game.trim().is_empty() || !self.region.is_empty() || !self.language.is_empty();
                 let st = self.state.clone();
                 let create = parts::button(&p, "teams-empty-create", t("Create a team").into_owned(), Variant::Tonal)
-                    .on_click(move |_, _, cx| open_team(&st, cx, TeamsPage::New))
+                    .on_click(move |_, window, cx| super::team_form::open(window, cx, &st, None))
                     .into_any_element();
                 // Discover's `Empty`: no box, the icon (32) and the words alone
                 out = out.child(

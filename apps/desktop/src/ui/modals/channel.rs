@@ -22,6 +22,7 @@ use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_ctx};
 
 use super::call;
+use super::event_parts;
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use super::kit;
 use crate::state::{AppState, Route};
@@ -53,6 +54,15 @@ pub enum ChannelKind {
 }
 
 impl ChannelKind {
+    fn id(self) -> &'static str {
+        match self {
+            ChannelKind::Text => "channel-kind-text",
+            ChannelKind::Voice => "channel-kind-voice",
+            ChannelKind::Stage => "channel-kind-stage",
+            ChannelKind::Announcement => "channel-kind-announcement",
+            ChannelKind::Forum => "channel-kind-forum",
+        }
+    }
     fn icon(self) -> L {
         match self {
             ChannelKind::Text => L::Hash,
@@ -117,12 +127,7 @@ pub fn create_channel(
 ) -> Entity<CreateChannel> {
     let view =
         cx.new(|cx| CreateChannel::new(state.clone(), server.to_owned(), category, window, cx));
-    // `appearance="creation"` without a size: md (440)
-    frame::open(window, cx, Size::Md, false, view.clone());
-    view.read(cx)
-        .name
-        .clone()
-        .update(cx, |s, cx| s.focus(window, cx));
+    frame::open(window, cx, frame::CARD, false, view.clone());
     super::dev_view(cx, &view, CreateChannel::dev);
     view
 }
@@ -146,6 +151,9 @@ pub struct CreateChannel {
     private: bool,
     name: Entity<InputState>,
     description: Entity<InputState>,
+    /// the type first, then the name (`reached`: the furthest step opened)
+    step: usize,
+    reached: usize,
     busy: bool,
     error: Option<String>,
     _subs: Vec<Subscription>,
@@ -198,6 +206,8 @@ impl CreateChannel {
             private: false,
             name,
             description,
+            step: 0,
+            reached: 0,
             busy: false,
             error: None,
             _subs: subs,
@@ -228,9 +238,20 @@ impl CreateChannel {
                 window,
                 cx,
             ),
+            "step" => self.go(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), window, cx),
             "private" => self.private = !self.private,
             "ok" => self.create(window, cx),
             _ => {}
+        }
+        cx.notify();
+    }
+
+    fn go(&mut self, step: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.step = step.min(1);
+        self.reached = self.reached.max(self.step);
+        self.error = None;
+        if self.step == 1 {
+            self.name.clone().update(cx, |s, cx| s.focus(window, cx));
         }
         cx.notify();
     }
@@ -322,86 +343,6 @@ impl CreateChannel {
             },
         );
     }
-
-    /// One `Radio2.Option` of the type picker: 48 high, 14 inline padding,
-    /// gap 10, radius 12 on the field colours; the chosen one has the accent
-    /// border, a 6% accent tint and a check at its end.
-    fn kind_option(&self, kind: ChannelKind, cx: &mut Context<Self>) -> AnyElement {
-        let p = colors(cx);
-        let checked = self.kind == kind;
-        let disabled = self.busy;
-        let hover_border = parts::field_border_hover();
-        let hover_fg = p.fg_primary;
-        let icon_color = if checked {
-            p.accent_text
-        } else {
-            parts::icon_muted()
-        };
-        hrow()
-            .id(SharedString::from(format!("channel-kind-{kind:?}")))
-            .relative()
-            .w_full()
-            .min_w_0()
-            .h(px(48.))
-            .px(px(14.))
-            .gap(px(10.))
-            .items_center()
-            .rounded(px(12.))
-            .border_1()
-            .border_color(if checked {
-                p.accent
-            } else {
-                parts::field_border()
-            })
-            .bg(if checked {
-                mix(p.accent, p.field, 0.06)
-            } else {
-                p.field
-            })
-            .text_color(if checked {
-                p.fg_primary
-            } else {
-                p.fg_secondary
-            })
-            .when(disabled, |d| d.opacity(0.5))
-            .when(!disabled, |d| {
-                d.cursor_pointer()
-                    .when(!checked, move |d| {
-                        d.hover(move |s| s.border_color(hover_border).text_color(hover_fg))
-                    })
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| this.set_kind(kind, window, cx)),
-                    )
-            })
-            .child(
-                hrow()
-                    .min_w_0()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(Icon::new(kind.icon()).size(px(18.)).text_color(icon_color))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(kind.label()),
-                    ),
-            )
-            .child(div().flex_1())
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(18.))
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    // (lane sweep) Maher's rule: the accent border marks the
-                    // chosen kind; no circled check
-                    .justify_center(),
-            )
-            .into_any_element()
-    }
 }
 
 impl Render for CreateChannel {
@@ -440,112 +381,89 @@ impl Render for CreateChannel {
         if forums {
             kinds.push(ChannelKind::Forum);
         }
-        // `grid-template-columns: 1fr 1fr`, gap 8
-        let mut grid = v_flex().w_full().gap(px(8.));
-        for pair in kinds.chunks(2) {
-            let mut line = hrow().w_full().gap(px(8.));
-            // equal cells: a cell's padding must not count toward its share
-            for k in pair {
-                line = line.child(div().flex_1().flex_basis(px(0.)).min_w_0().child(self.kind_option(*k, cx)));
-            }
-            if pair.len() == 1 {
-                line = line.child(div().flex_1().flex_basis(px(0.)).min_w_0());
-            }
-            grid = grid.child(line);
+        let weak = cx.weak_entity();
+        let mut types = v_flex().w_full().gap(px(16.));
+        for kind in kinds {
+            let w = weak.clone();
+            types = types.child(event_parts::choice(&p, kind.id(), kind.icon(), kind.label(), kind.hint(), self.kind == kind, move |window, cx| {
+                w.update(cx, |this, cx| this.set_kind(kind, window, cx)).ok();
+            }));
         }
         let voice_like = matches!(self.kind, ChannelKind::Voice | ChannelKind::Stage);
         let mut name_field = kit::field("channel-name", &self.name)
             .label(t("Channel name").into_owned())
+            .card()
             .counter(CHANNEL_NAME_MAX)
             .disabled(self.busy);
         if !voice_like {
             name_field = name_field.prefix("#");
         }
-        let weak = cx.weak_entity();
-        let toggle_weak = cx.weak_entity();
-        let private = self.private;
-        Frame::new("create-channel")
-            .title(t("Create channel").into_owned())
-            .description(description)
-            .show_close(false)
+        let toggle_weak = weak.clone();
+        let step = self.step;
+        let go = |to: usize| {
+            let w = weak.clone();
+            move |window: &mut Window, cx: &mut App| {
+                w.update(cx, |this, cx| this.go(to, window, cx)).ok();
+            }
+        };
+        let w = weak.clone();
+        let card = Frame::new("create-channel")
             .creation()
+            .title(if step == 0 { t("What kind of channel?") } else { t("What is it called?") }.into_owned())
+            .description(description)
+            .steps(event_parts::steps_line(
+                &p,
+                vec![t("Type").into_owned(), t("Details").into_owned()],
+                step,
+                self.reached,
+                move |to, window, cx| {
+                    w.update(cx, |this, cx| this.go(to, window, cx)).ok();
+                },
+            ))
             .disabled(self.busy)
-            .error(self.error.clone())
-            .action(Action::cancel().variant(ActionVariant::Text))
+            .error(self.error.clone());
+        if step == 0 {
+            return card.action(Action::cancel()).action(Action::new(t("Next").into_owned()).on_click(go(1))).child(types);
+        }
+        let w = weak.clone();
+        card.action(Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().on_click(go(0)))
+            .action(Action::cancel())
             .action(
                 Action::new(t("Create channel").into_owned())
                     .disabled(!self.can_submit(cx))
                     .loading(self.busy)
                     .on_click(move |window, cx| {
-                        weak.update(cx, |this, cx| this.create(window, cx)).ok();
+                        w.update(cx, |this, cx| this.create(window, cx)).ok();
                     }),
             )
             .child(
-                // `Column gap="lg"` (15)
                 v_flex()
                     .w_full()
-                    .gap(px(15.))
-                    .child(
-                        // TypePicker: legend, the options, the hint
-                        v_flex()
-                            .w_full()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .text_size(px(12.))
-                                    .line_height(px(16.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(p.fg_muted)
-                                    .when(crate::ui::is_rtl(), |d| d.text_right())
-                                    .child(t("Type").into_owned()),
-                            )
-                            .child(grid)
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .line_height(px(18.))
-                                    .text_color(p.fg_muted)
-                                    .when(crate::ui::is_rtl(), |d| d.text_right())
-                                    .child(self.kind.hint()),
-                            ),
-                    )
+                    .gap(px(16.))
                     .child(name_field.render(window, cx))
                     .child(
                         kit::field("channel-description", &self.description)
                             .label(t("Description (optional)").into_owned())
+                            .card()
                             .disabled(self.busy)
                             .render(window, cx),
                     )
-                    .child(
-                        // PrivateWell: one boxed row on the field colours
-                        div()
-                            .w_full()
-                            .rounded(px(12.))
-                            .border_1()
-                            .border_color(parts::field_border())
-                            .bg(p.field)
-                            .child(
-                                parts::row("channel-private", t("Private channel").into_owned())
-                                    .icon(L::Lock)
-                                    .description(
-                                        t("Only you and the roles or members you add can see it.")
-                                            .into_owned(),
-                                    )
-                                    .control(parts::toggle(
-                                        &p,
-                                        "channel-private-toggle",
-                                        private,
-                                        move |v, _, cx| {
-                                            toggle_weak
-                                                .update(cx, |this, cx| {
-                                                    this.private = v;
-                                                    cx.notify();
-                                                })
-                                                .ok();
-                                        },
-                                    )),
-                            ),
-                    ),
+                    .child(event_parts::switch_box(
+                        &p,
+                        "channel-private",
+                        Some(L::Lock),
+                        t("Private channel").into_owned(),
+                        t("Only you and the roles or members you add can see it.").into_owned(),
+                        self.private,
+                        move |v, _, cx| {
+                            toggle_weak
+                                .update(cx, |this, cx| {
+                                    this.private = v;
+                                    cx.notify();
+                                })
+                                .ok();
+                        },
+                    )),
             )
     }
 }
@@ -951,15 +869,16 @@ pub fn create_group(
             name,
             search,
             picked: BTreeSet::new(),
+            step: 0,
+            reached: 0,
             busy: false,
             error: None,
             _subs: subs,
         }
     });
-    // `minWidth={420}` inside the creation default md (440)
-    frame::open(window, cx, Size::Md, false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     view.read(cx)
-        .name
+        .search
         .clone()
         .update(cx, |s, cx| s.focus(window, cx));
     super::dev_view(cx, &view, CreateGroup::dev);
@@ -983,6 +902,9 @@ pub struct CreateGroup {
     name: Entity<InputState>,
     search: Entity<InputState>,
     picked: BTreeSet<String>,
+    /// who first, then the name
+    step: usize,
+    reached: usize,
     busy: bool,
     error: Option<String>,
     _subs: Vec<Subscription>,
@@ -999,9 +921,19 @@ impl CreateGroup {
                 .search
                 .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "pick" => self.toggle(arg),
+            "step" => self.go(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), window, cx),
             "ok" => self.create(window, cx),
             _ => {}
         }
+        cx.notify();
+    }
+
+    fn go(&mut self, step: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.step = step.min(1);
+        self.reached = self.reached.max(self.step);
+        self.error = None;
+        let field = if self.step == 0 { &self.search } else { &self.name };
+        field.clone().update(cx, |s, cx| s.focus(window, cx));
         cx.notify();
     }
 
@@ -1143,66 +1075,84 @@ impl Render for CreateGroup {
         let count = self.users(cx).len();
         let picked = self.picked.len();
         let weak = cx.weak_entity();
-        // `Text class="label"` (12/16, 500)
-        let label = |s: String| {
-            div()
-                .text_size(px(12.))
-                .line_height(px(16.))
-                .font_weight(FontWeight::MEDIUM)
-                .child(s)
+        let p = colors(cx);
+        let step = self.step;
+        let go = |to: usize| {
+            let w = weak.clone();
+            move |window: &mut Window, cx: &mut App| {
+                w.update(cx, |this, cx| this.go(to, window, cx)).ok();
+            }
         };
-        Frame::new("create-group")
-            .title(t("Create a new group").into_owned())
-            .show_close(false)
+        let w = weak.clone();
+        let (title, line) = if step == 0 {
+            (t("Who is in the group?"), t("Pick your friends; more can join later."))
+        } else {
+            (t("What is the group called?"), t("Everyone in it sees this name."))
+        };
+        let card = Frame::new("create-group")
             .creation()
+            .title(title.into_owned())
+            .description(line.into_owned())
+            .steps(event_parts::steps_line(
+                &p,
+                vec![t("Members").into_owned(), t("Name").into_owned()],
+                step,
+                self.reached,
+                move |to, window, cx| {
+                    w.update(cx, |this, cx| this.go(to, window, cx)).ok();
+                },
+            ))
             .disabled(self.busy)
-            .error(self.error.clone())
-            .action(Action::cancel().variant(ActionVariant::Text))
+            .error(self.error.clone());
+        let chosen = (picked > 0)
+            .then(|| event_parts::hint(&p, tf("{0, plural, one {# selected} other {# selected}}", &[picked.into()])));
+        if step == 0 {
+            return card.action(Action::cancel()).action(Action::new(t("Next").into_owned()).on_click(go(1))).child(
+                v_flex()
+                    .w_full()
+                    .gap(px(8.))
+                    .child(event_parts::label(&p, t("Select members to add").into_owned(), false))
+                    .child(frame::text_field(window, cx, None, &self.search, None))
+                    .children(chosen)
+                    .child(
+                        div().h(px(288.)).w_full().child(
+                            uniform_list(
+                                "create-group-list",
+                                count,
+                                cx.processor(|this, range, window, cx| {
+                                    // rows' pictures in the app's bounded cache (image_cache.rs)
+                                    let rows = this.render_rows(range, window, cx);
+                                    crate::image_cache::held_rows(rows, cx)
+                                }),
+                            )
+                            .size_full(),
+                        ),
+                    ),
+            );
+        }
+        card.action(Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().on_click(go(0)))
+            .action(Action::cancel())
             .action(
                 Action::new(t("Create").into_owned())
                     .disabled(!self.can_submit(cx))
+                    .loading(self.busy)
                     .on_click(move |window, cx| {
                         weak.update(cx, |this, cx| this.create(window, cx)).ok();
                     }),
             )
             .child(
-                frame::column()
+                v_flex()
+                    .w_full()
+                    .gap(px(8.))
                     .child(
                         kit::field("group-name", &self.name)
                             .label(t("Group name").into_owned())
+                            .card()
                             .counter(GROUP_NAME_MAX)
                             .disabled(self.busy)
                             .render(window, cx),
                     )
-                    .child(
-                        hrow()
-                            .w_full()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(8.))
-                            .child(label(t("Select members to add").into_owned()))
-                            .when(picked > 0, |d| {
-                                d.child(label(tf(
-                                    "{0, plural, one {# selected} other {# selected}}",
-                                    &[picked.into()],
-                                )))
-                            }),
-                    )
-                    .child(frame::text_field(window, cx, None, &self.search, None))
-                    .child(
-                        div().h(px(320.)).w_full().child(
-                            uniform_list(
-                                "create-group-list",
-                                count,
-                                cx.processor(|this, range, window, cx| {
-                // rows' pictures in the app's bounded cache (image_cache.rs)
-                let rows = this.render_rows(range, window, cx);
-                crate::image_cache::held_rows(rows, cx)
-            }),
-                            )
-                            .size_full(),
-                        ),
-                    ),
+                    .children(chosen),
             )
     }
 }

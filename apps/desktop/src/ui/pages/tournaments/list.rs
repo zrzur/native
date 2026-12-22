@@ -267,13 +267,7 @@ impl Render for TournamentList {
         let create = {
             let st = self.state.clone();
             let server = server.clone();
-            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
-                let route = crate::state::Route::ServerTournaments {
-                    server: server.clone(),
-                    path: vec!["new".into()],
-                };
-                st.update(cx, |s, cx| s.navigate(route, cx));
-            }
+            move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| super::form::open(window, cx, &st, &server, None)
         };
         let header = hrow()
             .h(px(48.))

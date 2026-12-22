@@ -24,6 +24,7 @@ use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
 use super::call;
+use super::event_parts;
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use crate::state::AppState;
 use crate::ui::emoji_picker::{EmojiPicker, PickerEvent};
@@ -100,7 +101,7 @@ pub fn open_create_poll(
     channel: &str,
 ) -> Entity<CreatePoll> {
     let view = cx.new(|cx| CreatePoll::new(state.clone(), channel.to_owned(), window, cx));
-    frame::open(window, cx, Size::Md, false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     view.read(cx).question.clone().update(cx, |s, cx| s.focus(window, cx));
     super::dev_view(cx, &view, CreatePoll::dev);
     view
@@ -122,6 +123,9 @@ pub struct CreatePoll {
     answers: Vec<AnswerRow>,
     duration: u32,
     multiple: bool,
+    /// the question and its answers, then how it runs
+    step: usize,
+    reached: usize,
     error: Option<String>,
     sending: bool,
     tried: bool,
@@ -146,6 +150,8 @@ impl CreatePoll {
             answers: vec![],
             duration: 24,
             multiple: false,
+            step: 0,
+            reached: 0,
             error: None,
             sending: false,
             tried: false,
@@ -191,6 +197,7 @@ impl CreatePoll {
                     self.move_answer(n, 1, cx)
                 }
             }
+            "step" => self.go(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), cx),
             "multi" => self.multiple = !self.multiple,
             "dur" => {
                 if let Ok(h) = arg.parse::<u32>()
@@ -212,6 +219,23 @@ impl CreatePoll {
             "ok" => self.send(window, cx),
             _ => {}
         }
+        cx.notify();
+    }
+
+    /// The second step waits for a question and two answers.
+    fn go(&mut self, step: usize, cx: &mut Context<Self>) {
+        if step > 0 {
+            let (question, answers) = self.values(cx);
+            if draft_problem(&question, &answers).is_some() {
+                self.tried = true;
+                cx.notify();
+                return;
+            }
+        }
+        self.tried = false;
+        self.picker = None;
+        self.step = step.min(1);
+        self.reached = self.reached.max(self.step);
         cx.notify();
     }
 
@@ -418,13 +442,7 @@ impl Render for CreatePoll {
         let count = self.answers.len();
 
         // the answer rows
-        let mut group = v_flex().w_full().min_w_0().gap(px(8.)).child(
-            div()
-                .text_size(px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(p.fg_secondary)
-                .child(t("Answers").into_owned()),
-        );
+        let mut group = v_flex().w_full().min_w_0().gap(px(8.)).child(event_parts::label(&p, t("Answers").into_owned(), false));
         // (lane dnd) answers move by dragging their handle (dnd/sortable.rs),
         // as channels move in the channel list (Maher, 2026-12-15: no up/down/x)
         let keys: Vec<String> = self.answers.iter().map(|r| r.input.entity_id().to_string()).collect();
@@ -582,9 +600,9 @@ impl Render for CreatePoll {
         let duration = frame::select_field(
             &p,
             "poll-duration",
-            Some(t("Open for").into_owned().into()),
+            None,
             duration_label(self.duration),
-            400.,
+            event_parts::WIDE,
             move |mut menu, _, _| {
                 for hours in POLL_DURATIONS {
                     let w = w.clone();
@@ -606,31 +624,21 @@ impl Render for CreatePoll {
 
         // more than one answer
         let w = weak.clone();
-        let toggle = crate::ui::kit::hrow()
-            .w_full()
-            .items_center()
-            .justify_between()
-            .gap(px(12.))
-            .child(
-                v_flex()
-                    .gap(px(4.))
-                    .text_size(px(14.))
-                    .text_color(p.fg_primary)
-                    .child(t("Allow more than one answer").into_owned())
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(p.fg_muted)
-                            .child(t("People can pick several answers.").into_owned()),
-                    ),
-            )
-            .child(parts::toggle(&p, "poll-multiple", self.multiple, move |on, _, cx| {
+        let toggle = event_parts::switch_box(
+            &p,
+            "poll-multiple",
+            None,
+            t("Allow more than one answer").into_owned(),
+            t("People can pick several answers.").into_owned(),
+            self.multiple,
+            move |on, _, cx| {
                 w.update(cx, |this, cx| {
                     this.multiple = on;
                     cx.notify();
                 })
                 .ok();
-            }));
+            },
+        );
 
         // the preview
         let multiple = self.multiple;
@@ -702,34 +710,59 @@ impl Render for CreatePoll {
                     .child(crate::ui::dir_text::says_line(tf("Open for {0}", &[arg(duration_label(self.duration))]))),
             );
 
+        let step = self.step;
+        let go = |to: usize| {
+            let w = weak.clone();
+            move |_: &mut Window, cx: &mut App| {
+                w.update(cx, |this, cx| this.go(to, cx)).ok();
+            }
+        };
         let w = weak.clone();
-        Frame::new("create-poll")
-            .title(t("Create poll").into_owned())
-            .description(t("Ask a question and let people vote. Results update live.").into_owned())
-            .action(Action::cancel().variant(ActionVariant::Text))
-            .action(
-                Action::new(t("Post poll").into_owned())
-                    .loading(self.sending)
-                    .on_click(move |window, cx| {
-                        w.update(cx, |this, cx| this.send(window, cx)).ok();
-                    }),
-            )
+        let (title, line) = if step == 0 {
+            (t("What do you want to ask?"), t("Write the question and at least two answers."))
+        } else {
+            (t("How does the poll run?"), t("How long it stays open, and a look before you post it."))
+        };
+        let card = Frame::new("create-poll")
+            .creation()
+            .title(title.into_owned())
+            .description(line.into_owned())
+            .steps(event_parts::steps_line(
+                &p,
+                vec![t("Question").into_owned(), t("Settings").into_owned()],
+                step,
+                self.reached,
+                move |to, _, cx| {
+                    w.update(cx, |this, cx| this.go(to, cx)).ok();
+                },
+            ))
             .disabled(self.sending)
-            .error(error)
+            .error(error);
+        if step == 0 {
+            return card
+                .action(Action::cancel())
+                .action(Action::new(t("Next").into_owned()).on_click(go(1)))
+                .child(
+                    v_flex()
+                        .w_full()
+                        .min_w_0()
+                        .gap(px(16.))
+                        .child(frame::card_field(window, cx, t("Question").into_owned(), &self.question, QUESTION_MAX))
+                        .child(group),
+                );
+        }
+        let w = weak.clone();
+        card.action(Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().on_click(go(0)))
+            .action(Action::cancel())
+            .action(Action::new(t("Post poll").into_owned()).loading(self.sending).on_click(move |window, cx| {
+                w.update(cx, |this, cx| this.send(window, cx)).ok();
+            }))
             .child(
                 v_flex()
                     .w_full()
                     .min_w_0()
                     .gap(px(16.))
-                    .child(frame::text_field(
-                        window,
-                        cx,
-                        Some(t("Question").into_owned().into()),
-                        &self.question,
-                        Some(QUESTION_MAX),
-                    ))
-                    .child(group)
-                    .child(duration)
+                    .child(event_parts::labelled(&p, t("Open for").into_owned(), false, duration))
                     .child(toggle)
                     .child(preview),
             )

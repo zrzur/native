@@ -117,7 +117,7 @@ pub(crate) fn note(text: impl Into<SharedString>) -> gpui::Div {
             .text_size(px(13.))
             .line_height(px(20.))
             .text_color(tok::fg_secondary())
-            .child(text.into()),
+            .child(crate::ui::dir_text::says(text.into())),
     )
 }
 
@@ -1048,7 +1048,7 @@ impl TeamPageView {
                 parts::button(&p, "team-edit", t("Edit team").into_owned(), Variant::Tonal)
                     .child(icon("pencil-simple", 16., tok::fg_primary()))
                     .flex_row_reverse()
-                    .on_click(move |_, _, cx| open_team(&st, cx, TeamsPage::Edit(id.clone()))),
+                    .on_click(move |_, window, cx| super::team_form::open(window, cx, &st, Some(id.clone()))),
             );
         }
         if role.is_some()
@@ -1173,7 +1173,7 @@ impl TeamPageView {
                     .when(captain, |d| {
                         d.child(
                             parts::button(&p, "team-pick-home", t("Pick a home server").into_owned(), Variant::Filled)
-                                .on_click(move |_, _, cx| open_team(&st, cx, TeamsPage::Edit(id.clone()))),
+                                .on_click(move |_, window, cx| super::team_form::open(window, cx, &st, Some(id.clone()))),
                         )
                     }),
             );

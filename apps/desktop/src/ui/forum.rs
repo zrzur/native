@@ -582,7 +582,7 @@ pub fn open_create_thread_named(
 ) {
     let view = cx
         .new(|cx| CreateThread::new(state.clone(), channel.to_owned(), message, name, window, cx));
-    frame::open(window, cx, frame::Size::Md, false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     crate::ui::modals::dev_view(cx, &view, CreateThread::dev);
 }
 
@@ -757,6 +757,7 @@ impl Render for CreateThread {
                     }
                     .into_owned(),
                 )
+                .card()
                 .counter(100)
                 .render(window, cx),
         );
@@ -771,6 +772,7 @@ impl Render for CreateThread {
                         }
                         .into_owned(),
                     )
+                    .card()
                     .counter(2000)
                     .multiline()
                     .render(window, cx),
@@ -786,11 +788,7 @@ impl Render for CreateThread {
                 v_flex()
                     .gap(px(8.))
                     .child(
-                        panels::start_text(div())
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(z::fg_secondary())
-                            .child(legend.into_owned()),
+                        crate::ui::modals::event_parts::label(&colors(cx), legend.into_owned(), false),
                     )
                     .child(
                         row()
@@ -836,7 +834,14 @@ impl Render for CreateThread {
                 }
                 .into_owned(),
             )
-            .show_close(false)
+            .description(
+                if is_forum {
+                    t("Everyone in the forum can read it and answer.")
+                } else {
+                    t("Its own conversation beside the channel.")
+                }
+                .into_owned(),
+            )
             .creation()
             .disabled(self.busy)
             .error(self.error.clone())

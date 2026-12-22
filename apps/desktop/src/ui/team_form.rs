@@ -23,15 +23,15 @@ use serde_json::{Value, json};
 use zrzur_i18n::{t, t_ctx};
 
 use super::home_kit::{self as kit, hrow, icon, tok};
-use super::modals::event_parts;
+use super::modals::event_parts::{self, switch_box};
+use super::modals::frame::{self, Action, ActionVariant, Frame};
 use super::modals::kit as fields;
 use super::settings::parts::{self, Variant};
 use super::team_page::{
-    box_title, boxed,
     crest::{self, Crest, Limits, data},
-    header, level_lock, note, problem, read_perks, textarea_field,
+    level_lock, note, problem, read_perks,
 };
-use super::teams::{PLAY_LANGUAGES, REGIONS, TeamsPage, open_team, region_label};
+use super::teams::{PLAY_LANGUAGES, REGIONS, open_saved, region_label};
 use crate::state::{AppState, Phase};
 
 /// `TEAM_LIMITS`
@@ -123,8 +123,56 @@ pub static OPEN_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUs
 /// The step of each of [`TeamForm::problems`], in their order.
 const PROBLEM_STEPS: [usize; 5] = [0, 0, 1, 1, 2];
 
+/// The form on screen, or a new one left half filled in with Escape: it opens
+/// again as it was. Cancel and saving let it go.
+struct Kept {
+    me: Option<String>,
+    form: Entity<TeamForm>,
+}
+impl gpui::Global for Kept {}
+
+fn forget(cx: &mut gpui::App) {
+    if cx.has_global::<Kept>() {
+        cx.remove_global::<Kept>();
+    }
+}
+
+/// Opens the card that makes a team, or changes `team` (Maher 2026-12-22: over
+/// the app, as every other thing people make).
+pub fn open(window: &mut Window, cx: &mut gpui::App, state: &Entity<AppState>, team: Option<String>) {
+    let me = state.read(cx).store.me.clone();
+    let kept = cx
+        .try_global::<Kept>()
+        .filter(|k| k.me == me && team.is_none())
+        .map(|k| k.form.clone())
+        .filter(|f| f.read(cx).team_id.is_none());
+    let view = match kept {
+        Some(f) => f,
+        None => {
+            let state = state.clone();
+            cx.new(|cx| TeamForm::new(state, team, window, cx))
+        }
+    };
+    cx.set_global(Kept { me, form: view.clone() });
+    let handle = window.window_handle();
+    view.update(cx, |f, _| f.window = Some(handle));
+    let weak = view.downgrade();
+    frame::open_dismissable(window, cx, frame::CARD, true, view.clone(), move |_, cx| {
+        let edit = weak.update(cx, |f, _| {
+            f.window = None;
+            f.team_id.is_some()
+        });
+        if edit.unwrap_or(true) {
+            forget(cx);
+        }
+    });
+    super::modals::dev_view(cx, &view, TeamForm::dev);
+}
+
 pub struct TeamForm {
     state: Entity<AppState>,
+    /// the window its card is open in
+    window: Option<gpui::AnyWindowHandle>,
     /// The team being changed; `None` makes a new one
     team_id: Option<String>,
     original: Option<Value>,
@@ -204,6 +252,7 @@ impl TeamForm {
         subs.push(cx.observe(&state, |this: &mut Self, _, cx| this.ensure_loaded(cx)));
         let mut this = Self {
             state,
+            window: None,
             loading: team_id.is_some(),
             team_id,
             original: None,
@@ -238,6 +287,30 @@ impl TeamForm {
         };
         this.ensure_loaded(cx);
         this
+    }
+
+    /// Development commands: `step <1-3>`, `next`, `scroll <px>`.
+    pub fn dev(&mut self, cmd: &str, arg: &str, _window: &mut Window, cx: &mut Context<Self>) {
+        match cmd {
+            "step" => self.go_step(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), cx),
+            "next" => self.next_step(cx),
+            "scroll" => self.scroll.set_offset(gpui::point(px(0.), px(-arg.parse::<f32>().unwrap_or(0.)))),
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    /// Saved: the card closes and the team opens.
+    fn saved(&mut self, id: String, cx: &mut Context<Self>) {
+        let window = self.window.take();
+        let st = self.state.clone();
+        cx.defer(move |cx| {
+            forget(cx);
+            // closed with Escape meanwhile: whoever went on is not moved
+            let Some(window) = window else { return };
+            let _ = window.update(cx, |_, window, cx| frame::close(window, cx));
+            open_saved(&st, cx, id);
+        });
     }
 
     fn ensure_loaded(&mut self, cx: &mut Context<Self>) {
@@ -519,7 +592,7 @@ impl TeamForm {
             |this: &mut Self, r, cx| {
                 this.pending = false;
                 match r {
-                    Ok(id) => open_team(&this.state, cx, TeamsPage::Team(id)),
+                    Ok(id) => this.saved(id, cx),
                     Err(e) => this.error = Some(e),
                 }
                 cx.notify();
@@ -630,17 +703,6 @@ fn problem_label(key: &str) -> String {
     .into_owned()
 }
 
-/// A picker's heading (13/600 secondary).
-fn group_label(text: impl Into<SharedString>) -> gpui::Div {
-    kit::start(
-        div()
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(tok::fg_secondary())
-            .child(text.into()),
-    )
-}
-
 /// `CrestChoice`: a square choice with a ring when chosen.
 fn choice(id: SharedString, chosen: bool, size: f32) -> gpui::Stateful<gpui::Div> {
     div()
@@ -666,28 +728,63 @@ impl Render for TeamForm {
         let p = super::colors(cx);
         let view = cx.entity();
         let editing = self.team_id.is_some();
-        let title = if editing { t("Edit team") } else { t("Create a team") }.into_owned();
-        let back = match &self.team_id {
-            Some(id) => TeamsPage::Team(id.clone()),
-            None => TeamsPage::List,
+        let cancel = || {
+            Action::cancel().variant(ActionVariant::Secondary).on_click(|window, cx| {
+                forget(cx);
+                frame::close(window, cx);
+            })
         };
-        let head = header(&self.state, back.clone(), t("Back").into_owned(), title);
-        let mut body = v_flex().w_full().max_w(px(1008.)).mx_auto().p(px(24.)).gap(px(20.));
-        if self.loading {
-            body = body.child(v_flex().items_center().py(px(36.)).child(kit::progress()));
-        } else if self.team_id.is_some() && self.original.is_none() {
-            if let Some(e) = &self.error {
-                body = body.child(problem(e));
+        let card = Frame::new("team-form").creation().track_scroll(&self.scroll);
+        if self.loading || (editing && self.original.is_none()) {
+            let mut card = card.title(if editing { t("Edit team") } else { t("Create a team") }.into_owned()).action(cancel());
+            if self.loading {
+                card = card.child(v_flex().w_full().items_center().py(px(36.)).child(kit::progress()));
+            } else if let Some(e) = &self.error {
+                card = card.child(problem(e));
             }
-        } else {
-            body = body.child(self.render_form(window, cx, &p, &view, back));
+            return card;
         }
-        v_flex()
-            .size_full()
-            .bg(tok::bg_page())
-            .text_color(tok::fg_primary())
-            .child(head)
-            .child(div().id("team-form-scroll").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.scroll).child(body))
+        let body = self.render_form(window, cx, &p, &view);
+        let step = self.step;
+        let (title, line) = match step {
+            0 => (t("What is your team called?"), t("Its name, its server and its crest.")),
+            1 => (t("What is your team about?"), t("Games, region and languages.")),
+            _ => (t("Are you looking for players?"), t("Players can apply from the team's page.")),
+        };
+        let v = view.clone();
+        let mut card = card
+            .title(title.into_owned())
+            .description(line.into_owned())
+            .steps(event_parts::steps_line(
+                &p,
+                vec![t("Crest and name").into_owned(), t("About the team").into_owned(), t("Recruiting").into_owned()],
+                step,
+                self.reached,
+                move |to, _, cx| v.update(cx, |f, cx| f.go_step(to, cx)),
+            ))
+            .disabled(self.pending)
+            .error(self.error.clone())
+            .child(body);
+        let on = |f: fn(&mut Self, &mut Context<Self>)| {
+            let v = view.clone();
+            move |_: &mut Window, cx: &mut gpui::App| v.update(cx, f)
+        };
+        if step > 0 {
+            card = card.action(
+                Action::new(t("Back").into_owned())
+                    .variant(ActionVariant::Text)
+                    .start()
+                    .on_click(on(|f, cx| f.go_step(f.step.saturating_sub(1), cx))),
+            );
+        }
+        card.action(cancel()).action(if step < LAST_STEP {
+            Action::new(t("Next").into_owned()).on_click(on(Self::next_step))
+        } else {
+            Action::new(if editing { t("Save") } else { t("Create team") }.into_owned())
+                .loading(self.pending)
+                .disabled(self.uploading)
+                .on_click(on(Self::submit))
+        })
     }
 }
 
@@ -698,7 +795,6 @@ impl TeamForm {
         cx: &mut Context<Self>,
         p: &crate::theme::Palette,
         view: &Entity<Self>,
-        back: TeamsPage,
     ) -> AnyElement {
         let limits = self.limits();
         let problems = self.problems(cx);
@@ -711,7 +807,7 @@ impl TeamForm {
             .as_ref()
             .and_then(|_| original.and_then(|t| crest::team_file(s, t, "logo", "icons")));
         let name_now = self.name.read(cx).value().to_string();
-        let mut stage = v_flex().items_center().gap(px(8.)).w(px(140.)).flex_none();
+        let mut stage = v_flex().w_full().items_center().gap(px(8.)).flex_none();
         stage = match logo_url {
             Some(u) => stage.child(super::frame::square_avatar(
                 Some(u),
@@ -854,10 +950,9 @@ impl TeamForm {
             row
         };
         let pickers = v_flex()
-            .flex_1()
-            .min_w(px(260.))
-            .gap(px(14.))
-            .child(v_flex().gap(px(6.)).child(group_label(t("Shape").into_owned())).child(shapes))
+            .w_full()
+            .gap(px(16.))
+            .child(v_flex().gap(px(8.)).child(event_parts::label(p, t("Shape").into_owned(), false)).child(shapes))
             .child(
                 v_flex()
                     .gap(px(6.))
@@ -866,21 +961,21 @@ impl TeamForm {
                             .gap(px(8.))
                             .items_center()
                             .flex_wrap()
-                            .child(group_label(t("Symbol").into_owned()))
+                            .child(event_parts::label(p, t("Symbol").into_owned(), false))
                             .child(collection),
                     )
                     .child(symbols),
             )
             .child(
                 v_flex()
-                    .gap(px(6.))
-                    .child(group_label(t("Colour").into_owned()))
+                    .gap(px(8.))
+                    .child(event_parts::label(p, t("Colour").into_owned(), false))
                     .child(swatches(false)),
             )
             .child(
                 v_flex()
-                    .gap(px(6.))
-                    .child(group_label(t("Second colour").into_owned()))
+                    .gap(px(8.))
+                    .child(event_parts::label(p, t("Second colour").into_owned(), false))
                     .child(swatches(true)),
             );
 
@@ -910,18 +1005,18 @@ impl TeamForm {
         let v = view.clone();
         let server_select = if locked {
             div()
-                .h(px(36.))
+                .h(px(40.))
                 .px(px(12.))
                 .flex()
                 .items_center()
-                .rounded(px(8.))
+                .rounded(px(crate::ui::kit::shape::field()))
                 .border_1()
                 .border_color(tok::border_strong())
                 .opacity(0.6)
                 .child(kit::auto_dir(&server_label))
                 .into_any_element()
         } else {
-            parts::select(p, "team-field-server", server_label, 320., move |mut menu, _, _| {
+            parts::select(p, "team-field-server", server_label, event_parts::WIDE, move |mut menu, _, _| {
                 for (id, name) in &servers {
                     let (v, id) = (v.clone(), id.clone());
                     menu = menu.item(SelectItem::new(name.clone()).on_click(move |_, _, cx| {
@@ -961,26 +1056,19 @@ impl TeamForm {
         let tag_text = self.tag.read(cx).value().to_string();
         let name_problem = if self.tried { problems[0] } else { None };
         let tag_problem = if self.tried || !tag_text.is_empty() { problems[1] } else { None };
-        let identity = boxed()
-            .child(box_title(t("Crest and name").into_owned()))
-            .child(div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(24.)).child(stage).child(pickers))
+        let identity = v_flex()
+            .w_full()
+            .gap(px(16.))
             .child(
-                v_flex()
-                    .gap(px(6.))
-                    .child(group_label(t("Home server").into_owned()))
-                    .child(server_select)
-                    .child(server_note),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+                hrow()
+                    .w_full()
+                    .items_start()
                     .gap(px(16.))
                     .child(
-                        div().flex_1().min_w(px(240.)).child(
+                        div().flex_1().min_w_0().child(
                             fields::field("team-field-name", &self.name)
                                 .label(t("Team name").into_owned())
+                                .card()
                                 .counter(limits::NAME_MAX)
                                 .invalid(name_problem.is_some())
                                 .pipe_helper(name_problem.map(problem_label))
@@ -988,10 +1076,10 @@ impl TeamForm {
                         ),
                     )
                     .child(
-                        div().flex_1().min_w(px(240.)).child(
+                        div().flex_none().w(px(event_parts::HALF)).child(
                             fields::field("team-field-tag", &self.tag)
                                 .label(t("Short name").into_owned())
-                                .counter(limits::TAG_MAX)
+                                .card()
                                 .invalid(tag_problem.is_some())
                                 .helper(match tag_problem {
                                     Some(k) => problem_label(k),
@@ -1000,10 +1088,19 @@ impl TeamForm {
                                 .render(window, cx),
                         ),
                     ),
-            );
+            )
+            .child(
+                v_flex()
+                    .gap(px(8.))
+                    .child(event_parts::label(p, t("Home server").into_owned(), false))
+                    .child(server_select)
+                    .child(server_note),
+            )
+            .child(stage)
+            .child(pickers);
 
         // the banner
-        let mut banner_box = boxed().child(box_title(t("Banner").into_owned()));
+        let mut banner_box = v_flex().w_full().gap(px(8.)).child(event_parts::label(p, t("Banner").into_owned(), false));
         if limits.banner {
             let preview: Option<AnyElement> = match (&self.banner_preview, &self.banner) {
                 (Some(path), _) => Some(img(path.clone()).size_full().object_fit(ObjectFit::Cover).into_any_element()),
@@ -1104,15 +1201,16 @@ impl TeamForm {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(fields::field("team-game-add", &self.game).counter(limits::GAME).render(window, cx)),
+                        .child(fields::field("team-game-add", &self.game).card().counter(limits::GAME).render(window, cx)),
                 )
                 .child(
                     parts::button(p, "team-game-add-button", t("Add").into_owned(), Variant::Tonal)
+                        .h(px(44.))
                         .on_click(move |_, window, cx| v.update(cx, |this, cx| this.add_game(window, cx))),
                 )
         });
         let v = view.clone();
-        let region_select = parts::select(p, "team-field-region", region_label(&self.region), 240., move |mut menu, _, _| {
+        let region_select = parts::select(p, "team-field-region", region_label(&self.region), event_parts::WIDE, move |mut menu, _, _| {
             for r in REGIONS {
                 let v = v.clone();
                 menu = menu.item(SelectItem::new(region_label(r)).on_click(move |_, _, cx| {
@@ -1156,21 +1254,28 @@ impl TeamForm {
                     }),
             );
         }
-        let about = boxed()
-            .child(box_title(t("About the team").into_owned()))
-            .child(textarea_field(
-                "team-field-description",
-                &self.description,
+        let written = self.description.read(cx).value().chars().count();
+        let about = v_flex()
+            .w_full()
+            .gap(px(16.))
+            .child(event_parts::text_part(
+                p,
                 t("Description").into_owned(),
-                limits::DESCRIPTION,
+                false,
+                (written, limits::DESCRIPTION),
+                super::kit::text_field::textarea_field(
+                    "team-field-description",
+                    &self.description,
+                    super::kit::text_field::FieldLook::default().invalid(problems[2].is_some() || written > limits::DESCRIPTION),
+                    window,
+                    cx,
+                ),
                 problems[2].map(problem_label),
-                window,
-                cx,
             ))
             .child(
                 v_flex()
-                    .gap(px(6.))
-                    .child(group_label(t("Games").into_owned()))
+                    .gap(px(8.))
+                    .child(event_parts::label(p, t("Games").into_owned(), false))
                     .when(!self.games.is_empty(), |d| d.child(chips))
                     .children(game_row)
                     .child(kit::start(div().text_size(px(12.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(super::tf(
@@ -1180,44 +1285,33 @@ impl TeamForm {
             )
             .child(
                 v_flex()
-                    .gap(px(6.))
-                    .child(group_label(t("Region").into_owned()))
+                    .gap(px(8.))
+                    .child(event_parts::label(p, t("Region").into_owned(), false))
                     .child(region_select),
             )
-            .child(v_flex().gap(px(6.)).child(group_label(t("Languages").into_owned())).child(langs));
+            .child(v_flex().gap(px(8.)).child(event_parts::label(p, t("Languages").into_owned(), false)).child(langs));
 
         // recruiting
         let v = view.clone();
-        let mut recruiting = boxed().child(box_title(t("Recruiting").into_owned())).child(
-            hrow()
-                .gap(px(12.))
-                .items_center()
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(2.))
-                        .child(kit::start(
-                            div()
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(t("Open for applications").into_owned()),
-                        ))
-                        .child(note(
-                            t("The team shows in \"Recruiting now\" on Discover, and players can apply from its page.").into_owned(),
-                        )),
-                )
-                .child(parts::toggle(p, "team-field-open", self.open, move |on, _, cx| {
-                    v.update(cx, |this, cx| {
-                        this.open = on;
-                        cx.notify();
-                    })
-                })),
-        );
+        let mut recruiting = v_flex().w_full().gap(px(16.)).child(switch_box(
+            p,
+            "team-field-open",
+            None,
+            t("Open for applications").into_owned(),
+            t("The team shows in \"Recruiting now\" on Discover, and players can apply from its page.").into_owned(),
+            self.open,
+            move |on, _, cx| {
+                v.update(cx, |this, cx| {
+                    this.open = on;
+                    cx.notify();
+                })
+            },
+        ));
         if self.open {
             recruiting = recruiting.child(
                 fields::field("team-field-note", &self.note)
                     .label(t("Note for players (optional)").into_owned())
+                    .card()
                     .counter(limits::NOTE)
                     .render(window, cx),
             );
@@ -1232,6 +1326,7 @@ impl TeamForm {
                             div().flex_1().min_w_0().child(
                                 fields::field(SharedString::from(format!("team-question-{i}")), q)
                                     .label(super::tf("Question {0}", &[kit::n(i as i64 + 1)]))
+                                    .card()
                                     .counter(limits::QUESTION)
                                     .invalid(long)
                                     .pipe_helper(long.then(|| problem_label("question_length")))
@@ -1288,76 +1383,22 @@ impl TeamForm {
         }
 
         let step = self.step;
-        let v = view.clone();
         let mut out = v_flex()
-            .gap(px(20.))
-            .child(event_parts::steps_line(
-                p,
-                vec![
-                    t("Crest and name").into_owned(),
-                    t("About the team").into_owned(),
-                    t("Recruiting").into_owned(),
-                ],
-                step,
-                self.reached,
-                move |to, _, cx| v.update(cx, |f, cx| f.go_step(to, cx)),
-            ))
+            .w_full()
+            .gap(px(16.))
             .when(step == 0, |d| d.child(identity))
             .when(step == 1, |d| d.child(about).child(banner_box))
             .when(step == LAST_STEP, |d| d.child(recruiting));
         if original.is_none() && step == LAST_STEP {
-            out = out.child(
-                hrow()
-                    .gap(px(6.))
-                    .items_center()
-                    .child(icon("info", 16., tok::fg_secondary()))
-                    .child(note(super::tf(
-                        "{0, plural, one {You become the captain. A person can be in up to # team.} other {You become the captain. A person can be in up to # teams.}}",
-                        &[kit::n(limits::TEAMS_PER_USER)],
-                    ))),
-            );
+            out = out.child(event_parts::hint(
+                p,
+                super::tf(
+                    "{0, plural, one {You become the captain. A person can be in up to # team.} other {You become the captain. A person can be in up to # teams.}}",
+                    &[kit::n(limits::TEAMS_PER_USER)],
+                ),
+            ));
         }
-        if let Some(e) = &self.error {
-            out = out.child(problem(e));
-        }
-        let (v1, v2, v3, st) = (view.clone(), view.clone(), view.clone(), self.state.clone());
-        out.child(
-            hrow()
-                .w_full()
-                .items_center()
-                .gap(px(8.))
-                .when(step > 0, |d| {
-                    d.child(
-                        parts::button(p, "team-form-back", t("Back").into_owned(), Variant::Text)
-                            .on_click(move |_, _, cx| v2.update(cx, |f, cx| f.go_step(f.step.saturating_sub(1), cx))),
-                    )
-                })
-                .child(div().flex_1())
-                .child(
-                    parts::button(p, "team-form-cancel", t("Cancel").into_owned(), Variant::Text)
-                        .on_click(move |_, _, cx| open_team(&st, cx, back.clone())),
-                )
-                .when(original.is_some() || step == LAST_STEP, |d| {
-                    d.child(
-                        parts::button(
-                            p,
-                            "team-form-submit",
-                            if original.is_some() { t("Save") } else { t("Create team") }.into_owned(),
-                            if step == LAST_STEP { Variant::Filled } else { Variant::Tonal },
-                        )
-                        .when(self.pending || self.uploading, |d| d.opacity(0.5))
-                        .on_click(move |_, _, cx| v1.update(cx, |this, cx| this.submit(cx))),
-                    )
-                })
-                .when(step < LAST_STEP, |d| {
-                    d.child(
-                        parts::button(p, "team-form-next", t("Next").into_owned(), Variant::Filled)
-                            .min_w(px(100.))
-                            .on_click(move |_, _, cx| v3.update(cx, |f, cx| f.next_step(cx))),
-                    )
-                }),
-        )
-        .into_any_element()
+        out.into_any_element()
     }
 }
 

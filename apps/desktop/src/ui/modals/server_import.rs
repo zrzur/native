@@ -730,7 +730,7 @@ impl ServerImport {
         let busy = self.busy;
         let back = {
             let weak = weak.clone();
-            Action::new(t("Back").into_owned()).variant(ActionVariant::Text).disabled(busy).on_click(move |_, cx| {
+            Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().disabled(busy).on_click(move |_, cx| {
                 let _ = weak.update(cx, |v, cx| v.back(cx));
             })
         };
