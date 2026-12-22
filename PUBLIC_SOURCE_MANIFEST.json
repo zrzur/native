@@ -5284,8 +5284,8 @@
     },
     {
       "path": "apps/desktop/src/ui/login.rs",
-      "sha256": "729d29c8e407c6a746ada325ed385af9aaa3d6c8ba9305f08f87b9adb3ca50dc",
-      "bytes": 54210,
+      "sha256": "5d987809cc01836c9c6d12be5c3b63ce50ad409f1e1c37f0a411dc326ebcf066",
+      "bytes": 54452,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5296,14 +5296,14 @@
     },
     {
       "path": "apps/desktop/src/ui/login_passkey.rs",
-      "sha256": "520a079d4fb66b7517b5f33433b422f2b4d9405d979ec7a1316790dddf5b23b0",
-      "bytes": 1800,
+      "sha256": "d54905c7a7b54c920d0d697b52bb9281f1b2230f2ea9eaec01b40d4f2ec55fd0",
+      "bytes": 1991,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/login_qr.rs",
-      "sha256": "316068d217890bfc4aad7ded3d69d99351d38963ca1a2a1ef2600176ca62a022",
-      "bytes": 15644,
+      "sha256": "b8868bc3dc284ffc8597afac838d3c4d101007ba1e851435b708fdc13c89072e",
+      "bytes": 17075,
       "category": "product-source-or-build-manifest"
     },
     {
