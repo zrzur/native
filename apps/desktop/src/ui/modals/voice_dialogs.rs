@@ -1964,8 +1964,8 @@ impl ScreenShareSettings {
     }
 }
 
-/// `Form2.ButtonGroup`: connected `sm` buttons, the chosen one filled, the
-/// others tonal; inner corners 4.
+/// A few choices side by side, the chosen one filled. One shape for all, so
+/// a long language may wrap them.
 fn button_group<T: Clone + PartialEq + 'static>(
     p: &crate::theme::Palette,
     id: &str,
@@ -1974,19 +1974,9 @@ fn button_group<T: Clone + PartialEq + 'static>(
     cx: &mut Context<ScreenShareSettings>,
     set: fn(&mut ScreenShareSettings, T),
 ) -> impl IntoElement {
-    let n = options.len();
-    let mut row = hrow().gap(px(2.));
+    let mut row = hrow().flex_wrap().gap(px(8.));
     for (i, (v, label)) in options.into_iter().enumerate() {
         let active = &v == value;
-        let (first, last) = (i == 0, i + 1 == n);
-        // physical sides: the start is on the right in right-to-left
-        let (left_outer, right_outer) = if is_rtl() {
-            (last, first)
-        } else {
-            (first, last)
-        };
-        let small = px(4.);
-        let big = px(10.);
         let b = parts::button(
             p,
             SharedString::from(format!("{id}-{i}")),
@@ -1997,10 +1987,7 @@ fn button_group<T: Clone + PartialEq + 'static>(
                 Variant::Tonal
             },
         )
-        .rounded_tl(if left_outer { big } else { small })
-        .rounded_bl(if left_outer { big } else { small })
-        .rounded_tr(if right_outer { big } else { small })
-        .rounded_br(if right_outer { big } else { small })
+        .rounded(px(10.))
         .on_click(cx.listener(move |this, _, _, cx| {
             set(this, v.clone());
             cx.notify();

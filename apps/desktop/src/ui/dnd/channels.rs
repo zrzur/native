@@ -325,6 +325,16 @@ pub fn head(cat: &str, el: AnyElement, frame: &Frame) -> AnyElement {
         .into_any_element()
 }
 
+/// The lists a drag starts with. The server's own group is not drawn while
+/// it is empty; a channel must still find it, or no channel could ever
+/// leave its category (Maher 2026-12-22).
+fn with_own_group(mut lists: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<String>)> {
+    if !lists.iter().any(|(l, _)| l == DEFAULT_ID) {
+        lists.insert(0, (DEFAULT_ID.to_owned(), Vec::new()));
+    }
+    lists
+}
+
 /// The slot finds its place for the copy's middle (`placeChannel` /
 /// `placeCategory`).
 fn place(d: &mut Drag, sections: &HashMap<String, (f32, f32)>, reference: f32) {
@@ -388,7 +398,7 @@ fn glide_pos(key: &str) -> Option<(f32, f32)> {
 fn begin(p: Press, pointer: (f32, f32), cx: &mut App) {
     let started = with(|st| {
         let face = *st.faces.get(&face_key(p.kind, &p.id))?;
-        let lists = st.lists.clone();
+        let lists = with_own_group(st.lists.clone());
         let cats = st.cats.clone();
         let (home_list, home_next) = match p.kind {
             DragKind::Channel => lists
@@ -833,5 +843,18 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             cx.refresh_windows();
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod own_group_tests {
+    use super::with_own_group;
+
+    #[test]
+    fn a_drag_always_knows_the_own_group() {
+        let cat = ("cat".to_owned(), vec!["a".to_owned()]);
+        let own = ("default".to_owned(), vec!["b".to_owned()]);
+        assert_eq!(with_own_group(vec![cat.clone()]), vec![("default".to_owned(), vec![]), cat.clone()]);
+        assert_eq!(with_own_group(vec![own.clone(), cat.clone()]), vec![own, cat]);
     }
 }

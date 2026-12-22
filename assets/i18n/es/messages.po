@@ -48538,8 +48538,8 @@ msgid "Write these 12 words down, in order, and keep them somewhere safe. Anyone
 msgstr "Anota estas 12 palabras, en orden, y guárdalas en un lugar seguro. Quien las tenga puede leer tus mensajes cifrados."
 
 #: components/client/e2ee
-msgid "Your encrypted chats open only on devices you unlock. The keys stay in this tab's memory until you lock, sign out or close it."
-msgstr "Tus chats cifrados solo se abren en los dispositivos que desbloqueas. Las claves permanecen en la memoria de esta pestaña hasta que bloquees, cierres sesión o la cierres."
+msgid "Your encrypted chats open only on devices you unlock. The keys stay in this app's memory until you lock, sign out or close it."
+msgstr "Tus chats cifrados solo se abren en los dispositivos que desbloqueas. Las claves permanecen en la memoria de esta aplicación hasta que bloquees, cierres sesión o la cierres."
 
 #: components/client/e2ee
 msgid "Your old words stop working once the new ones are made."
@@ -48856,8 +48856,8 @@ msgid "Gift links"
 msgstr "Enlaces de regalo"
 
 #: components/modal/modals/GiftLink.tsx
-msgid "How many Wings?"
-msgstr "¿Cuántas alas?"
+msgid "How many Feathers?"
+msgstr "¿Cuántas plumas?"
 
 #: components/modal/modals/GiftLink.tsx
 msgid "No friends to show. Copy the link and share it yourself."
@@ -51252,3 +51252,11 @@ msgstr "Leyendas"
 #: apps/desktop/src/ui/modals/mod.rs
 msgid "The server doesn't know this crest yet. Choose another one for now."
 msgstr "El servidor aún no conoce este escudo. Elige otro por ahora."
+
+#: components/modal/lib/ServerImportFlow.tsx
+msgid "Paste the link of your server's template."
+msgstr "Pega el enlace de la plantilla de tu servidor."
+
+#: components/modal/lib/ServerImportFlow.tsx
+msgid "Channels, roles and permissions come over. Messages, members and files stay in Discord."
+msgstr "Los canales, los roles y los permisos se copian. Los mensajes, los miembros y los archivos se quedan en Discord."

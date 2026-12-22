@@ -50217,8 +50217,8 @@ msgid "Write these 12 words down, in order, and keep them somewhere safe. Anyone
 msgstr "Write these 12 words down, in order, and keep them somewhere safe. Anyone with them can read your encrypted messages."
 
 #: components/client/e2ee
-msgid "Your encrypted chats open only on devices you unlock. The keys stay in this tab's memory until you lock, sign out or close it."
-msgstr "Your encrypted chats open only on devices you unlock. The keys stay in this tab's memory until you lock, sign out or close it."
+msgid "Your encrypted chats open only on devices you unlock. The keys stay in this app's memory until you lock, sign out or close it."
+msgstr "Your encrypted chats open only on devices you unlock. The keys stay in this app's memory until you lock, sign out or close it."
 
 #: components/client/e2ee
 msgid "Your old words stop working once the new ones are made."
@@ -50535,8 +50535,8 @@ msgid "Gift links"
 msgstr "Gift links"
 
 #: components/modal/modals/GiftLink.tsx
-msgid "How many Wings?"
-msgstr "How many Wings?"
+msgid "How many Feathers?"
+msgstr "How many Feathers?"
 
 #: components/modal/modals/GiftLink.tsx
 msgid "No friends to show. Copy the link and share it yourself."
@@ -52931,3 +52931,11 @@ msgstr "Legends"
 #: apps/desktop/src/ui/modals/mod.rs
 msgid "The server doesn't know this crest yet. Choose another one for now."
 msgstr "The server doesn't know this crest yet. Choose another one for now."
+
+#: components/modal/lib/ServerImportFlow.tsx
+msgid "Paste the link of your server's template."
+msgstr "Paste the link of your server's template."
+
+#: components/modal/lib/ServerImportFlow.tsx
+msgid "Channels, roles and permissions come over. Messages, members and files stay in Discord."
+msgstr "Channels, roles and permissions come over. Messages, members and files stay in Discord."

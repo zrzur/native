@@ -291,7 +291,7 @@ impl Render for AddFriend {
         let weak = cx.entity().downgrade();
         Frame::new("add-friend")
             .title(t("Add a new friend").into_owned())
-            .action(Action::close())
+            .action(Action::cancel())
             .action(
                 Action::new(t("Send request").into_owned())
                     .disabled(!can)
@@ -633,9 +633,9 @@ impl Render for CustomStatus {
         let current = self.label(self.expiry);
         let selected = self.expiry;
         let has_emoji = self.emoji.is_some();
-        // 440 - 2 × 20 padding, less the 40px emoji button (and the 32px
+        // the box's inside, less the 40px emoji button (and the 32px
         // remove button) with their 8px gaps
-        let select_w = 400. - 48. - if has_emoji { 40. } else { 0. };
+        let select_w = super::event_parts::INNER - 48. - if has_emoji { 40. } else { 0. };
 
         // IconButton variant="outlined" size="sm": 40 round, 1px outline
         let w1 = weak.clone();
@@ -726,7 +726,7 @@ impl Render for CustomStatus {
         let save_label = if saving { t("Saving…") } else { t("Save") }.into_owned();
         Frame::new("custom-status")
             .title(t("Set your status").into_owned())
-            .action(Action::close())
+            .action(Action::cancel())
             .action(
                 Action::new(save_label)
                     .disabled(saving || !self.valid(cx))
@@ -2073,8 +2073,9 @@ impl Render for E2eeUnlock {
                 column_lg()
                     // Text body medium: 15 / 22.4
                     .child(div().text_size(px(15.)).line_height(px(22.4)).child(
-                        t("Your encrypted chats open only on devices you unlock. The keys stay in this tab's memory until you lock, sign out or close it.")
-                            .into_owned(),
+                        crate::ui::dir_text::says(t(
+                            "Your encrypted chats open only on devices you unlock. The keys stay in this app's memory until you lock, sign out or close it.",
+                        )),
                     ))
                     // the passkey button shows only where passkeys work
                     // (`passkeysAvailable()`); this app has none yet

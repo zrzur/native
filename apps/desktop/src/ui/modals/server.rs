@@ -84,7 +84,7 @@ pub fn add_server(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -
 #[allow(dead_code)]
 pub fn add_server_own(window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> Entity<AddServer> {
     let view = cx.new(|cx| AddServer::new(state.clone(), window, cx));
-    frame::open(window, cx, Size::Px(440), false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     view.read(cx).name.clone().update(cx, |s, cx| s.focus(window, cx));
     super::dev_view(cx, &view, AddServer::dev);
     view
@@ -734,7 +734,7 @@ pub fn create_invite(
         v.generate(window, cx);
         v
     });
-    frame::open(window, cx, Size::Px(480), false, view.clone());
+    frame::open(window, cx, frame::CARD, false, view.clone());
     super::dev_view(cx, &view, CreateInvite::dev);
     view
 }

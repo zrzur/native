@@ -1050,7 +1050,8 @@ impl Render for PollVoters {
             .border_1()
             .border_color(border_subtle());
         if self.users.is_empty() {
-            if !self.loading {
+            // not beside an error: nobody knows then
+            if !self.loading && self.error.is_none() {
                 list = list.child(
                     div()
                         .text_size(px(14.))

@@ -188,7 +188,7 @@ impl Render for LinkWarningView {
 
         Frame::new("link-warning")
             .title(t(msg::TITLE).into_owned())
-            .action(Action::close())
+            .action(Action::cancel())
             .action(
                 Action::new(t(msg::CONTINUE).into_owned())
                     .variant(ActionVariant::Primary)

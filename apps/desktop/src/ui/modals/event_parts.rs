@@ -15,6 +15,8 @@ use crate::ui::settings::parts::{self, hrow};
 
 /// Inside a step: 440 px, two fields side by side 212 each, 16 px apart
 pub const WIDE: f32 = 440.;
+/// what a box holds between its margins
+pub const INNER: f32 = 440.;
 pub const HALF: f32 = 212.;
 /// The cover, 16:9 of the width
 pub const COVER: f32 = 247.;
@@ -63,20 +65,27 @@ pub fn steps_line(
 
 /// The question of a step, and one line under it.
 pub fn heading(p: &Palette, title: String, line: String) -> AnyElement {
+    heading_of(p, Some(says(title)), (!line.is_empty()).then(|| says(line)))
+}
+
+/// The head of every box, from what it is made of.
+pub fn heading_of(p: &Palette, title: Option<AnyElement>, line: Option<AnyElement>) -> AnyElement {
     v_flex()
         .w_full()
         .gap(px(4.))
-        .child(
-            div()
-                .w_full()
-                .text_size(px(24.))
-                .line_height(px(30.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(p.header_primary)
-                .child(says(title)),
-        )
-        .when(!line.is_empty(), |d| {
-            d.child(div().w_full().text_size(px(14.)).line_height(px(18.)).text_color(p.fg_secondary).child(says(line)))
+        .when_some(title, |d, title| {
+            d.child(
+                div()
+                    .w_full()
+                    .text_size(px(24.))
+                    .line_height(px(30.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(p.header_primary)
+                    .child(title),
+            )
+        })
+        .when_some(line, |d, line| {
+            d.child(div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary).child(line))
         })
         .into_any_element()
 }

@@ -48538,8 +48538,8 @@ msgid "Write these 12 words down, in order, and keep them somewhere safe. Anyone
 msgstr "按顺序写下这 12 个词，并妥善保管。任何拿到它们的人都能读取你的加密消息。"
 
 #: components/client/e2ee
-msgid "Your encrypted chats open only on devices you unlock. The keys stay in this tab's memory until you lock, sign out or close it."
-msgstr "你的加密聊天只会在你解锁的设备上打开。密钥保存在此标签页的内存中，直到你锁定、退出登录或关闭它。"
+msgid "Your encrypted chats open only on devices you unlock. The keys stay in this app's memory until you lock, sign out or close it."
+msgstr "你的加密聊天只会在你解锁的设备上打开。密钥保存在此应用的内存中，直到你锁定、退出登录或关闭它。"
 
 #: components/client/e2ee
 msgid "Your old words stop working once the new ones are made."
@@ -48856,8 +48856,8 @@ msgid "Gift links"
 msgstr "礼物链接"
 
 #: components/modal/modals/GiftLink.tsx
-msgid "How many Wings?"
-msgstr "多少个翅膀？"
+msgid "How many Feathers?"
+msgstr "多少根羽毛？"
 
 #: components/modal/modals/GiftLink.tsx
 msgid "No friends to show. Copy the link and share it yourself."
@@ -51252,3 +51252,11 @@ msgstr "传说"
 #: apps/desktop/src/ui/modals/mod.rs
 msgid "The server doesn't know this crest yet. Choose another one for now."
 msgstr "服务器还不认识这个队徽，请先选择另一个。"
+
+#: components/modal/lib/ServerImportFlow.tsx
+msgid "Paste the link of your server's template."
+msgstr "粘贴你的服务器模板链接。"
+
+#: components/modal/lib/ServerImportFlow.tsx
+msgid "Channels, roles and permissions come over. Messages, members and files stay in Discord."
+msgstr "频道、身份组和权限会迁移过来。消息、成员和文件留在 Discord。"

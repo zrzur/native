@@ -810,7 +810,7 @@ impl Render for ChannelInfo {
         };
         let body = markdown::render(&ctx, &self.doc);
         Frame::new("channel-info")
-            .title(format!("#{name}"))
+            .title(if crate::ui::voice_channel::is_voice(s, &self.channel) { name } else { format!("#{name}") })
             .action(Action::close())
             .child(div().w_full().child(body))
     }
@@ -1390,7 +1390,7 @@ impl Render for AddMembers {
             .title(t("Add friends to group").into_owned())
             .disabled(self.busy)
             .error(self.error.clone())
-            .action(Action::close())
+            .action(Action::cancel())
             .action(
                 Action::new(t("Add").into_owned())
                     .disabled(self.picked.is_empty())

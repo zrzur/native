@@ -82,7 +82,8 @@ pub fn field(id: impl Into<ElementId>, state: &Entity<InputState>) -> Field {
         invalid: false,
         helper: None,
         multiline: false,
-        card: false,
+        // one look for the fields of every box (Maher 2026-12-23)
+        card: true,
         ltr: false,
     }
 }

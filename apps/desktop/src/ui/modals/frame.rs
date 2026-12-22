@@ -131,9 +131,9 @@ pub enum Size {
 impl Size {
     pub fn width(self) -> f32 {
         match self {
-            Size::Sm => 380.,
-            Size::Md => 440.,
-            Size::Lg => 520.,
+            // one width for every ordinary box (Maher 2026-12-23: "one
+            // design"): the width of the card people make things in
+            Size::Sm | Size::Md | Size::Lg => super::event_parts::DIALOG as f32,
             Size::Xl => 680.,
             Size::Px(w) => w as f32,
         }
@@ -299,11 +299,8 @@ pub struct Frame {
     id: ElementId,
     title: Option<AnyElement>,
     description: Option<AnyElement>,
-    /// the words of both, for the large heading of a creation card
-    heading: (SharedString, SharedString),
     tone: Tone,
     show_close: bool,
-    creation: bool,
     children: Vec<AnyElement>,
     actions: Vec<Action>,
     actions_at_end: bool,
@@ -339,17 +336,17 @@ impl Frame {
             id: id.into(),
             title: None,
             description: None,
-            heading: Default::default(),
             tone: Tone::Neutral,
             show_close: true,
-            creation: false,
             children: Vec::new(),
             actions: Vec::new(),
             actions_at_end: false,
             disabled: false,
             error: None,
             bare: false,
-            max_height: 640.,
+            // as tall as the window lets it, up to this: at 640 nine boxes
+            // scrolled with room to spare
+            max_height: 760.,
             a11y_title: None,
             scroll: None,
             steps: None,
@@ -358,7 +355,6 @@ impl Frame {
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         let s: SharedString = title.into();
         self.a11y_title = Some(s.clone());
-        self.heading.0 = s.clone();
         // (lane sweep) "حذف General؟", "Leave Native زرزور?": a name in the
         // title and the question mark at the sentence's end
         self.title = Some(crate::ui::dir_text::says_wrap(s));
@@ -370,7 +366,6 @@ impl Frame {
     }
     pub fn description(mut self, d: impl Into<SharedString>) -> Self {
         let s: SharedString = d.into();
-        self.heading.1 = s.clone();
         // (lane rtlfix) an Arabic sentence keeps its full stop at its end
         self.description = Some(crate::ui::dir_text::says(s));
         self
@@ -396,7 +391,6 @@ impl Frame {
     /// the end, 40 high and at least 100 wide. Open it [`CARD`] wide; with
     /// several parts give it [`Frame::steps`] too.
     pub fn creation(mut self) -> Self {
-        self.creation = true;
         self.show_close = false;
         self.actions_at_end = true;
         self.max_height = CREATION_HEIGHT;
@@ -469,15 +463,15 @@ pub fn spinner(color: Hsla, id: impl Into<ElementId>) -> impl IntoElement {
     .into_any_element()
 }
 
-fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: bool, pair: bool, stepped: bool) -> Vec<AnyElement> {
+fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: bool) -> Vec<AnyElement> {
     let n = actions.len();
     actions
         .into_iter()
         .enumerate()
         .map(|(i, a)| {
-            // a card's Cancel is a filled button beside the main one
-            let given = a.variant.filter(|v| !(stepped && *v == ActionVariant::Text && !a.start));
-            let v = given.unwrap_or(if i + 1 == n {
+            // Cancel is a filled button beside the main one, in every box
+            let given = a.variant.filter(|v| !(*v == ActionVariant::Text && !a.start));
+            let v = given.unwrap_or(if i + 1 == n && !(n == 1 && a.on_click.is_none()) {
                 if tone == Tone::Danger { ActionVariant::Destructive } else { ActionVariant::Primary }
             } else {
                 ActionVariant::Secondary
@@ -489,22 +483,20 @@ fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: b
                 ActionVariant::Text => p.fg_secondary,
                 ActionVariant::Secondary => p.fg_primary,
             };
-            let mut b = parts::button(p, ("dialog-action", i), "", button_variant(v)).h(px(36.)).px(px(16.));
+            let mut b = parts::button(p, ("dialog-action", i), "", button_variant(v))
+                .h(px(40.))
+                .px(px(16.))
+                .text_size(px(16.))
+                .when(!a.start, |b| b.min_w(px(100.)));
             if v == ActionVariant::Success {
                 b = b.bg(p.success).text_color(tk().on_success);
-            }
-            if stepped {
-                b = b.h(px(40.)).text_size(px(16.)).when(!a.start, |b| b.min_w(px(100.)));
-            }
-            if pair {
-                b = b.flex_1().min_w_0().h(px(40.));
             }
             if a.loading {
                 b = b.child(spinner(fg, ("dialog-spin", i)));
             } else if let Some(icon) = a.icon {
                 b = b.child(Icon::new(icon).size(px(16.)).text_color(fg));
             }
-            b = b.child(div().text_color(fg).child(a.text.clone()));
+            b = b.child(div().text_color(fg).child(crate::ui::dir_text::says_line(&a.text)));
             if a.start {
                 // to the start of the row: the left, the right in Arabic
                 b = if crate::ui::is_rtl() { b.ml_auto() } else { b.mr_auto() };
@@ -528,19 +520,18 @@ impl RenderOnce for Frame {
         let p = colors(cx);
         let viewport = f32::from(window.viewport_size().height);
         let max_h = (viewport - 96.).min(self.max_height).max(160.);
-        let creation = self.creation;
-        let has_header = !creation && (self.title.is_some() || self.description.is_some());
         let has_title = self.title.is_some();
         let n = self.actions.len();
-        let stepped = creation || self.steps.is_some();
-        let pair = n == 2 && !self.actions.iter().any(|a| a.start) && !self.actions_at_end;
-        let buttons = if n > 0 { action_buttons(&p, self.actions, self.tone, self.disabled, pair, stepped) } else { vec![] };
+        // a button that closes the box takes the place of the X
+        let leaves = self.actions.iter().any(|a| a.on_click.is_none());
+        let cross = self.show_close && has_title && !leaves;
+        let buttons = if n > 0 { action_buttons(&p, self.actions, self.tone, self.disabled) } else { vec![] };
         let (end_buttons, bottom_buttons) =
             if n == 0 { (None, None) } else if self.actions_at_end { (Some(buttons), None) } else { (None, Some(buttons)) };
-        let heading = (creation && !self.heading.0.is_empty())
-            .then(|| div().w_full().mb(px(24.)).child(super::event_parts::heading(&p, self.heading.0.to_string(), self.heading.1.to_string())));
-        // a card says what went wrong over its buttons, not under them
-        let (card_error, error) = if creation { (self.error, None) } else { (None, self.error) };
+        // the head of every box: a large title and at most a line under it
+        let heading = (has_title || self.description.is_some()).then(|| super::event_parts::heading_of(&p, self.title, self.description));
+        // a box says what went wrong over its buttons, not under them
+        let card_error = self.error;
         let error_line = |e: SharedString| {
             parts::hrow()
                 .flex_none()
@@ -565,7 +556,8 @@ impl RenderOnce for Frame {
                 .mt(px(20.))
                 .map(crate::ui::kit::justify_row_end)
                 .items_center()
-                .gap(px(if pair { 12. } else { 8. }))
+                .flex_wrap()
+                .gap(px(8.))
                 .children(buttons)
         };
         let close_hover = p.fg_primary;
@@ -578,51 +570,21 @@ impl RenderOnce for Frame {
             .relative()
             .w_full()
             .max_h(px(max_h))
-            .when(!self.bare, |d| d.p(px(if stepped { 16. } else { 20. })))
+            .when(!self.bare, |d| d.p(px(16.)))
             .text_color(p.fg_primary)
             // Arabic: title, description and body text start on the right
             // (inherited by every text inside; inputs keep their own)
             .when(rtl, |d| d.text_right())
-            .when(has_header, |d| {
-                d.child(
-                    parts::hrow()
-                        .flex_none()
-                        .items_center()
-                        .gap(px(14.))
-                        .when(rtl, |d| d.pl(px(36.)))
-                        .when(!rtl, |d| d.pr(px(36.)))
-                        .mb(px(20.))
-                        .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(4.))
-                            .when_some(self.title, |d, title| {
-                                d.child(
-                                    div()
-                                        .text_size(px(18.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .line_height(px(26.))
-                                        .text_color(p.header_primary)
-                                        .child(title),
-                                )
-                            })
-                            .when_some(self.description, |d, desc| {
-                                d.child(div().text_size(px(15.)).line_height(px(24.)).text_color(p.fg_secondary).child(desc))
-                            }),
-                    ),
-                )
-            })
-            .when(self.show_close && has_title, |d| {
+            .when(cross, |d| {
                 d.child(
                     div()
                         .id("dialog-close")
                         .role(gpui::Role::Button) // (lane infra)
                         .aria_label(t("Close").into_owned())
                         .absolute()
-                        .top(px(16.))
-                        .when(rtl, |d| d.left(px(16.)))
-                        .when(!rtl, |d| d.right(px(16.)))
+                        .top(px(12.))
+                        .when(rtl, |d| d.left(px(12.)))
+                        .when(!rtl, |d| d.right(px(12.)))
                         .size(px(32.))
                         .rounded(px(crate::ui::kit::shape::button())) // (lane buttons) no icon in a circle
                         .flex()
@@ -641,6 +603,18 @@ impl RenderOnce for Frame {
                 )
             })
             .children(self.steps)
+            // the head stays while a long list under it scrolls
+            .when_some(heading, |d, h| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .mb(px(20.))
+                        .when(cross && rtl, |d| d.pl(px(36.)))
+                        .when(cross && !rtl, |d| d.pr(px(36.)))
+                        .child(h),
+                )
+            })
             .child(
                 div()
                     .id("dialog-body")
@@ -651,14 +625,12 @@ impl RenderOnce for Frame {
                     .text_size(px(15.))
                     .line_height(px(24.))
                     .text_color(p.fg_secondary)
-                    .children(heading)
                     .children(self.children),
             )
             .when_some(card_error, |d, e| d.child(error_line(e)))
             // (lane detailA) the footer stays pinned under the scrolling body
             // (it scrolled away with it in a short window: event editor)
             .when_some(end_buttons, |d, b| d.child(actions_row(b).flex_none()))
-            .when_some(error, |d, e| d.child(error_line(e)))
             .when_some(bottom_buttons, |d, b| d.child(actions_row(b).flex_none()))
     }
 }
@@ -677,7 +649,8 @@ pub fn column() -> gpui::Div {
 
 /// `Text` (body): 15/24 in `--z-fg-secondary`, inherited from the body.
 pub fn text(s: impl Into<SharedString>) -> gpui::Div {
-    div().child(s.into())
+    // it wraps: in Arabic a plain string put its second line first
+    div().child(crate::ui::dir_text::says(s.into()))
 }
 
 /// `DialogSubject`: a small card of what an action touches.
@@ -695,11 +668,12 @@ pub fn subject(p: &Palette, icon: impl IntoElement, name: impl Into<SharedString
         .child(icon)
         .child(
             v_flex()
+                .flex_1()
                 .min_w_0()
                 .gap(px(2.))
                 .when(crate::ui::is_rtl(), |d| d.items_end().text_right())
-                .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).truncate().child(name.into()))
-                .when_some(small, |d, s| d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(s))),
+                .child(div().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).truncate().child(name.into()))
+                .when_some(small, |d, s| d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(s)))),
         )
 }
 
@@ -761,13 +735,14 @@ fn text_field_dir(
                     .gap(px(12.))
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .line_height(px(18.))
+                            .text_size(px(16.))
+                            .line_height(px(20.))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(if focused { p.fg_primary } else { p.fg_secondary })
-                            .children(label),
+                            .text_color(p.fg_primary)
+                            .children(label.map(|l| crate::ui::dir_text::says_line(&l))),
                     )
-                    .when_some(counter, |d, max| {
+                    // the count shows only when the end is near
+                    .when_some(counter.filter(|max| len * 10 >= max * 8), |d, max| {
                         let near = len * 10 >= max * 9;
                         d.child(
                             div()
@@ -788,7 +763,7 @@ pub fn helper(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
 
 /// A field label as the web's `Form2.Select` / `TextField` draw it.
 pub fn field_label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    div().when(crate::ui::is_rtl(), |d| d.text_right()).text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary).child(s.into())
+    div().when(crate::ui::is_rtl(), |d| d.text_right()).text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_primary).child(s.into())
 }
 
 /// A labelled select (`Form2.Select`): the label above the settings select.
@@ -801,6 +776,8 @@ pub fn select_field(
     // (lane controls) the rows are `kit::select::SelectItem`s now
     menu: impl Fn(crate::ui::kit::select::SelectMenu, &mut Window, &mut gpui::App) -> crate::ui::kit::select::SelectMenu + 'static,
 ) -> gpui::Div {
+    // as wide as the fields beside it, whatever the box was drawn for
+    let width = if width > 320. { super::event_parts::INNER } else { width };
     // Arabic: the label and the select sit on the right
     v_flex()
         .w_full()

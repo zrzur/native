@@ -308,7 +308,7 @@ impl Render for BulkDelete {
         if self.ids.is_none() {
             let weak = me.downgrade();
             let count_label = t_args("{value, plural, one {Last # message} other {Last # messages}}", &[("value", (self.count as i64).into())]);
-            body = body.child(frame::select_field(&p, "bulk-count", Some(t("How many").into_owned().into()), count_label, 340., move |menu, _, _| {
+            body = body.child(frame::select_field(&p, "bulk-count", Some(t("How many").into_owned().into()), count_label, 338., move |menu, _, _| {
                 let mut menu = menu;
                 for c in RECENT_COUNTS {
                     let weak = weak.clone();
@@ -328,7 +328,7 @@ impl Render for BulkDelete {
                 None => t("Anyone").into_owned(),
             };
             let weak = me.downgrade();
-            body = body.child(frame::select_field(&p, "bulk-from", Some(t("From").into_owned().into()), from_label, 340., move |menu, _, _| {
+            body = body.child(frame::select_field(&p, "bulk-from", Some(t("From").into_owned().into()), from_label, 338., move |menu, _, _| {
                 let any = {
                     let weak = weak.clone();
                     SelectItem::new(t("Anyone").into_owned()).on_click(move |_, _, cx| {
@@ -361,7 +361,7 @@ impl Render for BulkDelete {
                 &[(n as i64).into()],
             )
         };
-        body = body.child(div().child(line));
+        body = body.child(div().child(crate::ui::dir_text::says(line)));
         if too_old > 0 {
             body = body.child(div().text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary).child(crate::ui::dir_text::says(tf(
                 "{0, plural, one {# message is older than 7 days and stays; delete it on its own.} other {# messages are older than 7 days and stay; delete them one by one.}}",

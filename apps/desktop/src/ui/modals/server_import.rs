@@ -712,16 +712,20 @@ impl ServerImport {
     /// `title()`
     pub fn title(&self) -> String {
         match self.stage {
-            Stage::Link => t("Copy your server's channels and roles from Discord"),
+            Stage::Link => t("Move from Discord"),
             Stage::Preview => t("This is what will be built"),
             Stage::Done => t("Your server is ready"),
         }
         .into_owned()
     }
 
-    /// `description()`: only the preview has a line under the title
+    /// `description()`: the line under the title
     pub fn description(&self) -> Option<String> {
-        (self.stage == Stage::Preview).then(|| t("Nothing exists yet. Check it, then build.").into_owned())
+        match self.stage {
+            Stage::Link => Some(t("Paste the link of your server's template.").into_owned()),
+            Stage::Preview => Some(t("Nothing exists yet. Check it, then build.").into_owned()),
+            Stage::Done => None,
+        }
     }
 
     /// `actions()`
@@ -831,14 +835,23 @@ impl ServerImport {
         let p = colors(cx);
         let weak = cx.entity().downgrade();
         let address = code_in(self.link.read(cx).value().as_ref()).map(|c| format!("{TEMPLATE_ADDRESS}{c}"));
-        let steps = v_flex()
-            .gap(px(6.))
-            .min_w_0()
-            .child(how_step(1, &t("In Discord, open <0>Server Settings</0>, then <1>Server Templates</1>.")))
-            .child(how_step(2, &t("Give the template a name and press <0>Generate Template</0>.")))
-            .child(how_step(3, &t("Copy the link and paste it here.")));
-        let mut col = stack().child(steps).child(frame::text_field_ltr(window, cx, Some(t("Template link").into_owned().into()), &self.link, None));
+        let mut col = stack().child(frame::text_field_ltr(window, cx, Some(t("Template link").into_owned().into()), &self.link, None));
         if !self.pasting {
+            // where the link comes from, in the box everything else sits in
+            col = col.child(
+                v_flex()
+                    .w_full()
+                    .gap(px(12.))
+                    .px(px(14.))
+                    .py(px(14.))
+                    .rounded(px(frame::box_radius()))
+                    .bg(frame::box_bg())
+                    .border_1()
+                    .border_color(frame::box_border())
+                    .child(how_step(1, &t("In Discord, open <0>Server Settings</0>, then <1>Server Templates</1>.")))
+                    .child(how_step(2, &t("Give the template a name and press <0>Generate Template</0>.")))
+                    .child(how_step(3, &t("Copy the link and paste it here."))),
+            );
             let w = weak.clone();
             col = col.child(text_link("import-paste", t("No link? Paste the template text instead").into_owned(), p.link).on_click(
                 move |_, _, cx| {
@@ -866,23 +879,7 @@ impl ServerImport {
             col = col.child(paste);
         }
         col = col.children(self.failure_box(cx));
-        col.child(
-            parts::untitled()
-                .row(
-                    parts::row("import-comes", t("Comes over").into_owned())
-                        .icon_el(status_dot(tok::success()))
-                        .description(t("Categories, channels, roles, their colours and the permissions Zrzur has a match for.").into_owned()),
-                )
-                .row(
-                    parts::row("import-stays", t("Stays behind").into_owned())
-                        .icon_el(status_dot(tok::icon_muted()))
-                        .description(
-                            t("Messages, members, bots and files. A template has no emoji: you add your own once the server is built.")
-                                .into_owned(),
-                        ),
-                )
-                .render(&p),
-        )
+        col.child(fine(t("Channels, roles and permissions come over. Messages, members and files stay in Discord.").into_owned()))
         .child(fine(t("Zrzur never asks for your Discord password and is not affiliated with Discord.").into_owned()))
     }
 

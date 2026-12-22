@@ -1283,11 +1283,11 @@ impl Render for Interests {
                 let hover_bg = frame::float_hover();
                 let hover_border = pick.opacity(0.4);
                 let state_icon = if sending {
-                    L::Hourglass
+                    Some(L::Hourglass)
                 } else if assigned {
-                    L::Check
+                    None
                 } else {
-                    L::Plus
+                    Some(L::Plus)
                 };
                 let choice = hrow()
                     .id(SharedString::from(format!("interest-{qi}-{oi}")))
@@ -1354,28 +1354,11 @@ impl Render for Interests {
                                 ))
                             }),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(22.))
-                            .rounded_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .border(px(1.5))
-                            .border_color(if assigned {
-                                pick
-                            } else {
-                                tok::fg_primary().opacity(0.28)
-                            })
-                            .when(assigned, |d| d.bg(pick))
-                            .text_color(if assigned {
-                                gpui::white()
-                            } else {
-                                tok::fg_secondary()
-                            })
-                            .child(Icon::new(state_icon).size(px(14.))),
-                    );
+                    // no mark on a chosen one: its border says it (Maher: no
+                    // circled checks, no icon in a circle)
+                    .children(state_icon.map(|i| {
+                        div().flex_none().text_color(tok::fg_secondary()).child(Icon::new(i).size(px(16.)))
+                    }));
                 choices.push(choice.into_any_element());
             }
             let mut grid = v_flex().w_full().gap(px(8.));

@@ -1208,7 +1208,7 @@ pub fn dev_open(
                 state: state.clone(),
                 code,
             });
-            frame::open(window, cx, Size::Px(480), false, view.clone());
+            frame::open(window, cx, frame::CARD, false, view.clone());
             super::dev_view(cx, &view, InviteCardPreview::dev);
             true
         }

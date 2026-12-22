@@ -52,20 +52,22 @@ fn username(state: &Entity<AppState>, user: &str, cx: &App) -> String {
     crate::ui::people::username(s, user).unwrap_or_else(|| crate::ui::people::name(s, user, None))
 }
 
-/// `<Avatar src=… size={64} />`
-fn big_avatar(state: &Entity<AppState>, user: &str, server: Option<&str>, cx: &App) -> AnyElement {
+/// The person a box is about: the same small card as any other thing a box
+/// is about, and what happens to them.
+fn about(state: &Entity<AppState>, user: &str, server: Option<&str>, what: String, cx: &App) -> gpui::Div {
     let p = colors(cx);
-    avatar(user_avatar(state.read(cx), user, server), 64., &p, None)
+    let picture = avatar(user_avatar(state.read(cx), user, server), 40., &p, None);
+    frame::subject(&p, picture, username(state, user, cx), Some(what.into()))
 }
 
-/// `<Column align>` with the web's default gap (md, 8).
+/// The parts of a box under each other.
 fn column_align() -> gpui::Div {
-    v_flex().w_full().items_center().gap(px(8.))
+    v_flex().w_full().gap(px(16.))
 }
 
-/// `<Text>` in a dialog body: 15/24, centred in an aligned column.
+/// `<Text>` in a dialog body: 15/24.
 fn body_text(s: impl Into<SharedString>) -> gpui::Div {
-    div().w_full().text_center().text_size(px(15.)).line_height(px(24.)).child(crate::ui::dir_text::says(s.into()))
+    div().w_full().text_size(px(15.)).line_height(px(24.)).child(crate::ui::dir_text::says(s.into()))
 }
 
 
@@ -191,8 +193,7 @@ impl Render for KickMember {
             .disabled(self.busy)
             .child(
                 column_align()
-                    .child(big_avatar(&self.state, &self.user, Some(&self.server), cx))
-                    .child(body_text(tf("You are about to kick {0}", &[arg(name)])))
+                    .child(about(&self.state, &self.user, Some(&self.server), tf("You are about to kick {0}", &[arg(name)]), cx))
                     .child(frame::text_field(window, cx, Some(t("Reason (optional)").into_owned().into()), &self.reason, None)),
             )
             .action(Action::cancel())
@@ -303,8 +304,7 @@ impl Render for Ban {
         let name = username(&self.state, &self.user, cx);
         let server = self.member.then_some(self.server.as_str());
         let mut col = column_align()
-            .child(big_avatar(&self.state, &self.user, server, cx))
-            .child(body_text(tf("You are about to ban {0}", &[arg(name)])));
+            .child(about(&self.state, &self.user, server, tf("You are about to ban {0}", &[arg(name)]), cx));
         if !self.member {
             col = col.child(body_text(t("This user is not part of the server and may already be banned").into_owned()));
         }
@@ -317,7 +317,7 @@ impl Render for Ban {
                 "ban-history",
                 Some(t("Delete message history").into_owned().into()),
                 history_label(current),
-                400.,
+                398.,
                 move |mut menu, _, _| {
                     for s in HISTORY {
                         let w = weak.clone();
@@ -405,9 +405,7 @@ impl Render for TimeoutMember {
         let me = cx.entity();
         let p = colors(cx);
         let name = username(&self.state, &self.user, cx);
-        let n = TIMEOUTS.len();
-        let rtl = is_rtl();
-        let mut group = hrow().w_full().flex_wrap().gap(px(4.));
+        let mut group = hrow().w_full().flex_wrap().gap(px(8.));
         for (i, (secs, count, unit)) in TIMEOUTS.into_iter().enumerate() {
             let active = self.seconds == secs;
             let w = me.downgrade();
@@ -426,15 +424,9 @@ impl Render for TimeoutMember {
                         cx.notify();
                     });
                 });
-            // a connected group: inner edges 4; the chosen one is round
-            if active {
-                b = b.rounded_full();
-            } else {
-                let (first, last) = (i == 0, i + 1 == n);
-                let (left_outer, right_outer) = if rtl { (last, first) } else { (first, last) };
-                let (l, r) = (if left_outer { 10. } else { 4. }, if right_outer { 10. } else { 4. });
-                b = b.rounded_tl(px(l)).rounded_bl(px(l)).rounded_tr(px(r)).rounded_br(px(r));
-            }
+            // one shape for all, the chosen one by its colour: the group
+            // wraps in long languages, so no joined edges
+            b = b.rounded(px(10.));
             group = group.child(b);
         }
         Frame::new("timeout-member")
@@ -444,11 +436,14 @@ impl Render for TimeoutMember {
                 v_flex()
                     .w_full()
                     .gap(px(15.))
-                    .child(column_align().child(big_avatar(&self.state, &self.user, Some(&self.server), cx)).child(body_text(tf(
-                        "{0} will not be able to interact with the server until the timeout expires.",
-                        &[arg(name)],
-                    ))))
-                    .child(v_flex().w_full().gap(px(4.)).child(frame::field_label(&p, t("Duration").into_owned())).child(group)),
+                    .child(about(
+                        &self.state,
+                        &self.user,
+                        Some(&self.server),
+                        tf("{0} will not be able to interact with the server until the timeout expires.", &[arg(name)]),
+                        cx,
+                    ))
+                    .child(v_flex().w_full().gap(px(8.)).child(frame::field_label(&p, t("Duration").into_owned())).child(group)),
             )
             .action(Action::cancel())
             .action(Action::new(t("Timeout").into_owned()).on_click(act(&me, Self::timeout)))
@@ -511,10 +506,13 @@ impl Render for RemoveTimeout {
         Frame::new("remove-timeout")
             .title(t("Remove timeout").into_owned())
             .disabled(self.busy)
-            .child(column_align().child(big_avatar(&self.state, &self.user, Some(&self.server), cx)).child(body_text(tf(
-                "{0}'s timeout will be removed and they will be able to interact with the server again.",
-                &[arg(name)],
-            ))))
+            .child(about(
+                &self.state,
+                &self.user,
+                Some(&self.server),
+                tf("{0}'s timeout will be removed and they will be able to interact with the server again.", &[arg(name)]),
+                cx,
+            ))
             .action(Action::cancel())
             .action(Action::new(t("Remove timeout").into_owned()).variant(ActionVariant::Destructive).on_click(act(&me, Self::remove)))
     }
@@ -587,8 +585,7 @@ impl Render for RemoveMember {
             .disabled(self.busy)
             .child(
                 column_align()
-                    .child(big_avatar(&self.state, &self.user, None, cx))
-                    .child(body_text(tf("Are you sure you want to remove {0} from {1}?", &[arg(name), arg(group)]))),
+                    .child(about(&self.state, &self.user, None, tf("Are you sure you want to remove {0} from {1}?", &[arg(name), arg(group)]), cx)),
             )
             .action(Action::cancel())
             .action(
@@ -1107,10 +1104,9 @@ impl Render for ReportContent {
         let mut stack = v_flex().w_full().min_w_0().gap(px(12.));
         match self.step {
             Step::Reason => {
-                stack = stack.child(self.target_card(cx)).child(div().child(
-                    t("What's the problem? Your report goes to Zrzur's Trust & Safety team, not to the server's moderators, and the reported person won't know it was you.")
-                        .into_owned(),
-                ));
+                stack = stack.child(self.target_card(cx)).child(div().child(crate::ui::dir_text::says(t(
+                    "What's the problem? Your report goes to Zrzur's Trust & Safety team, not to the server's moderators, and the reported person won't know it was you.",
+                ))));
                 match &self.reasons {
                     None => stack = stack.child(self.notice(cx, false, t("Loading…").into_owned())),
                     Some(Err(_)) => {
@@ -1191,8 +1187,9 @@ impl Render for ReportContent {
                     .child(self.notice(
                         cx,
                         false,
-                        t("We automatically include the reported content and, for messages, a few messages around it. You don't need to describe anything graphic.")
-                            .into_owned(),
+                        crate::ui::dir_text::says(t(
+                            "We automatically include the reported content and, for messages, a few messages around it. You don't need to describe anything graphic.",
+                        )),
                     ));
             }
             Step::Review => {

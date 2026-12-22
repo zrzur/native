@@ -542,7 +542,7 @@ impl Render for PolicyChange {
             .child(body_text(t("Click on the items below to learn more about different changes!").into_owned()))
             .child(list)
             .child(check)
-            .action(Action::close())
+            .action(Action::cancel())
             .action(Action::new(t("Acknowledge").into_owned()).disabled(!self.confirm).loading(self.busy).on_click(move |window, cx| {
                 let _ = w.update(cx, |v, cx| v.acknowledge(window, cx));
             }))

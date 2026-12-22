@@ -821,7 +821,7 @@ pub(crate) fn pay_picker<V: 'static>(
 
 /// `Label` of the gift windows (12/600 muted, 6 above).
 pub(crate) fn small_label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    div().mt(px(6.)).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_muted).child(s.into())
+    frame::field_label(p, s).mt(px(6.))
 }
 
 /// The gift note field (`Note` textarea: 8 10 padding, radius 8, field
@@ -1248,7 +1248,7 @@ impl Render for CheckoutStatus {
             }
         };
         let row = |icon: AnyElement, words: String| {
-            hrow().w_full().items_start().gap(px(10.)).child(div().flex_none().mt(px(1.)).child(icon)).child(div().flex_1().min_w_0().child(words))
+            hrow().w_full().items_start().gap(px(10.)).child(div().flex_none().mt(px(1.)).child(icon)).child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(words)))
         };
         let spin = || frame::spinner(premium(), "pay-spin").into_any_element();
         let ic = |name: &str, c: Hsla| icon(name, 20., c).into_any_element();
@@ -1885,7 +1885,7 @@ impl Render for GiftLinkBuy {
             .child(small_label(&p, t("What is it?").into_owned()))
             .child(choice_cards(&p, "gift-kind", kind, kinds, cx, |v: &mut Self, k| v.set_kind(k)))
             .when(wings, |d| {
-                d.child(small_label(&p, t("How many Wings?").into_owned())).child(
+                d.child(small_label(&p, t("How many Feathers?").into_owned())).child(
                     hrow()
                         .items_center()
                         .gap(px(4.))

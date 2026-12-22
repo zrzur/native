@@ -723,7 +723,7 @@ impl Render for EditBotUsername {
                         ),
                 ),
             )
-            .action(Action::close())
+            .action(Action::cancel())
             .action(Action::new(t("Change").into_owned()).disabled(!can).loading(self.busy).on_click(act(&me, Self::submit)))
     }
 }
@@ -1167,10 +1167,9 @@ impl Render for InteractionsEndpoint {
                 v_flex()
                     .w_full()
                     .gap(px(12.))
-                    .child(div().child(
-                        t("Commands, buttons and forms go to your server instead of the gateway. It must check our signature.")
-                            .into_owned(),
-                    ))
+                    .child(div().child(crate::ui::dir_text::says(t(
+                        "Commands, buttons and forms go to your server instead of the gateway. It must check our signature.",
+                    ))))
                     .child(kit::field("interactions-url", &self.url).label(t("Address").into_owned()).ltr().render(window, cx))
                     .when(self.replacing, |d| {
                         d.child(div().text_color(p.danger).child(
@@ -1435,8 +1434,12 @@ impl Render for AddBot {
         let me = cx.entity();
         let Some(invite) = self.invite.clone() else {
             return Frame::new("add-bot")
+                .title(t("Add bot").into_owned())
                 .error(self.error.clone())
-                .child(div().h(px(120.)).flex().items_center().justify_center().child(frame::spinner(p.fg_muted, "add-bot-loading")))
+                // nothing turns once it is known that the bot is not there
+                .when(self.error.is_none(), |f| {
+                    f.child(div().h(px(120.)).flex().items_center().justify_center().child(frame::spinner(p.fg_muted, "add-bot-loading")))
+                })
                 .action(Action::cancel());
         };
         let places = self.places(cx);

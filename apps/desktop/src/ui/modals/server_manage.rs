@@ -970,15 +970,7 @@ impl Render for ServerIdentity {
                 .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
                 .unwrap_or_default();
             let title = if self.is_self {
-                let ui = if crate::ui::is_rtl() {
-                    zrzur_bidi::Direction::Rtl
-                } else {
-                    zrzur_bidi::Direction::Ltr
-                };
-                tf(
-                    "Change identity on {0}",
-                    &[arg(zrzur_bidi::isolate(&server_name, ui).into_owned())],
-                )
+                tf("Change identity on {0}", &[arg(server_name.clone())])
             } else {
                 let who = member
                     .and_then(|m| m.nickname.clone())
