@@ -245,8 +245,8 @@ fn room_chat(state: &Entity<AppState>, room: &str, chat: AnyElement, p: &crate::
 }
 
 thread_local! {
-    /// (lane voicex) the width each voice page was drawn at, by channel
-    static WIDTHS: std::cell::RefCell<std::collections::HashMap<String, f32>> = Default::default();
+    /// (lane voicex) the width each voice page was drawn at, by window and channel
+    static WIDTHS: std::cell::RefCell<std::collections::HashMap<(gpui::WindowId, String), f32>> = Default::default();
 }
 
 /// The page of a voice channel; goes where the chat is. `chat`: the room's
@@ -266,7 +266,7 @@ pub fn render_with(state: &Entity<AppState>, channel: &str, chat: Option<AnyElem
     };
     if let Some(vs) = fake {
         let stage = room::render(state, vs, &p, window, cx);
-        return page(state, channel, &name, stage, chat, cx);
+        return page(state, channel, &name, stage, chat, window, cx);
     }
     let in_call = voice::get(cx).is_some_and(|v| v.read(cx).in_call(channel) && v.read(cx).phase != Phase::Idle);
     if in_call {
@@ -286,25 +286,25 @@ pub fn render_with(state: &Entity<AppState>, channel: &str, chat: Option<AnyElem
     if fullscreen {
         return div().size_full().bg(tok::call_bg()).child(stage).into_any_element();
     }
-    page(state, channel, &name, stage, chat, cx)
+    page(state, channel, &name, stage, chat, window, cx)
 }
 
 /// The header, the call (or the lobby) and the room's chat beside it
-fn page(state: &Entity<AppState>, channel: &str, name: &str, stage: AnyElement, chat: Option<AnyElement>, cx: &mut App) -> AnyElement {
+fn page(state: &Entity<AppState>, channel: &str, name: &str, stage: AnyElement, chat: Option<AnyElement>, window: &Window, cx: &mut App) -> AnyElement {
     let p = colors(cx);
     // (lane pagesx) `CommentaryStrip`: a tournament's commentary room
     let strip = server_of(state.read(cx), channel).and_then(|sv| crate::ui::pages::commentary_strip::strip(state, &sv, channel, cx));
     // (lane voicex) the room chat beside the call only while the call keeps
     // room for itself (split view and Screen layout give narrow places)
-    let key = channel.to_owned();
+    let key = (window.window_handle().window_id(), channel.to_owned());
     let roomy = WIDTHS.with(|w| w.borrow().get(&key).copied()).is_none_or(|w| w >= 820.);
     let beside = roomy && chat_open() && chat.is_some();
     let probe = gpui::canvas(
-        move |b, window, _| {
+        move |b, window, cx| {
             let w = f32::from(b.size.width);
             let old = WIDTHS.with(|m| m.borrow_mut().insert(key.clone(), w));
             if old.is_none_or(|o| (o >= 820.) != (w >= 820.)) {
-                window.refresh();
+                crate::ui::kit::remeasure::redraw(window, cx);
             }
         },
         |_, _, _, _| {},

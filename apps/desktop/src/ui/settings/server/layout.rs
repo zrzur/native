@@ -698,7 +698,7 @@ impl Render for Confirm {
             .child(
                 hrow()
                     .w_full()
-                    .justify_end()
+                    .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(
                         parts::button(&p, "confirm-cancel", t("Cancel").into_owned(), Variant::Text)

@@ -12335,7 +12335,7 @@ msgstr "不再询问"
 
 #: components/modal/modals/LinkWarning.tsx
 msgid "Don't ask me again for "
-msgstr "不再询问，持续"
+msgstr "不再询问此网站："
 
 #: components/modal/modals/BanMember.tsx
 msgid "Don't delete messages"
@@ -47608,8 +47608,8 @@ msgid "Dusk"
 msgstr "黄昏"
 
 #: components/app/interface/settings/user/voice/CameraBackgroundOptions.tsx
-msgid "Blur your room or replace it in calls. Done on this device; your own picture stays in this browser."
-msgstr "在通话中模糊或替换你的房间。处理在本设备上完成；你自己的图片只保存在此浏览器中。"
+msgid "Blur your room or replace it in calls. Done on this device; your own picture stays here too."
+msgstr "在通话中模糊或替换你的房间。处理在本设备上完成；你自己的图片也只保存在这里。"
 
 #: components/app/interface/settings/user/voice/CameraBackgroundOptions.tsx
 msgid "This browser cannot change your background (it needs WebGL 2). Try another browser or the desktop app."

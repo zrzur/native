@@ -654,7 +654,7 @@ impl ConnectionsPage {
             };
             let actions = hrow()
                 .w_full()
-                .justify_end()
+                .map(crate::ui::kit::justify_row_end)
                 .gap(px(8.))
                 .child(parts::button(p, SharedString::from(format!("cn-{id}-notnow")), t("Not now"), Variant::Outlined).on_click(move |_, _, cx| {
                     let _ = v1.update(cx, |this, cx| {
@@ -762,7 +762,7 @@ impl ConnectionsPage {
             c.push(
                 hrow()
                     .w_full()
-                    .justify_end()
+                    .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(
                         parts::button(p, SharedString::from(format!("cl-{id}-notnow")), if id == "steam" { t("Keep it as it is") } else { t("Not now") }, Variant::Outlined)
@@ -907,7 +907,7 @@ impl ConnectionsPage {
             _ => "Read once when you linked. Disconnecting deletes it at once, and takes back any server roles it gave you.",
         })
         .into_owned();
-        let mut actions = hrow().gap(px(8.)).flex_wrap().justify_end();
+        let mut actions = hrow().gap(px(8.)).flex_wrap().map(crate::ui::kit::justify_row_end);
         let can_refresh = kit::ms(&account["refresh_after"]).is_none_or(|r| now >= r);
         // Steam: "Open preview", what others would see (`SteamGames`)
         if id == "steam" && account["private"].as_bool() != Some(true) {

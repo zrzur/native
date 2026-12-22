@@ -147,6 +147,15 @@ impl PlaceView {
     }
 
     /// `room`: the room chat beside a call (drawn bare)
+    /// A copy of the pages that shows `route`
+    fn pages_at(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let st = self.state.clone();
+        let pages = self.pages.get_or_insert_with(|| cx.new(|cx| crate::ui::pages::Pages::new(st, window, cx))).clone();
+        let ids = pages.read(cx).place_ids(pages.entity_id());
+        super::set_place_route(&ids, &route);
+        pages.into_any_element()
+    }
+
     fn chat(&mut self, channel: &str, room: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let key = if room { format!("room:{channel}") } else { channel.to_owned() };
         if self.chat.as_ref().is_none_or(|(c, _)| *c != key) {
@@ -240,22 +249,26 @@ impl Render for PlaceView {
             | Route::ServerApplications { .. }
             | Route::Lobby { .. }
             | Route::Browse { .. }
+            | Route::Badges
             | Route::Video { .. }) => {
-                let st = state.clone();
-                let pages = self.pages.get_or_insert_with(|| cx.new(|cx| crate::ui::pages::Pages::new(st, window, cx))).clone();
-                let ids = pages.read(cx).place_ids(pages.entity_id());
-                super::set_place_route(&ids, &route);
-                pages.into_any_element()
+                self.pages_at(route, window, cx)
+            }
+            // (0058) the gallery too; the studio keeps the whole window, and
+            // two galleries at once would share one measure (`VIEW`)
+            route @ Route::Designs { .. }
+                if !matches!(state.read(cx).route, Route::Designs { .. }) && !matches!(&route, Route::Designs { path } if path.first().is_some_and(|p| p == "studio")) =>
+            {
+                self.pages_at(route, window, cx)
             }
             _ => elsewhere(&state, &self.path, cx),
         };
         let width = self.width.clone();
         let probe = gpui::canvas(
-            move |b, window, _| {
+            move |b, window, cx| {
                 let w = f32::from(b.size.width);
                 if (width.get() - w).abs() > 0.5 {
                     width.set(w);
-                    window.refresh();
+                    crate::ui::kit::remeasure::redraw(window, cx);
                 }
             },
             |_, _, _, _| {},
@@ -300,12 +313,13 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
     // (lane screens) the side's own channel list only where both views keep
     // their least width beside it; the page never goes under MIN_SIDE (it
     // was squeezed to under 100 px in a 1000 px window)
-    let list_open = LIST_OPEN.with(Cell::get) && (width <= 0. || width >= 2. * MIN_SIDE + LIST_WIDTH);
-    let least = MIN_SIDE + if list_open { LIST_WIDTH } else { 0. };
-    let side_w = if width > 0. { (share_of(width, list_open) * width).max(least).min(width - MIN_SIDE).max(160.) } else { least };
     let route = path_route(&path);
     // (Maher 2026-12-18) a video tab is the video alone: no list beside it
-    let full_page = matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Video { .. });
+    // (0058) nor room kept for one: the two halves are equal then
+    let full_page = matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Badges | Route::Video { .. });
+    let list_open = !full_page && LIST_OPEN.with(Cell::get) && (width <= 0. || width >= 2. * MIN_SIDE + LIST_WIDTH);
+    let least = MIN_SIDE + if list_open { LIST_WIDTH } else { 0. };
+    let side_w = if width > 0. { (share_of(width, list_open) * width).max(least).min(width - MIN_SIDE).max(160.) } else { least };
     let server_id = match &route {
         Route::Channel { server, .. } | Route::Server(server) | Route::Lobby { server } | Route::ServerEvents { server, .. } => {
             Some(server.clone())
@@ -313,7 +327,7 @@ pub fn beside(state: &Entity<AppState>, main: AnyElement, window: &mut Window, c
         Route::ServerTournaments { server, .. } | Route::ServerApplications { server, .. } => Some(server.clone()),
         _ => None,
     };
-    let list = (list_open && !full_page).then(|| {
+    let list = list_open.then(|| {
         div()
             .flex_none()
             .w(px(LIST_WIDTH))

@@ -1144,11 +1144,11 @@ impl Detail {
             .border_color(tok::card_border())
             .child(
                 gpui::canvas(
-                    move |b, window, _| {
+                    move |b, window, cx| {
                         let w: f32 = b.size.width.into();
                         if (measure.get() - w).abs() > 0.5 {
                             measure.set(w);
-                            window.refresh();
+                            crate::ui::kit::remeasure::redraw(window, cx);
                         }
                     },
                     |_, _, _, _| {},

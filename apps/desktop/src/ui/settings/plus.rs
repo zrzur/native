@@ -586,7 +586,7 @@ impl Render for SubscriptionsPage {
         let history = self.history.clone();
         let _ = window;
         col.child(
-            hrow().w_full().justify_end().child(
+            hrow().w_full().map(crate::ui::kit::justify_row_end).child(
                 parts::button(&p, "subs-refresh", String::new(), Variant::Text)
                     .child(billing::icon("arrow-clockwise", 14., p.fg_secondary))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(t("Refresh").into_owned()))

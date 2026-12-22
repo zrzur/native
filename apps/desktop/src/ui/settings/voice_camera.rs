@@ -291,7 +291,7 @@ impl Render for CameraPage {
             grid = grid.child(r);
         }
         let background = section(t("Background"))
-            .description(t("Blur your room or replace it in calls. Done on this device; your own picture stays in this browser."))
+            .description(t("Blur your room or replace it in calls. Done on this device; your own picture stays here too."))
             .child(grid);
         parts::page().child(test.render(&p)).child(background.render(&p))
     }

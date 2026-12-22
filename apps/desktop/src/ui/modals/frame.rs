@@ -507,7 +507,7 @@ impl RenderOnce for Frame {
             parts::hrow()
                 .w_full()
                 .mt(px(20.))
-                .justify_end()
+                .map(crate::ui::kit::justify_row_end)
                 .items_center()
                 .gap(px(if pair || creation { 12. } else { 8. }))
                 .when(creation, |d| d.pt(px(20.)).border_t_1().border_color(parts::border_subtle()))

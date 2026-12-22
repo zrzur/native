@@ -1013,7 +1013,7 @@ impl HomeView {
             .child(body);
         if events_on {
             card = card.child(
-                hrow().justify_end().child(
+                hrow().map(crate::ui::kit::justify_row_end).child(
                     div()
                         .id("home-calendar-full")
                         .cursor_pointer()

@@ -114,7 +114,7 @@ impl Render for DataTable {
                     .border_color(line)
                     .p(px(16.))
                     .items_center()
-                    .justify_end()
+                    .map(zrzur_ui_kit::justify_row_end)
                     .gap(px(32.))
                     .text_color(p.fg_secondary)
                     .child(range)

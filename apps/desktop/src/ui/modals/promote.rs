@@ -1413,7 +1413,7 @@ impl Render for PromoteServer {
         } else {
             t("Promote now").into_owned()
         };
-        let mut footer = hrow().flex_wrap().items_center().justify_end().gap(px(12.));
+        let mut footer = hrow().flex_wrap().items_center().map(crate::ui::kit::justify_row_end).gap(px(12.));
         if line_note.is_some() || top_starts.is_some() {
             footer = footer.child(
                 v_flex()

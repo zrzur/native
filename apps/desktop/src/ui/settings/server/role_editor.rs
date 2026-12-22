@@ -641,7 +641,7 @@ impl Render for ServerRoleEditor {
                         .right(px(-6.))
                         .size(px(20.))
                         .rounded(px(6.)) // (lane buttons) no icon in a circle
-                        .bg(p.error)
+                        .bg(crate::ui::frame::tok::danger_strong())
                         .flex()
                         .items_center()
                         .justify_center()

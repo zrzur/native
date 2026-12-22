@@ -1095,7 +1095,7 @@ impl Page {
             let scroll = self.scroll.clone();
             kinds = kinds.child(
                 canvas(
-                    move |b, window, _| {
+                    move |b, window, cx| {
                         let Some(v) = VIEW.with(std::cell::Cell::get) else { return };
                         let at = gpui::Bounds::new(
                             gpui::point(b.origin.x - v.origin.x, b.origin.y - v.origin.y - scroll.offset().y),
@@ -1103,7 +1103,7 @@ impl Page {
                         );
                         if KINDS.with(std::cell::Cell::get) != Some(at) {
                             KINDS.with(|k| k.set(Some(at)));
-                            window.refresh();
+                            crate::ui::kit::remeasure::redraw(window, cx);
                         }
                     },
                     |_, _, _, _| {},
@@ -1772,16 +1772,19 @@ impl Render for Page {
         let me = cx.entity().downgrade();
         // `lookShown`: you in what you try on, beside the gallery only
         let look_shown = matches!(view, View::Home | View::Wall(_));
-        let vw = f32::from(window.viewport_size().width);
+        let win = f32::from(window.viewport_size().width);
         let (cw, vh) = VIEW
             .with(std::cell::Cell::get)
             .map(|b| (f32::from(b.size.width), f32::from(b.size.height)))
-            .unwrap_or((vw - 72., f32::from(window.viewport_size().height) - 40.));
+            .unwrap_or((win - 72., f32::from(window.viewport_size().height) - 40.));
+        // (0058) the page's own width and the rail: half a split screen is
+        // narrower than the window
+        let vw = (cw + 72.).min(win);
         let scrolled = (-f32::from(self.scroll.offset().y)).max(0.);
         self.geo = Geo::of(cw, vh, vw, look_shown, scrolled);
         let geo = self.geo;
         let phone = crate::ui::screens::phone();
-        let narrow = crate::ui::screens::width() <= 899.;
+        let narrow = vw <= 899.;
         let rtl = crate::ui::is_rtl();
         if !matches!(view, View::Home | View::Wall(_)) {
             KINDS.with(|k| k.set(None));
@@ -1873,11 +1876,11 @@ impl Render for Page {
                         // the bar's own height (its search row opens below 900 px)
                         .child(
                             canvas(
-                                |b, window, _| {
+                                |b, window, cx| {
                                     let h = f32::from(b.size.height);
                                     if (BAR_H.with(std::cell::Cell::get) - h).abs() > 0.5 {
                                         BAR_H.with(|c| c.set(h));
-                                        window.refresh();
+                                        crate::ui::kit::remeasure::redraw(window, cx);
                                     }
                                 },
                                 |_, _, _, _| {},

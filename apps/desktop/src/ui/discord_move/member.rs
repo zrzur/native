@@ -362,7 +362,7 @@ pub fn card(state: &Entity<AppState>, entry: &Value, window: &mut Window, cx: &m
         c.push(
             hrow()
                 .w_full()
-                .justify_end()
+                .map(crate::ui::kit::justify_row_end)
                 .flex_wrap()
                 .gap(px(8.))
                 .child(parts::button(&p, "dm-member-notnow", t("Not now").into_owned(), Variant::Outlined).on_click(move |_, _, cx| {

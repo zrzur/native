@@ -1261,7 +1261,7 @@ impl Render for RuleDialog {
             .child(
                 hrow()
                     .w_full()
-                    .justify_end()
+                    .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .when(!self.is_new, |d| {
                         d.child(

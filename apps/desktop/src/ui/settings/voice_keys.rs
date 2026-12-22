@@ -10,6 +10,7 @@
 
 #[allow(unused_imports)]
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px,
@@ -299,7 +300,7 @@ impl Render for GameKeysPage {
             };
             let (v1, v2) = (view.clone(), view.clone());
             let focus = self.focus.clone();
-            let mut controls = hrow().items_center().gap(px(8.)).flex_wrap().justify_end().child(shown).child(
+            let mut controls = hrow().items_center().gap(px(8.)).flex_wrap().map(crate::ui::kit::justify_row_end).child(shown).child(
                 parts::button(&p, SharedString::from(format!("gk-change-{action}")), if recording { t("Cancel") } else { t("Change key") }, Variant::Tonal)
                     .when_off(!on)
                     .on_click(move |_, window, cx| {

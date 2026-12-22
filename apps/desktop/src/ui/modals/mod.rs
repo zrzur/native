@@ -210,7 +210,7 @@ pub fn error_message(e: &zrzur_core::ApiError) -> String {
 
 /// The row of buttons at the end of a dialog.
 pub fn footer() -> gpui::Div {
-    crate::ui::kit::hrow().w_full().pt_4().gap_2().justify_end()
+    crate::ui::kit::hrow().w_full().pt_4().gap_2().map(crate::ui::kit::justify_row_end)
 }
 
 /// A field's label above it.

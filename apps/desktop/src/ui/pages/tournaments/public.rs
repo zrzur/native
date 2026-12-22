@@ -347,7 +347,7 @@ impl Render for PublicTournament {
                 }
                 let st = self.state.clone();
                 col = col.child(
-                    hrow().justify_end().child(
+                    hrow().map(crate::ui::kit::justify_row_end).child(
                         sp::button(&p, "public-more", t("More tournaments").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
                             crate::ui::discover::open_on(cx, crate::ui::discover::Tab::Tournaments);
                             st.update(cx, |s, cx| s.navigate(Route::Discover, cx));

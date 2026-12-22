@@ -160,7 +160,7 @@ impl Render for AppearancePage {
         let theme = section(t("Theme")).child(library).row(mode);
 
         // Colours: `Swatches`
-        let mut swatches = hrow().flex_wrap().justify_end().gap(px(6.)).max_w(px(400.));
+        let mut swatches = hrow().flex_wrap().map(crate::ui::kit::justify_row_end).gap(px(6.)).max_w(px(400.));
         for (i, a) in ACCENTS.into_iter().enumerate() {
             let chosen = ts.accent.unwrap_or(ACCENTS[0]) == a;
             let ring = p.bg_sidebar;

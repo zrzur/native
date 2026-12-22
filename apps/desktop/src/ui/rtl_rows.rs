@@ -58,4 +58,74 @@ mod tests {
             found.join("\n")
         );
     }
+
+    /// `path:line` of every `hrow()` packed with GPUI's own `justify_end()`
+    /// or `justify_start()`: those are physical sides and stay where they
+    /// are when the row turns around.
+    fn packed_by_side(root: &Path) -> Vec<String> {
+        let mut files = Vec::new();
+        sources(root, &mut files);
+        files.sort();
+        let mut found = Vec::new();
+        for f in files {
+            let rel = f.strip_prefix(root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            if rel == "ui/rtl_rows.rs" {
+                continue;
+            }
+            for (at, call) in text.match_indices("hrow()") {
+                if let Some(off) = side_call(&text[at + call.len()..]) {
+                    let line = text[..at + call.len() + off].matches('\n').count() + 1;
+                    found.push(format!("{rel}:{line}"));
+                }
+            }
+        }
+        found
+    }
+
+    /// Where the calls chained on a row (not those inside its children)
+    /// name a physical side
+    fn side_call(chain: &str) -> Option<usize> {
+        let b = chain.as_bytes();
+        let (mut depth, mut i) = (0i32, 0usize);
+        while i < b.len() {
+            match b[i] {
+                b'/' if b.get(i + 1) == Some(&b'/') => {
+                    while i < b.len() && b[i] != b'\n' {
+                        i += 1;
+                    }
+                }
+                b'"' => {
+                    i += 1;
+                    while i < b.len() && b[i] != b'"' {
+                        i += if b[i] == b'\\' { 2 } else { 1 };
+                    }
+                }
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth < 0 {
+                        return None;
+                    }
+                }
+                b';' | b',' if depth == 0 => return None,
+                b'.' if depth == 0 && (b[i..].starts_with(b".justify_end()") || b[i..].starts_with(b".justify_start()")) => return Some(i),
+                _ => {}
+            }
+            i += 1;
+        }
+        None
+    }
+
+    #[test]
+    fn rows_are_packed_by_their_own_end() {
+        assert!(side_call(".gap(px(8.)).justify_end()").is_some());
+        assert!(side_call(".child(div().justify_end()).gap(px(8.))").is_none());
+        let found = packed_by_side(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+        assert!(
+            found.is_empty(),
+            "these rows sit on the wrong side in Arabic: use .map(crate::ui::kit::justify_row_end) (or justify_row_start):\n{}",
+            found.join("\n")
+        );
+    }
 }

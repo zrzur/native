@@ -696,8 +696,8 @@ impl Render for Page {
                         .child(kit::icon("caret-left", 20., tok::fg_secondary())),
                 )
             })
-            .child(kit::icon("medal", 20., tok::fg_secondary()))
-            .child(kit::auto_dir(&title).min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(18.)).font_weight(FontWeight(650.)).text_color(tok::header_primary()));
+            .child(kit::icon("trophy", 22., tok::icon_muted()))
+            .child(kit::auto_dir(&title).min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::header_primary()));
         super::page().child(header).child(super::body("leagues-body", body))
     }
 }

@@ -279,11 +279,11 @@ impl PaneWidth {
     pub fn probe_for<L: PartialEq + 'static>(&self, look: impl Fn(f32) -> L + 'static) -> impl IntoElement {
         let cell = self.0.clone();
         gpui::canvas(
-            move |b, window, _| {
+            move |b, window, cx| {
                 let w = f32::from(b.size.width);
                 let old = cell.replace(w);
                 if (old - w).abs() > 0.5 && (old <= 0. || look(old) != look(w)) {
-                    window.refresh();
+                    crate::ui::kit::remeasure::redraw(window, cx);
                 }
             },
             |_, _, _, _| {},

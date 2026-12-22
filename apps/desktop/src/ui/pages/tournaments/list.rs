@@ -345,11 +345,11 @@ impl Render for TournamentList {
             let measure = self.grid_w.clone();
             let mut grid = v_flex().relative().w_full().gap(px(12.)).child(
                 gpui::canvas(
-                    move |b, window, _| {
+                    move |b, window, cx| {
                         let w: f32 = b.size.width.into();
                         if (measure.get() - w).abs() > 0.5 {
                             measure.set(w);
-                            window.refresh();
+                            crate::ui::kit::remeasure::redraw(window, cx);
                         }
                     },
                     |_, _, _, _| {},

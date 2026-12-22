@@ -49287,8 +49287,8 @@ msgid "Dusk"
 msgstr "Dusk"
 
 #: components/app/interface/settings/user/voice/CameraBackgroundOptions.tsx
-msgid "Blur your room or replace it in calls. Done on this device; your own picture stays in this browser."
-msgstr "Blur your room or replace it in calls. Done on this device; your own picture stays in this browser."
+msgid "Blur your room or replace it in calls. Done on this device; your own picture stays here too."
+msgstr "Blur your room or replace it in calls. Done on this device; your own picture stays here too."
 
 #: components/app/interface/settings/user/voice/CameraBackgroundOptions.tsx
 msgid "This browser cannot change your background (it needs WebGL 2). Try another browser or the desktop app."

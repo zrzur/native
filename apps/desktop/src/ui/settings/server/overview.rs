@@ -414,7 +414,8 @@ impl OverviewPage {
             .flex_none()
             .size(px(72.))
             .mb(px(-14.))
-            .rounded_full()
+            // the server's rounded square, as everywhere it shows
+            .rounded(crate::ui::frame::server_radius(72.))
             .bg(p.field)
             .border_1()
             .border_color(parts::field_border())
@@ -424,7 +425,7 @@ impl OverviewPage {
             .justify_center()
             .on_click(cx.listener(|this, _, window, cx| this.pick(false, window, cx)))
             .map(|d| match icon_pic {
-                Some(i) => d.child(i.size_full().rounded_full().object_fit(ObjectFit::Cover)),
+                Some(i) => d.child(i.size_full().rounded(crate::ui::frame::server_radius(72.)).object_fit(ObjectFit::Cover)),
                 None => d.child(text(name_initials, 22., 28., FontWeight::SEMIBOLD, p.fg_secondary)),
             })
             .when(has_icon, |d| d.child(remove_corner("server-icon-remove", p, cx.listener(|this, _, _, cx| {
@@ -589,7 +590,7 @@ fn remove_corner(
         .when(!is_rtl(), |d| d.right(px(-4.)))
         .size(px(22.))
         .rounded(px(6.)) // (lane buttons) no icon in a circle
-        .bg(p.error)
+        .bg(crate::ui::frame::tok::danger_strong())
         .border_2()
         .border_color(p.card)
         .flex()
@@ -982,7 +983,7 @@ impl Render for OwnerDialog {
             .child(
                 hrow()
                     .w_full()
-                    .justify_end()
+                    .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(parts::button(&p, "owner-cancel", t("Cancel").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)))
                     .child(

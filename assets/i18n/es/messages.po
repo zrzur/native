@@ -47608,8 +47608,8 @@ msgid "Dusk"
 msgstr "Anochecer"
 
 #: components/app/interface/settings/user/voice/CameraBackgroundOptions.tsx
-msgid "Blur your room or replace it in calls. Done on this device; your own picture stays in this browser."
-msgstr "Difumina tu habitación o sustitúyela en las llamadas. Se hace en este dispositivo; tu propia imagen se queda en este navegador."
+msgid "Blur your room or replace it in calls. Done on this device; your own picture stays here too."
+msgstr "Difumina tu habitación o sustitúyela en las llamadas. Se hace en este dispositivo; tu propia imagen también se queda aquí."
 
 #: components/app/interface/settings/user/voice/CameraBackgroundOptions.tsx
 msgid "This browser cannot change your background (it needs WebGL 2). Try another browser or the desktop app."

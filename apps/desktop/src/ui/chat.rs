@@ -3724,11 +3724,11 @@ impl ChatView {
         let hover_view = weak.clone();
         let composer_w = self.composer_w.clone();
         let width_probe = gpui::canvas(
-            move |b, window, _| {
+            move |b, window, cx| {
                 let w = f32::from(b.size.width);
                 let old = composer_w.replace(w);
                 if (old > 0. && old < 540.) != (w > 0. && w < 540.) {
-                    window.refresh();
+                    crate::ui::kit::remeasure::redraw(window, cx);
                 }
             },
             |_, _, _, _| {},
@@ -4466,11 +4466,11 @@ impl Render for ChatView {
         };
         let view_w = self.view_w.clone();
         let view_probe = gpui::canvas(
-            move |b, window, _| {
+            move |b, window, cx| {
                 let w = f32::from(b.size.width);
                 let old = view_w.replace(w);
                 if (old > 0. && old < 720.) != (w > 0. && w < 720.) {
-                    window.refresh();
+                    crate::ui::kit::remeasure::redraw(window, cx);
                 }
             },
             |_, _, _, _| {},

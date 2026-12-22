@@ -492,7 +492,7 @@ impl Render for Fresh {
             .child(
                 hrow()
                     .w_full()
-                    .justify_end()
+                    .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(parts::button(&p, "fresh-done", t("Done").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)))
                     .child(
@@ -743,7 +743,7 @@ impl Render for EditWebhook {
             .child(
                 hrow()
                     .w_full()
-                    .justify_end()
+                    .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(
                         parts::button(
@@ -1028,7 +1028,7 @@ impl Render for WebhooksPanel {
                                     let _ = w.update(cx, |this, cx| f(this, window, cx));
                                 })
                         };
-                        let mut actions = hrow().gap(px(4.)).flex_wrap().justify_end();
+                        let mut actions = hrow().gap(px(4.)).flex_wrap().map(crate::ui::kit::justify_row_end);
                         if let Some(u) = hook.url.clone() {
                             actions = actions.child(tool(
                                 "copy",

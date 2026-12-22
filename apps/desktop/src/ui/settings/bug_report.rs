@@ -340,7 +340,7 @@ impl Render for BugReportPage {
         }
         let submit_view = view.clone();
         col = col.child(
-            hrow().justify_end().child(
+            hrow().map(crate::ui::kit::justify_row_end).child(
                 parts::button(&p, "bug-send", if self.busy { t("Sending…") } else { t("Send report") }, Variant::Filled)
                     .h(px(36.))
                     .px(px(16.))

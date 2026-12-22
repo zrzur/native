@@ -11,6 +11,7 @@
 
 pub use zrzur_ui_kit::*;
 
+pub mod remeasure;
 pub mod dialog;
 pub mod gallery;
 

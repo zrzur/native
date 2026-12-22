@@ -1111,7 +1111,7 @@ fn boxed() -> gpui::Div {
 
 /// `Actions`: at the end, wrapping, gap 8, buttons 44 high
 fn actions(buttons: Vec<gpui::Stateful<gpui::Div>>) -> gpui::Div {
-    hrow().w_full().justify_end().flex_wrap().gap(px(8.)).children(buttons.into_iter().map(|b| b.min_h(px(44.))))
+    hrow().w_full().map(crate::ui::kit::justify_row_end).flex_wrap().gap(px(8.)).children(buttons.into_iter().map(|b| b.min_h(px(44.))))
 }
 
 /// `Button size="md"`

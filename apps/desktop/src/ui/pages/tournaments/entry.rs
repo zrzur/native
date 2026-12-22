@@ -116,7 +116,7 @@ impl Detail {
             return div().into_any_element();
         }
         let base = self.tr();
-        let mut row = hrow().flex_wrap().justify_end().items_center().gap(px(8.));
+        let mut row = hrow().flex_wrap().map(crate::ui::kit::justify_row_end).items_center().gap(px(8.));
         if entry.is_none() && open {
             let this = this.clone();
             let base = base.clone();

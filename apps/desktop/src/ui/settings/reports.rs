@@ -411,7 +411,7 @@ impl ReportsPage {
             match self.boxes.get(&id) {
                 None => {
                     let oid = id.clone();
-                    col = col.child(hrow().justify_end().child(small_button(p, SharedString::from(format!("appeal-{id}")), t("Appeal").into_owned(), false, false).on_click(
+                    col = col.child(hrow().map(crate::ui::kit::justify_row_end).child(small_button(p, SharedString::from(format!("appeal-{id}")), t("Appeal").into_owned(), false, false).on_click(
                         move |_, w, cx| {
                             let _ = view.update(cx, |this, cx| this.open_box(&oid, w, cx));
                         },
@@ -431,7 +431,7 @@ impl ReportsPage {
                         .when_some(self.errors.get(&id), |d, err| d.child(start(div().text_size(px(13.)).text_color(p.danger)).child(err.clone())))
                         .child(
                             hrow()
-                                .justify_end()
+                                .map(crate::ui::kit::justify_row_end)
                                 .gap(px(8.))
                                 .child(small_button(p, SharedString::from(format!("appeal-cancel-{id}")), t("Cancel").into_owned(), false, self.busy).on_click(move |_, _, cx| {
                                     let _ = v1.update(cx, |this, cx| {
@@ -503,7 +503,7 @@ impl ReportsPage {
                 col = col
                     .child(v_flex().gap(px(5.)).child(start(text(t("Your answer"), 12., 16., FontWeight::BOLD, p.fg_secondary))).child(crate::ui::kit::text_field::textarea_field(("answer", b.entity_id()), b, crate::ui::kit::text_field::FieldLook::default(), window, cx)))
                     .when_some(self.errors.get(&id), |d, err| d.child(start(div().text_size(px(13.)).text_color(p.danger)).child(err.clone())))
-                    .child(hrow().justify_end().child(small_button(p, SharedString::from(format!("reply-{id}")), t("Send").into_owned(), true, self.busy || empty_text).on_click(
+                    .child(hrow().map(crate::ui::kit::justify_row_end).child(small_button(p, SharedString::from(format!("reply-{id}")), t("Send").into_owned(), true, self.busy || empty_text).on_click(
                         move |_, _, cx| {
                             let sid = sid.clone();
                             let _ = view.update(cx, |this, cx| {

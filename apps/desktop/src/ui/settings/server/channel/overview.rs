@@ -462,7 +462,7 @@ impl ChannelOverviewPage {
                         .when(!is_rtl(), |d| d.right(px(-4.)))
                         .size(px(22.))
                         .rounded(px(6.)) // (lane buttons) no icon in a circle
-                        .bg(p.error)
+                        .bg(crate::ui::frame::tok::danger_strong())
                         .border_2()
                         .border_color(p.card)
                         .flex()

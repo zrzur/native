@@ -888,11 +888,11 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                     let width = PART_W.with(|m| m.borrow().get(&id).copied()).unwrap_or(0.);
                     let key = id.clone();
                     let probe = canvas(
-                        move |b, window, _| {
+                        move |b, window, cx| {
                             let w = f32::from(b.size.width);
                             let old = PART_W.with(|m| m.borrow_mut().insert(key.clone(), w));
                             if old.is_none_or(|o| (o - w).abs() > 0.5) {
-                                window.refresh();
+                                crate::ui::kit::remeasure::redraw(window, cx);
                             }
                         },
                         |_, _, _, _| {},
@@ -961,11 +961,11 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                     let width = PART_W.with(|m| m.borrow().get(&id).copied()).unwrap_or(0.);
                     let key = id.clone();
                     let probe = canvas(
-                        move |b, window, _| {
+                        move |b, window, cx| {
                             let w = f32::from(b.size.width);
                             let old = PART_W.with(|m| m.borrow_mut().insert(key.clone(), w));
                             if old.is_none_or(|o| (o - w).abs() > 0.5) {
-                                window.refresh();
+                                crate::ui::kit::remeasure::redraw(window, cx);
                             }
                         },
                         |_, _, _, _| {},

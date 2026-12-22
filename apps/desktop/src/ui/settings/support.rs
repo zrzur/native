@@ -197,7 +197,7 @@ fn area_field(p: &crate::theme::Palette, label: String, state: &Entity<TextareaS
 
 /// The page's buttons in one row at its end, the main one last (`Actions`).
 fn actions() -> gpui::Div {
-    hrow().w_full().justify_end().items_center().gap(px(8.))
+    hrow().w_full().map(crate::ui::kit::justify_row_end).items_center().gap(px(8.))
 }
 
 fn error_line(p: &crate::theme::Palette, e: &str) -> AnyElement {

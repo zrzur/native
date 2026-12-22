@@ -1059,7 +1059,7 @@ impl VerificationTab {
         };
         let disabled = busy || blocked || intents.is_none();
         let t_send = cx.entity().downgrade();
-        let mut submit = hrow().justify_end().gap(px(8.)).flex_wrap();
+        let mut submit = hrow().map(crate::ui::kit::justify_row_end).gap(px(8.)).flex_wrap();
         if self.editing {
             let t_cancel = cx.entity().downgrade();
             submit = submit.child(dim(parts::button(&p, "verify-cancel", t("Cancel").into_owned(), Variant::Text), busy).on_click(move |_, _, cx| {

@@ -552,7 +552,7 @@ impl Render for TournamentsPage {
                 defaults = defaults.child(
                     hrow()
                         .w_full()
-                        .justify_end()
+                        .map(crate::ui::kit::justify_row_end)
                         .gap(px(8.))
                         .px(px(16.))
                         .py(px(12.))

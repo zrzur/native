@@ -653,7 +653,7 @@ pub fn render(
                     cx,
                 ))
                 .child(
-                    hrow().justify_end().child(
+                    hrow().map(crate::ui::kit::justify_row_end).child(
                         parts::button(
                             &p,
                             "application-note-add",

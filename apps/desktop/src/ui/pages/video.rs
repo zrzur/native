@@ -857,6 +857,7 @@ impl Page {
         let this = cx.entity().downgrade();
         let link = self.link.clone();
         let watch = parts::button(&p, "video-watch", t("Watch").into_owned(), Variant::Filled)
+            .h(px(40.)) // the field's height beside it
             .when(!typed, |d| d.opacity(0.5))
             .on_click(move |_, _, cx| {
                 let text = link.read(cx).value().to_string();
@@ -892,7 +893,8 @@ impl Page {
             .children(verdict.map(|v| super::super::home_kit::start(div()).w_full().text_size(px(13.)).text_color(tok::danger()).child(v)));
         let sites = v_flex()
             .w_full()
-            .max_w(px(720.))
+            // as wide as the link's row above
+            .max_w(px(512.))
             .gap(px(20.))
             .child(site_group(t("Videos").into_owned(), sites_by_group(Group::Video), L::Play))
             .child(site_group(t("Live and clips").into_owned(), sites_by_group(Group::Live), L::Tv))

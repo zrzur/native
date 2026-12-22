@@ -538,6 +538,18 @@ mod tests {
         v0::Special::Player { provider: provider.into(), embed_url: embed_url.into(), width: 1280, height: 720 }
     }
 
+    /// "Play here" is for one player, for as long as it is open.
+    #[test]
+    fn a_press_plays_one_player_until_it_is_closed() {
+        let (one, other) = ("test:press-one", "test:press-other");
+        assert!(!pressed(one));
+        press_here(one);
+        assert!(pressed(one) && loads(one, false) && loads(one, true));
+        assert!(!pressed(other), "the other cards stay pictures");
+        closed(one);
+        assert!(!pressed(one), "a closed player does not start again by itself");
+    }
+
     #[test]
     fn addresses_as_the_sdk() {
         let yt = v0::Special::YouTube { id: "dQw4w9WgXcQ".into(), creator_name: None, creator_url: None, timestamp: Some("42".into()) };

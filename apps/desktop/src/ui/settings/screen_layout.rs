@@ -817,7 +817,8 @@ impl Render for ScreenLayoutPage {
             .items_center()
             .gap(px(6.))
             .child(text(t("Toggle wide and tall"), 13., 18., FontWeight::NORMAL, p.fg_muted))
-            .children(crate::ui::screen_parts::TOGGLE_KEYS.iter().map(|k| {
+            // always left to right (keys are not text)
+            .child(div().flex().flex_row().gap(px(4.)).children(crate::ui::screen_parts::TOGGLE_KEYS.iter().map(|k| {
                 div()
                     .px(px(7.))
                     .h(px(22.))
@@ -830,7 +831,7 @@ impl Render for ScreenLayoutPage {
                     .text_size(px(12.))
                     .text_color(p.fg_secondary)
                     .child(*k)
-            }));
+            })));
         let sizes = section(t("Text size in the parts")).bare().child(size_row).child(div().pt(px(12.)).child(keys));
         let first = v_flex().w_full().gap(px(24.)).child(first.render(&p)).child(screens.render(&p)).child(sizes.render(&p));
 

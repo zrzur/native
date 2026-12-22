@@ -383,11 +383,11 @@ impl Detail {
         col.relative()
             .child(
                 gpui::canvas(
-                    move |b, window, _| {
+                    move |b, window, cx| {
                         let w = f32::from(b.size.width);
                         let old = cell.replace(w);
                         if (old - w).abs() > 0.5 && (old < 640. || w < 640.) {
-                            window.refresh();
+                            crate::ui::kit::remeasure::redraw(window, cx);
                         }
                     },
                     |_, _, _, _| {},
@@ -1073,7 +1073,7 @@ impl Detail {
             .child(side("a"))
             .child(score)
             .child(side("b"))
-            .child(hrow().flex_none().w(px(112.)).justify_end().min_w_0().children(state))
+            .child(hrow().flex_none().w(px(112.)).map(crate::ui::kit::justify_row_end).min_w_0().children(state))
             .child(div().flex_none().w(px(16.)).flex().justify_center().child(super::super::super::home_kit::icon("caret-right", 16., tok::fg_muted())))
             .on_click(move |_, _, cx| open(&id, cx))
             .into_any_element()

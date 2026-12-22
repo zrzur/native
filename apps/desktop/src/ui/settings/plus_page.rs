@@ -160,7 +160,8 @@ impl Render for PlusPage {
         let gift = move |window: &mut Window, cx: &mut App| {
             billing::open_gift_plus(window, cx, &s2, None);
         };
-        let mut bottom = v_flex().items_start().gap(px(8.));
+        // a column's start is the left: in right-to-left its end is the start
+        let mut bottom = v_flex().map(|d| if crate::ui::is_rtl() { d.items_end() } else { d.items_start() }).gap(px(8.));
         if !active {
             let note = |text: String| div().text_size(px(13.)).text_color(p.fg_muted).child(text);
             bottom = bottom

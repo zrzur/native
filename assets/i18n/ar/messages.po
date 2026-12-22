@@ -1179,7 +1179,7 @@ msgstr "{0} من {1} من أوامر الشرطة المائلة · {2} من أ�
 #. placeholder {1}: limit()
 #: components/app/interface/settings/server/emojis/EmojiList.tsx
 msgid "{0} of {1} slots left. Members use them as :name:."
-msgstr "تبقّى {0} من {1} خانة. يستخدمها الأعضاء بالشكل :name:."
+msgstr "تبقّى {0} من {1} خانة. يستخدمها الأعضاء بالشكل ⁦:name:⁩."
 
 #. placeholder {0}: Math.max(0, limit() - sounds().length)
 #. placeholder {1}: limit()
@@ -12729,7 +12729,7 @@ msgstr "لا تسألني مرة أخرى"
 
 #: components/modal/modals/LinkWarning.tsx
 msgid "Don't ask me again for "
-msgstr "لا تسألني مجددًا لمدة "
+msgstr "لا تسألني مجددًا عن "
 
 #: components/modal/modals/BanMember.tsx
 msgid "Don't delete messages"
@@ -49450,8 +49450,8 @@ msgid "Dusk"
 msgstr "غسق"
 
 #: components/app/interface/settings/user/voice/CameraBackgroundOptions.tsx
-msgid "Blur your room or replace it in calls. Done on this device; your own picture stays in this browser."
-msgstr "موّه غرفتك أو استبدلها بصورة في المكالمات. يجري ذلك على هذا الجهاز، وتبقى صورتك الخاصة في هذا المتصفح."
+msgid "Blur your room or replace it in calls. Done on this device; your own picture stays here too."
+msgstr "موّه غرفتك أو استبدلها بصورة في المكالمات. يجري ذلك على هذا الجهاز، وتبقى صورتك الخاصة عليه أيضًا."
 
 #: components/app/interface/settings/user/voice/CameraBackgroundOptions.tsx
 msgid "This browser cannot change your background (it needs WebGL 2). Try another browser or the desktop app."

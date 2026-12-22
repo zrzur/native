@@ -851,7 +851,7 @@ impl Page {
                             ),
                     )
                     // `Actions`: the form's one action, at its end
-                    .child(hrow().justify_end().child(save)),
+                    .child(hrow().map(crate::ui::kit::justify_row_end).child(save)),
             );
         let error = self.oauth_error.clone().map(|e| kit::start(div()).text_color(tok::danger()).child(e));
 

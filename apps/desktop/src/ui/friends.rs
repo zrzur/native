@@ -360,11 +360,11 @@ impl Render for FriendsView {
         }
         let probe_w = self.width.clone();
         let probe = gpui::canvas(
-            move |b, window, _| {
+            move |b, window, cx| {
                 let w = f32::from(b.size.width);
                 if (probe_w.get() - w).abs() > 0.5 {
                     probe_w.set(w);
-                    window.refresh();
+                    crate::ui::kit::remeasure::redraw(window, cx);
                 }
             },
             |_, _, _, _| {},
@@ -850,7 +850,7 @@ impl Render for AddFriend {
             })
             .child(
                 hrow()
-                    .justify_end()
+                    .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(
                         Button::new("add-friend-close")

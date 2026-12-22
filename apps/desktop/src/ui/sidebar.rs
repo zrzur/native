@@ -804,7 +804,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                     .px(px(8.))
                     .gap(px(6.))
                     .rounded(px(6.))
-                    .justify_start()
+                    .map(crate::ui::kit::justify_row_start)
                     .cursor_pointer()
                     // `ServerStatusBadges` before the name, xs (16 px)
                     .children(crate::ui::profile::server_status_badges(server.flags as u32, 16., "server-sidebar"))

@@ -414,7 +414,7 @@ pub fn render(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
             )
             .into_any_element()
     } else {
-        let mut row = crate::ui::kit::hrow().flex_wrap().justify_end().gap(px(8.));
+        let mut row = crate::ui::kit::hrow().flex_wrap().map(crate::ui::kit::justify_row_end).gap(px(8.));
         if may_close {
             row = row.child(button("stage-end".into(), t("Close the stage").into_owned(), false, None, false, |cx| {
                 UI.with(|u| u.borrow_mut().confirm_end = true);

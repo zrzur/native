@@ -204,7 +204,7 @@ fn place(s: &AppState) -> Place {
         Route::Developers { .. } => Place::Icon { icon: "code", name: t("Developer Portal").into_owned() },
         Route::Leagues { .. } => Place::Icon { icon: "trophy", name: t("Leagues").into_owned() },
         Route::Browse { .. } => Place::Icon { icon: "globe", name: t("Browse").into_owned() },
-        Route::Video { .. } => Place::Icon { icon: "video-camera", name: t("Video").into_owned() },
+        Route::Video { .. } => Place::Icon { icon: "play", name: t("Video").into_owned() },
         Route::EventLink { .. } | Route::EventInvitation { .. } => Place::Icon { icon: "calendar", name: t("Events").into_owned() },
         _ => Place::Icon { icon: "house", name: t("Home").into_owned() },
     }
@@ -410,3 +410,24 @@ pub fn control_labels() -> [String; 3] {
 
 #[allow(dead_code)]
 fn _unused(_: SharedString) {}
+
+#[cfg(test)]
+mod icon_tests {
+    /// A name without a drawing shows nothing and says nothing: the title
+    /// bar's icons must all be in the app's files.
+    #[test]
+    fn every_place_has_its_drawing() {
+        let mut seen = 0;
+        for part in include_str!("frame.rs").split("Place::Icon { icon: \"").skip(1) {
+            let name = part.split('"').next().unwrap_or_default();
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+                continue; // this test's own text
+            }
+            // the table the app draws from (assets.rs), not the folder
+            let line = format!("(\"frame/icons/{name}.svg\",");
+            assert!(include_str!("../assets.rs").contains(&line), "no drawing for {name}");
+            seen += 1;
+        }
+        assert!(seen > 10, "only {seen} places found");
+    }
+}

@@ -1152,7 +1152,7 @@ impl CommandsTab {
         let ts = this.clone();
         let actions = hrow()
             .w_full()
-            .justify_end()
+            .map(crate::ui::kit::justify_row_end)
             .gap(px(8.))
             .flex_wrap()
             .child(

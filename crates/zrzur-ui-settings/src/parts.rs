@@ -444,7 +444,8 @@ impl gpui::RenderOnce for RowEl {
             })
             .child(
                 v_flex()
-                    .when_some(r.text_basis, |d, w| d.w(px(w)).flex_none())
+                    // (0058) gives way in a narrow window: the control stays inside the box
+                    .when_some(r.text_basis, |d, w| d.w(px(w)).flex_shrink_1())
                     .when(r.text_basis.is_none(), |d| d.flex_1())
                     .min_w_0()
                     .gap(px(2.))

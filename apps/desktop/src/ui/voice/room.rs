@@ -28,9 +28,18 @@ use crate::voice::{self, Notice, Phase, VoiceState};
 
 thread_local! {
     /// The call area's size (`--vc-w`, `--vc-h`), measured when drawn
-    static AREA: Cell<(f32, f32)> = const { Cell::new((800., 450.)) };
+    /// (0058) by window: the call can be open in its own window too, and one
+    /// place for both had each draw at the other's size
+    static AREA: Areas = Default::default();
     /// (lane perffix) the place of a shared screen shown alone
-    static FULL_AREA: Cell<(f32, f32)> = const { Cell::new((800., 450.)) };
+    static FULL_AREA: Areas = Default::default();
+}
+
+type Areas = std::cell::RefCell<std::collections::HashMap<gpui::WindowId, (f32, f32)>>;
+
+/// The size last measured in this window
+fn area_of(slot: &'static std::thread::LocalKey<Areas>, window: &Window) -> (f32, f32) {
+    slot.with(|a| a.borrow().get(&window.window_handle().window_id()).copied()).unwrap_or((800., 450.))
 }
 
 /// Measures the element it fills; a new size draws the window again
@@ -38,13 +47,12 @@ fn measure() -> impl IntoElement {
     measure_into(&AREA)
 }
 
-fn measure_into(slot: &'static std::thread::LocalKey<Cell<(f32, f32)>>) -> impl IntoElement {
+fn measure_into(slot: &'static std::thread::LocalKey<Areas>) -> impl IntoElement {
     canvas(
-        move |bounds, window, _| {
+        move |bounds, window, cx| {
             let size = (bounds.size.width / px(1.), bounds.size.height / px(1.));
-            if slot.with(|a| a.get()) != size {
-                slot.with(|a| a.set(size));
-                window.refresh();
+            if slot.with(|a| a.borrow_mut().insert(window.window_handle().window_id(), size)) != Some(size) {
+                crate::ui::kit::remeasure::redraw(window, cx);
             }
         },
         |_, _, _, _| {},
@@ -279,8 +287,8 @@ fn others_toggle(shown: bool, n: usize) -> AnyElement {
 }
 
 /// `Participants`: the grid, or the focus and the others under it
-fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceState, p: &Palette) -> AnyElement {
-    let (aw, ah) = AREA.with(|a| a.get());
+fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceState, p: &Palette, window: &Window) -> AnyElement {
+    let (aw, ah) = area_of(&AREA, window);
     let (aw, ah) = ((aw - RING_ROOM * 2.).max(1.), (ah - RING_ROOM * 2.).max(1.));
     let gap = 8.;
     let focused = vs.focus.as_ref().and_then(|k| list.iter().find(|d| &d.key == k));
@@ -690,7 +698,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         // (lane perffix) the picture fits the place the call has, in its own
         // shape (was: window-sized from the stage's corner, so it covered
         // the channel list and was cut at the right and bottom)
-        let (aw, ah) = FULL_AREA.with(|a| a.get());
+        let (aw, ah) = area_of(&FULL_AREA, window);
         let r = d.image.as_ref().map(|img| {
             let s = img.size(0);
             (s.width.0 as f32 / s.height.0.max(1) as f32).max(0.1)
@@ -759,7 +767,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         .self_center()
         .gap(px(8.))
         .p(px(8.))
-        .justify_end()
+        .map(crate::ui::kit::justify_row_end)
         .child(more)
         .children(popout)
         .when(!in_parts || fullscreen, |r| r.child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |_, cx| voice::toggle_fullscreen(cx))))
@@ -786,7 +794,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
             for (k, _, _) in &gone {
                 crate::ui::kit::pop::forget("vc-tiles", k);
             }
-            participants(&list, &gone, vs, p)
+            participants(&list, &gone, vs, p, window)
         })
         .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
@@ -799,10 +807,10 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
                 .overflow_hidden()
                 .when(phone, |r| r.justify_center())
                 .when(!phone, |r| {
-                    r.child(crate::ui::kit::hrow().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).justify_start().children(invite).child(status(vs, !fullscreen, state)))
+                    r.child(crate::ui::kit::hrow().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).map(crate::ui::kit::justify_row_start).children(invite).child(status(vs, !fullscreen, state)))
                 })
                 .children(middle)
-                .when(!phone, |r| r.child(crate::ui::kit::hrow().flex_1().justify_end().children(end))),
+                .when(!phone, |r| r.child(crate::ui::kit::hrow().flex_1().map(crate::ui::kit::justify_row_end).children(end))),
         )
         .into_any_element()
 }

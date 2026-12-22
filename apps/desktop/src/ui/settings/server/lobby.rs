@@ -1795,7 +1795,7 @@ fn open_picker(window: &mut Window, cx: &mut App, title: String, on_pick: impl F
                     .gap(px(16.))
                     .child(start(text(title.clone(), 20., 28., FontWeight::BOLD, p.fg_primary)))
                     .child(grid)
-                    .child(hrow().justify_end().gap(px(8.)).child(default).child(done)),
+                    .child(hrow().map(crate::ui::kit::justify_row_end).gap(px(8.)).child(default).child(done)),
             )
     });
 }

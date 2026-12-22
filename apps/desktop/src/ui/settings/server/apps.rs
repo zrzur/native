@@ -742,7 +742,7 @@ impl WebhooksPanel {
             .child(Self::facts(s, hook))
             .when(by_bot, |d| d.child(bot_label(p, official, verified)));
         let id = hook.id.clone();
-        let mut actions = hrow().flex_wrap().gap(px(4.)).justify_end();
+        let mut actions = hrow().flex_wrap().gap(px(4.)).map(crate::ui::kit::justify_row_end);
         if let Some(url) = hook.url.clone() {
             actions = actions.child(
                 parts::toolbar_button(p, SharedString::from(format!("wh-copy-{id}")), L::Copy, 18.)
@@ -991,7 +991,7 @@ impl Render for AddressDialog {
             .child(
                 hrow()
                     .w_full()
-                    .justify_end()
+                    .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(parts::button(&p, "addr-done", t("Done").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)))
                     .child(
@@ -1175,7 +1175,7 @@ impl Render for EditHook {
                         .right(px(-2.))
                         .size(px(22.))
                         .rounded(px(6.)) // (lane buttons) no icon in a circle
-                        .bg(p.error)
+                        .bg(crate::ui::frame::tok::danger_strong())
                         .flex()
                         .items_center()
                         .justify_center()
@@ -1219,7 +1219,7 @@ impl Render for EditHook {
             .child(
                 hrow()
                     .w_full()
-                    .justify_end()
+                    .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(
                         parts::button(&p, "wh-edit-cancel", t("Cancel").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)),

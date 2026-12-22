@@ -998,7 +998,8 @@ impl DiscoveryPage {
                 div()
                     .absolute()
                     .top(px(70.))
-                    .left(px(14.))
+                    // on the start side, as Discover's own card
+                    .map(|d| if crate::ui::is_rtl() { d.right(px(14.)) } else { d.left(px(14.)) })
                     .size(px(60.))
                     // the server's rounded square, the ring 4 px of the card colour
                     .rounded(crate::ui::frame::server_radius(52.) + px(4.))

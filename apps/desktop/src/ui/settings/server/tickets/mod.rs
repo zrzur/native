@@ -1473,7 +1473,7 @@ impl TicketsPage {
                         )))
                         .child(
                             hrow()
-                                .justify_end()
+                                .map(crate::ui::kit::justify_row_end)
                                 .gap(px(8.))
                                 .child(parts::button(p, SharedString::from(format!("panel-cancel-{id}")), t("Cancel").into_owned(), Variant::Text).h(px(32.)).on_click(
                                     move |_, _, cx| {
@@ -1610,7 +1610,7 @@ impl TicketsPage {
         }
         col = col.child(
             hrow()
-                .justify_end()
+                .map(crate::ui::kit::justify_row_end)
                 .gap(px(8.))
                 .child(parts::button(p, "panel-cancel", t("Cancel").into_owned(), Variant::Text).h(px(36.)).on_click(move |_, _, cx| {
                     let _ = pg3.update(cx, |this, cx| {

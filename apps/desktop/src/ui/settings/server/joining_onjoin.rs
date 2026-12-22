@@ -755,7 +755,7 @@ impl Render for OnJoinSettings {
                         .child(
                             hrow()
                                 .w_full()
-                                .justify_end()
+                                .map(crate::ui::kit::justify_row_end)
                                 .gap(px(8.))
                                 .child(
                                     parts::button(
