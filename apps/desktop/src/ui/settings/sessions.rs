@@ -110,6 +110,16 @@ fn this_device_name() -> String {
     }
 }
 
+/// `SessionName`: a name an app gave itself at sign-in, in the language in use
+/// now; a name the person chose, as it is.
+fn shown_name(name: &str) -> String {
+    match zrzur_logic::client::session_name::device_of(name) {
+        Some((app, os)) if app == "Zrzur Desktop" => zrzur_i18n::t_args("Zrzur Desktop on {os}", &[("os", os.into())]),
+        Some((app, os)) => zrzur_i18n::t_args(zrzur_logic::client::session_name::FRIENDLY_NAME, &[("name", app.into()), ("os", os.into())]),
+        None => capitalise(name),
+    }
+}
+
 /// `Capitalise`: the first letter upper case.
 fn capitalise(s: &str) -> String {
     let mut c = s.chars();
@@ -170,14 +180,14 @@ impl Render for SessionsPage {
         let mut current_section = section(t("This device"));
         for s in &this_device {
             current_section = current_section.row(
-                row(SharedString::from(format!("session-{}", s.id)), capitalise(&s.name)).icon(device_icon(&s.name)).control(actions(s, cx)),
+                row(SharedString::from(format!("session-{}", s.id)), shown_name(&s.name)).icon(device_icon(&s.name)).control(actions(s, cx)),
             );
         }
         // (lane features) `ManageCurrentSession` always draws this device's
         // row; when the list does not name it (a session this app was not
         // signed in with), the name this app signs in with, without actions
         if this_device.is_empty() {
-            current_section = current_section.row(row("session-this", this_device_name()).icon(L::Monitor));
+            current_section = current_section.row(row("session-this", shown_name(&this_device_name())).icon(L::Monitor));
         }
         if !others.is_empty() {
             let page = cx.entity();
@@ -206,7 +216,7 @@ impl Render for SessionsPage {
                 .map(|d| time::relative(d.timestamp()))
                 .unwrap_or_default();
             other_section = other_section.row(
-                row(SharedString::from(format!("session-{}", s.id)), capitalise(&s.name))
+                row(SharedString::from(format!("session-{}", s.id)), shown_name(&s.name))
                     .icon(device_icon(&s.name))
                     .description(t("Last used <0/>").replace("<0/>", &seen))
                     .control(actions(s, cx)),

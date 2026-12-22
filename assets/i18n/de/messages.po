@@ -52545,3 +52545,11 @@ msgstr "Der Code wechselt alle fünf Minuten. Zeig ihn niemandem und schick ihn 
 #: apps/desktop/src/ui/login_qr.rs
 msgid "Sign in with email instead"
 msgstr "Stattdessen mit E-Mail anmelden"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Mute conversation"
+msgstr "Unterhaltung stummschalten"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Unmute conversation"
+msgstr "Stummschaltung der Unterhaltung aufheben"

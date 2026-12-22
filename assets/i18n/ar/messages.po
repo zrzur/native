@@ -52706,3 +52706,11 @@ msgstr "يتغيّر الرمز كل خمس دقائق. لا تعرضه على �
 #: apps/desktop/src/ui/login_qr.rs
 msgid "Sign in with email instead"
 msgstr "تسجيل الدخول بالبريد الإلكتروني بدلًا من ذلك"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Mute conversation"
+msgstr "كتم المحادثة"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Unmute conversation"
+msgstr "إلغاء كتم المحادثة"

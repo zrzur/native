@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
@@ -413,7 +414,8 @@ impl StaticPage {
             .px(px(8.))
             .flex()
             .items_center()
-            .justify_center()
+            // its keys end where the fixed shortcuts' keys do
+            .when_else(crate::ui::is_rtl(), |d| d.justify_start().ml(px(-9.)), |d| d.justify_end().mr(px(-9.)))
             .rounded(px(8.))
             .border_1()
             .border_color(if recording { accent } else { gpui::transparent_black() })

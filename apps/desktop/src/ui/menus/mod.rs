@@ -329,6 +329,8 @@ pub fn open_at(at: Point<Pixels>, state: Option<&Entity<AppState>>, build: Build
     if build(window, cx).entries.is_empty() {
         return;
     }
+    // the tooltip of what was pressed must not come up over the menu
+    crate::ui::kit::tooltip::note_overlay(window);
     let h = host(cx);
     let state = state.cloned();
     h.update(cx, |host, cx| {
@@ -794,6 +796,8 @@ impl MenuHost {
                         d.child(div().text_size(px(11.)).line_height(px(14.)).font_weight(FontWeight::MEDIUM).child(crate::ui::dir_text::auto_line(&s)))
                     }),
             )
+            // a row that opens a second menu says so (`ContextMenuSubMenu`'s caret)
+            .when(is_sub_row && action.is_none(), |d| d.child(icons::icon(if rtl { "caret-left" } else { "caret-right" }, 14., look::icon_muted())))
             .when_some(action, |d, g| d.child(g))
             .when(gear, |d| d.child(crate::ui::kit::alive::sensor(id)))
     }

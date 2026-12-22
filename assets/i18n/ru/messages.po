@@ -50864,3 +50864,11 @@ msgstr "Код меняется каждые пять минут. Никому �
 #: apps/desktop/src/ui/login_qr.rs
 msgid "Sign in with email instead"
 msgstr "Войти по почте"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Mute conversation"
+msgstr "Отключить звук беседы"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Unmute conversation"
+msgstr "Включить звук беседы"

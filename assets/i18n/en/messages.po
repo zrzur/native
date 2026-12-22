@@ -52543,3 +52543,11 @@ msgstr "The code changes every five minutes. Never show it to anyone or send it.
 #: apps/desktop/src/ui/login_qr.rs
 msgid "Sign in with email instead"
 msgstr "Sign in with email instead"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Mute conversation"
+msgstr "Mute conversation"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Unmute conversation"
+msgstr "Unmute conversation"

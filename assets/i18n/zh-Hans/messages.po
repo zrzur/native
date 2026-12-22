@@ -50864,3 +50864,11 @@ msgstr "二维码每五分钟更换一次。切勿给他人看或发送给他人
 #: apps/desktop/src/ui/login_qr.rs
 msgid "Sign in with email instead"
 msgstr "改用邮箱登录"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Mute conversation"
+msgstr "将对话静音"
+
+#: apps/desktop/src/ui/menus/shared/mod.rs
+msgid "Unmute conversation"
+msgstr "取消对话静音"

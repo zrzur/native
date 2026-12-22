@@ -61,14 +61,14 @@ fn entries(state: &Entity<AppState>, server: &str, category: &str, channels: &[S
         let category_id = if stored { Some(cid) } else { None };
         out.push(
             Item::new("create-channel", t("Create channel").into_owned())
-                .icon("library_add")
+                .icon("plus")
                 .on(move |w, cx| hooks::open(Dialog::CreateChannel { server: sid.clone(), category: category_id.clone() }, w, cx, &st))
                 .into(),
         );
         let (st, sid) = (state.clone(), server.to_owned());
         out.push(
             Item::new("create-category", t("Create category").into_owned())
-                .icon("library_add")
+                .icon("folder-plus")
                 .on(move |w, cx| hooks::open(Dialog::CreateCategory { server: sid.clone() }, w, cx, &st))
                 .into(),
         );

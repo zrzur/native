@@ -59,13 +59,15 @@ fn radio(on: bool) -> &'static str {
 pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx: &App) -> Vec<Entry> {
     let id = channel.id().to_owned();
     let server_id = prefs::server_of(channel).map(str::to_owned);
+    // a person or a group is no channel to the one who reads it
+    let talk = server_id.is_none();
     let mut out = Vec::new();
 
     match prefs::channel_mute(cx, &id) {
         Some(mute) => {
             let (st, c) = (state.clone(), id.clone());
-            let mut item = Item::new("unmute-channel", t("Unmute channel").into_owned())
-                .icon("do_not_disturb_off")
+            let mut item = Item::new("unmute-channel", (if talk { t("Unmute conversation") } else { t("Unmute channel") }).into_owned())
+                .icon("bell-ringing")
                 .on(move |_, cx| prefs::set_channel_mute(&st, &c, None, cx));
             if let Some(s) = muted_until(&mute) {
                 item = item.sub(s);
@@ -74,8 +76,8 @@ pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx:
         }
         None => {
             let (st, c) = (state.clone(), id.clone());
-            let row = Item::new("mute-channel", t("Mute channel").into_owned())
-                .icon("do_not_disturb_on")
+            let row = Item::new("mute-channel", (if talk { t("Mute conversation") } else { t("Mute channel") }).into_owned())
+                .icon("bell-slash")
                 .on(move |_, cx| prefs::set_channel_mute(&st, &c, Some(Mute::default()), cx));
             let children = mute_lengths()
                 .into_iter()

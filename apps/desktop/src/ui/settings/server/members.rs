@@ -620,7 +620,7 @@ impl MembersPage {
                 actions.push((
                     "member-ban",
                     "Ban member",
-                    "do_not_disturb_on",
+                    "gavel",
                     Dialog::BanMember {
                         server: sid.clone(),
                         user: uid.clone(),

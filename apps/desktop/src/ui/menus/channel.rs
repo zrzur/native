@@ -54,7 +54,7 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
             let (st, c) = (state.clone(), id.clone());
             out.push(
                 Item::new("create-invite", t("Create invite").into_owned())
-                    .icon("group_add")
+                    .icon("person_add")
                     .on(move |w, cx| hooks::open(Dialog::CreateInvite { channel: c.clone() }, w, cx, &st))
                     .into(),
             );
@@ -89,14 +89,14 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
         let (st, sid, cat) = (state.clone(), sv.clone(), category_of(s, sv, &id));
         out.push(
             Item::new("create-channel", t("Create channel").into_owned())
-                .icon("library_add")
+                .icon("plus")
                 .on(move |w, cx| hooks::open(Dialog::CreateChannel { server: sid.clone(), category: cat.clone() }, w, cx, &st))
                 .into(),
         );
         let (st, sid) = (state.clone(), sv.clone());
         out.push(
             Item::new("create-category", t("Create category").into_owned())
-                .icon("library_add")
+                .icon("folder-plus")
                 .on(move |w, cx| hooks::open(Dialog::CreateCategory { server: sid.clone() }, w, cx, &st))
                 .into(),
         );

@@ -322,7 +322,7 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
                 let (st, sv, u) = (state.clone(), sv.clone(), uid.clone());
                 out.push(
                     Item::new("ban", t("Ban member").into_owned())
-                        .icon("do_not_disturb_on")
+                        .icon("gavel")
                         .destructive()
                         .on(move |w, cx| hooks::open(Dialog::BanMember { server: sv.clone(), user: u.clone() }, w, cx, &st))
                         .into(),
@@ -341,7 +341,7 @@ fn entries(state: &Entity<AppState>, target: &UserMenuTarget, cx: &mut App) -> V
         let (st, u) = (state.clone(), uid.clone());
         out.push(
             Item::new("ban-user", t("Ban user").into_owned())
-                .icon("do_not_disturb_on")
+                .icon("gavel")
                 .destructive()
                 .on(move |w, cx| hooks::open(Dialog::BanNonMember { server: sv.clone(), user: u.clone() }, w, cx, &st))
                 .into(),

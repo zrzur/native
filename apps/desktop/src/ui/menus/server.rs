@@ -208,7 +208,7 @@ fn entries(
         Some(mute) => {
             let (st, sid) = (state.clone(), id.clone());
             let mut item = Item::new("unmute-server", t("Unmute server").into_owned())
-                .icon("do_not_disturb_off")
+                .icon("bell-ringing")
                 .on(move |_, cx| prefs::set_server_mute(&st, &sid, None, cx));
             if let Some(text) = muted_until(&mute) {
                 item = item.sub(text);
@@ -218,7 +218,7 @@ fn entries(
         None => {
             let (st, sid) = (state.clone(), id.clone());
             let row = Item::new("mute-server", t("Mute server").into_owned())
-                .icon("do_not_disturb_on")
+                .icon("bell-slash")
                 .on(move |_, cx| prefs::set_server_mute(&st, &sid, Some(Mute::default()), cx));
             let children = mute_lengths()
                 .into_iter()
@@ -339,7 +339,7 @@ fn entries(
         let (st, sid, me) = (state.clone(), id.clone(), me.clone());
         out.push(
             Item::new("edit-identity", t("Edit your identity").into_owned())
-                .icon("smiley")
+                .icon("user-edit")
                 .on(move |w, cx| hooks::open(Dialog::ServerIdentity { server: sid.clone(), user: me.clone() }, w, cx, &st))
                 .into(),
         );
