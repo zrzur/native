@@ -7096,8 +7096,8 @@
     },
     {
       "path": "apps/desktop/src/ui/tabs/strip.rs",
-      "sha256": "a1adf7b047d6b3232613c4f2a09ed0993e47d90fb2ae6186a75de2cc1a539730",
-      "bytes": 32423,
+      "sha256": "803a42124e824e83c79bfc663c1d558a2e7a0f93c9a7f0dce194c041d81938cb",
+      "bytes": 32897,
       "category": "product-source-or-build-manifest"
     },
     {
