@@ -312,10 +312,17 @@ impl<V: View> ViewElement<V> {
     }
 }
 
+/// (Zrzur) A cached view is drawn again after this long while the window keeps
+/// drawing: its pictures stay "used" in the image caches, and something it
+/// shows that is kept outside an entity is never old for longer.
+const CACHE_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(1);
+
 struct ViewElementState {
     prepaint_range: Range<PrepaintStateIndex>,
     paint_range: Range<PaintIndex>,
     cache_key: ViewElementCacheKey,
+    /// (Zrzur) when it was last drawn for real, see [`CACHE_MAX_AGE`]
+    drawn_at: std::time::Instant,
     /// The entities the view accessed while it was last drawn, in any phase,
     /// restored when its prepaint is reused so the window stays subscribed.
     accessed_entities: FxHashSet<EntityId>,
@@ -547,6 +554,9 @@ fn prepaint_view(
                     && element_state.cache_key.text_style == text_style
                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
                     && !window.dirty_views.contains(&entity_id)
+                    // (Zrzur) nor did anything it read when it was drawn change
+                    && window.dirty_entities.is_disjoint(&element_state.accessed_entities)
+                    && element_state.drawn_at.elapsed() < CACHE_MAX_AGE
                     && !window.refreshing
                 {
                     let prepaint_start = window.prepaint_index();
@@ -575,6 +585,7 @@ fn prepaint_view(
                     Some(element),
                     ViewElementState {
                         accessed_entities,
+                        drawn_at: std::time::Instant::now(),
                         prepaint_range: prepaint_start..prepaint_end,
                         paint_range: PaintIndex::default()..PaintIndex::default(),
                         cache_key: ViewElementCacheKey {

@@ -1026,11 +1026,21 @@ fn interests_file() -> std::path::PathBuf {
     crate::session::data_dir().join("interests-asked.json")
 }
 
+/// The keys of the file, read once (perf: it was read from the disk on every
+/// frame of every server page); [`dismiss_interests`] keeps both the same.
+static DISMISSED: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
 fn dismissed_keys() -> Vec<String> {
-    std::fs::read_to_string(interests_file())
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    DISMISSED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(|| {
+            std::fs::read_to_string(interests_file())
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_default()
+        })
+        .clone()
 }
 
 /// Whether the window was skipped or finished for this server on this device.
@@ -1047,6 +1057,7 @@ fn dismiss_interests(server: &str, user: &str) {
         if let Ok(json) = serde_json::to_string(&list) {
             let _ = std::fs::write(interests_file(), json);
         }
+        *DISMISSED.lock().unwrap_or_else(|e| e.into_inner()) = Some(list);
     }
 }
 

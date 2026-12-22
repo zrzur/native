@@ -154,6 +154,11 @@ pub fn can_reorder(s: &AppState, server: &str) -> bool {
     Perms::new(&s.store).can_in_server(server, Permission::ManageChannel)
 }
 
+/// Whether a channel or category is being dragged (or still landing).
+pub fn dragging() -> bool {
+    with(|st| st.drag.is_some())
+}
+
 /// Start of the server list's drawing: the edge scroll and the slot's place
 /// for this frame, and what the list draws.
 pub fn begin_list(server: &str, enabled: bool, handle: &ScrollHandle) -> Frame {

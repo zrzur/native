@@ -36,6 +36,8 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
             for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
                 let (cmd, rest) = line.split_once(' ').unwrap_or((line, ""));
                 let rest = rest.trim().to_owned();
+                // (perf) when the command came, for `ZRZUR_PERF_FRAMES`
+                gpui::perf_log::line(|| format!("cmd {line}"));
                 // lane panels (ui/panels): `panel-pins`, `panel-threads`,
                 // `panel-search <q>`, `panel-thread <id>`, `panel-close`,
                 // `panel-preview <what> [arg]`
