@@ -82,6 +82,7 @@ pub const CROSS_SYMBOLS: &[&str] = &["gamepad", "crossed-swords", "bow", "sword-
 
 /// The symbol a badge is drawn with: the shield for a cross shape. A crest
 /// takes the starling instead ([`crest_svg`]).
+#[allow(dead_code)] // the picker draws every symbol in its frame
 pub fn drawn_symbol(symbol: &str) -> &str {
     if CROSS_SYMBOLS.contains(&symbol) { "shield" } else { symbol }
 }
@@ -112,6 +113,56 @@ pub fn hex_colour(value: &str) -> Hsla {
         .unwrap_or_else(|_| tok::accent())
 }
 
+/// The flag of Syria (green, white, black, three red stars): the one symbol
+/// with its own colours; the crest's colour is the rim round it.
+pub const FLAG: &str = "syria-flag";
+
+/// Where a symbol sits on a frame (scale, x, y), so that it never leaves it.
+fn place_of(symbol: &str, shape: &str) -> Option<(f32, f32, f32)> {
+    let at = marks::FRAMES.iter().position(|f| *f == shape)?;
+    marks::PLACES.iter().find(|p| p.0 == symbol).map(|p| p.1[at])
+}
+
+/// Whether a symbol looks right on a frame: the picker offers no other pair.
+pub fn suits(symbol: &str, shape: &str) -> bool {
+    !marks::TOO_SMALL.iter().any(|(s, frames)| *s == symbol && frames.contains(&shape))
+}
+
+/// Whether a second colour can be seen on the first (WCAG contrast).
+pub fn colours_suit(colour: &str, accent: &str) -> bool {
+    let light = |c: &str| {
+        let v = u32::from_str_radix(tone(c).0.trim_start_matches('#'), 16).unwrap_or(0);
+        let part = |shift: u32| {
+            let x = ((v >> shift) & 255) as f32 / 255.;
+            if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0) + 0.05
+    };
+    let (a, b) = (light(colour), light(accent));
+    a.max(b) / a.min(b) >= 1.6
+}
+
+/// A five-pointed star as a path.
+fn star(cx: f32, cy: f32, r: f32) -> String {
+    let points: Vec<String> = (0..10)
+        .map(|i| {
+            let r = if i % 2 == 0 { r } else { r * 0.382 };
+            let a = std::f32::consts::PI * i as f32 / 5.;
+            format!("{:.2} {:.2}", cx + r * a.sin(), cy - r * a.cos())
+        })
+        .collect();
+    format!("M{}Z", points.join("L"))
+}
+
+/// The flag, cut to the frame and a little smaller than it.
+fn flag_svg(shape: &(&str, &str, f32, f32)) -> String {
+    let (name, outline, ..) = *shape;
+    let stars: String = [18., 32., 46.].iter().map(|x| star(*x, 32.4, 6.4)).collect();
+    format!(
+        r##"<defs><clipPath id="f-{name}"><path d="{outline}"/></clipPath></defs><g transform="translate(3.2 3.2) scale(.9)"><g clip-path="url(#f-{name})"><path d="M0 0H64V64H0Z" fill="#ffffff"/><path d="M0 0H64V22H0Z" fill="#007a3d"/><path d="M0 42H64V64H0Z" fill="#0b0c10"/><path d="{stars}" fill="#ce1126"/></g></g>"##
+    )
+}
+
 /// The SVG of a crest on the 64 grid (`TeamCrest` with `crestOf`).
 fn crest_svg(c: &Crest, size: f32) -> String {
     let shape = shapes().find(|s| s.0 == c.shape).unwrap_or(&data::SHAPE_PATHS[0]);
@@ -131,7 +182,12 @@ fn crest_svg(c: &Crest, size: f32) -> String {
     let mut o = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 64 64"><path d="{outline}" fill="{frame}"/>"#
     );
+    if matches!(colour, "obsidian" | "night") {
+        // a fine edge, so a dark frame is not lost on a dark page
+        o.push_str(&format!(r##"<path d="{outline}" fill="none" stroke="#ffffff" stroke-opacity=".2" stroke-width="1.2"/>"##));
+    }
     match shape.0 {
+        _ if c.symbol == FLAG => {}
         "roundel" => o.push_str(&format!(
             r#"<circle cx="32" cy="32" r="25.5" fill="none" stroke="{glyph}" stroke-width="2.4"/>"#
         )),
@@ -146,21 +202,31 @@ fn crest_svg(c: &Crest, size: f32) -> String {
     }
     // a cross shape becomes the starling here: the shield would sit in a shield
     let symbol = if CROSS_SYMBOLS.contains(&c.symbol.as_str()) { "starling" } else { c.symbol.as_str() };
-    if let Some((_, d, even_odd, _)) = marks::MARKS.iter().find(|m| m.0 == symbol) {
-        let k = 0.9 * scale;
-        let rule = if *even_odd { "evenodd" } else { "nonzero" };
+    let placed = place_of(symbol, shape.0);
+    if symbol == FLAG {
+        o.push_str(&flag_svg(shape));
+    } else if let (Some((_, d)), Some((k, x, y))) = (marks::WORDS.iter().find(|m| m.0 == symbol), placed) {
         o.push_str(&format!(
-            r#"<path transform="translate({} {}) scale({k})" d="{d}" fill="{glyph}" fill-rule="{rule}"/>"#,
-            32. - 24. * k,
-            y - 24. * k
+            r#"<path transform="translate({x} {y}) scale({k})" d="{d}" fill="{glyph}"/>"#
         ));
+    } else if let (Some((_, pieces)), Some((k, x, y))) = (marks::SYMBOLS.iter().find(|m| m.0 == symbol), placed) {
+        o.push_str(&format!(r#"<g transform="translate({x} {y}) scale({k})">"#));
+        for (cut, d) in *pieces {
+            if *cut {
+                o.push_str(&format!(r#"<path d="{d}" fill="{frame}"/>"#));
+            } else {
+                // the gap round a piece, then the piece
+                o.push_str(&format!(
+                    r#"<path d="{d}" fill="{frame}" stroke="{frame}" stroke-width="{}" stroke-linejoin="round"/><path d="{d}" fill="{glyph}"/>"#,
+                    marks::GAP
+                ));
+            }
+        }
+        o.push_str("</g>");
     } else if let Some(e) = data::EMBLEMS.iter().find(|e| e.0 == symbol) {
         let k = 0.9 * scale;
-        o.push_str(&format!(
-            r#"<g transform="translate({} {}) scale({k})">"#,
-            32. - 24. * k,
-            y - 24. * k
-        ));
+        let (k, x, y) = placed.unwrap_or((k, 32. - 24. * k, y - 24. * k));
+        o.push_str(&format!(r#"<g transform="translate({x} {y}) scale({k})">"#));
         for (d, w) in e.4 {
             o.push_str(&format!(
                 r#"<path d="{d}" fill="none" stroke="{glyph}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>"#
@@ -208,6 +274,7 @@ fn crest_svg(c: &Crest, size: f32) -> String {
 }
 
 /// A badge symbol alone (`TeamBadge`), in `color`, on the 24 grid.
+#[allow(dead_code)] // the picker draws every symbol in its frame
 fn badge_svg(name: &str, size: f32, color: &str) -> String {
     let b = data::BADGES.iter().find(|b| b.0 == badge_of(drawn_symbol(name))).unwrap_or(&data::BADGES[0]);
     let s = size; // GPUI draws an SVG picture at 2x its own size already
@@ -254,6 +321,7 @@ pub fn crest(c: &Crest, size: f32) -> gpui::Img {
 }
 
 /// `TeamBadge`, `size` px, in `color` (`#rrggbb`).
+#[allow(dead_code)] // the picker draws every symbol in its frame
 pub fn badge(name: &str, size: f32, color: &str) -> gpui::Img {
     let key = format!("badge|{name}|{size}|{color}");
     img(cached(key, || badge_svg(name, size, color))).size(px(size)).flex_none()
@@ -571,16 +639,44 @@ mod tests {
     #[test]
     fn every_symbol_and_frame_has_its_art() {
         use zrzur_logic::client::teams as lists;
-        let drawn = |s: &str| marks::MARKS.iter().any(|m| m.0 == s) || data::EMBLEMS.iter().any(|e| e.0 == s);
+        let new = || marks::SYMBOLS.iter().map(|m| m.0).chain(marks::WORDS.iter().map(|m| m.0)).chain([FLAG]);
+        let drawn = |s: &str| new().any(|m| m == s) || data::EMBLEMS.iter().any(|e| e.0 == s);
         for symbol in lists::team_crest_figures() {
             assert!(drawn(symbol), "{symbol} has no art");
         }
-        for (symbol, ..) in marks::MARKS {
-            assert!(lists::team_crest_figures().any(|f| f == *symbol), "{symbol} is not in the core's list");
-            assert!(!CROSS_SYMBOLS.contains(symbol));
+        for symbol in new() {
+            assert!(lists::team_crest_figures().any(|f| f == symbol), "{symbol} is not in the core's list");
+            assert!(!CROSS_SYMBOLS.contains(&symbol));
         }
         let frames: Vec<_> = shapes().map(|s| s.0).collect();
         assert_eq!(frames, lists::TEAM_CREST_SHAPES);
+        assert_eq!(frames, marks::FRAMES);
+        for symbol in new().filter(|s| *s != FLAG) {
+            assert!(frames.iter().all(|f| place_of(symbol, f).is_some()), "{symbol} has no place");
+        }
+        for (symbol, small) in marks::TOO_SMALL {
+            assert!(small.iter().all(|f| frames.contains(f)) && small.len() * 2 < frames.len(), "{symbol}");
+            assert!(suits(symbol, "heater") && !suits(symbol, small[0]));
+        }
+    }
+
+    #[test]
+    fn a_second_colour_can_be_seen() {
+        assert!(!colours_suit("obsidian", "night") && !colours_suit("crimson", "raspberry"));
+        assert!(colours_suit("obsidian", "gold") && colours_suit("night", "silver"));
+        for c in data::COLOURS {
+            assert!(!colours_suit(c, c));
+            assert!(data::COLOURS.iter().filter(|a| colours_suit(c, a)).count() >= 6, "{c}");
+        }
+    }
+
+    #[test]
+    fn the_flag_is_cut_to_every_frame() {
+        for (shape, ..) in shapes() {
+            let c = Crest { shape: (*shape).into(), symbol: FLAG.into(), ..Crest::default_new() };
+            let svg = crest_svg(&c, 48.);
+            assert!(svg.contains("clip-path") && svg.contains("#007a3d") && svg.contains("#ce1126"));
+        }
     }
 
     #[test]

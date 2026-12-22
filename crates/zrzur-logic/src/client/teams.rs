@@ -870,8 +870,7 @@ pub fn team_badge_of(value: Option<&str>) -> &'static str {
 pub const TEAM_CREST_SHAPES: &[&str] = &[
     "shield", "round", "hexagon", "diamond", "badge", "pennant", "blade", "royal", "winged",
     "roundel", "star", "chevron",
-    "arch", "dome", "rosette", "sunburst", "banner", "heater", "fang", "horned", "crystal",
-    "octagon",
+    "arch", "dome", "banner", "heater", "fang", "horned", "crystal", "octagon",
 ];
 
 /// Colours of a ready-made crest (`v0::TEAM_CREST_COLOURS`)
@@ -930,31 +929,44 @@ pub const TEAM_CREST_BEASTS: &[&str] = &[
     "bear-head",
 ];
 
+pub const TEAM_CREST_SYRIA: &[&str] = &[
+    "syria-flag", "free-eagle", "syria-map", "syria-dawn", "three-stars", "broken-chains",
+    "tadmur-arch", "hama-noria", "word-suriya", "word-suriya-hurra", "word-new-syria",
+    "word-head-high", "word-free-syrian", "word-hurriya", "word-karama", "word-nasr-win",
+    "word-sham", "word-halab", "word-homs", "word-hama", "word-idlib", "word-latakia",
+    "word-tartus", "word-daraa", "word-suwayda", "word-quneitra", "word-deir-ezzor",
+    "word-raqqa", "word-hasaka",
+];
+pub const TEAM_CREST_DAMASCUS: &[&str] = &[
+    "umayyad-mosque", "qasioun", "damask-rose", "ghouta-tree", "ghouta-fist", "douma-grapes",
+    "ghouta-rescuer", "word-ghouta", "word-ghouta-east", "word-douma", "word-harasta",
+    "word-arbin", "word-zamalka", "word-saqba", "word-kafr-batna", "word-hamouriyah",
+    "word-jisreen", "word-mleha", "word-ein-tarma", "word-misraba", "word-jaramana",
+    "word-mudayra", "word-beit-sawa", "word-marj", "word-jobar", "word-dimashq",
+    "word-rif-dimashq", "word-qasioun", "word-barada", "word-midan", "word-qaboun",
+    "word-barzeh", "word-darayya", "word-moadamiyeh", "word-zabadani", "word-madaya",
+    "word-qalamoun", "word-yabroud", "word-nabek", "word-tall", "word-kisweh", "word-qatana",
+];
 pub const TEAM_CREST_ARABIAN: &[&str] = &[
-    "royal-falcon", "uqab", "moon-falcon", "desert-rider", "asil-horse", "camel", "camel-head",
-    "sultan", "genie", "magic-lamp", "arab-gate", "dallah", "saif", "hilal", "fennec", "ibex",
-    "gazelle", "scorpion", "cobra", "oasis", "citadel", "malwiya", "pyramid", "sphinx",
-    "pharaoh", "anubis", "nile-falcon", "scarab", "girih-eight", "girih-ten", "girih-twelve",
+    "zenobia", "allat-lion", "ayyubid", "saladin-eagle", "mamluk", "raider", "war-horse",
+    "shaheen", "twin-sabres", "aleppo-citadel", "sham-gazelle", "desert-ram", "corsair",
+    "crescent-star",
+];
+pub const TEAM_CREST_WARRIORS: &[&str] = &[
+    "immortal", "savaran", "assyrian", "lamassu", "war-elephant", "golden-pharaoh",
+    "jackal-guard", "leonidas", "centurion", "gladiator", "ronin", "viking-jarl", "shadow-ninja",
+];
+pub const TEAM_CREST_WILD: &[&str] = &[
+    "dire-wolf", "tiger-lord", "leopard", "panther", "falcon-lord", "king-cobra", "silverback",
+    "syrian-bear", "night-owl", "wild-boar", "sand-fox", "scorpion-king",
+];
+pub const TEAM_CREST_LEGENDS: &[&str] = &[
+    "tinnin", "anqa", "black-wyvern", "ifrit", "ghoul", "horned-skull", "sultan-crown",
 ];
 pub const TEAM_CREST_CALLIGRAPHY: &[&str] = &[
     "word-saqr", "word-asad", "word-dhib", "word-nimr", "word-faris", "word-malik", "word-nar",
     "word-batal", "word-nasr", "word-wahsh", "word-izz", "word-hayba", "word-qimma", "word-saif",
     "word-raad", "word-majd",
-];
-pub const TEAM_CREST_WILD: &[&str] = &[
-    "wolf-snarl", "wolf-howl", "lion-roar", "tiger", "eagle-stare", "gorilla", "bull", "rhino",
-    "shark", "shark-bite", "stag", "boar", "elephant", "lynx", "polar-bear", "fox", "raven",
-    "owl", "serpent", "octopus", "spider", "crocodile", "bison", "wasp", "dolphin",
-];
-pub const TEAM_CREST_WARRIORS: &[&str] = &[
-    "spartan", "centurion", "samurai", "oni", "viking", "viking-helm", "warlord", "jouster",
-    "ninja", "rogue", "shadow", "assassin", "pirate", "wizard", "vampire", "golem", "mech",
-    "robot", "astronaut", "gas-mask", "war-mask",
-];
-pub const TEAM_CREST_LEGENDS: &[&str] = &[
-    "horned-dragon", "twin-dragons", "sea-dragon", "wyvern", "hydra", "griffin", "pegasus",
-    "unicorn", "minotaur", "centaur", "werewolf", "bat-demon", "demon-mask", "demon-skull",
-    "skull-king", "dread-skull", "fire-skull", "meteor",
 ];
 
 /// Drawn emblems of a crest, by collection (`v0::TEAM_CREST_FIGURES`)
@@ -964,11 +976,13 @@ pub fn team_crest_figures() -> impl Iterator<Item = &'static str> {
         .chain(TEAM_CREST_SKY)
         .chain(TEAM_CREST_LEVANT)
         .chain(TEAM_CREST_BEASTS)
+        .chain(TEAM_CREST_SYRIA)
+        .chain(TEAM_CREST_DAMASCUS)
         .chain(TEAM_CREST_ARABIAN)
-        .chain(TEAM_CREST_CALLIGRAPHY)
-        .chain(TEAM_CREST_WILD)
         .chain(TEAM_CREST_WARRIORS)
+        .chain(TEAM_CREST_WILD)
         .chain(TEAM_CREST_LEGENDS)
+        .chain(TEAM_CREST_CALLIGRAPHY)
         .copied()
 }
 

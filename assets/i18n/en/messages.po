@@ -52863,6 +52863,16 @@ msgstr "Arabian"
 
 #: apps/desktop/src/ui/team_form.rs
 msgctxt "crest collection"
+msgid "Syria"
+msgstr "Syria"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Damascus and Ghouta"
+msgstr "Damascus and Ghouta"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
 msgid "Calligraphy"
 msgstr "Calligraphy"
 

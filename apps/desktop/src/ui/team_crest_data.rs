@@ -47,6 +47,7 @@ pub const COLOURS: &[&str] = &[
     "bronze",
     "obsidian",
 ];
+#[allow(dead_code)] // checked against the core's list
 pub const ARENA: &[&str] = &[
     "gamepad",
     "headset",
@@ -61,8 +62,11 @@ pub const ARENA: &[&str] = &[
     "rocket-ship",
     "dice",
 ];
+#[allow(dead_code)] // checked against the core's list
 pub const SKY: &[&str] = &["starling", "feather", "wings", "crescent", "comet", "north-star", "storm"];
+#[allow(dead_code)] // checked against the core's list
 pub const LEVANT: &[&str] = &["jasmine", "khatam", "lantern", "khanjar", "saker", "horse", "olive", "palm"];
+#[allow(dead_code)] // checked against the core's list
 pub const BEASTS: &[&str] = &["wolf-head", "lion-head", "eagle-head", "dragon-head", "viper-head", "bear-head"];
 /// (shape, outline, emblem y, scale)
 pub const SHAPE_PATHS: &[(&str, &str, f32, f32)] = &[

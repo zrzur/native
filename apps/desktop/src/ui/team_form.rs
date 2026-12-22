@@ -77,8 +77,9 @@ fn file_id(v: Option<&Value>) -> Option<String> {
     }
 }
 
-/// The picker's collections, in its order: Arabian first (Maher 2026-12-22).
-const SETS: &[&str] = &["arabian", "calligraphy", "beasts", "warriors", "legends", "arena", "sky", "classic"];
+/// The picker's collections, in its order: Arabian first; only
+/// strong symbols, checked one by one (Maher 2026-12-22).
+const SETS: &[&str] = &["arabian", "syria", "damascus", "warriors", "beasts", "legends", "calligraphy", "classic"];
 
 /// `setOf`: the picker collection a symbol is in.
 fn set_of(symbol: &str) -> &'static str {
@@ -99,17 +100,21 @@ fn pickable(list: &[&'static str], keep: Option<&str>) -> Vec<&'static str> {
 
 fn symbols_of(set: &str) -> Vec<&'static str> {
     use crest::marks;
-    let lists: &[&[&'static str]] = match set {
-        "arabian" => &[marks::ARABIAN, data::LEVANT],
-        "calligraphy" => &[marks::CALLIGRAPHY],
-        "beasts" => &[marks::WILD, data::BEASTS],
-        "warriors" => &[marks::WARRIORS],
-        "legends" => &[marks::LEGENDS],
-        "arena" => &[data::ARENA],
-        "sky" => &[data::SKY],
-        _ => &[data::TEAM_BADGES],
+    let list: &[&'static str] = match set {
+        "arabian" => marks::ARABIAN,
+        "syria" => {
+            // all fourteen governorates, Damascus and its countryside too
+            let two = ["word-dimashq", "word-rif-dimashq"];
+            return marks::SYRIA.iter().copied().chain(two).collect();
+        }
+        "damascus" => marks::DAMASCUS,
+        "calligraphy" => marks::CALLIGRAPHY,
+        "beasts" => marks::WILD,
+        "warriors" => marks::WARRIORS,
+        "legends" => marks::LEGENDS,
+        _ => &["starling", "royal-crown", "cup", "lightning", "fire", "wings"],
     };
-    lists.concat()
+    list.to_vec()
 }
 
 /// The form is three steps (Maher 2026-12-22, as planning an event): the
@@ -270,7 +275,7 @@ impl TeamForm {
             note,
             questions: vec![],
             crest: Crest::default_new(),
-            crest_set: set_of(&Crest::default_new().symbol),
+            crest_set: SETS[0],
             server: String::new(),
             region: "All".into(),
             languages: vec![],
@@ -844,6 +849,10 @@ impl TeamForm {
         let mut shapes = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(4.));
         for (shape, ..) in crest::shapes() {
             let chosen = self.crest.shape == *shape;
+            // a frame the symbol gets too small on is not offered
+            if !chosen && !crest::suits(&self.crest.symbol, shape) {
+                continue;
+            }
             let v = view.clone();
             let colour = if chosen { "#ffffff".to_owned() } else { muted.clone() };
             shapes = shapes.child(
@@ -858,18 +867,18 @@ impl TeamForm {
             );
         }
         let v = view.clone();
-        // eight collections: on two lines when they do not fit on one
+        // the collections wrap when they do not fit on one line
         let collection = super::panels::segmented(
             "team-crest-set",
             &self.crest_set,
             vec![
                 ("arabian", t_ctx("crest collection", "Arabian").into_owned()),
-                ("calligraphy", t_ctx("crest collection", "Calligraphy").into_owned()),
-                ("beasts", t_ctx("crest collection", "Beasts").into_owned()),
+                ("syria", t_ctx("crest collection", "Syria").into_owned()),
+                ("damascus", t_ctx("crest collection", "Damascus and Ghouta").into_owned()),
                 ("warriors", t_ctx("crest collection", "Warriors").into_owned()),
+                ("beasts", t_ctx("crest collection", "Beasts").into_owned()),
                 ("legends", t_ctx("crest collection", "Legends").into_owned()),
-                ("arena", t_ctx("crest collection", "Arena").into_owned()),
-                ("sky", t_ctx("crest collection", "Sky").into_owned()),
+                ("calligraphy", t_ctx("crest collection", "Calligraphy").into_owned()),
                 ("classic", t_ctx("crest collection", "Classic").into_owned()),
             ],
             move |set, _, cx| {
@@ -880,34 +889,39 @@ impl TeamForm {
             },
         );
         let mut symbols = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(4.));
-        let classic = self.crest_set == "classic";
-        let glyph = css_hex(tok::fg_primary());
         let keep = self.original.as_ref().and_then(|t| t.get("crest")).and_then(|c| c.get("symbol")).and_then(Value::as_str).map(str::to_owned);
-        for symbol in pickable(&symbols_of(self.crest_set), keep.as_deref()) {
+        let mut offered = pickable(&symbols_of(self.crest_set), keep.as_deref());
+        // a saved symbol the picker no longer offers stays in Classic
+        if self.crest_set == "classic"
+            && let Some(saved) = keep.as_deref().filter(|s| set_of(s) == "classic" && !offered.contains(s))
+            && let Some(saved) = data::EMBLEMS.iter().map(|e| e.0).chain(data::TEAM_BADGES.iter().copied()).find(|s| *s == saved)
+        {
+            offered.push(saved);
+        }
+        for symbol in offered {
             let chosen = self.crest.symbol == symbol;
             let v = view.clone();
-            let pic: AnyElement = if classic {
-                crest::badge(crest::badge_of(symbol), 20., &glyph).into_any_element()
-            } else {
-                crest::crest(
-                    &Crest {
-                        symbol: symbol.to_owned(),
-                        ..self.crest.clone()
-                    },
-                    40.,
-                )
-                .into_any_element()
-            };
+            // on a frame it does not suit, a symbol comes with one it does
+            let frame = if chosen || crest::suits(symbol, &self.crest.shape) { self.crest.shape.clone() } else { "heater".to_owned() };
+            let pic = crest::crest(
+                &Crest {
+                    symbol: symbol.to_owned(),
+                    shape: frame.clone(),
+                    ..self.crest.clone()
+                },
+                48.,
+            );
             symbols = symbols.child(
                 choice(
                     SharedString::from(format!("team-crest-symbol-{symbol}")),
                     chosen,
-                    if classic { 36. } else { 48. },
+                    56.,
                 )
                 .child(pic)
                 .on_click(move |_, _, cx| {
                     v.update(cx, |this, cx| {
                         this.crest.symbol = symbol.to_owned();
+                        this.crest.shape = frame.clone();
                         cx.notify();
                     })
                 }),
@@ -938,6 +952,11 @@ impl TeamForm {
                 } else {
                     self.crest.colour == *colour
                 };
+                // a second colour that cannot be seen on the first is not offered
+                if accent && !chosen && !crest::colours_suit(&self.crest.colour, colour) {
+                    continue;
+                }
+                let dark = matches!(*colour, "obsidian" | "night");
                 let v = view.clone();
                 row = row.child(
                     div()
@@ -950,13 +969,21 @@ impl TeamForm {
                         .cursor_pointer()
                         .bg(crest::colour_flat(colour))
                         .border_2()
-                        .border_color(if chosen { tok::fg_primary() } else { gpui::transparent_black() })
+                        .border_color(match (chosen, dark) {
+                            (true, _) => tok::fg_primary(),
+                            // the darkest ones would be lost on the card
+                            (_, true) => tok::fg_primary().opacity(0.22),
+                            _ => gpui::transparent_black(),
+                        })
                         .on_click(move |_, _, cx| {
                             v.update(cx, |this, cx| {
                                 if accent {
                                     this.crest.accent = Some((*colour).to_owned());
                                 } else {
                                     this.crest.colour = (*colour).to_owned();
+                                    if this.crest.accent.as_deref().is_some_and(|a| !crest::colours_suit(colour, a)) {
+                                        this.crest.accent = None;
+                                    }
                                 }
                                 cx.notify();
                             })

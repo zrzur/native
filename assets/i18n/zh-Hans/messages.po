@@ -51184,6 +51184,16 @@ msgstr "阿拉伯"
 
 #: apps/desktop/src/ui/team_form.rs
 msgctxt "crest collection"
+msgid "Syria"
+msgstr "叙利亚"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Damascus and Ghouta"
+msgstr "大马士革与古塔"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
 msgid "Calligraphy"
 msgstr "书法"
 

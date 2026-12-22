@@ -51184,6 +51184,16 @@ msgstr "Arabe"
 
 #: apps/desktop/src/ui/team_form.rs
 msgctxt "crest collection"
+msgid "Syria"
+msgstr "Syrie"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
+msgid "Damascus and Ghouta"
+msgstr "Damas et la Ghouta"
+
+#: apps/desktop/src/ui/team_form.rs
+msgctxt "crest collection"
 msgid "Calligraphy"
 msgstr "Calligraphie"
 

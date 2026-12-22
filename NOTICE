@@ -40,14 +40,10 @@ Third-party components shipped in this repository:
   - Twemoji 14.0.2 flag pictures (apps/desktop/assets/flags), the set the
     web client ships: Copyright Twitter, Inc. and other contributors,
     CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
-  - Team crest symbols (apps/desktop/src/ui/team_crest_marks.rs): icons made by
-    Lorc, Delapouite, Caro Asercion, DarkZaitzev and Skoll, available on
-    https://game-icons.net, CC BY 3.0
-    (https://creativecommons.org/licenses/by/3.0/), changed by Zrzur: fitted
-    to the crest's grid and coloured. Each symbol names its author and icon in
-    the file. The calligraphy symbols are words set in Rakkas (Copyright 2016
-    Zeynep Akay) and Lalezar (Copyright 2015 The Lalezar
-    Project Authors), SIL Open Font License 1.1, kept as outlines.
+  - Team crest words (apps/desktop/src/ui/team_crest_marks.rs): Arabic words
+    set in Blaka (Copyright 2019 The Blaka Project Authors), SIL Open
+    Font License 1.1, kept as outlines. The flag of Syria is drawn from its
+    public description. The other crest symbols are Zrzur's own.
   - Interface sounds (apps/desktop/assets/sounds): the web client's sounds,
     from Stoat's for-web (assets_fallback/sounds), AGPL-3.0.
   - Fonts (apps/desktop/assets/fonts), SIL Open Font License 1.1, each
