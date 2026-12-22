@@ -234,8 +234,10 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
 }
 
 thread_local! {
-    /// (fixK) a redraw is on its way for the call timers on screen
-    static TICKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// (fixK) the windows (by native handle) with a redraw on its way for the
+    /// call timers they show: the main window, and "open in a new window"
+    /// side windows, which draw the channel list too (`tabs/side.rs`)
+    static TICKING: std::cell::RefCell<std::collections::HashSet<isize>> = std::cell::RefCell::new(Default::default());
 }
 
 /// (fixK) Discord's call timer on a voice channel's row: how long the call
@@ -258,21 +260,25 @@ pub fn call_timer(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<A
 /// screen, on another desktop) the second passes without a redraw, and the
 /// time catches up once it shows again. A room that always has someone in it
 /// (a bot in the Listening room) had the whole window drawn once a second
-/// behind other windows: 1-2 % of a core for a time nobody saw.
+/// behind other windows: 1-2 % of a core for a time nobody saw. Each window
+/// waits for itself and redraws only itself; a window that is closed ends
+/// its wait (`sight::keep_waiting`).
 pub fn tick_each_second() -> gpui::Canvas<()> {
     gpui::canvas(
         |_, window, cx: &mut App| {
-            if !TICKING.with(|t| t.replace(true)) {
-                let hwnd = crate::overlay::win::hwnd_of(window);
+            let hwnd = crate::overlay::win::hwnd_of(window);
+            if TICKING.with(|t| t.borrow_mut().insert(hwnd)) {
+                let handle = window.window_handle();
                 cx.spawn(async move |cx| {
                     loop {
                         cx.background_executor().timer(Duration::from_millis(1000)).await;
-                        if !crate::platform::sight::out_of_view(hwnd) {
+                        if !crate::platform::sight::keep_waiting(hwnd) {
                             break;
                         }
                     }
-                    TICKING.with(|t| t.set(false));
-                    let _ = cx.update(|cx| cx.refresh_windows());
+                    TICKING.with(|t| t.borrow_mut().remove(&hwnd));
+                    // gone with its window: nothing to redraw
+                    let _ = cx.update(|cx| handle.update(cx, |_, window, _| window.refresh()));
                 })
                 .detach();
             }

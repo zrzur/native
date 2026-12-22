@@ -49,6 +49,25 @@ pub fn out_of_view(_hwnd: isize) -> bool {
     false
 }
 
+/// A timer waiting on this window keeps waiting: the window still exists and
+/// cannot be seen. A closed window (its handle dead) ends the wait, so the
+/// timer is never stuck on a window that is gone.
+pub fn keep_waiting(hwnd: isize) -> bool {
+    alive(hwnd) && out_of_view(hwnd)
+}
+
+/// The window behind this handle still exists (`IsWindow`); no handle (0,
+/// or not Windows) counts as alive and never as out of view
+#[cfg(windows)]
+pub fn alive(hwnd: isize) -> bool {
+    hwnd == 0 || imp::alive(hwnd)
+}
+
+#[cfg(not(windows))]
+pub fn alive(_hwnd: isize) -> bool {
+    true
+}
+
 #[cfg(windows)]
 mod imp {
     use std::ffi::c_void;
@@ -66,6 +85,7 @@ mod imp {
     unsafe extern "system" {
         fn IsWindowVisible(hwnd: *mut c_void) -> i32;
         fn IsIconic(hwnd: *mut c_void) -> i32;
+        fn IsWindow(hwnd: *mut c_void) -> i32;
         fn GetWindow(hwnd: *mut c_void, cmd: u32) -> *mut c_void;
         fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
         fn GetWindowRect(hwnd: *mut c_void, rect: *mut Rect) -> i32;
@@ -100,6 +120,10 @@ mod imp {
     fn rect_of(h: *mut c_void) -> Option<Rect> {
         let mut r = Rect { l: 0, t: 0, r: 0, b: 0 };
         (unsafe { GetWindowRect(h, &mut r) } != 0).then_some(r)
+    }
+
+    pub fn alive(hwnd: isize) -> bool {
+        unsafe { IsWindow(hwnd as *mut c_void) != 0 }
     }
 
     pub fn out_of_view(hwnd: isize) -> bool {
@@ -150,6 +174,20 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A window that was closed: its handle is dead, `IsWindowVisible`
+    /// answers 0 ("hidden"), and the wait must still end
+    #[cfg(windows)]
+    #[test]
+    fn a_closed_window_ends_the_wait() {
+        // a handle no window has (handles are multiples of 2 well below this)
+        let dead: isize = 0x7fff_fff1;
+        assert!(!alive(dead));
+        assert!(out_of_view(dead), "a dead handle reads as hidden");
+        assert!(!keep_waiting(dead));
+        // no handle at all: never waits
+        assert!(!keep_waiting(0));
+    }
 
     const SCREEN: Rect = Rect { l: 0, t: 0, r: 1920, b: 1080 };
 
