@@ -52856,32 +52856,52 @@ msgstr "Its own conversation beside the channel."
 msgid "Choose when it is sent."
 msgstr "Choose when it is sent."
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Arabian"
 msgstr "Arabian"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Syria"
 msgstr "Syria"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
-msgid "Damascus and Ghouta"
-msgstr "Damascus and Ghouta"
+msgid "Damascus"
+msgstr "Damascus"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
-msgid "Calligraphy"
-msgstr "Calligraphy"
+msgid "Ghouta"
+msgstr "Ghouta"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "Arab flags"
+msgstr "Arab flags"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "Arab countries"
+msgstr "Arab countries"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "World flags"
+msgstr "World flags"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "World countries"
+msgstr "World countries"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Warriors"
 msgstr "Warriors"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Legends"
 msgstr "Legends"

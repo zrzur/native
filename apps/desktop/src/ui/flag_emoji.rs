@@ -233,6 +233,12 @@ pub fn image(key: &'static str) -> Option<Arc<gpui::Image>> {
     }))
 }
 
+/// The flag's SVG text (a team's crest cuts it to its frame).
+pub fn svg(key: &str) -> Option<&'static str> {
+    let i = FLAGS.binary_search_by(|(k, _)| (*k).cmp(key)).ok()?;
+    std::str::from_utf8(FLAGS[i].1).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

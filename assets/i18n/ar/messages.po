@@ -53019,32 +53019,52 @@ msgstr "محادثة مستقلة بجانب القناة."
 msgid "Choose when it is sent."
 msgstr "اختر وقت الإرسال."
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Arabian"
 msgstr "عربي"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Syria"
 msgstr "سوريا"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
-msgid "Damascus and Ghouta"
-msgstr "دمشق والغوطة"
+msgid "Damascus"
+msgstr "دمشق"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
-msgid "Calligraphy"
-msgstr "خط عربي"
+msgid "Ghouta"
+msgstr "الغوطة"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "Arab flags"
+msgstr "أعلام عربية"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "Arab countries"
+msgstr "أسماء الدول العربية"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "World flags"
+msgstr "أعلام العالم"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "World countries"
+msgstr "أسماء دول العالم"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Warriors"
 msgstr "محاربون"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Legends"
 msgstr "أساطير"

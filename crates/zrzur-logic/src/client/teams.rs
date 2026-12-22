@@ -930,22 +930,68 @@ pub const TEAM_CREST_BEASTS: &[&str] = &[
 ];
 
 pub const TEAM_CREST_SYRIA: &[&str] = &[
-    "syria-flag", "free-eagle", "syria-map", "syria-dawn", "three-stars", "broken-chains",
-    "tadmur-arch", "hama-noria", "word-suriya", "word-suriya-hurra", "word-new-syria",
-    "word-head-high", "word-free-syrian", "word-hurriya", "word-karama", "word-nasr-win",
-    "word-sham", "word-halab", "word-homs", "word-hama", "word-idlib", "word-latakia",
-    "word-tartus", "word-daraa", "word-suwayda", "word-quneitra", "word-deir-ezzor",
-    "word-raqqa", "word-hasaka",
+    "syria-map", "syria-dawn", "broken-chains", "tadmur-arch", "hama-noria", "word-suriya",
+    "word-halab", "word-homs", "word-hama", "word-latakia", "word-tartus", "word-idlib",
+    "word-daraa", "word-suwayda", "word-quneitra", "word-deir-ezzor", "word-raqqa",
+    "word-hasaka", "word-qamishli", "word-manbij", "word-al-bab", "word-salamiyah",
+    "word-maarra", "word-jableh", "word-tadmur",
 ];
 pub const TEAM_CREST_DAMASCUS: &[&str] = &[
-    "umayyad-mosque", "qasioun", "damask-rose", "ghouta-tree", "ghouta-fist", "douma-grapes",
-    "ghouta-rescuer", "word-ghouta", "word-ghouta-east", "word-douma", "word-harasta",
-    "word-arbin", "word-zamalka", "word-saqba", "word-kafr-batna", "word-hamouriyah",
-    "word-jisreen", "word-mleha", "word-ein-tarma", "word-misraba", "word-jaramana",
-    "word-mudayra", "word-beit-sawa", "word-marj", "word-jobar", "word-dimashq",
-    "word-rif-dimashq", "word-qasioun", "word-barada", "word-midan", "word-qaboun",
-    "word-barzeh", "word-darayya", "word-moadamiyeh", "word-zabadani", "word-madaya",
-    "word-qalamoun", "word-yabroud", "word-nabek", "word-tall", "word-kisweh", "word-qatana",
+    "umayyad-mosque", "qasioun", "word-dimashq", "word-rif-dimashq", "word-sham", "word-midan",
+    "word-qaboun", "word-barzeh", "word-zabadani", "word-madaya", "word-qalamoun",
+    "word-yabroud", "word-nabek", "word-tall", "word-qatana",
+];
+pub const TEAM_CREST_GHOUTA: &[&str] = &[
+    "ghouta-tree", "ghouta-fist", "ghouta-rescuer", "douma-grapes", "word-ghouta",
+    "word-ghouta-east", "word-douma", "word-harasta", "word-arbin", "word-zamalka", "word-saqba",
+    "word-kafr-batna", "word-hamouriyah", "word-jisreen", "word-mleha", "word-ein-tarma",
+    "word-misraba", "word-mudayra", "word-beit-sawa", "word-hazzeh", "word-aftris", "word-jobar",
+    "word-jaramana", "word-zabdin", "word-adra", "word-rihan", "word-shifuniyah", "word-maydaa",
+    "word-tal-swan", "word-hawsh-nasri", "word-hawsh-dawahira", "word-hawsh-fara",
+    "word-hufayr-tahta", "word-wafidin", "word-dahiyat-harasta", "word-shabaa",
+    "word-deir-asafir", "word-hutaytat-turkman", "word-hawsh-sultan", "word-sahba", "word-marj",
+    "word-marj-sultan", "word-nashabiyah", "word-otaybah", "word-ahmadiyah", "word-bahariyah",
+    "word-bilaliyah", "word-beit-nayim", "word-bzeineh", "word-deir-salman",
+    "word-harasta-qantara", "word-jarba", "word-khamisiyah", "word-mansoura", "word-nawla",
+    "word-abadah", "word-autaya", "word-qasimiyah", "word-qisa", "word-salihiyah",
+    "word-wadyan-rabi", "word-zamaniyah", "word-harran-awamid", "word-judaydat-khas",
+    "word-kafrayn", "word-ghizlaniyah", "word-hayjanah", "word-qarahta", "word-sakka",
+    "word-ghasulah", "word-dalbeh", "word-bitariyah", "word-deir-hajar", "word-tal-maskan",
+    "word-babbila", "word-yalda", "word-beit-sahem", "word-aqraba", "word-hujayrah",
+    "word-sbeneh", "word-buwaydah", "word-najha", "word-sayyidah-zaynab", "word-dhiyabiyah",
+    "word-darayya", "word-moadamiyeh", "word-sahnaya", "word-ashrafiyat-sahnaya", "word-kisweh",
+    "word-mezzeh", "word-kafr-souseh", "word-khan-dannun", "word-zakiyah", "word-harjalah",
+    "word-deir-khabiyah", "word-deir-ali", "word-damin", "word-mubarakah", "word-qarmashiyah",
+    "word-bayyad", "word-malikiyah", "word-husayniyah", "word-bahdaliyah", "word-hawsh-sahya",
+    "word-khirbet-ward", "word-muallaqah", "word-judaydat-artouz", "word-taybah",
+    "word-ein-bayda", "word-shaqhab", "word-muqaylibah", "word-adliyah", "word-maranah",
+];
+pub const TEAM_CREST_COUNTRY_NAMES: &[&str] = &[
+    "name-sa", "name-ae", "name-qa", "name-kw", "name-bh", "name-om", "name-ye", "name-iq",
+    "name-sy", "name-lb", "name-jo", "name-ps", "name-eg", "name-sd", "name-ly", "name-tn",
+    "name-dz", "name-ma", "name-mr", "name-so", "name-dj", "name-km", "name-ad", "name-af",
+    "name-ag", "name-al", "name-am", "name-ao", "name-ar", "name-at", "name-au", "name-az",
+    "name-ba", "name-bb", "name-bd", "name-be", "name-bf", "name-bg", "name-bi", "name-bj",
+    "name-bn", "name-bo", "name-br", "name-bs", "name-bt", "name-bw", "name-by", "name-bz",
+    "name-ca", "name-cd", "name-cf", "name-cg", "name-ch", "name-ci", "name-cl", "name-cm",
+    "name-cn", "name-co", "name-cr", "name-cu", "name-cv", "name-cy", "name-cz", "name-de",
+    "name-dk", "name-dm", "name-do", "name-ec", "name-ee", "name-er", "name-es", "name-et",
+    "name-fi", "name-fj", "name-fm", "name-fr", "name-ga", "name-gb", "name-gd", "name-ge",
+    "name-gh", "name-gm", "name-gn", "name-gq", "name-gr", "name-gt", "name-gw", "name-gy",
+    "name-hn", "name-hr", "name-ht", "name-hu", "name-id", "name-ie", "name-in", "name-ir",
+    "name-is", "name-it", "name-jm", "name-jp", "name-ke", "name-kg", "name-kh", "name-ki",
+    "name-kn", "name-kp", "name-kr", "name-kz", "name-la", "name-lc", "name-li", "name-lk",
+    "name-lr", "name-ls", "name-lt", "name-lu", "name-lv", "name-mc", "name-md", "name-me",
+    "name-mg", "name-mh", "name-mk", "name-ml", "name-mm", "name-mn", "name-mt", "name-mu",
+    "name-mv", "name-mw", "name-mx", "name-my", "name-mz", "name-na", "name-ne", "name-ng",
+    "name-ni", "name-nl", "name-no", "name-np", "name-nr", "name-nz", "name-pa", "name-pe",
+    "name-pg", "name-ph", "name-pk", "name-pl", "name-pt", "name-pw", "name-py", "name-ro",
+    "name-rs", "name-ru", "name-rw", "name-sb", "name-sc", "name-se", "name-sg", "name-si",
+    "name-sk", "name-sl", "name-sm", "name-sn", "name-sr", "name-ss", "name-st", "name-sv",
+    "name-sz", "name-td", "name-tg", "name-th", "name-tj", "name-tl", "name-tm", "name-to",
+    "name-tr", "name-tt", "name-tv", "name-tz", "name-ua", "name-ug", "name-us", "name-uy",
+    "name-uz", "name-va", "name-vc", "name-ve", "name-vn", "name-vu", "name-ws", "name-za",
+    "name-zm", "name-zw",
 ];
 pub const TEAM_CREST_ARABIAN: &[&str] = &[
     "zenobia", "allat-lion", "ayyubid", "saladin-eagle", "mamluk", "raider", "war-horse",
@@ -963,10 +1009,32 @@ pub const TEAM_CREST_WILD: &[&str] = &[
 pub const TEAM_CREST_LEGENDS: &[&str] = &[
     "tinnin", "anqa", "black-wyvern", "ifrit", "ghoul", "horned-skull", "sultan-crown",
 ];
-pub const TEAM_CREST_CALLIGRAPHY: &[&str] = &[
-    "word-saqr", "word-asad", "word-dhib", "word-nimr", "word-faris", "word-malik", "word-nar",
-    "word-batal", "word-nasr", "word-wahsh", "word-izz", "word-hayba", "word-qimma", "word-saif",
-    "word-raad", "word-majd",
+pub const TEAM_CREST_FLAGS: &[&str] = &[
+    "flag-sa", "flag-ae", "flag-qa", "flag-kw", "flag-bh", "flag-om", "flag-ye", "flag-iq",
+    "flag-sy", "flag-lb", "flag-jo", "flag-ps", "flag-eg", "flag-sd", "flag-ly", "flag-tn",
+    "flag-dz", "flag-ma", "flag-mr", "flag-so", "flag-dj", "flag-km", "flag-ad", "flag-af",
+    "flag-ag", "flag-al", "flag-am", "flag-ao", "flag-ar", "flag-at", "flag-au", "flag-az",
+    "flag-ba", "flag-bb", "flag-bd", "flag-be", "flag-bf", "flag-bg", "flag-bi", "flag-bj",
+    "flag-bn", "flag-bo", "flag-br", "flag-bs", "flag-bt", "flag-bw", "flag-by", "flag-bz",
+    "flag-ca", "flag-cd", "flag-cf", "flag-cg", "flag-ch", "flag-ci", "flag-cl", "flag-cm",
+    "flag-cn", "flag-co", "flag-cr", "flag-cu", "flag-cv", "flag-cy", "flag-cz", "flag-de",
+    "flag-dk", "flag-dm", "flag-do", "flag-ec", "flag-ee", "flag-er", "flag-es", "flag-et",
+    "flag-fi", "flag-fj", "flag-fm", "flag-fr", "flag-ga", "flag-gb", "flag-gd", "flag-ge",
+    "flag-gh", "flag-gm", "flag-gn", "flag-gq", "flag-gr", "flag-gt", "flag-gw", "flag-gy",
+    "flag-hn", "flag-hr", "flag-ht", "flag-hu", "flag-id", "flag-ie", "flag-in", "flag-ir",
+    "flag-is", "flag-it", "flag-jm", "flag-jp", "flag-ke", "flag-kg", "flag-kh", "flag-ki",
+    "flag-kn", "flag-kp", "flag-kr", "flag-kz", "flag-la", "flag-lc", "flag-li", "flag-lk",
+    "flag-lr", "flag-ls", "flag-lt", "flag-lu", "flag-lv", "flag-mc", "flag-md", "flag-me",
+    "flag-mg", "flag-mh", "flag-mk", "flag-ml", "flag-mm", "flag-mn", "flag-mt", "flag-mu",
+    "flag-mv", "flag-mw", "flag-mx", "flag-my", "flag-mz", "flag-na", "flag-ne", "flag-ng",
+    "flag-ni", "flag-nl", "flag-no", "flag-np", "flag-nr", "flag-nz", "flag-pa", "flag-pe",
+    "flag-pg", "flag-ph", "flag-pk", "flag-pl", "flag-pt", "flag-pw", "flag-py", "flag-ro",
+    "flag-rs", "flag-ru", "flag-rw", "flag-sb", "flag-sc", "flag-se", "flag-sg", "flag-si",
+    "flag-sk", "flag-sl", "flag-sm", "flag-sn", "flag-sr", "flag-ss", "flag-st", "flag-sv",
+    "flag-sz", "flag-td", "flag-tg", "flag-th", "flag-tj", "flag-tl", "flag-tm", "flag-to",
+    "flag-tr", "flag-tt", "flag-tv", "flag-tz", "flag-ua", "flag-ug", "flag-us", "flag-uy",
+    "flag-uz", "flag-va", "flag-vc", "flag-ve", "flag-vn", "flag-vu", "flag-ws", "flag-za",
+    "flag-zm", "flag-zw",
 ];
 
 /// Drawn emblems of a crest, by collection (`v0::TEAM_CREST_FIGURES`)
@@ -978,11 +1046,13 @@ pub fn team_crest_figures() -> impl Iterator<Item = &'static str> {
         .chain(TEAM_CREST_BEASTS)
         .chain(TEAM_CREST_SYRIA)
         .chain(TEAM_CREST_DAMASCUS)
+        .chain(TEAM_CREST_GHOUTA)
+        .chain(TEAM_CREST_COUNTRY_NAMES)
         .chain(TEAM_CREST_ARABIAN)
         .chain(TEAM_CREST_WARRIORS)
         .chain(TEAM_CREST_WILD)
         .chain(TEAM_CREST_LEGENDS)
-        .chain(TEAM_CREST_CALLIGRAPHY)
+        .chain(TEAM_CREST_FLAGS)
         .copied()
 }
 

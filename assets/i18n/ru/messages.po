@@ -51177,32 +51177,52 @@ msgstr "Отдельный разговор рядом с каналом."
 msgid "Choose when it is sent."
 msgstr "Выбери время отправки."
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Arabian"
 msgstr "Арабские"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Syria"
 msgstr "Сирия"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
-msgid "Damascus and Ghouta"
-msgstr "Дамаск и Гута"
+msgid "Damascus"
+msgstr "Дамаск"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
-msgid "Calligraphy"
-msgstr "Каллиграфия"
+msgid "Ghouta"
+msgstr "Гута"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "Arab flags"
+msgstr "Арабские флаги"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "Arab countries"
+msgstr "Арабские страны"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "World flags"
+msgstr "Флаги мира"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
+msgctxt "crest collection"
+msgid "World countries"
+msgstr "Страны мира"
+
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Warriors"
 msgstr "Воины"
 
-#: apps/desktop/src/ui/team_form.rs
+#: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
 msgid "Legends"
 msgstr "Легенды"

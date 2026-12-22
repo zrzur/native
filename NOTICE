@@ -42,8 +42,9 @@ Third-party components shipped in this repository:
     CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
   - Team crest words (apps/desktop/src/ui/team_crest_marks.rs): Arabic words
     set in Blaka (Copyright 2019 The Blaka Project Authors), SIL Open
-    Font License 1.1, kept as outlines. The flag of Syria is drawn from its
-    public description. The other crest symbols are Zrzur's own.
+    Font License 1.1, kept as outlines. The flags on crests are the Twemoji
+    flags named above; Syria's is drawn by Zrzur. The other crest symbols
+    are Zrzur's own.
   - Interface sounds (apps/desktop/assets/sounds): the web client's sounds,
     from Stoat's for-web (assets_fallback/sounds), AGPL-3.0.
   - Fonts (apps/desktop/assets/fonts), SIL Open Font License 1.1, each

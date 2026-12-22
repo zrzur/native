@@ -34,6 +34,9 @@ use super::team_page::{
 use super::teams::{PLAY_LANGUAGES, REGIONS, open_saved, region_label};
 use crate::state::{AppState, Phase};
 
+#[path = "team_crest_picker.rs"]
+mod picker;
+
 /// `TEAM_LIMITS`
 mod limits {
     pub const NAME_MIN: usize = 2;
@@ -77,49 +80,12 @@ fn file_id(v: Option<&Value>) -> Option<String> {
     }
 }
 
-/// The picker's collections, in its order: Arabian first; only
-/// strong symbols, checked one by one (Maher 2026-12-22).
-const SETS: &[&str] = &["arabian", "syria", "damascus", "warriors", "beasts", "legends", "calligraphy", "classic"];
-
-/// `setOf`: the picker collection a symbol is in.
-fn set_of(symbol: &str) -> &'static str {
-    SETS.iter().copied().find(|set| symbols_of(set).contains(&symbol)).unwrap_or("classic")
-}
-
-/// Crest symbols with a cross in them ([`crest::CROSS_SYMBOLS`]) are left
-/// out of the picker for new choices (no cross shapes, design rules). A team
-/// that already has one keeps it (and it is drawn as the starling). The
-/// shield is left out too: a shield in a shield (Maher 2026-12-22).
-use crest::CROSS_SYMBOLS;
-
-/// `pickableCrestSymbols`: the symbols of a list the picker offers, no
-/// cross shapes except `keep`, the symbol the team has saved
-fn pickable(list: &[&'static str], keep: Option<&str>) -> Vec<&'static str> {
-    list.iter().copied().filter(|s| Some(*s) == keep || (*s != "shield" && !CROSS_SYMBOLS.contains(s))).collect()
-}
-
-fn symbols_of(set: &str) -> Vec<&'static str> {
-    use crest::marks;
-    let list: &[&'static str] = match set {
-        "arabian" => marks::ARABIAN,
-        "syria" => {
-            // all fourteen governorates, Damascus and its countryside too
-            let two = ["word-dimashq", "word-rif-dimashq"];
-            return marks::SYRIA.iter().copied().chain(two).collect();
-        }
-        "damascus" => marks::DAMASCUS,
-        "calligraphy" => marks::CALLIGRAPHY,
-        "beasts" => marks::WILD,
-        "warriors" => marks::WARRIORS,
-        "legends" => marks::LEGENDS,
-        _ => &["starling", "royal-crown", "cup", "lightning", "fire", "wings"],
-    };
-    list.to_vec()
-}
-
 /// The form is three steps (Maher 2026-12-22, as planning an event): the
 /// crest and name with its server, about the team, and recruiting.
 const LAST_STEP: usize = 2;
+
+/// A row of the symbol list, px.
+const CREST_ROW: f32 = 60.;
 
 /// The step the next form opens at (`team-new <1-3>`, development only).
 pub static OPEN_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -198,7 +164,11 @@ pub struct TeamForm {
     note: Entity<InputState>,
     questions: Vec<Entity<InputState>>,
     crest: Crest,
+    /// The section of the symbol list last gone to
     crest_set: &'static str,
+    crest_search: Entity<InputState>,
+    crest_rows: std::rc::Rc<Vec<picker::Row>>,
+    crest_scroll: gpui::UniformListScrollHandle,
     server: String,
     region: String,
     languages: Vec<String>,
@@ -230,7 +200,14 @@ impl TeamForm {
         let game = cx.new(|cx| InputState::new(window, cx).placeholder(t("e.g. EA SPORTS FC, Valorant, Chess").into_owned()));
         let note =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("e.g. We play weekday evenings and need a goalkeeper.").into_owned()));
-        let mut subs = vec![];
+        let crest_search = cx.new(|cx| InputState::new(window, cx).placeholder(picker::hint()));
+        let mut subs = vec![cx.subscribe(&crest_search, |this: &mut Self, _, ev: &InputEvent, cx| {
+            if matches!(ev, InputEvent::Change) {
+                this.list_crests(cx);
+                this.crest_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+                cx.notify();
+            }
+        })];
         for input in [&name, &note] {
             subs.push(cx.subscribe_in(input, window, |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify()));
         }
@@ -275,7 +252,10 @@ impl TeamForm {
             note,
             questions: vec![],
             crest: Crest::default_new(),
-            crest_set: SETS[0],
+            crest_set: picker::SECTIONS[0],
+            crest_search,
+            crest_rows: Default::default(),
+            crest_scroll: gpui::UniformListScrollHandle::new(),
             server: String::new(),
             region: "All".into(),
             languages: vec![],
@@ -289,12 +269,75 @@ impl TeamForm {
             pending_fill: false,
             _subs: subs,
         };
+        this.list_crests(cx);
         this.ensure_loaded(cx);
         this
     }
 
+    /// The rows of the symbol list, for what is searched.
+    fn list_crests(&mut self, cx: &mut Context<Self>) {
+        // a saved symbol the picker no longer offers stays in Classic
+        let keep = self.original.as_ref().and_then(|t| t.get("crest")).and_then(|c| c.get("symbol")).and_then(Value::as_str);
+        let keep = keep.and_then(|s| data::EMBLEMS.iter().map(|e| e.0).chain(data::TEAM_BADGES.iter().copied()).find(|k| *k == s));
+        self.crest_rows = std::rc::Rc::new(picker::rows(&self.crest_search.read(cx).value(), keep));
+    }
+
+    /// Brings the chosen symbol's row into view.
+    fn show_crest(&mut self) {
+        self.crest_set = picker::section_of(&self.crest.symbol);
+        let row = self.crest_rows.iter().position(|r| matches!(r, picker::Row::Symbols(s) if s.contains(&self.crest.symbol.as_str())));
+        if let Some(row) = row {
+            // with its heading, when that is right above
+            self.crest_scroll.scroll_to_item(row.saturating_sub(1), gpui::ScrollStrategy::Top);
+        }
+    }
+
+    /// Rows of the symbol list: a heading, or seven symbols each drawn in
+    /// the crest's frame and colours.
+    fn crest_row(&self, ix: usize, p: &crate::theme::Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let rtl = crate::ui::is_rtl();
+        Some(match self.crest_rows.get(ix)? {
+            picker::Row::Heading(section) => div()
+                .h(px(CREST_ROW))
+                .flex()
+                .items_end()
+                .when(rtl, |d| d.flex_row_reverse())
+                .px(px(6.))
+                .pb(px(8.))
+                .text_size(px(13.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.fg_muted)
+                .child(picker::title(section).into_owned())
+                .into_any_element(),
+            picker::Row::Symbols(symbols) => div()
+                .h(px(CREST_ROW))
+                .flex()
+                .items_center()
+                .when(rtl, |d| d.flex_row_reverse())
+                .gap(px(2.))
+                .children(symbols.iter().enumerate().map(|(at, symbol)| {
+                    let symbol = *symbol;
+                    let chosen = self.crest.symbol == symbol;
+                    // on a frame it does not suit, a symbol comes with one it does
+                    let frame = if chosen || crest::suits(symbol, &self.crest.shape) { self.crest.shape.clone() } else { "badge".to_owned() };
+                    let pic = crest::crest(&Crest { symbol: symbol.to_owned(), shape: frame.clone(), ..self.crest.clone() }, 48.);
+                    choice(SharedString::from(format!("team-crest-symbol-{}", ix * picker::COLUMNS + at)), chosen, 56.)
+                        .child(pic)
+                        .when_some(picker::label(symbol), |d, name| {
+                            d.tooltip(move |window, cx| crate::ui::kit::tooltip::tooltip(name.clone())(window, cx))
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.crest.symbol = symbol.to_owned();
+                            this.crest.shape = frame.clone();
+                            cx.notify();
+                        }))
+                }))
+                .into_any_element(),
+        })
+    }
+
     /// Development commands: `step <1-3>`, `next`, `scroll <px>`.
-    pub fn dev(&mut self, cmd: &str, arg: &str, _window: &mut Window, cx: &mut Context<Self>) {
+    pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
             "step" => self.go_step(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), cx),
             "next" => self.next_step(cx),
@@ -303,7 +346,7 @@ impl TeamForm {
                 let mut parts = arg.split_whitespace();
                 if let Some(symbol) = parts.next() {
                     self.crest.symbol = symbol.to_owned();
-                    self.crest_set = set_of(symbol);
+                    self.show_crest();
                 }
                 if let Some(shape) = parts.next() {
                     self.crest.shape = shape.to_owned();
@@ -311,6 +354,12 @@ impl TeamForm {
                 if let Some(colour) = parts.next() {
                     self.crest.colour = colour.to_owned();
                 }
+            }
+            // `find <words>`: the search of the symbol list
+            "find" => {
+                self.crest_search.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx));
+                self.list_crests(cx);
+                self.crest_scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
             }
             "scroll" => self.scroll.set_offset(gpui::point(px(0.), px(-arg.parse::<f32>().unwrap_or(0.)))),
             _ => {}
@@ -400,7 +449,8 @@ impl TeamForm {
         self.logo = file_id(team.get("logo"));
         self.banner = file_id(team.get("banner"));
         self.crest = team.get("crest").and_then(Crest::from_value).unwrap_or_else(Crest::default_new);
-        self.crest_set = set_of(&self.crest.symbol);
+        self.list_crests(cx);
+        self.show_crest();
         // a home that is gone (`server` but no `home`) is no home
         self.server = if team.get("home").is_some_and(|h| !h.is_null()) {
             text("server")
@@ -867,66 +917,49 @@ impl TeamForm {
             );
         }
         let v = view.clone();
-        // the collections wrap when they do not fit on one line
+        // the sections wrap; one brings the list to its place
         let collection = super::panels::segmented(
             "team-crest-set",
             &self.crest_set,
-            vec![
-                ("arabian", t_ctx("crest collection", "Arabian").into_owned()),
-                ("syria", t_ctx("crest collection", "Syria").into_owned()),
-                ("damascus", t_ctx("crest collection", "Damascus and Ghouta").into_owned()),
-                ("warriors", t_ctx("crest collection", "Warriors").into_owned()),
-                ("beasts", t_ctx("crest collection", "Beasts").into_owned()),
-                ("legends", t_ctx("crest collection", "Legends").into_owned()),
-                ("calligraphy", t_ctx("crest collection", "Calligraphy").into_owned()),
-                ("classic", t_ctx("crest collection", "Classic").into_owned()),
-            ],
-            move |set, _, cx| {
+            picker::SECTIONS.iter().map(|s| (*s, picker::title(s).into_owned())).collect(),
+            move |set, window, cx| {
                 v.update(cx, |this, cx| {
                     this.crest_set = set;
+                    if !this.crest_search.read(cx).value().is_empty() {
+                        this.crest_search.update(cx, |s, cx| s.set_value("", window, cx));
+                        this.list_crests(cx);
+                    }
+                    if let Some(row) = this.crest_rows.iter().position(|r| *r == picker::Row::Heading(set)) {
+                        this.crest_scroll.scroll_to_item(row, gpui::ScrollStrategy::Top);
+                    }
                     cx.notify();
                 })
             },
         );
-        let mut symbols = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(4.));
-        let keep = self.original.as_ref().and_then(|t| t.get("crest")).and_then(|c| c.get("symbol")).and_then(Value::as_str).map(str::to_owned);
-        let mut offered = pickable(&symbols_of(self.crest_set), keep.as_deref());
-        // a saved symbol the picker no longer offers stays in Classic
-        if self.crest_set == "classic"
-            && let Some(saved) = keep.as_deref().filter(|s| set_of(s) == "classic" && !offered.contains(s))
-            && let Some(saved) = data::EMBLEMS.iter().map(|e| e.0).chain(data::TEAM_BADGES.iter().copied()).find(|s| *s == saved)
-        {
-            offered.push(saved);
-        }
-        for symbol in offered {
-            let chosen = self.crest.symbol == symbol;
-            let v = view.clone();
-            // on a frame it does not suit, a symbol comes with one it does
-            let frame = if chosen || crest::suits(symbol, &self.crest.shape) { self.crest.shape.clone() } else { "heater".to_owned() };
-            let pic = crest::crest(
-                &Crest {
-                    symbol: symbol.to_owned(),
-                    shape: frame.clone(),
-                    ..self.crest.clone()
-                },
-                48.,
-            );
-            symbols = symbols.child(
-                choice(
-                    SharedString::from(format!("team-crest-symbol-{symbol}")),
-                    chosen,
-                    56.,
-                )
-                .child(pic)
-                .on_click(move |_, _, cx| {
-                    v.update(cx, |this, cx| {
-                        this.crest.symbol = symbol.to_owned();
-                        this.crest.shape = frame.clone();
-                        cx.notify();
-                    })
+        let symbols: AnyElement = if self.crest_rows.is_empty() {
+            div()
+                .h(px(CREST_ROW * 2.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(p.fg_muted)
+                .child(t("Nothing found").into_owned())
+                .into_any_element()
+        } else {
+            gpui::uniform_list(
+                "team-crest-list",
+                self.crest_rows.len(),
+                cx.processor(|this: &mut Self, range: std::ops::Range<usize>, _, cx| {
+                    let p = super::colors(cx);
+                    let rows = range.filter_map(|ix| this.crest_row(ix, &p, cx)).collect::<Vec<_>>();
+                    // their pictures in the app's bounded cache
+                    crate::image_cache::held_rows(rows, cx)
                 }),
-            );
-        }
+            )
+            .track_scroll(&self.crest_scroll)
+            .h(px(CREST_ROW * (self.crest_rows.len() as f32).min(6.4)))
+            .into_any_element()
+        };
         let swatches = |accent: bool| {
             let mut row = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(6.)).items_center();
             if accent {
@@ -1007,6 +1040,7 @@ impl TeamForm {
                             .child(event_parts::label(p, t("Symbol").into_owned(), false))
                             .child(collection),
                     )
+                    .child(fields::field("team-crest-search", &self.crest_search).card().render(window, cx))
                     .child(symbols),
             )
             .child(
@@ -1479,23 +1513,6 @@ impl PipeHelper for fields::Field {
 #[cfg(test)]
 mod crest_symbol_tests {
     use super::*;
-
-    #[test]
-    fn no_cross_shapes_but_the_saved_one_stays() {
-        let arena = pickable(data::ARENA, None);
-        for cross in ["gamepad", "crossed-swords", "bow", "sword-shield"] {
-            assert!(!arena.contains(&cross));
-        }
-        assert!(arena.contains(&"headset"));
-        assert!(!pickable(data::TEAM_BADGES, None).contains(&"sword"));
-        // no shield in a shield, unless the team has it
-        assert!(!pickable(data::TEAM_BADGES, None).contains(&"shield"));
-        assert!(pickable(data::TEAM_BADGES, Some("shield")).contains(&"shield"));
-        assert!(!pickable(data::SKY, None).contains(&"north-star"));
-        assert!(!pickable(data::LEVANT, None).contains(&"khanjar"));
-        let kept = pickable(data::ARENA, Some("crossed-swords"));
-        assert!(kept.contains(&"crossed-swords") && !kept.contains(&"gamepad"));
-    }
 
     #[test]
     fn every_crest_part_counts_as_a_change() {

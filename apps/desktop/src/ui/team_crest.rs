@@ -23,6 +23,8 @@ use crate::ui::home_kit::{self as kit, tok};
 pub mod data;
 #[path = "team_crest_marks.rs"]
 pub mod marks;
+#[path = "team_crest_places.rs"]
+pub mod places;
 
 /// The frames, the first twelve and then the large library's.
 pub fn shapes() -> impl Iterator<Item = &'static (&'static str, &'static str, f32, f32)> {
@@ -113,10 +115,6 @@ pub fn hex_colour(value: &str) -> Hsla {
         .unwrap_or_else(|_| tok::accent())
 }
 
-/// The flag of Syria (green, white, black, three red stars): the one symbol
-/// with its own colours; the crest's colour is the rim round it.
-pub const FLAG: &str = "syria-flag";
-
 /// Where a symbol sits on a frame (scale, x, y), so that it never leaves it.
 fn place_of(symbol: &str, shape: &str) -> Option<(f32, f32, f32)> {
     let at = marks::FRAMES.iter().position(|f| *f == shape)?;
@@ -154,13 +152,36 @@ fn star(cx: f32, cy: f32, r: f32) -> String {
     format!("M{}Z", points.join("L"))
 }
 
-/// The flag, cut to the frame and a little smaller than it.
-fn flag_svg(shape: &(&str, &str, f32, f32)) -> String {
+/// A country's flag (`flag-sy`), cut to the frame and a little smaller than
+/// it: the crest's colour is the rim. Syria's is drawn here (green, white,
+/// black, three red stars); the others are the app's flag pictures (Twemoji).
+fn flag_svg(symbol: &str, shape: &(&str, &str, f32, f32)) -> Option<String> {
+    let (_, _, code, _, fill, _) = places::COUNTRIES.iter().find(|c| c.0 == symbol)?;
     let (name, outline, ..) = *shape;
-    let stars: String = [18., 32., 46.].iter().map(|x| star(*x, 32.4, 6.4)).collect();
-    format!(
-        r##"<defs><clipPath id="f-{name}"><path d="{outline}"/></clipPath></defs><g transform="translate(3.2 3.2) scale(.9)"><g clip-path="url(#f-{name})"><path d="M0 0H64V64H0Z" fill="#ffffff"/><path d="M0 0H64V22H0Z" fill="#007a3d"/><path d="M0 42H64V64H0Z" fill="#0b0c10"/><path d="{stars}" fill="#ce1126"/></g></g>"##
-    )
+    let art = if *code == "sy" {
+        let stars: String = [18., 32., 46.].iter().map(|x| star(*x, 32.4, 6.4)).collect();
+        format!(
+            r##"<path d="M0 0H64V64H0Z" fill="#ffffff"/><path d="M0 0H64V22H0Z" fill="#007a3d"/><path d="M0 42H64V64H0Z" fill="#0b0c10"/><path d="{stars}" fill="#ce1126"/>"##
+        )
+    } else {
+        let key: Vec<String> = code.bytes().map(|b| format!("{:x}", 0x1f1e6 + (b - b'a') as u32)).collect();
+        let svg = crate::ui::flag_emoji::svg(&key.join("-"))?;
+        let inner = svg.get(svg.find('>')? + 1..svg.rfind("</svg>")?)?;
+        // the picture is 36 x 26 at y 5; `c` keeps its middle, `l` its left
+        // side, `f` all of it (stripes), `m` nearly all
+        let (sx, x) = match (*code, *fill) {
+            ("be", _) => (64. / 30., 3.),
+            (_, 'c') => (64. / 26., 5.),
+            (_, 'l') => (64. / 26., 0.4),
+            (_, 'f') => (64. / 36., 0.),
+            _ => (2., 2.),
+        };
+        let sy = 64. / 26.;
+        format!(r#"<g transform="translate({} {}) scale({sx} {sy})">{inner}</g>"#, -x * sx, -5. * sy)
+    };
+    Some(format!(
+        r##"<defs><clipPath id="f-{name}"><path d="{outline}"/></clipPath></defs><g transform="translate(3.2 3.2) scale(.9)"><g clip-path="url(#f-{name})">{art}</g></g>"##
+    ))
 }
 
 /// The SVG of a crest on the 64 grid (`TeamCrest` with `crestOf`).
@@ -187,7 +208,7 @@ fn crest_svg(c: &Crest, size: f32) -> String {
         o.push_str(&format!(r##"<path d="{outline}" fill="none" stroke="#ffffff" stroke-opacity=".2" stroke-width="1.2"/>"##));
     }
     match shape.0 {
-        _ if c.symbol == FLAG => {}
+        _ if c.symbol.starts_with("flag-") => {}
         "roundel" => o.push_str(&format!(
             r#"<circle cx="32" cy="32" r="25.5" fill="none" stroke="{glyph}" stroke-width="2.4"/>"#
         )),
@@ -203,8 +224,8 @@ fn crest_svg(c: &Crest, size: f32) -> String {
     // a cross shape becomes the starling here: the shield would sit in a shield
     let symbol = if CROSS_SYMBOLS.contains(&c.symbol.as_str()) { "starling" } else { c.symbol.as_str() };
     let placed = place_of(symbol, shape.0);
-    if symbol == FLAG {
-        o.push_str(&flag_svg(shape));
+    if let Some(flag) = flag_svg(symbol, shape) {
+        o.push_str(&flag);
     } else if let (Some((_, d)), Some((k, x, y))) = (marks::WORDS.iter().find(|m| m.0 == symbol), placed) {
         o.push_str(&format!(
             r#"<path transform="translate({x} {y}) scale({k})" d="{d}" fill="{glyph}"/>"#
@@ -639,7 +660,7 @@ mod tests {
     #[test]
     fn every_symbol_and_frame_has_its_art() {
         use zrzur_logic::client::teams as lists;
-        let new = || marks::SYMBOLS.iter().map(|m| m.0).chain(marks::WORDS.iter().map(|m| m.0)).chain([FLAG]);
+        let new = || marks::SYMBOLS.iter().map(|m| m.0).chain(marks::WORDS.iter().map(|m| m.0)).chain(places::COUNTRIES.iter().map(|c| c.0));
         let drawn = |s: &str| new().any(|m| m == s) || data::EMBLEMS.iter().any(|e| e.0 == s);
         for symbol in lists::team_crest_figures() {
             assert!(drawn(symbol), "{symbol} has no art");
@@ -651,7 +672,7 @@ mod tests {
         let frames: Vec<_> = shapes().map(|s| s.0).collect();
         assert_eq!(frames, lists::TEAM_CREST_SHAPES);
         assert_eq!(frames, marks::FRAMES);
-        for symbol in new().filter(|s| *s != FLAG) {
+        for symbol in new().filter(|s| !s.starts_with("flag-")) {
             assert!(frames.iter().all(|f| place_of(symbol, f).is_some()), "{symbol} has no place");
         }
         for (symbol, small) in marks::TOO_SMALL {
@@ -671,12 +692,15 @@ mod tests {
     }
 
     #[test]
-    fn the_flag_is_cut_to_every_frame() {
-        for (shape, ..) in shapes() {
-            let c = Crest { shape: (*shape).into(), symbol: FLAG.into(), ..Crest::default_new() };
+    fn every_flag_is_cut_to_its_frame() {
+        for (flag, name, code, ..) in places::COUNTRIES {
+            assert!(flag.ends_with(code) && name.ends_with(code));
+            let c = Crest { shape: "heater".into(), symbol: (*flag).into(), ..Crest::default_new() };
             let svg = crest_svg(&c, 48.);
-            assert!(svg.contains("clip-path") && svg.contains("#007a3d") && svg.contains("#ce1126"));
+            assert!(svg.contains("clip-path") && svg.len() > 600, "{flag} has no picture");
         }
+        let c = Crest { symbol: "flag-sy".into(), ..Crest::default_new() };
+        assert!(crest_svg(&c, 48.).contains("#ce1126"));
     }
 
     #[test]
