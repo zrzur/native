@@ -15,6 +15,9 @@ pub struct Shell {
     discover: Entity<super::discover::DiscoverView>,
     teams: Entity<super::teams::TeamsView>,
     pages: Entity<super::pages::Pages>,
+    /// The server rail and the channel list, each a view of its own ([`SidePart`])
+    rail: Entity<SidePart>,
+    list: Entity<SidePart>,
     /// The chat beside a voice call: the room's linked text channel
     /// (`ChatView::for_channel`), kept while the call page shows that room
     room_chat: Option<(String, Entity<ChatView>)>,
@@ -22,7 +25,47 @@ pub struct Shell {
     focus: gpui::FocusHandle,
 }
 
+/// (perf) The server rail or the channel list as a view of its own: a frame
+/// that changes neither (the chat scrolls, a dialog slides in, the caret
+/// blinks) keeps its last drawing. Together they were almost half the work
+/// of every frame. GPUI draws one again when it, or anything it read
+/// (`AppState`, the call), was notified, when the window is refreshed, and
+/// after a second at the latest; [`Shell`] adds clicks and shortcuts.
+struct SidePart {
+    state: Entity<AppState>,
+    rail: bool,
+}
+
+impl Render for SidePart {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.rail {
+            rail::render(&self.state, cx).into_any_element()
+        } else {
+            sidebar::render(&self.state, cx).into_any_element()
+        }
+    }
+}
+
 impl Shell {
+    /// The rail or the channel list for this frame: its last drawing if
+    /// nothing in it changed. While something is dragged, and on phones
+    /// (its width is the screen's), it is drawn every time.
+    fn side_part(&self, part: &Entity<SidePart>, width: f32, cx: &gpui::App) -> gpui::AnyElement {
+        if cx.has_active_drag() || super::dnd::channels::dragging() || crate::ui::screens::phone() {
+            return part.clone().into_any_element();
+        }
+        gpui::AnyView::from(part.clone())
+            .cached(gpui::StyleRefinement::default().flex_none().w(px(width)).h_full())
+            .into_any_element()
+    }
+
+    /// A click or a shortcut may change what the rail and the list show
+    /// without telling them: they are drawn again after it.
+    fn touch_side(&self, cx: &mut gpui::App) {
+        cx.notify(self.rail.entity_id());
+        cx.notify(self.list.entity_id());
+    }
+
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         let v = crate::voice::entity(cx);
@@ -33,6 +76,8 @@ impl Shell {
         let discover = cx.new(|cx| super::discover::DiscoverView::new(state.clone(), window, cx));
         let teams = cx.new(|cx| super::teams::TeamsView::new(state.clone(), window, cx));
         let pages = cx.new(|cx| super::pages::Pages::new(state.clone(), window, cx));
+        let rail = cx.new(|_| SidePart { state: state.clone(), rail: true });
+        let list = cx.new(|_| SidePart { state: state.clone(), rail: false });
         super::pages::support::start_notices(&state, window, cx);
         #[cfg(debug_assertions)]
         cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
@@ -45,7 +90,7 @@ impl Shell {
         crate::ui::tabs::start(&state, cx);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        Self { state, chat, friends, home, discover, teams, pages, room_chat: None, focus }
+        Self { state, chat, friends, home, discover, teams, pages, rail, list, room_chat: None, focus }
     }
 
     /// Development commands for dialogs and menus (debug builds):
@@ -406,19 +451,19 @@ impl Render for Shell {
             .when(phone, |d| d.flex_1().min_w_0())
             .h_full()
             .when(rtl, |d| d.flex_row_reverse())
-            .child(rail::render(&self.state, cx))
+            .child(self.side_part(&self.rail, crate::theme::sizes::RAIL, cx))
             // full pages (Discover, Designs, the Developer Portal) bring their
             // own menu: no channel list, and the card shrinks to the picture
             // (lane voicex) Screen layout: a part shows the channel list instead
             // (lane screens) or the header's toggle folded it away
             .when(!full_page && list_shown && !crate::ui::screen_parts::list_in_parts(), |d| match bar_motion {
                 Some(round) => d.child(crate::ui::kit::motion::enter(
-                    div().flex_none().when(phone, |d| d.flex_1().flex()).h_full().child(sidebar::render(&self.state, cx)),
+                    div().flex_none().when(phone, |d| d.flex_1().flex()).h_full().child(self.side_part(&self.list, crate::theme::sizes::SIDEBAR, cx)),
                     ("route-bar-motion", round as usize),
                     crate::ui::kit::motion::MotionArea::Servers,
                     cx,
                 )),
-                None => d.child(sidebar::render(&self.state, cx)),
+                None => d.child(self.side_part(&self.list, crate::theme::sizes::SIDEBAR, cx)),
             })
             // (lane voicex) Screen layout's channel-list part: no list beside
             // the rail for the card to sit over (Sidebar.tsx `compact`)
@@ -495,6 +540,14 @@ impl Render for Shell {
             .size_full()
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::shortcut))
+            .capture_any_mouse_down(cx.listener(|this, _, _, cx| this.touch_side(cx)))
+            .capture_any_mouse_up(cx.listener(|this, _, _, cx| this.touch_side(cx)))
+            .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                let m = &ev.keystroke.modifiers;
+                if m.control || m.alt || m.platform || ev.keystroke.key == "escape" {
+                    this.touch_side(cx);
+                }
+            }))
             // (lane parity) the mouse's back and forward buttons
             .on_mouse_down(
                 gpui::MouseButton::Navigate(gpui::NavigationDirection::Back),
