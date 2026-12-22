@@ -51074,8 +51074,16 @@ msgid "What is your team called?"
 msgstr "你的战队叫什么？"
 
 #: apps/desktop/src/ui/team_form.rs
-msgid "Its name, its server and its crest."
-msgstr "名称、所属服务器和队徽。"
+msgid "Its name and its home server."
+msgstr "名称和所属服务器。"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "How should your crest look?"
+msgstr "队徽要什么样子？"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Pick a symbol, then a shape and a colour."
+msgstr "先选图案，再选形状和颜色。"
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "What is your team about?"

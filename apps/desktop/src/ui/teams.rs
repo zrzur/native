@@ -1292,7 +1292,7 @@ impl TeamsDiscover {
 
 /// Development commands: `teams` opens Your teams; `team <id>`,
 /// `team-wings <id>`, `team-manage <id>`, `team-edit <id>` a team's page;
-/// `team-new [1-3]` the form (at a step); `teams-language <code>` filters Discover's Teams tab
+/// `team-new [1-4]` the form (at a step); `teams-language <code>` filters Discover's Teams tab
 /// (through the state's dev event, see [`TeamsDiscover`]).
 pub fn dev(cmd: &str, arg: &str, state: &Entity<AppState>, cx: &mut App) -> bool {
     let page = match cmd {

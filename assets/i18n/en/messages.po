@@ -52753,8 +52753,16 @@ msgid "What is your team called?"
 msgstr "What is your team called?"
 
 #: apps/desktop/src/ui/team_form.rs
-msgid "Its name, its server and its crest."
-msgstr "Its name, its server and its crest."
+msgid "Its name and its home server."
+msgstr "Its name and its home server."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "How should your crest look?"
+msgstr "How should your crest look?"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Pick a symbol, then a shape and a colour."
+msgstr "Pick a symbol, then a shape and a colour."
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "What is your team about?"

@@ -401,20 +401,6 @@ pub fn badge(name: &str, size: f32, color: &str) -> gpui::Img {
     img(cached(key, || badge_svg(name, size, color))).size(px(size)).flex_none()
 }
 
-/// A crest shape's outline alone (the shape picker), in `color`.
-pub fn shape_outline(shape: &str, size: f32, color: &str) -> gpui::Img {
-    let key = format!("shape|{shape}|{size}|{color}");
-    img(cached(key, || {
-        let d = shapes().find(|s| s.0 == shape).map(|s| s.1).unwrap_or("");
-        let s = size; // GPUI draws an SVG picture at 2x its own size already
-        format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 64 64"><path d="{d}" fill="{color}"/></svg>"#
-        )
-    }))
-    .size(px(size))
-    .flex_none()
-}
-
 // ------------------------------------------------------------ limits
 
 /// `TeamLimits`

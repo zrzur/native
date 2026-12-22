@@ -80,18 +80,46 @@ fn file_id(v: Option<&Value>) -> Option<String> {
     }
 }
 
-/// The form is three steps (Maher 2026-12-22, as planning an event): the
-/// crest and name with its server, about the team, and recruiting.
-const LAST_STEP: usize = 2;
+/// The form is four steps (Maher 2026-12-22, as planning an event): the name
+/// with its server, the design of the crest, about the team, and recruiting.
+const LAST_STEP: usize = 3;
+
+/// The step of the crest.
+const DESIGN_STEP: usize = 1;
+
+/// The parts of the design step: one at a time under the crest, which stays
+/// in sight. Nothing but the symbol list scrolls there.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Symbol,
+    Shape,
+    Colour,
+}
+
+/// What the card needs around the design step: its margins, the steps line,
+/// the heading (its line on two rows in some languages) and the buttons.
+const DESIGN_AROUND: f32 = 240.;
+/// The crest of the design step, and what is under it.
+const DESIGN_CREST: f32 = 104.;
+const DESIGN_GAP: f32 = 16.;
+/// The two selects over the symbol list, and the gap under them.
+const DESIGN_SELECTS: f32 = 72.;
+
+/// The height under the crest of the design step in a window this tall: the
+/// card is as tall in each part, and its body does not scroll.
+fn design_room(viewport: f32) -> f32 {
+    let card = (viewport - 96.).min(frame::CREATION_HEIGHT);
+    (card - DESIGN_AROUND - DESIGN_CREST - DESIGN_GAP).max(DESIGN_SELECTS + CREST_ROW * 2.)
+}
 
 /// A row of the symbol list, px.
 const CREST_ROW: f32 = 60.;
 
-/// The step the next form opens at (`team-new <1-3>`, development only).
+/// The step the next form opens at (`team-new <1-4>`, development only).
 pub static OPEN_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// The step of each of [`TeamForm::problems`], in their order.
-const PROBLEM_STEPS: [usize; 5] = [0, 0, 1, 1, 2];
+const PROBLEM_STEPS: [usize; 5] = [0, 0, 2, 2, 3];
 
 /// The form on screen, or a new one left half filled in with Escape: it opens
 /// again as it was. Cancel and saving let it go.
@@ -164,6 +192,8 @@ pub struct TeamForm {
     note: Entity<InputState>,
     questions: Vec<Entity<InputState>>,
     crest: Crest,
+    /// The part of the design on screen
+    crest_part: Part,
     /// The section of the symbol list last gone to
     crest_set: &'static str,
     /// How the names of the list are written
@@ -254,6 +284,7 @@ impl TeamForm {
             note,
             questions: vec![],
             crest: Crest::default_new(),
+            crest_part: Part::Symbol,
             crest_set: picker::SECTIONS[0],
             crest_writing: picker::own_writing(),
             crest_search,
@@ -308,6 +339,30 @@ impl TeamForm {
         }
     }
 
+    /// Brings the list to a section, out of a search.
+    fn go_section(&mut self, section: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        self.crest_set = section;
+        if !self.crest_search.read(cx).value().is_empty() {
+            self.crest_search.update(cx, |s, cx| s.set_value("", window, cx));
+            self.list_crests(cx);
+        }
+        if let Some(row) = self.crest_rows.iter().position(|r| *r == picker::Row::Heading(section)) {
+            self.crest_scroll.scroll_to_item(row, gpui::ScrollStrategy::Top);
+        }
+        cx.notify();
+    }
+
+    /// The section at the top of the list; the one gone to while it is on its
+    /// way there, or when the list ends before it reaches the top.
+    fn section_in_sight(&self) -> &'static str {
+        let list = self.crest_scroll.0.borrow();
+        let (y, end) = (-f32::from(list.base_handle.offset().y), f32::from(list.base_handle.max_offset().y));
+        if list.deferred_scroll_to_item.is_some() {
+            return self.crest_set;
+        }
+        section_at(&self.crest_rows, self.crest_set, y, end)
+    }
+
     /// Rows of the symbol list: a heading, or seven symbols each drawn in
     /// the crest's frame and colours.
     fn crest_row(&self, ix: usize, p: &crate::theme::Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -330,7 +385,8 @@ impl TeamForm {
                 .flex()
                 .items_center()
                 .when(rtl, |d| d.flex_row_reverse())
-                .gap(px(2.))
+                // seven fill the width of the card
+                .gap(px(8.))
                 .children(symbols.iter().enumerate().map(|(at, symbol)| {
                     let base = *symbol;
                     let chosen = crest::base_of(&self.crest.symbol) == base;
@@ -353,11 +409,18 @@ impl TeamForm {
         })
     }
 
-    /// Development commands: `step <1-3>`, `next`, `scroll <px>`.
+    /// Development commands: `step <1-4>`, `part <symbol|shape|colour>`, `next`, `scroll <px>`.
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
             "step" => self.go_step(arg.parse::<usize>().unwrap_or(1).saturating_sub(1), cx),
             "next" => self.next_step(cx),
+            "part" => {
+                self.crest_part = match arg {
+                    "shape" => Part::Shape,
+                    "colour" => Part::Colour,
+                    _ => Part::Symbol,
+                }
+            }
             // `crest <symbol> <frame> <colour>`
             "crest" => {
                 let mut parts = arg.split_whitespace();
@@ -793,6 +856,21 @@ fn problem_label(key: &str) -> String {
     .into_owned()
 }
 
+/// The section of the row at `y` px; `gone_to` if the list cannot go further
+/// than `end` and its heading is under that row.
+fn section_at(rows: &[picker::Row], gone_to: &'static str, y: f32, end: f32) -> &'static str {
+    let top = ((y / CREST_ROW) + 0.5) as usize;
+    let at = |s: &'static str| rows.iter().position(|r| *r == picker::Row::Heading(s));
+    if y + 1. >= end && at(gone_to).is_some_and(|row| row >= top) {
+        return gone_to;
+    }
+    rows.iter()
+        .take(top + 1)
+        .rev()
+        .find_map(|r| if let picker::Row::Heading(s) = r { Some(*s) } else { None })
+        .unwrap_or(gone_to)
+}
+
 /// `CrestChoice`: a square choice with a ring when chosen.
 fn choice(id: SharedString, chosen: bool, size: f32) -> gpui::Stateful<gpui::Div> {
     div()
@@ -837,8 +915,9 @@ impl Render for TeamForm {
         let body = self.render_form(window, cx, &p, &view);
         let step = self.step;
         let (title, line) = match step {
-            0 => (t("What is your team called?"), t("Its name, its server and its crest.")),
-            1 => (t("What is your team about?"), t("Games, region and languages.")),
+            0 => (t("What is your team called?"), t("Its name and its home server.")),
+            DESIGN_STEP => (t("How should your crest look?"), t("Pick a symbol, then a shape and a colour.")),
+            2 => (t("What is your team about?"), t("Games, region and languages.")),
             _ => (t("Are you looking for players?"), t("Players can apply from the team's page.")),
         };
         let v = view.clone();
@@ -847,7 +926,7 @@ impl Render for TeamForm {
             .description(line.into_owned())
             .steps(event_parts::steps_line(
                 &p,
-                vec![t("Crest and name").into_owned(), t("About the team").into_owned(), t("Recruiting").into_owned()],
+                vec![t("Name").into_owned(), t("Design").into_owned(), t("About the team").into_owned(), t("Recruiting").into_owned()],
                 step,
                 self.reached,
                 move |to, _, cx| v.update(cx, |f, cx| f.go_step(to, cx)),
@@ -897,27 +976,23 @@ impl TeamForm {
             .as_ref()
             .and_then(|_| original.and_then(|t| crest::team_file(s, t, "logo", "icons")));
         let name_now = self.name.read(cx).value().to_string();
-        let mut stage = v_flex().w_full().items_center().gap(px(8.)).flex_none();
-        stage = match logo_url {
-            Some(u) => stage.child(super::frame::square_avatar(
-                Some(u),
-                if name_now.is_empty() { "?" } else { &name_now },
-                96.,
-            )),
-            None => stage.child(crest::crest(&self.crest, 112.)),
-        };
-        if self.logo.is_some() {
+        // a team's own picture stands in for the crest until it is let go
+        let own_picture = self.logo.is_some().then(|| {
             let v = view.clone();
-            stage = stage.child(
-                parts::button(p, "team-logo-remove", t("Use a crest instead").into_owned(), Variant::Text).on_click(move |_, _, cx| {
-                    v.update(cx, |this, cx| {
-                        this.logo = None;
-                        cx.notify();
-                    })
-                }),
-            );
-        }
-        let muted = css_hex(tok::fg_secondary());
+            v_flex()
+                .w_full()
+                .items_center()
+                .gap(px(8.))
+                .child(super::frame::square_avatar(logo_url, if name_now.is_empty() { "?" } else { &name_now }, 96.))
+                .child(
+                    parts::button(p, "team-logo-remove", t("Use a crest instead").into_owned(), Variant::Text).on_click(move |_, _, cx| {
+                        v.update(cx, |this, cx| {
+                            this.logo = None;
+                            cx.notify();
+                        })
+                    }),
+                )
+        });
         let mut shapes = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(4.));
         for (shape, ..) in crest::shapes() {
             let chosen = self.crest.shape == *shape;
@@ -926,10 +1001,9 @@ impl TeamForm {
                 continue;
             }
             let v = view.clone();
-            let colour = if chosen { "#ffffff".to_owned() } else { muted.clone() };
             shapes = shapes.child(
-                choice(SharedString::from(format!("team-crest-shape-{shape}")), chosen, 36.)
-                    .child(crest::shape_outline(shape, 26., &colour))
+                choice(SharedString::from(format!("team-crest-shape-{shape}")), chosen, 56.)
+                    .child(crest::crest(&Crest { shape: (*shape).to_owned(), ..self.crest.clone() }, 48.))
                     .on_click(move |_, _, cx| {
                         v.update(cx, |this, cx| {
                             this.crest.shape = (*shape).to_owned();
@@ -954,28 +1028,20 @@ impl TeamForm {
             }
             menu
         });
-        // the sections wrap; one brings the list to its place
-        let collection = super::panels::segmented(
-            "team-crest-set",
-            &self.crest_set,
-            picker::SECTIONS.iter().map(|s| (*s, picker::title(s).into_owned())).collect(),
-            move |set, window, cx| {
-                v.update(cx, |this, cx| {
-                    this.crest_set = set;
-                    if !this.crest_search.read(cx).value().is_empty() {
-                        this.crest_search.update(cx, |s, cx| s.set_value("", window, cx));
-                        this.list_crests(cx);
-                    }
-                    if let Some(row) = this.crest_rows.iter().position(|r| *r == picker::Row::Heading(set)) {
-                        this.crest_scroll.scroll_to_item(row, gpui::ScrollStrategy::Top);
-                    }
-                    cx.notify();
-                })
-            },
-        );
+        // the section in sight; choosing one brings the list to it
+        let collection = parts::select(p, "team-crest-set", picker::title(self.section_in_sight()).into_owned(), event_parts::HALF, move |mut menu, _, _| {
+            for section in picker::SECTIONS {
+                let v = v.clone();
+                menu = menu.item(SelectItem::new(picker::title(section).into_owned()).on_click(move |_, window, cx| {
+                    v.update(cx, |this, cx| this.go_section(section, window, cx));
+                }));
+            }
+            menu
+        });
+        let room = design_room(f32::from(window.viewport_size().height));
         let symbols: AnyElement = if self.crest_rows.is_empty() {
             div()
-                .h(px(CREST_ROW * 2.))
+                .h(px(room - DESIGN_SELECTS))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -994,18 +1060,18 @@ impl TeamForm {
                 }),
             )
             .track_scroll(&self.crest_scroll)
-            .h(px(CREST_ROW * (self.crest_rows.len() as f32).min(6.4)))
+            .h(px(room - DESIGN_SELECTS))
             .into_any_element()
         };
         let swatches = |accent: bool| {
-            let mut row = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(6.)).items_center();
+            let mut row = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.)).items_center();
             if accent {
                 let v = view.clone();
                 let chosen = self.crest.accent.is_none();
                 row = row.child(
-                    choice("team-crest-accent-auto".into(), chosen, 28.)
+                    choice("team-crest-accent-auto".into(), chosen, 36.)
                         .px(px(8.))
-                        .text_size(px(12.))
+                        .text_size(px(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(t_ctx("crest colour", "Automatic").into_owned())
                         .on_click(move |_, _, cx| {
@@ -1034,9 +1100,10 @@ impl TeamForm {
                             "team-crest-{}-{colour}",
                             if accent { "accent" } else { "colour" }
                         )))
-                        .size(px(28.))
+                        .size(px(36.))
                         .rounded_full()
                         .cursor_pointer()
+                        .when(!chosen, |d| d.hover(|d| d.border_color(tok::fg_primary().opacity(0.6))))
                         .bg(crest::colour_flat(colour))
                         .border_2()
                         .border_color(match (chosen, dark) {
@@ -1062,55 +1129,73 @@ impl TeamForm {
             }
             row
         };
-        let pickers = v_flex()
-            .w_full()
-            .gap(px(16.))
-            .child(v_flex().gap(px(8.)).child(event_parts::label(p, t("Shape").into_owned(), false)).child(shapes))
-            .child(
-                v_flex()
-                    .gap(px(6.))
-                    .child(
-                        hrow()
-                            .gap(px(8.))
-                            .items_center()
-                            .flex_wrap()
-                            .child(event_parts::label(p, t("Symbol").into_owned(), false))
-                            .child(collection),
-                    )
-                    .child(
-                        hrow()
-                            .w_full()
-                            .items_end()
-                            .gap(px(16.))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(fields::field("team-crest-search", &self.crest_search).card().render(window, cx)),
-                            )
-                            .child(
-                                v_flex()
-                                    .flex_none()
-                                    .w(px(event_parts::HALF))
-                                    .gap(px(8.))
-                                    .child(event_parts::label(p, t_ctx("crest writing", "Names written in").into_owned(), false))
-                                    .child(writing),
-                            ),
-                    )
-                    .child(symbols),
-            )
-            .child(
-                v_flex()
-                    .gap(px(8.))
-                    .child(event_parts::label(p, t("Colour").into_owned(), false))
-                    .child(swatches(false)),
-            )
-            .child(
-                v_flex()
-                    .gap(px(8.))
-                    .child(event_parts::label(p, t("Second colour").into_owned(), false))
-                    .child(swatches(true)),
-            );
+        // the crest stays over whichever part is open
+        let tabs = hrow().w_full().gap(px(4.)).children(
+            [(Part::Symbol, "symbol", t("Symbol")), (Part::Shape, "shape", t("Shape")), (Part::Colour, "colour", t("Colour"))].map(
+                |(part, id, word)| {
+                    let v = view.clone();
+                    let chosen = self.crest_part == part;
+                    choice(SharedString::from(format!("team-crest-part-{id}")), chosen, 36.)
+                        .flex_1()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(if chosen { tok::fg_primary() } else { tok::fg_secondary() })
+                        .child(word.into_owned())
+                        .on_click(move |_, _, cx| {
+                            v.update(cx, |this, cx| {
+                                this.crest_part = part;
+                                cx.notify();
+                            })
+                        })
+                },
+            ),
+        );
+        let beside: AnyElement = if self.crest_part == Part::Symbol {
+            fields::field("team-crest-search", &self.crest_search).card().render(window, cx).into_any_element()
+        } else {
+            // the team as people will see it
+            // as tall as the search, so the tabs stay where they are
+            kit::start(div().w_full().h(px(44.)).pt(px(8.)).truncate().text_size(px(20.)).line_height(px(28.)).font_weight(FontWeight::BOLD).text_color(p.header_primary))
+                .child(kit::auto_dir(&name_now))
+                .into_any_element()
+        };
+        let part = match self.crest_part {
+            Part::Symbol => v_flex()
+                .child(
+                    hrow()
+                        .w_full()
+                        .h(px(DESIGN_SELECTS))
+                        .items_start()
+                        .gap(px(16.))
+                        .child(event_parts::labelled(p, t("Section").into_owned(), false, collection).w(px(event_parts::HALF)))
+                        .child(
+                            event_parts::labelled(p, t_ctx("crest writing", "Names written in").into_owned(), false, writing)
+                                .w(px(event_parts::HALF)),
+                        ),
+                )
+                .child(symbols),
+            Part::Shape => v_flex().child(shapes),
+            Part::Colour => v_flex()
+                .gap(px(16.))
+                .child(event_parts::labelled(p, t("Colour").into_owned(), false, swatches(false)))
+                .child(event_parts::labelled(p, t("Second colour").into_owned(), false, swatches(true))),
+        };
+        let design = match own_picture {
+            Some(picture) => picture,
+            None => v_flex()
+                .w_full()
+                .gap(px(DESIGN_GAP))
+                .child(
+                    hrow()
+                        .w_full()
+                        .h(px(DESIGN_CREST))
+                        .items_center()
+                        .gap(px(16.))
+                        .child(div().flex_none().child(crest::crest(&self.crest, DESIGN_CREST)))
+                        .child(v_flex().flex_1().min_w_0().gap(px(12.)).child(tabs).child(beside)),
+                )
+                .child(part.w_full().h(px(room))),
+        };
 
         // the home server
         let me = s.store.me.clone().unwrap_or_default();
@@ -1228,9 +1313,7 @@ impl TeamForm {
                     .child(event_parts::label(p, t("Home server").into_owned(), false))
                     .child(server_select)
                     .child(server_note),
-            )
-            .child(stage)
-            .child(pickers);
+            );
 
         // the banner
         let mut banner_box = v_flex().w_full().gap(px(8.)).child(event_parts::label(p, t("Banner").into_owned(), false));
@@ -1520,7 +1603,8 @@ impl TeamForm {
             .w_full()
             .gap(px(16.))
             .when(step == 0, |d| d.child(identity))
-            .when(step == 1, |d| d.child(about).child(banner_box))
+            .when(step == DESIGN_STEP, |d| d.child(design))
+            .when(step == 2, |d| d.child(about).child(banner_box))
             .when(step == LAST_STEP, |d| d.child(recruiting));
         if original.is_none() && step == LAST_STEP {
             out = out.child(event_parts::hint(
@@ -1545,13 +1629,6 @@ fn lock_wings(team: &Value) -> i64 {
         .unwrap_or(2)
 }
 
-/// A colour as `#rrggbb`, for the drawn pictures.
-fn css_hex(c: gpui::Hsla) -> String {
-    let r = c.to_rgb();
-    let b = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
-    format!("#{:02x}{:02x}{:02x}", b(r.r), b(r.g), b(r.b))
-}
-
 /// A field's helper line only when there is one.
 trait PipeHelper {
     fn pipe_helper(self, helper: Option<String>) -> Self;
@@ -1569,6 +1646,34 @@ impl PipeHelper for fields::Field {
 #[cfg(test)]
 mod crest_symbol_tests {
     use super::*;
+
+    /// The design step fits its card, so only the symbol list scrolls.
+    #[test]
+    fn the_design_fits_the_card() {
+        for viewport in [700., 768., 808., 860., 1080., 1440.] {
+            let card = f32::min(viewport - 96., frame::CREATION_HEIGHT);
+            let room = design_room(viewport);
+            assert!(DESIGN_AROUND + DESIGN_CREST + DESIGN_GAP + room <= card + 0.1, "{viewport}");
+            // three rows of symbols or more, and every shape
+            assert!(room - DESIGN_SELECTS >= CREST_ROW * 2., "{viewport}");
+            assert!(room >= 180., "{viewport}");
+        }
+    }
+
+    #[test]
+    fn the_section_in_sight_is_named() {
+        let rows = picker::rows("", None);
+        let row = |s| rows.iter().position(|r| *r == picker::Row::Heading(s)).unwrap() as f32 * CREST_ROW;
+        let end = rows.len() as f32 * CREST_ROW - 300.;
+        assert_eq!(section_at(&rows, "arabian", 0., end), "arabian");
+        assert_eq!(section_at(&rows, "arabian", row("ghouta"), end), "ghouta");
+        assert_eq!(section_at(&rows, "ghouta", row("ghouta") + 200., end), "ghouta");
+        // a search leaves the sections it found
+        let found = picker::rows("jordan", None);
+        assert_eq!(section_at(&found, "arabian", 0., 0.), "arab-flags");
+        // the last one cannot reach the top
+        assert_eq!(section_at(&rows, "classic", end, end), "classic");
+    }
 
     #[test]
     fn every_crest_part_counts_as_a_change() {

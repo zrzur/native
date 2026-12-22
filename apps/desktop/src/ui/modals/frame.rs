@@ -140,6 +140,9 @@ impl Size {
     }
 }
 
+/// The tallest a card of [`Frame::creation`] gets.
+pub const CREATION_HEIGHT: f32 = 708.;
+
 /// The width of every dialog that makes something ([`Frame::creation`]).
 pub const CARD: Size = Size::Px(super::event_parts::DIALOG);
 
@@ -396,7 +399,7 @@ impl Frame {
         self.creation = true;
         self.show_close = false;
         self.actions_at_end = true;
-        self.max_height = 708.;
+        self.max_height = CREATION_HEIGHT;
         self
     }
     pub fn action(mut self, a: Action) -> Self {
