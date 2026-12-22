@@ -141,18 +141,24 @@ pub fn spelled(symbol: &str, writing: &str) -> String {
     }
 }
 
-/// A name in another writing, letter by letter.
+/// A name in another writing, letter by letter, with the font's kerning.
 fn lettered(symbol: &str, ink: &str) -> Option<String> {
     let at = marks::LETTERED.binary_search_by(|l| l.0.cmp(symbol)).ok()?;
     let mut o = String::new();
-    for (font, text, sx, sy, x, y) in marks::LETTERED[at].1 {
+    for (text, scale, x, y) in marks::LETTERED[at].1 {
         let mut pen = 0;
+        let mut before = None;
         for c in text.chars() {
-            let Ok(at) = marks::LETTERS.binary_search_by(|l| (l.0, l.1).cmp(&(*font, c))) else { continue };
-            let (_, _, advance, outline) = marks::LETTERS[at];
+            let Ok(at) = marks::LETTERS.binary_search_by(|l| l.0.cmp(&c)) else { continue };
+            let (_, advance, outline) = marks::LETTERS[at];
+            if let Some(before) = before {
+                let kern = marks::KERNS.binary_search_by(|k| (k.0, k.1).cmp(&(before, c))).map_or(0, |i| marks::KERNS[i].2);
+                pen += kern + marks::AIR;
+            }
+            before = Some(c);
             if !outline.is_empty() {
-                let left = x + pen as f32 * sx;
-                o.push_str(&format!(r#"<path transform="translate({left} {y}) scale({sx} {sy})" d="{outline}" fill="{ink}"/>"#));
+                let left = x + pen as f32 * scale;
+                o.push_str(&format!(r#"<path transform="translate({left} {y}) scale({scale})" d="{outline}" fill="{ink}"/>"#));
             }
             pen += advance;
         }
@@ -732,7 +738,8 @@ mod tests {
     fn a_name_has_its_writings() {
         assert_eq!(places::WRITINGS, zrzur_logic::client::teams::TEAM_CREST_WRITINGS);
         assert!(marks::LETTERED.windows(2).all(|w| w[0].0 < w[1].0));
-        assert!(marks::LETTERS.windows(2).all(|w| (w[0].0, w[0].1) < (w[1].0, w[1].1)));
+        assert!(marks::LETTERS.windows(2).all(|w| w[0].0 < w[1].0));
+        assert!(marks::KERNS.windows(2).all(|w| (w[0].0, w[0].1) < (w[1].0, w[1].1)));
         for (base, all) in places::SPELLED {
             assert!(marks::WORDS.iter().any(|w| w.0 == *base) && !all[0].is_empty(), "{base}");
             for symbol in all.iter().filter(|s| !s.is_empty()) {
@@ -742,8 +749,8 @@ mod tests {
             }
         }
         for (_, lines) in marks::LETTERED {
-            for (font, text, ..) in *lines {
-                assert!(text.chars().all(|c| marks::LETTERS.iter().any(|l| (l.0, l.1) == (*font, c))), "{text}");
+            for (text, ..) in *lines {
+                assert!(text.chars().all(|c| marks::LETTERS.iter().any(|l| l.0 == c)), "{text}");
             }
         }
         assert_eq!(spelled("name-de", "de"), "name-de.de");
