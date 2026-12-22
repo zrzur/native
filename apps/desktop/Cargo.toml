@@ -11,6 +11,8 @@ name = "zrzur"
 path = "src/main.rs"
 
 [dependencies]
+# QR sign-in from the phone (proposal 0058 D2): the code drawn on the sign-in page
+qrcodegen = "1.8"
 # (security L2) recovery words wiped from memory
 zeroize = "1"
 zrzur-core = { path = "../../crates/zrzur-core" }

@@ -52523,3 +52523,23 @@ msgstr "Play here"
 
 msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
 msgstr "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Sign in with your phone"
+msgstr "Sign in with your phone"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "On your phone, open Zrzur, go to Settings, Sessions, then Sign in on a computer, and scan this code."
+msgstr "On your phone, open Zrzur, go to Settings, Sessions, then Sign in on a computer, and scan this code."
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Then choose this number on your phone"
+msgstr "Then choose this number on your phone"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "The code changes every five minutes. Never show it to anyone or send it."
+msgstr "The code changes every five minutes. Never show it to anyone or send it."
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Sign in with email instead"
+msgstr "Sign in with email instead"

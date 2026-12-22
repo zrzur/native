@@ -50844,3 +50844,23 @@ msgstr "Reproducir aquí"
 
 msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
 msgstr "Al reproducir aquí se carga el reproductor del propio sitio: usa más memoria y el sitio ve tu visita. Puedes desactivarlo en los ajustes de privacidad."
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Sign in with your phone"
+msgstr "Iniciar sesión con tu teléfono"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "On your phone, open Zrzur, go to Settings, Sessions, then Sign in on a computer, and scan this code."
+msgstr "En tu teléfono, abre Zrzur, ve a Ajustes, Sesiones y luego «Iniciar sesión en un ordenador», y escanea este código."
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Then choose this number on your phone"
+msgstr "Después elige este número en tu teléfono"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "The code changes every five minutes. Never show it to anyone or send it."
+msgstr "El código cambia cada cinco minutos. No se lo enseñes a nadie ni lo envíes."
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Sign in with email instead"
+msgstr "Iniciar sesión con el correo"

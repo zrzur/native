@@ -28,6 +28,9 @@ pub mod auth;
 // lane passkey: "Sign in with a passkey" (FlowLogin `passkeySignIn`)
 #[path = "login_passkey.rs"]
 mod login_passkey;
+// lane qr: "Sign in with your phone" (proposal 0058 D2)
+#[path = "login_qr.rs"]
+mod login_qr;
 use auth::{Flow, Route};
 use crate::runtime::run;
 use crate::state::AppState;
@@ -80,6 +83,10 @@ pub struct LoginView {
     passkey_app: Option<String>,
     passkey_error: Option<String>,
     passkey_last: bool,
+    /// (lane qr) the "Sign in with your phone" panel while it is open, and
+    /// the count that stops an old panel's claims
+    qr: Option<login_qr::QrPanel>,
+    qr_generation: u64,
     /// (secfix) the server is Zrzur's own, or the person agreed to sign in
     /// to this other one ([`crate::session::server_approved`]); until then
     /// the page asks first and nothing is sent there
@@ -167,6 +174,8 @@ impl LoginView {
             passkey_app: None,
             passkey_error: None,
             passkey_last: false,
+            qr: None,
+            qr_generation: 0,
             server_ok,
             username,
             birth,
@@ -347,6 +356,12 @@ impl LoginView {
         // `sessionName.ts`: "Zrzur for Web (zrzur-desktop on Windows 10)" in
         // the language in use (zrzur_logic::client::session_name)
         body["friendly_name"] = json!(session_name());
+        // a sign-in of another kind ends the QR panel and its claims
+        // (re-check N1: a passkey finished while the panel was open)
+        if self.qr.is_some() {
+            self.qr = None;
+        }
+        self.qr_generation += 1;
         self.busy = true;
         self.error = None;
         cx.notify();
@@ -760,6 +775,10 @@ impl LoginView {
         if !matches!(self.flow, Flow::Login) {
             return self.flow_card(p, rtl, window, cx);
         }
+        // (lane qr) the phone panel takes the form's place
+        if self.qr.is_some() && matches!(self.step, Step::Password) {
+            return self.qr_card(p, rtl, window, cx);
+        }
         if self.busy && matches!(self.step, Step::Password) {
             // the web's "Logging you in…" step: the title and the working button
             let button = self.primary_button(p, t("Log in").into_owned(), cx);
@@ -820,7 +839,9 @@ impl LoginView {
                             .child(password_field)
                             .child(help)
                             .children(error)
-                            .child(row(rtl).w_full().mt(px(8.)).child(button)),
+                            .child(row(rtl).w_full().mt(px(8.)).child(button))
+                            // (lane qr) the phone approves it, no password typed here
+                            .child(self.qr_button(p, cx)),
                     )
                     .children(passkey_error)
                     .children(self.back_to_accounts(p, rtl, cx))

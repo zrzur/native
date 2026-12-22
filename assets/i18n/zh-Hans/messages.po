@@ -50844,3 +50844,23 @@ msgstr "在此播放"
 
 msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
 msgstr "在此播放会加载该网站自己的播放器：占用更多内存，网站也会看到你的访问。你可以在隐私设置中关闭。"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Sign in with your phone"
+msgstr "用手机登录"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "On your phone, open Zrzur, go to Settings, Sessions, then Sign in on a computer, and scan this code."
+msgstr "在手机上打开 Zrzur，进入“设置”→“会话”→“在电脑上登录”，然后扫描此二维码。"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Then choose this number on your phone"
+msgstr "然后在手机上选择这个数字"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "The code changes every five minutes. Never show it to anyone or send it."
+msgstr "二维码每五分钟更换一次。切勿给他人看或发送给他人。"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Sign in with email instead"
+msgstr "改用邮箱登录"

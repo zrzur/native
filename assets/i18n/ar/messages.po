@@ -52686,3 +52686,23 @@ msgstr "التشغيل هنا"
 
 msgid "Playing here loads the site's own player: it uses more memory, and the site sees your visit. You can turn it off in the privacy settings."
 msgstr "التشغيل هنا يحمّل مشغّل الموقع نفسه: يستهلك ذاكرة أكثر، ويعرف الموقع بزيارتك. يمكنك إيقافه من إعدادات الخصوصية."
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Sign in with your phone"
+msgstr "تسجيل الدخول بهاتفك"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "On your phone, open Zrzur, go to Settings, Sessions, then Sign in on a computer, and scan this code."
+msgstr "على هاتفك، افتح زرزور وانتقل إلى الإعدادات ثم «الجلسات» ثم «تسجيل الدخول على حاسوب»، وامسح هذا الرمز."
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Then choose this number on your phone"
+msgstr "ثم اختر هذا الرقم على هاتفك"
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "The code changes every five minutes. Never show it to anyone or send it."
+msgstr "يتغيّر الرمز كل خمس دقائق. لا تعرضه على أحد ولا ترسله."
+
+#: apps/desktop/src/ui/login_qr.rs
+msgid "Sign in with email instead"
+msgstr "تسجيل الدخول بالبريد الإلكتروني بدلًا من ذلك"
