@@ -929,11 +929,15 @@ impl AppState {
         // (lane parity) back and forward (Alt+Left/Right, the mouse's side buttons)
         crate::parity::history::record(&self.route, &route);
         self.route = route;
-        // recent places for the quick switcher (Ctrl+K)
-        crate::ui::modals::switcher::note_place(self.store.me.as_deref(), &self.route);
-        if let Some(cache) = &mut self.cache {
-            let _ = cache.set_value("route", &self.route);
-            let _ = cache.set_value("last_channel", &self.last_channel);
+        // (0058, test builds) `ZRZUR_KEEP_PLACE`: a test run moves around
+        // without changing where the app opens next or its recent places
+        if !keep_place() {
+            // recent places for the quick switcher (Ctrl+K)
+            crate::ui::modals::switcher::note_place(self.store.me.as_deref(), &self.route);
+            if let Some(cache) = &mut self.cache {
+                let _ = cache.set_value("route", &self.route);
+                let _ = cache.set_value("last_channel", &self.last_channel);
+            }
         }
         self.save_known_encrypted();
         if let Some(c) = self.current_channel() {
@@ -1591,6 +1595,18 @@ pub fn set_reading(channel: &str, message: Option<&str>) {
             }
         }
     });
+}
+
+/// (0058) Test builds with `ZRZUR_KEEP_PLACE` set: the place is not saved
+/// (test scripts share the person's data folder). Release builds: never.
+fn keep_place() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *KEEP.get_or_init(|| std::env::var_os("ZRZUR_KEEP_PLACE").is_some())
+    }
+    #[cfg(not(debug_assertions))]
+    false
 }
 
 /// A channel not on screen keeps its newest messages, and those back to the

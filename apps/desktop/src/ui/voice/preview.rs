@@ -252,13 +252,25 @@ pub fn call_timer(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<A
 
 /// A redraw in a second, asked for while this is drawn: a running time on
 /// screen ticks, and nothing wakes once it is gone (one redraw for every
-/// timer on screen; the tab bar's call time uses it too)
+/// timer on screen; the tab bar's call time uses it too).
+///
+/// (0058) While the window cannot be seen (under the window in front, on no
+/// screen, on another desktop) the second passes without a redraw, and the
+/// time catches up once it shows again. A room that always has someone in it
+/// (a bot in the Listening room) had the whole window drawn once a second
+/// behind other windows: 1-2 % of a core for a time nobody saw.
 pub fn tick_each_second() -> gpui::Canvas<()> {
     gpui::canvas(
-        |_, _, cx: &mut App| {
+        |_, window, cx: &mut App| {
             if !TICKING.with(|t| t.replace(true)) {
+                let hwnd = crate::overlay::win::hwnd_of(window);
                 cx.spawn(async move |cx| {
-                    cx.background_executor().timer(Duration::from_millis(1000)).await;
+                    loop {
+                        cx.background_executor().timer(Duration::from_millis(1000)).await;
+                        if !crate::platform::sight::out_of_view(hwnd) {
+                            break;
+                        }
+                    }
                     TICKING.with(|t| t.set(false));
                     let _ = cx.update(|cx| cx.refresh_windows());
                 })

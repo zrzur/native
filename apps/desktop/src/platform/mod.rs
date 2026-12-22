@@ -22,6 +22,8 @@ pub mod passkey;
 #[cfg(windows)]
 pub mod pipe_security;
 pub mod services;
+// (0058) whether the window can be seen (redraws that only show time skip)
+pub mod sight;
 // lane select: the system spell checker per OS (ui/spellcheck.rs)
 pub mod spell;
 pub mod trim;
