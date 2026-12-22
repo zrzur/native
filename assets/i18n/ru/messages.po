@@ -51032,3 +51032,147 @@ msgstr "Настройки сервера > Роли"
 #: apps/desktop/src/ui/modals/events_window.rs
 msgid "All events"
 msgstr "Все события"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What are you playing?"
+msgstr "Во что играете?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The game, the format and how many can join."
+msgstr "Игра, формат и число мест."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "When is it?"
+msgstr "Когда это будет?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Registration, the start, and who can take part."
+msgstr "Регистрация, начало и кто может участвовать."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What are the rules?"
+msgstr "Какие правила?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The prize, registration and the maps."
+msgstr "Приз, регистрация и карты."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What happens in the server?"
+msgstr "Что происходит на сервере?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Announcements, roles and live commentary."
+msgstr "Объявления, роли и прямой комментарий."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "What is your team called?"
+msgstr "Как называется твоя команда?"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Its name, its server and its crest."
+msgstr "Название, сервер и герб."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "What is your team about?"
+msgstr "Чем занимается твоя команда?"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Games, region and languages."
+msgstr "Игры, регион и языки."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Are you looking for players?"
+msgstr "Ищете игроков?"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Players can apply from the team's page."
+msgstr "Игроки могут подать заявку на странице команды."
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What kind of channel?"
+msgstr "Какой канал?"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What is it called?"
+msgstr "Как он называется?"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Who is in the group?"
+msgstr "Кто в группе?"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Pick your friends; more can join later."
+msgstr "Выбери друзей; других можно добавить позже."
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What is the group called?"
+msgstr "Как называется группа?"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Everyone in it sees this name."
+msgstr "Это название видят все участники."
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "What is your bot called?"
+msgstr "Как зовут твоего бота?"
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "People see this name in the servers it joins."
+msgstr "Это имя видят на серверах, куда он добавлен."
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "Read them before you create it."
+msgstr "Прочитай их, прежде чем создать бота."
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "Write the question and at least two answers."
+msgstr "Напиши вопрос и хотя бы два ответа."
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "How does the poll run?"
+msgstr "Как проходит опрос?"
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "How long it stays open, and a look before you post it."
+msgstr "Сколько он открыт и как выглядит перед публикацией."
+
+#: apps/desktop/src/ui/modals/server.rs
+msgid "A home for your community, with channels and roles."
+msgstr "Дом для твоего сообщества, с каналами и ролями."
+
+#: apps/desktop/src/ui/modals/server.rs
+msgid "One private chat for a few friends."
+msgstr "Один закрытый чат для нескольких друзей."
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "Start with a template, or with an empty server."
+msgstr "Начни с шаблона или с пустого сервера."
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "So the channels and roles fit the people."
+msgstr "Чтобы каналы и роли подходили людям."
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "Give it a name and a picture. Both can change later."
+msgstr "Дай ему название и картинку. Их можно изменить позже."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "A place for channels that belong together."
+msgstr "Место для связанных каналов."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Its colour and permissions come next, in the settings."
+msgstr "Цвет и права настраиваются потом, в настройках."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone in the forum can read it and answer."
+msgstr "Все на форуме могут прочитать и ответить."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Its own conversation beside the channel."
+msgstr "Отдельный разговор рядом с каналом."
+
+#: apps/desktop/src/ui/modals/schedule.rs
+msgid "Choose when it is sent."
+msgstr "Выбери время отправки."

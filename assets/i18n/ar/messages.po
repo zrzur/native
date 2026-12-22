@@ -52874,3 +52874,147 @@ msgstr "إعدادات السيرفر > الأدوار"
 #: apps/desktop/src/ui/modals/events_window.rs
 msgid "All events"
 msgstr "كل الفعاليات"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What are you playing?"
+msgstr "ماذا ستلعبون؟"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The game, the format and how many can join."
+msgstr "اللعبة ونظام البطولة وعدد المشاركين."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "When is it?"
+msgstr "متى ستقام؟"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Registration, the start, and who can take part."
+msgstr "التسجيل وموعد البداية ومن يمكنه المشاركة."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What are the rules?"
+msgstr "ما هي القواعد؟"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The prize, registration and the maps."
+msgstr "الجائزة والتسجيل والخرائط."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What happens in the server?"
+msgstr "ماذا يحدث في السيرفر؟"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Announcements, roles and live commentary."
+msgstr "الإعلانات والأدوار والتعليق المباشر."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "What is your team called?"
+msgstr "ما اسم فريقك؟"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Its name, its server and its crest."
+msgstr "اسمه وسيرفره وشعاره."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "What is your team about?"
+msgstr "ما الذي يميز فريقك؟"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Games, region and languages."
+msgstr "الألعاب والمنطقة واللغات."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Are you looking for players?"
+msgstr "هل تبحث عن لاعبين؟"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Players can apply from the team's page."
+msgstr "يمكن للاعبين التقديم من صفحة الفريق."
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What kind of channel?"
+msgstr "ما نوع القناة؟"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What is it called?"
+msgstr "ما اسمها؟"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Who is in the group?"
+msgstr "من في المجموعة؟"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Pick your friends; more can join later."
+msgstr "اختر أصدقاءك، ويمكن إضافة غيرهم لاحقًا."
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What is the group called?"
+msgstr "ما اسم المجموعة؟"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Everyone in it sees this name."
+msgstr "يرى كل من فيها هذا الاسم."
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "What is your bot called?"
+msgstr "ما اسم البوت؟"
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "People see this name in the servers it joins."
+msgstr "يرى الناس هذا الاسم في السيرفرات التي ينضم إليها."
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "Read them before you create it."
+msgstr "اقرأها قبل أن تنشئه."
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "Write the question and at least two answers."
+msgstr "اكتب السؤال وإجابتين على الأقل."
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "How does the poll run?"
+msgstr "كيف يجري التصويت؟"
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "How long it stays open, and a look before you post it."
+msgstr "مدة بقائه مفتوحًا، ومعاينة قبل نشره."
+
+#: apps/desktop/src/ui/modals/server.rs
+msgid "A home for your community, with channels and roles."
+msgstr "بيت لمجتمعك، فيه قنوات وأدوار."
+
+#: apps/desktop/src/ui/modals/server.rs
+msgid "One private chat for a few friends."
+msgstr "محادثة خاصة واحدة لبضعة أصدقاء."
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "Start with a template, or with an empty server."
+msgstr "ابدأ بقالب، أو بسيرفر فارغ."
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "So the channels and roles fit the people."
+msgstr "لتناسب القنوات والأدوار من سيستخدمها."
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "Give it a name and a picture. Both can change later."
+msgstr "أعطه اسمًا وصورة، ويمكن تغييرهما لاحقًا."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "A place for channels that belong together."
+msgstr "مكان للقنوات المترابطة."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Its colour and permissions come next, in the settings."
+msgstr "لونه وصلاحياته في الخطوة التالية، من الإعدادات."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone in the forum can read it and answer."
+msgstr "يستطيع كل من في المنتدى قراءته والرد عليه."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Its own conversation beside the channel."
+msgstr "محادثة مستقلة بجانب القناة."
+
+#: apps/desktop/src/ui/modals/schedule.rs
+msgid "Choose when it is sent."
+msgstr "اختر وقت الإرسال."

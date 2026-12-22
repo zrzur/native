@@ -51032,3 +51032,147 @@ msgstr "Paramètres du serveur > Rôles"
 #: apps/desktop/src/ui/modals/events_window.rs
 msgid "All events"
 msgstr "Tous les événements"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What are you playing?"
+msgstr "À quoi jouez-vous ?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The game, the format and how many can join."
+msgstr "Le jeu, le format et le nombre de places."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "When is it?"
+msgstr "C'est quand ?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Registration, the start, and who can take part."
+msgstr "Les inscriptions, le début et qui peut participer."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What are the rules?"
+msgstr "Quelles sont les règles ?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The prize, registration and the maps."
+msgstr "Le prix, l'inscription et les cartes."
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What happens in the server?"
+msgstr "Que se passe-t-il dans le serveur ?"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Announcements, roles and live commentary."
+msgstr "Annonces, rôles et commentaires en direct."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "What is your team called?"
+msgstr "Comment s'appelle ton équipe ?"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Its name, its server and its crest."
+msgstr "Son nom, son serveur et son blason."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "What is your team about?"
+msgstr "Que fait ton équipe ?"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Games, region and languages."
+msgstr "Jeux, région et langues."
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Are you looking for players?"
+msgstr "Vous cherchez des joueurs ?"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Players can apply from the team's page."
+msgstr "Les joueurs peuvent postuler depuis la page de l'équipe."
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What kind of channel?"
+msgstr "Quel type de salon ?"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What is it called?"
+msgstr "Comment s'appelle-t-il ?"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Who is in the group?"
+msgstr "Qui est dans le groupe ?"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Pick your friends; more can join later."
+msgstr "Choisis tes amis ; d'autres pourront venir plus tard."
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What is the group called?"
+msgstr "Comment s'appelle le groupe ?"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Everyone in it sees this name."
+msgstr "Tous ses membres voient ce nom."
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "What is your bot called?"
+msgstr "Comment s'appelle ton bot ?"
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "People see this name in the servers it joins."
+msgstr "Les gens voient ce nom dans les serveurs qu'il rejoint."
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "Read them before you create it."
+msgstr "Lis-les avant de le créer."
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "Write the question and at least two answers."
+msgstr "Écris la question et au moins deux réponses."
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "How does the poll run?"
+msgstr "Comment se déroule le sondage ?"
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "How long it stays open, and a look before you post it."
+msgstr "Sa durée, et un aperçu avant de le publier."
+
+#: apps/desktop/src/ui/modals/server.rs
+msgid "A home for your community, with channels and roles."
+msgstr "Un foyer pour ta communauté, avec des salons et des rôles."
+
+#: apps/desktop/src/ui/modals/server.rs
+msgid "One private chat for a few friends."
+msgstr "Une discussion privée pour quelques amis."
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "Start with a template, or with an empty server."
+msgstr "Commence avec un modèle ou avec un serveur vide."
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "So the channels and roles fit the people."
+msgstr "Pour que les salons et les rôles conviennent aux gens."
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "Give it a name and a picture. Both can change later."
+msgstr "Donne-lui un nom et une image. Tu pourras changer les deux plus tard."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "A place for channels that belong together."
+msgstr "Une place pour les salons qui vont ensemble."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Its colour and permissions come next, in the settings."
+msgstr "Sa couleur et ses permissions viennent ensuite, dans les paramètres."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone in the forum can read it and answer."
+msgstr "Tout le monde dans le forum peut le lire et répondre."
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Its own conversation beside the channel."
+msgstr "Sa propre conversation à côté du salon."
+
+#: apps/desktop/src/ui/modals/schedule.rs
+msgid "Choose when it is sent."
+msgstr "Choisis quand il est envoyé."

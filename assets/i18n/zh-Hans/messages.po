@@ -51032,3 +51032,147 @@ msgstr "服务器设置 > 角色"
 #: apps/desktop/src/ui/modals/events_window.rs
 msgid "All events"
 msgstr "全部活动"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What are you playing?"
+msgstr "你们玩什么？"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The game, the format and how many can join."
+msgstr "游戏、赛制和可参加的人数。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "When is it?"
+msgstr "什么时候举行？"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Registration, the start, and who can take part."
+msgstr "报名、开始时间以及谁可以参加。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What are the rules?"
+msgstr "规则是什么？"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "The prize, registration and the maps."
+msgstr "奖品、报名和地图。"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "What happens in the server?"
+msgstr "服务器里会发生什么？"
+
+#: apps/desktop/src/ui/pages/tournaments/form.rs
+msgid "Announcements, roles and live commentary."
+msgstr "公告、身份组和现场解说。"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "What is your team called?"
+msgstr "你的战队叫什么？"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Its name, its server and its crest."
+msgstr "名称、所属服务器和队徽。"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "What is your team about?"
+msgstr "你的战队是做什么的？"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Games, region and languages."
+msgstr "游戏、地区和语言。"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Are you looking for players?"
+msgstr "你们在招人吗？"
+
+#: apps/desktop/src/ui/team_form.rs
+msgid "Players can apply from the team's page."
+msgstr "玩家可以在战队页面申请加入。"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What kind of channel?"
+msgstr "什么类型的频道？"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What is it called?"
+msgstr "它叫什么？"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Who is in the group?"
+msgstr "群组里有谁？"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Pick your friends; more can join later."
+msgstr "选择你的好友，之后还可以添加更多人。"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "What is the group called?"
+msgstr "群组叫什么？"
+
+#: apps/desktop/src/ui/modals/channel.rs
+msgid "Everyone in it sees this name."
+msgstr "群组里的每个人都能看到这个名称。"
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "What is your bot called?"
+msgstr "你的机器人叫什么？"
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "People see this name in the servers it joins."
+msgstr "它加入的服务器里，大家都会看到这个名称。"
+
+#: apps/desktop/src/ui/modals/bots.rs
+msgid "Read them before you create it."
+msgstr "创建之前请先阅读。"
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "Write the question and at least two answers."
+msgstr "写下问题和至少两个答案。"
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "How does the poll run?"
+msgstr "投票如何进行？"
+
+#: apps/desktop/src/ui/modals/poll.rs
+msgid "How long it stays open, and a look before you post it."
+msgstr "开放多久，以及发布前的预览。"
+
+#: apps/desktop/src/ui/modals/server.rs
+msgid "A home for your community, with channels and roles."
+msgstr "属于你社区的家，有频道和身份组。"
+
+#: apps/desktop/src/ui/modals/server.rs
+msgid "One private chat for a few friends."
+msgstr "几位好友之间的私密聊天。"
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "Start with a template, or with an empty server."
+msgstr "从模板开始，或从空服务器开始。"
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "So the channels and roles fit the people."
+msgstr "让频道和身份组适合这些人。"
+
+#: apps/desktop/src/ui/modals/server_flow.rs
+msgid "Give it a name and a picture. Both can change later."
+msgstr "给它起个名字、选张图片，之后都可以更改。"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "A place for channels that belong together."
+msgstr "把相关的频道放在一起。"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Its colour and permissions come next, in the settings."
+msgstr "接下来在设置中选择颜色和权限。"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone in the forum can read it and answer."
+msgstr "论坛里的每个人都能阅读和回复。"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Its own conversation beside the channel."
+msgstr "频道旁边的独立对话。"
+
+#: apps/desktop/src/ui/modals/schedule.rs
+msgid "Choose when it is sent."
+msgstr "选择发送时间。"
