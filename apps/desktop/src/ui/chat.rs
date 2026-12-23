@@ -3685,13 +3685,15 @@ impl ChatView {
                 )
                 .with_priority(1);
             }
+            // a small window: not against its edge
+            let edge = px(if crate::ui::screens::phone() { 10. } else { 0. });
             deferred(
                 div()
                     .absolute()
                     .bottom_full()
                     .mb_2()
-                    .when(rtl, |d| d.left_0())
-                    .when(!rtl, |d| d.right_0())
+                    .when(rtl, |d| d.left(edge))
+                    .when(!rtl, |d| d.right(edge))
                     .child(picker.clone()),
             )
             .with_priority(1)

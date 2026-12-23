@@ -66,7 +66,17 @@ impl D3D11Session {
 
     /// Rebuilds one window's resources using the recovered session's devices.
     pub fn recover_renderer(&self, renderer: &mut D3D11Renderer) -> Result<()> {
-        renderer.handle_device_lost(&self.devices)
+        #[cfg(debug_assertions)]
+        if lost_test::fails() {
+            self.invalidate_devices.store(true, Ordering::Release);
+            anyhow::bail!("test: recovery refused");
+        }
+        let done = renderer.handle_device_lost(&self.devices);
+        if done.is_err() {
+            // (Zrzur) the frame thread makes new devices and tries again
+            self.invalidate_devices.store(true, Ordering::Release);
+        }
+        done
     }
 
     /// True for snapshots of the same session, including after device replacement.
@@ -86,6 +96,10 @@ impl D3D11Session {
             if let Err(error) = device_lost {
                 log::error!("DirectX device lost detected: {error:?}");
             } else if !graphics.invalidate_devices.swap(false, Ordering::Acquire) {
+                #[cfg(debug_assertions)]
+                if lost_test::due() {
+                    graphics.invalidate_devices.store(true, Ordering::Release);
+                }
                 return Ok(());
             }
 
@@ -100,5 +114,31 @@ impl D3D11Session {
             on_recovered(&graphics);
             Ok(())
         }
+    }
+}
+
+/// (Zrzur) Development builds: `ZRZUR_TEST_LOST_GPU=3` loses the device once,
+/// 12 s after the start, and refuses the first three recoveries.
+#[cfg(debug_assertions)]
+mod lost_test {
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use std::time::Instant;
+
+    static LOST: AtomicBool = AtomicBool::new(false);
+    static REFUSED: AtomicU32 = AtomicU32::new(0);
+
+    fn wanted() -> Option<u32> {
+        static N: OnceLock<Option<u32>> = OnceLock::new();
+        *N.get_or_init(|| std::env::var("ZRZUR_TEST_LOST_GPU").ok()?.parse().ok())
+    }
+
+    pub fn due() -> bool {
+        static START: OnceLock<Instant> = OnceLock::new();
+        wanted().is_some() && START.get_or_init(Instant::now).elapsed().as_secs() >= 12 && !LOST.swap(true, Ordering::Relaxed)
+    }
+
+    pub fn fails() -> bool {
+        wanted().is_some_and(|n| REFUSED.fetch_add(1, Ordering::Relaxed) < n)
     }
 }

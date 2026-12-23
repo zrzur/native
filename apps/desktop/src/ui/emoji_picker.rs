@@ -38,7 +38,7 @@ const CELL: f32 = 36.;
 fn fit(window: &Window) -> (f32, f32) {
     let s = window.viewport_size();
     let (vw, vh) = (f32::from(s.width), f32::from(s.height));
-    (WIDTH.min(vw - 24.), HEIGHT.min(vh - 290.).max(220.))
+    (WIDTH.min(vw - 40.), HEIGHT.min(vh - 320.).max(220.))
 }
 
 /// How many cells fit in a row: the width less 8 px on each side

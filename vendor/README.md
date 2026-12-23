@@ -51,8 +51,12 @@ on an upgrade and offered upstream.
   few small batches a frame and gains nothing from them; each idle thread
   still costs stack and wakes. Measured (debug build, at rest, 2 runs):
   52-53 threads -> 33-34 threads, no change in frame time seen.
-  File: `src/directx_devices.rs`. Only this file and `Cargo.toml` (header)
-  differ from the published crate.
+  File: `src/directx_devices.rs`.
+- A lost graphics device never closes the app: when making the devices or a
+  window's renderer again fails, it is tried again every second (was a
+  panic: Maher's trial closed on 2026-12-23). `ZRZUR_TEST_LOST_GPU` tests it
+  in development builds. Files: `src/gpui_renderer_d3d11.rs`, and
+  `src/events.rs`, `src/platform.rs` of `gpui_platform_windows`.
 
 ## gpui_platform_apple 0.3.0 and gpui_renderer_wgpu 0.3.0 (Apache-2.0, Zed Industries)
 
