@@ -471,7 +471,7 @@ fn calendar<V: 'static>(
     };
     // the arrows point the way the months go on the reading side
     let (back, forward) = if is_rtl() { (L::ChevronRight, L::ChevronLeft) } else { (L::ChevronLeft, L::ChevronRight) };
-    let month_title = noon(cursor).map(|d| fmt(d, "%B %Y")).unwrap_or_default();
+    let month_title = noon(cursor).map(|d| crate::ui::time::month_title(d.year(), d.month())).unwrap_or_default();
     let mut grid = v_flex().w_full().gap(px(2.)).child(hrow().w_full().children(days[..7].iter().map(|d| {
         div()
             .flex_1()
@@ -2603,8 +2603,10 @@ impl ServerEventEditor {
             .child(
                 hrow()
                     .w_full()
-                    .gap(px(event_parts::WIDE - 2. * event_parts::HALF))
+                    .gap(px(if event_parts::tight() { 12. } else { event_parts::WIDE - 2. * event_parts::HALF }))
                     .items_center()
+                    // no room for the buttons beside it: under it
+                    .when(event_parts::tight(), |d| if is_rtl() { d.flex_col().items_end() } else { d.flex_col().items_start() })
                     .child(
                         div()
                             .id("server-event-cover-preview")
@@ -2626,7 +2628,7 @@ impl ServerEventEditor {
                     )
                     .child(
                         v_flex()
-                            .flex_1()
+                            .map(|d| if event_parts::tight() { d.w_full() } else { d.flex_1() })
                             .min_w_0()
                             .gap(px(8.))
                             .child(hint(t("We recommend an image at least 1280 px wide and 720 px tall.").into_owned()))

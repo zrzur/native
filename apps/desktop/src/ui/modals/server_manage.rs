@@ -994,7 +994,6 @@ impl Render for ServerIdentity {
                 .line_height(px(18.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.fg_primary)
-                .truncate()
                 .child(s)
         };
         let hint = if self.is_self {
@@ -1022,7 +1021,7 @@ impl Render for ServerIdentity {
                 .flex_1()
                 .min_w(px(140.))
                 .gap(px(2.))
-                .child(strong(other_name))
+                .child(strong(other_name).truncate())
         };
         let picture = if self.is_self {
             self.picker(cx)

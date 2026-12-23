@@ -87,7 +87,7 @@ pub fn dayjs(at: DateTime<Local>, pattern: &str) -> String {
             }
             rest = r;
         } else if let Some(r) = rest.strip_prefix("LL") {
-            out.push_str(at.format_localized("%e %B %Y", loc).to_string().trim());
+            out.push_str(at.format_localized(&crate::ui::time::intl_pattern("%e %B %Y"), loc).to_string().trim());
             rest = r;
         } else if let Some(r) = rest.strip_prefix('L') {
             out.push_str(&at.format_localized("%x", loc).to_string());

@@ -1124,10 +1124,9 @@ impl Render for PromoteServer {
                     // `Fan`: one, two or three of Zrzur's drawn crimson
                     // feathers, fanned a little, drawn left to right always
                     let count = feathers(&tier.kind);
-                    h_row_ltr()
+                    let drawn = h_row_ltr()
                         .items_end()
                         .h(px(36.))
-                        .mb(px(10.))
                         .children((0..count).map(move |i| {
                             let (deg, lift) = match (count, i) {
                                 (2, 0) => (-10., 0.),
@@ -1142,11 +1141,27 @@ impl Render for PromoteServer {
                                 .relative()
                                 .top(px(lift))
                                 .child(drawn_feather_turned(DrawnTone::Crimson, 30., deg, Some((3., 6., 0.45))))
-                        }))
+                        }));
+                    // the pill across from the feathers: beside the name it
+                    // was cut in the longer languages
+                    hrow().w_full().items_start().justify_between().mb(px(10.)).child(drawn).when(popular, |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .px(px(8.))
+                                .py(px(2.))
+                                .rounded(px(6.))
+                                .text_size(px(11.))
+                                .line_height(px(16.))
+                                .font_weight(FontWeight::EXTRA_BOLD)
+                                .text_color(premium())
+                                .bg(premium().opacity(0.14))
+                                .whitespace_nowrap()
+                                .child(t("Recommended").into_owned()),
+                        )
+                    })
                 })
                 .child(
-                    // (qa27) one height with or without the pill, so the
-                    // three cards' titles and bars line up
                     hrow()
                         .w_full()
                         .h(px(20.))
@@ -1156,22 +1171,7 @@ impl Render for PromoteServer {
                         .text_size(px(13.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.fg_secondary)
-                        .child(tier_name(&tier.kind))
-                        .when(popular, |d| {
-                            d.child(
-                                div()
-                                    .px(px(8.))
-                                    .py(px(2.))
-                                    .rounded(px(6.))
-                                    .text_size(px(11.))
-                                    .line_height(px(16.))
-                                    .font_weight(FontWeight::EXTRA_BOLD)
-                                    .text_color(premium())
-                                    .bg(premium().opacity(0.14))
-                                    .whitespace_nowrap()
-                                    .child(t("Recommended").into_owned()),
-                            )
-                        }),
+                        .child(tier_name(&tier.kind)),
                 )
                 .child(
                     div()

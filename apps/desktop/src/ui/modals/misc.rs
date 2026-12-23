@@ -335,7 +335,7 @@ impl Render for ChangelogView {
         let ctx = crate::ui::markdown::Ctx { store: &s.store, server: None, p: &p, key: "changelog" };
         let at = chrono::TimeZone::timestamp_millis_opt(&chrono::Local, self.changelog.published_at).single();
         let date = at
-            .map(|d| crate::ui::dir_text::line(d.format_localized("%e %B %Y", super::events::chrono_locale()).to_string().trim()).to_string())
+            .map(|d| crate::ui::dir_text::line(d.format_localized(&crate::ui::time::intl_pattern("%e %B %Y"), super::events::chrono_locale()).to_string().trim()).to_string())
             .unwrap_or_default();
         Frame::new("changelog")
             .title(t("What's new").into_owned())

@@ -822,8 +822,9 @@ impl Render for SuperchargeServer {
                     .mt(px(6.))
                     .max_w(px(620.))
                     .text_center()
-                    .text_size(px(52.))
-                    .line_height(px(56.))
+                    // 52 px needs a wide window: long words broke in two
+                    .text_size(px((crate::ui::screens::width() / 11.).clamp(32., 52.)))
+                    .line_height(gpui::relative(1.1))
                     .font_weight(FontWeight::BLACK)
                     .text_color(p.fg_primary)
                     .child(crate::ui::dir_text::says(t("Give this server Wings, unlock perks for everyone"))),
@@ -1902,8 +1903,13 @@ impl Render for SuperchargeTeam {
                 let me = cx.entity().downgrade();
                 buy = buy.child(
                     crate::ui::settings::parts::button(&p, "team-wings-buy", String::new(), crate::ui::settings::parts::Variant::Filled)
+                        // the price under the words where both don't fit
+                        .h_auto()
+                        .min_h(px(32.))
+                        .py(px(6.))
+                        .flex_wrap()
                         .justify_center()
-                        .gap(px(8.))
+                        .gap_x(px(8.))
                         .child(icon("feather", 16., gpui::white()))
                         .child(t("Buy a Wing for this team").into_owned())
                         .when(plans.is_some(), |d| d.child(div().opacity(0.85).font_weight(FontWeight::MEDIUM).child(crate::ui::dir_text::says_line(tf("{0}/month", &[arg(price.clone())])))))

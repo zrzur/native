@@ -1585,7 +1585,7 @@ msgstr "{0}. Измените его в разделе «Моя учётная �
 #. placeholder {0}: props.member.displayName
 #: components/modal/modals/UserProfileRoles.tsx
 msgid "{0}'s roles"
-msgstr "{0} ролей"
+msgstr "Роли: {0}"
 
 #. placeholder {0}: props.member.user?.username
 #: components/modal/modals/RemoveTimeout.tsx
@@ -3486,7 +3486,7 @@ msgstr "Достижения"
 
 #: components/modal/modals/PolicyChange.tsx
 msgid "Acknowledge"
-msgstr "Знание"
+msgstr "Подтвердить"
 
 #: components/app/interface/settings/user/profile/studio/StudioEditor.tsx
 #: components/app/interface/settings/user/profile/studio/StudioPack.tsx
@@ -4503,7 +4503,7 @@ msgstr "все голосовые каналы вместе"
 
 #: components/modal/modals/SuperchargeTeam.tsx
 msgid "All your Feathers are on this team already."
-msgstr "Все твои Перья уже у этой команды."
+msgstr "Все ваши Перья уже у этой команды."
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 #: components/app/interface/settings/server/apps/RulesEditor.tsx
@@ -4761,7 +4761,7 @@ msgstr "Шеф, всё пропало! Не удалось обработать 
 
 #: components/modal/modals/Error2.tsx
 msgid "An error occurred."
-msgstr "Призошла ошибка."
+msgstr "Произошла ошибка."
 
 #: components/ui/components/features/profiles/badges/useBadgeText.ts
 msgid "An established community with long-term activity, quality and responsible moderation."
@@ -5569,7 +5569,7 @@ msgstr "В архиве"
 
 #: components/modal/modals/DeleteMessage.tsx
 msgid "Are you sure you want to delete this?"
-msgstr "Вы уверены что хотите удалить это?"
+msgstr "Вы уверены, что хотите удалить это?"
 
 #: components/modal/modals/PinMessage.tsx
 msgid "Are you sure you want to pin this message?"
@@ -8789,7 +8789,7 @@ msgstr "Выбирайте это перед каждой демонстраци
 #: components/app/interface/settings/user/account/UsernameNotice.tsx
 #: components/modal/modals/Onboarding.tsx
 msgid "Choose username"
-msgstr "Выберие имя пользователя"
+msgstr "Выберите имя пользователя"
 
 #: src/interface/lobby/Lobby.tsx
 #~ msgid "Choose what interests you to get its role instantly; choose it again to remove it. Your other roles stay with you."
@@ -8982,7 +8982,7 @@ msgstr "Нажимайте на сообщения, чтобы выбрать и
 
 #: components/modal/modals/PolicyChange.tsx
 msgid "Click on the items below to learn more about different changes!"
-msgstr "Нажмите на что-нибудь снизу чтобы узнать больше о разных изменениях!"
+msgstr "Нажмите на любой пункт ниже, чтобы узнать больше об изменениях!"
 
 #: src/interface/channels/ChannelHeader.tsx
 msgid "Click to show full description"
@@ -10407,7 +10407,7 @@ msgstr "Создать нового бота"
 
 #: components/modal/modals/CreateCategory.tsx
 msgid "Create a new category"
-msgstr "Создать новую каатегорию"
+msgstr "Создать новую категорию"
 
 #: components/modal/modals/CreateGroup.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
@@ -11326,7 +11326,7 @@ msgstr "Удалить"
 #. placeholder {0}: props.emoji.name
 #: components/modal/modals/DeleteEmoji.tsx
 msgid "Delete :{0}:?"
-msgstr "Снести :{0}:?"
+msgstr "Удалить :{0}:?"
 
 #. placeholder {0}: panel.name
 #. placeholder {1}: channelName(panel.channel)
@@ -24778,7 +24778,7 @@ msgstr "Это видите только вы"
 
 #: src/interface/designs/DesignPage.tsx
 msgid "Only you can see this page. Publish it in the Creator Studio, and anyone can use it."
-msgstr "Эту страницу видишь только ты. Опубликуй в Creator Studio, и им сможет пользоваться любой."
+msgstr "Эту страницу видите только вы. Опубликуйте её в Creator Studio, и ей сможет пользоваться любой."
 
 #: components/ui/components/features/profiles/ProfileNote.tsx
 msgid "Only you can see this. It stays on this device."
@@ -28124,7 +28124,7 @@ msgstr "Недавние обращения"
 
 #: components/modal/modals/PromoteServer.tsx
 msgid "Recommended"
-msgstr "Рекомендуется"
+msgstr "Советуем"
 
 #. placeholder {0}: humanFileSize( instance.limits().file_upload_size_limits["banners"], )
 #: components/app/interface/settings/server/Overview.tsx
@@ -29714,7 +29714,7 @@ msgstr "Проверить самому"
 
 #: components/modal/modals/PolicyChange.tsx
 msgid "Review policy changes"
-msgstr "Посмотреть изменения в политике"
+msgstr "Посмотреть изменения правил"
 
 #: components/app/interface/settings/user/plugins/ReviewTab.tsx
 #: components/app/interface/settings/user/profile/EditProfile.tsx
@@ -31807,7 +31807,7 @@ msgstr "С засечками"
 #: src/interface/admin/reportsView.tsx
 #: src/interface/navigation/servers/railDrag.ts
 msgid "Server"
-msgstr "Серверы"
+msgstr "Сервер"
 
 #: components/app/interface/settings/ServerSettings.tsx
 msgctxt "settings-group"
@@ -35292,7 +35292,7 @@ msgstr "Не удалось найти. Возможно, оно изменил�
 
 #: components/app/interface/settings/user/profile/studio/LivePreview.tsx
 msgid "That decoration suits you. Is it new?"
-msgstr "Тебе идёт это украшение. Новое?"
+msgstr "Вам идёт это украшение. Новое?"
 
 #: components/app/interface/settings/user/profile/CreatorStudio.tsx
 msgid "That design isn't in your studio. It may have been deleted."
@@ -45301,7 +45301,7 @@ msgstr "Аудио"
 
 #: src/interface/home/HomeCalendar.tsx
 msgid "Your calendar"
-msgstr "Твой календарь"
+msgstr "Ваш календарь"
 
 #: src/interface/home/HomeCalendar.tsx
 msgid "Which span"
@@ -45317,7 +45317,7 @@ msgstr "Этот месяц ({0})"
 
 #: src/interface/home/HomeCalendar.tsx
 msgid "Loading your calendar…"
-msgstr "Загружаем твой календарь…"
+msgstr "Загружаем ваш календарь…"
 
 #: src/interface/home/HomeCalendar.tsx
 msgid "Nothing planned this month."
@@ -45329,7 +45329,7 @@ msgstr "На этой неделе ничего не запланировано.
 
 #: src/interface/home/HomeCalendar.tsx
 msgid "Events you answer and tournaments you join or add show up here."
-msgstr "Здесь появляются события, на которые ты ответил, и турниры, в которые ты записался или которые добавил."
+msgstr "Здесь появляются события, на которые вы ответили, и турниры, в которые вы записались или которые добавили."
 
 #: src/interface/home/HomeCalendar.tsx
 msgid "Today, {time}"
@@ -45357,7 +45357,7 @@ msgstr "Включён Caps Lock"
 
 #: src/interface/events/EventLinkPage.tsx
 msgid "You were invited to an event"
-msgstr "Тебя пригласили на событие"
+msgstr "Вас пригласили на событие"
 
 #: src/interface/events/EventLinkPage.tsx
 msgid "Accept to join the people invited to it and open the event."
@@ -45385,7 +45385,7 @@ msgstr "Кто сегодня вечером на финал?"
 
 #: components/auth/src/AuthPage.tsx
 msgid "Me! I am saving you a seat."
-msgstr "Я! Займу тебе место."
+msgstr "Я! Займу вам место."
 
 #: components/auth/src/AuthPage.tsx
 msgid "Sami"
@@ -48937,7 +48937,7 @@ msgstr "Текстовый файл по адресу"
 
 #: components/app/interface/settings/user/connections/BlueskyCard.tsx
 msgid "Anywhere in your Bluesky profile description"
-msgstr "В любом месте описания твоего профиля в Bluesky"
+msgstr "В любом месте описания вашего профиля в Bluesky"
 
 #: components/app/interface/settings/user/connections/BlueskyCard.tsx
 msgid "Bluesky can't be linked on this server yet."
@@ -49001,7 +49001,7 @@ msgstr "Сетевой ID PSN"
 
 #: components/app/interface/settings/user/connections/BlueskyCard.tsx
 msgid "Put this code in one of these places, then press Check:"
-msgstr "Размести этот код в одном из этих мест, затем нажми «Проверить»:"
+msgstr "Разместите этот код в одном из этих мест, затем нажмите «Проверить»:"
 
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "Read once when you linked. Disconnecting deletes it at once, and takes back any server roles it gave you."
@@ -49025,39 +49025,39 @@ msgstr "Код можно убрать, как только привязка г�
 
 #: components/app/interface/settings/user/connections/BlueskyCard.tsx
 msgid "You prove the handle is yours by putting a code where only you can. Bluesky never asks you to sign in for this."
-msgstr "Ты доказываешь, что хендл твой, размещая код там, где это можешь только ты. Bluesky никогда не просит для этого войти."
+msgstr "Вы доказываете, что хендл ваш, размещая код там, где это можете только вы. Bluesky никогда не просит для этого войти."
 
 #: components/app/interface/settings/user/connections/BlueskyCard.tsx
 msgid "Your Bluesky handle."
-msgstr "Твой хендл Bluesky."
+msgstr "Ваш хендл Bluesky."
 
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "your gamertag, and nothing else, and keep it in the EU."
-msgstr "твой gamertag и больше ничего, и храним его в ЕС."
+msgstr "ваш gamertag и больше ничего, и храним его в ЕС."
 
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "Your gamertag, so friends can add you."
-msgstr "Твой gamertag, чтобы друзья могли тебя добавить."
+msgstr "Ваш gamertag, чтобы друзья могли вас добавить."
 
 #: components/app/interface/settings/user/connections/BlueskyCard.tsx
 msgid "your handle, its account id, your display name and picture, and keep them in the EU."
-msgstr "твой хендл, ID аккаунта, отображаемое имя и фото, и храним их в ЕС."
+msgstr "ваш хендл, ID аккаунта, отображаемое имя и фото, и храним их в ЕС."
 
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "your PSN online ID, and nothing else, and keep it in the EU."
-msgstr "твой сетевой ID PSN и больше ничего, и храним его в ЕС."
+msgstr "ваш сетевой ID PSN и больше ничего, и храним его в ЕС."
 
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "Your PSN online ID, so friends can add you."
-msgstr "Твой сетевой ID PSN, чтобы друзья могли тебя добавить."
+msgstr "Ваш сетевой ID PSN, чтобы друзья могли вас добавить."
 
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "your Spotify display name, picture and profile link, and nothing about what you listen to, and keep them in the EU."
-msgstr "твоё имя в Spotify, фото и ссылку на профиль, ничего о том, что ты слушаешь, и храним их в ЕС."
+msgstr "ваше имя в Spotify, фото и ссылку на профиль, ничего о том, что вы слушаете, и храним их в ЕС."
 
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "Your Spotify profile."
-msgstr "Твой профиль Spotify."
+msgstr "Ваш профиль Spotify."
 
 #: src/interface/admin/billingView.tsx
 msgid "{0} goes back to tier {1}."
@@ -49797,7 +49797,7 @@ msgstr "Не удалось обновить"
 
 #: native/platform/update.rs
 msgid "The new version could not be checked, so nothing was installed. Try again, or get it from zrzur.com/download."
-msgstr "Новую версию не удалось проверить, поэтому ничего не установлено. Попробуй ещё раз или скачай её на zrzur.com/download."
+msgstr "Новую версию не удалось проверить, поэтому ничего не установлено. Попробуйте ещё раз или скачайте её на zrzur.com/download."
 
 #: native/apps/desktop/src/ui/discord_move
 msgid "Add the Zrzur bot to your Discord server. Discord shows what it may do; it only reads the server."
@@ -51055,7 +51055,7 @@ msgstr "Что происходит на сервере?"
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "What is your team called?"
-msgstr "Как называется твоя команда?"
+msgstr "Как называется ваша команда?"
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "Move to category"
@@ -51075,7 +51075,7 @@ msgstr "Выберите символ, затем форму и цвет."
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "What is your team about?"
-msgstr "Чем занимается твоя команда?"
+msgstr "Чем занимается ваша команда?"
 
 #: apps/desktop/src/ui/team_form.rs
 msgid "Games, region and languages."
@@ -51103,7 +51103,7 @@ msgstr "Кто в группе?"
 
 #: apps/desktop/src/ui/modals/channel.rs
 msgid "Pick your friends; more can join later."
-msgstr "Выбери друзей; других можно добавить позже."
+msgstr "Выберите друзей; других можно добавить позже."
 
 #: apps/desktop/src/ui/modals/channel.rs
 msgid "What is the group called?"
@@ -51115,7 +51115,7 @@ msgstr "Это название видят все участники."
 
 #: apps/desktop/src/ui/modals/bots.rs
 msgid "What is your bot called?"
-msgstr "Как зовут твоего бота?"
+msgstr "Как зовут вашего бота?"
 
 #: apps/desktop/src/ui/modals/bots.rs
 msgid "People see this name in the servers it joins."
@@ -51123,7 +51123,7 @@ msgstr "Это имя видят на серверах, куда он добав
 
 #: apps/desktop/src/ui/modals/poll.rs
 msgid "Write the question and at least two answers."
-msgstr "Напиши вопрос и хотя бы два ответа."
+msgstr "Напишите вопрос и хотя бы два ответа."
 
 #: apps/desktop/src/ui/modals/poll.rs
 msgid "How does the poll run?"
@@ -51135,7 +51135,7 @@ msgstr "Сколько он открыт и как выглядит перед �
 
 #: apps/desktop/src/ui/modals/server.rs
 msgid "A home for your community, with channels and roles."
-msgstr "Дом для твоего сообщества, с каналами и ролями."
+msgstr "Дом для вашего сообщества, с каналами и ролями."
 
 #: apps/desktop/src/ui/modals/server.rs
 msgid "One private chat for a few friends."
@@ -51143,7 +51143,7 @@ msgstr "Один закрытый чат для нескольких друзе�
 
 #: apps/desktop/src/ui/modals/server_flow.rs
 msgid "Start with a template, or with an empty server."
-msgstr "Начни с шаблона или с пустого сервера."
+msgstr "Начните с шаблона или с пустого сервера."
 
 #: apps/desktop/src/ui/modals/server_flow.rs
 msgid "So the channels and roles fit the people."
@@ -51151,7 +51151,7 @@ msgstr "Чтобы каналы и роли подходили людям."
 
 #: apps/desktop/src/ui/modals/server_flow.rs
 msgid "Give it a name and a picture. Both can change later."
-msgstr "Дай ему название и картинку. Их можно изменить позже."
+msgstr "Дайте ему название и картинку. Их можно изменить позже."
 
 #: apps/desktop/src/ui/modals/manage.rs
 msgid "A place for channels that belong together."
@@ -51171,7 +51171,7 @@ msgstr "Отдельный разговор рядом с каналом."
 
 #: apps/desktop/src/ui/modals/schedule.rs
 msgid "Choose when it is sent."
-msgstr "Выбери время отправки."
+msgstr "Выберите время отправки."
 
 #: apps/desktop/src/ui/team_crest_picker.rs
 msgctxt "crest collection"
@@ -51235,7 +51235,7 @@ msgstr "Легенды"
 
 #: apps/desktop/src/ui/modals/mod.rs
 msgid "The server doesn't know this crest yet. Choose another one for now."
-msgstr "Сервер ещё не знает этот герб. Пока выбери другой."
+msgstr "Сервер ещё не знает этот герб. Пока выберите другой."
 
 #: components/modal/lib/ServerImportFlow.tsx
 msgid "Paste the link of your server's template."
@@ -51255,7 +51255,7 @@ msgstr "Начало, конец и как часто повторяется."
 
 #: apps/desktop/src/ui/modals/events.rs
 msgid "Who sees your event?"
-msgstr "Кто видит твоё событие?"
+msgstr "Кто видит ваше событие?"
 
 #: apps/desktop/src/ui/modals/events.rs
 msgid "Everyone, some roles, or only the people you invite."

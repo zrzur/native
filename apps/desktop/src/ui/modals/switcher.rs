@@ -982,7 +982,7 @@ impl Render for Onboarding {
             .disabled(self.pending)
             .action(Action::cancel())
             .action(
-                Action::new(t("Good").into_owned())
+                Action::new(t("Continue").into_owned())
                     .disabled(!can)
                     .loading(self.pending)
                     .on_click(move |window, cx| {

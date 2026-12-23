@@ -98,8 +98,7 @@ fn f(d: NaiveDate, pattern: &str) -> String {
 fn title(view: View, anchor: NaiveDate, start: u32) -> String {
     let zh = zrzur_i18n::locale().code() == "zh-Hans";
     match view {
-        View::Month if zh => f(anchor, "%Y年%-m月"),
-        View::Month => f(anchor, "%B %Y"),
+        View::Month => crate::ui::time::month_title(anchor.year(), anchor.month()),
         View::Week => {
             let w = week_of(anchor, start);
             if zh {

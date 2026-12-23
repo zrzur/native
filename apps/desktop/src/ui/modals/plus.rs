@@ -730,7 +730,7 @@ fn choice_cards<V: 'static>(
     cx: &mut Context<V>,
     on_change: fn(&mut V, String),
 ) -> gpui::Div {
-    let mut row = hrow().w_full().gap(px(8.));
+    let mut row = hrow().w_full().items_stretch().gap(px(8.));
     let rtl = crate::ui::is_rtl();
     for (i, (v, label, detail)) in options.into_iter().enumerate() {
         let checked = v == value;
@@ -738,8 +738,8 @@ fn choice_cards<V: 'static>(
         let mark = div()
             .absolute()
             .top(px(12.))
-            .when(rtl, |d| d.left(px(12.)))
-            .when(!rtl, |d| d.right(px(12.)))
+            .when(rtl, |d| d.left(px(10.)))
+            .when(!rtl, |d| d.right(px(10.)))
             .size(px(16.))
             .rounded_full()
             .when(checked, |d| d.bg(p.accent).flex().items_center().justify_center().child(div().size(px(6.)).rounded_full().bg(gpui::white())))
@@ -752,9 +752,8 @@ fn choice_cards<V: 'static>(
                 .min_w_0()
                 .min_h(px(64.))
                 .gap(px(2.))
-                .p(px(12.))
-                .when(rtl, |d| d.pl(px(36.)))
-                .when(!rtl, |d| d.pr(px(36.)))
+                .px(px(10.))
+                .py(px(12.))
                 .rounded(px(frame::BOX_RADIUS))
                 .border_1()
                 .border_color(if checked { p.accent } else { frame::box_border() })
@@ -767,9 +766,18 @@ fn choice_cards<V: 'static>(
                     cx.notify();
                 }))
                 .child(mark)
-                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).line_height(px(20.)).child(label))
+                // only the name stays clear of the mark
+                .child(
+                    div()
+                        .when(rtl, |d| d.pl(px(20.)))
+                        .when(!rtl, |d| d.pr(px(20.)))
+                        .text_size(px(14.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(px(20.))
+                        .child(label),
+                )
                 .when_some(detail, |d, s| {
-                    d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).truncate().child(crate::ui::dir_text::says_line(s)))
+                    d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(s)))
                 }),
         );
     }

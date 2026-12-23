@@ -15568,7 +15568,7 @@ msgstr "Céder à un autre propriétaire"
 
 #: components/modal/modals/MoveSupercharge.tsx
 msgid "Give wing"
-msgstr "Donner l’plume"
+msgstr "Donner une Plume"
 
 #: components/app/interface/settings/server/WingsSettings.tsx
 #: components/app/interface/teams/parts.tsx
@@ -19796,7 +19796,7 @@ msgstr "Nommer relecteur"
 
 #: components/modal/modals/InteractionsEndpoint.tsx
 msgid "Make secret"
-msgstr "Rendre secret"
+msgstr "Créer un secret"
 
 #: components/app/interface/settings/user/profile/EditProfile.tsx
 msgid "Make someone a creator, or pause or revoke them."
@@ -20458,7 +20458,7 @@ msgstr "Membres trouvés"
 
 #: components/app/interface/settings/server/WingsSettings.tsx
 msgid "Members give the server Wings. More Wings unlock higher levels and their perks for everyone."
-msgstr "Les membres offrent des Plumes au serveur. Plus il y a d’Plumes, plus les niveaux supérieurs et leurs avantages se débloquent pour tout le monde."
+msgstr "Les membres offrent des Plumes au serveur. Plus il y a de Plumes, plus les niveaux supérieurs et leurs avantages se débloquent pour tout le monde."
 
 #: components/modal/modals/SuperchargeTeam.tsx
 #~ msgid "Members give the team Wings to level it up."
@@ -21300,7 +21300,7 @@ msgstr "Monter"
 #: components/modal/modals/MoveSupercharge.tsx
 #: components/modal/modals/SuperchargeTeam.tsx
 msgid "Move wing"
-msgstr "Déplacer l’plume"
+msgstr "Déplacer la Plume"
 
 #: src/interface/tournaments/Organiser.tsx
 msgid "moved an entry up from the waitlist"
@@ -23201,7 +23201,7 @@ msgstr "Aucun webhook pour l’instant."
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "No Wings yet"
-msgstr "Pas encore d’Plumes"
+msgstr "Pas encore de Plumes"
 
 #: src/interface/tournaments/labels.tsx
 msgid "No-show"
@@ -29714,7 +29714,7 @@ msgstr "Examiner moi-même"
 
 #: components/modal/modals/PolicyChange.tsx
 msgid "Review policy changes"
-msgstr "Modifications apportées à la politique d'évaluation"
+msgstr "Voir les changements des règles"
 
 #: components/app/interface/settings/user/plugins/ReviewTab.tsx
 #: components/app/interface/settings/user/profile/EditProfile.tsx
@@ -38100,7 +38100,7 @@ msgstr "Ce serveur garde son propre lien <0>{0}</0>, et le bouton Serveur d'assi
 
 #: components/i18n/errors.tsx
 msgid "This server needs a higher Wings level for a custom link."
-msgstr "Ce serveur a besoin d’un niveau d’Plumes plus élevé pour un lien personnalisé."
+msgstr "Ce serveur a besoin d’un niveau de Plumes plus élevé pour un lien personnalisé."
 
 #: components/i18n/errors.tsx
 msgid "This server needs at least {members} members for a custom link."
@@ -43418,7 +43418,7 @@ msgstr "Vous avez une place. Vous pouvez changer votre réponse à tout moment."
 
 #: components/modal/modals/billingErrors.ts
 msgid "You have as many Wings as one member can hold."
-msgstr "Tu as autant d’Plumes qu’un membre peut en avoir."
+msgstr "Tu as autant de Plumes qu’un membre peut en avoir."
 
 #. placeholder {0}: number(min_member_days)
 #: src/interface/applications/labels.tsx

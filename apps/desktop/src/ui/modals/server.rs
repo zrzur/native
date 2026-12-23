@@ -245,6 +245,7 @@ impl Render for AddServer {
                             .gap(px(8.))
                             .pt(px(12.))
                             .items_center()
+                            .flex_wrap()
                             .border_t_1()
                             .border_color(parts::border_subtle())
                             .child(

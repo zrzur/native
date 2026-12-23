@@ -342,15 +342,20 @@ pub fn redeem_frame(state: &Entity<AppState>, code: &str, cx: &mut App) -> frame
                 .child(mark())
                 .child(sentence(t("This gift link doesn't exist.").into_owned(), p.fg_secondary)),
         ),
-        Card::Failed => f.child(
-            hrow()
-                .items_center()
-                .gap(px(12.))
-                .min_h(px(48.))
-                .child(mark())
-                .child(div().flex_1().min_w_0().child(sentence(t("Something went wrong. Try again.").into_owned(), p.fg_secondary)))
-                .child(again(state, code, cx)),
-        ),
+        Card::Failed => f
+            .child(
+                hrow()
+                    .items_center()
+                    .gap(px(12.))
+                    .min_h(px(48.))
+                    .child(mark())
+                    .child(div().flex_1().min_w_0().child(sentence(t("Something went wrong. Try again.").into_owned(), p.fg_secondary))),
+            )
+            // the window's own button row, as in every dialog
+            .action({
+                let (st, c) = (state.clone(), code.to_owned());
+                frame::Action::new(t("Try again").into_owned()).on_click(move |_, cx| ask_again(&st, &c, cx))
+            }),
         Card::Gift(gift) => {
             let me = state.read(cx).store.me.clone();
             let open = matches!(gift.state, v0::GiftCodeState::Open);
@@ -438,12 +443,14 @@ fn again(state: &Entity<AppState>, code: &str, cx: &App) -> AnyElement {
     let (st, c) = (state.clone(), code.to_owned());
     parts::button(&colors(cx), SharedString::from(format!("gift-again-{code}")), t("Try again").into_owned(), Variant::Tonal)
         .flex_none()
-        .on_click(move |_, _, cx| {
-            cx.default_global::<Cards>().by_code.insert(c.clone(), Card::Loading);
-            fetch(&st, &c, cx);
-            cx.refresh_windows();
-        })
+        .on_click(move |_, _, cx| ask_again(&st, &c, cx))
         .into_any_element()
+}
+
+fn ask_again(state: &Entity<AppState>, code: &str, cx: &mut App) {
+    cx.default_global::<Cards>().by_code.insert(code.to_owned(), Card::Loading);
+    fetch(state, code, cx);
+    cx.refresh_windows();
 }
 
 /// (lane giftupd) "A gift from <giver>": the words around `{0}`, the giver

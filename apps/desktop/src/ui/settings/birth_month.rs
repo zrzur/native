@@ -76,6 +76,12 @@ pub fn birth_date_problem(year: &str, month: u32, now: chrono::NaiveDate) -> Opt
 /// The month's name in the app's language (`month: "long"`).
 pub fn month_name(month: u32) -> String {
     use zrzur_i18n::Locale as L;
+    // alone, not after a day: chrono's Russian names are "декабря"
+    if matches!(zrzur_i18n::locale(), L::Ru) {
+        const RU: [&str; 12] =
+            ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+        return RU[month.clamp(1, 12) as usize - 1].to_owned();
+    }
     let locale = match zrzur_i18n::locale() {
         L::Ar => chrono::Locale::ar_SA,
         L::De => chrono::Locale::de_DE,

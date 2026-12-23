@@ -21,17 +21,7 @@ fn local(unix: i64) -> DateTime<Local> {
 }
 
 fn fmt(t: DateTime<Local>, pattern: &str) -> String {
-    // (lane setx) the long date in each language's own shape, as
-    // pages/badges.rs ("14. Dezember 2026", "2026年12月14日")
-    let long = match zrzur_i18n::locale().code() {
-        "de" => "%-d. %B %Y",
-        "es" => "%-d de %B de %Y",
-        "ru" => "%-d %B %Y г.",
-        "zh-Hans" => "%Y年%-m月%-d日",
-        _ => "%-d %B %Y",
-    };
-    let pattern = pattern.replace("%e %B %Y", long);
-    let pattern = intl_pattern(&pattern);
+    let pattern = intl_pattern(pattern);
     // (lane setx) an Arabic date keeps its order ("14 ديسمبر 2026")
     crate::ui::dir_text::line(intl_tidy(t.format_localized(&pattern, chrono_locale()).to_string())).to_string()
 }
@@ -254,13 +244,66 @@ pub fn same_day(a: &str, b: &str) -> bool {
 /// whole name in Arabic; chrono's `%a` is one letter) followed by the
 /// Arabic comma, and "،" between the parts ("الجمعة، 20 نوفمبر، 18:00").
 /// Other languages unchanged.
+///
+/// Every language's own order and marks too, whatever the caller wrote:
+/// "24. Dez 2026", "24 de diciembre de 2026", "2026年12月24日 周四".
 pub fn intl_pattern(pattern: &str) -> std::borrow::Cow<'_, str> {
-    if zrzur_i18n::locale().code() != "ar" || !(pattern.contains("%a") || pattern.contains(", ")) {
-        return std::borrow::Cow::Borrowed(pattern);
+    shaped(pattern, zrzur_i18n::locale().code())
+}
+
+fn shaped<'a>(pattern: &'a str, lang: &str) -> std::borrow::Cow<'a, str> {
+    let pattern = if pattern.contains("%e") { std::borrow::Cow::Owned(pattern.replace("%e", "%-d")) } else { std::borrow::Cow::Borrowed(pattern) };
+    match lang {
+        "ar" => {}
+        "de" => return pattern.replace("%-d %", "%-d. %").into(),
+        "es" => return pattern.replace("%-d %B %Y", "%-d de %B de %Y").replace("%-d %B", "%-d de %B").into(),
+        "ru" => return pattern.replace("%-d %B %Y", "%-d %B %Y г.").replace("г. г.", "г.").into(),
+        "zh-Hans" => {
+            // the day of the week after the date, then the time
+            let mut p = pattern.into_owned();
+            for (from, to) in [
+                ("%-d %B %Y", "%Y年%-m月%-d日"),
+                ("%-d %b %Y", "%Y年%-m月%-d日"),
+                ("%-d %b", "%-m月%-d日"),
+                ("%-d %B", "%-m月%-d日"),
+                ("%B %Y", "%Y年%-m月"),
+                ("%b %Y", "%Y年%-m月"),
+            ] {
+                p = p.replace(from, to);
+            }
+            for day in ["%a", "%A"] {
+                for sep in [", ", " "] {
+                    if let Some(rest) = p.strip_prefix(&format!("{day}{sep}")) {
+                        let (date, time) = match rest.find("%H") {
+                            Some(i) => (rest[..i].trim_end_matches([',', ' ']), format!(" {}", &rest[i..])),
+                            None => (rest, String::new()),
+                        };
+                        p = format!("{date} {day}{time}");
+                    }
+                }
+            }
+            // chrono's short day is one character ("四")
+            return p.replace("%a", "周%a").into();
+        }
+        _ => return pattern,
+    }
+    if !(pattern.contains("%a") || pattern.contains(", ")) {
+        return pattern;
     }
     let p = pattern.replace("%a", "%A").replace(", ", "، ");
     // the weekday before the rest of the date takes a comma
     std::borrow::Cow::Owned(p.replace("%A %", "%A، %"))
+}
+
+/// A month over a calendar: "December 2026", "diciembre de 2026",
+/// "Декабрь 2026" (chrono only knows the form after a day, "декабря").
+pub fn month_title(year: i32, month: u32) -> String {
+    let name = crate::ui::settings::birth_month::month_name(month);
+    match zrzur_i18n::locale().code() {
+        "zh-Hans" => format!("{year}年{month}月"),
+        "es" => format!("{name} de {year}"),
+        _ => format!("{name} {year}"),
+    }
 }
 
 /// (lane rtlfix) chrono's Arabic names as Intl writes them: no tatweel
@@ -277,4 +320,31 @@ pub fn dayjs_ar_ddd(weekday: chrono::Weekday) -> Option<&'static str> {
     }
     const SHORT: [&str; 7] = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
     Some(SHORT[weekday.num_days_from_sunday() as usize])
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::shaped;
+
+    fn say(pattern: &str, lang: &str, locale: chrono::Locale) -> String {
+        let at = chrono::NaiveDate::from_ymd_opt(2026, 12, 24).unwrap().and_hms_opt(21, 0, 0).unwrap().and_utc();
+        at.format_localized(&shaped(pattern, lang), locale).to_string()
+    }
+
+    #[test]
+    fn dates_in_each_language() {
+        use chrono::Locale as L;
+        assert_eq!(say("%e %B %Y", "de", L::de_DE), "24. Dezember 2026");
+        assert_eq!(say("%a, %-d %b %Y", "de", L::de_DE), "Do, 24. Dez 2026");
+        assert_eq!(say("%A, %-d. %B", "de", L::de_DE), "Donnerstag, 24. Dezember");
+        assert_eq!(say("%e %B %Y", "es", L::es_ES), "24 de diciembre de 2026");
+        assert_eq!(say("%A, %-d de %B", "es", L::es_ES), "jueves, 24 de diciembre");
+        assert_eq!(say("%e %B %Y", "ru", L::ru_RU), "24 декабря 2026 г.");
+        assert_eq!(say("%e %B %Y", "en", L::en_US), "24 December 2026");
+        assert_eq!(say("%e %B %Y", "ar", L::ar_SA), "24 ديسمبر 2026");
+        assert_eq!(say("%a, %-d %b %Y", "zh-Hans", L::zh_CN), "2026年12月24日 周四");
+        assert_eq!(say("%a, %-d %b, %H:%M", "zh-Hans", L::zh_CN), "12月24日 周四 21:00");
+        assert_eq!(say("%-m月%-d日%a", "zh-Hans", L::zh_CN), "12月24日周四");
+        assert_eq!(say("%A, %e %B %Y %H:%M", "zh-Hans", L::zh_CN), "2026年12月24日 星期四 21:00");
+    }
 }

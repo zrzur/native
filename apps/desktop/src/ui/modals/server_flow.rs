@@ -645,6 +645,8 @@ impl CreateServerFlow {
                     .border_color(tok::fg_primary().opacity(0.07))
                     .items_center()
                     .justify_between()
+                    // a long language in a narrow window: the button under
+                    .flex_wrap()
                     .gap(px(12.))
                     .text_size(px(14.))
                     .line_height(px(20.))

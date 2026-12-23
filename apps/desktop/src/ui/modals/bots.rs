@@ -1973,8 +1973,8 @@ impl Render for InstallApp {
                         hrow()
                             .items_center()
                             .gap(px(12.))
-                            .child(Icon::new(icon).size(px(22.)).text_color(p.accent_text))
-                            .child(t(text).into_owned())
+                            .child(Icon::new(icon).size(px(22.)).flex_none().text_color(p.accent_text))
+                            .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(t(text))))
                     },
                 )))
                 .action(Action::new(t("Not now").into_owned()).variant(ActionVariant::Text))

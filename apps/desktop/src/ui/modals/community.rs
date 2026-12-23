@@ -653,7 +653,7 @@ fn steam_profile_url(url: &str) -> Option<String> {
 /// A `YYYY-MM-DD` day in the reader's language (`formatDay`, dateStyle medium).
 fn format_day(day: &str) -> String {
     match chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") {
-        Ok(d) => crate::ui::dir_text::line(d.format_localized("%e %b %Y", super::events::chrono_locale()).to_string().trim()).to_string(),
+        Ok(d) => crate::ui::dir_text::line(d.format_localized(&crate::ui::time::intl_pattern("%e %b %Y"), super::events::chrono_locale()).to_string().trim()).to_string(),
         Err(_) => day.to_owned(),
     }
 }

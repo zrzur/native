@@ -25827,7 +25827,7 @@ msgstr "Contraseña"
 
 #: components/modal/modals/EditPassword.tsx
 msgid "Password changed successfully."
-msgstr "La constraseña se ha cambiado correctamente."
+msgstr "La contraseña se ha cambiado correctamente."
 
 #: components/modal/modals/EditPassword.tsx
 msgid "Passwords don't match."

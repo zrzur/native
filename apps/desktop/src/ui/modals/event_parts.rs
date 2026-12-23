@@ -333,7 +333,7 @@ pub fn hanging(down: f32, part: impl IntoElement) -> gpui::Deferred {
             .child(
                 div()
                     .occlude()
-                    .w(px(WIDE.min(crate::ui::screens::width() - 40.)))
+                    .w(px(WIDE.min(crate::ui::screens::width() - 66.)))
                     .rounded(px(14.))
                     .bg(super::frame::surface())
                     .shadow(super::frame::lift())
@@ -346,6 +346,19 @@ pub fn hanging(down: f32, part: impl IntoElement) -> gpui::Deferred {
 
 /// A field's name (16 px); a red star when it must be filled.
 pub fn label(p: &Palette, text: String, required: bool) -> gpui::Div {
+    // the star follows the last word, also when the name takes two lines
+    if required && !crate::ui::is_rtl() {
+        let at = text.len();
+        let star = gpui::HighlightStyle { color: Some(p.danger), ..Default::default() };
+        let words = gpui::StyledText::new(format!("{text}\u{a0}*")).with_highlights([(at..at + "\u{a0}*".len(), star)]);
+        return div()
+            .w_full()
+            .text_size(px(16.))
+            .line_height(px(20.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(p.fg_primary)
+            .child(words);
+    }
     hrow()
         .w_full()
         .gap(px(4.))

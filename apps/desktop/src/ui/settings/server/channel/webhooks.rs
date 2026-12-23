@@ -56,7 +56,7 @@ fn day(ms: i64) -> String {
     chrono::DateTime::from_timestamp_millis(ms)
         .map(|d| {
             d.with_timezone(&chrono::Local)
-                .format_localized("%e %b %Y", crate::ui::modals::events::chrono_locale())
+                .format_localized(&crate::ui::time::intl_pattern("%e %b %Y"), crate::ui::modals::events::chrono_locale())
                 .to_string()
                 .trim()
                 .to_owned()

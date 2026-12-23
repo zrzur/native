@@ -931,7 +931,7 @@ impl Picker {
     /// Parts of a line side by side with a dot between, each its own text
     /// (Arabic words and "720p" in one text came out of order)
     fn parts_row(parts: Vec<String>) -> AnyElement {
-        let mut row = crate::ui::kit::hrow().min_w_0().gap(px(6.)).overflow_hidden().text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted());
+        let mut row = crate::ui::kit::hrow().min_w_0().flex_wrap().gap_x(px(6.)).text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted());
         for (i, part) in parts.into_iter().enumerate() {
             if i > 0 {
                 row = row.child(div().flex_none().child("·"));

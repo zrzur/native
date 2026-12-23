@@ -221,10 +221,7 @@ fn month_year(s: &str) -> String {
     // (lane setx) `{ month: "long", year: "numeric" }` in the app's language
     use chrono::Datelike;
     chrono::NaiveDate::parse_from_str(&format!("{s}-01"), "%Y-%m-%d")
-        .map(|d| match zrzur_i18n::locale() {
-            zrzur_i18n::Locale::ZhHans => format!("{}年{}月", d.year(), d.month()),
-            _ => format!("{} {}", super::birth_month::month_name(d.month()), d.year()),
-        })
+        .map(|d| crate::ui::time::month_title(d.year(), d.month()))
         .unwrap_or_else(|_| s.to_owned())
 }
 
