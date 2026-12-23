@@ -88,6 +88,13 @@ pub fn names() -> impl Iterator<Item = &'static str> {
     DRAWINGS.iter().map(|(n, _)| *n)
 }
 
+/// The plus on whole pixels, as one shape in one colour (gpui's
+/// `plus_path`), inside the drawings' 24 x 24 box.
+pub fn plus(size: f32, color: &str) -> String {
+    let (k, path) = (24. / size.max(1.), gpui::plus_path(size));
+    format!(r#"<path transform="scale({k})" d="{path}" fill="{color}" stroke="none"/>"#)
+}
+
 /// The drawing in a style and colour, as a picture.
 pub fn picture(
     name: &str,
@@ -127,6 +134,9 @@ pub fn picture(
         };
         // at its own size: GPUI draws SVG pictures at 2x (smooth edges)
         let s = size; // GPUI draws an SVG picture at 2x its own size already
+        if name == "plus" {
+            body = plus(s, &c);
+        }
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}"{}>{body}</g></svg>"#,
             if flip { FLIP } else { "" }

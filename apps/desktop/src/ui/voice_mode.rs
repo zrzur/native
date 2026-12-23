@@ -9,6 +9,10 @@
 //! [`super::shell::Shell`] and its pages do not exist, so they hold no
 //! memory.
 //!
+//! Only for talking (Maher 2026-12-23): rooms, the call and its chat. No
+//! mentions and no soundboard here, and three settings pages; people turn it
+//! on so that a game has the memory.
+//!
 //! Off by default. A link, a notification or a menu that opens a page which
 //! is not a voice room brings the whole app back on that page.
 
@@ -50,15 +54,36 @@ pub fn on() -> bool {
     })
 }
 
+/// The settings a voice window needs; any other page opens in the whole app
+pub fn has_settings(target: &crate::state::SettingsTarget) -> bool {
+    use crate::state::SettingsTarget as T;
+    matches!(target, T::User(page) if SETTINGS.iter().any(|(id, pages)| id == page || pages.contains(&page.as_str())))
+}
+
+/// Their entries in the settings list, with the pages under each
+pub const SETTINGS: [(&str, &[&str]); 3] = [("voice", &["camera", "screen", "game-keys"]), ("keybinds", &[]), ("native", &[])];
+
 /// The small window on or off; what was open before comes back with "off".
 pub fn set(want: bool, state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
     if on() == want {
         return;
     }
-    ON.with(|o| o.set(Some(want)));
-    let mut config = crate::desktop::load();
-    config.voice_mode = want;
-    // a full-screen call would keep the whole screen
+    state.update(cx, |s, cx| s.close_settings(cx));
+    switch(want, window, cx);
+    if want {
+        crate::platform::trim::let_go(window.window_handle(), state.clone(), cx);
+    }
+}
+
+/// The whole app, on the settings page that was asked for
+pub fn whole_for_settings(window: &mut Window, cx: &mut App) {
+    if on() {
+        switch(false, window, cx);
+    }
+}
+
+/// A call or the window over the whole screen would keep it all
+pub fn leave_full_screen(window: &mut Window, cx: &mut App) {
     if voice::get(cx).is_some_and(|v| v.read(cx).fullscreen || v.read(cx).screen_full.is_some()) {
         voice::update(cx, |v, _| {
             v.fullscreen = false;
@@ -68,6 +93,17 @@ pub fn set(want: bool, state: &Entity<AppState>, window: &mut Window, cx: &mut A
     if window.is_fullscreen() {
         window.toggle_fullscreen();
     }
+    if window.is_maximized() && on() {
+        window.zoom_window();
+    }
+}
+
+fn switch(want: bool, window: &mut Window, cx: &mut App) {
+    leave_full_screen(window, cx);
+    super::voice_edge::leave(window);
+    ON.with(|o| o.set(Some(want)));
+    let mut config = crate::desktop::load();
+    config.voice_mode = want;
     window.close_all_dialogs(cx);
     if want {
         let place = window_place::now(window);
@@ -91,7 +127,6 @@ pub fn set(want: bool, state: &Entity<AppState>, window: &mut Window, cx: &mut A
     if !crate::state::keep_place() {
         crate::desktop::save(&config);
     }
-    state.update(cx, |s, cx| s.close_settings(cx));
     cx.refresh_windows();
 }
 
@@ -101,6 +136,27 @@ thread_local! {
 }
 
 use gpui_component::WindowExt as _;
+
+/// A named button in the window's header
+fn head_button(id: &'static str, name: impl Into<SharedString>, picture: impl IntoElement, tip: String) -> gpui::Stateful<gpui::Div> {
+    super::kit::hrow()
+        .id(id)
+        .flex_none()
+        .h(px(32.))
+        .px(px(10.))
+        .gap(px(6.))
+        .rounded(px(10.))
+        .bg(tok::bg_input())
+        .cursor_pointer()
+        .hover(|d| d.bg(tok::nav_hover()))
+        .active(|d| d.opacity(0.85))
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(tok::fg_primary())
+        .child(picture)
+        .child(name.into())
+        .tooltip(super::kit::tooltip::tooltip(tip))
+}
 
 /// What the small window shows
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -155,6 +211,10 @@ impl VoiceModeView {
         .detach();
         let v = voice::entity(cx);
         cx.observe(&v, |_, _, cx| cx.notify()).detach();
+        cx.observe_window_activation(window, |_, window, cx| {
+            window.defer(cx, super::voice_edge::activated);
+        })
+        .detach();
         #[cfg(debug_assertions)]
         cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &crate::state::StateEvent, window, cx| {
             if let crate::state::StateEvent::Dev(d) = ev {
@@ -168,13 +228,29 @@ impl VoiceModeView {
         Self { state, page: Page::Rooms, opened: HashMap::new(), chat: None, route, focus }
     }
 
-    /// `small off|rooms|chat|call`
+    /// `small off|rooms|chat|call|hide|out|right|left|top|bottom`
     #[cfg(debug_assertions)]
     fn dev(&mut self, name: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match (name, arg.trim()) {
             ("small", "off") => {
                 let st = self.state.clone();
                 window.defer(cx, move |window, cx| set(false, &st, window, cx));
+            }
+            ("small", "hide") => {
+                let st = self.state.clone();
+                window.defer(cx, move |window, cx| super::voice_edge::tuck(&st, window, cx));
+            }
+            ("keypress", key) => super::voice_switch::dev_press(key),
+            ("small", "out") => window.defer(cx, super::voice_edge::pull),
+            ("small", side @ ("right" | "left" | "top" | "bottom")) => {
+                use super::voice_edge::Side;
+                let side = match side {
+                    "left" => Side::Left,
+                    "top" => Side::Top,
+                    "bottom" => Side::Bottom,
+                    _ => Side::Right,
+                };
+                window.defer(cx, move |window, cx| super::voice_edge::choose(side, window, cx));
             }
             ("small", "chat") => self.go(Page::Chat, cx),
             ("small", "call") => self.go(Page::Call, cx),
@@ -185,6 +261,16 @@ impl VoiceModeView {
 
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
+        // the window is small: a shared screen takes its width at once
+        if page == Page::Call {
+            let screen = voice::get(cx).and_then(|v| {
+                let vs = v.read(cx);
+                if vs.focus.is_some() { None } else { vs.first_screen() }
+            });
+            if screen.is_some() {
+                voice::set_focus(screen, cx);
+            }
+        }
         cx.notify();
     }
 
@@ -199,10 +285,11 @@ impl VoiceModeView {
         }
     }
 
-    /// The top of the window: where you are, and the way to the whole app
+    /// The top of the window: where you are, the arrow that hides the window
+    /// at the side of the screen, and the button to the whole app
     fn header(&self, title: String, back: bool, cx: &mut Context<Self>) -> AnyElement {
         let rtl = is_rtl();
-        let state = self.state.clone();
+        let (state, st) = (self.state.clone(), self.state.clone());
         super::kit::hrow()
             .flex_none()
             .h(px(48.))
@@ -226,9 +313,21 @@ impl VoiceModeView {
                     .text_color(tok::fg_primary())
                     .child(crate::ui::dir_text::auto_one(&title)),
             )
+            .when(super::voice_edge::SUPPORTED && super::voice_edge::shown() == super::voice_edge::Shown::Free, |d| {
+                let arrow = icon(super::voice_edge::hide_arrow(), 16., tok::fg_primary());
+                d.child(
+                    head_button("voice-mode-hide", t("Hide"), arrow, super::voice_switch::hint(t("Hide to the side of the screen").into_owned(), super::voice_switch::Action::Show))
+                        .on_click(move |_, window, cx| super::voice_edge::tuck(&st, window, cx)),
+                )
+            })
             .child(
-                square("voice-mode-whole", "arrows-out", t("Open the whole Zrzur").into_owned())
-                    .on_click(move |_, window, cx| set(false, &state, window, cx)),
+                head_button(
+                    "voice-mode-whole",
+                    t("Whole app"),
+                    icon("arrows-out", 16., tok::fg_primary()),
+                    super::voice_switch::hint(t("Open the whole Zrzur").into_owned(), super::voice_switch::Action::Switch),
+                )
+                .on_click(move |_, window, cx| set(false, &state, window, cx)),
             )
             .into_any_element()
     }
@@ -479,6 +578,12 @@ impl Render for VoiceModeView {
         super::screens::set_window(window);
         super::voice::soundboard::note_dialog(window.has_active_dialog(cx));
         let call = voice::current_channel(cx);
+        if super::voice_edge::shown() == super::voice_edge::Shown::Tab {
+            self.chat = None;
+            // the caller's tone and a missed call go on without their card
+            let rings = super::voice::ringing::render(&self.state, window, cx).is_some();
+            return super::voice_edge::tab(rings, cx);
+        }
         if call.is_none() {
             self.page = Page::Rooms;
         }
@@ -519,7 +624,7 @@ impl Render for VoiceModeView {
             .track_focus(&self.focus)
             .bg(super::frame::tok::bg_frame())
             .on_action(cx.listener(Self::shortcut))
-            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
                 if ev.keystroke.key != "escape" {
                     return;
                 }
@@ -527,6 +632,10 @@ impl Render for VoiceModeView {
                     cx.stop_propagation();
                 } else if this.page != Page::Rooms {
                     this.go(Page::Rooms, cx);
+                    cx.stop_propagation();
+                } else if super::voice_edge::shown() == super::voice_edge::Shown::Out {
+                    let st = this.state.clone();
+                    window.defer(cx, move |window, cx| super::voice_edge::tuck(&st, window, cx));
                     cx.stop_propagation();
                 }
             }))
@@ -539,6 +648,7 @@ impl Render for VoiceModeView {
             })
             .children(super::voice::streamer::render(cx))
             .children(ringing)
+            .into_any_element()
     }
 }
 

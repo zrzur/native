@@ -51376,3 +51376,99 @@ msgstr "Tes serveurs n’ont aucun salon vocal que tu puisses voir."
 #: apps/desktop settings/notifications
 msgid "Shows what the message says. Off, only who wrote."
 msgstr "Affiche le texte du message. Désactivé, seulement qui a écrit."
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Hide to the side of the screen"
+msgstr "Masquer sur le bord de l'écran"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Whole app"
+msgstr "Appli complète"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Only your voice channels and your call, in a small window that uses less memory"
+msgstr "Uniquement vos salons vocaux et votre appel, dans une petite fenêtre qui utilise moins de mémoire"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "All settings in the whole app"
+msgstr "Tous les réglages dans l'appli complète"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Arrow at the side of the screen"
+msgstr "Flèche au bord de l'écran"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Zrzur Voice hides behind a small arrow, over your game too. Press it to open and again to hide; drag it to move it."
+msgstr "Zrzur Voice se cache derrière une petite flèche, même par-dessus votre jeu. Appuyez pour ouvrir, encore une fois pour masquer ; faites-la glisser pour la déplacer."
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Left side"
+msgstr "Gauche"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Right side"
+msgstr "Droite"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Top side"
+msgstr "Haut"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Bottom side"
+msgstr "Bas"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Quick keys"
+msgstr "Touches rapides"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "They work while a game is in front. The game itself no longer gets the key you choose."
+msgstr "Elles fonctionnent même quand un jeu est au premier plan. Le jeu ne reçoit plus la touche choisie."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Switch between Zrzur and Zrzur Voice"
+msgstr "Passer de Zrzur à Zrzur Voice et inversement"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too."
+msgstr "De partout, même en jeu."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Show or hide the voice window"
+msgstr "Afficher ou masquer la fenêtre vocale"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Over your game; press again and it goes to its arrow."
+msgstr "Par-dessus votre jeu ; appuyez encore et elle retourne à sa flèche."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Other programs need that key. Press F1 to F12, or hold Alt or Ctrl+Shift with a key."
+msgstr "D'autres programmes ont besoin de cette touche. Appuyez sur F1 à F12, ou sur une touche avec Alt ou Ctrl+Maj."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Another program already uses that key. Press another one."
+msgstr "Un autre programme utilise déjà cette touche. Appuyez sur une autre."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Press the key you want. Esc cancels."
+msgstr "Appuyez sur la touche voulue. Échap annule."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Set a key"
+msgstr "Choisir une touche"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "How many presses"
+msgstr "Nombre d'appuis"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "One"
+msgstr "Une"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Two"
+msgstr "Deux"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Three"
+msgstr "Trois"

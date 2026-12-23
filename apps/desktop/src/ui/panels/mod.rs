@@ -119,6 +119,7 @@ pub mod icons {
                     }
                     // at its own size: GPUI draws SVG pictures at 2x (smooth edges)
                     let s = size; // GPUI draws an SVG picture at 2x its own size already
+                    let body = if name == "plus" { crate::ui::kit::icon::plus(s, &color) } else { body };
                     let svg = format!(
                         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}">{body}</g></svg>"#
                     );

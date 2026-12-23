@@ -55,7 +55,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
     let controls = crate::ui::kit::hrow()
         .flex_none()
         .gap(px(2.))
-        .child(
+        // Zrzur Voice is only for talking: no mentions there
+        .when(!super::voice_mode::on(), |d| d.child(
             control("dock-mentions", "at", t("Mentions").into_owned(), false, false, Feel::press())
                 .on_mouse_move({
                     let st = state.clone();
@@ -86,7 +87,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                         ))
                 }),
             ),
-        )
+        ))
         .child(
             crate::ui::kit::hrow()
                 .child({
@@ -123,7 +124,14 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
             let st = st.clone();
             // (lane fixJ) the gear turns as the pointer arrives, as Discord's
             control("dock-settings", "gear-six", t("User settings").into_owned(), false, false, alive::GEAR)
-                .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx)))
+                .on_click(move |_, _, cx| {
+                    // Zrzur Voice: the short list of what a voice window needs
+                    let small = super::voice_mode::on();
+                    if small {
+                        super::screens::settings_page(false, cx);
+                    }
+                    st.update(cx, |s, cx| s.open_settings(SettingsTarget::User(if small { "voice" } else { "account" }.into()), cx))
+                })
         });
 
     // identity: picture, name and status; it opens the profile menu

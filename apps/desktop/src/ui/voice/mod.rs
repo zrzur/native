@@ -112,6 +112,8 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
                 let end = drawing.rfind("</svg>").unwrap_or(drawing.len());
                 let body = drawing[start..end].replace("currentColor", &hex);
                 let s = size; // GPUI draws an SVG picture at 2x its own size already
+                // a plus on whole pixels, one colour (gpui `plus_path`)
+                let body = if name == "plus" { crate::ui::kit::icon::plus(s, &hex) } else { body };
                 let svg = format!(
                     r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{}"><g stroke-width="1.5">{body}</g></svg>"#,
                     c.a

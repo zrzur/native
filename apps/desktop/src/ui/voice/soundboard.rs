@@ -75,8 +75,17 @@ fn server_of(state: &AppState, channel: &str) -> Option<String> {
     }
 }
 
+thread_local! {
+    /// when a press outside closed the card: on its own button, the same
+    /// press does not open it again
+    static CLOSED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
 /// Open or close the card; the first open loads the server's sounds
 pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
+    if CLOSED.take().is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(400)) {
+        return;
+    }
     let open = voice::get(cx).is_some_and(|v| v.read(cx).soundboard_open);
     voice::set_soundboard_open(!open, cx);
     if open {
@@ -418,7 +427,17 @@ pub fn dock(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                 .position(at)
                 .anchor(anchor)
                 .position_mode(gpui::AnchoredPositionMode::Window)
-                .child(div().w(card.size.width).occlude().child(render_in(state, &channel, true, cx))),
+                .child(
+                    div()
+                        .w(card.size.width)
+                        .occlude()
+                        // a press anywhere else closes it (Maher 2026-12-23)
+                        .on_mouse_down_out(|_, _, cx| {
+                            CLOSED.set(Some(std::time::Instant::now()));
+                            voice::set_soundboard_open(false, cx);
+                        })
+                        .child(render_in(state, &channel, true, cx)),
+                ),
         )
         .with_priority(3)
         .into_any_element(),

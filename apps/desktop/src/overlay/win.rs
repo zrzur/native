@@ -484,6 +484,7 @@ mod imp {
     /// Dropped: the key is let go.
     pub struct HotKey {
         thread: u32,
+        join: Option<std::thread::JoinHandle<()>>,
     }
 
     impl HotKey {
@@ -499,7 +500,7 @@ mod imp {
                 mods |= MOD_ALT;
             }
             let (tx, rx) = std::sync::mpsc::channel::<Option<u32>>();
-            std::thread::Builder::new()
+            let join = std::thread::Builder::new()
                 .name("overlay-key".into())
                 .spawn(move || unsafe {
                     // the key belongs to this thread's message queue
@@ -522,7 +523,16 @@ mod imp {
                 })
                 .ok()?;
             let thread = rx.recv().ok().flatten()?;
-            Some(HotKey { thread })
+            Some(HotKey { thread, join: Some(join) })
+        }
+
+        /// Let go now: when this returns the key can be taken again
+        pub fn end(mut self) {
+            let join = self.join.take();
+            drop(self);
+            if let Some(j) = join {
+                let _ = j.join();
+            }
         }
     }
 
@@ -572,6 +582,7 @@ mod imp {
         pub fn start(_key: KeyBind, _on_press: impl Fn() + Send + 'static) -> Option<HotKey> {
             None
         }
+        pub fn end(self) {}
     }
 }
 

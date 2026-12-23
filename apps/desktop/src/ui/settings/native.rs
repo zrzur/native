@@ -29,11 +29,13 @@ pub struct NativePage {
     state: Entity<AppState>,
     autostart: bool,
     config: DesktopConfig,
+    keys: Entity<super::voice_switch_rows::SwitchKeys>,
 }
 
 impl NativePage {
-    pub fn new(state: Entity<AppState>, _cx: &mut Context<Self>) -> Self {
-        Self { state, autostart: crate::platform::autostart::enabled(), config: desktop::load() }
+    pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
+        let keys = cx.new(super::voice_switch_rows::SwitchKeys::new);
+        Self { keys, state, autostart: crate::platform::autostart::enabled(), config: desktop::load() }
     }
 
     /// `toggleAutostart`: the switch shows what the system kept.
@@ -44,8 +46,10 @@ impl NativePage {
 
     /// `set()`: saved at once; the tray reads it at each close
     fn set(&mut self, f: impl FnOnce(&mut DesktopConfig), cx: &mut Context<Self>) {
+        // the voice window's keys and place are changed elsewhere meanwhile
+        self.config = desktop::current();
         f(&mut self.config);
-        desktop::save(&self.config);
+        desktop::keep(&self.config);
         // (lane toggles) what runs follows at once: a loop off is dropped
         apply(&self.config, cx);
         cx.notify();
@@ -121,14 +125,37 @@ impl Render for NativePage {
                 window.defer(cx, move |window, cx| crate::ui::voice_mode::set(!small, &st, window, cx));
             }
         };
-        let flip2 = flip.clone();
         let voice_mode = untitled().row(
             row("native-voice-mode", t("Zrzur Voice"))
                 .icon(L::Headphones)
                 .description(t("Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."))
-                .on_click(move |window, cx| flip(window, cx))
-                .control(toggle(&p, "native-voice-mode-t", small, move |_, window, cx| flip2(window, cx))),
+                .control(
+                    parts::row_button(&p, "native-voice-mode-b", if small { t("Whole app") } else { t("Open") }, Variant::Tonal)
+                        .on_click(move |_, window, cx| flip(window, cx)),
+                ),
         );
+        let voice_mode = if crate::ui::voice_edge::SUPPORTED {
+            use crate::ui::voice_edge::{self, Side};
+            voice_mode.row(
+                row("native-voice-edge", t("Arrow at the side of the screen"))
+                    .icon(L::PanelRight)
+                    .description(t("Zrzur Voice hides behind a small arrow, over your game too. Press it to open and again to hide; drag it to move it."))
+                    .control(parts::segmented(
+                        &p,
+                        "native-voice-side",
+                        &voice_edge::edge().side,
+                        vec![
+                            (Side::Left, t("Left side").into_owned().into(), None),
+                            (Side::Top, t("Top side").into_owned().into(), None),
+                            (Side::Bottom, t("Bottom side").into_owned().into(), None),
+                            (Side::Right, t("Right side").into_owned().into(), None),
+                        ],
+                        move |side, window, cx| voice_edge::choose(side, window, cx),
+                    )),
+            )
+        } else {
+            voice_mode
+        };
 
         let mut startup = section(t("Startup")).row(
             row("native-autostart", t("Open Zrzur when the computer starts"))
@@ -293,7 +320,14 @@ impl Render for NativePage {
         if needs_restart {
             page = page.child(restart.render(&p));
         }
-        page.child(voice_mode.render(&p))
+        let page = page
+            .child(voice_mode.render(&p))
+            .when(crate::ui::voice_switch::SUPPORTED, |d| d.child(self.keys.clone()));
+        // Zrzur Voice: only what belongs to it
+        if small {
+            return page.child(div().h_0());
+        }
+        page
             .child(startup.render(&p))
             .child(window.render(&p))
             .children(status.map(|s| s.render(&p)))

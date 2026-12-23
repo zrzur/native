@@ -32,8 +32,19 @@ pub const HEIGHT: f32 = 420.;
 /// Height of every row (heading or cells) and the side of a cell.
 const ROW: f32 = 40.;
 const CELL: f32 = 36.;
-/// (360 - 2 * 8 padding) / 36
-const COLUMNS: usize = 9;
+
+/// The panel in this window: its usual size, or what a small window has
+/// room for (Zrzur Voice, a short window): it never covers the title bar.
+fn fit(window: &Window) -> (f32, f32) {
+    let s = window.viewport_size();
+    let (vw, vh) = (f32::from(s.width), f32::from(s.height));
+    (WIDTH.min(vw - 24.), HEIGHT.min(vh - 290.).max(220.))
+}
+
+/// How many cells fit in a row: the width less 8 px on each side
+fn columns(width: f32) -> usize {
+    (((width - 18.) / CELL).floor() as usize).clamp(4, 9)
+}
 /// Search results are capped so typing never builds thousands of cells.
 const SEARCH_LIMIT: usize = 120;
 
@@ -93,6 +104,7 @@ pub struct EmojiPicker {
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
     _subs: Vec<Subscription>,
+    size: (f32, f32),
 }
 
 impl EventEmitter<PickerEvent> for EmojiPicker {}
@@ -104,6 +116,10 @@ impl Focusable for EmojiPicker {
 }
 
 impl EmojiPicker {
+    pub fn height(&self) -> f32 {
+        self.size.1
+    }
+
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find the perfect emoji").into_owned()));
         let subs = vec![cx.subscribe(&search, |this, _, ev: &InputEvent, cx| {
@@ -120,6 +136,7 @@ impl EmojiPicker {
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle(),
             _subs: subs,
+            size: fit(window),
         };
         this.rebuild(cx);
         this
@@ -127,6 +144,7 @@ impl EmojiPicker {
 
     fn rebuild(&mut self, cx: &mut Context<Self>) {
         let needle = self.search.read(cx).value().trim().to_lowercase();
+        let columns = columns(self.size.0);
         let s = self.state.read(cx);
         let custom_of = |server: &str| -> Vec<Pick> {
             let mut list: Vec<&v0::Emoji> = s
@@ -145,7 +163,7 @@ impl EmojiPicker {
                     return;
                 }
                 rows.push(PickerRow::Heading(title));
-                for chunk in entries.chunks(COLUMNS) {
+                for chunk in entries.chunks(columns) {
                     rows.push(PickerRow::Cells(chunk.to_vec()));
                 }
             };
@@ -173,7 +191,7 @@ impl EmojiPicker {
                 }
             }
             list.truncate(SEARCH_LIMIT);
-            for chunk in list.chunks(COLUMNS) {
+            for chunk in list.chunks(columns) {
                 rows.push(PickerRow::Cells(chunk.to_vec()));
             }
         }
@@ -225,7 +243,7 @@ impl EmojiPicker {
                         };
                         let pick3 = pick.clone();
                         div()
-                            .id(ElementId::NamedInteger("emoji-cell".into(), (ix * COLUMNS + ci) as u64))
+                            .id(ElementId::NamedInteger("emoji-cell".into(), (ix * 9 + ci) as u64))
                             .size(px(CELL))
                             .flex()
                             .items_center()
@@ -303,8 +321,8 @@ impl Render for EmojiPicker {
         let root = v_flex()
             .id("emoji-picker")
             .track_focus(&self.focus)
-            .w(px(WIDTH))
-            .h(px(HEIGHT))
+            .w(px(self.size.0))
+            .h(px(self.size.1))
             .overflow_hidden()
             .rounded(px(12.))
             .border_1()
@@ -363,6 +381,14 @@ impl Render for EmojiPicker {
                             .into_any_element()
                     } else {
                         Icon::new(L::Search).size(px(16.)).text_color(p.fg_muted).into_any_element()
+                    })
+                    // little room beside it for a press outside
+                    .when(crate::ui::screens::phone(), |d| {
+                        d.child(
+                            crate::ui::settings::parts::toolbar_button(&p, "emoji-close", L::X, 18.)
+                                .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
+                                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(PickerEvent::Dismiss))),
+                        )
                     }),
             )
             .child(list);

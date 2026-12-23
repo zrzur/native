@@ -427,10 +427,15 @@ impl gpui::RenderOnce for RowEl {
         let title_color = if r.danger { danger(&p) } else { p.fg_primary };
         let chevron = if is_rtl() { L::ChevronLeft } else { L::ChevronRight };
         let on_click = r.on_click.clone();
+        // a narrow window: a control that has no room beside the text goes
+        // under it, at the row's end (the text was squeezed to one letter a
+        // line, Maher 2026-12-23)
+        let narrow = window.viewport_size().width <= px(600.);
         hrow()
             .id(r.id)
             .relative()
             .w_full()
+            .when(narrow, |d| d.flex_wrap().map(|d| if is_rtl() { d.justify_start() } else { d.justify_end() }))
             .min_h(px(52.))
             .py(px(12.))
             .px(px(16.))
@@ -458,6 +463,7 @@ impl gpui::RenderOnce for RowEl {
                     .when_some(r.text_basis, |d, w| d.w(px(w)).flex_shrink_1())
                     .when(r.text_basis.is_none(), |d| d.flex_1())
                     .min_w_0()
+                    .when(narrow, |d| d.flex_1().min_w(px(150.)))
                     .gap(px(2.))
                     .child(
                         hrow()
@@ -473,7 +479,7 @@ impl gpui::RenderOnce for RowEl {
                         d.child(start(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(desc)))
                     }),
             )
-            .when(r.text_basis.is_some(), |d| d.child(div().flex_1()))
+            .when(r.text_basis.is_some() && !narrow, |d| d.child(div().flex_1()))
             .when_some(r.secondary, |d, s| d.child(zrzur_ui_kit::hrow().flex_none().items_center().gap(px(4.)).child(s)))
             .map(|d| match r.control {
                 Some(c) if r.person => d.child(

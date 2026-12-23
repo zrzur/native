@@ -215,7 +215,7 @@ fn place(s: &AppState) -> Place {
 /// at the start, where you are in the centre (13 px / 600), or that Zrzur
 /// is reconnecting; the window's buttons at the end (44 px each).
 /// `bare`: window buttons only (the sign-in pages).
-pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
+pub fn title_bar(state: Option<&AppState>, whole: Option<&gpui::Entity<AppState>>, reconnecting: Option<SharedString>, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
     let centre: AnyElement = match (reconnecting, state) {
         (Some(text), _) => crate::ui::kit::hrow()
             .gap(px(8.))
@@ -268,7 +268,35 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
     // (lane screens) not on phones: the strip has no room there (the place
     // shows in the header instead)
     let strip = state.filter(|_| !crate::ui::screens::phone()).and_then(|_| crate::ui::tabs::strip::render(window, cx));
-    bar(centre, strip, true, bg, window, cx)
+    let small = super::voice_mode::on();
+    let voice = state.filter(|_| !small && window.viewport_size().width > px(600.)).and(whole).map(|whole| voice_button(whole.clone(), strip.is_none()));
+    bar(centre, strip, true, voice, !small, bg, window, cx)
+}
+
+/// The button that turns the window into Zrzur Voice, beside the window's own
+fn voice_button(state: gpui::Entity<AppState>, named: bool) -> AnyElement {
+    crate::ui::kit::hrow()
+        .id("title-voice")
+        .flex_none()
+        .h(px(26.))
+        .mx(px(6.))
+        .px(px(8.))
+        .gap(px(6.))
+        .rounded(px(8.))
+        .cursor_pointer()
+        .text_size(px(13.))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(tok::fg_secondary())
+        .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
+        .active(|d| d.opacity(0.85))
+        .child(icon("headphones", 16.))
+        .when(named, |d| d.child(t("Zrzur Voice").into_owned()))
+        .tooltip(crate::ui::kit::tooltip::tooltip(super::voice_switch::hint(t("Only your voice channels and your call, in a small window that uses less memory").into_owned(), super::voice_switch::Action::Switch)))
+        .on_click(move |_, window, cx| {
+            let state = state.clone();
+            window.defer(cx, move |window, cx| super::voice_mode::set(true, &state, window, cx));
+        })
+        .into_any_element()
 }
 
 /// The bar of a window beside the main one (a side window, the call): the
@@ -278,7 +306,7 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
 pub fn window_bar(centre: AnyElement, window: &Window, cx: &App) -> Option<AnyElement> {
     crate::desktop::started()
         .custom_frame
-        .then(|| bar(centre, None, false, tok::bg_frame(), window, cx).into_any_element())
+        .then(|| bar(centre, None, false, None, true, tok::bg_frame(), window, cx).into_any_element())
 }
 
 /// `WindowOptions` for such a window: drawn by us like the main window
@@ -433,7 +461,8 @@ pub fn close(window: &mut Window, cx: &mut App) {
     }
 }
 
-fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
+#[allow(clippy::too_many_arguments)]
+fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, voice: Option<AnyElement>, can_maximise: bool, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
     let maximised = window.is_maximized();
     let mac = mac_frame();
     // full screen: the Mac hides its buttons
@@ -504,15 +533,16 @@ fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, bg: Hsla, wind
                 .h_full()
                 .flex_none()
                 .children(main.then(|| crate::platform::update::title_bar_button(cx)).flatten())
+                .children(voice)
                 .when(!mac, |d| {
                     d.child(control("win-min", WindowControlArea::Min, "minus", 16., false))
-                        .child(control(
+                        .when(can_maximise, |d| d.child(control(
                             "win-max",
                             WindowControlArea::Max,
                             if maximised { "window-restore" } else { "square" },
                             14.,
                             false,
-                        ))
+                        )))
                         .child(control("win-close", WindowControlArea::Close, "x", 16., true))
                 }),
         )

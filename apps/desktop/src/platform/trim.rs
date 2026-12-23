@@ -65,6 +65,34 @@ pub fn start(window: AnyWindowHandle, state: Entity<AppState>, cx: &mut App) {
     let _ = (window, state, cx);
 }
 
+/// Zrzur Voice opened, or went to its arrow: what the whole app had loaded
+/// is let go at once (pictures, the messages of channels not on screen), and
+/// the free memory goes back once the old views are gone. Never the working
+/// set in a call, as above.
+pub fn let_go(window: AnyWindowHandle, state: Entity<AppState>, cx: &mut App) {
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        cx.background_executor().timer(Duration::from_millis(600)).await;
+        let in_call = cx.update(|cx| {
+            let _ = window.update(cx, |_, w, cx| {
+                crate::image_cache::shared(cx).update(cx, |c, cx| c.release_all(w, cx));
+            });
+            state.update(cx, |s, _| s.release_hidden());
+            crate::voice::get(cx).is_some_and(|v| v.read(cx).session.channel.is_some())
+        });
+        #[cfg(windows)]
+        {
+            imp::compact_heaps();
+            if !in_call {
+                imp::trim();
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = in_call;
+        let _ = cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+}
+
 #[cfg(windows)]
 mod imp {
     use std::ffi::c_void;

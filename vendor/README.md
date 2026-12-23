@@ -71,6 +71,11 @@ on an upgrade and offered upstream.
 
 ## gpui 0.3.0 (Apache-2.0, Zed Industries)
 
+- The app's plus icon is drawn on whole pixels as one shape (`plus_path`):
+  its two lines were half on each of two pixels, so the crossing was brighter
+  than the arms (Maher 2026-12-23: "two colours").
+  File: `src/svg_renderer.rs`.
+
 - Drop shadows with a spread grow their corner radii as CSS does
   (`r + s`, less while `r < s`, square corners stay square). GPUI kept the
   element's radii for the spread shape, so a ring drawn as a spread shadow

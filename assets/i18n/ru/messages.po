@@ -51376,3 +51376,99 @@ msgstr "На ваших серверах нет голосовых канало�
 #: apps/desktop settings/notifications
 msgid "Shows what the message says. Off, only who wrote."
 msgstr "Показывает текст сообщения. Если выключено, только кто написал."
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Hide to the side of the screen"
+msgstr "Скрыть у края экрана"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Whole app"
+msgstr "Всё приложение"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Only your voice channels and your call, in a small window that uses less memory"
+msgstr "Только голосовые каналы и ваш звонок, в маленьком окне, которое занимает меньше памяти"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "All settings in the whole app"
+msgstr "Все настройки в полном приложении"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Arrow at the side of the screen"
+msgstr "Стрелка у края экрана"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Zrzur Voice hides behind a small arrow, over your game too. Press it to open and again to hide; drag it to move it."
+msgstr "Zrzur Voice прячется за маленькой стрелкой, даже поверх игры. Нажмите, чтобы открыть, и ещё раз, чтобы скрыть; перетащите, чтобы переместить."
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Left side"
+msgstr "Слева"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Right side"
+msgstr "Справа"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Top side"
+msgstr "Сверху"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Bottom side"
+msgstr "Снизу"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Quick keys"
+msgstr "Быстрые клавиши"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "They work while a game is in front. The game itself no longer gets the key you choose."
+msgstr "Работают, даже когда открыта игра. Сама игра больше не получает выбранную клавишу."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Switch between Zrzur and Zrzur Voice"
+msgstr "Переключение между Zrzur и Zrzur Voice"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too."
+msgstr "Откуда угодно, даже из игры."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Show or hide the voice window"
+msgstr "Показать или скрыть голосовое окно"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Over your game; press again and it goes to its arrow."
+msgstr "Поверх игры; нажмите ещё раз, и окно спрячется за стрелку."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Other programs need that key. Press F1 to F12, or hold Alt or Ctrl+Shift with a key."
+msgstr "Эта клавиша нужна другим программам. Нажмите F1–F12 или клавишу вместе с Alt или Ctrl+Shift."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Another program already uses that key. Press another one."
+msgstr "Эту клавишу уже использует другая программа. Нажмите другую."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Press the key you want. Esc cancels."
+msgstr "Нажмите нужную клавишу. Esc — отмена."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Set a key"
+msgstr "Выбрать клавишу"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "How many presses"
+msgstr "Сколько нажатий"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "One"
+msgstr "Одно"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Two"
+msgstr "Два"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Three"
+msgstr "Три"

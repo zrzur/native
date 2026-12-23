@@ -294,6 +294,15 @@ impl SvgRenderer {
         anyhow::ensure!(!params.size.is_zero(), "can't render at a zero size");
 
         let render_pixmap = |bytes| {
+            // (Zrzur) a plus on whole pixels, see `plus_path`
+            let plus = is_plus(bytes).then(|| {
+                let s = params.size.width.0 as f32 / SMOOTH_SVG_SCALE_FACTOR;
+                format!(
+                    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {s} {s}"><path d="{}"/></svg>"#,
+                    plus_path(s)
+                )
+            });
+            let bytes = plus.as_ref().map_or(bytes, |plus| plus.as_bytes());
             let pixmap = self.render_pixmap(bytes, SvgSize::Size(params.size))?;
 
             // Convert the pixmap's pixels into an alpha mask.
@@ -323,6 +332,25 @@ impl SvgRenderer {
         let tree = usvg::Tree::from_data(bytes, &self.usvg_options)?;
         rasterize_tree(&tree, size)
     }
+}
+
+/// (Zrzur) The app's plus drawing: two crossing lines and nothing else.
+fn is_plus(svg: &[u8]) -> bool {
+    let has = |part: &[u8]| svg.windows(part.len()).any(|w| w == part);
+    has(b"M12.001 5.00003V19.002") && has(b"M19.002 12.002L4.99998 12.002") && svg.windows(5).filter(|w| *w == b"<path").count() == 2
+}
+
+/// (Zrzur) The outline of a plus drawn in `size` x `size` pixels. Its two
+/// thin lines fell between two pixels, half on each, so where they cross
+/// the plus was brighter than its arms: two colours. Here every edge is on
+/// a whole pixel and the plus is one shape.
+pub fn plus_path(size: f32) -> String {
+    let s = size.round().max(3.);
+    let thick = (s * 1.5 / 24. + 0.7).floor().max(1.);
+    let arm = ((s * 14. / 24. - thick) / 2.).round().max(1.);
+    let (a, b) = (((s - thick) / 2.).floor(), ((s - thick) / 2.).floor() + thick);
+    let (start, end) = (a - arm, b + arm);
+    format!("M{a} {start}H{b}V{a}H{end}V{b}H{b}V{end}H{a}V{b}H{start}V{a}H{a}Z")
 }
 
 fn rasterize_tree(tree: &usvg::Tree, size: SvgSize) -> Result<Pixmap, usvg::Error> {
@@ -564,6 +592,29 @@ mod tests {
         let image = renderer.render_parsed(&svg, SvgSize::ExactSize(requested_size))?;
 
         assert_eq!(image.size(0), requested_size);
+        Ok(())
+    }
+
+    /// (Zrzur) every pixel of the plus is either fully drawn or empty
+    #[test]
+    fn a_plus_has_one_colour() -> Result<()> {
+        const PLUS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><path d="M12.001 5.00003V19.002" stroke="currentColor"/><path d="M19.002 12.002L4.99998 12.002" stroke="currentColor"/></svg>"#;
+        let renderer = SvgRenderer::new(Arc::new(()));
+        for px in [9, 14, 16, 18, 20, 22, 24, 30, 33] {
+            let n = px * SMOOTH_SVG_SCALE_FACTOR as i32;
+            let params = RenderSvgParams { path: "plus.svg".into(), size: Size::new(DevicePixels(n), DevicePixels(n)) };
+            let (size, mask) = renderer.render_alpha_mask(&params, Some(PLUS))?.unwrap();
+            assert_eq!(size.width.0, n);
+            assert!(mask.iter().all(|a| *a == 0 || *a == 255), "{px} px");
+            assert!(mask.iter().any(|a| *a == 255));
+            // each screen pixel is one block of the mask
+            for y in (0..n).step_by(2) {
+                for x in (0..n).step_by(2) {
+                    let at = |x: i32, y: i32| mask[(y * n + x) as usize];
+                    assert!(at(x, y) == at(x + 1, y) && at(x, y) == at(x, y + 1), "{px} px at {x},{y}");
+                }
+            }
+        }
         Ok(())
     }
 

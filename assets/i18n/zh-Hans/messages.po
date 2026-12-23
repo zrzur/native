@@ -51376,3 +51376,99 @@ msgstr "你的服务器中没有你能看到的语音频道。"
 #: apps/desktop settings/notifications
 msgid "Shows what the message says. Off, only who wrote."
 msgstr "显示消息的内容。关闭后只显示是谁发的。"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Hide to the side of the screen"
+msgstr "隐藏到屏幕边缘"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Whole app"
+msgstr "完整应用"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Only your voice channels and your call, in a small window that uses less memory"
+msgstr "只有你的语音频道和通话，小窗口占用更少内存"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "All settings in the whole app"
+msgstr "在完整应用中查看所有设置"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Arrow at the side of the screen"
+msgstr "屏幕边缘的箭头"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Zrzur Voice hides behind a small arrow, over your game too. Press it to open and again to hide; drag it to move it."
+msgstr "Zrzur Voice 会收起到一个小箭头后面，在游戏上方也可以。点按打开，再点按隐藏；拖动可移动位置。"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Left side"
+msgstr "左"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Right side"
+msgstr "右"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Top side"
+msgstr "上"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Bottom side"
+msgstr "下"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Quick keys"
+msgstr "快捷键"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "They work while a game is in front. The game itself no longer gets the key you choose."
+msgstr "游戏在前台时也能用。游戏本身将不再收到你选的按键。"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Switch between Zrzur and Zrzur Voice"
+msgstr "在 Zrzur 和 Zrzur Voice 之间切换"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too."
+msgstr "随处可用，游戏中也可以。"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Show or hide the voice window"
+msgstr "显示或隐藏语音窗口"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Over your game; press again and it goes to its arrow."
+msgstr "显示在游戏上方；再按一次收回到箭头。"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Other programs need that key. Press F1 to F12, or hold Alt or Ctrl+Shift with a key."
+msgstr "其他程序需要这个按键。请按 F1 到 F12，或按住 Alt 或 Ctrl+Shift 再按一个键。"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Another program already uses that key. Press another one."
+msgstr "另一个程序已在使用这个按键。请按其他键。"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Press the key you want. Esc cancels."
+msgstr "按下你想用的键。Esc 取消。"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Set a key"
+msgstr "设置按键"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "How many presses"
+msgstr "按几次"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "One"
+msgstr "一次"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Two"
+msgstr "两次"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Three"
+msgstr "三次"

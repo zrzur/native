@@ -328,7 +328,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                         }),
                     )
                     .children(share_quality)
-                    .when(in_server, |d| {
+                    // Zrzur Voice is only for talking: no soundboard there
+                    .when(in_server && !super::voice_mode::on(), |d| {
                         d.child(
                             action(
                                 "voice-sounds",

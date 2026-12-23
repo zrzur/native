@@ -64,7 +64,7 @@ enum Problem {
 
 /// A GPUI key as the web's `KeyboardEvent.code` ("KeyV", "Digit1", "F13",
 /// "Space"…); `None` for a key that cannot be a bind.
-fn code_of(key: &str) -> Option<String> {
+pub(super) fn code_of(key: &str) -> Option<String> {
     let k = key.to_ascii_lowercase();
     Some(match k.as_str() {
         c if c.len() == 1 && c.as_bytes()[0].is_ascii_lowercase() => format!("Key{}", c.to_ascii_uppercase()),
@@ -111,7 +111,7 @@ fn types(code: &str) -> bool {
 }
 
 /// `bindCaps`: the modifier names, then the key's name.
-fn caps(bind: &str) -> Vec<String> {
+pub(super) fn caps(bind: &str) -> Vec<String> {
     let mut parts: Vec<String> = bind.split('+').map(str::to_owned).collect();
     if let Some(last) = parts.last_mut() {
         let shown = last
@@ -234,7 +234,7 @@ impl GameKeysPage {
 }
 
 /// `Caps` / `Cap`: the key names as small key caps, left to right.
-fn key_caps(p: &crate::theme::Palette, bind: &str) -> AnyElement {
+pub(super) fn key_caps(p: &crate::theme::Palette, bind: &str) -> AnyElement {
     let mut row = div().flex().flex_row().gap(px(4.));
     for c in caps(bind) {
         row = row.child(

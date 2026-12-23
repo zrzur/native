@@ -48,6 +48,7 @@ pub mod screen_layout;
 pub mod voice_prefs;
 pub mod voice_sensitivity;
 pub mod voice_screen;
+mod voice_switch_rows;
 pub mod voice_camera;
 pub mod voice_keys;
 pub mod reports;
@@ -204,6 +205,28 @@ fn user_tabs(entry: &str) -> Vec<(&'static str, String)> {
         "plus" => plus::tabs(),
         _ => vec![],
     }
+}
+
+/// "Ctrl+Shift+KeyV" as people read it: "Ctrl+Shift+V"
+pub fn key_name(bind: &str) -> String {
+    voice_keys::caps(bind).join("+")
+}
+
+/// Zrzur Voice: only the entries a voice window needs, in one list
+fn voice_groups(groups: Vec<Group>) -> Vec<Group> {
+    let wanted = |id: &str| crate::ui::voice_mode::SETTINGS.iter().any(|(s, _)| *s == id);
+    vec![Group { title: String::new(), entries: groups.into_iter().flat_map(|g| g.entries).filter(|e| wanted(e.id)).collect() }]
+}
+
+/// Closes the settings (a page with unsaved changes asks first)
+fn close_button(p: &Palette, state: Entity<AppState>) -> gpui::Stateful<gpui::Div> {
+    parts::toolbar_button(p, "settings-close", L::X, 20.)
+        .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
+        .on_click(move |_, _, cx| {
+            if !leave_guard::hold_back(cx) {
+                state.update(cx, |s, cx| s.close_settings(cx));
+            }
+        })
 }
 
 pub struct SettingsView {
@@ -379,6 +402,7 @@ impl Render for SettingsView {
         let groups = self.groups(cx);
         // lane plus: the Billing group, shown like the web
         let groups = plus::with_billing(groups, matches!(self.target, SettingsTarget::User(_)), cx);
+        let groups = if crate::ui::voice_mode::on() { voice_groups(groups) } else { groups };
         let page = self.page(window, cx);
         // (lane features) web: every settings page opens at its top; the
         // shared scroll is set back when the page changes
@@ -426,7 +450,22 @@ impl SettingsView {
             }
         };
         // Column gap="s" around the card and an empty div: 6 below the card
-        let mut list = v_flex().w_full().gap(px(15.)).child(v_flex().gap(px(6.)).child(prepend).child(div()));
+        let small = crate::ui::voice_mode::on();
+        let phone = crate::ui::screens::phone();
+        let mut list = v_flex()
+            .w_full()
+            .gap(px(15.))
+            // the list is the whole screen here: its title and the way out
+            .when(phone, |d| {
+                d.child(
+                    crate::ui::kit::hrow()
+                        .w_full()
+                        .pl(px(8.))
+                        .child(text(t("Settings").into_owned(), 20., 28., FontWeight::BOLD, p.fg_primary).flex_1().when(rtl, |d| d.text_right()))
+                        .child(close_button(p, self.state.clone())),
+                )
+            })
+            .when(!small, |d| d.child(v_flex().gap(px(6.)).child(prepend).child(div())));
         for g in groups {
             let mut col = v_flex().gap(px(8.));
             if !g.title.is_empty() {
@@ -447,7 +486,15 @@ impl SettingsView {
             }
             list = list.child(col.child(rows));
         }
-        if matches!(self.target, SettingsTarget::User(_)) {
+        if small {
+            let state = self.state.clone();
+            list = list.child(
+                parts::button(p, "settings-whole", t("All settings in the whole app"), parts::Variant::Tonal).on_click(move |_, _, cx| {
+                    state.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx))
+                }),
+            );
+        }
+        if !small && matches!(self.target, SettingsTarget::User(_)) {
             list = list.child(version_lines(p));
         }
         crate::ui::kit::hrow()
@@ -508,7 +555,7 @@ impl SettingsView {
         let mut column = v_flex()
             .w_full()
             .gap(px(24.))
-            .children(back.map(|b| crate::ui::kit::hrow().w_full().child(b)))
+            .children(back.map(|b| crate::ui::kit::hrow().w_full().child(b).child(div().flex_1()).child(close_button(p, self.state.clone()))))
             .child(
                 v_flex()
                     .gap(px(4.))
@@ -579,23 +626,10 @@ impl SettingsView {
                             .child(div().w_full().map(|d| if crate::ui::screens::desktop() { d.px(px(40.)).pt(px(32.)).pb(px(32.)) } else { d.p(px(16.)) }).child(column)),
                     ),
             )
-            .child(
-                v_flex()
-                    .flex_grow_1()
-                    .flex_shrink_0()
-                    .min_w(px(64.))
-                    .pt(px(24.))
-                    .px(px(16.))
-                    .when(rtl, |d| d.items_end())
-                    .child(
-                        parts::toolbar_button(p, "settings-close", L::X, 20.)
-                            .on_click(move |_, _, cx| {
-                                if !leave_guard::hold_back(cx) {
-                                    state.update(cx, |s, cx| s.close_settings(cx));
-                                }
-                            }),
-                    ),
-            )
+            // phones: the button is beside the back arrow, the page has the whole width
+            .when(!crate::ui::screens::phone(), |d| {
+                d.child(v_flex().flex_grow_1().flex_shrink_0().min_w(px(64.)).pt(px(24.)).px(px(16.)).when(rtl, |d| d.items_end()).child(close_button(p, state)))
+            })
     }
 }
 

@@ -180,6 +180,7 @@ fn main() {
                         desktop::mac::start(platform_state.clone(), handle.into(), cx);
                         // (27.0.1 RAM) memory back to Windows while out of sight
                         platform::trim::start(handle.into(), platform_state.clone(), cx);
+                        ui::voice_switch::start(handle.into(), platform_state.clone(), cx);
                         parity::start(parity_state, handle.into(), cx);
                         // (lane screens) a monitor unplugged: the window comes back
                         ui::screens::monitors::keep_on_screen(handle.into(), cx);

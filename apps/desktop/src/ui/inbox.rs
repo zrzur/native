@@ -485,8 +485,9 @@ fn calendar_time(ms: i64) -> String {
 }
 
 impl Render for Inbox {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = super::colors(cx);
+        let room = f32::from(window.viewport_size().height) - 80.;
         let view = cx.entity();
         let tabs: Option<AnyElement> = self.more_lists.then(|| {
             let v = view.clone();
@@ -524,6 +525,12 @@ impl Render for Inbox {
 
         let mut head = v_flex().px(px(4.)).pb(px(12.));
         head = match tabs {
+            // little room beside it for a press outside: a close button too
+            Some(tabs) if super::screens::phone() && !self.fill => head.child(
+                kit::hrow().w_full().gap(px(8.)).child(div().flex_1().min_w_0().child(tabs)).child(
+                    parts::toolbar_button(&p, "inbox-close", gpui_kit_assets::IconName::X, 20.).on_click(|_, window, cx| window.close_dialog(cx)),
+                ),
+            ),
             Some(tabs) => head.child(tabs),
             None => head.child(title(match self.view {
                 View::Mentions => t("Mentions").into_owned(),
@@ -569,8 +576,8 @@ impl Render for Inbox {
         };
         v_flex()
             .w_full()
-            .when(self.more_lists && !self.fill, |d| d.h(px(560.)))
-            .when(!self.fill, |d| d.max_h(px(560.)))
+            .when(self.more_lists && !self.fill, |d| d.h(px(room.min(560.))))
+            .when(!self.fill, |d| d.max_h(px(room.min(560.))))
             .when(self.fill, |d| d.size_full().min_h_0())
             .pt(px(16.))
             .px(px(12.))

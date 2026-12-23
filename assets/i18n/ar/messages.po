@@ -53218,3 +53218,99 @@ msgstr "لا توجد في سيرفراتك قنوات صوتية يمكنك ر�
 #: apps/desktop settings/notifications
 msgid "Shows what the message says. Off, only who wrote."
 msgstr "تعرض نص الرسالة. عند إيقافها يظهر اسم المرسل فقط."
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Hide to the side of the screen"
+msgstr "إخفاء إلى طرف الشاشة"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Whole app"
+msgstr "التطبيق كاملاً"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Only your voice channels and your call, in a small window that uses less memory"
+msgstr "قنواتك الصوتية ومكالمتك فقط، في نافذة صغيرة تستهلك ذاكرة أقل"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "All settings in the whole app"
+msgstr "كل الإعدادات في التطبيق الكامل"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Arrow at the side of the screen"
+msgstr "سهم على طرف الشاشة"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Zrzur Voice hides behind a small arrow, over your game too. Press it to open and again to hide; drag it to move it."
+msgstr "تختفي نافذة صوت زرزور خلف سهم صغير، حتى فوق اللعبة. اضغطه لتفتحها واضغطه ثانية لتخفيها، واسحبه لتغيّر مكانه."
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Left side"
+msgstr "يسار"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Right side"
+msgstr "يمين"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Top side"
+msgstr "فوق"
+
+#: apps/desktop/src/ui/voice_edge.rs
+msgid "Bottom side"
+msgstr "تحت"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Quick keys"
+msgstr "مفاتيح سريعة"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "They work while a game is in front. The game itself no longer gets the key you choose."
+msgstr "تعمل واللعبة أمامك. المفتاح الذي تختاره لا يعود يصل إلى اللعبة نفسها."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Switch between Zrzur and Zrzur Voice"
+msgstr "التنقل بين زرزور وصوت زرزور"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too."
+msgstr "من أي مكان، حتى داخل اللعبة."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Show or hide the voice window"
+msgstr "إظهار نافذة الصوت أو إخفاؤها"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Over your game; press again and it goes to its arrow."
+msgstr "فوق لعبتك، واضغط ثانية لتعود إلى السهم."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Other programs need that key. Press F1 to F12, or hold Alt or Ctrl+Shift with a key."
+msgstr "برامج أخرى تحتاج هذا المفتاح. اضغط من F1 إلى F12، أو مفتاحًا مع Alt أو Ctrl+Shift."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Another program already uses that key. Press another one."
+msgstr "برنامج آخر يستخدم هذا المفتاح. اضغط مفتاحًا آخر."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Press the key you want. Esc cancels."
+msgstr "اضغط المفتاح الذي تريده. Esc للإلغاء."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Set a key"
+msgstr "اختر مفتاحًا"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "How many presses"
+msgstr "عدد الكبسات"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "One"
+msgstr "واحدة"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Two"
+msgstr "اثنتان"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "Three"
+msgstr "ثلاث"

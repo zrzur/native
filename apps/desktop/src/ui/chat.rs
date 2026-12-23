@@ -256,6 +256,7 @@ pub mod icons {
             };
             // at its own size: GPUI draws SVG pictures at 2x (smooth edges)
             let s = size; // GPUI draws an SVG picture at 2x its own size already
+            let body = if name == "plus" { crate::ui::kit::icon::plus(s, &color) } else { body };
             format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" opacity="{alpha}"><g stroke-width="{stroke}"{}>{body}</g></svg>"#,
                 if flip { crate::ui::kit::icon::FLIP } else { "" }
@@ -3671,7 +3672,7 @@ impl ChatView {
         });
         let picker = self.picker.as_ref().map(|(picker, _, _)| {
             if let Some(msg) = react_at {
-                let above = msg.top() - px(6. + super::emoji_picker::HEIGHT) >= px(8.);
+                let above = msg.top() - px(6. + picker.read(cx).height()) >= px(8.);
                 let x = if rtl { msg.left() + px(16.) } else { msg.right() - px(16.) };
                 let (y, anchor) = match (above, rtl) {
                     (true, false) => (msg.top() - px(6.), gpui::Anchor::BottomRight),

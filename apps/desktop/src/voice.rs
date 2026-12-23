@@ -234,6 +234,11 @@ impl VoiceState {
     }
 
     /// Show a tile large, or back in the grid (`voice.toggleFocus`)
+    /// A screen someone else shares, as a tile to focus
+    pub fn first_screen(&self) -> Option<VideoKey> {
+        self.media.iter().filter(|(_, m)| m.screen).map(|(id, _)| id).min().map(|id| (id.clone(), VideoSource::Screen))
+    }
+
     pub fn toggle_focus(&mut self, key: VideoKey) {
         self.focus = if self.focus.as_ref() == Some(&key) { None } else { Some(key) };
         self.show_bar = true;

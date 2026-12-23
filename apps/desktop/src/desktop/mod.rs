@@ -60,6 +60,10 @@ pub struct DesktopConfig {
     /// Where the whole app was before it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice_mode_back: Option<crate::parity::window_place::WindowPlace>,
+    /// The side of the screen its arrow sits on (`ui/voice_edge.rs`)
+    pub voice_edge: crate::ui::voice_edge::Edge,
+    /// The keys that switch to it and show it (`ui/voice_switch.rs`)
+    pub voice_keys: crate::ui::voice_switch::Keys,
 }
 
 impl Default for DesktopConfig {
@@ -81,6 +85,8 @@ impl Default for DesktopConfig {
             crash_dumps: false,
             voice_mode: false,
             voice_mode_back: None,
+            voice_edge: Default::default(),
+            voice_keys: Default::default(),
         }
     }
 }
@@ -108,6 +114,16 @@ pub fn save(c: &DesktopConfig) {
     let mut c = c.clone();
     c.window = load().window;
     write(&c);
+}
+
+/// [`save`], but a test run in the person's data folder (`keep_place`) only
+/// changes this run
+pub fn keep(c: &DesktopConfig) {
+    if crate::state::keep_place() {
+        *CURRENT.lock() = Some(c.clone());
+    } else {
+        save(c);
+    }
 }
 
 /// (lane parity) Keeps the main window's place.

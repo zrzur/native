@@ -103,7 +103,8 @@ fn set_pos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32
     if hwnd == 0 {
         return;
     }
-    std::thread::spawn(move || unsafe {
+    // one worker, so that quick changes land in their order
+    crate::overlay::win::later(move || unsafe {
         ffi::SetWindowPos(hwnd as *mut _, after as *mut _, x, y, w, h, flags | ffi::SWP_ASYNCWINDOWPOS | ffi::SWP_NOACTIVATE);
     });
 }
@@ -121,6 +122,143 @@ pub fn move_to(hwnd: isize, x: i32, y: i32) {
 pub fn set_on_top(hwnd: isize, on: bool) {
     #[cfg(windows)]
     set_pos(hwnd, if on { -1 } else { -2 }, 0, 0, 0, 0, ffi::SWP_NOSIZE | ffi::SWP_NOMOVE);
+    #[cfg(not(windows))]
+    let _ = (hwnd, on);
+}
+
+/// The free part of the screen a window is on: left, top, right, bottom
+pub fn work_area(hwnd: isize) -> Option<(i32, i32, i32, i32)> {
+    #[cfg(windows)]
+    return work_of(unsafe { ffi::MonitorFromWindow(hwnd as *mut _, ffi::MONITOR_DEFAULTTOPRIMARY) });
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        None
+    }
+}
+
+/// The free part of the screen a point is on (the nearest one outside all)
+pub fn work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
+    #[cfg(windows)]
+    {
+        const MONITOR_DEFAULTTONEAREST: u32 = 2;
+        let at = ffi::Rect { left: x, top: y, right: x + 1, bottom: y + 1 };
+        return work_of(unsafe { ffi::MonitorFromRect(&at, MONITOR_DEFAULTTONEAREST) });
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (x, y);
+        None
+    }
+}
+
+#[cfg(windows)]
+fn work_of(monitor: *mut std::ffi::c_void) -> Option<(i32, i32, i32, i32)> {
+    let mut info = ffi::MonitorInfo { cb_size: std::mem::size_of::<ffi::MonitorInfo>() as u32, rc_monitor: Default::default(), rc_work: Default::default(), flags: 0 };
+    if monitor.is_null() || unsafe { ffi::GetMonitorInfoW(monitor, &mut info) } == 0 {
+        return None;
+    }
+    let w = info.rc_work;
+    Some((w.left, w.top, w.right, w.bottom))
+}
+
+/// The inside of a window (without its unseen sizing border) at this place
+/// and size in screen pixels, above every other window.
+pub fn place_inside_on_top(hwnd: isize, x: i32, y: i32, w: i32, h: i32) {
+    #[cfg(windows)]
+    {
+        let mut r = ffi::Rect::default();
+        let Some(inside) = crate::overlay::win::inside_of(hwnd) else { return };
+        if unsafe { ffi::GetWindowRect(hwnd as *mut _, &mut r) } == 0 {
+            return;
+        }
+        let (left, top) = (inside.x - r.left, inside.y - r.top);
+        let (right, bottom) = (r.right - inside.x - inside.w, r.bottom - inside.y - inside.h);
+        set_pos(hwnd, -1, x - left, y - top, w + left + right, h + top + bottom, 0);
+    }
+    #[cfg(not(windows))]
+    let _ = (hwnd, x, y, w, h);
+}
+
+/// A window in the tray or minimised shows again, and what is in front
+/// (a game) stays there
+pub fn show_quietly(hwnd: isize) {
+    #[cfg(windows)]
+    if hwnd != 0 {
+        crate::overlay::win::later(move || unsafe {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible, SW_SHOWNOACTIVATE, ShowWindow};
+            if IsWindowVisible(hwnd as _) == 0 || IsIconic(hwnd as _) != 0 {
+                ShowWindow(hwnd as _, SW_SHOWNOACTIVATE);
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = hwnd;
+}
+
+/// While `on`, a press on the window does not take the keyboard from the
+/// game in front. It keeps its taskbar button.
+pub fn no_focus(hwnd: isize, on: bool) {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE};
+        if hwnd == 0 {
+            return;
+        }
+        let ex = GetWindowLongPtrW(hwnd as _, GWL_EXSTYLE);
+        let want = if on { ex | (WS_EX_NOACTIVATE | WS_EX_APPWINDOW) as isize } else { ex & !(WS_EX_NOACTIVATE as isize) };
+        if want != ex {
+            SetWindowLongPtrW(hwnd as _, GWL_EXSTYLE, want);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (hwnd, on);
+}
+
+/// While `on`, the window may be smaller than the app's smallest size and
+/// its edges do not resize it (Zrzur Voice's arrow, ui/voice_edge.rs).
+pub fn free_size(hwnd: isize, on: bool) {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static ON: AtomicBool = AtomicBool::new(false);
+        #[repr(C)]
+        struct MinMax {
+            before: [[i32; 2]; 3],
+            min_track: [i32; 2],
+            max_track: [i32; 2],
+        }
+        #[link(name = "comctl32")]
+        unsafe extern "system" {
+            fn SetWindowSubclass(h: *mut c_void, proc_: unsafe extern "system" fn(*mut c_void, u32, usize, isize, usize, usize) -> isize, id: usize, data: usize) -> i32;
+            fn DefSubclassProc(h: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize;
+        }
+        unsafe extern "system" fn proc_(h: *mut c_void, msg: u32, wp: usize, lp: isize, _id: usize, _data: usize) -> isize {
+            const WM_GETMINMAXINFO: u32 = 0x0024;
+            const WM_NCHITTEST: u32 = 0x0084;
+            const WM_WINDOWPOSCHANGING: u32 = 0x0046;
+            const HTCLIENT: isize = 1;
+            let on = ON.load(Ordering::Relaxed);
+            if on && msg == WM_NCHITTEST {
+                return HTCLIENT;
+            }
+            // the system would widen a titled window to its own least width (136)
+            if on && msg == WM_WINDOWPOSCHANGING {
+                return 0;
+            }
+            let r = unsafe { DefSubclassProc(h, msg, wp, lp) };
+            if on && msg == WM_GETMINMAXINFO && lp != 0 {
+                unsafe { (*(lp as *mut MinMax)).min_track = [1, 1] };
+            }
+            r
+        }
+        if hwnd != 0 {
+            ON.store(on, Ordering::Relaxed);
+            // the same procedure and number again only updates it
+            unsafe { SetWindowSubclass(hwnd as *mut c_void, proc_, 0x5a56, 0) };
+        }
+    }
     #[cfg(not(windows))]
     let _ = (hwnd, on);
 }

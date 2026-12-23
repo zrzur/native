@@ -130,6 +130,12 @@ const WIDTH: f32 = 960.;
 /// The previews' place (two columns of 16:9 cards, scrolling)
 const GRID_H: f32 = 520.;
 
+/// [`GRID_H`], less in a small window so the buttons under it stay in view
+fn grid_h(window: &Window) -> f32 {
+    let small = crate::ui::screens::phone();
+    GRID_H.min(f32::from(window.viewport_size().height) - if small { 290. } else { 220. }).max(160.)
+}
+
 /// (fixO) The tabs and SD / HD sit in a strip sunk below the dialog; the
 /// chosen one is a raised pill (`--z-tab-active-bg` with the tab lift),
 /// as Discord's share window shows it. Before, the strip was
@@ -789,9 +795,9 @@ impl Picker {
     }
 
     /// The empty place of a tab: an icon, a line in bold and one under it
-    fn empty(glyph: &'static str, title: String, body: String) -> AnyElement {
+    fn empty(high: f32, glyph: &'static str, title: String, body: String) -> AnyElement {
         v_flex()
-            .h(px(GRID_H))
+            .h(px(high))
             .items_center()
             .justify_center()
             .gap(px(8.))
@@ -806,6 +812,7 @@ impl Picker {
     /// that slides between them (fixO)
     fn tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let tabs = [(Tab::Windows, t("Windows"), "app-window"), (Tab::Screens, t("Entire screen"), "monitor"), (Tab::Devices, t("Devices"), "video-camera")];
+        let small = crate::ui::screens::phone();
         let open = tabs.iter().position(|(tab, _, _)| *tab == self.tab).unwrap_or(0);
         let pill = slide_pill("share-tab-pill", slot_from_left(open, tabs.len()), tabs.len(), window, cx);
         // the slots with no gap, so the pill's thirds match them exactly;
@@ -826,21 +833,22 @@ impl Picker {
                     .child(
                         crate::ui::kit::hrow()
                             .h(px(32.))
-                            .px(px(12.))
+                            .px(px(if small { 4. } else { 12. }))
                             .justify_center()
                             .items_center()
                             .gap(px(8.))
                             .rounded(px(8.))
-                            .text_size(px(14.))
+                            .text_size(px(if small { 13. } else { 14. }))
                             .line_height(px(20.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(fg)
                             .when(!selected, |d| d.group_hover(group.clone(), |d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
                             // the outline set's icon, as the call bar's: 18 px on the
-                            // label's 20 px line, centred with it
-                            .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(
+                            // label's 20 px line, centred with it (a small window
+                            // has room for the names only)
+                            .when(!small, |d| d.child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(
                                 vector_icon(glyph, 18., fg).when(!selected, |d| d.group_hover(group.clone(), |d| d.text_color(tok::fg_primary()))),
-                            ))
+                            )))
                             .child(div().min_w_0().truncate().child(name.into_owned())),
                     )
                     .on_click(cx.listener(move |p, _, _, cx| {
@@ -854,34 +862,35 @@ impl Picker {
 
     /// The previews of the open tab, two to a row
     fn body(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let high = grid_h(window);
         let Some(kind) = self.tab.kind() else {
             // Devices: Zrzur streams screens and windows; a camera goes in
             // the call by its own button
-            return Self::empty("video-camera", t("No capture devices to stream").into_owned(), t("To show your camera, use the camera button in the call.").into_owned());
+            return Self::empty(high, "video-camera", t("No capture devices to stream").into_owned(), t("To show your camera, use the camera button in the call.").into_owned());
         };
         if self.sources.is_none() {
             // (fixW) the list comes within milliseconds: an empty place,
             // not a "Loading…" that flashes
-            return div().h(px(GRID_H)).into_any_element();
+            return div().h(px(high)).into_any_element();
         }
         let shown = self.list(kind);
         if shown.is_empty() && !zrzur_voice::screen::allowed(false) {
             return Self::empty(
-                "monitor",
+                high, "monitor",
                 t("Zrzur may not see the screen yet").into_owned(),
                 t("Allow Zrzur under System Settings, Privacy & Security, Screen Recording. Then start Zrzur again.").into_owned(),
             );
         }
         if shown.is_empty() {
             return if kind == Kind::Screen {
-                Self::empty("monitor", t("No screen can be shared right now.").into_owned(), String::new())
+                Self::empty(high, "monitor", t("No screen can be shared right now.").into_owned(), String::new())
             } else {
-                Self::empty("app-window", t("No open window can be shared right now. Open the app you want to show, then try again.").into_owned(), String::new())
+                Self::empty(high, "app-window", t("No open window can be shared right now. Open the app you want to show, then try again.").into_owned(), String::new())
             };
         }
         let ids: Vec<(Kind, u64)> = shown.iter().map(|s| (s.source.kind, s.source.id)).collect();
         // (fixO) room above the first row for the hover lift
-        let mut grid = v_flex().id("share-grid").h(px(GRID_H)).pt(px(4.)).gap(px(20.)).overflow_y_scroll();
+        let mut grid = v_flex().id("share-grid").h(px(high)).pt(px(4.)).gap(px(20.)).overflow_y_scroll();
         for row in ids.chunks(2) {
             let mut r = crate::ui::kit::hrow().gap(px(16.)).items_start();
             for key in row {
@@ -1045,7 +1054,7 @@ impl Picker {
         let custom_sub = div().when(rtl, |d| d.text_right()).text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(t("Choose the quality and what the picture is for."))).into_any_element();
         let mut card = v_flex()
             .id("share-settings")
-            .w(px(320.))
+            .w(px(crate::ui::screens::width().max(300.).min(384.) - 64.))
             .p(px(6.))
             .rounded(px(crate::ui::kit::shape::menu()))
             .border_1()
@@ -1165,31 +1174,48 @@ impl Render for Picker {
             let at = if rtl { at.left_0() } else { at.right_0() };
             d.child(at.child(self.settings_card(cx)))
         });
-        let footer = crate::ui::kit::hrow()
-            .gap(px(12.))
-            .child(
-                v_flex()
+        // a small window (Zrzur Voice): the text and its gear in one line, the
+        // quality and Start under it, and a button to leave beside the tabs
+        let small = crate::ui::screens::phone();
+        let about = v_flex()
                     .flex_1()
                     .min_w_0()
                     .when(rtl, |d| d.items_end())
                     .child(div().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(if self.custom { t("Custom") } else { t("Gaming") }.into_owned()))
-                    .child(Self::parts_row(self.details())),
-            )
-            .child(self.sd_hd(window, cx))
-            .child(
-                Button::new("share-start")
-                    .primary()
-                    .h(px(40.))
-                    .px(px(20.))
-                    .label(t("Start sharing").into_owned())
-                    .disabled(!can_start)
-                    .on_click(cx.listener(|p, _, window, cx| p.start(window, cx))),
-            )
-            .child(gear);
+                    .child(Self::parts_row(self.details()));
+        let start = Button::new("share-start")
+            .primary()
+            .h(px(40.))
+            .px(px(20.))
+            .when(small, |b| b.flex_1())
+            .label(t("Start sharing").into_owned())
+            .disabled(!can_start)
+            .on_click(cx.listener(|p, _, window, cx| p.start(window, cx)));
+        let quality = self.sd_hd(window, cx);
+        let footer = if small {
+            v_flex()
+                .gap(px(12.))
+                .child(crate::ui::kit::hrow().w_full().gap(px(12.)).child(about).child(gear))
+                .child(crate::ui::kit::hrow().w_full().gap(px(12.)).child(quality).child(start))
+        } else {
+            crate::ui::kit::hrow().gap(px(12.)).child(about).child(quality).child(start).child(gear)
+        };
+        let tabs = self.tabs(window, cx);
+        let tabs = if small {
+            let p = crate::ui::colors(cx);
+            crate::ui::kit::hrow()
+                .w_full()
+                .gap(px(8.))
+                .child(div().flex_1().min_w_0().child(tabs))
+                .child(crate::ui::settings::parts::toolbar_button(&p, "share-close", gpui_kit_assets::IconName::X, 20.).on_click(|_, window, cx| window.close_dialog(cx)))
+                .into_any_element()
+        } else {
+            tabs
+        };
         v_flex()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .gap(px(16.))
-            .child(self.tabs(window, cx)).child(self.body(window, cx)).child(footer)
+            .child(tabs).child(self.body(window, cx)).child(footer)
     }
 }

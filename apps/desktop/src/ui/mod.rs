@@ -74,7 +74,9 @@ pub mod sidebar;
 pub mod time;
 pub mod voice;
 pub mod voice_channel;
+pub mod voice_edge;
 pub mod voice_mode;
+pub mod voice_switch;
 pub mod voice_panel;
 pub mod voice_settings;
 // (lane voicex) in-app tabs and split view; Screen layout's parts
@@ -280,6 +282,10 @@ impl Render for ZrzurApp {
                 pages::loading_screen::loading_screen(p.bg_app, p.fg_primary, window, cx).into_any_element()
             }
             _ if self.state.read(cx).settings.is_some() => {
+                // Zrzur Voice has a few of these pages; the rest need the whole app
+                if voice_mode::on() && !self.state.read(cx).settings.as_ref().is_some_and(voice_mode::has_settings) {
+                    window.defer(cx, voice_mode::whole_for_settings);
+                }
                 let target = self.state.read(cx).settings.clone().expect("checked");
                 let state = self.state.clone();
                 let view = self
@@ -291,7 +297,7 @@ impl Render for ZrzurApp {
             }
             // Zrzur Voice: the small window; the whole app's views are let go
             _ if voice_mode::on() => {
-                self.settings = None;
+                self.settings = None; // the settings pages go with it
                 self.login = None;
                 if self.shell.take().is_some() {
                     crate::image_cache::shared(cx).update(cx, |c, cx| c.release_all(window, cx));
@@ -364,9 +370,13 @@ impl Render for ZrzurApp {
             .unwrap_or(frame::tok::bg_frame());
         let bar = {
             let s = self.state.read(cx);
-            frame::title_bar(if signed_in && !pages::loading_screen::covering() { Some(s) } else { None }, reconnecting, bar_bg, window, cx)
+            frame::title_bar(if signed_in && !pages::loading_screen::covering() { Some(s) } else { None }, Some(&self.state), reconnecting, bar_bg, window, cx)
         };
-        kit::focus::root(v_flex())
+        // Zrzur Voice as its arrow at the side of the screen: nothing else
+        if voice_mode::on() && voice_edge::shown() == voice_edge::Shown::Tab {
+            return kit::focus::root(v_flex()).size_full().font_family(cx.theme().font_family.clone()).child(body).into_any_element();
+        }
+        let whole = kit::focus::root(v_flex())
             .size_full()
             .bg(p.bg_app)
             .text_color(p.fg_primary)
@@ -422,6 +432,11 @@ impl Render for ZrzurApp {
             .children(crate::ui::kit::snackbar::snackbar_host(cx))
             // (perf) `ZRZUR_PERF_SCROLL`: the frame's end (messages/scroll_perf.rs)
             .children(crate::ui::messages::scroll_perf::window_probe())
+            .into_any_element();
+        if voice_mode::on() && voice_edge::shown() == voice_edge::Shown::Out {
+            return voice_edge::with_handle(whole, &self.state);
+        }
+        whole
     }
 }
 
