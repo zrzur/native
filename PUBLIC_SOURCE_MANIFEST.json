@@ -5200,8 +5200,8 @@
     },
     {
       "path": "apps/desktop/src/ui/frame.rs",
-      "sha256": "45d88f6fce1eadf57e83b9c7abd9b024dfc09c9e19b666079e95cad963c8e03d",
-      "bytes": 26016,
+      "sha256": "a411fdc0a4937f0ba788fbf9d1da44f21fb38d304cbfc7a6431256690353ac02",
+      "bytes": 26357,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6094,8 +6094,8 @@
     },
     {
       "path": "apps/desktop/src/ui/pages/events.rs",
-      "sha256": "b40648600c6fe3538f3057bd101c628b22fa1d422669a1877a5355cc0064273b",
-      "bytes": 99341,
+      "sha256": "7b23f04129cc2c2dd6a83ee3244ab26f021f080dddcdaa934c7bd2ae40d9f234",
+      "bytes": 99896,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6760,8 +6760,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/screen_layout.rs",
-      "sha256": "2fb397e4bdb14689a053bf7bf31083d92e6257f12dcc3da8450173b3a66a24cc",
-      "bytes": 45988,
+      "sha256": "eae59446a2393c3220d4513f1cfbcd487c4535d5ae8076cfd3d756d8ad0f07ef",
+      "bytes": 46002,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7126,8 +7126,8 @@
     },
     {
       "path": "apps/desktop/src/ui/shell.rs",
-      "sha256": "6a17623a7f988355d7e6325b16b54a8e0eefa437a4d248afe55dacbfa58f1cb5",
-      "bytes": 32194,
+      "sha256": "302c17d0f32f092c425e629de54fb44e7ec5c3d4faa2943fb0d27706476f2655",
+      "bytes": 33222,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7240,8 +7240,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/connection.rs",
-      "sha256": "f864a1c9f013cef33c37fd8f049811559ff60e65d4af77627d32665af92fdbc4",
-      "bytes": 23527,
+      "sha256": "5c979c99b88c020e4707fcc9dcc434ac3af824a72affe893030f6b8193cbfacd",
+      "bytes": 23551,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -9046,8 +9046,8 @@
     },
     {
       "path": "crates/zrzur-ui-kit/src/dir_text.rs",
-      "sha256": "5e62a006e5c947a4476fcb384f31df4e4d10ba404cbc0f048da20bd7548b4251",
-      "bytes": 22579,
+      "sha256": "05fa1e0b760a477ca08597bc5a3ef142407054cc1a29fe438bd5c0d18fbe8b9c",
+      "bytes": 23154,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -9706,8 +9706,8 @@
     },
     {
       "path": "vendor/README.md",
-      "sha256": "f9f3977093550e14856f1fdc96ba6597ba60a0acade863884e3eaecbb74bfc10",
-      "bytes": 18239,
+      "sha256": "a9741b9bf114a4c2c8bd29c36b2af7c18c74111c4914c5bb7e66dde76f0f2d40",
+      "bytes": 18679,
       "category": "public-documentation"
     },
     {
@@ -12124,8 +12124,8 @@
     },
     {
       "path": "vendor/gpui/src/text_system/line_layout.rs",
-      "sha256": "94f2658f4932f684a7763b402187b21b3b84b9be87b86174b5b100e62227593b",
-      "bytes": 54258,
+      "sha256": "f219ea4472d333917e8aacfb57b31876e3390efd541af29ad08938db5817435a",
+      "bytes": 61762,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -12340,8 +12340,8 @@
     },
     {
       "path": "vendor/gpui_platform_windows/src/display.rs",
-      "sha256": "466c0c2a4e3e9b001f26681f9f992d7dcc4a930954749942b980f228c5c0b83f",
-      "bytes": 7569,
+      "sha256": "a8cd7357699df4e22d1a2900bfdfe58a45b40e7b70553330c275693fdd12bddc",
+      "bytes": 8176,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -12400,8 +12400,8 @@
     },
     {
       "path": "vendor/gpui_platform_windows/src/window.rs",
-      "sha256": "6e327bfc64f78a7e12b87a2e666796e96aceebbc0bf5b9d24c61ca81908926ae",
-      "bytes": 64680,
+      "sha256": "ff531ff41d344d0cab1869a5237f51c1f9ffcdf788ecaf246718659029a91369",
+      "bytes": 64720,
       "category": "product-source-or-build-manifest"
     },
     {
