@@ -281,6 +281,10 @@ impl Api {
         body: Option<serde_json::Value>,
         extra: &Extra,
     ) -> Result<Vec<u8>> {
+        if read_only() && changes(&method, path) {
+            log::warn!("test run, reads only: {method} not sent");
+            return Err(ApiError::Network("test run: reads only".into()));
+        }
         let group = path_group(&method, path);
         let mut attempts = 0;
         loop {
@@ -583,5 +587,33 @@ mod tests {
         }
         assert_eq!(query(&O { limit: Some(50), before: None }), "?limit=50");
         assert_eq!(query(&O { limit: None, before: None }), "");
+    }
+}
+
+/// `ZRZUR_TEST_READ_ONLY=1`: a picture run on a real login sends nothing that
+/// changes the account or a server, whatever its scripted clicks land on.
+fn read_only() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ZRZUR_TEST_READ_ONLY").is_ok_and(|v| v == "1"))
+}
+
+/// Everything but a plain read; searches are reads sent as POST.
+fn changes(method: &Method, path: &str) -> bool {
+    let route = path.split('?').next().unwrap_or_default();
+    *method != Method::GET && !(*method == Method::POST && route.ends_with("/search"))
+}
+
+#[cfg(test)]
+mod read_only_tests {
+    use super::*;
+
+    #[test]
+    fn only_reads_pass() {
+        assert!(!changes(&Method::GET, "/users/@me"));
+        assert!(!changes(&Method::POST, "/channels/A/search"));
+        assert!(changes(&Method::POST, "/channels/A/messages?x=/search"));
+        assert!(changes(&Method::PATCH, "/users/@me"));
+        assert!(changes(&Method::PUT, "/channels/A/ack/B"));
+        assert!(changes(&Method::DELETE, "/servers/A"));
     }
 }

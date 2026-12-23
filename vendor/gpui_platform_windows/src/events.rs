@@ -1440,7 +1440,11 @@ impl WindowsWindowInner {
         // The sender keeps the graphics handle alive for the synchronous message.
         let graphics = unsafe { &*graphics };
         if let Err(err) = graphics.recover_renderer(&mut self.state.renderer.borrow_mut()) {
-            panic!("Device lost: {err}");
+            // (Zrzur) the frame thread tries again with new devices; until
+            // then the window keeps its last picture (this was a panic)
+            log::error!("window not redrawn after a lost device, trying again: {err:#}");
+            crate::platform::wake_vsync();
+            return Some(0);
         }
         // Make sure the first `draw_window` after recovery (whether it comes
         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in

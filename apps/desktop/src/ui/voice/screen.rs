@@ -49,7 +49,7 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
     // (fixW) the list and the previews start now, before the dialog is built
     prewarm();
     cx.defer(move |cx| {
-        let Some(window) = cx.active_window() else { return };
+        let Some(window) = cx.active_window().or_else(|| crate::redraw::main_handle(cx)) else { return };
         let _ = window.update(cx, |_, window, cx| open(&state, window, cx));
     });
 }

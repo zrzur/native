@@ -503,7 +503,13 @@ impl WindowsPlatform {
                         break;
                     }
                     if let Err(err) = device_monitor() {
-                        panic!("Device lost: {err}");
+                        // (Zrzur) the driver may need longer than five
+                        // tries (an update, a sleeping screen, no memory
+                        // left): wait and try again, never close the app
+                        log::error!("graphics device lost, trying again: {err:#}");
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                        wake_vsync();
+                        continue;
                     }
                     let Some(all_windows) = all_windows.upgrade() else {
                         break;
