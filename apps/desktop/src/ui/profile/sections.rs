@@ -418,6 +418,13 @@ pub struct Note {
     serial: u64,
 }
 
+impl Note {
+    /// There is one, kept or being written
+    pub fn written(&self, cx: &gpui::App) -> bool {
+        !self.value.is_empty() || !self.saved.is_empty() || !self.input.read(cx).value().is_empty()
+    }
+}
+
 /// The plain file older builds kept notes in; read once, moved into the
 /// encrypted notes file and emptied (privacy lane).
 fn notes_file() -> std::path::PathBuf {

@@ -51472,3 +51472,143 @@ msgstr "两次"
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "Three"
 msgstr "三次"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "For streams, recordings and screen shares. You still see everything. A capture card or a camera in front of the screen sees it too."
+msgstr "适用于直播、录制和屏幕共享。你仍能看到全部内容。采集卡或对着屏幕的摄像头也能看到。"
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too. You hear it switch."
+msgstr "随处可用，游戏中也行。切换时有提示音。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Goes off again after, unless you turned it on yourself."
+msgstr "之后会自动关闭，除非是你手动开启的。"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Hidden from viewers"
+msgstr "观众看不到"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hide what is private from viewers"
+msgstr "对观众隐藏私密内容"
+
+#: apps/desktop/src/voice.rs
+msgid "Incoming call"
+msgstr "来电"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Mentions, saved messages and reminders"
+msgstr "提及、已保存的消息和提醒"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Messages, groups, calls, and every list that shows them."
+msgstr "消息、群组、通话以及显示它们的所有列表。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No notifications on the screen"
+msgstr "屏幕上不显示通知"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No private pages"
+msgstr "不含私密页面"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Nothing of Zrzur"
+msgstr "完全不显示 Zrzur"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "OBS, Streamlabs, XSplit, vMix, PRISM or TikTok LIVE Studio. It takes up to five seconds to notice."
+msgstr "OBS、Streamlabs、XSplit、vMix、PRISM 或 TikTok LIVE Studio。最多需要五秒才能识别。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Off: they appear, and private ones do not say who wrote or what."
+msgstr "关闭时：通知仍会出现，但私密通知不显示发送者和内容。"
+
+#: apps/desktop/src/ui/tabs/mod.rs
+msgid "Private conversation"
+msgstr "私密对话"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Private conversations and friends"
+msgstr "私密对话和好友"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Settings and account"
+msgstr "设置和账号"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Streamer mode: names only"
+msgstr "主播模式：仅隐藏名称"
+
+#: apps/desktop/src/ui/frame.rs
+msgid "Streamer mode: viewers do not see what is private"
+msgstr "主播模式：观众看不到私密内容"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "The boxes that list them."
+msgstr "列出它们的窗口。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). Names and your email are covered, but viewers see the pages you open."
+msgstr "此系统无法在捕获中隐藏窗口（Windows 10 2004 或更高版本可以）。名称和你的邮箱会被遮盖，但观众能看到你打开的页面。"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."
+msgstr "此处无法隐藏该窗口：观众能看到其中的页面。点按可关闭主播模式。"
+
+#: apps/desktop/src/ui/frame.rs
+msgid "Turn streamer mode off"
+msgstr "关闭主播模式"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Turns on by itself"
+msgstr "自动开启"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers do not see this window. Press to turn streamer mode off."
+msgstr "观众看不到此窗口。点按可关闭主播模式。"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers see this page. Private pages stay hidden. Press to turn streamer mode off."
+msgstr "观众能看到此页面，私密页面保持隐藏。点按可关闭主播模式。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Viewers would see them, so there are none meanwhile."
+msgstr "观众会看到通知，因此期间不显示。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What counts as private"
+msgstr "哪些算私密内容"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What viewers see"
+msgstr "观众能看到什么"
+
+#: apps/desktop/src/ui/settings/account.rs
+msgid "What viewers see, and when it turns on"
+msgstr "观众能看到什么，以及何时开启"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While a streaming program is open"
+msgstr "直播软件打开时"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While sharing your screen"
+msgstr "共享屏幕时"
+
+#: apps/desktop/src/voice.rs
+msgid "You are sharing Zrzur itself: while it is hidden, viewers get an empty picture."
+msgstr "你正在共享 Zrzur 本身：隐藏期间，观众看到的是空白画面。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Your email, devices, invites, payments and notes about people."
+msgstr "你的邮箱、设备、邀请、付款以及关于他人的备注。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Zrzur is never in the picture. What is behind it shows."
+msgstr "Zrzur 永远不会出现在画面中，显示的是它后面的内容。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Zrzur leaves the picture while something private is open, and comes back after."
+msgstr "打开私密内容时 Zrzur 会从画面中消失，之后再回来。"

@@ -46,6 +46,10 @@ pub fn on_gateway(e: &EventV1, state: &Entity<AppState>, cx: &mut App) {
         let body = plain.as_deref().map(|p| cut(p, 200)).unwrap_or_else(|| text.clone());
         (text, body, message.map(|m| (m.channel.clone(), m.id.clone())))
     };
+    // streamer mode: that it is time, not what for
+    use crate::ui::stream_privacy::{Notice, notice_own};
+    let quiet = notice_own();
+    let (text, body) = if quiet == Notice::Full { (text, body) } else { (t("Reminder").into_owned(), String::new()) };
     let label = if target.is_some() { t("Open message") } else { t("Show reminders") }.into_owned();
     let st = state.clone();
     let go = move |window: &mut gpui::Window, cx: &mut App| match &target {
@@ -54,7 +58,7 @@ pub fn on_gateway(e: &EventV1, state: &Entity<AppState>, cx: &mut App) {
     };
     Snackbars::show(SnackbarItem::new(text).closeable().action(label, go), cx);
     // `document.hidden`: no window of the app in front
-    if cx.active_window().is_none() && crate::notify::enabled() {
+    if cx.active_window().is_none() && crate::notify::enabled() && quiet != Notice::None {
         crate::notify::show(t("Reminder").into_owned(), body);
     }
 }

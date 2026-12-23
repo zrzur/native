@@ -77,6 +77,7 @@ pub mod voice_channel;
 pub mod voice_edge;
 pub mod voice_mode;
 pub mod voice_switch;
+pub mod stream_privacy;
 pub mod voice_panel;
 pub mod voice_settings;
 // (lane voicex) in-app tabs and split view; Screen layout's parts
@@ -237,6 +238,8 @@ pub static SIGNED_OUT_NOTICE: std::sync::atomic::AtomicBool = std::sync::atomic:
 
 impl Render for ZrzurApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // streamer mode: before anything of this frame is built
+        stream_privacy::main_window(self.state.read(cx), window, cx);
         let p = colors(cx);
         let phase = self.state.read(cx).phase.clone();
         // pictures decode at the size they are shown (image_cache::fit_shown)
@@ -430,9 +433,13 @@ impl Render for ZrzurApp {
             .child(menus::overlay(cx))
             // the snackbars (ui/kit): last, over everything
             .children(crate::ui::kit::snackbar::snackbar_host(cx))
+            // the settings have no shell under them to show the sign
+            .children(self.state.read(cx).settings.is_some().then(|| voice::streamer::render_in(window)).flatten())
             // (perf) `ZRZUR_PERF_SCROLL`: the frame's end (messages/scroll_perf.rs)
-            .children(crate::ui::messages::scroll_perf::window_probe())
-            .into_any_element();
+            .children(crate::ui::messages::scroll_perf::window_probe());
+        #[cfg(debug_assertions)]
+        let whole = whole.children(stream_privacy::test_mark(window));
+        let whole = whole.into_any_element();
         if voice_mode::on() && voice_edge::shown() == voice_edge::Shown::Out {
             return voice_edge::with_handle(whole, &self.state);
         }

@@ -351,6 +351,11 @@ pub fn process_of(pid: u32) -> Option<Process> {
     Some(Process { pid, name, path: Some(path) })
 }
 
+/// Does one of these programs run? (`names` in small letters)
+pub fn running(names: &[&str]) -> bool {
+    procs::list().iter().any(|p| names.contains(&p.name.to_lowercase().as_str()))
+}
+
 /// The processes, with paths only for the names an entry needs them for
 fn scan() -> Vec<Process> {
     let needing: HashSet<String> = shipped_list().iter().filter(|e| needs_path(e)).flat_map(names_for).collect();

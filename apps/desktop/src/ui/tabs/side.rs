@@ -215,6 +215,9 @@ impl Render for PlaceView {
                 self.path = super::route_path(&next);
             }
         }
+        if let Some(what) = crate::ui::stream_privacy::place(&self.path) {
+            crate::ui::stream_privacy::private(what, window);
+        }
         let body = match path_route(&self.path) {
             Route::Channel { channel, .. } if crate::ui::voice_channel::is_voice(state.read(cx), &channel) => {
                 let linked = crate::ui::voice_channel::room_chat_of(state.read(cx), &channel).0;

@@ -243,9 +243,11 @@ impl Render for AccountPage {
         let st = state.clone();
         let st2 = state.clone();
         let st3 = state.clone();
-        let email = self.email.clone().unwrap_or_else(|| "•••••••••••@•••••••••••".into());
+        // streamer mode: covered even after "Reveal"
+        let covered = crate::ui::voice::streamer::on();
+        let email = self.email.clone().filter(|_| !covered).unwrap_or_else(|| "•••••••••••@•••••••••••".into());
         let mut email_controls = hrow().gap(px(4.));
-        if self.email.is_none() {
+        if self.email.is_none() && !covered {
             email_controls = email_controls.child(
                 parts::icon_button(&p, "acc-reveal", L::Eye, t("Reveal"), Variant::Text).on_click(cx.listener(|this, _, _, cx| this.reveal(cx))),
             );
@@ -288,52 +290,24 @@ impl Render for AccountPage {
                 })
             }));
 
-        // ---- StreamerModeSection (lane toggles: the settings store, as on
-        // the web: `privacy:streamer_mode`, `privacy:streamer_on_share`)
-        let (streamer_on, on_share) = {
-            let s = crate::logic::stores().lock();
-            (s.settings.streamer_mode(), s.settings.streamer_on_share == Some(true))
-        };
-        let set_streamer = |cx: &mut gpui::App| {
-            crate::logic::stores().lock().update("settings", |s| {
-                let on = s.settings.streamer_mode();
-                s.settings.set_streamer_mode(!on)
-            });
-            cx.refresh_windows();
-        };
-        let set_share = |cx: &mut gpui::App| {
-            crate::logic::stores().lock().update("settings", |s| {
-                let on = s.settings.streamer_on_share == Some(true);
-                s.settings.set_bool("privacy:streamer_on_share", !on);
-            });
-            cx.refresh_windows();
-        };
-        // the keys in force for "toggle_streamer", left to right (`<bdi dir="ltr">`)
-        let combo = {
-            use zrzur_logic::keybinds::key_labels::{combo_keys, combo_label};
-            use zrzur_logic::keybinds::keymap::{Platform, ShortcutId, mac_of};
-            let mac = mac_of(Platform::current());
-            combo_label(&combo_keys(crate::logic::keys::keymap().combo(ShortcutId::ToggleStreamer)), mac).join(if mac { "" } else { "+" })
-        };
+        // ---- StreamerModeSection: the switch; everything about it is a page
+        // of its own (streaming.rs)
+        let streamer_on = crate::ui::voice::streamer::on();
+        let st_stream = self.state.clone();
         let streamer = section(t("Streamer mode"))
-            .description(t("Hides your email, tag, invites and DM previews."))
             .row(
-                row("acc-streamer", t("Hide private details"))
+                row("acc-streamer", t("Hide what is private from viewers"))
                     .icon(L::EyeOff)
-                    .description(
-                        zrzur_i18n::t_args("Shortcut: <0>{0}</0>", &[("0", crate::ui::arg(combo))])
-                            .replace("<0>", "\u{2066}")
-                            .replace("</0>", "\u{2069}"),
-                    )
-                    .on_click(move |_, cx| set_streamer(cx))
-                    .control(parts::toggle(&p, "acc-streamer-t", streamer_on, move |_, _, cx| set_streamer(cx))),
+                    .on_click(|_, cx| crate::ui::stream_privacy::toggle(cx))
+                    .control(parts::toggle(&p, "acc-streamer-t", streamer_on, |_, _, cx| crate::ui::stream_privacy::toggle(cx))),
             )
             .row(
-                row("acc-streamer-share", t("Turn on while sharing your screen"))
-                    .icon(L::MonitorUp)
-                    .description(t("Goes off again when the share ends, unless you turned it on yourself."))
-                    .on_click(move |_, cx| set_share(cx))
-                    .control(parts::toggle(&p, "acc-streamer-share-t", on_share, move |_, _, cx| set_share(cx))),
+                row("acc-streamer-more", t("What viewers see, and when it turns on"))
+                    .icon(L::Monitor)
+                    .navigational()
+                    .on_click(move |_, cx| {
+                        st_stream.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("streaming".into()), cx));
+                    }),
             );
 
         // ---- Security

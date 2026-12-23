@@ -395,6 +395,7 @@ impl ConfirmIdentity {
 
 impl Render for ConfirmIdentity {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let empty = self.password.read(cx).value().is_empty();
         let me = cx.entity();
         Frame::new("confirm-identity")
@@ -486,6 +487,7 @@ impl CreateBot {
 
 impl Render for CreateBot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let me = cx.entity();
         let w = me.downgrade();
@@ -817,7 +819,8 @@ impl ResetBotToken {
 }
 
 impl Render for ResetBotToken {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let me = cx.entity();
         match self.token.clone() {
@@ -1132,6 +1135,7 @@ impl InteractionsEndpoint {
 
 impl Render for InteractionsEndpoint {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let me = cx.entity();
         let url_empty = self.url.read(cx).value().trim().is_empty();
@@ -1819,7 +1823,8 @@ fn status_chip(p: &crate::theme::Palette, status: &str) -> gpui::Div {
 }
 
 impl Render for MyApplications {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let me = cx.entity();
         let state = self.state.read(cx);

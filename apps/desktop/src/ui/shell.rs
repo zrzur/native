@@ -49,9 +49,10 @@ impl Render for SidePart {
 impl Shell {
     /// The rail or the channel list for this frame: its last drawing if
     /// nothing in it changed. While something is dragged, and on phones
-    /// (its width is the screen's), it is drawn every time.
+    /// (its width is the screen's), it is drawn every time; in streamer mode
+    /// too: what it may name depends on the page beside it.
     fn side_part(&self, part: &Entity<SidePart>, width: f32, cx: &gpui::App) -> gpui::AnyElement {
-        if cx.has_active_drag() || super::dnd::channels::dragging() || crate::ui::screens::phone() {
+        if cx.has_active_drag() || super::voice::streamer::on() || super::dnd::channels::dragging() || crate::ui::screens::phone() {
             return part.clone().into_any_element();
         }
         gpui::AnyView::from(part.clone())
@@ -528,7 +529,7 @@ impl Render for Shell {
                 div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(n)
             }))
             // streamer-mode pill (web StreamerIndicator)
-            .children(crate::ui::voice::streamer::render(cx));
+            .children(crate::ui::voice::streamer::render_in(window));
         // (lane detailA) the line between the rail and the page stays when
         // the channel list is folded away or a full page has none: one
         // straight 1 px divider down the whole height, at every width

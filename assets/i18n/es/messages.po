@@ -51472,3 +51472,143 @@ msgstr "Dos"
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "Three"
 msgstr "Tres"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "For streams, recordings and screen shares. You still see everything. A capture card or a camera in front of the screen sees it too."
+msgstr "Para directos, grabaciones y pantallas compartidas. Tú sigues viendo todo. Una capturadora o una cámara frente a la pantalla también lo ve."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too. You hear it switch."
+msgstr "Desde cualquier lugar, también en un juego. Un sonido lo confirma."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Goes off again after, unless you turned it on yourself."
+msgstr "Después se desactiva, salvo que lo hayas activado tú."
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Hidden from viewers"
+msgstr "Oculto para los espectadores"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hide what is private from viewers"
+msgstr "Ocultar lo privado a los espectadores"
+
+#: apps/desktop/src/voice.rs
+msgid "Incoming call"
+msgstr "Llamada entrante"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Mentions, saved messages and reminders"
+msgstr "Menciones, mensajes guardados y recordatorios"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Messages, groups, calls, and every list that shows them."
+msgstr "Mensajes, grupos, llamadas y todas las listas que los muestran."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No notifications on the screen"
+msgstr "Sin notificaciones en la pantalla"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No private pages"
+msgstr "Sin páginas privadas"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Nothing of Zrzur"
+msgstr "Nada de Zrzur"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "OBS, Streamlabs, XSplit, vMix, PRISM or TikTok LIVE Studio. It takes up to five seconds to notice."
+msgstr "OBS, Streamlabs, XSplit, vMix, PRISM o TikTok LIVE Studio. Tarda hasta cinco segundos en detectarlo."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Off: they appear, and private ones do not say who wrote or what."
+msgstr "Desactivado: aparecen, pero las privadas no dicen quién escribió ni qué."
+
+#: apps/desktop/src/ui/tabs/mod.rs
+msgid "Private conversation"
+msgstr "Conversación privada"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Private conversations and friends"
+msgstr "Conversaciones privadas y amigos"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Settings and account"
+msgstr "Ajustes y cuenta"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Streamer mode: names only"
+msgstr "Modo streamer: solo nombres"
+
+#: apps/desktop/src/ui/frame.rs
+msgid "Streamer mode: viewers do not see what is private"
+msgstr "Modo streamer: los espectadores no ven lo privado"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "The boxes that list them."
+msgstr "Las ventanas que los muestran."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). Names and your email are covered, but viewers see the pages you open."
+msgstr "Este sistema no puede ocultar ventanas de una captura (Windows 10 versión 2004 o posterior sí). Los nombres y tu correo quedan cubiertos, pero los espectadores ven las páginas que abres."
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."
+msgstr "Esta ventana no se puede ocultar aquí: los espectadores ven sus páginas. Pulsa para desactivar el modo streamer."
+
+#: apps/desktop/src/ui/frame.rs
+msgid "Turn streamer mode off"
+msgstr "Desactivar el modo streamer"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Turns on by itself"
+msgstr "Se activa solo"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers do not see this window. Press to turn streamer mode off."
+msgstr "Los espectadores no ven esta ventana. Pulsa para desactivar el modo streamer."
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers see this page. Private pages stay hidden. Press to turn streamer mode off."
+msgstr "Los espectadores ven esta página. Las páginas privadas siguen ocultas. Pulsa para desactivar el modo streamer."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Viewers would see them, so there are none meanwhile."
+msgstr "Los espectadores las verían, así que mientras tanto no hay ninguna."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What counts as private"
+msgstr "Qué se considera privado"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What viewers see"
+msgstr "Lo que ven los espectadores"
+
+#: apps/desktop/src/ui/settings/account.rs
+msgid "What viewers see, and when it turns on"
+msgstr "Qué ven los espectadores y cuándo se activa"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While a streaming program is open"
+msgstr "Mientras haya un programa de directos abierto"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While sharing your screen"
+msgstr "Mientras compartes tu pantalla"
+
+#: apps/desktop/src/voice.rs
+msgid "You are sharing Zrzur itself: while it is hidden, viewers get an empty picture."
+msgstr "Estás compartiendo el propio Zrzur: mientras esté oculto, los espectadores ven una imagen vacía."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Your email, devices, invites, payments and notes about people."
+msgstr "Tu correo, dispositivos, invitaciones, pagos y notas sobre personas."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Zrzur is never in the picture. What is behind it shows."
+msgstr "Zrzur nunca aparece en la imagen. Se ve lo que hay detrás."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Zrzur leaves the picture while something private is open, and comes back after."
+msgstr "Zrzur sale de la imagen mientras haya algo privado abierto y vuelve después."

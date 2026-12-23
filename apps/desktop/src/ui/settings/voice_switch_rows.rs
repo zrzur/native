@@ -1,4 +1,4 @@
-//! Settings › Desktop: the keys of `ui/voice_switch.rs`, each with its
+//! Settings › Desktop and › Streamer mode: the keys of `ui/voice_switch.rs`, each with its
 //! number of presses. Chosen by pressing it, as in Keys in games.
 
 use gpui::prelude::*;
@@ -20,6 +20,8 @@ enum Problem {
 }
 
 pub struct SwitchKeys {
+    /// the ones this page chooses
+    actions: &'static [Action],
     recording: Option<Action>,
     problem: Option<(Action, Problem)>,
     focus: FocusHandle,
@@ -33,7 +35,7 @@ fn change(f: impl FnOnce(&mut Keys)) -> Vec<String> {
 }
 
 impl SwitchKeys {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(actions: &'static [Action], cx: &mut Context<Self>) -> Self {
         // the page left while choosing: the keys work again
         cx.on_release(|this, _| {
             if this.recording.is_some() {
@@ -41,7 +43,7 @@ impl SwitchKeys {
             }
         })
         .detach();
-        Self { recording: None, problem: None, focus: cx.focus_handle() }
+        Self { actions, recording: None, problem: None, focus: cx.focus_handle() }
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
@@ -86,6 +88,7 @@ impl SwitchKeys {
         let (id, title, line, icon) = match action {
             Action::Switch => ("vs-switch", t("Switch between Zrzur and Zrzur Voice"), t("From anywhere, in a game too."), L::RefreshCw),
             Action::Show => ("vs-show", t("Show or hide the voice window"), t("Over your game; press again and it goes to its arrow."), L::PanelRight),
+            Action::Hide => ("vs-hide", t("Streamer mode on or off"), t("From anywhere, in a game too. You hear it switch."), L::EyeOff),
         };
         let recording = self.recording == Some(action);
         let chosen = keys.get(action);
@@ -156,7 +159,7 @@ impl Render for SwitchKeys {
         let p = colors(cx);
         let keys = crate::desktop::current().voice_keys;
         let mut sec = section(t("Quick keys")).description(t("They work while a game is in front. The game itself no longer gets the key you choose."));
-        for action in [Action::Switch, Action::Show] {
+        for &action in self.actions {
             sec = self.rows(sec, action, &keys, cx);
         }
         div().id("voice-switch-keys").w_full().track_focus(&self.focus).capture_key_down(cx.listener(Self::on_key)).child(sec.render(&p))

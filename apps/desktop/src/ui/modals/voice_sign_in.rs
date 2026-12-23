@@ -111,7 +111,8 @@ fn hint(s: impl IntoElement, color: gpui::Hsla) -> gpui::Div {
 }
 
 impl Render for VoiceSignIn {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let says = crate::ui::dir_text::says;
         match &self.step {

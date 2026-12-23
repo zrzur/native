@@ -51472,3 +51472,143 @@ msgstr "Deux"
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "Three"
 msgstr "Trois"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "For streams, recordings and screen shares. You still see everything. A capture card or a camera in front of the screen sees it too."
+msgstr "Pour les streams, les enregistrements et les partages d’écran. Vous voyez toujours tout. Une carte d’acquisition ou une caméra devant l’écran le voit aussi."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too. You hear it switch."
+msgstr "De partout, en jeu aussi. Un son confirme le changement."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Goes off again after, unless you turned it on yourself."
+msgstr "Se désactive ensuite, sauf si vous l’avez activé vous-même."
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Hidden from viewers"
+msgstr "Masqué aux spectateurs"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hide what is private from viewers"
+msgstr "Masquer aux spectateurs ce qui est privé"
+
+#: apps/desktop/src/voice.rs
+msgid "Incoming call"
+msgstr "Appel entrant"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Mentions, saved messages and reminders"
+msgstr "Mentions, messages enregistrés et rappels"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Messages, groups, calls, and every list that shows them."
+msgstr "Messages, groupes, appels et toutes les listes qui les affichent."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No notifications on the screen"
+msgstr "Aucune notification à l’écran"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No private pages"
+msgstr "Pas de pages privées"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Nothing of Zrzur"
+msgstr "Rien de Zrzur"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "OBS, Streamlabs, XSplit, vMix, PRISM or TikTok LIVE Studio. It takes up to five seconds to notice."
+msgstr "OBS, Streamlabs, XSplit, vMix, PRISM ou TikTok LIVE Studio. La détection prend jusqu’à cinq secondes."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Off: they appear, and private ones do not say who wrote or what."
+msgstr "Désactivé : elles s’affichent, mais les privées ne disent ni qui a écrit ni quoi."
+
+#: apps/desktop/src/ui/tabs/mod.rs
+msgid "Private conversation"
+msgstr "Conversation privée"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Private conversations and friends"
+msgstr "Conversations privées et amis"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Settings and account"
+msgstr "Paramètres et compte"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Streamer mode: names only"
+msgstr "Mode streamer : noms seulement"
+
+#: apps/desktop/src/ui/frame.rs
+msgid "Streamer mode: viewers do not see what is private"
+msgstr "Mode streamer : les spectateurs ne voient pas ce qui est privé"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "The boxes that list them."
+msgstr "Les fenêtres qui les listent."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). Names and your email are covered, but viewers see the pages you open."
+msgstr "Ce système ne peut pas masquer les fenêtres à une capture (Windows 10 version 2004 ou ultérieure le peut). Les noms et votre e-mail sont masqués, mais les spectateurs voient les pages que vous ouvrez."
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."
+msgstr "Cette fenêtre ne peut pas être masquée ici : les spectateurs voient ses pages. Appuyez pour désactiver le mode streamer."
+
+#: apps/desktop/src/ui/frame.rs
+msgid "Turn streamer mode off"
+msgstr "Désactiver le mode streamer"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Turns on by itself"
+msgstr "S’active tout seul"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers do not see this window. Press to turn streamer mode off."
+msgstr "Les spectateurs ne voient pas cette fenêtre. Appuyez pour désactiver le mode streamer."
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers see this page. Private pages stay hidden. Press to turn streamer mode off."
+msgstr "Les spectateurs voient cette page. Les pages privées restent masquées. Appuyez pour désactiver le mode streamer."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Viewers would see them, so there are none meanwhile."
+msgstr "Les spectateurs les verraient, il n’y en a donc aucune pendant ce temps."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What counts as private"
+msgstr "Ce qui est considéré comme privé"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What viewers see"
+msgstr "Ce que voient les spectateurs"
+
+#: apps/desktop/src/ui/settings/account.rs
+msgid "What viewers see, and when it turns on"
+msgstr "Ce que voient les spectateurs, et quand il s’active"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While a streaming program is open"
+msgstr "Quand un logiciel de streaming est ouvert"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While sharing your screen"
+msgstr "Pendant le partage de votre écran"
+
+#: apps/desktop/src/voice.rs
+msgid "You are sharing Zrzur itself: while it is hidden, viewers get an empty picture."
+msgstr "Vous partagez Zrzur lui-même : tant qu’il est masqué, les spectateurs voient une image vide."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Your email, devices, invites, payments and notes about people."
+msgstr "Votre e-mail, vos appareils, invitations, paiements et notes sur les personnes."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Zrzur is never in the picture. What is behind it shows."
+msgstr "Zrzur n’apparaît jamais à l’image. On voit ce qui est derrière."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Zrzur leaves the picture while something private is open, and comes back after."
+msgstr "Zrzur quitte l’image tant que quelque chose de privé est ouvert, puis revient."

@@ -42,6 +42,9 @@ impl Render for PopOut {
             return div().into_any_element();
         }
         voice::mark_seen(cx);
+        // streamer mode: a private call's window is private
+        let shows = crate::ui::stream_privacy::call(self.state.read(cx), cx);
+        crate::ui::stream_privacy::begin(shows.as_slice(), window);
         let v = voice::get(cx).expect("in a call");
         let vs = v.read(cx);
         // the call's buttons (mute, deafen, camera, share, leave) are in the

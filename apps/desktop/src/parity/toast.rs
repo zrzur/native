@@ -227,7 +227,7 @@ pub fn show(state: &AppState, title: String, body: String, message: &v0::Message
         Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
         _ => None,
     };
-    let streamer = crate::logic::stores().lock().settings.streamer_mode();
+    let streamer = crate::ui::voice::streamer::on();
     // only pictures on the instance's own file server (a bot's masquerade
     // picture can be any address: fetching it would tell that site about you)
     let avatar = if streamer || message.masquerade.as_ref().is_some_and(|m| m.avatar.is_some()) {

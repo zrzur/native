@@ -158,11 +158,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                         false,
                     )
                     .on_click(move |_, _, cx| {
-                        crate::logic::stores().lock().update("settings", |s| {
-                            let on = s.settings.streamer_mode();
-                            s.settings.set_streamer_mode(!on)
-                        });
-                        cx.refresh_windows();
+                        crate::ui::stream_privacy::toggle(cx);
                     }),
                 )
                 .child(

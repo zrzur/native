@@ -574,6 +574,10 @@ impl Render for ProfileView {
             self.generation = generation;
             self.load(window, cx);
         }
+        // a note about the person is for you alone
+        if self.note.written(cx) {
+            crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
+        }
         let p = colors(cx);
         let rtl = is_rtl();
         let state = self.state.clone();

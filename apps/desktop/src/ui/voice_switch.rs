@@ -1,5 +1,6 @@
 //! Keys that work everywhere, in a game too, to go between the whole Zrzur
-//! and Zrzur Voice and to show or hide the voice window (Maher 2026-12-23).
+//! and Zrzur Voice, to show or hide the voice window, and to hide what is
+//! private from viewers (`ui/stream_privacy.rs`) (Maher 2026-12-23).
 //! The person picks the key and how many presses it takes: one, two or
 //! three. None is set until then.
 //!
@@ -38,12 +39,15 @@ pub struct Keys {
     pub switch: Option<Presses>,
     /// the voice window out ↔ its arrow
     pub show: Option<Presses>,
+    /// streamer mode on ↔ off
+    pub hide: Option<Presses>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Switch,
     Show,
+    Hide,
 }
 
 impl Keys {
@@ -51,6 +55,7 @@ impl Keys {
         match action {
             Action::Switch => self.switch.as_ref(),
             Action::Show => self.show.as_ref(),
+            Action::Hide => self.hide.as_ref(),
         }
     }
 
@@ -58,14 +63,15 @@ impl Keys {
         match action {
             Action::Switch => self.switch = to,
             Action::Show => self.show = to,
+            Action::Hide => self.hide = to,
         }
     }
 
     fn all(&self) -> impl Iterator<Item = (Action, &Presses)> {
-        [Action::Switch, Action::Show].into_iter().filter_map(|a| self.get(a).map(|p| (a, p)))
+        [Action::Switch, Action::Show, Action::Hide].into_iter().filter_map(|a| self.get(a).map(|p| (a, p)))
     }
 
-    /// The other action has this very key and number of presses
+    /// Another action has this very key and number of presses
     pub fn clash(&self, action: Action, p: &Presses) -> bool {
         self.all().any(|(a, o)| a != action && o == p)
     }
@@ -234,6 +240,11 @@ pub fn dev_press(key: &str) {
 
 fn run(action: Action, window: AnyWindowHandle, state: &Entity<AppState>, cx: &mut App) {
     let started = std::time::Instant::now();
+    if action == Action::Hide {
+        super::stream_privacy::toggle_by_key(cx);
+        log::debug!("[voice switch] {action:?} in {} ms", started.elapsed().as_millis());
+        return;
+    }
     // the sign-in page has neither
     if state.read(cx).store.me.is_none() {
         return;
@@ -248,6 +259,7 @@ fn run(action: Action, window: AnyWindowHandle, state: &Entity<AppState>, cx: &m
             voice_edge::tuck(state, window, cx)
         }
         (Action::Show, true) => voice_edge::pull(window, cx),
+        (Action::Hide, _) => {}
         // in a game: the voice window comes over it and the game keeps the
         // keyboard; in Zrzur it is an ordinary window
         (_, false) => {
@@ -275,7 +287,7 @@ mod tests {
 
     #[test]
     fn one_press_acts_at_once() {
-        let keys = Keys { switch: p("F8", 1), show: p("F9", 1) };
+        let keys = Keys { switch: p("F8", 1), show: p("F9", 1), ..Default::default() };
         let mut c = Counter::default();
         assert_eq!(c.press("F8", &keys), Some(Action::Switch));
         assert_eq!(c.press("F9", &keys), Some(Action::Show));
@@ -284,7 +296,7 @@ mod tests {
 
     #[test]
     fn two_and_three_presses() {
-        let keys = Keys { switch: p("F8", 3), show: p("F9", 2) };
+        let keys = Keys { switch: p("F8", 3), show: p("F9", 2), ..Default::default() };
         let mut c = Counter::default();
         assert_eq!(c.press("F8", &keys), None);
         assert_eq!(c.press("F8", &keys), None);
@@ -298,7 +310,7 @@ mod tests {
 
     #[test]
     fn one_key_for_both() {
-        let keys = Keys { switch: p("F8", 2), show: p("F8", 1) };
+        let keys = Keys { switch: p("F8", 2), show: p("F8", 1), ..Default::default() };
         let mut c = Counter::default();
         assert_eq!(c.press("F8", &keys), None);
         assert_eq!(c.end(&keys), Some(Action::Show));
@@ -309,8 +321,24 @@ mod tests {
     }
 
     #[test]
+    fn hiding_shares_a_key_by_its_presses() {
+        let keys = Keys { switch: p("F8", 1), show: p("F8", 2), hide: p("F8", 3) };
+        let mut c = Counter::default();
+        assert_eq!(c.press("F8", &keys), None);
+        assert_eq!(c.end(&keys), Some(Action::Switch));
+        c.press("F8", &keys);
+        c.press("F8", &keys);
+        assert_eq!(c.press("F8", &keys), Some(Action::Hide));
+        // nothing free: it says one, and the clash is seen
+        assert!(keys.clash(Action::Hide, &Presses { key: "F8".into(), times: 1 }));
+        // keys kept before there was a third action still load
+        let old: Keys = serde_json::from_str(r#"{"switch":{"key":"F8","times":2},"show":null}"#).unwrap();
+        assert_eq!((old.switch, old.hide), (p("F8", 2), None));
+    }
+
+    #[test]
     fn another_key_between_starts_again() {
-        let keys = Keys { switch: p("F8", 2), show: p("F9", 2) };
+        let keys = Keys { switch: p("F8", 2), show: p("F9", 2), ..Default::default() };
         let mut c = Counter::default();
         c.press("F8", &keys);
         assert_eq!(c.press("F9", &keys), None);

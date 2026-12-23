@@ -287,6 +287,7 @@ impl AddFriend {
 
 impl Render for AddFriend {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
         let can = !value(&self.username, cx).is_empty();
         let weak = cx.entity().downgrade();
         Frame::new("add-friend")
@@ -898,6 +899,7 @@ impl EditUsername {
 
 impl Render for EditUsername {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let weak = cx.entity().downgrade();
         let title = if self.had_old_tag {
@@ -1107,6 +1109,7 @@ impl EditEmail {
 
 impl Render for EditEmail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let weak = cx.entity().downgrade();
         let f = Frame::new("edit-email").error(self.error.clone());
@@ -1268,6 +1271,7 @@ impl EditPassword {
 
 impl Render for EditPassword {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let weak = cx.entity().downgrade();
         let mismatch = self
             .mismatch(cx)
@@ -1601,6 +1605,7 @@ fn category_button(
 
 impl Render for MfaFlow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let weak = cx.entity().downgrade();
         let mut f = Frame::new("mfa-flow")
             .title(t("Confirm it's you").into_owned())
@@ -1834,6 +1839,7 @@ fn qr_box(modules: Option<Rc<Vec<Vec<bool>>>>) -> impl IntoElement {
 
 impl Render for MfaEnableTotp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let weak = cx.entity().downgrade();
         let can = !value(&self.code, cx).trim().is_empty();
         Frame::new("mfa-enable-totp")
@@ -1931,7 +1937,8 @@ impl MfaRecovery {
 }
 
 impl Render for MfaRecovery {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let weak = cx.entity().downgrade();
         // `List`: two columns, centred, in the monospace font
         let rows: Vec<AnyElement> = self
@@ -2050,6 +2057,7 @@ impl E2eeUnlock {
 
 impl Render for E2eeUnlock {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         // (lane e2ee) unlocked: the words leave the field, the dialog closes
         if std::mem::take(&mut self.done) {
             set_value(&self.words, "", window, cx);
@@ -2213,6 +2221,7 @@ impl RenameSession {
 
 impl Render for RenameSession {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let weak = cx.entity().downgrade();
         let can = !value(&self.name, cx).is_empty();
         Frame::new("rename-session")
@@ -2366,7 +2375,8 @@ impl SignOutSessions {
 }
 
 impl Render for SignOutSessions {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let weak = cx.entity().downgrade();
         let (title, body) = match &self.session {
@@ -2499,7 +2509,8 @@ impl SwitchAccounts {
 }
 
 impl Render for SwitchAccounts {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let weak = cx.entity().downgrade();
         let busy = self.busy.is_some();
@@ -2715,7 +2726,8 @@ pub fn open_signed_out(
 pub struct SignedOut;
 
 impl Render for SignedOut {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         Frame::new("signed-out")
             .title(t("You've been signed out of Zrzur!").into_owned())
             .action(Action::new(t("OK").into_owned()))

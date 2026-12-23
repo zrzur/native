@@ -22,9 +22,7 @@ pub fn open_events(state: &Entity<AppState>, cx: &mut App) -> bool {
 
 /// `rtc/state.tsx`: `state.settings.streamerMode = !state.settings.streamerMode`
 pub fn toggle_streamer(cx: &mut App) {
-    let on = crate::ui::voice::streamer::on();
-    crate::logic::stores().lock().update("settings", |s| s.settings.set_streamer_mode(!on));
-    cx.refresh_windows();
+    crate::ui::stream_privacy::toggle(cx);
 }
 
 /// `rtc/state.tsx` `save_clip`: only in a call. Clips (the web's capture

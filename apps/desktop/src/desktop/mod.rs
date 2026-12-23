@@ -64,6 +64,8 @@ pub struct DesktopConfig {
     pub voice_edge: crate::ui::voice_edge::Edge,
     /// The keys that switch to it and show it (`ui/voice_switch.rs`)
     pub voice_keys: crate::ui::voice_switch::Keys,
+    /// Streamer mode: what viewers see and when (`ui/stream_privacy.rs`)
+    pub streaming: crate::ui::stream_privacy::Choice,
 }
 
 impl Default for DesktopConfig {
@@ -87,6 +89,7 @@ impl Default for DesktopConfig {
             voice_mode_back: None,
             voice_edge: Default::default(),
             voice_keys: Default::default(),
+            streaming: Default::default(),
         }
     }
 }

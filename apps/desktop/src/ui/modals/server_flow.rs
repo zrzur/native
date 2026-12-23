@@ -805,6 +805,7 @@ fn channel_name(c: &v0::Channel) -> Option<&str> {
 
 impl Render for CreateServerFlow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let weak = cx.entity().downgrade();
         let busy = self.busy || self.import.as_ref().is_some_and(|i| i.read(cx).busy);
         let back = |to: Step| {

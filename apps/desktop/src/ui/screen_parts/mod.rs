@@ -1121,7 +1121,8 @@ fn fold(text: &str) -> String {
 }
 
 impl Render for PlacePicker {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
         let query = fold(&self.input.read(cx).value());
         let matches = |text: &str| query.is_empty() || fold(text).contains(&query);
         let s = self.state.read(cx);
