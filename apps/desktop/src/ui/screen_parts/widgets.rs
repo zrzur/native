@@ -502,6 +502,8 @@ fn shortcuts(state: &Entity<AppState>, part: &Part, at: Rect, cx: &App) -> AnyEl
         .id(SharedString::from(format!("shortcuts-{}", part.id)))
         .size_full()
         .p(px(8.))
+        // arranging: the end belongs to the part's own two buttons
+        .when(super::arrange::on() && at.h < 120., |d| if crate::ui::is_rtl() { d.pl(px(80.)) } else { d.pr(px(80.)) })
         .gap(px(4.))
         .flex_wrap()
         .overflow_y_scroll()

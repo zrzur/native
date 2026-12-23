@@ -594,7 +594,7 @@ impl Render for InvitePreview {
             ))
         };
         let join_label = if member {
-            t("Open")
+            zrzur_i18n::t_ctx("link", "Open")
         } else if approval {
             t("Request to join")
         } else {

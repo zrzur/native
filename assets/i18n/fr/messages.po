@@ -50433,7 +50433,7 @@ msgstr "Streamer"
 
 #: native/apps/desktop/src/ui
 msgid "Switches by itself when you turn it"
-msgstr "Bascule tout seul quand tu le tournes"
+msgstr "Bascule tout seul quand vous le tournez"
 
 #: native/apps/desktop/src/ui
 msgid "Tall"
@@ -50521,7 +50521,7 @@ msgstr "Vidéo (YouTube et plus)"
 
 #: native/apps/desktop/src/ui
 msgid "Your picture, status, microphone and headphones."
-msgstr "Ta photo, ton statut, ton micro et ton casque."
+msgstr "Votre photo, votre statut, votre micro et votre casque."
 
 #: native/apps/desktop/src/ui
 msgid "Scrolling"
@@ -51359,7 +51359,7 @@ msgstr "Zrzur Voice"
 
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."
-msgstr "Seulement tes salons vocaux, ton appel et sa discussion, dans une petite fenêtre. Le même compte ; un appel continue pendant le changement."
+msgstr "Seulement vos salons vocaux, votre appel et sa discussion, dans une petite fenêtre. Le même compte ; un appel continue pendant le changement."
 
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Open the whole Zrzur"
@@ -51371,7 +51371,7 @@ msgstr "Caméras et écrans partagés"
 
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Your servers have no voice channels you can see."
-msgstr "Tes serveurs n’ont aucun salon vocal que tu puisses voir."
+msgstr "Vos serveurs n’ont aucun salon vocal que vous puissiez voir."
 
 #: apps/desktop settings/notifications
 msgid "Shows what the message says. Off, only who wrote."
@@ -51511,7 +51511,7 @@ msgstr "Parties de Zrzur"
 
 #: apps/desktop/src/ui/screen_parts/gallery.rs
 msgid "Add to your arrangement"
-msgstr "Ajouter à ta disposition"
+msgstr "Ajouter à votre disposition"
 
 #: apps/desktop/src/ui/screen_parts/gallery.rs
 msgid "It is full. Remove a part to add another."
@@ -51531,11 +51531,11 @@ msgstr "Impossible d'ouvrir cette image."
 
 #: apps/desktop/src/ui/screen_parts/widgets.rs
 msgid "A picture of your own."
-msgstr "Une image à toi."
+msgstr "Une image à vous."
 
 #: apps/desktop/src/ui/screen_parts/widgets.rs
 msgid "The places you go to most, one click away."
-msgstr "Les endroits où tu vas le plus, en un clic."
+msgstr "Les endroits où vous allez le plus, en un clic."
 
 #: apps/desktop/src/ui/screen_parts/widgets.rs
 msgid "Choose shortcuts"
@@ -51547,7 +51547,7 @@ msgstr "Personne n'est en vocal en ce moment."
 
 #: apps/desktop/src/ui/screen_parts/widgets.rs
 msgid "None of your friends is online right now."
-msgstr "Aucun de tes amis n'est en ligne en ce moment."
+msgstr "Aucun de vos amis n'est en ligne en ce moment."
 
 #: apps/desktop/src/ui/screen_parts/widgets.rs
 msgid "No conversations yet."
@@ -51555,7 +51555,7 @@ msgstr "Aucune conversation pour l'instant."
 
 #: apps/desktop/src/ui/screen_parts/widgets.rs
 msgid "Nothing is planned in your servers."
-msgstr "Rien n'est prévu sur tes serveurs."
+msgstr "Rien n'est prévu sur vos serveurs."
 
 #: apps/desktop/src/ui/screen_parts/mod.rs
 msgid "Drag the part to move it"
@@ -51563,7 +51563,7 @@ msgstr "Fais glisser la partie pour la déplacer"
 
 #: apps/desktop/src/ui/settings/screen_layout.rs
 msgid "Arrange it yourself"
-msgstr "Organise-le toi-même"
+msgstr "Organisez-le vous-même"
 
 #: apps/desktop/src/ui/settings/screen_layout.rs
 msgid "Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."
@@ -51683,11 +51683,11 @@ msgstr "Zrzur n’apparaît jamais à l’image. On voit ce qui est derrière."
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything."
-msgstr "Pour les streams, les enregistrements et les partages d'écran. Rien ne change sur ton propre écran. Une carte de capture ou une caméra devant l'écran voit toujours tout."
+msgstr "Pour les streams, les enregistrements et les partages d'écran. Rien ne change sur votre propre écran. Une carte de capture ou une caméra devant l'écran voit toujours tout."
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Hidden beside a server too, as long as they show who wrote to you."
-msgstr "Masqués aussi à côté d'un serveur, tant qu'ils montrent qui t'a écrit."
+msgstr "Masqués aussi à côté d'un serveur, tant qu'ils montrent qui vous a écrit."
 
 #: apps/desktop/src/ui/stream_privacy.rs
 msgid "Something private is open"
@@ -51695,7 +51695,7 @@ msgstr "Quelque chose de privé est ouvert"
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open."
-msgstr "Ce système ne peut pas masquer les fenêtres lors d'une capture (Windows 10 version 2004 ou plus récent le peut). Les noms et ton e-mail sont donc couverts sur ton écran aussi, et les spectateurs voient les pages que tu ouvres."
+msgstr "Ce système ne peut pas masquer les fenêtres lors d'une capture (Windows 10 version 2004 ou plus récent le peut). Les noms et votre e-mail sont donc couverts sur votre écran aussi, et les spectateurs voient les pages que vous ouvrez."
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Unread people in the server bar, and tabs"

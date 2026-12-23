@@ -568,7 +568,7 @@ impl Render for Joining {
                     parts::button(
                         &p,
                         "join-discover-open",
-                        t("Open").into_owned(),
+                        zrzur_i18n::t_ctx("link", "Open").into_owned(),
                         Variant::Tonal,
                     )
                     .on_click(move |_, _, cx| navigate(&st, &sid, "discovery", cx)),

@@ -375,7 +375,7 @@ pub fn cover(state: &Entity<AppState>, part: &Part, at: Rect, name: String, glyp
                 .px(px(8.))
                 .gap(px(6.))
                 .when(low, |d| d.h_full())
-                .when(!low, |d| d.pt(px(if widget { 8. } else { 1. })))
+                .when(!low, |d| d.pt(px(if widget { 2. } else { 1. })))
                 .when(!itself, |d| d.child(title))
                 .child(div().flex_1())
                 .children(options)

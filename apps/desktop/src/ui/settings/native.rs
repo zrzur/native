@@ -19,7 +19,7 @@
 use gpui::{AppContext as _, prelude::FluentBuilder as _};
 use gpui::{Context, Entity, IntoElement, ParentElement, Render, StatefulInteractiveElement as _, Styled, Window, div};
 use gpui_kit_assets::IconName as L;
-use zrzur_i18n::t;
+use zrzur_i18n::{t, t_ctx};
 
 use super::parts::{self, Variant, row, section, toggle, untitled};
 use crate::desktop::{self, DesktopConfig};
@@ -132,7 +132,7 @@ impl Render for NativePage {
                 .icon(L::Headphones)
                 .description(t("Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."))
                 .control(
-                    parts::row_button(&p, "native-voice-mode-b", if small { t("Whole app") } else { t("Open") }, Variant::Tonal)
+                    parts::row_button(&p, "native-voice-mode-b", if small { t("Whole app") } else { t_ctx("link", "Open") }, Variant::Tonal)
                         .on_click(move |_, window, cx| flip(window, cx)),
                 ),
         );

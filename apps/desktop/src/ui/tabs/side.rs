@@ -189,7 +189,7 @@ fn elsewhere(state: &Entity<AppState>, path: &str, cx: &App) -> AnyElement {
                 .text_color(crate::ui::colors(cx).accent_text)
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .hover(|d| d.underline())
-                .child(t("Open").into_owned())
+                .child(zrzur_i18n::t_ctx("link", "Open").into_owned())
                 .on_click(move |_, _, cx| {
                     let route = route.clone();
                     st.update(cx, |s, cx| s.navigate(route, cx));

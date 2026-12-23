@@ -51383,7 +51383,7 @@ msgstr "Скрыть у края экрана"
 
 #: apps/desktop/src/ui/voice_edge.rs
 msgid "Whole app"
-msgstr "Всё приложение"
+msgstr "Целиком"
 
 #: apps/desktop/src/ui/voice_edge.rs
 msgid "Only your voice channels and your call, in a small window that uses less memory"
@@ -51683,11 +51683,11 @@ msgstr "Zrzur никогда не попадает в кадр. Видно то,
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything."
-msgstr "Для стримов, записей и демонстрации экрана. На твоём экране ничего не меняется. Карта захвата или камера перед экраном по-прежнему видит всё."
+msgstr "Для стримов, записей и демонстрации экрана. На вашем экране ничего не меняется. Карта захвата или камера перед экраном по-прежнему видит всё."
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Hidden beside a server too, as long as they show who wrote to you."
-msgstr "Скрываются и рядом с сервером, пока по ним видно, кто тебе написал."
+msgstr "Скрываются и рядом с сервером, пока по ним видно, кто вам написал."
 
 #: apps/desktop/src/ui/stream_privacy.rs
 msgid "Something private is open"
@@ -51695,7 +51695,7 @@ msgstr "Открыто что-то личное"
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open."
-msgstr "Эта система не умеет скрывать окна от захвата (Windows 10 версии 2004 и новее умеет). Поэтому имена и твоя почта закрыты и на твоём экране, а зрители видят страницы, которые ты открываешь."
+msgstr "Эта система не умеет скрывать окна от захвата (Windows 10 версии 2004 и новее умеет). Поэтому имена и ваша почта закрыты и на вашем экране, а зрители видят страницы, которые вы открываете."
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Unread people in the server bar, and tabs"
