@@ -632,7 +632,8 @@ impl Render for ProfileView {
         // (lane profile) `createProfileTheme`: `banner() ?? picture()`, the
         // banner's colour first
         let from_picture = picture_tone.or(banner_tone).filter(|_| self.preview.is_none()).map(tone::from_picture);
-        let theme = if locked { None } else { user.as_ref().and_then(tone::of).or(from_picture) };
+        // Zrzur Voice is plain, a profile opened there too
+        let theme = if locked || crate::ui::voice_mode::on() { None } else { user.as_ref().and_then(tone::of).or(from_picture) };
         tone::set(theme);
         let member = server.as_ref().and_then(|sv| s.store.member(sv, &uid)).cloned();
         let name = if user.is_none() && matches!(self.profile, Load::Failed) {

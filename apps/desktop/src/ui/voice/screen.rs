@@ -811,8 +811,9 @@ impl Picker {
     /// The tabs across the top: a sunk strip, the open tab on a raised pill
     /// that slides between them (fixO)
     fn tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let tabs = [(Tab::Windows, t("Windows"), "app-window"), (Tab::Screens, t("Entire screen"), "monitor"), (Tab::Devices, t("Devices"), "video-camera")];
         let small = crate::ui::screens::phone();
+        let screens = if small { t("Screens") } else { t("Entire screen") };
+        let tabs = [(Tab::Windows, t("Windows"), "app-window"), (Tab::Screens, screens, "monitor"), (Tab::Devices, t("Devices"), "video-camera")];
         let open = tabs.iter().position(|(tab, _, _)| *tab == self.tab).unwrap_or(0);
         let pill = slide_pill("share-tab-pill", slot_from_left(open, tabs.len()), tabs.len(), window, cx);
         // the slots with no gap, so the pill's thirds match them exactly;

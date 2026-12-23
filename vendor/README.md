@@ -131,6 +131,8 @@ on an upgrade and offered upstream.
   GPUI's content, so they cut these shapes out (or hide) to keep menus and
   dialogs visible with their rounded corners (shadows are not cut: no
   shadow falls on a player). Files: `src/window.rs`, `src/elements/div.rs`.
+- A press cancels a hint that has not come up yet; it stood over the dialog
+  the press opened. File: `src/elements/div.rs`.
 - Scrolling feel (Maher 2026-12-18, scroll fix): one wheel distance and
   speed everywhere, and smooth wheel scrolling. `src/scroll_feel.rs` holds
   the app's `ScrollFeel` (pixels per wheel line, 100/3 so a Windows notch is
