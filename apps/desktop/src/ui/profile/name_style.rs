@@ -156,7 +156,8 @@ pub fn shown() -> bool {
     // (lane toggles) the saved choice (`appearance:name_styles`) at first use
     static LOADED: std::sync::Once = std::sync::Once::new();
     LOADED.call_once(|| set_shown(crate::logic::stores().lock().settings.name_styles));
-    SHOWN.lock().map(|s| *s).unwrap_or(false)
+    // Zrzur Voice is plain, whatever the choice (Maher 2026-12-23)
+    SHOWN.lock().map(|s| *s).unwrap_or(false) && !crate::ui::voice_mode::on()
 }
 
 pub fn set_shown(on: bool) {

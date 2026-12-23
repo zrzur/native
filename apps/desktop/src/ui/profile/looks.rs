@@ -54,7 +54,7 @@ pub(crate) fn media_base(s: &AppState) -> Option<String> {
 
 /// `useDesignMotion`: moving designs only without reduced motion
 pub fn motion(cx: &App) -> bool {
-    !crate::ui::kit::motion::reduced(cx)
+    !crate::ui::kit::motion::reduced(cx) && !crate::ui::voice_mode::on()
 }
 
 /// The room a frame takes round a box `width` px wide (`frameRoomOf`):
@@ -87,7 +87,8 @@ static EFFECTS_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 pub fn effects_shown() -> bool {
     static LOADED: std::sync::Once = std::sync::Once::new();
     LOADED.call_once(|| set_effects_shown(crate::logic::stores().lock().settings.profile_effects));
-    EFFECTS_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
+    // Zrzur Voice is plain, whatever the choice (Maher 2026-12-23)
+    EFFECTS_SHOWN.load(std::sync::atomic::Ordering::Relaxed) && !crate::ui::voice_mode::on()
 }
 
 pub fn set_effects_shown(on: bool) {

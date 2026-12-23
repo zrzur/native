@@ -16,6 +16,7 @@
 //! "Hardware acceleration" (GPUI always draws with Direct3D 11; there is no
 //! software renderer to switch to).
 
+use gpui::{AppContext as _, prelude::FluentBuilder as _};
 use gpui::{Context, Entity, IntoElement, ParentElement, Render, StatefulInteractiveElement as _, Styled, Window, div};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
