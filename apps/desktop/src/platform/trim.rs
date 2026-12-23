@@ -93,6 +93,13 @@ pub fn let_go(window: AnyWindowHandle, state: Entity<AppState>, cx: &mut App) {
     .detach();
 }
 
+/// Free memory the heaps still hold goes back to the system; nothing in use
+/// is touched and nothing leaves the working set.
+pub fn compact() {
+    #[cfg(windows)]
+    imp::compact_heaps();
+}
+
 #[cfg(windows)]
 mod imp {
     use std::ffi::c_void;

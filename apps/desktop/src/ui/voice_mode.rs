@@ -132,6 +132,9 @@ fn switch(want: bool, window: &mut Window, cx: &mut App) {
             draw_way(false);
             let _ = main.update(cx, |_, window, _| window.refresh());
         });
+        // what the old way of drawing held is free by now
+        cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+        cx.background_executor().spawn(async { crate::platform::trim::compact() }).await;
     })
     .detach();
     let mut config = crate::desktop::load();
