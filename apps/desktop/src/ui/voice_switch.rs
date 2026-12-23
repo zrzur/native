@@ -159,6 +159,23 @@ pub fn start(window: AnyWindowHandle, state: Entity<AppState>, cx: &mut App) {
     let (tx, mut rx) = unbounded::<String>();
     RUNNING.with(|r| *r.borrow_mut() = Some(Running { tx, hot: vec![] }));
     listen();
+    // `keypress F8`, `keyset switch F8 2` (for this run only)
+    #[cfg(debug_assertions)]
+    cx.subscribe(&state, |_, ev: &crate::state::StateEvent, _| {
+        let crate::state::StateEvent::Dev(d) = ev else { return };
+        match (d.name.as_str(), d.arg.split_whitespace().collect::<Vec<_>>().as_slice()) {
+            ("keypress", [key]) => dev_press(key),
+            ("keyset", [action, key, times]) => {
+                let mut c = crate::desktop::current();
+                let to = Presses { key: key.to_string(), times: times.parse().unwrap_or(1) };
+                c.voice_keys.set(if *action == "show" { Action::Show } else { Action::Switch }, Some(to));
+                crate::desktop::keep(&c);
+                log::info!("[voice switch] refused: {:?}", listen());
+            }
+            _ => {}
+        }
+    })
+    .detach();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         let mut counter = Counter::default();
         loop {
@@ -262,7 +279,7 @@ fn run(action: Action, window: AnyWindowHandle, state: &Entity<AppState>, cx: &m
     if front {
         crate::desktop::tray::show(window, cx);
     }
-    log::debug!("[voice switch] {action:?} in {} ms", started.elapsed().as_millis());
+    log::info!("[voice switch] {action:?} in {} ms", started.elapsed().as_millis());
 }
 
 #[cfg(test)]

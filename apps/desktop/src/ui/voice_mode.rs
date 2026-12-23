@@ -240,7 +240,6 @@ impl VoiceModeView {
                 let st = self.state.clone();
                 window.defer(cx, move |window, cx| super::voice_edge::tuck(&st, window, cx));
             }
-            ("keypress", key) => super::voice_switch::dev_press(key),
             ("small", "out") => window.defer(cx, super::voice_edge::pull),
             ("small", side @ ("right" | "left" | "top" | "bottom")) => {
                 use super::voice_edge::Side;
