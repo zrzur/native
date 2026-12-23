@@ -51352,3 +51352,23 @@ msgstr "У вас уже есть Plus, или другой платёж за н
 #: apps/desktop/src/ui/settings/plus_history.rs
 msgid "This payment belongs to another account. Sign in with the account you paid from to see it."
 msgstr "Этот платёж относится к другому аккаунту. Войдите в аккаунт, с которого платили, чтобы увидеть его."
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Zrzur Voice"
+msgstr "Zrzur Voice"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."
+msgstr "Только ваши голосовые каналы, звонок и его чат в маленьком окне. Тот же аккаунт; звонок не прерывается при переключении."
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Open the whole Zrzur"
+msgstr "Открыть Zrzur целиком"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Cameras and shared screens"
+msgstr "Камеры и показ экрана"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Your servers have no voice channels you can see."
+msgstr "На ваших серверах нет голосовых каналов, доступных вам."

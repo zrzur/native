@@ -50,7 +50,12 @@ pub fn forced_size() -> Option<(f32, f32)> {
 /// above, or the development command `win-size`), so a test's size never
 /// becomes the next start's.
 fn may_keep() -> bool {
-    crate::desktop::current().remember_window && forced_size().is_none() && !crate::ui::screens::dev_sized()
+    crate::desktop::current().remember_window && forced_size().is_none()
+        && !crate::ui::screens::dev_sized()
+        // the small voice window is never the whole app's next size
+        && !crate::ui::voice_mode::on()
+        // a test run in the person's data folder leaves their place alone
+        && !crate::state::keep_place()
 }
 
 /// The bounds to open with: the kept ones when still on a screen, else
@@ -61,6 +66,11 @@ pub fn initial(fallback: Bounds<Pixels>, cx: &App) -> WindowBounds {
     // centred, and nothing kept
     if let Some((w, h)) = forced_size() {
         return WindowBounds::Windowed(Bounds::centered(None, size(px(w.max(MIN.0)), px(h.max(MIN.1))), cx));
+    }
+    // Zrzur Voice stayed on: its small window
+    if crate::ui::voice_mode::on() {
+        let (w, h) = crate::ui::voice_mode::SIZE;
+        return WindowBounds::Windowed(Bounds::centered(None, size(px(w), px(h)), cx));
     }
     let kept = crate::desktop::current().remember_window.then(|| crate::desktop::load().window).flatten();
     let Some(place) = kept else {
@@ -107,6 +117,17 @@ fn place_of(bounds: WindowBounds) -> Option<WindowPlace> {
     let place = WindowPlace { x: f(b.origin.x), y: f(b.origin.y), width: f(b.size.width), height: f(b.size.height), maximised };
     // a minimised window reports nonsense far off screen
     (place.width >= 200. && place.height >= 150. && place.x > -30000. && place.y > -30000.).then_some(place)
+}
+
+/// Where the window is now
+pub fn now(window: &gpui::Window) -> Option<WindowPlace> {
+    place_of(window.window_bounds())
+}
+
+/// Moves the window back to a kept place (its size is set apart)
+pub fn go_to(place: &WindowPlace, window: &gpui::Window) {
+    let k = window.scale_factor();
+    crate::ui::screens::monitors::move_to(crate::overlay::win::hwnd_of(window), (place.x * k) as i32, (place.y * k) as i32);
 }
 
 /// Writes the place when it changes (looked at every half minute, and once

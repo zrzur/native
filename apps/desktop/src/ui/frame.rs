@@ -232,7 +232,8 @@ pub fn title_bar(state: Option<&AppState>, reconnecting: Option<SharedString>, b
             .child(crate::ui::dir_text::says_line(&text))
             .into_any_element(),
         (None, Some(s)) => {
-            let (pic, name): (AnyElement, String) = match place(s) {
+            let at = if super::voice_mode::on() { Place::Icon { icon: "headphones", name: t("Zrzur Voice").into_owned() } } else { place(s) };
+            let (pic, name): (AnyElement, String) = match at {
                 Place::Picture { url, name, round: false } => (server_icon(url, &name, 18.), name),
                 Place::Picture { url, name, round: true } => (round_icon(url, &name, 18.), name),
                 Place::Group { id, url, name } => (super::avatar::chat_picture(s, &id, url, &name, 18.), name),

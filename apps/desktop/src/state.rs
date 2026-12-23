@@ -1607,7 +1607,7 @@ pub fn set_reading(channel: &str, message: Option<&str>) {
 
 /// (0058) Test builds with `ZRZUR_KEEP_PLACE` set: the place is not saved
 /// (test scripts share the person's data folder). Release builds: never.
-fn keep_place() -> bool {
+pub fn keep_place() -> bool {
     #[cfg(debug_assertions)]
     {
         static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

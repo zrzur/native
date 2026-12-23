@@ -1020,7 +1020,7 @@ pub fn visible_channels(s: &AppState, server_id: &str) -> Vec<String> {
 
 /// `VoiceOccupancy`: "count | limit" in two-digit cells (Discord's user
 /// limit pill), or just the count while anyone is in; amber when full.
-fn occupancy(count: usize, maximum: Option<usize>, rtl: bool) -> Option<AnyElement> {
+pub fn occupancy(count: usize, maximum: Option<usize>, rtl: bool) -> Option<AnyElement> {
     if maximum.is_none() && count == 0 {
         return None;
     }

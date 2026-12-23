@@ -35,7 +35,10 @@ use gpui::{Hsla, Image, ImageFormat, Img, Rgba, Styled, img, px};
 /// The web's own icons (`components/ui/icons/hugeicons`), the ones the
 /// call views use
 const DRAWINGS: &[(&str, &str)] = &[
+    ("arrow-left", include_str!("../../../assets/hugeicons/arrow-left.svg")),
+    ("arrow-right", include_str!("../../../assets/hugeicons/arrow-right.svg")),
     ("arrows-in", include_str!("../../../assets/hugeicons/arrows-in.svg")),
+    ("speaker-plus", include_str!("../../../assets/hugeicons/speaker-plus.svg")),
     ("arrows-out", include_str!("../../../assets/hugeicons/arrows-out.svg")),
     ("caret-down", include_str!("../../../assets/hugeicons/caret-down.svg")),
     ("caret-up", include_str!("../../../assets/hugeicons/caret-up.svg")),
@@ -85,6 +88,12 @@ const DRAWINGS: &[(&str, &str)] = &[
 
 thread_local! {
     static CACHE: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());
+}
+
+/// [`icon`] knows this name (an unknown one is an empty picture)
+#[cfg(test)]
+pub fn has_icon(name: &str) -> bool {
+    DRAWINGS.iter().any(|(n, _)| *n == name)
 }
 
 /// `<Icon name size>` in `color` (outline, the web's default style)

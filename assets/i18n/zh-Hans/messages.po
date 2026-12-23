@@ -51352,3 +51352,23 @@ msgstr "你已经拥有 Plus，或另一笔 Plus 付款尚未完成。请查看�
 #: apps/desktop/src/ui/settings/plus_history.rs
 msgid "This payment belongs to another account. Sign in with the account you paid from to see it."
 msgstr "此付款属于另一个账号。请登录付款时使用的账号查看。"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Zrzur Voice"
+msgstr "Zrzur Voice"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."
+msgstr "只在小窗口中显示你的语音频道、通话和通话聊天。使用同一账号；切换时通话不会中断。"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Open the whole Zrzur"
+msgstr "打开完整的 Zrzur"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Cameras and shared screens"
+msgstr "摄像头和共享屏幕"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Your servers have no voice channels you can see."
+msgstr "你的服务器中没有你能看到的语音频道。"

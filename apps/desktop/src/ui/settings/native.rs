@@ -111,6 +111,25 @@ impl Render for NativePage {
                 .control(parts::button(&p, "native-restart-b", t("Restart now"), Variant::Filled).on_click(|_, _, cx| desktop::relaunch(cx))),
         );
 
+        // Zrzur Voice in this window (`ui/voice_mode.rs`): the page closes
+        // and the small window shows at once
+        let small = crate::ui::voice_mode::on();
+        let flip = {
+            let st = self.state.clone();
+            move |window: &mut Window, cx: &mut gpui::App| {
+                let st = st.clone();
+                window.defer(cx, move |window, cx| crate::ui::voice_mode::set(!small, &st, window, cx));
+            }
+        };
+        let flip2 = flip.clone();
+        let voice_mode = untitled().row(
+            row("native-voice-mode", t("Zrzur Voice"))
+                .icon(L::Headphones)
+                .description(t("Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."))
+                .on_click(move |window, cx| flip(window, cx))
+                .control(toggle(&p, "native-voice-mode-t", small, move |_, window, cx| flip2(window, cx))),
+        );
+
         let mut startup = section(t("Startup")).row(
             row("native-autostart", t("Open Zrzur when the computer starts"))
                 .icon(L::Rocket)
@@ -274,7 +293,8 @@ impl Render for NativePage {
         if needs_restart {
             page = page.child(restart.render(&p));
         }
-        page.child(startup.render(&p))
+        page.child(voice_mode.render(&p))
+            .child(startup.render(&p))
             .child(window.render(&p))
             .children(status.map(|s| s.render(&p)))
             .child(typing.render(&p))

@@ -53194,3 +53194,23 @@ msgstr "لديك اشتراك بلس بالفعل، أو أن دفعة أخرى 
 #: apps/desktop/src/ui/settings/plus_history.rs
 msgid "This payment belongs to another account. Sign in with the account you paid from to see it."
 msgstr "تعود هذه الدفعة إلى حساب آخر. سجّل الدخول بالحساب الذي دفعت منه لتراها."
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Zrzur Voice"
+msgstr "زرزور الصوت"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."
+msgstr "قنواتك الصوتية ومكالمتك ودردشتها فقط، في نافذة صغيرة. الحساب نفسه، وتستمر المكالمة أثناء التبديل."
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Open the whole Zrzur"
+msgstr "افتح زرزور كاملاً"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Cameras and shared screens"
+msgstr "الكاميرات والشاشات المشتركة"
+
+#: apps/desktop/src/ui/voice_mode.rs
+msgid "Your servers have no voice channels you can see."
+msgstr "لا توجد في سيرفراتك قنوات صوتية يمكنك رؤيتها."

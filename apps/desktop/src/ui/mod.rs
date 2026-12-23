@@ -74,6 +74,7 @@ pub mod sidebar;
 pub mod time;
 pub mod voice;
 pub mod voice_channel;
+pub mod voice_mode;
 pub mod voice_panel;
 pub mod voice_settings;
 // (lane voicex) in-app tabs and split view; Screen layout's parts
@@ -201,6 +202,8 @@ pub struct ZrzurApp {
     login: Option<Entity<login::LoginView>>,
     shell: Option<Entity<shell::Shell>>,
     settings: Option<Entity<settings::SettingsView>>,
+    /// Zrzur Voice, the small window (voice_mode.rs)
+    voice_mode: Option<Entity<voice_mode::VoiceModeView>>,
     /// start-up timing marks written (startup.rs)
     startup_frame: bool,
     startup_ready: bool,
@@ -217,11 +220,12 @@ impl ZrzurApp {
                 // views keep translated texts: make them again
                 this.login = None;
                 this.shell = None;
+                this.voice_mode = None;
                 cx.refresh_windows();
             }
         })
         .detach();
-        Self { state, login: None, shell: None, settings: None, startup_frame: false, startup_ready: false }
+        Self { state, login: None, shell: None, settings: None, voice_mode: None, startup_frame: false, startup_ready: false }
     }
 }
 
@@ -267,6 +271,7 @@ impl Render for ZrzurApp {
         let body = match phase {
             Phase::SignedOut => {
                 self.shell = None;
+                self.voice_mode = None;
                 let state = self.state.clone();
                 let login = self.login.get_or_insert_with(|| cx.new(|cx| login::LoginView::new(state, window, cx)));
                 login.clone().into_any_element()
@@ -284,7 +289,18 @@ impl Render for ZrzurApp {
                 view.update(cx, |v, cx| v.set_target(target, cx));
                 view.into_any_element()
             }
+            // Zrzur Voice: the small window; the whole app's views are let go
+            _ if voice_mode::on() => {
+                self.settings = None;
+                self.login = None;
+                if self.shell.take().is_some() {
+                    crate::image_cache::shared(cx).update(cx, |c, cx| c.release_all(window, cx));
+                }
+                let state = self.state.clone();
+                self.voice_mode.get_or_insert_with(|| cx.new(|cx| voice_mode::VoiceModeView::new(state, window, cx))).clone().into_any_element()
+            }
             _ => {
+                self.voice_mode = None;
                 self.settings = None;
                 self.login = None;
                 // signed in: the invite kept while signing in opens once

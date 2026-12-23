@@ -206,6 +206,14 @@ fn words(s: &AppState, m: &v0::SystemMessage, is_server: bool, p: &Palette) -> (
     }
 }
 
+/// How long a finished call was: from its message to its end
+fn call_length(id: &str, end: &impl serde::Serialize) -> Option<String> {
+    let end = serde_json::to_value(end).ok()?;
+    let end = chrono::DateTime::parse_from_rfc3339(end.as_str()?).ok()?;
+    let secs = (end.timestamp_millis() - crate::ui::time::ulid_ms(id)).max(0) / 1000;
+    Some(crate::ui::voice::dm_call::call_duration(secs as u64))
+}
+
 /// The whole row of a system message (the web's compact `Message` with
 /// `SystemMessageIcon` in the info column, the text after it).
 pub fn row(state: &Entity<AppState>, channel: &str, id: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
@@ -217,7 +225,13 @@ pub fn row(state: &Entity<AppState>, channel: &str, id: &str, p: &Palette, cx: &
     let content: AnyElement = match &sm {
         v0::SystemMessage::RaidAlert { joins, minutes } => raid_alert(state, channel, id, *joins, *minutes, p, cx),
         _ => {
-            let (text, marks) = words(s, &sm, is_server, p);
+            let (mut text, marks) = words(s, &sm, is_server, p);
+            // "… started a call that lasted " ends with how long, as on the web
+            if let v0::SystemMessage::CallStarted { finished_at: Some(end), missed: false, .. } = &sm
+                && let Some(length) = call_length(id, end)
+            {
+                text.push_str(&length);
+            }
             BidiText::new(SharedString::from(format!("sys:{id}")), SharedString::from(text))
                 .highlights(marks)
                 // on the interface's side, whatever word comes first (Maher 2026-12-18)

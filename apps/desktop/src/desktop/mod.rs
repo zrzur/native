@@ -54,6 +54,12 @@ pub struct DesktopConfig {
     /// (`platform/minidump.rs`): a second zrzur.exe, so off by default
     /// (Maher 2026-12-20: every optional feature starts off)
     pub crash_dumps: bool,
+    /// The window is Zrzur Voice: rooms, call and its chat only
+    /// (`ui/voice_mode.rs`), off by default
+    pub voice_mode: bool,
+    /// Where the whole app was before it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice_mode_back: Option<crate::parity::window_place::WindowPlace>,
 }
 
 impl Default for DesktopConfig {
@@ -73,6 +79,8 @@ impl Default for DesktopConfig {
             remember_window: false,
             emoji_most_used: false,
             crash_dumps: false,
+            voice_mode: false,
+            voice_mode_back: None,
         }
     }
 }

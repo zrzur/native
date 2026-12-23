@@ -104,6 +104,7 @@ impl Shell {
         let first = it.next().unwrap_or_default().to_owned();
         let second = it.next().map(str::to_owned);
         match name {
+            "small" => window.defer(cx, move |window, cx| super::voice_mode::set(true, &state, window, cx)),
             "modal" => {
                 let rest = arg.split_once(' ').map(|(_, r)| r.trim().to_owned()).unwrap_or_default();
                 let mut a = rest.split_whitespace().next().unwrap_or_default().to_owned();
