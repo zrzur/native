@@ -55,15 +55,18 @@ impl View {
 }
 
 /// Opens the box on `view` (`openInbox`). Without saving and reminders on
-/// this server it is the mentions alone.
+/// this server it is the mentions alone. A press anywhere outside closes it,
+/// like every other box (without the dim layer nothing heard that press).
 pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, view: View) {
+    // the button's own tooltip goes
+    crate::ui::kit::tooltip::note_overlay(window);
     let panel = cx.new(|cx| Inbox::new(state.clone(), view, window, cx));
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
         // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-        crate::ui::modals::frame::shell(dialog.w(px(480.)).p_0().close_button(false).overlay(false).overlay_closable(true), cx)
+        crate::ui::modals::frame::shell(dialog.w(px(480.)).p_0().close_button(false), cx)
             .child(panel.clone())
     });
 }
@@ -88,6 +91,84 @@ struct Reminders {
     waiting: Vec<Value>,
     messages: HashMap<String, Value>,
     max_active: i64,
+}
+
+const SAVED_PAGE: u32 = 30;
+
+/// The last answer of each list, for the account it belongs to (in memory
+/// only): the box opened with a spinner and waited for the server every time.
+#[derive(Default)]
+struct Last {
+    me: String,
+    answers: Vec<(View, Value)>,
+}
+
+thread_local! {
+    static LAST: std::cell::RefCell<Last> = std::cell::RefCell::default();
+    static ASKED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+fn last(me: Option<&str>, view: View) -> Option<Value> {
+    LAST.with(|l| {
+        let l = l.borrow();
+        (Some(l.me.as_str()) == me).then(|| l.answers.iter().find(|a| a.0 == view).map(|a| a.1.clone())).flatten()
+    })
+}
+
+fn remember(me: Option<&str>, view: View, answer: Value) {
+    let Some(me) = me else { return };
+    LAST.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.me != me {
+            *l = Last { me: me.to_owned(), answers: vec![] };
+        }
+        l.answers.retain(|a| a.0 != view);
+        l.answers.push((view, answer));
+    });
+}
+
+/// Something was taken off that list by hand: its last answer no longer holds.
+fn forget(view: View) {
+    LAST.with(|l| l.borrow_mut().answers.retain(|a| a.0 != view));
+}
+
+/// The pointer is on the @ button: the first list starts loading before the
+/// click (once in 30 seconds at most).
+pub fn warm(state: &Entity<AppState>, cx: &mut App) {
+    if ASKED.get().is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
+        return;
+    }
+    let (Some(api), Some(me)) = (state.read(cx).api.clone(), state.read(cx).store.me.clone()) else { return };
+    ASKED.set(Some(std::time::Instant::now()));
+    cx.spawn(async move |_: &mut gpui::AsyncApp| {
+        if let Ok(Ok(v)) = crate::runtime::run(async move { api.home_mentions(50).await }).await {
+            remember(Some(&me), View::Mentions, v);
+        }
+    })
+    .detach();
+}
+
+fn mention_list(v: &Value) -> Vec<Value> {
+    match v {
+        Value::Array(a) => a.clone(),
+        _ => v.get("messages").and_then(|m| m.as_array()).cloned().unwrap_or_default(),
+    }
+}
+
+fn saved_page(v: &Value) -> Saved {
+    let entries: Vec<Value> = v.get("entries").and_then(|e| e.as_array()).cloned().unwrap_or_default();
+    Saved { more: entries.len() == SAVED_PAGE as usize, messages: by_id(v), entries }
+}
+
+/// `splitReminders`: due (delivered) newest first, then the waiting ones
+/// soonest first
+fn reminder_lists(v: &Value) -> Reminders {
+    let all: Vec<Value> = v.get("reminders").and_then(|e| e.as_array()).cloned().unwrap_or_default();
+    let (mut due, mut waiting): (Vec<Value>, Vec<Value>) =
+        all.into_iter().partition(|r| r.get("delivered_at").is_some_and(|d| !d.is_null()));
+    due.sort_by_key(|r| std::cmp::Reverse(r.get("delivered_at").and_then(time_ms).unwrap_or(0)));
+    waiting.sort_by_key(|r| r.get("due_at").and_then(time_ms).unwrap_or(0));
+    Reminders { due, waiting, messages: by_id(v), max_active: v.get("max_active").and_then(|m| m.as_i64()).unwrap_or(0) }
 }
 
 pub struct Inbox {
@@ -152,8 +233,24 @@ impl Inbox {
             loading_more: false,
             _subs: subs,
         };
+        this.show_last(cx);
         this.load_view(cx);
         this
+    }
+
+    /// The lists as they were last time, at once; the fresh ones replace them
+    /// when they arrive.
+    fn show_last(&mut self, cx: &mut Context<Self>) {
+        let me = self.state.read(cx).store.me.clone();
+        for view in [View::Mentions, View::Saved, View::Reminders] {
+            let Some(v) = last(me.as_deref(), view) else { continue };
+            self.keep(&v, cx);
+            match view {
+                View::Mentions => self.mentions = Load::Ready(mention_list(&v)),
+                View::Saved => self.saved = Load::Ready(saved_page(&v)),
+                View::Reminders => self.reminders = Load::Ready(reminder_lists(&v)),
+            }
+        }
     }
 
     fn switch(&mut self, view: View, cx: &mut Context<Self>) {
@@ -188,20 +285,19 @@ impl Inbox {
             cx,
             |api| async move { api.home_mentions(50).await },
             |this: &mut Self, r, cx| {
-                this.mentions = match r {
+                match r {
                     Ok(v) => {
                         this.keep(&v, cx);
-                        let list = match &v {
-                            Value::Array(a) => a.clone(),
-                            _ => v.get("messages").and_then(|m| m.as_array()).cloned().unwrap_or_default(),
-                        };
-                        Load::Ready(list)
+                        this.mentions = Load::Ready(mention_list(&v));
+                        remember(this.state.read(cx).store.me.as_deref(), View::Mentions, v);
                     }
                     Err(e) => {
                         log::warn!("mentions: {e}");
-                        Load::Failed
+                        if !matches!(this.mentions, Load::Ready(_)) {
+                            this.mentions = Load::Failed;
+                        }
                     }
-                };
+                }
                 cx.notify();
             },
         );
@@ -221,7 +317,6 @@ impl Inbox {
     }
 
     fn load_saved(&mut self, append: bool, cx: &mut Context<Self>) {
-        const PAGE: u32 = 30;
         self.latest += 1;
         let run = self.latest;
         let before = if append {
@@ -232,16 +327,22 @@ impl Inbox {
         } else {
             None
         };
+        let query = (!self.sent_query.is_empty()).then(|| self.sent_query.clone());
+        // the whole list as last seen stays up until the fresh one is here; a
+        // search starts from the spinner
+        let whole = query.is_none();
         if append {
             self.loading_more = true;
         } else {
-            self.saved = Load::Loading;
+            self.saved = match last(self.state.read(cx).store.me.as_deref(), View::Saved).filter(|_| whole) {
+                Some(v) => Load::Ready(saved_page(&v)),
+                None => Load::Loading,
+            };
         }
-        let query = (!self.sent_query.is_empty()).then(|| self.sent_query.clone());
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.home_saved(PAGE, before, query.as_deref()).await },
+            move |api| async move { api.home_saved(SAVED_PAGE, before, query.as_deref()).await },
             move |this: &mut Self, r, cx| {
                 if run != this.latest {
                     return;
@@ -250,21 +351,22 @@ impl Inbox {
                 match r {
                     Ok(v) => {
                         this.keep(&v, cx);
-                        let entries: Vec<Value> = v.get("entries").and_then(|e| e.as_array()).cloned().unwrap_or_default();
-                        let more = entries.len() == PAGE as usize;
-                        let messages = by_id(&v);
+                        let page = saved_page(&v);
                         match (&mut this.saved, append) {
                             (Load::Ready(s), true) => {
-                                s.entries.extend(entries);
-                                s.messages.extend(messages);
-                                s.more = more;
+                                s.entries.extend(page.entries);
+                                s.messages.extend(page.messages);
+                                s.more = page.more;
                             }
-                            _ => this.saved = Load::Ready(Saved { entries, messages, more }),
+                            _ => this.saved = Load::Ready(page),
+                        }
+                        if whole && !append {
+                            remember(this.state.read(cx).store.me.as_deref(), View::Saved, v);
                         }
                     }
                     Err(e) => {
                         log::warn!("saved: {e}");
-                        if !append {
+                        if !append && !matches!(this.saved, Load::Ready(_)) {
                             this.saved = Load::Failed;
                         }
                     }
@@ -284,19 +386,8 @@ impl Inbox {
                 match r {
                     Ok(v) => {
                         this.keep(&v, cx);
-                        let all: Vec<Value> = v.get("reminders").and_then(|e| e.as_array()).cloned().unwrap_or_default();
-                        // `splitReminders`: due (delivered) newest first, then
-                        // the waiting ones soonest first
-                        let (mut due, mut waiting): (Vec<Value>, Vec<Value>) =
-                            all.into_iter().partition(|r| r.get("delivered_at").is_some_and(|d| !d.is_null()));
-                        due.sort_by_key(|r| std::cmp::Reverse(r.get("delivered_at").and_then(time_ms).unwrap_or(0)));
-                        waiting.sort_by_key(|r| r.get("due_at").and_then(time_ms).unwrap_or(0));
-                        this.reminders = Load::Ready(Reminders {
-                            due,
-                            waiting,
-                            messages: by_id(&v),
-                            max_active: v.get("max_active").and_then(|m| m.as_i64()).unwrap_or(0),
-                        });
+                        this.reminders = Load::Ready(reminder_lists(&v));
+                        remember(this.state.read(cx).store.me.as_deref(), View::Reminders, v);
                     }
                     Err(e) => {
                         log::warn!("reminders: {e}");
@@ -321,6 +412,7 @@ impl Inbox {
                     Ok(()) => {
                         if let Load::Ready(s) = &mut this.saved {
                             s.entries.retain(|e| kit::js(e, "message") != Some(message.as_str()));
+                            forget(View::Saved);
                         }
                     }
                     Err(e) => this.state.update(cx, |s, cx| s.show_error(e, cx)),
@@ -340,6 +432,7 @@ impl Inbox {
                 match r {
                     Ok(()) => {
                         if let Load::Ready(list) = &mut this.reminders {
+                            forget(View::Reminders);
                             list.due.retain(|e| kit::js(e, "_id") != Some(reminder.as_str()));
                             list.waiting.retain(|e| kit::js(e, "_id") != Some(reminder.as_str()));
                         }

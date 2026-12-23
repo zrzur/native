@@ -427,8 +427,9 @@ pub fn title(_icon_name: &'static str, text: impl Into<SharedString>) -> gpui::D
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
-                .text_size(px(18.))
-                .font_weight(FontWeight(650.))
+                .text_size(px(16.))
+                .line_height(px(24.))
+                .font_weight(FontWeight::SEMIBOLD)
                 .child(text.into()),
         )
 }

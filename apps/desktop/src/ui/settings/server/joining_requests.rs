@@ -176,7 +176,7 @@ impl Render for JoinRequests {
                 let busy = self.busy.is_some();
                 let now = chrono::Utc::now().timestamp_millis();
                 for item in list.clone() {
-                    let name = item.username.clone().unwrap_or_else(|| item.user.clone());
+                    let name = item.username.clone().unwrap_or_else(|| crate::ui::people::name(self.state.read(cx), &item.user, None));
                     let fallback = crate::ui::avatar::initials(&name);
                     let icon = div()
                         .size(px(32.))

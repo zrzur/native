@@ -36,6 +36,7 @@ pub fn open(window: &mut Window, cx: &mut App, studio: WeakEntity<Studio>, ask: 
         let Some(studio) = studio.upgrade() else { return };
         let seen = studio.read(cx).close_asks;
         let size = if ask == Ask::Specs { Size::Lg } else { Size::Sm };
+        let waits = ask != Ask::Specs;
         let view = cx.new(|cx| {
             let watch = cx.observe_in(&studio, window, |this: &mut StudioAsk, studio, window, cx| {
                 if studio.read(cx).close_asks != this.seen {
@@ -46,7 +47,8 @@ pub fn open(window: &mut Window, cx: &mut App, studio: WeakEntity<Studio>, ask: 
             });
             StudioAsk { studio: studio.clone(), ask, seen, _watch: watch }
         });
-        frame::open(window, cx, size, true, view);
+        // a list to read closes with a press outside; a question waits for its answer
+        frame::open(window, cx, size, waits, view);
     });
 }
 

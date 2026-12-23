@@ -51372,3 +51372,7 @@ msgstr "Cámaras y pantallas compartidas"
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Your servers have no voice channels you can see."
 msgstr "Tus servidores no tienen canales de voz que puedas ver."
+
+#: apps/desktop settings/notifications
+msgid "Shows what the message says. Off, only who wrote."
+msgstr "Muestra el texto del mensaje. Si está desactivado, solo quién escribió."

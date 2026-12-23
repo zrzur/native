@@ -738,6 +738,9 @@ fn facts(s: &AppState, server: &v0::Server) -> Facts {
     let pick = |id: Option<&String>| id.filter(|c| readable(s, c)).cloned();
     let intro = pick(lobby.intro_channel.as_ref())
         .or_else(|| pick(lobby.actions.first().map(|a| &a.channel)))
+        // where the server greets new members, before the busiest channel
+        // (for the team that was a staff log)
+        .or_else(|| pick(server.system_messages.as_ref().and_then(|m| m.user_joined.as_ref())))
         .or_else(|| main_channels.first().cloned())
         .filter(|c| readable(s, c) && can(&s.store, c, P::SendMessage));
     let first_voice = voice_rooms
@@ -941,7 +944,17 @@ impl Page {
                 let message = self.news.as_ref()?.1.clone()?;
                 let s = state.read(cx);
                 let author = js(&message, "author").to_owned();
-                let name = crate::ui::people::name_in(&s.store, &author, Some(server));
+                // a webhook (or masquerade) carries its own name and picture;
+                // its id is no person ("Unknown user" before)
+                let whole = serde_json::from_value::<v0::Message>(message.clone()).ok();
+                let name = match &whole {
+                    Some(m) => crate::ui::people::message_name(&s.store, m, Some(server)),
+                    None => crate::ui::people::name_in(&s.store, &author, Some(server)),
+                };
+                let face = match &whole {
+                    Some(m) => crate::ui::avatar::message_avatar(s, m, Some(server)),
+                    None => crate::ui::avatar::user_avatar(s, &author, Some(server)),
+                };
                 let when = ulid_ms(js(&message, "_id"))
                     .map(relative_ago)
                     .unwrap_or_default();
@@ -954,7 +967,7 @@ impl Page {
                 };
                 let body = crate::ui::markdown::render(&ctx, &zrzur_markdown::parse(&content));
                 let avatar = crate::ui::avatar::avatar(
-                    crate::ui::avatar::user_avatar(s, &author, Some(server)),
+                    face,
                     36.,
                     &p,
                     None,
@@ -989,7 +1002,8 @@ impl Page {
                                     )
                                     .child(
                                         div()
-                                            .max_h(px(120.))
+                                            // six whole lines: the last one was cut through
+                                            .max_h(px(126.))
                                             .overflow_hidden()
                                             .text_size(px(14.))
                                             .line_height(px(21.))
@@ -1752,10 +1766,7 @@ impl Render for Page {
                         .gap(px(8.))
                         .child(kit::icon("house", 20., tok::fg_secondary()))
                         .child(
-                            div()
-                                .text_size(px(18.))
-                                .font_weight(FontWeight(650.))
-                                .child(t("Lobby").into_owned()),
+                            kit::header_title(t("Lobby").into_owned(), 16.),
                         ),
                 ),
             )

@@ -334,12 +334,7 @@ impl Render for ServerInfo {
             .iter()
             .filter(|c| perms::can(&s.store, c, Permission::ViewChannel))
             .count();
-        let owner = s
-            .store
-            .users
-            .get(&sv.owner)
-            .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
-            .unwrap_or_else(|| sv.owner.clone());
+        let owner = crate::ui::people::name_in(&s.store, &sv.owner, None);
         let short = if self.copied {
             t("Copied").into_owned()
         } else {

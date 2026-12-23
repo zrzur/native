@@ -231,19 +231,19 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
                     out.push(&name, mention(p, style));
                 } else {
                     let start = out.text.len();
-                    out.push(&format!("@{name}"), mention(p, style));
+                    out.push(&at_name(&name), mention(p, style));
                     out.links.push((start..out.text.len(), user_link(id, cx.server)));
                 }
             }
             // mentions.tsx `RoleMention`: a role this server lacks is "Unknown role"
             Inline::RoleMention(id) => {
                 match cx.server.and_then(|s| cx.store.servers.get(s)).and_then(|s| s.roles.get(id)) {
-                    Some(r) => out.push(&format!("@{}", r.name), mention(p, style)),
+                    Some(r) => out.push(&at_name(&r.name), mention(p, style)),
                     None => out.push(&zrzur_i18n::t("Unknown role"), mention(p, style)),
                 }
             }
-            Inline::EveryoneMention => out.push("@everyone", mention(p, style)),
-            Inline::HereMention => out.push("@here", mention(p, style)),
+            Inline::EveryoneMention => out.push(&at_name("everyone"), mention(p, style)),
+            Inline::HereMention => out.push(&at_name("here"), mention(p, style)),
             // channels.tsx: `<#id>` is a link to the channel, drawn as the
             // channel pill above; one we cannot see is "Private channel"
             Inline::ChannelMention(id) => match channel_label(cx, id) {
@@ -358,6 +358,14 @@ fn code_chips(ranges: Vec<(Range<usize>, bool)>) -> super::bidi_text::Chips {
 }
 
 /// plugins/mentions.tsx `mention`: --z-mention-text on --z-mention-pill, 600.
+/// `@name` with its sign on the right side: a Latin name inside Arabic text
+/// read "Maher@" (the sign alone takes the paragraph's direction), so a
+/// left-to-right mark ties it to the name.
+fn at_name(name: &str) -> String {
+    let rtl = zrzur_bidi::first_strong_direction(name) == Some(zrzur_bidi::Direction::Rtl);
+    if rtl { format!("@{name}") } else { format!("\u{200E}@{name}\u{200E}") }
+}
+
 fn mention(p: &Palette, style: HighlightStyle) -> HighlightStyle {
     merge(
         style,

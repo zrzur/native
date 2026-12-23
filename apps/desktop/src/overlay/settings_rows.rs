@@ -257,7 +257,7 @@ impl Render for OverlayRows {
             notes = notes
                 .row(switch(
                     "ov-click",
-                    L::MousePointerClick,
+                    L::MessageSquareText,
                     t("Click a message to answer").into_owned(),
                     Some(t("Works without opening the overlay first, while the game shows its mouse pointer.").into_owned()),
                     c.overlay_click,

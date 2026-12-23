@@ -703,11 +703,8 @@ impl WebhooksPanel {
     }
 
     fn facts(s: &AppState, hook: &v0::Webhook) -> String {
-        let creator = s
-            .store
-            .user(&hook.creator_id)
-            .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
-            .unwrap_or_else(|| hook.creator_id.clone());
+        // never the bare id: "Loading…" until the person is known
+        let creator = crate::ui::people::name_in(&s.store, &hook.creator_id, None);
         let made = medium_date(crate::ui::time::ulid_ms(&hook.id) / 1000);
         match hook.last_used.as_ref().and_then(ts_unix) {
             Some(used) => {
@@ -739,7 +736,7 @@ impl WebhooksPanel {
             .flex_wrap()
             .gap(px(4.))
             .items_center()
-            .child(Self::facts(s, hook))
+            .child(zrzur_ui_kit::dir_text::says(Self::facts(s, hook)))
             .when(by_bot, |d| d.child(bot_label(p, official, verified)));
         let id = hook.id.clone();
         let mut actions = hrow().flex_wrap().gap(px(4.)).map(crate::ui::kit::justify_row_end);

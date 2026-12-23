@@ -57,6 +57,10 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .gap(px(2.))
         .child(
             control("dock-mentions", "at", t("Mentions").into_owned(), false, false, Feel::press())
+                .on_mouse_move({
+                    let st = state.clone();
+                    move |_, _, cx| super::inbox::warm(&st, cx)
+                })
                 .on_click({
                     let st = state.clone();
                     move |_, window, cx| super::inbox::open(window, cx, &st, super::inbox::View::Mentions)

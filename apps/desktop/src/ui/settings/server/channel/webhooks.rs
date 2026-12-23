@@ -994,7 +994,7 @@ impl Render for WebhooksPanel {
                         parts::section(channel_label(if n.is_empty() { &channel } else { &n }))
                     };
                     for hook in list {
-                        let mut description = div().child(Self::facts(s, hook));
+                        let mut description = div().child(zrzur_ui_kit::dir_text::says(Self::facts(s, hook)));
                         if Self::made_by_bot(s, &hook.creator_id) {
                             // (lane badges) ServerWebhooks.tsx: `BotLabel` of the creator
                             let u = s.store.users.get(&hook.creator_id);

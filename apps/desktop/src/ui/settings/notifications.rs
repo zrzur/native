@@ -44,7 +44,7 @@ impl Render for NotificationsPage {
                 let (pg, pg2) = (cx.entity(), cx.entity());
                 row("nt-content", t("Message content"))
                     .icon(L::MessageSquareText)
-                    .description(t("Changes how notifications are shown"))
+                    .description(t("Shows what the message says. Off, only who wrote."))
                     .on_click(move |_, cx| {
                         crate::notify::set_show_content(!crate::notify::show_content());
                         pg.update(cx, |_, cx| cx.notify());

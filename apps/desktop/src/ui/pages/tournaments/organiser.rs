@@ -913,7 +913,7 @@ impl Detail {
                                     .flex_wrap()
                                     .gap(px(4.))
                                     .child(kit::auto_dir(&who).font_weight(FontWeight::BOLD))
-                                    .child(div().child(Self::log_action(action, s(e, "reason"), s(e, "target").is_some())))
+                                    .child(div().child(zrzur_ui_kit::dir_text::says(Self::log_action(action, s(e, "reason"), s(e, "target").is_some()))))
                                     .when_some(target, |d, x| {
                                         d.child(div().text_color(tok::fg_secondary()).child("\u{b7}")).child(kit::auto_dir(&x))
                                     }),

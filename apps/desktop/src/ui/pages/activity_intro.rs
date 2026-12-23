@@ -43,7 +43,7 @@ pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Enti
     // (lane overlay) Escape is the web Dialog's `onClose`: "Not now", so the
     // question is noted as seen and does not come back
     let st = state.clone();
-    frame::open_dismissable(window, cx, Size::Sm, true, view.clone(), move |_, cx| {
+    frame::open_dismissable(window, cx, Size::Sm, false, view.clone(), move |_, cx| {
         let Some(api) = st.read(cx).api.clone() else { return };
         cx.spawn(async move |_: &mut gpui::AsyncApp| {
             let body = json!({ "activity_intro_seen": true });

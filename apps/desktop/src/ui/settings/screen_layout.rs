@@ -613,10 +613,13 @@ impl Render for ScreenLayoutPage {
         let text_size = l.text.clone().unwrap_or_else(|| "normal".into());
         // Tall layout: Off, When the screen is tall, Always (design board,
         // "settings-screen-layout")
-        let mut first = section(t("Tall layout")).bare().child(parts::choices(
+        let mut first = section(t("Tall layout"))
+            .description(t("For a monitor turned on its side or a window taller than wide. Saved on this device only."))
+            .bare()
+            .child(parts::choices(
             &p,
             "sl-mode-c",
-            t("For a monitor turned on its side or a window taller than wide. Saved on this device only.").into_owned(),
+            "",
             &mode,
             vec![
                 ("off".to_owned(), t("Off").into_owned().into(), t("Always the usual layout").into_owned().into()),

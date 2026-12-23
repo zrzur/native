@@ -933,7 +933,10 @@ fn choices_el<T: Clone + PartialEq + 'static>(
     on_change: impl Fn(T, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let on_change = Rc::new(on_change);
-    let mut col = v_flex().w_full().gap(px(8.)).child(start(text(legend, 13., 20., FontWeight::SEMIBOLD, p.fg_muted).px(px(2.)).pb(px(8.)).mb(px(-8.))));
+    let legend: SharedString = legend.into();
+    let mut col = v_flex().w_full().gap(px(8.)).when(!legend.is_empty(), |d| {
+        d.child(start(text(legend, 13., 20., FontWeight::SEMIBOLD, p.fg_muted).px(px(2.)).pb(px(8.)).mb(px(-8.))))
+    });
     for (i, (v, title, desc)) in options.into_iter().enumerate() {
         let checked = &v == value;
         let f = on_change.clone();
@@ -961,8 +964,10 @@ fn choices_el<T: Clone + PartialEq + 'static>(
                         .size(px(20.))
                         .rounded_full()
                         .border_1()
-                        .border_color(if checked { p.accent } else { field_border() })
-                        .bg(if checked { p.accent } else { p.field })
+                        // an empty choice is a clear ring (it was the card's own
+                        // colour, hardly seen), as the kit's `radio_dot`
+                        .border_color(if checked { p.accent } else { p.fg_muted.opacity(0.7) })
+                        .when(checked, |d| d.bg(p.accent))
                         .flex()
                         .items_center()
                         .justify_center()

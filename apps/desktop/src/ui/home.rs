@@ -771,7 +771,7 @@ impl Render for HomeView {
             .size_full()
             .bg(tok::bg_page())
             .text_color(tok::fg_primary())
-            .child(kit::page_header("house").child(kit::header_title(t("Home").into_owned(), 15.)))
+            .child(kit::page_header("house").child(kit::header_title(t("Home").into_owned(), 16.)))
             .child(div().id("home-scroll").flex_1().min_h_0().overflow_y_scroll().child(content))
     }
 }

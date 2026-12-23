@@ -51372,3 +51372,7 @@ msgstr "摄像头和共享屏幕"
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Your servers have no voice channels you can see."
 msgstr "你的服务器中没有你能看到的语音频道。"
+
+#: apps/desktop settings/notifications
+msgid "Shows what the message says. Off, only who wrote."
+msgstr "显示消息的内容。关闭后只显示是谁发的。"

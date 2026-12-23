@@ -53214,3 +53214,7 @@ msgstr "الكاميرات والشاشات المشتركة"
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Your servers have no voice channels you can see."
 msgstr "لا توجد في سيرفراتك قنوات صوتية يمكنك رؤيتها."
+
+#: apps/desktop settings/notifications
+msgid "Shows what the message says. Off, only who wrote."
+msgstr "تعرض نص الرسالة. عند إيقافها يظهر اسم المرسل فقط."
