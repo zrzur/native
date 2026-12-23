@@ -57,6 +57,8 @@ on an upgrade and offered upstream.
   panic: Maher's trial closed on 2026-12-23). `ZRZUR_TEST_LOST_GPU` tests it
   in development builds. Files: `src/gpui_renderer_d3d11.rs`, and
   `src/events.rs`, `src/platform.rs` of `gpui_platform_windows`.
+- `ZRZUR_TEST_SCALE=1.5` in development builds draws as on a monitor set to
+  150 %. Files: `src/display.rs`, `src/window.rs` of `gpui_platform_windows`.
 
 ## gpui_platform_apple 0.3.0 and gpui_renderer_wgpu 0.3.0 (Apache-2.0, Zed Industries)
 
@@ -121,6 +123,10 @@ on an upgrade and offered upstream.
   already arranged (marks, visual-order runs) is shaped as before. Tested
   against DirectWrite: `right_to_left_lines_read_as_right_to_left_paragraphs`
   in `gpui_platform_windows` (`src/direct_write.rs`).
+- A right-to-left text over several rows starts on its first row (2026-12-23):
+  GPUI cut the line from the left, so the end of an Arabic sentence stood
+  above its start. `LineLayout::wrap_right_to_left` fills the rows in reading
+  order. File: `src/text_system/line_layout.rs`.
 - `Hitbox::covered_in(area, window)` and `Hitbox::was_drawn(window)`: what
   hitboxes drawn after an element cover of it in the last frame (later
   siblings, menus, popovers, dialogs): each one's bounds (clipped to its own

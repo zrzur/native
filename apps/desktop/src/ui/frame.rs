@@ -554,7 +554,8 @@ fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, voice: Option<
                 }),
         )
         .children(mac_place(super::is_rtl(), height))
-        // the centre, on the middle of the window whatever the sides hold
+        // the centre, on the middle of the window whatever the sides hold; in
+        // a narrow window after the mark, clear of the buttons
         .when(!has_strip, |d| d.child(
             div()
                 .absolute()
@@ -563,7 +564,11 @@ fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, voice: Option<
                 .size_full()
                 .flex()
                 .items_center()
-                .justify_center()
+                .map(|d| match (!mac && can_maximise && window.viewport_size().width <= px(600.), super::is_rtl()) {
+                    (false, _) => d.justify_center(),
+                    (true, false) => d.pl(px(48.)),
+                    (true, true) => d.justify_end().pr(px(48.)),
+                })
                 .child(div().max_w(window.viewport_size().width * 0.5).child(centre)),
         ))
 }

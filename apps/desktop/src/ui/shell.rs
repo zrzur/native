@@ -481,14 +481,35 @@ impl Render for Shell {
                     .bg(crate::ui::frame::tok::bg_frame())
                     .child(dock::render_compact(&self.state, cx))
             } else {
-                div()
+                // under the card the lists do not look out again, in a window
+                // too low for them
+                let under = div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(dock::GAP + 24.))
+                    .flex()
+                    .when(rtl, |d| d.flex_row_reverse())
+                    .child(div().flex_none().w(px(crate::theme::sizes::RAIL)).h_full().bg(crate::ui::frame::tok::bg_frame()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .h_full()
+                            .bg(crate::ui::frame::tok::bg_sidebar())
+                            .border_l_1()
+                            .border_r_1()
+                            .border_color(crate::ui::frame::tok::border_subtle()),
+                    );
+                let card = div()
                     .absolute()
                     .left(px(dock::GAP))
                     .right(px(dock::GAP))
                     .bottom(px(dock::GAP))
                     .child(dock::render(&self.state, cx))
                     // the lists under it end above it, as tall as it is now
-                    .child(rail::dock_probe())
+                    .child(rail::dock_probe());
+                div().absolute().left_0().right_0().bottom_0().h_0().child(under).child(card)
             });
         // the quieter notice (web snackbar) over the bottom centre of the main area
         // the call's card, unless its own page is on screen

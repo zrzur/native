@@ -2058,11 +2058,20 @@ impl Render for MyEventsPage {
                 });
             }));
         }
-        let header = kit::page_header("calendar")
-            .child(super::title("calendar", t("My events").into_owned()))
-            .child(super::list_divider())
-            .child(tabs)
-            .child(find_button(&self.find, "my-events-find", this.clone(), |v: &mut Self| &mut v.find, cx));
+        // a narrow window: the choices get a row of their own, as on Friends
+        let (beside, under) = if crate::ui::screens::phone() { (None, Some(tabs)) } else { (Some(tabs), None) };
+        let header = gpui_component::v_flex()
+            .flex_none()
+            .w_full()
+            .child(
+                kit::page_header("calendar")
+                    .child(super::title("calendar", t("My events").into_owned()))
+                    .children(beside.is_some().then(super::list_divider))
+                    .children(beside)
+                    .when(under.is_some(), |d| d.child(div().flex_1()))
+                    .child(find_button(&self.find, "my-events-find", this.clone(), |v: &mut Self| &mut v.find, cx)),
+            )
+            .children(under.map(|tabs| crate::ui::kit::hrow().w_full().px(px(16.)).py(px(8.)).child(tabs)));
 
         if self.which == Which::Calendar {
             let matcher = self.find.matcher(cx);

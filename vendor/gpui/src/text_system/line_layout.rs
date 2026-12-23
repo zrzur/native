@@ -472,6 +472,113 @@ impl LineLayout {
         (left, right)
     }
 
+    /// (Zrzur) Wraps a line that reads right to left. The glyphs of such a line
+    /// stand in visual order, its end first, so cutting it from the left (as
+    /// [`Self::compute_wrap_boundaries`] does) put the end of the sentence on
+    /// the first row and its start on the last. Here the rows are filled in
+    /// reading order, and the glyphs are put row after row, each row in its own
+    /// visual order; painting then goes on as for any other line. `None`: it
+    /// fits on one row.
+    fn wrap_right_to_left(
+        &self,
+        text: &str,
+        wrap_width: Pixels,
+        max_lines: Option<usize>,
+    ) -> Option<(LineLayout, SmallVec<[WrapBoundary; 1]>)> {
+        if self.width <= wrap_width || !self.rtl.is_empty() {
+            return None;
+        }
+        // every glyph with the room to the next one
+        let mut glyphs: Vec<(usize, ShapedGlyph, Pixels)> = Vec::new();
+        for (run_ix, run) in self.runs.iter().enumerate() {
+            for glyph in &run.glyphs {
+                if let Some((_, last, room)) = glyphs.last_mut() {
+                    *room = glyph.position.x - last.position.x;
+                }
+                glyphs.push((run_ix, glyph.clone(), self.width - glyph.position.x));
+            }
+        }
+        // clusters in reading order
+        let mut clusters: std::collections::BTreeMap<usize, Pixels> = Default::default();
+        for (_, glyph, room) in &glyphs {
+            *clusters.entry(glyph.index).or_default() += *room;
+        }
+        let breaks: std::collections::BTreeSet<usize> =
+            LineWrapper::break_indices(text).filter(|ix| clusters.contains_key(ix)).collect();
+
+        let mut starts: Vec<usize> = vec![*clusters.keys().next()?];
+        let (mut row, mut word) = (px(0.), px(0.));
+        let mut candidate = None;
+        for (&ix, &width) in &clusters {
+            let start = starts[starts.len() - 1];
+            if ix > start && breaks.contains(&ix) {
+                candidate = Some(ix);
+                word = px(0.);
+            }
+            // a space may stand past the edge, it is not seen
+            let seen = width > px(0.) && !text[ix..].starts_with(' ');
+            if seen && ix > start && row + width > wrap_width + px(0.1) {
+                if max_lines.is_some_and(|max| starts.len() >= max.max(1)) {
+                    break;
+                }
+                match candidate.take() {
+                    Some(at) => {
+                        starts.push(at);
+                        row = word;
+                    }
+                    None => {
+                        starts.push(ix);
+                        row = px(0.);
+                    }
+                }
+            }
+            row += width;
+            word += width;
+        }
+        if starts.len() < 2 {
+            return None;
+        }
+
+        let mut runs: Vec<ShapedRun> = Vec::new();
+        let mut boundaries = SmallVec::new();
+        let mut x = px(0.);
+        for (row_ix, &start) in starts.iter().enumerate() {
+            let end = starts.get(row_ix + 1).copied().unwrap_or(usize::MAX);
+            if row_ix > 0 {
+                boundaries.push(WrapBoundary { run_ix: runs.len(), glyph_ix: 0 });
+            }
+            let mut from = None;
+            for (run_ix, glyph, room) in &glyphs {
+                if glyph.index < start || glyph.index >= end {
+                    continue;
+                }
+                if from != Some(*run_ix) {
+                    from = Some(*run_ix);
+                    runs.push(ShapedRun {
+                        font_id: self.runs[*run_ix].font_id,
+                        glyphs: ShapedGlyphs::default(),
+                    });
+                }
+                let mut glyph = glyph.clone();
+                glyph.position.x = x;
+                x += *room;
+                if let Some(run) = runs.last_mut() {
+                    run.glyphs.push(glyph);
+                }
+            }
+        }
+        let layout = LineLayout {
+            font_size: self.font_size,
+            width: self.width,
+            ascent: self.ascent,
+            descent: self.descent,
+            runs,
+            len: self.len,
+            ..Default::default()
+        };
+        Some((layout, boundaries))
+    }
+
     fn compute_wrap_boundaries(
         &self,
         text: &str,
@@ -938,15 +1045,22 @@ impl LineLayoutCache {
             drop(state);
             let text = SharedString::from(text);
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let wrap_boundaries = if let Some(wrap_width) = wrap_width {
-                unwrapped_layout.compute_wrap_boundaries(
+            // (Zrzur) lines of a right-to-left text are filled from its start
+            let right_to_left = wrap_width
+                .filter(|_| fills_from_the_right(&text))
+                .and_then(|width| unwrapped_layout.wrap_right_to_left(&text, width, max_lines));
+            let (unwrapped_layout, wrap_boundaries) = if let Some((layout, boundaries)) = right_to_left {
+                (Arc::new(layout), boundaries)
+            } else if let Some(wrap_width) = wrap_width {
+                let boundaries = unwrapped_layout.compute_wrap_boundaries(
                     text.as_ref(),
                     wrap_width,
                     max_lines,
                     &mut self.wrap_scratch.borrow_mut(),
-                )
+                );
+                (unwrapped_layout, boundaries)
             } else {
-                SmallVec::new()
+                (unwrapped_layout, SmallVec::new())
             };
             let layout = Arc::new(WrappedLineLayout {
                 unwrapped_layout,
@@ -1235,6 +1349,17 @@ pub(crate) fn reads_right_to_left(text: &str) -> bool {
     false
 }
 
+/// (Zrzur) Its rows start at its right end: [`reads_right_to_left`], also
+/// between RIGHT-TO-LEFT MARKs. Text with left-to-right marks was put in
+/// visual order by the app for one row and stays as it is.
+fn fills_from_the_right(text: &str) -> bool {
+    if text.contains('\u{200F}') {
+        reads_right_to_left(&text.replace('\u{200F}', ""))
+    } else {
+        reads_right_to_left(text)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1432,6 +1557,52 @@ mod tests {
                 "{text:?}",
             );
         }
+    }
+
+    #[test]
+    fn right_to_left_rows_start_with_the_start_of_the_sentence() {
+        let shaped = |indices: &[usize], text: &str| {
+            let mut layout = make_layout(indices.iter().enumerate().map(|(at, ix)| glyph_at(at as f32 * 10., *ix)).collect());
+            layout.width = px(indices.len() as f32 * 10.);
+            layout.len = text.len();
+            layout
+        };
+        let rows = |layout: &LineLayout, boundaries: &[WrapBoundary]| {
+            let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
+            let mut x = 0.;
+            for (run_ix, run) in layout.runs.iter().enumerate() {
+                for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
+                    assert_eq!(f32::from(glyph.position.x), x);
+                    x += 10.;
+                    if boundaries.contains(&WrapBoundary { run_ix, glyph_ix }) {
+                        rows.push(Vec::new());
+                    }
+                    rows.last_mut().unwrap().push(glyph.index);
+                }
+            }
+            rows
+        };
+        // two words: the first one on the first row, its space past the edge
+        let text = "אבג דהו";
+        let line = shaped(&[11, 9, 7, 6, 4, 2, 0], text);
+        for width in [30., 40.] {
+            let (layout, at) = line.wrap_right_to_left(text, px(width), None).unwrap();
+            assert_eq!(rows(&layout, &at), [vec![6, 4, 2, 0], vec![11, 9, 7]]);
+        }
+        assert!(line.wrap_right_to_left(text, px(70.), None).is_none());
+        assert!(line.wrap_right_to_left(text, px(30.), Some(1)).is_none());
+        // no place to break: between letters
+        let (layout, at) = line.wrap_right_to_left(text, px(20.), None).unwrap();
+        assert_eq!(rows(&layout, &at), [vec![2, 0], vec![6, 4], vec![9, 7], vec![11]]);
+        // a number keeps its digits from left to right
+        let text = "אב 12 גד";
+        let line = shaped(&[10, 8, 7, 5, 6, 4, 2, 0], text);
+        let (layout, at) = line.wrap_right_to_left(text, px(50.), None).unwrap();
+        assert_eq!(rows(&layout, &at), [vec![7, 5, 6, 4, 2, 0], vec![10, 8]]);
+
+        assert!(fills_from_the_right("\u{200F}مرحبا بك.\u{200F}"));
+        assert!(!fills_from_the_right("\u{200E}/play\u{200E}\u{200F}مرحبا\u{200F}"));
+        assert!(!fills_from_the_right("Zrzur"));
     }
 
     #[test]

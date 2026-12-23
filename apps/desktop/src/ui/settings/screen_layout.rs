@@ -695,7 +695,7 @@ impl Render for ScreenLayoutPage {
                 let menu_key = key.clone();
                 let current = shown.clone();
                 screens = screens.row(
-                    row(SharedString::from(format!("sl-screen-{i}")), crate::ui::tf("Screen {0} · {1}", &[crate::ui::arg((i + 1).to_string()), crate::ui::arg(format!("{w}×{h}"))]))
+                    row(SharedString::from(format!("sl-screen-{i}")), crate::ui::tf("Screen {0} · {1}", &[crate::ui::arg((i + 1).to_string()), crate::ui::arg(crate::ui::dir_text::w_by_h(w, h))]))
                         .icon(if monitor_tall { L::Smartphone } else { L::Monitor })
                         .description(about)
                         .control(parts::select(&p, SharedString::from(format!("sl-screen-s-{i}")), arrangement_name(&shown), 220., move |mut menu, _, _| {

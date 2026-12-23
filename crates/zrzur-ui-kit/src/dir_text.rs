@@ -101,6 +101,12 @@ pub fn says_line(s: impl AsRef<str>) -> SharedString {
     line(s)
 }
 
+/// A picture or screen size, width first in every language: between Arabic
+/// words the bidi rules turned "1920×1080" into "1080×1920".
+pub fn w_by_h(w: impl std::fmt::Display, h: impl std::fmt::Display) -> String {
+    format!("\u{2066}{w}×{h}\u{2069}")
+}
+
 /// The first line of `s` as a string in visual order, left to right: each
 /// run between marks of its own direction, so GPUI's left-to-right
 /// shaping keeps the order and the edge punctuation of every run. A
@@ -517,6 +523,13 @@ mod tests {
         let v = visual("زرزور Native", BaseDirection::Auto { fallback: Direction::Ltr });
         let plain: String = v.chars().filter(|c| *c != RLM && *c != LRM).collect();
         assert!(plain.starts_with("Native"), "{plain:?}");
+    }
+
+    #[test]
+    fn a_size_keeps_its_width_first() {
+        let v = visual(&format!("الشاشة 1 · {}", w_by_h(1920, 1080)), BaseDirection::Fixed(Direction::Rtl));
+        assert!(v.contains("1920×1080"), "{v:?}");
+        assert!(v.find("1920").unwrap() < v.find("الشاشة").unwrap(), "{v:?}");
     }
 
     #[test]

@@ -527,7 +527,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
         let mut items = Vec::new();
         for stream in videos {
             let line = join(vec![
-                stream.width.zip(stream.height).map(|(w, h)| format!("{w}×{h}")),
+                stream.width.zip(stream.height).map(|(w, h)| crate::ui::dir_text::w_by_h(w, h)),
                 stream.fps.map(|f| format!("{} fps", f.round() as i64)),
                 stats::format_bitrate(stream.bitrate),
                 stream.codec.clone(),
@@ -539,7 +539,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             let mut notes = v_flex().w_full().when(!is_rtl(), |d| d.items_end().text_right()).when(is_rtl(), |d| d.items_start());
             let mut any = false;
             if let Some(target) = stream.label.target {
-                let target_line = join(vec![Some(format!("{}×{}", target.width, target.height)), target.fps.map(|f| format!("{f} fps"))]);
+                let target_line = join(vec![Some(crate::ui::dir_text::w_by_h(target.width, target.height)), target.fps.map(|f| format!("{f} fps"))]);
                 let words = if stream.out { tf("Chosen quality: {0}", &[arg(target_line)]) } else { tf("Sent at up to: {0}", &[arg(target_line)]) };
                 notes = notes.child(hint(words, false));
                 any = true;

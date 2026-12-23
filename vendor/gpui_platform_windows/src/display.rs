@@ -235,7 +235,25 @@ fn generate_uuid(device_name: &[u16]) -> Uuid {
     Uuid::new_v5(&Uuid::NAMESPACE_DNS, &name)
 }
 
+/// (Zrzur) Development builds: `ZRZUR_TEST_SCALE=1.5` draws as on a monitor set
+/// to 150 % in Windows, without changing the setting
+pub(crate) fn test_scale() -> Option<f32> {
+    #[cfg(debug_assertions)]
+    {
+        static SCALE: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+        *SCALE.get_or_init(|| {
+            let scale: f32 = std::env::var("ZRZUR_TEST_SCALE").ok()?.parse().ok()?;
+            (0.5..=4.).contains(&scale).then_some(scale)
+        })
+    }
+    #[cfg(not(debug_assertions))]
+    None
+}
+
 fn get_scale_factor_for_monitor(monitor: HMONITOR) -> Result<f32> {
+    if let Some(scale) = test_scale() {
+        return Ok(scale);
+    }
     let mut dpi_x = 0;
     let mut dpi_y = 0;
     unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }?;
